@@ -920,53 +920,6 @@ pub(in crate::service) fn setting_holds(store: &Store, key: &str, value: &Value)
     Ok(row.is_some_and(|r| &r["value"] == value))
 }
 
-// ── the cleanup nothing does ────────────────────────────────────────────────
-
-/// The file, beside the store, that lists the machines whose token or
-/// tunnel nothing removed: a host whose enrollment is not the controller's
-/// (no witness, exec.rs) has no writer for either any more. Each entry is a
-/// fault, not a note: the census check `machines-cleanup`
-/// (nix/stacks/daedalus/assets/census-machines-cleanup.sh) reads it, red
-/// while it lists any machine.
-pub(in crate::service) const CLEANUP_OWED: &str = "machines-cleanup-owed.json";
-
-/// The owed file beside `store`.
-pub(in crate::service) fn cleanup_owed_file(store: &Path) -> PathBuf {
-    store.with_file_name(CLEANUP_OWED)
-}
-
-/// Record that machine `id`'s `what` (`token` or `tunnel`) was not removed.
-/// The file is `{"<node id>": ["token", "tunnel"]}`, keys and lists sorted,
-/// written whole through a temporary file and a rename.
-pub(in crate::service) fn owe_cleanup(file: &Path, id: &str, what: &str) -> Result<()> {
-    ensure!(
-        matches!(what, "token" | "tunnel"),
-        "no cleanup step `{what}`"
-    );
-    ensure!(
-        !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()),
-        "not a machine id"
-    );
-    let mut owed: std::collections::BTreeMap<String, BTreeSet<String>> = match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .with_context(|| format!("{} is not the owed list", file.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
-    };
-    if !owed
-        .entry(id.to_owned())
-        .or_default()
-        .insert(what.to_owned())
-    {
-        return Ok(());
-    }
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&owed)?)
-        .with_context(|| format!("writing {}", tmp.display()))?;
-    std::fs::rename(&tmp, file).with_context(|| format!("replacing {}", file.display()))?;
-    Ok(())
-}
-
 // ── the owner's tick ────────────────────────────────────────────────────────
 
 /// What the owner thread keeps between ticks for this module.

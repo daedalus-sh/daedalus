@@ -182,14 +182,6 @@ pub fn run(
     let mut landed = false;
     let pending = if refresh { &steps[..1] } else { &steps[..] };
     for (i, step) in pending.iter().enumerate() {
-        // Rust removes tokens in the registry transaction. The witnessed
-        // cleanup worker owns the provider retry, including after a crash.
-        #[cfg(target_os = "linux")]
-        if matches!(step, Step::DropToken { .. } | Step::ReleaseTunnel { .. })
-            && store.has_enrollment_witness()?
-        {
-            continue;
-        }
         // Written ahead: a lost answer, or a crash, leaves the run naming
         // the step `reconcile` must find evidence for.
         let ahead = in_flight(step, t.by).or_else(|| forwarded(step));
@@ -302,10 +294,7 @@ fn one_step(
         Step::RefreshRunnerPins => bail!("runner release before policy settlement"),
         Step::RestartSessionHost | Step::GatewaySync => (false, effects.answer(step)?),
         Step::Forward { method, params } => (false, effects.forward(method, params)?),
-        Step::DropToken { .. }
-        | Step::ReleaseTunnel { .. }
-        | Step::WriteSetting { .. }
-        | Step::TeachAoeName { .. } => {
+        Step::WriteSetting { .. } | Step::TeachAoeName { .. } => {
             effects.delegate(step)?;
             (false, Value::Null)
         }
@@ -317,8 +306,6 @@ fn one_step(
 /// own API (either answers), and the steps only asked for, never awaited.
 pub fn in_flight(step: &Step, actor: &str) -> Option<Value> {
     Some(match step {
-        Step::DropToken { id } => json!({"step": "drop-token", "id": id}),
-        Step::ReleaseTunnel { id } => json!({"step": "release-tunnel", "id": id}),
         Step::WriteSetting { key, value } => {
             json!({"step": "write-setting", "key": key, "value": value})
         }

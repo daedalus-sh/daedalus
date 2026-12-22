@@ -388,7 +388,7 @@ mod machine_registry {
         let sum = store.import_machines(LEGACY, &rows)?;
         let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum)?;
         store.resume(rust, &sum)?;
-        let step = json!({"DropToken": {"id": A}});
+        let step = json!({"SetRevoked": {"id": A}});
 
         // Run 1: a write, then a handed step whose answer is lost.
         let Admission::New(one) = store.admit(rust, policy_write(A), true)? else {

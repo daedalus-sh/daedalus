@@ -726,15 +726,12 @@ pub struct Row {
 /// One thing Node does, in the order it does them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
-    /// `dropNodeToken`: a phone's API token, the credential first. A table
-    /// that cannot be written is logged and the decision goes on.
-    DropToken { id: String },
-    /// `setRevoked`.
+    /// `setRevoked`. The registry's triggers end the machine's rights in the
+    /// same transaction, and the enrollment cleanup worker removes its tunnel
+    /// after it (exec.rs).
     SetRevoked { id: String },
     /// `syncDesired`, its answer awaited: the machine hears it first.
     SyncNow,
-    /// `releaseTunnel`: its wg-easy client and its enrollment's tunnel.
-    ReleaseTunnel { id: String },
     /// `deleteNode`.
     DeleteNode { id: String },
     /// `writePolicy`: `(policy - unset…) || set`, recorded under the actor.
@@ -809,15 +806,11 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
     Ok(match op {
         Decoded::Answer(v) => Plan::answer(v),
         Decoded::Revoke { id } => {
-            let mut steps = vec![
-                Step::DropToken { id: id.clone() },
-                Step::SetRevoked { id: id.clone() },
-                Step::AfterDecision,
-            ];
+            let mut steps = vec![Step::SetRevoked { id: id.clone() }, Step::AfterDecision];
             if exists && view.tunnel {
                 // Told first, through the tunnel, so the machine forgets its
                 // log-in rather than dialling a tunnel that is gone.
-                steps.extend([Step::SyncNow, Step::ReleaseTunnel { id }]);
+                steps.push(Step::SyncNow);
             }
             Plan {
                 steps,
@@ -826,12 +819,9 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
             }
         }
         Decoded::Forget { id } => {
-            let mut steps = vec![Step::DropToken { id: id.clone() }];
-            if view.tunnel {
-                if exists {
-                    steps.extend([Step::SetRevoked { id: id.clone() }, Step::SyncNow]);
-                }
-                steps.push(Step::ReleaseTunnel { id: id.clone() });
+            let mut steps = vec![];
+            if view.tunnel && exists {
+                steps.extend([Step::SetRevoked { id: id.clone() }, Step::SyncNow]);
             }
             steps.extend([Step::DeleteNode { id }, Step::AfterDecision]);
             Plan {

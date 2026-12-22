@@ -126,7 +126,7 @@ fn decided(store: &Store, op: &str, input: Value, id: &str) -> Work {
 }
 
 #[test]
-fn a_revoke_asks_node_for_the_token_first_and_answers_while_the_controller_sleeps() -> Result<()> {
+fn a_revoke_lands_and_answers_while_the_controller_sleeps() -> Result<()> {
     let (_d, mut store, rust) = owned("revoke", &[image(A, "approved")]);
     let mut fx = Fake {
         asleep: true,
@@ -140,15 +140,7 @@ fn a_revoke_asks_node_for_the_token_first_and_answers_while_the_controller_sleep
         &mut fx,
     )?;
     assert_eq!(reply, json!({"ok": true}));
-    assert_eq!(
-        fx.log,
-        [
-            format!("node DropToken {{ id: \"{A}\" }}"),
-            "after".into(),
-            "sync".into(),
-            format!("node ReleaseTunnel {{ id: \"{A}\" }}"),
-        ]
-    );
+    assert_eq!(fx.log, ["after", "sync",]);
     assert_eq!(store.machine(A)?.unwrap()["state"], "revoked");
     assert_eq!(store.machine_journal(0, 8)?.len(), 1);
     Ok(())
@@ -313,23 +305,28 @@ impl Effects for Silent {
 fn a_lost_step_waits_for_evidence_then_frees_the_handoff() -> Result<()> {
     let (_d, mut store, rust) = owned("doubt", &[image(A, "approved")]);
     let mut fx = Silent(Fake::default());
-    let work = decided(&store, "nodes.revoke_node", json!({"id": A}), A);
-    let t = turn(rust, "nodes.revoke_node", A, "k1");
+    let input = json!({"subgen": {"offer": true, "alias": ""}});
+    let work = decided(&store, "nodes.save_box_providers", input, A);
+    let t = turn(rust, "nodes.save_box_providers", "box", "k1");
     assert!(run(&mut store, &t, work, &mut fx).is_err());
-    // Stopped at the token, before the registry write.
-    assert_eq!(fx.0.log, [format!("node DropToken {{ id: \"{A}\" }}")]);
-    assert_eq!(store.machine(A)?.unwrap()["state"], "approved");
+    // Stopped at the write, before the sync it asks for.
+    assert_eq!(fx.0.log.len(), 1);
+    assert!(fx.0.log[0].starts_with("node WriteSetting"));
     // No evidence yet: it waits, asked by the step's own body.
     let mut seen = Seen {
         asked: vec![],
         answer: None,
     };
     assert_eq!(reconcile(&mut store, rust, &mut seen)?, 0);
-    assert_eq!(seen.asked, [json!({"step": "drop-token", "id": A})]);
+    assert_eq!(
+        seen.asked,
+        [json!({"step": "write-setting", "key": "providers.box",
+                "value": {"subgen": {"offer": true, "models": {}}}})]
+    );
     store.pause(rust)?;
     let sum = store.machines_handback(rust)?;
     assert!(store.transfer(rust, Executor::Legacy, &sum, &sum).is_err());
-    // The token is gone: it took. Settled while paused, never sent again.
+    // The setting holds it: it took. Settled while paused, never sent again.
     seen.answer = Some(true);
     assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
     assert_eq!(fx.0.log.len(), 1);

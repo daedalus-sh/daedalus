@@ -118,7 +118,7 @@ fn row() -> Row {
 const ID: &str = "0123456789abcdef";
 
 #[test]
-fn a_revoke_tells_the_machine_before_its_tunnel_goes() {
+fn a_revoke_through_a_tunnel_tells_the_machine_at_once() {
     let id = || ID.to_owned();
     let view = View {
         row: Some(row()),
@@ -129,21 +129,19 @@ fn a_revoke_tells_the_machine_before_its_tunnel_goes() {
     assert_eq!(
         p.steps,
         vec![
-            Step::DropToken { id: id() },
             Step::SetRevoked { id: id() },
             Step::AfterDecision,
             Step::SyncNow,
-            Step::ReleaseTunnel { id: id() }
         ]
     );
     assert_eq!(p.reply, Reply::Is(json!({"ok": true})));
     let gone = plan(Decoded::Revoke { id: id() }, &View::default()).unwrap();
-    assert_eq!(gone.steps.len(), 3);
+    assert_eq!(gone.steps.len(), 2);
     assert_eq!(gone.reply, Reply::Is(json!({"ok": false})));
 }
 
 #[test]
-fn forgetting_releases_the_tunnel_even_without_a_row() {
+fn forgetting_revokes_and_tells_a_machine_that_is_there_first() {
     let id = || ID.to_owned();
     let p = plan(
         Decoded::Forget { id: id() },
@@ -155,12 +153,7 @@ fn forgetting_releases_the_tunnel_even_without_a_row() {
     .unwrap();
     assert_eq!(
         p.steps,
-        vec![
-            Step::DropToken { id: id() },
-            Step::ReleaseTunnel { id: id() },
-            Step::DeleteNode { id: id() },
-            Step::AfterDecision
-        ]
+        vec![Step::DeleteNode { id: id() }, Step::AfterDecision]
     );
     assert_eq!(p.reply, Reply::Is(json!({"ok": false})));
     let view = View {
@@ -169,10 +162,7 @@ fn forgetting_releases_the_tunnel_even_without_a_row() {
         ..View::default()
     };
     let p = plan(Decoded::Forget { id: id() }, &view).unwrap();
-    assert_eq!(
-        p.steps[1..3],
-        [Step::SetRevoked { id: id() }, Step::SyncNow]
-    );
+    assert_eq!(p.steps[..2], [Step::SetRevoked { id: id() }, Step::SyncNow]);
 }
 
 #[test]
@@ -337,10 +327,8 @@ fn step_json(s: &Step) -> Value {
         u
     };
     match s {
-        Step::DropToken { id } => json!({"step": "DropToken", "id": id}),
         Step::SetRevoked { id } => json!({"step": "SetRevoked", "id": id}),
         Step::SyncNow => json!({"step": "SyncNow"}),
-        Step::ReleaseTunnel { id } => json!({"step": "ReleaseTunnel", "id": id}),
         Step::DeleteNode { id } => json!({"step": "DeleteNode", "id": id}),
         Step::WritePolicy { id, set, unset } => {
             json!({"step": "WritePolicy", "id": id, "set": set, "unset": unsorted(unset)})
