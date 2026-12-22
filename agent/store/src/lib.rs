@@ -335,10 +335,10 @@ pub mod apply_ops;
 pub mod draft;
 pub mod history;
 mod migrate;
-#[cfg(any(test, feature = "testing"))]
-pub use migrate::compare;
 pub mod module_actions;
 pub mod ownership;
 pub mod people;
 pub mod preferences;
 pub mod reports;
+#[cfg(any(test, feature = "testing"))]
+pub use migrate::V1;

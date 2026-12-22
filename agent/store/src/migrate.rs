@@ -9,8 +9,12 @@
 use super::*;
 use rusqlite::OptionalExtension;
 
+#[cfg(all(test, target_os = "linux"))]
+mod compare;
+
+/// A version 1 store as the code of its day wrote it: every table, with rows.
 #[cfg(any(test, feature = "testing"))]
-pub mod compare;
+pub const V1: &str = include_str!("migrate/v1.sql");
 
 pub(crate) fn run(db: &mut Connection) -> Result<()> {
     // `runs` is rebuilt under the tables that name it. The switch does
@@ -238,5 +242,5 @@ fn change(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

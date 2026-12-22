@@ -19,12 +19,7 @@ daedalus-controller-core = { path = "../controller-core" }
 rustix = { version = "1", features = ["fs", "process"] }
 
 [features]
-# What only tests and examples/compare.rs need: a store filled with rows
-# (ownership/enrollment/staging.rs), the comparison of a migrated one
-# (migrate/compare.rs). A dev-dependency turns it on, so no
+# What only tests need: a store filled with rows
+# (ownership/enrollment/staging.rs). A dev-dependency turns it on, so no
 # release build holds it.
 testing = []
-
-[[example]]
-name = "compare"
-required-features = ["testing"]

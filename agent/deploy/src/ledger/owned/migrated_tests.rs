@@ -1,7 +1,7 @@
 //! A version 1 store, migrated: this crate's tables and reads are those of a
 //! store that started fresh.
 use super::*;
-use daedalus_store::compare::V1;
+use daedalus_store::V1;
 use std::path::PathBuf;
 
 struct Dir(PathBuf);

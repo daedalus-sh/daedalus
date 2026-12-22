@@ -1,6 +1,6 @@
 //! A proof for one store: migrate a copy of a version 1 file and say, table by
 //! table, whether what stays is the same. It answers names and verdicts,
-//! never a value. Only for tests and `examples/compare.rs`.
+//! never a value.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -11,9 +11,6 @@ pub enum Verdict {
     Dropped,
     Different,
 }
-
-/// A version 1 store as the code of its day wrote it: every table, with rows.
-pub const V1: &str = include_str!("v1.sql");
 
 /// Tables nothing reads, and the columns that went from the others.
 const TABLES: [&str; 6] = [
