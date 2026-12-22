@@ -456,6 +456,8 @@ let
         (lib.fileset.fileFilter (file: file.name == "module.json") ../../../nix/modules)
         ../../../agent/Cargo.toml
         ../../../agent/Cargo.lock
+        # The desktop app is a member of the workspace: its manifest alone.
+        ../../../agent/app/Cargo.toml
         ../../../agent/core/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
         ../../../agent/store/Cargo.toml
