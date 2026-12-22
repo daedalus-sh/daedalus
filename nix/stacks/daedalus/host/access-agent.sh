@@ -6,8 +6,8 @@
 # Parameters (daedalus-lib.nix `accessVars`): STORE (the controller's
 # store), DATA_DIR (its data dir, where its identity is), OPERATOR (who owns
 # both), SITE (the control plane's origin), BINDING (the controller's own
-# DAEDALUS_ENROLLMENT_* settings: the store is guarded once enrollment is
-# Rust's, and opens only with them).
+# DAEDALUS_ENROLLMENT_* and DAEDALUS_MCP_TOKEN_* settings: the store opens
+# only with the first, the MCP steps need the second).
 
 access_agent() {
   local agent run

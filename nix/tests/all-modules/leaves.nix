@@ -31,11 +31,6 @@ in
     daedalus.sessionHost.enable = true;
     # The deploy reader: its sealed container, grants and Vercel render.
     daedalus.deployReader.enable = true;
-    # The MCP token handoff, armed: the controller checks /mcp tokens against
-    # its store (mcp-tokens.nix).
-    daedalus.mcpTokens = {
-      epoch = "all-modules-1";
-    };
     # A module's declared calls (D19): a keyed service read beside the
     # table's own read of it (one pair bridge), and a keyless one.
     daedalus.calls = {

@@ -110,6 +110,9 @@
         "service-keys.nix"
         "deploy-reader.nix"
         "engine-update.nix"
+        "enrollment.nix"
+        "enrollment-discovery.nix"
+        "enrollment-vpn.nix"
         "mcp-tokens.nix"
         "modules-reader.nix"
         "network-view.nix"
@@ -169,6 +172,10 @@
         vmtest-observe = import ./nix/tests/observe-vm.nix { inherit pkgs; };
         vmtest-exit-move = import ./nix/tests/exit-move-vm.nix { inherit pkgs; };
         vmtest-exit = import ./nix/tests/exit-vm { inherit pkgs; };
+        vmtest-first-start = import ./nix/tests/first-start-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/example-host;
+        };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };
@@ -244,6 +251,13 @@
           pkgs.runCommand "example-host-evaluates" { } (
             builtins.deepSeq apps (builtins.seq host.config.system.build.toplevel.drvPath "touch $out")
           );
+
+        enrollment = import ./nix/tests/enrollment.nix {
+          inherit pkgs;
+          example = mkTestHost ./nix/tests/example-host;
+          minimal = mkTestHost ./nix/tests/daedalus-minimal;
+          all = mkTestHost ./nix/tests/all-modules;
+        };
 
         # The example host with every leaf of the catalog switched on as well:
         # the whole catalog evaluates on one host (nix/tests/all-modules).
