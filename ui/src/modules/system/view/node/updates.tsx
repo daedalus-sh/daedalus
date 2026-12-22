@@ -37,7 +37,7 @@ function severityTone(s: string | null): Tone {
 }
 
 /**
- * The "Update now" row: the same request Settings › Machines makes, here
+ * The "Check for updates" row: the same request Settings › Machines makes, here
  * because this is where you are when you notice the version.
  */
 export function AgentUpdate({ node }: { node: NodeSystemData['node'] }) {
@@ -46,9 +46,9 @@ export function AgentUpdate({ node }: { node: NodeSystemData['node'] }) {
       <NodeCommandButton
         id={node.id}
         command="check_update"
-        label="Update now"
+        label="Check for updates"
         className={GHOST_BTN}
-        note="the agent looks every ten minutes on its own; this makes it look now"
+        note="the agent looks every ten minutes on its own; this makes it look now. A new release installs when you press Apply in Settings › Machines"
       />
     </div>
   )
@@ -72,8 +72,8 @@ function windowsVersion(v: string): { release: string; build: string | null } {
  * them. (nodeTabsFor also gives it to a node that is neither Windows nor a
  * Mac, which it draws with the same Windows labels.)
  *
- * A node has two kinds of thing that update: the agent, which installs its
- * own releases within ten minutes (or now, from AgentUpdate), and the OS,
+ * A node has two kinds of thing that update: the agent, which installs the
+ * release applied to it in Settings › Machines, and the OS,
  * which only the person at the keyboard can move. Windows Update is the one
  * list that matters on a PC, and it is already
  * the vendor's list of what has not been taken — with a KB number on each

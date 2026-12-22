@@ -58,7 +58,7 @@ export function Decision({ m }: { m: Machine }) {
           <>
             {/* A phone takes no commands: its app updates from the store. */}
             {!node.light && (
-              <NodeCommandButton id={node.id} command="check_update" label="Update now" />
+              <NodeCommandButton id={node.id} command="check_update" label="Check for updates" />
             )}
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(revokeNodeFn)}>
               Revoke

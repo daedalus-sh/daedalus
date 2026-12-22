@@ -205,7 +205,9 @@ pub fn keeping(
 /// what the box's apply makes of it.
 pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>) -> String {
     let ready_note = |lead: String| match ready {
-        Some(r) => format!("{lead}; {r} ready, waiting for the box to apply it"),
+        Some(r) => format!(
+            "{lead}; {r} ready; press Apply in Settings › Machines on the box to install it"
+        ),
         None => lead,
     };
     match apply {
@@ -213,7 +215,9 @@ pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>
             "the box's apply is refused: {why}; nothing installed"
         )),
         Ok(Apply::Waiting) => match ready {
-            Some(r) => format!("{r} ready, waiting for the box to apply it"),
+            Some(r) => {
+                format!("{r} ready; press Apply in Settings › Machines on the box to install it")
+            }
             None => "up to date".into(),
         },
         Ok(Apply::Hold(v)) => ready_note(format!("at {v}, the release the box applies")),
