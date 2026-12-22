@@ -1,8 +1,9 @@
 # The agent (agent/ — the Rust service for machines the box does not run).
 #
 # `check` runs on every PR and push to main that touches agent/: fmt, clippy
-# with warnings denied, and the tests, on Windows, macOS and Linux (all three
-# ship), the app (agent/app/) opened in a smoke run on Linux and macOS, where
+# with warnings denied, and the tests, the controller's among them, on
+# Windows, macOS and Linux (the node ships for all three, the controller for
+# none), the app (agent/app/) opened in a smoke run on Linux and macOS, where
 # it is also packaged with its disk image and signed ad hoc. `pages` builds
 # the box's screens once (controller-web/build.mjs); every job that builds the
 # app puts them inside it. On an `agent-v*` tag, `build-windows`,
@@ -126,6 +127,8 @@ jobs:
     defaults:
       run:
         working-directory: agent
+        # On Windows too: PowerShell goes on after a failed line.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,18 +171,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           bash ci-ubuntu-packages.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev xvfb
-      - name: Portable controller store
-        if: runner.os != 'Windows'
+      # The controller's own crates: the store, the people, the deploy
+      # platform (its decisions replayed against what Node answered,
+      # deploy/fixtures/exchanges.json). The rest are default members, below.
+      - name: The controller's crates
         run: |
-          cargo test --locked -p daedalus-store
-          cargo clippy --locked -p daedalus-store --all-targets -- -D warnings
-      # The deploy platform (area 6.8): its decisions replayed against
-      # what Node answered (deploy/fixtures/exchanges.json).
-      - name: Deploy platform
-        if: runner.os != 'Windows'
-        run: |
-          cargo test --locked -p daedalus-deploy
-          cargo clippy --locked -p daedalus-deploy --all-targets -- -D warnings
+          crates="-p daedalus-store -p daedalus-people -p daedalus-deploy"
+          # shellcheck disable=SC2086
+          cargo clippy --locked $crates --all-targets -- -D warnings
+          # shellcheck disable=SC2086
+          cargo test --locked $crates
       - name: Check controller process boundaries
         if: runner.os == 'Linux'
         run: |
@@ -192,9 +193,10 @@ jobs:
         run: |
           cargo clippy --locked --all-targets -- -D warnings
           cargo clippy --locked -p daedalus-app --all-targets -- -D warnings
-      # The controller (src/controller/): Linux only, as the box builds it.
-      - name: Clippy with the controller (Linux)
-        if: runner.os == 'Linux'
+      # The controller (src/controller/) builds on all three. What only NixOS
+      # or Linux has sits behind the runner and src/os/: elsewhere it answers
+      # "this system cannot ...", and the tests of those answers run here.
+      - name: Clippy with the controller
         run: cargo clippy --locked --features controller --all-targets -- -D warnings
       # Two tests read the machine they run on (the saved policy, the
       # Claude login, the running service), so on a self-hosted Mac they
@@ -205,7 +207,7 @@ jobs:
           SKIP: ${{ runner.environment == 'self-hosted' && '--skip core::config::tests::the_controller_table_is_the_boxs_policy_and_a_node_ignores_it --skip claude::profile::tests::profile_readers_tolerate_absence_and_copy_by_name' || '' }}
         run: |
           # shellcheck disable=SC2086
-          cargo test --locked ${{ runner.os == 'Linux' && '--features controller' || '' }} -- $SKIP
+          cargo test --locked --features controller -- $SKIP
           cargo test --locked -p daedalus-app
       # The menu and the window, the pages loaded in it, then gone.
       - name: Open the app (Linux)

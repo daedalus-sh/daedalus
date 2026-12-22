@@ -1,6 +1,6 @@
 #!/bin/sh
 # The agent's gate, from a Linux box without Rust on it: fmt, clippy for
-# Linux (with the controller and without it), Windows and macOS, the tests
+# Linux, Windows and macOS (each with the controller and without it), the tests
 # (the controller's with them), the desktop app on Linux (app/; CI has its
 # Windows and macOS builds), and the static musl service, in a throwaway
 # rust container. The shared crate (core/) is a member of the workspace, so
@@ -138,7 +138,8 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
       printf "%s\n" "#!/bin/sh" "exec $zig_dir/zig ar \"\$@\"" > /usr/local/bin/zar
       chmod 755 /usr/local/bin/zcc-aarch64-macos /usr/local/bin/zar
       export CC_aarch64_apple_darwin=/usr/local/bin/zcc-aarch64-macos AR_aarch64_apple_darwin=/usr/local/bin/zar
-      for t in "--features controller" "" "-p daedalus-app" "--target x86_64-pc-windows-gnu" "--target aarch64-apple-darwin"; do
+      for t in "--features controller" "" "-p daedalus-app" "--target x86_64-pc-windows-gnu" "--target aarch64-apple-darwin" \
+          "--features controller --target x86_64-pc-windows-gnu" "--features controller --target aarch64-apple-darwin"; do
         echo "--- clippy $t"
         if ! cargo clippy $t --all-targets -- -D warnings > /tmp/clippy.log 2>&1; then
           failed=1
