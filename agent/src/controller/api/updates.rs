@@ -154,14 +154,15 @@ pub(super) fn write(p: wire::UpdatesQueueWrite) -> Result<wire::UpdatesQueueWrit
     })
 }
 
-pub(super) fn runs(p: wire::UpdatesRunsQuery) -> Result<wire::UpdatesRunList, ApiError> {
+/// The last few runs: a tail, never the history, which only grows.
+pub(super) fn runs() -> Result<wire::UpdatesRunList, ApiError> {
     let store = open()?;
     if !store.updates_installed().map_err(refused)? {
         return Ok(wire::UpdatesRunList { runs: Vec::new() });
     }
     let text = |v: &Value| v.to_string();
     let runs = store
-        .update_runs(session(), p.after.unwrap_or(0), 64)
+        .last_update_runs(session(), 5)
         .map_err(refused)?
         .into_iter()
         .map(|r| wire::UpdatesRun {
@@ -590,12 +591,10 @@ mod tests {
         assert_eq!(a.claim.as_ref().map(Vec::len), Some(1));
         assert!(admit("image-update", "k2", None, false).is_err());
         begin(a.id, "00112233445566ff").unwrap();
-        let runs = runs(wire::UpdatesRunsQuery { after: None }).unwrap().runs;
+        let runs = runs().unwrap().runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Running);
         settle(a.id, "00112233445566ff", "image-update", &dir, None);
-        let runs = super::runs(wire::UpdatesRunsQuery { after: None })
-            .unwrap()
-            .runs;
+        let runs = super::runs().unwrap().runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Uncertain);
         // A status that names another run settles nothing.
         std::fs::write(
@@ -605,10 +604,7 @@ mod tests {
         .unwrap();
         reconcile(&dir);
         assert_eq!(
-            super::runs(wire::UpdatesRunsQuery { after: None })
-                .unwrap()
-                .runs[0]
-                .state,
+            super::runs().unwrap().runs[0].state,
             wire::UpdatesRunState::Uncertain
         );
         // Reconciled from the box: the status file says this run landed,
@@ -619,9 +615,7 @@ mod tests {
         )
         .unwrap();
         reconcile(&dir);
-        let runs = super::runs(wire::UpdatesRunsQuery { after: None })
-            .unwrap()
-            .runs;
+        let runs = super::runs().unwrap().runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Applied);
         assert_eq!(read().unwrap().queue.as_deref(), Some("[]"));
         std::fs::remove_dir_all(dir).unwrap();

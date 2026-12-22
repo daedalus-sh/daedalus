@@ -745,6 +745,19 @@ impl Store {
         Ok(())
     }
 
+    /// The newest runs, oldest of them first, at most `limit`.
+    pub fn last_update_runs(&self, session: &str, limit: u32) -> Result<Vec<Run>> {
+        let before = self
+            .0
+            .query_row(
+                "SELECT id FROM runs JOIN update_runs ON run=id WHERE family=? ORDER BY id DESC LIMIT 1 OFFSET ?",
+                params![FAMILY, limit],
+                |r| r.get(0),
+            )
+            .optional()?;
+        self.update_runs(session, before.unwrap_or(0), limit)
+    }
+
     /// The runs after `after`, oldest first, at most `limit`, as the
     /// controller life `session` sees them.
     pub fn update_runs(&self, session: &str, after: i64, limit: u32) -> Result<Vec<Run>> {

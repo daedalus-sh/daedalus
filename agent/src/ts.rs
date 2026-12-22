@@ -80,7 +80,6 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     MachinesRowsAsk::export_all(cfg)?;
     UpdatesQueueWrite::export_all(cfg)?;
     UpdatesQueueRun::export_all(cfg)?;
-    UpdatesRunsQuery::export_all(cfg)?;
     UpdatesListWrite::export_all(cfg)?;
     ApplyRun::export_all(cfg)?;
     // The events.

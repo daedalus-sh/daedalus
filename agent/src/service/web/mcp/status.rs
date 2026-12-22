@@ -1,5 +1,5 @@
 //! MCP update status and game releases. The daily report uses the same
-//! projection, including the controller's last twenty returned rows.
+//! projection, including how the last few runs went.
 use super::super::{
     deploy::reads::run_ended,
     feeds, machines,
@@ -12,7 +12,7 @@ use super::{
     updates::{keep_list, store_selected},
     Outcome,
 };
-use crate::api::wire::{ApiRequest, UpdatesRunsQuery};
+use crate::api::wire::ApiRequest;
 use daedalus_queries::release::wire::{Request, VendorQuery};
 use serde_json::Value;
 use std::{env, path::PathBuf};
@@ -186,14 +186,22 @@ async fn runs(ctx: &Context) -> Result<Option<J>, OpError> {
     if !store_selected(ctx).await {
         return Ok(None);
     }
-    let raw = machines::call(ApiRequest::UpdatesRuns(UpdatesRunsQuery { after: None }))
-        .await?
-        .map_err(|_| OpError::Failed)?;
+    let raw = machines::call(ApiRequest::UpdatesRuns).await??;
     let doc = reports::parse(raw.get()).ok_or(OpError::Failed)?;
     let Some(J::Arr(rows)) = get(&doc, "runs") else {
         return Err(OpError::Failed);
     };
-    Ok(Some(J::Arr(rows[rows.len().saturating_sub(20)..].to_vec())))
+    // How each went; what was asked and claimed stays in the store.
+    let went = ["id", "kind", "principal", "state", "phase", "outcome"];
+    let rows = rows
+        .iter()
+        .map(|r| {
+            obj(went
+                .map(|k| (k, get(r, k).cloned().unwrap_or(J::Null)))
+                .to_vec())
+        })
+        .collect();
+    Ok(Some(J::Arr(rows)))
 }
 
 pub(super) async fn projection(ctx: &Context) -> Result<J, OpError> {
@@ -478,10 +486,8 @@ mod tests {
             vendor: Box::new(|_| unreachable!()),
             answer: Box::new(|q| {
                 Ok(to_raw_value(&match q {
-                    ApiRequest::UpdatesRuns(q) => {
-                        assert!(q.after.is_none());
-                        json!({"runs":(0..24).collect::<Vec<_>>()})
-                    }
+                    ApiRequest::UpdatesRuns => json!({"runs":[{"id":7,"generation":1,"kind":"image","operation":"o",
+                        "principal":"p","state":"applied","phase":"complete","request":"{}","claim":"[]","outcome":null}]}),
                     ApiRequest::RootFollow(q) => {
                         assert_eq!(q.run, "one");
                         assert_eq!(q.after, Some(9007199254740991));
@@ -496,7 +502,7 @@ mod tests {
             assert_eq!(runs(&ctx).await.unwrap(),None);
             std::fs::write(dir.join("updates.json"),r#"{"daedalusExport":1,"schemaVersion":1,"data":{"queue":"store"}}"#).unwrap();
             let rows=runs(&ctx).await.unwrap().unwrap();
-            assert_eq!(rows,J::Arr((4..24).map(|i|J::Num(f64::from(i))).collect()));
+            assert_eq!(rows,J::Arr(vec![reports::parse(r#"{"id":7,"kind":"image","principal":"p","state":"applied","phase":"complete","outcome":null}"#).unwrap()]));
             let version=read(&dir,VERSION).await;
             assert_eq!(get(&version,"state"),Some(&s("failed")));
             assert_eq!(text(get(&version,"error")).unwrap(),"The host agent ended during \"build\" without reporting a result. Check `journalctl -u 'daedalus-version-update@*'`, `git log` in the configuration checkout, and the pre-update snapshot before before retrying. (detail)");

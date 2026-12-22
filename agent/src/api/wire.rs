@@ -84,8 +84,8 @@ api_methods! {
     "updates.queue.write" => UpdatesQueueWrite(UpdatesQueueWrite): UpdatesQueueWritten,
     /// Run the queue as one image update, its batch claimed by that run.
     "updates.queue.run" => UpdatesQueueRun(UpdatesQueueRun): RootRunOk,
-    /// The update runs the store holds, and what each is now.
-    "updates.runs" => UpdatesRuns(UpdatesRunsQuery): UpdatesRunList,
+    /// The last update runs the store holds, and what each is now.
+    "updates.runs" => UpdatesRuns: UpdatesRunList,
     /// Keep a list as just computed: `updates.pending`, `versions.pending`,
     /// `images.freshness`.
     "updates.list.write" => UpdatesListWrite(UpdatesListWrite): UpdatesListWritten,
@@ -1011,17 +1011,6 @@ pub struct UpdatesQueueWritten {
 pub struct UpdatesQueueRun {
     pub actor: String,
     pub sha256: String,
-}
-
-/// `updates.runs`'s parameters: the runs after this one.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(test, ts(rename = "UpdatesRunsParams"))]
-pub struct UpdatesRunsQuery {
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub after: Option<i64>,
 }
 
 /// What an update run is now: `running` while a worker this controller

@@ -507,3 +507,30 @@ fn a_later_schema_is_refused() {
     .unwrap();
     assert!(s.update_queue().is_err());
 }
+
+#[test]
+fn the_last_runs_are_a_tail_of_the_newest_and_never_the_history() {
+    let fixture = Fixture::new("tail");
+    let mut s = fixture.open();
+    let rust = hand_in(&mut s, &[]);
+    assert!(s.last_update_runs("boot-1", 5).unwrap().is_empty());
+    let mut ids = Vec::new();
+    for n in 0..8 {
+        let id = admit(&mut s, rust, &format!("k{n}"), Kind::Image, false).unwrap();
+        ids.push(id);
+        let tail = s.last_update_runs("boot-1", 5).unwrap();
+        let tail: Vec<i64> = tail.iter().map(|r| r.id).collect();
+        assert_eq!(tail, ids[ids.len().saturating_sub(5)..]);
+        s.begin_update(rust, id, "boot-1", "unit", true).unwrap();
+        s.finish_update(
+            rust,
+            id,
+            "unit",
+            Observation::NotApplied,
+            &json!({}),
+            false,
+            "op",
+        )
+        .unwrap();
+    }
+}

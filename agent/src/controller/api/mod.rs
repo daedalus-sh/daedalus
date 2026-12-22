@@ -39,7 +39,7 @@
 //! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
 //! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
 //! | `updates.queue.run` | `RootRunOk`: the queue as one detached `image-update` run `{actor, sha256}`, its batch claimed in the store if it is the queue the caller read | `updates.store` |
-//! | `updates.runs` | `UpdatesRunList`: the update runs after `{after?}`: pending, running, uncertain, applied or cancelled | `updates.store` |
+//! | `updates.runs` | `UpdatesRunList`: the last few update runs: pending, running, uncertain, applied or cancelled | `updates.store` |
 //! | `updates.list.write` | `UpdatesListWritten`: a list as last computed, kept `{name, body, checked_at}` | `updates.store` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
@@ -445,10 +445,10 @@ impl Api {
                 self.has(Capability::Root)?;
                 to_value(&self.updates_queue_run(p)?)
             }
-            R::UpdatesRuns(p) => {
+            R::UpdatesRuns => {
                 self.has(Capability::UpdatesStore)?;
                 self.updates_reconcile();
-                to_value(&updates::runs(p)?)
+                to_value(&updates::runs()?)
             }
             R::UpdatesListWrite(p) => {
                 self.has(Capability::UpdatesStore)?;

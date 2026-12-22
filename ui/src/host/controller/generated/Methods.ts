@@ -54,7 +54,6 @@ import type { UpdatesQueueRunParams } from './UpdatesQueueRunParams'
 import type { UpdatesQueueWriteParams } from './UpdatesQueueWriteParams'
 import type { UpdatesQueueWritten } from './UpdatesQueueWritten'
 import type { UpdatesRunList } from './UpdatesRunList'
-import type { UpdatesRunsParams } from './UpdatesRunsParams'
 
 /** Each method of the controller's API: its parameters (null: it takes none) and its answer. */
 export type Methods = {
@@ -87,7 +86,7 @@ export type Methods = {
   'updates.queue.read': [null, UpdatesQueue]
   'updates.queue.write': [UpdatesQueueWriteParams, UpdatesQueueWritten]
   'updates.queue.run': [UpdatesQueueRunParams, RootRunOk]
-  'updates.runs': [UpdatesRunsParams, UpdatesRunList]
+  'updates.runs': [null, UpdatesRunList]
   'updates.list.write': [UpdatesListWriteParams, UpdatesListWritten]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
