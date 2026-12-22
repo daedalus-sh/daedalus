@@ -196,10 +196,22 @@ app_secret_history() {
             actor = substr(body, RSTART + 25, RLENGTH - 25)
             sub(/\.$/, "", actor)
           }
-          app = ""
+          app = ""; from = ""; split("", gone)
           n = split(patch, line, "\n")
           for (i = 1; i <= n; i++) {
             l = line[i]
+            if (substr(l, 1, 4) == "--- ") {
+              from = l
+              if (!(sub(/^.*\/vault\/apps\//, "", from) && sub(/-env\.sops$/, "", from) && from ~ /^[a-z0-9-]+$/)) from = ""
+              continue
+            }
+            # A key this commit took out. Unless a + line below sets it again, its
+            # story ends here: an older commit that set it is not its history.
+            if (from != "" && l ~ /^-[A-Za-z_][A-Za-z0-9_]*=/) {
+              key = substr(l, 2); sub(/=.*/, "", key)
+              gone[from "\037" key] = 1
+              continue
+            }
             # A file header names which app the + lines below it belong to. A
             # deletion says +++ /dev/null, which fails the shape and clears the
             # name — an unrecognised header attributes nothing to anybody.
@@ -221,6 +233,7 @@ app_secret_history() {
               printf "%s\037%s\037%s\037%s\037%s\n", app, key, at, actor, rev
             }
           }
+          for (id in gone) seen[id] = 1
         }
       ' | "$JQ" -R -s 'split("\n") | map(select(length > 0) | split("\u001f"))
             | reduce .[] as $r ({};
