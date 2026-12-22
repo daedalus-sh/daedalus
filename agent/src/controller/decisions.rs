@@ -826,7 +826,7 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
             // A revoke deleted a phone's tunnel and token: approval alone
             // brings back neither.
             if view.row.as_ref().is_some_and(|r| r.light) {
-                return Err("Pair the device again with “Add a phone or tablet”.".into());
+                return Err("Pair the device again with “Add a phone”.".into());
             }
             let mut steps = vec![Step::SetApproved { id: id.clone() }, Step::AfterDecision];
             // A row approves; with none, the key the controller holds

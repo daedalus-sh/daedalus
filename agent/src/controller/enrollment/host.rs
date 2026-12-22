@@ -54,7 +54,7 @@ impl Host<'_> {
             })
     }
 
-    pub(in crate::controller) fn inspect<T>(
+    pub(crate) fn inspect<T>(
         &mut self,
         action: impl FnOnce(&mut Controller, i64) -> Result<T>,
     ) -> Result<T> {

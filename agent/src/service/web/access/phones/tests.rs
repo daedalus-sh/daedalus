@@ -471,3 +471,87 @@ async fn an_address_is_slowed_down_and_others_are_not() -> Result<()> {
     assert_eq!(ask("10.0.0.8").await?.0, 400);
     Ok(())
 }
+
+/// The box's half of `agent/e2e-join.sh`: this door on a TCP port, for a
+/// phone in another process (ios/core/examples/join.rs) and an owner here.
+#[tokio::test]
+#[ignore = "run by agent/e2e-join.sh, with the phone's library as the client"]
+async fn e2e_with_the_phones_library() -> Result<()> {
+    let folder = std::path::PathBuf::from(std::env::var("E2E_JOIN")?);
+    let f = fixture()?.expect("run as root");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let door = listener.local_addr()?;
+    let gate = f.gate.clone();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let gate = gate.clone();
+            tokio::spawn(async move {
+                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                    let gate = gate.clone();
+                    async move {
+                        let (parts, body) = req.into_parts();
+                        gate.handle(parts, body).await
+                    }
+                });
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(hyper_util::rt::TokioIo::new(socket), service)
+                    .await;
+            });
+        }
+    });
+    let read = |name: &'static str| {
+        let file = folder.join(name);
+        async move {
+            for _ in 0..600 {
+                if let Ok(text) = std::fs::read_to_string(&file) {
+                    return text;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            panic!("the phone never wrote {name}");
+        }
+    };
+    let (id, ticket) = f.offer("ana", "look").await?;
+    let part = folder.join("code.part");
+    std::fs::write(&part, format!("{door}\n{}", ticket.link()?.as_str()))?;
+    std::fs::rename(part, folder.join("code"))?;
+
+    let digits = read("digits").await;
+    let shown = f.list().await?["joining"]["phone"].take();
+    assert_eq!(shown["digits"], digits.as_str());
+    assert!(f.peers.added.lock().unwrap().is_empty());
+    let form = json!({"id": id, "key": shown["key"], "password": PASSWORD});
+    assert_eq!(f.page("phones/approve", form).await?.0, 200);
+
+    let joined = read("joined").await;
+    let (key, token) = joined.split_once('\n').unwrap();
+    assert_eq!(shown["key"], key);
+    let mut digest = [0; 32];
+    digest.copy_from_slice(&<sha2::Sha256 as sha2::Digest>::digest(token));
+    let catalog =
+        daedalus_controller_core::operations::Catalog::load().map_err(anyhow::Error::msg)?;
+    let enrollment = f.gate.enrollment.as_ref().unwrap();
+    let allowed = || {
+        let ops = catalog.phone_operations();
+        ops.filter(|(endpoint, op)| {
+            enrollment
+                .patient(|host| {
+                    host.inspect(|c, at| c.device_operation(&digest, &catalog, endpoint, op, at))
+                })
+                .is_ok()
+        })
+        .count()
+    };
+    let all = catalog.phone_operations().count();
+    let look = allowed();
+    assert!(look > 0 && look < all, "{look} of {all}");
+    let row = f.list().await?["phones"][0].take();
+    let raise = json!({"id": row["id"], "level": "act", "password": PASSWORD});
+    assert_eq!(f.page("phones/level", raise).await?.0, 200);
+    assert_eq!(allowed(), all);
+    let revoke = json!({"id": row["id"]});
+    assert_eq!(f.page("phones/revoke", revoke).await?.0, 200);
+    assert_eq!(allowed(), 0);
+    println!("E2E_JOIN_OK: look {look} of {all}, act {all}, revoked 0");
+    Ok(())
+}
