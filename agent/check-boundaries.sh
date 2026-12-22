@@ -17,5 +17,5 @@ check_tree -p daedalus-queries
 check_tree -p daedalus-store
 check_tree -p daedalus-updates
 check_tree -p daedalus-deploy
-deny='^(tokio|hyper) |^daedalus-(controller-core|queries|edge|edge-protocol|store|root) '
-check_tree -p daedalus-agent --no-default-features
+deny='^(tokio|hyper|gtk|wry|tao|tauri) |^daedalus-(app|controller-core|queries|edge|edge-protocol|store|root) '
+check_tree -p daedalus-agent

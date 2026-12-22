@@ -178,7 +178,8 @@ fn get_json(url: &str) -> Option<J> {
     if host_of(url).is_none() || url.split(['/', '?', '#']).nth(2)?.contains('@') {
         return None;
     }
-    let agent = crate::os::tls(ureq::AgentBuilder::new())
+    let agent = ureq::AgentBuilder::new()
+        .tls_connector(crate::os::tls())
         .user_agent(crate::http::USER_AGENT)
         .redirects(0)
         .build();

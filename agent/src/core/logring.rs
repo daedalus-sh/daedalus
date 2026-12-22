@@ -1,5 +1,5 @@
 //! The log's last lines, kept in memory as well as written: what the
-//! machine's own window shows live (tray/window/). The service hands its
+//! machine's own window shows live (the app's This computer page). The service hands its
 //! lines over the local socket (`dashboard`), the menu bar app reads its own
 //! here. The same lines the file gets, at the level config.toml sets.
 

@@ -3,10 +3,9 @@
 # (Cargo.toml, Cargo.lock, build.rs, src/) and the integrations' in the
 # catalog (modules/<id>/ with a mod.rs), so a commit that touches anything
 # else in the repository does not rebuild it; its version names that source
-# (`+src.<hash>`, agent/README.md "Versions"). No tray
-# (`--no-default-features`), the controller (`controller`), only
-# `daedalus-agent`. The tests run in the
-# crate's own gate (agent/gate.sh) and in CI, not here.
+# (`+src.<hash>`, agent/README.md "Versions"). With the controller, and
+# without the desktop app. The tests run in the crate's own gate
+# (agent/gate.sh) and in CI, not here.
 {
   lib,
   rustPlatform,
@@ -39,6 +38,8 @@ let
         (crate + "/Cargo.lock")
         (crate + "/build.rs")
         (crate + "/src")
+        # The desktop app is a member of the workspace: its manifest alone.
+        (crate + "/app/Cargo.toml")
         (crate + "/core/Cargo.toml")
         (crate + "/core/src")
         (crate + "/controller-core")
@@ -69,7 +70,6 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ sqlite ];
   cargoLock.lockFile = crate + "/Cargo.lock";
-  buildNoDefaultFeatures = true;
   # The controller (src/controller/): what the box runs and a node's release
   # does not carry.
   buildFeatures = [ "controller" ];

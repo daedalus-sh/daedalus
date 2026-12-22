@@ -1,5 +1,5 @@
 //! The link's traffic, counted by kind, for the machine's own window
-//! (tray/window/): what this agent sent to the box and what came back,
+//! (the app's This computer page): what this agent sent to the box and what came back,
 //! each line counted once as it passed (link/tls.rs `Meter`).
 //!
 //! A line's kind is the first name in it: an event's `e`, a request's `m`;

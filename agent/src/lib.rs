@@ -3,26 +3,26 @@
 //! A Windows service (a launchd daemon on macOS, a systemd service on
 //! Linux) that holds the machine awake for as long as the box wants it to,
 //! keeps one connection to the controller, the box's own agent (node/link.rs),
-//! following the policy it carries, answers the tray, the session and the
+//! following the policy it carries, answers the app, the session and the
 //! verbs on a local socket that knows its callers (ipc/local/; nothing on
 //! the network, loopback included), samples the machine's telemetry, and
 //! updates itself to the newest `agent-v*` release of the engine repository; a session that —
 //! with the user's own login — runs `claude remote-control` the way the box
-//! runs its own (claude/); and a tray that shows what the service reports.
+//! runs its own (claude/). The app on the desktop — the box's screens in a
+//! window, and a small menu — is a crate of its own over this one (app/).
 //!
-//! Two executables from this crate (no `.exe` on macOS and Linux):
+//! Two executables (no `.exe` on macOS and Linux):
 //!
 //!   daedalus-agent.exe        the service and its verbs (src/bin/daedalus-agent.rs)
-//!   daedalus-agent-tray.exe   the tray icon (src/bin/daedalus-agent-tray.rs; feature `tray`)
+//!   daedalus-agent-tray.exe   the app (app/)
 //!
 //! Where each lands on the machine, with its config, state and logs:
 //! agent/README.md, "On the machine".
 //!
-//! Three roles, three modules: the service (service/), the
-//! `session` — Claude Code supervised and reported to the service, with no
-//! UI — and the `tray`, a UI over the session. The tray runs the session on
-//! Windows and macOS; on Linux the session is a user unit of its own
-//! (`daedalus-agent session`) and the tray only shows it; on the controller
+//! Two roles, two modules: the service (service/) and the `session` —
+//! Claude Code supervised and reported to the service, with no UI. The app
+//! runs the session on Windows and macOS; on Linux it is a user unit of its
+//! own (`daedalus-agent session`) and the app only shows it; on the controller
 //! it is a thread of the service. Which parts run at all — a node or the
 //! controller, whose local API socket (controller/api/) is the app's door —
 //! is core/role.rs's one table. The modules below are grouped by that:
@@ -31,12 +31,9 @@
 //! that differs by OS is behind `os` (os/mod.rs lists the surface); nothing
 //! else in the crate tests the target.
 
-// The roles: the service, the Claude session, the tray (the `tray`
-// feature: tray-icon, and GTK on Linux).
+// The roles: the service and the Claude session.
 pub mod service;
 pub mod session;
-#[cfg(feature = "tray")]
-pub mod tray;
 
 // What every part stands on, and how the parts talk on the machine.
 pub mod core;

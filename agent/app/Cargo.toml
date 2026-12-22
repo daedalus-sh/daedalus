@@ -1,0 +1,51 @@
+[package]
+name = "daedalus-app"
+version = "0.41.0"
+edition = "2021"
+rust-version = "1.95"
+description = "The Daedalus desktop app: the box's screens in a window, and a small menu."
+license = "MIT"
+publish = false
+build = "build.rs"
+
+# The name every installed agent updates by (update/feed.rs, role `tray`).
+[[bin]]
+name = "daedalus-agent-tray"
+path = "src/main.rs"
+
+[dependencies]
+daedalus-agent = { path = ".." }
+daedalus-core = { path = "../core" }
+daedalus-controller-core = { path = "../controller-core" }
+anyhow = "1"
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `custom-protocol` always: the pages are in the executable, in a debug build too.
+tauri = { version = "2.13", default-features = false, features = ["wry", "tray-icon", "image-png", "custom-protocol"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+zeroize = { version = "1", features = ["serde"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Whether Login Items has the service switched off, and that pane.
+objc2-service-management = { version = "0.3", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+serde_json = "1"
+tauri-build = { version = "2", default-features = false, features = [] }

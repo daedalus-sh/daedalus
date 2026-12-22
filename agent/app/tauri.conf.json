@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Daedalus Agent",
+  "identifier": "me.toscanini.daedalus-agent-tray",
+  "build": { "frontendDist": "../../ui/dist/controller" },
+  "bundle": { "active": false, "icon": ["icons/icon.png", "../assets/icon.ico"] },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: box: http://box.localhost; font-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "freezePrototype": true,
+      "capabilities": ["main"]
+    }
+  }
+}

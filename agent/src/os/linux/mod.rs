@@ -12,8 +12,7 @@
 //! - `systemd`: `install`, `uninstall` and `run` — the `svc` surface — and
 //!   the unit files they write;
 //! - `jobs`: Claude's server and resumed sessions as transient user units;
-//! - `telemetry`: the collector and its tiers;
-//! - `tray`: GTK's loop driving `tray::Tray` over the session unit.
+//! - `telemetry`: the collector and its tiers.
 //!
 //! The rest is here: paths, facts, the release's assets and Claude Code's
 //! command; unix.rs has what macOS shares.
@@ -26,8 +25,6 @@ mod power;
 pub mod runner;
 pub mod systemd;
 mod telemetry;
-#[cfg(feature = "tray")]
-pub mod tray;
 
 pub use super::unix::{
     claude_holder, connect_local, contain, create_private, ensure_private, file_owner,
@@ -164,7 +161,7 @@ pub fn hostname() -> Option<String> {
 /// compiled in, are used only when the system yields no root at all — a
 /// minimal image without ca-certificates — so the machine's store decides
 /// wherever it has one.
-pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
+pub fn tls() -> std::sync::Arc<impl ureq::TlsConnector + 'static> {
     let mut roots = rustls::RootCertStore::empty();
     let (valid, _) = roots
         .add_parsable_certificates(rustls_native_certs::load_native_certs().unwrap_or_default());
@@ -180,7 +177,7 @@ pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
     .expect("ring supports the default TLS versions")
     .with_root_certificates(roots)
     .with_no_client_auth();
-    builder.tls_config(std::sync::Arc::new(config))
+    std::sync::Arc::new(std::sync::Arc::new(config))
 }
 
 // ── update ────────────────────────────────────────────────────────────────
@@ -270,9 +267,6 @@ pub fn process_stats(pid: u32) -> Option<crate::jobs::ProcStats> {
 /// The tray shows the session unit — which runs with or without a
 /// desktop — through the service; it owns nothing.
 pub const TRAY_OWNS_SESSION: bool = false;
-
-#[cfg(feature = "tray")]
-pub use crate::tray::main as tray_main;
 
 #[cfg(test)]
 mod tests {

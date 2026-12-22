@@ -17,8 +17,7 @@
 //!   re-pins a paired machine too — moving the trust is an administrator's.
 //! - `install --pin`: the same keys through the same writer, before the
 //!   service starts.
-//! - the tray's "Pair with the box…" (`parse_pasted`, tray.rs
-//!   `pair_pasted`): the same verb, run elevated behind the OS's own prompt
+//! - the tray's "Pair with the box…" (`parse_pasted`, app/src/elevate.rs): the same verb, run elevated behind the OS's own prompt
 //!   (UAC, polkit, a Mac's password), with the pasted text
 //!   checked here first. The tray runs as the user and config.toml is the
 //!   service's, and naming the controller hands that controller the

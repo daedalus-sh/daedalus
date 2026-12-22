@@ -11,7 +11,7 @@
 //! (review B1): a root daemon that ran from `/Applications`, which every
 //! admin can rename entries in, could be swapped for another bundle without
 //! a password. The copy in `/Applications` is the user's own; opening it
-//! starts the menu bar app, or installs (tray.rs, "the first open").
+//! starts the menu bar app, or installs (app/src/os/macos.rs).
 //!
 //! Installing and updating are one path (review S2): the bundle is copied
 //! (`install`) or unpacked (the updater) into the slot's stage, where only

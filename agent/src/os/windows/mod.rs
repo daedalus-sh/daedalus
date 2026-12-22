@@ -1,5 +1,5 @@
-//! Windows: a LocalSystem service (`service`), a tray in the desktop session
-//! (`tray`), and the Win32 and registry readers behind the facts, the
+//! Windows: a LocalSystem service (`service`), the app in the desktop session
+//! (app/), and the Win32 and registry readers behind the facts, the
 //! network, the awake hold and the telemetry. What each file holds:
 //!
 //! - `facts`: the OS's name and version, the processor and memory;
@@ -9,7 +9,6 @@
 //! - `dpapi`: the identity key sealed under the machine's DPAPI scope;
 //! - `service`: `install`, `uninstall`, `run` and the tray started as the
 //!   console user — the `svc` surface;
-//! - `tray`: one instance, the Win32 message loop, Explorer as the opener;
 //! - `jobs`: Claude's server and resumed sessions as processes detached from
 //!   the tray, and `holder`: the pseudo-console a resumed session runs in;
 //! - `pipe`: the agent's local door, a named pipe that knows its callers;
@@ -31,10 +30,6 @@ mod power;
 pub mod runner;
 pub mod service;
 mod telemetry;
-#[cfg(feature = "tray")]
-pub mod tray;
-#[cfg(feature = "tray")]
-pub mod window;
 
 pub use acl::{create_private, ensure_private, file_owner, protect_data_dir};
 pub use dns::srv_lookup;
@@ -333,9 +328,8 @@ pub fn process_stats(pid: u32) -> Option<crate::jobs::ProcStats> {
 // ── HTTPS ─────────────────────────────────────────────────────────────────
 
 /// SChannel, through native-tls: the machine's trust store decides.
-pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
-    let tls = native_tls::TlsConnector::new().expect("the OS TLS stack initialises");
-    builder.tls_connector(std::sync::Arc::new(tls))
+pub fn tls() -> std::sync::Arc<impl ureq::TlsConnector + 'static> {
+    std::sync::Arc::new(native_tls::TlsConnector::new().expect("the OS TLS stack initialises"))
 }
 
 // ── the tray program ──────────────────────────────────────────────────────
@@ -343,6 +337,3 @@ pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
 /// The tray owns the session: it is the one process in the user's desktop
 /// session, where the Claude login is.
 pub const TRAY_OWNS_SESSION: bool = true;
-
-#[cfg(feature = "tray")]
-pub use crate::tray::main as tray_main;

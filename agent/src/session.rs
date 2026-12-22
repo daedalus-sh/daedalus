@@ -25,7 +25,7 @@
 //! (`Tick::VersionChanged`) so its runner can leave for the new one.
 //!
 //! Two runners drive the same `tick`: the tray on Windows and macOS
-//! (tray.rs), on a thread of its own beside the menu's, which draws what
+//! (app/), on a thread of its own beside the menu's, which draws what
 //! each poll returns, and `daedalus-agent session` (`run` below), headless
 //! — the Linux user unit, which runs with nobody logged in. A Linux tray
 //! does not own a session: it shows the one the unit runs, through the
@@ -66,7 +66,7 @@ pub enum Tick {
     VersionChanged,
 }
 
-/// What a tray stands over (tray/): the session it runs (`Session`, on
+/// What the app stands over (app/): the session it runs (`Session`, on
 /// Windows and macOS) or one it watches through the service (`Watcher`, on
 /// Linux).
 pub trait Backing: Send {

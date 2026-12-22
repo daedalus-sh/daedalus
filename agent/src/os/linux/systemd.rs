@@ -1,6 +1,6 @@
 //! The Linux side of `install`, `uninstall` and `run` — Linux's `os::svc`:
-//! a root system service, a user unit for the session, and an XDG
-//! autostart entry for the tray.
+//! a root system service, a user unit for the session, and the app's two
+//! desktop entries.
 //!
 //!   /etc/systemd/system/daedalus-agent.service
 //!       the service, as root, at boot, restarted whenever it exits —
@@ -16,8 +16,10 @@
 //!       (`daedalus-claude-rc.service`, jobs/), so restarting or
 //!       updating the agent never ends a Claude session.
 //!   /etc/xdg/autostart/daedalus-agent-tray.desktop
-//!       the tray, at every graphical login, where the release carried one
+//!       the app, at every graphical login, where the release carried one
 //!       (x86_64); a UI over the session, owning nothing.
+//!   /usr/local/share/applications/daedalus-agent-tray.desktop
+//!       the same in the desktop's list of applications: opens its window.
 //!
 //! Who the session belongs to, and whether `install` turned lingering on,
 //! is kept in the data directory's `session.json`, so `uninstall` undoes
@@ -53,6 +55,7 @@ pub const SESSION_UNIT: &str = "daedalus-agent-session.service";
 const SERVICE_PATH: &str = "/etc/systemd/system/daedalus-agent.service";
 const SESSION_PATH: &str = "/etc/systemd/user/daedalus-agent-session.service";
 const AUTOSTART_PATH: &str = "/etc/xdg/autostart/daedalus-agent-tray.desktop";
+const LAUNCHER_PATH: &str = "/usr/local/share/applications/daedalus-agent-tray.desktop";
 const DOCS: &str = "https://github.com/daedalus-sh/daedalus/tree/main/agent";
 
 /// systemd restarts the session unit and XDG autostart starts the tray;
@@ -116,19 +119,29 @@ pub fn session_unit(exe: &Path) -> String {
     )
 }
 
-/// The tray's XDG autostart entry: every graphical login starts it.
-pub fn autostart_entry(tray: &Path) -> String {
+/// The app's desktop entry, up to what tells the two apart.
+fn desktop_entry(app: &Path, rest: &str) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=Daedalus Agent\n\
-         Comment=This machine as the box sees it: the awake hold, updates, Claude remote control\n\
-         Exec={tray}\n\
-         Terminal=false\n\
-         NoDisplay=true\n\
-         X-GNOME-Autostart-enabled=true\n",
-        tray = desktop_quote(&tray.display().to_string())
+         Comment=The box, and this computer as it sees it\n\
+         Exec={app}{rest}",
+        app = desktop_quote(&app.display().to_string())
     )
+}
+
+/// The app's XDG autostart entry: every graphical login starts it.
+pub fn autostart_entry(app: &Path) -> String {
+    desktop_entry(
+        app,
+        "\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+    )
+}
+
+/// The app in the list of applications, which opens its window.
+pub fn launcher_entry(app: &Path) -> String {
+    desktop_entry(app, " --window\nTerminal=false\nCategories=Utility;\n")
 }
 
 /// A path as one word of a systemd command line (systemd.service(5),
@@ -552,23 +565,28 @@ pub fn install(cfg: &Config) -> Result<()> {
         ),
     }
 
-    // The tray, where the release carried one.
+    // The app, where the release carried one.
     let tray = bin.join(TRAY_EXE);
     if tray.exists() {
         std::fs::create_dir_all("/etc/xdg/autostart").context("creating /etc/xdg/autostart")?;
         write_public(AUTOSTART_PATH, &autostart_entry(&tray))
-            .context("writing the tray's autostart entry")?;
-        println!("tray registered for every graphical login ({AUTOSTART_PATH})");
+            .context("writing the app's autostart entry")?;
+        std::fs::create_dir_all("/usr/local/share/applications")
+            .context("creating /usr/local/share/applications")?;
+        write_public(LAUNCHER_PATH, &launcher_entry(&tray))
+            .context("writing the app's launcher entry")?;
+        println!("app registered for every graphical login ({AUTOSTART_PATH})");
     } else {
         let _ = std::fs::remove_file(AUTOSTART_PATH);
-        println!("no {TRAY_EXE} beside the service; this machine runs without a tray");
+        let _ = std::fs::remove_file(LAUNCHER_PATH);
+        println!("no {TRAY_EXE} beside the service; this machine runs without the app");
     }
 
     Ok(())
 }
 
 /// `daedalus-agent uninstall`: stop and remove the service, the session and
-/// the tray's entry, stop the Claude server, and turn lingering off if
+/// the app's entries, stop the Claude server, and turn lingering off if
 /// `install` turned it on. The binaries, config and identity stay.
 pub fn uninstall() -> Result<()> {
     require_root_and_systemd("uninstall")?;
@@ -598,14 +616,14 @@ pub fn uninstall() -> Result<()> {
         }
     }
     let _ = systemctl(&["disable", "--now", SERVICE_UNIT]);
-    for p in [SERVICE_PATH, SESSION_PATH, AUTOSTART_PATH] {
+    for p in [SERVICE_PATH, SESSION_PATH, AUTOSTART_PATH, LAUNCHER_PATH] {
         if Path::new(p).exists() {
             std::fs::remove_file(p).with_context(|| format!("removing {p}"))?;
         }
     }
     let _ = std::fs::remove_file(session_record());
     systemctl(&["daemon-reload"])?;
-    println!("service, session and tray entry removed; the data directory stays");
+    println!("service, session and app entries removed; the data directory stays");
     Ok(())
 }
 
@@ -676,11 +694,22 @@ WantedBy=default.target
             r#"[Desktop Entry]
 Type=Application
 Name=Daedalus Agent
-Comment=This machine as the box sees it: the awake hold, updates, Claude remote control
+Comment=The box, and this computer as it sees it
 Exec="/opt/daedalus-agent/bin/daedalus-agent-tray"
 Terminal=false
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
+"#
+        );
+        assert_eq!(
+            launcher_entry(Path::new("/opt/daedalus-agent/bin/daedalus-agent-tray")),
+            r#"[Desktop Entry]
+Type=Application
+Name=Daedalus Agent
+Comment=The box, and this computer as it sees it
+Exec="/opt/daedalus-agent/bin/daedalus-agent-tray" --window
+Terminal=false
+Categories=Utility;
 "#
         );
         // The entry parses as the desktop entry the inventory reads.

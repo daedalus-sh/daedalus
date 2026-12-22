@@ -46,9 +46,8 @@
 //! - telemetry: the `Collector` and the OS-updates reader (telemetry.rs);
 //! - `svc`: installing, removing and running the service, and starting
 //!   the tray (the verbs in bin/daedalus-agent.rs, the watchdog in lib.rs);
-//! - the tray: whether it owns the session or shows one that runs
-//!   elsewhere (`TRAY_OWNS_SESSION`, tray.rs), its entry point, and its
-//!   platform loop (`tray`, driven by tray.rs).
+//! - the app: whether it owns the session or shows one that runs
+//!   elsewhere (`TRAY_OWNS_SESSION`); the rest of it is app/src/os/.
 
 #[cfg(unix)]
 mod unix;
@@ -129,8 +128,6 @@ pub mod runner {
 // telemetry
 pub use imp::{read_updates, Collector};
 // the tray: its relation to the session, and the tray program's entry point
-#[cfg(feature = "tray")]
-pub use imp::tray_main;
 pub use imp::TRAY_OWNS_SESSION;
 
 /// The service: registered, removed, run, and the tray started from it.
@@ -147,24 +144,7 @@ pub mod svc {
 #[cfg(target_os = "macos")]
 pub mod mac {
     pub use super::imp::bundle;
-    pub use super::imp::launchd::{install_with, uninstall_app, Options};
-}
-
-/// The dashboard's window (tray/window/), where the OS has one.
-#[cfg(all(feature = "tray", any(windows, target_os = "macos")))]
-pub use imp::window;
-
-/// The tray's platform side: the loop that drives `tray::Tray`, opening a
-/// URL or folder, joining the box (the key asked for, then `pair`
-/// elevated), on a Mac logging out, uninstalling and Login
-/// Items, and leaving for a new binary.
-#[cfg(feature = "tray")]
-pub mod tray {
-    #[cfg(any(target_os = "macos", windows))]
-    pub use super::imp::tray::copy;
-    #[cfg(unix)]
-    pub use super::imp::tray::tunnel;
-    pub use super::imp::tray::{join, open, pair_elevated, relaunch_self, run};
-    #[cfg(target_os = "macos")]
-    pub use super::imp::tray::{log_out, open_login_items, service_switched_off, uninstall};
+    pub use super::imp::launchd::{
+        account_of_uid, daemon_plist, install_with, start_tray, uninstall_app, Options, TRAY_LABEL,
+    };
 }

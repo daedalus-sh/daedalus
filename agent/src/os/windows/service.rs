@@ -493,7 +493,7 @@ pub fn as_console_user(cmdline: &str) -> Result<ConsoleChild> {
 // ── the Start menu ─────────────────────────────────────────────────────────
 //
 // "Daedalus Agent" in every user's Start menu: the tray with `--window`,
-// which opens the dashboard (tray/window/), or asks the running tray to.
+// which opens the window, or asks the running app to.
 // With the tray icon hidden it is the way back in.
 
 fn start_menu_entry() -> std::path::PathBuf {

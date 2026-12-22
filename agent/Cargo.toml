@@ -15,7 +15,7 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy"]
+members = [".", "app", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy"]
 default-members = [".", "core", "queries", "controller-core", "edge-protocol", "updates"]
 
 [lib]
@@ -27,28 +27,13 @@ path = "src/lib.rs"
 name = "daedalus-agent"
 path = "src/bin/daedalus-agent.rs"
 
-# The tray: a windowless program in the desktop session that shows what the
-# service reports (and on Windows and macOS supervises Claude Code). Separate
-# binary so it can be a GUI-subsystem executable (no console window at
-# logon) while the verbs keep their console. On Linux it links GTK, so it is
-# built for glibc only; the static musl service is built without the `tray`
-# feature (`--no-default-features --bin daedalus-agent`), which skips it.
-[[bin]]
-name = "daedalus-agent-tray"
-path = "src/bin/daedalus-agent-tray.rs"
-required-features = ["tray"]
-
 [features]
-default = ["tray"]
 # The controller: the agent on the box (controller/), Linux only. Nix builds
 # it with this; a node's release does not.
 controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder"]
 # Registries that link machines without an enrollment authority, for a test
 # crate outside this one (session-host/interop). Never in a build that ships.
 testing = []
-# The tray's dependencies: tray-icon everywhere, tao's event loop and Login
-# Items' status on macOS, GTK's on Linux.
-tray = ["dep:tray-icon", "dep:tao", "dep:gtk", "dep:objc2-service-management", "dep:objc2-foundation", "dep:wry", "dep:raw-window-handle"]
 
 [dependencies]
 daedalus-redact = { path = "redact" }
@@ -118,11 +103,6 @@ ureq = { version = "2", default-features = false, features = ["json", "gzip", "n
 native-tls = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-tray-icon = { version = "0.25", optional = true }
-# The dashboard window (tray/window/): WebView2 in a Win32 window of the
-# tray's own, handed to wry by its handle.
-wry = { version = "0.58.2", optional = true, default-features = false }
-raw-window-handle = { version = "0.6", optional = true }
 jpeg-encoder = "0.6"
 windows-service = "0.8"
 windows = { version = "0.61", features = [
@@ -166,7 +146,6 @@ windows = { version = "0.61", features = [
   "Win32_System_WinRT_Direct3D11",
   "Win32_System_WinRT_Graphics_Capture",
   "Win32_System_LibraryLoader",
-  "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
@@ -175,24 +154,11 @@ windows = { version = "0.61", features = [
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# The menu bar app: tray-icon draws the item, tao runs the main-thread event
-# loop AppKit requires and the dashboard's window (tray/window/), wry the
-# WKWebView in it. An accessory process (no Dock icon) while that window is
-# closed.
 [target.'cfg(target_os = "macos")'.dependencies]
-tray-icon = { version = "0.25", optional = true }
-tao = { version = "0.37", optional = true }
-wry = { version = "0.58.2", optional = true, default-features = false }
 # The game window to take a picture of (node/league/screen/capture_mac.rs):
-# CGWindowListCopyWindowInfo. Both are tao's already.
+# CGWindowListCopyWindowInfo.
 core-graphics = "0.25"
 core-foundation = "0.10"
-# Whether the user switched the service off in System Settings › Login
-# Items (`SMAppService.statusForLegacyURL`), and opening that pane: the
-# menu bar app's one read of Background Task Management. objc2 and
-# objc2-foundation are tao's already.
-objc2-service-management = { version = "0.3", optional = true, default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSString", "NSURL"] }
 # Info.plist, the LaunchServices handlers and the install history read in
 # process, binary or XML, from a bounded regular-file read (no `plutil`).
 plist = { version = "1", default-features = false }
@@ -201,16 +167,12 @@ plist = { version = "1", default-features = false }
 # its OpenSSL. The trust store is the system's CA bundle
 # (rustls-native-certs); Mozilla's roots (webpki-roots) are the fallback
 # only when the system yields none — a container or a minimal image without
-# ca-certificates (os/linux/mod.rs `tls`). The tray: GTK's main loop, and
-# tray-icon over AppIndicator, which it loads at run time
-# (libayatana-appindicator3); no libxdo, the menu has no accelerators.
+# ca-certificates (os/linux/mod.rs `tls`).
 [target.'cfg(target_os = "linux")'.dependencies]
 ureq = { version = "2", default-features = false, features = ["json", "gzip", "tls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 rustls-native-certs = "0.7"
 webpki-roots = "0.26"
-gtk = { version = "0.18", optional = true }
-tray-icon = { version = "0.25", default-features = false, features = ["libappindicator"], optional = true }
 
 # The app's TypeScript wire types are generated from this crate's types by a
 # test (src/ts.rs), so ts-rs is a dev-dependency: no release binary links it.

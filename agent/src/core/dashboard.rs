@@ -1,5 +1,5 @@
 //! The dashboard document: everything the machine's own window shows
-//! (tray/window/), in one read of the local socket (`dashboard`) — the
+//! (the app's This computer page), in one read of the local socket (`dashboard`) — the
 //! status document, the last telemetry sample without its long lists, the
 //! link's traffic by kind, what the game readers look at, the providers,
 //! the service's own use of the machine, and its log since the window's

@@ -6,7 +6,12 @@
 //! system's CA bundle, so one static binary runs on every distribution
 //! without its OpenSSL (`os::tls`).
 
+use std::io::{Read, Write};
 use std::sync::OnceLock;
+
+use ureq::TlsConnector;
+
+use crate::net::Sock;
 
 /// What every request says it is: this build's version (`crate::VERSION`).
 pub const USER_AGENT: &str = concat!("daedalus-agent/", env!("DAEDALUS_VERSION"));
@@ -16,9 +21,49 @@ pub fn agent() -> ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT
         .get_or_init(|| {
-            crate::os::tls(ureq::AgentBuilder::new())
+            ureq::AgentBuilder::new()
+                .tls_connector(crate::os::tls())
                 .user_agent(USER_AGENT)
                 .build()
         })
         .clone()
+}
+
+/// TLS to `host` over a connection already made (net.rs `Dialer`), with the
+/// trust every other request has.
+pub fn secure(host: &str, sock: Sock) -> Result<Box<dyn ureq::ReadWrite>, String> {
+    crate::os::tls()
+        .connect(host, Box::new(Carrier(sock)))
+        .map_err(|e| e.to_string())
+}
+
+/// A `Sock` as the TLS stacks take one.
+struct Carrier(Sock);
+
+impl std::fmt::Debug for Carrier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Carrier")
+    }
+}
+impl Read for Carrier {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+impl Write for Carrier {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+impl ureq::ReadWrite for Carrier {
+    fn socket(&self) -> Option<&std::net::TcpStream> {
+        match &self.0 {
+            Sock::Tcp(s) => Some(s),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Sock::Tunnel(_) => None,
+        }
+    }
 }

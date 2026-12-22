@@ -10,8 +10,6 @@
 //!   it is staged, sealed and checked before it replaces the one there;
 //! - `launchd`: `install`, `uninstall`, `run` and the menu bar app's
 //!   kickstart — the `svc` surface;
-//! - `tray`: one instance, the tao event loop that drives `tray::Tray`,
-//!   `open` as the opener;
 //! - `jobs`: Claude's server and resumed sessions as launchd jobs of the
 //!   user's gui domain;
 //! - `telemetry`: the collector and its tiers.
@@ -28,10 +26,6 @@ mod net;
 mod power;
 pub mod runner;
 mod telemetry;
-#[cfg(feature = "tray")]
-pub mod tray;
-#[cfg(feature = "tray")]
-pub mod window;
 
 pub use super::unix::{
     claude_holder, connect_local, contain, create_private, ensure_private, file_owner,
@@ -299,9 +293,8 @@ pub fn process_stats(pid: u32) -> Option<crate::jobs::ProcStats> {
 // ── HTTPS ─────────────────────────────────────────────────────────────────
 
 /// Security.framework, through native-tls: the machine's trust store decides.
-pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
-    let tls = native_tls::TlsConnector::new().expect("the OS TLS stack initialises");
-    builder.tls_connector(std::sync::Arc::new(tls))
+pub fn tls() -> std::sync::Arc<impl ureq::TlsConnector + 'static> {
+    std::sync::Arc::new(native_tls::TlsConnector::new().expect("the OS TLS stack initialises"))
 }
 
 // ── the tray program ──────────────────────────────────────────────────────
@@ -309,6 +302,3 @@ pub fn tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
 /// The menu bar app owns the session: it is the one process in the user's
 /// Aqua session, where the Claude login (the keychain) is.
 pub const TRAY_OWNS_SESSION: bool = true;
-
-#[cfg(feature = "tray")]
-pub use crate::tray::main as tray_main;
