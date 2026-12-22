@@ -127,7 +127,7 @@ assert lib.assertMsg (
         database = fleet.appDatabases.${id}.envFile;
         attached =
           run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
-        inherit (fleet) machineState operator;
+        inherit (fleet) machineState operator baseDomain;
         inherit (fleet.allocations) subnet;
         peer =
           run: name:

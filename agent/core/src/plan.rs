@@ -150,18 +150,28 @@ pub struct Limits {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Address {
     pub run: String,
     pub port: u16,
     /// A GET; any answer under 500 is alive.
     pub health: Option<String>,
+    /// What the GET carries: the prober holds the variable's value.
+    pub health_key: Option<HealthKey>,
     /// Only the proxy may reach it.
     #[serde(default)]
     pub isolated: bool,
     /// The private network asked for, when the machine has none for it yet.
     pub subnet: Option<String>,
     pub metrics: Option<Metrics>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HealthKey {
+    pub header: String,
+    pub scheme: Option<String>,
+    pub variable: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -220,6 +230,8 @@ pub struct Client {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Route {
     pub address: String,
+    /// The first label of its hostname; absent, the app's ID.
+    pub host: Option<String>,
     #[serde(default)]
     pub may_be_public: bool,
     /// Reachable from outside the house.
@@ -235,6 +247,7 @@ pub enum Need<'a> {
     Secret(Source),
     Limits,
     WaitsFor,
+    HealthKey,
     Isolated,
     Metrics,
     OpenGet,
@@ -244,6 +257,7 @@ pub enum Need<'a> {
     Dashboards,
     MayBePublic,
     Remote,
+    Host,
     Native(&'a str),
 }
 
@@ -352,6 +366,11 @@ impl Plan {
             }
             for (name, a) in &app.addresses {
                 need(
+                    a.health_key.is_some(),
+                    format!("addresses.{name}.healthKey"),
+                    Need::HealthKey,
+                );
+                need(
                     a.isolated,
                     format!("addresses.{name}.isolated"),
                     Need::Isolated,
@@ -394,6 +413,11 @@ impl Plan {
                 route.is_some_and(|r| r.remote),
                 "route.remote".into(),
                 Need::Remote,
+            );
+            need(
+                route.is_some_and(|r| r.host.is_some()),
+                "route.host".into(),
+                Need::Host,
             );
             for effect in app.native.keys() {
                 need(true, format!("native.{effect}"), Need::Native(effect));
@@ -530,6 +554,11 @@ mod tests {
         assert_eq!(
             needs,
             [
+                "apps.calibre-web.addresses.web.healthKey",
+                "apps.calibre-web.addresses.web.isolated",
+                "apps.calibre-web.signIn.open",
+                "apps.calibre-web.signIn.as",
+                "apps.calibre-web.route.host",
                 "apps.cleanuparr.addresses.web.isolated",
                 "apps.cleanuparr.clients",
                 "apps.grocy.files",

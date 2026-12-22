@@ -25,7 +25,10 @@ let
       limits = "limits";
       waitsFor = "wait";
     };
-    address.metrics = "metrics";
+    address = {
+      metrics = "metrics";
+      healthKey = "healthKey";
+    };
     signIn = {
       open = "open";
       as = "as";

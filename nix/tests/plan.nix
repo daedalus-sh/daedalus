@@ -29,6 +29,7 @@ let
     version = 1;
     machine = "box";
     apps = lib.genAttrs [
+      "calibre-web"
       "cleanuparr"
       "grocy"
       "janitorr"
@@ -54,6 +55,7 @@ let
         attached = _: [ ];
         secretPath = name: "/run/secrets/${name}";
         machineState = "/state";
+        baseDomain = "example.org";
         operator = {
           user = "op";
           group = "op";
@@ -118,7 +120,7 @@ assert lib.all (c: fails (check nixos (with' c))) [
   { native.unknown = "x"; }
 ];
 assert fails (check plain document);
-assert check plain (document // { apps = removeAttrs document.apps [ "grocy" ]; }) != null;
+assert check plain (document // { apps = { inherit (document.apps) metube; }; }) != null;
 assert container.environmentFiles == [ "/run/secrets/metube-env" ];
 assert rendered.sops.secrets.metube-env == "/vault/metube/env.sops";
 assert

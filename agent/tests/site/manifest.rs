@@ -159,6 +159,12 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             .map(|v| v.as_str().unwrap().into())
             .collect()
     };
+    let variable = |v: &Value| {
+        let v = v.as_str().unwrap().as_bytes();
+        v.first().is_some_and(u8::is_ascii_uppercase)
+            && v.iter()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_')
+    };
     let file = |v: &Value| {
         v.as_str()
             .unwrap()
@@ -208,12 +214,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             matches!(source, "entered" | "generated" | "database" | "mail")
                 && secret.get("variable").is_some() == matches!(source, "generated" | "mail")
-                && secret.get("variable").is_none_or(|v| {
-                    let v = v.as_str().unwrap().as_bytes();
-                    v.first().is_some_and(u8::is_ascii_uppercase)
-                        && v.iter()
-                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_')
-                })
+                && secret.get("variable").is_none_or(variable)
                 && (secret.get("required").is_none() || source == "entered")
                 && m["runs"]
                     .as_object()
@@ -414,8 +415,25 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             w.get("signedInAs").is_none_or(|a| w["isolated"] == true
                 && header(&a["header"])
-                && a.get("user").is_some()),
+                && (a.get("user").is_some() != a.get("setting").is_some())
+                && a.get("setting")
+                    .is_none_or(|s| m["settings"][s.as_str().unwrap()]["type"] == "string")),
             "root.services.{key}.signedInAs"
+        );
+        ensure!(
+            w.get("host").is_none_or(|h| {
+                let h = h.as_str().unwrap();
+                !h.starts_with('-')
+                    && !h.ends_with('-')
+                    && h.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            }),
+            "root.services.{key}.host"
+        );
+        ensure!(
+            w.get("healthKey")
+                .is_none_or(|k| header(&k["header"]) && variable(&k["variable"])),
+            "root.services.{key}.healthKey"
         );
         ensure!(
             w.get("remote")

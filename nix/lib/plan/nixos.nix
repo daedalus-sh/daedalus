@@ -70,9 +70,15 @@
       "run"
       "port"
       "health"
+      "healthKey"
       "isolated"
       "subnet"
       "metrics"
+    ];
+    healthKey = [
+      "header"
+      "scheme"
+      "variable"
     ];
     metrics = [
       "path"
@@ -104,6 +110,7 @@
     ];
     route = [
       "address"
+      "host"
       "mayBePublic"
       "remote"
     ];
@@ -126,6 +133,7 @@
       # where the box keeps what it makes for itself, and who owns it
       machineState,
       operator,
+      baseDomain,
       # run -> a service it was given a link to -> its address there
       peer,
       # the site's sealed files, one folder per app
@@ -262,6 +270,13 @@
           authBypassRule = lib.mkIf (opened != "") opened;
           authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
             ${app.signIn.as.header} = app.signIn.as.user;
+          };
+          hostname = lib.mkIf (app.route ? host) (lib.mkDefault "${app.route.host}.${baseDomain}");
+          # The prober fills the variable in; the key is never in the store.
+          healthHeaders = lib.mkIf (web ? healthKey) {
+            ${web.healthKey.header} =
+              lib.optionalString (web.healthKey ? scheme) "${web.healthKey.scheme} "
+              + "\${${web.healthKey.variable}}";
           };
           serviceName = web.run;
           inherit (web) port;

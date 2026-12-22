@@ -102,6 +102,7 @@ in
       }
       // when (web.isolated or false) { isolated = true; }
       // when (web ? subnet) { inherit (web) subnet; }
+      // when (web ? healthKey) { inherit (web) healthKey; }
       // when (m ? scrape && !(m.scrape ? port)) { inherit metrics; };
     };
 }
@@ -109,6 +110,7 @@ in
   route = {
     address = "web";
   }
+  // when (web ? host) { inherit (web) host; }
   // when (web.allowPublic or false) { mayBePublic = true; }
   // when (web ? remote && setting web.remote) { remote = true; };
 }
@@ -120,7 +122,12 @@ in
   }
   // when (web ? unauthenticatedGet) { openGet = web.unauthenticatedGet; }
   // when (web ? open) { inherit (web) open; }
-  // when (web ? signedInAs) { as = web.signedInAs; };
+  // when (web ? signedInAs) {
+    as = {
+      inherit (web.signedInAs) header;
+      user = web.signedInAs.user or (setting web.signedInAs.setting);
+    };
+  };
 }
 // when (m.clients != { }) {
   clients = lib.mapAttrs (

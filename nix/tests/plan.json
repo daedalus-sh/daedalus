@@ -1,5 +1,81 @@
 {
   "apps": {
+    "calibre-web": {
+      "addresses": {
+        "web": {
+          "health": "/opds",
+          "healthKey": {
+            "header": "Authorization",
+            "scheme": "Basic",
+            "variable": "CALIBREWEB_OPDS_AUTH"
+          },
+          "isolated": true,
+          "port": 8083,
+          "run": "calibre-web",
+          "subnet": "10.89.3.0/24"
+        }
+      },
+      "folders": {
+        "calibre-library": {
+          "owner": 0,
+          "path": "/srv/calibre-web/calibre-library"
+        },
+        "config": {
+          "owner": 0,
+          "path": "/srv/calibre-web/config"
+        },
+        "cwa-book-ingest": {
+          "owner": 0,
+          "path": "/srv/calibre-web/cwa-book-ingest"
+        }
+      },
+      "icon": "icon-calibre-web.svg",
+      "name": "Calibre-Web",
+      "route": {
+        "address": "web",
+        "host": "calibre"
+      },
+      "runs": {
+        "calibre-web": {
+          "environment": {
+            "PGID": "0",
+            "PUID": "0"
+          },
+          "image": "docker.io/crocodilestick/calibre-web-automated:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "config",
+              "target": "/config"
+            },
+            {
+              "folder": "calibre-library",
+              "target": "/calibre-library"
+            },
+            {
+              "folder": "cwa-book-ingest",
+              "target": "/cwa-book-ingest"
+            }
+          ]
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "as": {
+          "header": "Remote-User",
+          "user": "admin"
+        },
+        "description": "Ebook library",
+        "groups": [
+          "admins"
+        ],
+        "open": {
+          "prefixes": [
+            "/opds",
+            "/kobo"
+          ]
+        }
+      }
+    },
     "cleanuparr": {
       "addresses": {
         "web": {

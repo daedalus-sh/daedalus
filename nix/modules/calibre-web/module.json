@@ -2,9 +2,29 @@
   "version": 1,
   "id": "calibre-web",
   "kind": "app",
-  "name": "Calibre Web",
+  "name": "Calibre-Web",
   "icon": "icon-calibre-web.svg",
-  "components": {"calibre-web": {"pin": "calibre-web"}},
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Groups allowed through the box's sign-in.",
+      "default": ["admins"]
+    },
+    "libraryUser": {
+      "type": "string",
+      "scope": "box",
+      "label": "The Calibre-Web account everybody who passes the sign-in uses.",
+      "default": "admin"
+    }
+  },
+  "components": {
+    "calibre-web": {
+      "project": "crocodilestick/Calibre-Web-Automated",
+      "pin": "calibre-web",
+      "repository": "docker.io/crocodilestick/calibre-web-automated"
+    }
+  },
   "runs": {
     "calibre-web": {
       "component": "calibre-web",
@@ -13,22 +33,43 @@
     }
   },
   "resources": {
-    "config": {"target": "/config", "state": "books/calibre-web"},
-    "calibre-library": {"target": "/calibre-library", "data": "books/library"},
-    "cwa-book-ingest": {"target": "/cwa-book-ingest", "data": "books/ingest"}
+    "config": {"uid": 0, "target": "/config", "state": "books/calibre-web"},
+    "calibre-library": {"uid": 0, "target": "/calibre-library", "data": "books/library"},
+    "cwa-book-ingest": {"uid": 0, "target": "/cwa-book-ingest", "data": "books/ingest"}
   },
-  "native": {
-    "requires": {"storage": "Shared library and import directories"},
-    "state": ["books/calibre-web", "data:books/ingest", "data:books/library"],
-    "databases": [],
-    "slots": [],
-    "registrations": ["calibre-web"],
-    "units": [],
-    "timers": [],
-    "routes": {
-      "calibre-web": {"run": "calibre-web", "probe": "/opds", "auth": "oidc", "port": 8083, "reach": "home"}
+  "services": {
+    "web": {
+      "run": "calibre-web",
+      "port": 8083,
+      "host": "calibre",
+      "healthPath": "/opds",
+      "healthKey": {"header": "Authorization", "scheme": "Basic", "variable": "CALIBREWEB_OPDS_AUTH"},
+      "reach": "home",
+      "isolated": true,
+      "subnet": "10.89.3.0/24",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Ebook library",
+      "signedInAs": {"header": "Remote-User", "setting": "libraryUser"},
+      "open": {"prefixes": ["/opds", "/kobo"]}
+    }
+  },
+  "metricInputs": {"BOOKS_STORAGE": "media.calibre.storage"},
+  "calls": {
+    "services": {
+      "calibre-web": {
+        "pin": "10.89.244.0/24",
+        "keys": ["CALIBREWEB_USER", "CALIBREWEB_PASS"],
+        "auth": {"kind": "basic"}
+      }
     },
-    "listeners": {}
+    "calls": {
+      "stats": {
+        "service": "calibre-web",
+        "path": "/opds/stats",
+        "fields": ["/books", "/authors", "/categories", "/series"]
+      }
+    }
   },
   "reads": {
     "stats": {"operation": "books.library.calibre.v1", "binding": "web:calibre-web", "path": "/opds/stats", "slot": "CALIBREWEB_USER:CALIBREWEB_PASS", "fields": ["books", "authors", "series", "categories"]}

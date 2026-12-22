@@ -353,7 +353,27 @@ let
       )
       # The header that tells the app who passed. Only the proxy may reach it.
       && require "${p}.signedInAs" (
-        !(s ? signedInAs) || ((s.isolated or false) && headerOK s.signedInAs.header && s.signedInAs ? user)
+        !(s ? signedInAs)
+        || (
+          (s.isolated or false)
+          && headerOK s.signedInAs.header
+          # One account for everybody: always the same, or the site's choice.
+          &&
+            lib.count (k: s.signedInAs ? ${k}) [
+              "user"
+              "setting"
+            ] == 1
+          && (!(s.signedInAs ? setting) || (m.settings.${s.signedInAs.setting}.type or null) == "string")
+        )
+      )
+      # The first label of its address, where that is not the app's own ID.
+      && require "${p}.host" (
+        !(s ? host) || builtins.match "[a-z0-9]([a-z0-9-]*[a-z0-9])?" s.host != null
+      )
+      # The probe signs in with a key the prober holds: without one, an app
+      # that answers 401 looks healthy whatever is behind it.
+      && require "${p}.healthKey" (
+        !(s ? healthKey) || headerOK s.healthKey.header && variableOK s.healthKey.variable
       )
       && require "${p}.remote" (!(s ? remote) || (m.settings.${s.remote}.type or null) == "boolean")
       && require p (

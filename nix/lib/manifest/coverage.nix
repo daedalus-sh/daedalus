@@ -110,9 +110,10 @@ let
       && require "state" (
         same actual.state (
           map state (
-            n.state or (lib.mapAttrsToList (k: r: r.state or "${id}/${k}") (
-              lib.filterAttrs (_: r: r ? uid && !(r ? option)) m.resources
-            ))
+            n.state
+              or (lib.mapAttrsToList (k: r: if r ? data then "data:${r.data}" else r.state or "${id}/${k}") (
+                lib.filterAttrs (_: r: r ? uid && !(r ? option)) m.resources
+              ))
           )
         )
       )
