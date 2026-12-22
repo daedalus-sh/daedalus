@@ -126,6 +126,84 @@
         }
       }
     },
+    "janitorr": {
+      "addresses": {},
+      "files": {
+        "config-application-yml": {
+          "asset": "assets/application.yml",
+          "peers": [
+            "sonarr",
+            "radarr",
+            "bazarr"
+          ]
+        }
+      },
+      "folders": {
+        "data": {
+          "given": true,
+          "path": "/srv/janitorr/data"
+        },
+        "data-media-leaving-soon": {
+          "group": 1001,
+          "owner": 1002,
+          "path": "/srv/janitorr/data-media-leaving-soon"
+        },
+        "home": {
+          "owner": 0,
+          "path": "/srv/janitorr/home"
+        },
+        "logs": {
+          "group": 1001,
+          "owner": 1002,
+          "path": "/srv/janitorr/logs"
+        }
+      },
+      "icon": "icon-janitorr.png",
+      "name": "Janitorr",
+      "runs": {
+        "janitorr": {
+          "environment": {
+            "JAVA_TOOL_OPTIONS": "-Xlog:class+path=off"
+          },
+          "image": "ghcr.io/schaka/janitorr:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "limits": {
+            "memoryMb": 768
+          },
+          "mounts": [
+            {
+              "file": "config-application-yml",
+              "target": "/config/application.yml"
+            },
+            {
+              "folder": "logs",
+              "target": "/logs"
+            },
+            {
+              "folder": "data",
+              "readOnly": true,
+              "target": "/data"
+            },
+            {
+              "folder": "data-media-leaving-soon",
+              "target": "/data/media/leaving-soon"
+            }
+          ],
+          "secrets": [
+            "env"
+          ],
+          "waitsFor": {
+            "path": "/api/v1/status",
+            "port": 5055,
+            "run": "seerr"
+          }
+        }
+      },
+      "secrets": {
+        "env": {
+          "source": "entered"
+        }
+      }
+    },
     "metube": {
       "addresses": {
         "web": {

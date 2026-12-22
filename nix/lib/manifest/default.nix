@@ -151,6 +151,8 @@ let
           && (!(lib.hasPrefix "mail" fact) || reads "mail")
         )
       ) (lib.attrNames (r.environmentFrom or { }))
+      # Another app it cannot start without: a GET that must answer first.
+      && require "${p}.waitsFor" (!(r ? waitsFor) || r.waitsFor.module != m.id && pathOK r.waitsFor.path)
       && require "${p}.limits" (
         !(r ? limits)
         ||

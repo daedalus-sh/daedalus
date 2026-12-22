@@ -67,7 +67,7 @@ pub struct Folder {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Run {
     pub image: String,
     pub environment: BTreeMap<String, String>,
@@ -76,6 +76,16 @@ pub struct Run {
     #[serde(default)]
     pub secrets: Vec<String>,
     pub limits: Option<Limits>,
+    /// Another app's service that must answer before this one starts.
+    pub waits_for: Option<Wait>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wait {
+    pub run: String,
+    pub port: u16,
+    pub path: String,
 }
 
 /// A file of the app's own, read-only in the container.
@@ -224,6 +234,7 @@ pub enum Need<'a> {
     Files,
     Secret(Source),
     Limits,
+    WaitsFor,
     Isolated,
     Metrics,
     OpenGet,
@@ -330,6 +341,13 @@ impl Plan {
                     r.limits.is_some(),
                     format!("runs.{name}.limits"),
                     Need::Limits,
+                );
+            }
+            for (name, r) in &app.runs {
+                need(
+                    r.waits_for.is_some(),
+                    format!("runs.{name}.waitsFor"),
+                    Need::WaitsFor,
                 );
             }
             for (name, a) in &app.addresses {
@@ -518,6 +536,11 @@ mod tests {
                 "apps.grocy.addresses.web.isolated",
                 "apps.grocy.signIn.open",
                 "apps.grocy.signIn.as",
+                "apps.janitorr.folders.data.given",
+                "apps.janitorr.files",
+                "apps.janitorr.secrets.env",
+                "apps.janitorr.runs.janitorr.limits",
+                "apps.janitorr.runs.janitorr.waitsFor",
                 "apps.metube.folders.downloads.given",
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",

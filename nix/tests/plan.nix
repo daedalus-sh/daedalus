@@ -22,6 +22,7 @@ let
       setting = name: m.settings.${name}.default;
       entered = _: true;
       fact = name: "a ${name}";
+      service = other: (reader.load (../modules + "/${other}")).services.web;
       url = path: "https://${id}.example.org${lib.optionalString (path != "/") path}";
     };
   document = {
@@ -30,6 +31,7 @@ let
     apps = lib.genAttrs [
       "cleanuparr"
       "grocy"
+      "janitorr"
       "metube"
       "myspeed"
       "recyclarr"

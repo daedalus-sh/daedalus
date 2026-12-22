@@ -14,6 +14,8 @@ m:
   entered,
   # a word of the schema's `facts` -> what it is on this site
   fact,
+  # module -> its web service
+  service,
   # path -> its URL on the app's own hostname
   url,
 }:
@@ -79,6 +81,12 @@ in
     }
     // when (r ? secrets) { secrets = lib.filter (name: secrets ? ${name}) r.secrets; }
     // when (r ? limits) { inherit (r) limits; }
+    // when (r ? waitsFor) {
+      waitsFor = {
+        inherit (service r.waitsFor.module) run port;
+        inherit (r.waitsFor) path;
+      };
+    }
   ) m.runs;
   addresses =
     when (m.scrape or { } ? port) {

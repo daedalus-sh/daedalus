@@ -12,34 +12,41 @@
       "reason": "Janitorr uses TV and films."
     }
   },
-  "components": {"janitorr": {"pin": "janitorr"}},
+  "components": {
+    "janitorr": {
+      "project": "Schaka/janitorr",
+      "pin": "janitorr",
+      "repository": "ghcr.io/schaka/janitorr"
+    }
+  },
+  "secrets": {"env": {"source": "entered"}},
   "runs": {
     "janitorr": {
       "component": "janitorr",
       "mounts": ["config-application-yml", "logs", "data", "data-media-leaving-soon"],
-      "environment": {"JAVA_TOOL_OPTIONS": "-Xlog:class+path=off"}
+      "environment": {"JAVA_TOOL_OPTIONS": "-Xlog:class+path=off"},
+      "secrets": ["env"],
+      "limits": {"memoryMb": 768},
+      "waitsFor": {"module": "seerr", "path": "/api/v1/status"}
     }
   },
   "resources": {
-    "config-application-yml": {"target": "/config/application.yml", "mode": "ro", "native": "generated"},
-    "logs": {"target": "/logs", "state": "tv/janitorr/logs"},
-    "data": {"target": "/data", "mode": "ro", "data": "tv"},
-    "data-media-leaving-soon": {"target": "/data/media/leaving-soon", "state": "tv/janitorr/leaving-soon"}
-  },
-  "native": {
-    "requires": {
-      "storage": "Generate lifecycle policy and share media with the library",
-      "credentials": "Materialize the named encrypted slots at activation"
+    "home": {"uid": 0, "state": "tv/janitorr"},
+    "config-application-yml": {
+      "asset": "assets/application.yml",
+      "peers": ["sonarr", "radarr", "bazarr"],
+      "target": "/config/application.yml"
     },
-    "state": ["tv/janitorr", "tv/janitorr/leaving-soon", "tv/janitorr/logs"],
-    "databases": [],
-    "slots": ["janitorr-env"],
-    "registrations": [],
-    "units": ["podman-janitorr"],
-    "timers": [],
-    "routes": {},
-    "listeners": {}
+    "logs": {"uid": 1002, "gid": 1001, "target": "/logs", "state": "tv/janitorr/logs"},
+    "data": {"target": "/data", "mode": "ro", "data": "tv"},
+    "data-media-leaving-soon": {
+      "uid": 1002,
+      "gid": 1001,
+      "target": "/data/media/leaving-soon",
+      "state": "tv/janitorr/leaving-soon"
+    }
   },
+  "metricInputs": {"MEDIA_CLEANUP": "media.cleanup.loki"},
   "faces": {"pages": {
     "cleanup": {"category": "media", "join": true}
   }}

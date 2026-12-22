@@ -23,6 +23,7 @@ let
     run = {
       mounts = "list:mount";
       limits = "limits";
+      waitsFor = "wait";
     };
     address.metrics = "metrics";
     signIn = {

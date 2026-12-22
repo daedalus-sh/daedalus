@@ -47,6 +47,12 @@
       "mounts"
       "secrets"
       "limits"
+      "waitsFor"
+    ];
+    wait = [
+      "run"
+      "port"
+      "path"
     ];
     mount = [
       "folder"
@@ -151,14 +157,16 @@
       readers =
         name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs);
       units = name: map (run: "podman-${run}.service") (readers name);
+      reads = source: run: lib.any (name: lib.elem run (readers name)) (lib.attrNames (from source));
       stored = lib.attrNames (from "database");
       mailed = lib.attrNames (from "mail");
-      # A proxied app shares the proxy's bridge, one with a database the
-      # cluster's, unless it is isolated: then both come to its own.
+      # A proxied app shares the proxy's bridge (so does one that dials
+      # another there), one with a database the cluster's. An isolated one is
+      # on neither: both come to its own.
       bridges =
         run:
-        lib.optional (routed && !isolated && web.run == run) "traefik"
-        ++ lib.optional (!isolated && lib.any (name: lib.elem run (readers name)) stored) "app-db"
+        lib.optional (!isolated && (routed && web.run == run || app.runs.${run} ? waitsFor)) "traefik"
+        ++ lib.optional (!isolated && reads "database" run) "app-db"
         ++ lib.optional (scraped run) "monitoring";
       # The run a scrape reaches where no proxy does.
       scraped =
@@ -328,11 +336,33 @@
               content = "${variable}=\$${variable}";
             };
           }
-          // lib.genAttrs (map (run: "podman-${run}") (readers name)) (_: {
-            after = [ "${render}.service" ];
-            wants = [ "${render}.service" ];
-          })
-        );
+        )
+        // lib.mapAttrs' (
+          name: run:
+          let
+            first =
+              lib.optional (reads "mail" name) "${id}-smtp-env.service"
+              ++ lib.optional (run ? waitsFor) "podman-${run.waitsFor.run}.service";
+          in
+          lib.nameValuePair "podman-${name}" (
+            {
+              after = first;
+              wants = first;
+            }
+            # Started is not answering: asked from inside the other container,
+            # two minutes at most, so one that is down cannot hold up a boot.
+            // lib.optionalAttrs (run ? waitsFor) {
+              preStart = ''
+                for _ in $(seq 1 60); do
+                  ${pkgs.podman}/bin/podman exec ${run.waitsFor.run} wget -q -O- \
+                    http://localhost:${toString run.waitsFor.port}${run.waitsFor.path} >/dev/null 2>&1 && exit 0
+                  sleep 2
+                done
+                exit 0
+              '';
+            }
+          )
+        ) (lib.filterAttrs (name: run: reads "mail" name || run ? waitsFor) app.runs);
       virtualisation.oci-containers.containers = lib.mapAttrs (
         name: run:
         mkRootlessContainer {

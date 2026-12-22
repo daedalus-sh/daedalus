@@ -93,6 +93,7 @@ assert lib.assertMsg (
             else
               "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
           setting = name: cfg.${name};
+          service = other: fleet.moduleDefinitions.${other}.services.web;
           fact =
             name:
             {

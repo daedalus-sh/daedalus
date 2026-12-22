@@ -191,6 +191,12 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             );
         }
         ensure!(
+            r.get("waitsFor").is_none_or(
+                |w| w["module"] != m["id"] && accepts(&json!({"type":"path"}), &w["path"])
+            ),
+            "root.runs.{key}.waitsFor"
+        );
+        ensure!(
             r["limits"].as_object().is_none_or(|l| !l.is_empty()
                 && l.values().all(|v| v.as_i64().unwrap() > 0)
                 && (!l.contains_key("swapMb") || l.contains_key("memoryMb"))),
