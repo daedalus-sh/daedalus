@@ -593,6 +593,31 @@ let
   # Every page folder this box's UI is built with, the engine's and the
   # host's (module-pages.nix).
   allPages = import ./module-pages.nix { inherit lib config; };
+  # Whether the engine ships this under one of its own modules' folders.
+  engineShips =
+    path:
+    lib.any (root: builtins.pathExists (root + "/${path}")) [
+      ../../modules
+      ../../stacks
+    ];
+  # The host's pages and slices that would silently take an engine page's
+  # place: a page folder under an engine module's id (module-pages.nix lets
+  # the host's win), and a slice for a tab an engine page draws (the
+  # controller reads a declared slice before the engine's own, boards.rs).
+  shadows =
+    map (id: "modules/${id}/page") (
+      builtins.filter (id: engineShips "${id}/page") (
+        builtins.attrNames config.fleet.daedalus.modulePages
+      )
+    )
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        module: tabs:
+        map (key: "fleet.daedalus.calls.${module}.tabs.\"${key}\"") (
+          builtins.filter (key: engineShips "${module}/page/${key}.page.tsx") (builtins.attrNames tabs)
+        )
+      ) pageData
+    );
   # A slice as code (`page/<key>.data.ts`): nothing runs one, so a
   # page that ships one is refused.
   pageCode = lib.concatLists (
@@ -801,6 +826,10 @@ in
           {
             assertion = pageCode == [ ];
             message = "${lib.concatStringsSep ", " pageCode}: nothing runs a page's data file any more; declare the slice in fleet.daedalus.calls.<module>.tabs.";
+          }
+          {
+            assertion = shadows == [ ];
+            message = "${lib.concatStringsSep ", " shadows}: the engine draws this tab for this module, and the host's would silently replace it; give the module another id, or change the engine.";
           }
         ]
         ++ lib.concatLists (
