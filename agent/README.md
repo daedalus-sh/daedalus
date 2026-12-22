@@ -1,8 +1,8 @@
 # daedalus-agent
 
 The box's presence on a machine it does not run: a Windows service, a
-macOS launchd daemon or a Linux systemd service, with a tray / menu bar app
-beside it where there is a desktop. It
+macOS launchd daemon or a Linux systemd service, with the daedalus
+app beside it where there is a desktop. It
 
 - **holds the machine awake** while the box's policy says so — a Windows
   power request (`powercfg /requests`, plus the plan's sleep and hibernate
@@ -12,7 +12,7 @@ beside it where there is a desktop. It
   too, while the policy holds);
 - **keeps one connection to the controller**, the box's own agent, and
   talks to nothing else (see "The link to the controller");
-- **listens on nothing, loopback included**: the tray, the session and the
+- **listens on nothing, loopback included**: the app, the session and the
   verbs reach the service through a local socket that knows who is calling
   (see "The local socket");
 - **reports the machine** — hardware, OS, usage, drives and their health,
@@ -39,7 +39,8 @@ beside it where there is a desktop. It
   job of the OS that outlives the agent, keeps the roster of Claude
   sessions with its three verbs, and brings back the sessions a restart of
   the server ended (see "Claude outside the agent");
-- **shows itself in the tray** (see "The menu");
+- **is shown by the app**: the box's own screens in a window, this
+  computer's page, and a small menu (see "The app");
 - **keeps the newest signed `agent-v*` release** ready and installs the one
   the box applies, never an older one, and goes back to the previous binaries when a new one
   does not prove itself (see "How an update happens").
@@ -58,7 +59,7 @@ NixOS, the same Linux code built with the `controller` feature (no node's
 release carries it) and configured by nix. It runs the local socket,
 telemetry, the session (inside the service), the control plane's web front, the
 listener for the machines' links and the metrics page — and no link of its
-own, self-update, keep-awake, tray or installer (`install` and `uninstall`
+own, self-update, keep-awake, app or installer (`install` and `uninstall`
 refuse there). A node's build refuses `mode = "controller"`.
 
 ## Controller mode
@@ -153,14 +154,13 @@ core/src/
   tunnel/            the machine's WireGuard tunnel (macOS, Linux, iOS); testbox.rs, a box in the test's process
   net.rs             the Dialer: direct, or through the tunnel alone
   ipc/               the one envelope (rpc.rs), line framing (jsonl.rs), deadlines that do not move (deadline.rs)
+app/                 the desktop app, a crate of its own over this one (see "The app")
 src/
   lib.rs             the module list, grouped as below
-  bin/               daedalus-agent (the service and its verbs), daedalus-agent-tray (feature `tray`)
+  bin/               daedalus-agent (the service and its verbs)
   service/           agent_main: the instance lock, a role's parts started, the workers,
-                     the awake hold (HoldKeeper), an update's probation, the Windows tray watchdog
+                     the awake hold (HoldKeeper), an update's probation, the watchdog that starts the app again on Windows
   session.rs         the Claude session: supervises the server, reports to the service (Session, Watcher)
-  tray/              the tray: the Tray and its clicks; model.rs (what each row says, tested),
-                     menu.rs (the menu built and drawn), elevate.rs (pairing behind the OS's prompt)
   core/              config.toml, the role table, paths, the persisted state, the machine's facts, the log;
                      shared/ — what the service's threads share, one hub per concern, each its own lock —
                      and status.rs, the status document built from it
@@ -236,7 +236,7 @@ the search domains DHCP handed out (and `search_domains`). The key is
 config.toml's `controller_pin`, which `install --pin` or `pair` writes
 and nothing else supplies — nothing is trusted on first use.
 A machine without a pin is **unpaired** and dials nobody. A controller that
-presents another key is refused, and the status page and the tray say
+presents another key is refused, and the status page and the app say
 **controller key changed**.
 
 **Enrollment.** A key the box knows nothing about waits PENDING, with no
@@ -244,7 +244,7 @@ right: whatever it says but a heartbeat ends the link, and nothing of it is
 stored. Once each side has proven its key the box draws 32 random bytes for
 that connection and sends them; both sides make the same six digits from the
 two keys and those bytes (`core/src/pairing_code.rs`). The machine shows them
-in its tray, in `status` and at the end of `install` and `pair`; Settings ›
+in its app, in `status` and at the end of `install` and `pair`; Settings ›
 Machines shows them beside it. An owner compares, types their Daedalus
 password and approves: one transaction writes the machine and its grant, for
 exactly the key shown. The waiting link ends and the machine comes back under
@@ -280,7 +280,7 @@ protected DACL on Windows — set as it is created.
 
 A Mac or a Linux machine under its own approval may ask the box for a
 WireGuard tunnel of its own: `daedalus-agent tunnel`, or "Reach the box away
-from home…" in the tray (`src/node/enroll.rs`). The machine makes the
+from home…" in the app (`src/node/enroll.rs`). The machine makes the
 WireGuard key pair and sends the public half over its approved link; the box
 makes the client (an ordinary one of its wg-easy) and answers with the
 address, the endpoint and the preshared key. The service checks the whole
@@ -296,8 +296,8 @@ grant and deletes the client, and forgets the box here: pin and address out
 of config.toml, the tunnel down, `tunnel.toml` and the kept policy deleted. A
 machine the box revokes loses its tunnel with its grant. On a Mac, Remote
 Control stays off after leaving and before the first policy. At startup the
-tray asks the service for the effective policy, including local restrictions.
-If the service is unavailable, the tray waits with Remote Control off. It
+app asks the service for the effective policy, including local restrictions.
+If the service is unavailable, the app waits with Remote Control off. It
 reports any existing unmanaged Claude job without stopping it.
 
 **The tunnel** (`core/src/tunnel/`) runs in the service: boringtun and
@@ -308,7 +308,7 @@ builds none of it.
 
 ## The local socket
 
-The tray, the session and the verbs (`daedalus-agent status`, `claude
+The app, the session and the verbs (`daedalus-agent status`, `claude
 restart`) reach the service through one local socket (`src/ipc/local/`;
 its header has the methods): `run/agent.sock` in the data directory on
 macOS and Linux, 0666 in a 0711 directory with the kernel's word on the
@@ -330,18 +330,35 @@ each connection the agent opens TLS 1.3 to the box's session host
 its policy, and pipes the bytes without reading them; its first line says
 `ok`, or why not (`santree_off`, `host_key_changed`, `unavailable`).
 
-## The menu
+## The app
 
-The menu (`src/tray/`) has one fixed shape, so it redraws in place while it
-is open: a header with a status dot (green connected; amber connecting,
-waiting for approval, an update restarting, the hold or Claude not
-running, a setting that did not take; red the service silent,
-disconnected, the box's key changed, revoked; grey logged out), the
-version, Dashboard… (macOS, Windows), Open Daedalus and this machine's page, the three switches, then
-Connection ▸, Claude ▸, santree ▸, Updates ▸, Troubleshoot ▸, and Pair
-with the box… / (a Mac) Log out of the box…, Uninstall… (a Mac) and Quit. A Mac's rows carry
-Lucide glyphs (ISC, `assets/LICENSE-lucide`; `macos/icons/`); Windows draws
-no glyphs and has no santree rows. Quitting ends the menu alone.
+`app/` is one Tauri 2 program (`daedalus-agent-tray`, the name every
+installed agent updates it by): a window holding the box's own React
+screens, bundled inside it, and a small menu. The service is another
+process and runs without it; closing the window hides it, and quitting the
+app stops no service.
+
+**What it shows** follows two questions. Is this computer joined? If not,
+the window says Join. Does the box answer? If it does, the window is the
+box's screens; if not, it is **This computer**: the connection, the tunnel,
+Claude, the jobs, the games, the models, the logs, and the switches, read
+from the service once a second. It needs no network. The window goes there
+by itself when the box has not answered for half a minute, and back when it
+does.
+
+**Who it is.** The app is a device, paired as a phone is: a link from the
+box, an owner's approval, a level ("Can look", "Can look and act") the box
+enforces on every call. The machine's own key says which computer this is
+and never which person, so it opens no screen. The app's token is kept in
+the user's own files (Windows: sealed with DPAPI) and never reaches the
+page.
+
+**What the page can do.** Five commands (`app/src/main.rs`): `bootstrap`,
+`act` (an action by its declared name, checked in Rust against the
+declarations), `computer`, `ask_computer` (a fixed list) and `join`. There
+is no general fetch, and only the bundled page may call them
+(`app/capabilities/main.json`). An action this box does not have yet says to
+update the box.
 
 **The switches** — Keep awake, Claude Remote Control, santree on the box —
 are the machine's own settings and the box decides them
@@ -352,33 +369,15 @@ is never sent: it opens the page in Daedalus where an admin confirms it.
 Only the user who installed the agent (or root) may change them; on Windows
 every user at the desktop may change the two there.
 
-What the tray stands over is the OS's choice: on Windows and macOS it runs
-the session itself, in the user's desktop session with the user's Claude
-login; on Linux the session is a user unit of its own and the tray only
-shows it (GTK 3 and `libayatana-appindicator3`, x86_64 desktops; without
-them it says so and exits).
+**The session.** On Windows and macOS the app runs it, in the user's
+desktop session with the user's Claude login; on Linux the session is a
+user unit of its own and the app only shows it. Linux needs GTK 3 and
+WebKitGTK 4.1 (x86_64 desktops), and `libayatana-appindicator3` for the
+icon; without the icon the window is the way in.
 
-## The dashboard
-
-The menu bar app has a window on macOS and Windows (`src/tray/window/`):
-everything the agent does, in one place. Open it from Dashboard… in the
-menu, by opening Daedalus Agent.app while it runs (macOS), or from
-Daedalus Agent in the Start menu (Windows: the tray with `--window`,
-made by the service). Closing it hides it; the app runs on.
-
-It shows the connection and the tunnel, the link's traffic in and out by
-message kind, Claude and its sessions, the runners, the games being read,
-the providers, this machine's telemetry, both processes' CPU and memory,
-and the two logs as they are written. It changes everything the menu
-does, and the app's own preferences (`src/tray/prefs.rs`, the user's,
-never sent to the box): the menu bar icon shown or hidden, and the theme.
-With the icon hidden the window is the way back in.
-
-The page is three files compiled into the tray (`assets/`), in the OS's
-own web view through wry (WKWebView, WebView2), served on a scheme of its
-own and nothing else: no navigation away, no network. A feed thread reads
-the service's `dashboard` method once a second while the window is open.
-`src/tray/window/dev/` previews the page in a browser on a mock feed.
+To build it: `node controller-web/build.mjs` first (the pages land in
+`ui/dist/controller`), then `cargo build -p daedalus-app`. A debug build
+without the pages works and says so; a release refuses.
 
 ## Install
 
@@ -393,7 +392,7 @@ irm https://daedalus.toscanini.me/install.ps1 | iex
 Files\daedalus-agent\` and runs `daedalus-agent install`, which refuses
 any other directory, or one anyone but SYSTEM, Administrators or
 TrustedInstaller may write; registers the service (LocalSystem, automatic,
-restart on failure) and the tray under the Run key; writes `config.toml`
+restart on failure) and the app under the Run key; writes `config.toml`
 if there is none; and starts the service. It gives the data directory a
 protected DACL (Users may read the kept policy; the key, config.toml,
 `agent.lock` and the service's logs are SYSTEM's and Administrators'
@@ -408,7 +407,7 @@ Settings › Machines does the same from a terminal, pairing included. Its `inst
 into a staging folder only root can reach, makes it root's, checks its
 identifier, its version and that its service answers with that version,
 and only then exchanges it into `/Library/Application Support/daedalus-agent/`,
-which launchd runs from: the service as a LaunchDaemon, the menu bar app
+which launchd runs from: the service as a LaunchDaemon, the app
 as a LaunchAgent, both under the app's name in System Settings › Login
 Items. It records the user it serves (`installer.json`), which a later
 install changes only with `--replace-operator`. "Uninstall Daedalus
@@ -436,10 +435,10 @@ manifest where the machine's openssl can (OpenSSL 3), else trusts HTTPS to
 GitHub. On a Mac it runs the bundle's own `install`, as opening the app
 does. On Linux (systemd 240 or newer; x86_64 or aarch64; NixOS is
 configured through nix instead) it puts the static service in
-`/opt/daedalus-agent/bin` (the tray beside it on x86_64), and `install`
+`/opt/daedalus-agent/bin` (the app beside it on x86_64), and `install`
 writes the service's unit (root, `Restart=always`), the session's user
 unit — enabled for the user who ran `sudo`, with lingering on, so Claude
-runs with nobody logged in — and the tray's XDG autostart entry.
+runs with nobody logged in — and the app's XDG autostart entry.
 `uninstall` removes them, stops the Claude server and turns lingering off
 again if `install` turned it on; binaries, config and identity stay.
 
@@ -449,7 +448,7 @@ set. Neither installs a release older than `MIN_VERSION`.
 
 ### Pairing
 
-A machine installed without a pin is unpaired: the service, session and tray run, but it dials nobody
+A machine installed without a pin is unpaired: the service, session and app run, but it dials nobody
 (`src/node/pair.rs`). Three ways to pair it, each with the key Settings ›
 Machines shows:
 
@@ -459,10 +458,10 @@ Machines shows:
   the running service told to read it again (`link.reload`); the link
   starts over under the new keys at once. `pair --check` exits 0 when
   paired.
-- **The tray's "Pair with the box…"**, while unpaired: it checks the
+- **The app's Join**, while unpaired: it checks the
   pasted key (or a whole pair or install line), then runs `pair`
   **elevated**, behind the OS's own prompt — UAC, the administrator
-  password, polkit's `pkexec` (`src/tray/elevate.rs`). Pairing asks what
+  password, polkit's `pkexec` (`app/src/elevate.rs`). Pairing asks what
   `install` asks because the controller a machine trusts commands its
   service.
 
@@ -485,8 +484,8 @@ the pure command lines, `src/os/*/jobs.rs` the calls.
 - **macOS**: a launchd job in the user's `gui/<uid>` domain, its plist in
   the session's own state directory (never `~/Library/LaunchAgents`), with
   no `KeepAlive` — the supervisor decides what runs again.
-- **Windows**: a process detached from the tray, recorded by pid AND
-  creation time so a new tray never adopts a later process with the same
+- **Windows**: a process detached from the app, recorded by pid AND
+  creation time so a new app never adopts a later process with the same
   pid. A resumed session's terminal is a ConPTY owned by this binary's
   **holder mode** (`claude-holder`, `src/os/windows/holder.rs`), run from a
   per-version copy so a long session never blocks an update.
@@ -563,7 +562,7 @@ pushes the `providers` document up the link. Lemonade is the one kind.
   --silent` in the user's session, `/internal/shutdown`; macOS: launchctl
   on the label; Linux: systemctl. The operator's word stands until the
   policy's `wanted` moves. A server seen running and then gone without the
-  box asking (the tray's Quit) stays off until the next logon or an
+  box asking (the app's Quit) stays off until the next logon or an
   operator start (`manual_off`, kept across agent restarts, not reboots).
 - **`always_on`** keeps the OS's own startup switch: Explorer's
   `StartupApproved\StartupFolder` value for the Startup shortcut, launchd's
@@ -616,7 +615,7 @@ the `runners` capability). Nothing of the runner ships in the agent.
 
 ```
 daedalus-agent install [--controller HOST:PORT] [--pin FINGERPRINT]
-                                    register and start the service, the session and the tray (administrator / sudo);
+                                    register and start the service, the session and the app (administrator / sudo);
                                     without --pin the machine runs unpaired. macOS: from inside Daedalus Agent.app;
                                     --installer-uid UID, --replace-operator
 daedalus-agent pair --pin FINGERPRINT [--controller HOST:PORT]
@@ -625,11 +624,11 @@ daedalus-agent tunnel               (macOS, Linux) once approved: a tunnel of it
 daedalus-agent uninstall [--app]    stop and remove them; macOS --app: log out and remove the app too
 daedalus-agent run                  the service's entry point (the SCM, launchd, systemd — and nix for the controller)
 daedalus-agent serve                the same in the foreground, in a terminal
-daedalus-agent session              the Claude session without a tray: the Linux user unit
+daedalus-agent session              the Claude session without the app: the Linux user unit
 daedalus-agent status               the running agent's status document, through the local socket
 daedalus-agent update [--apply]     check the release feed now; --apply installs, with the service stopped
 daedalus-agent claude restart       ask the session to restart `claude remote-control`
-daedalus-agent claude-holder "…"    (Windows) a resumed session's pseudo-console; the tray starts it
+daedalus-agent claude-holder "…"    (Windows) a resumed session's pseudo-console; the app starts it
 daedalus-agent root-helper --table FILE
                                     (the box) one connection to the root helper; its socket unit starts it
 daedalus-agent outcome done|refused WORDS
@@ -645,7 +644,7 @@ Windows:
 
 ```
 C:\Program Files\daedalus-agent\daedalus-agent.exe        the service (.old / .new around an update, .bad after a rollback)
-C:\Program Files\daedalus-agent\daedalus-agent-tray.exe   the tray, started at logon
+C:\Program Files\daedalus-agent\daedalus-agent-tray.exe   the app, started at logon
 C:\ProgramData\daedalus-agent\config.toml                 local knobs, never policy; edit and restart
 C:\ProgramData\daedalus-agent\state.json                  the last update check and install, an update on probation, a version rolled back from
 C:\ProgramData\daedalus-agent\identity.key                the machine's key
@@ -654,34 +653,35 @@ C:\ProgramData\daedalus-agent\agent.lock                  held while the service
 C:\ProgramData\daedalus-agent\providers\              a provider install's journal, its installers (the last good one kept), the user's manual-off
 C:\ProgramData\daedalus-agent\logs\agent.log.*            the service's daily log
 \\.\pipe\daedalus-agent                                   the local socket
-%LOCALAPPDATA%\daedalus-agent\logs\                       the tray's and the session's logs, claude-rc.log, claude-session-<uuid>.log
+%LOCALAPPDATA%\daedalus-agent\logs\                       the app's and the session's logs, claude-rc.log, claude-session-<uuid>.log
 %LOCALAPPDATA%\daedalus-agent\{jobs\,claude-recovery.json} each Claude job's record; the sessions to resume
 ```
 
 macOS:
 
 ```
-/Library/Application Support/daedalus-agent/Daedalus Agent.app   what launchd runs (root's): the service, linked from /usr/local/bin, and the menu bar app
+/Library/Application Support/daedalus-agent/Daedalus Agent.app   what launchd runs (root's): the service, linked from /usr/local/bin, and the app
 /Library/Application Support/daedalus-agent/.update/             root's alone: stage/, old/ (until the new one proves itself), bad/
 /Library/Application Support/daedalus-agent/{config.toml,state.json,identity.key,policy.json,installer.json,agent.lock,logs/}
 /Library/Application Support/daedalus-agent/tunnel.toml          its WireGuard config (root's, 0600); absent: no tunnel
 /Library/Application Support/daedalus-agent/run/{agent,santree}.sock
 /Library/LaunchDaemons/me.toscanini.daedalus-agent.plist         the service's job
-/Library/LaunchAgents/me.toscanini.daedalus-agent-tray.plist     the menu bar app's job
-/Applications/Daedalus Agent.app                                 the user's copy: opening it shows the dashboard, or installs; the menu bar app keeps it at the installed version
-~/Library/Logs/daedalus-agent/                                   the menu bar app's and Claude's logs
+/Library/LaunchAgents/me.toscanini.daedalus-agent-tray.plist     the app's job
+/Applications/Daedalus Agent.app                                 the user's copy: opening it shows the window, or installs; the app keeps it at the installed version
+~/Library/Logs/daedalus-agent/                                   the app's and Claude's logs
 ~/Library/Application Support/daedalus-agent/{jobs/,claude-recovery.json}
 ```
 
 Linux:
 
 ```
-/opt/daedalus-agent/bin/daedalus-agent{,-tray}        the service (.old / .new / .bad as above) and, on x86_64, the tray
+/opt/daedalus-agent/bin/daedalus-agent{,-tray}        the service (.old / .new / .bad as above) and, on x86_64, the app
 /var/lib/daedalus-agent/{config.toml,state.json,identity.key,policy.json,session.json,agent.lock,logs/}
 /var/lib/daedalus-agent/run/{agent,santree}.sock
 /etc/systemd/system/daedalus-agent.service            the service
 /etc/systemd/user/daedalus-agent-session.service      the session, enabled for one user, lingering
-/etc/xdg/autostart/daedalus-agent-tray.desktop        the tray, at every graphical login
+/etc/xdg/autostart/daedalus-agent-tray.desktop        the app, at every graphical login
+/usr/local/share/applications/daedalus-agent-tray.desktop   the app, in the list of applications
 ~/.local/state/daedalus-agent/                        the session's and Claude's logs, claude-recovery.json, gcroots/
 ```
 
@@ -753,7 +753,7 @@ release adds is refused where the list does not name it.
 
 ## How an update happens
 
-Every ten minutes, and when the tray or the box asks, the agent lists the
+Every ten minutes, and when the app or the box asks, the agent lists the
 repository's `agent-v<semver>` releases newer than its own, neither drafts
 nor prereleases, and reads each one's `release.json`, newest first, until
 one holds (`src/node/update/`): signed by a key in `RELEASE_PUBLIC_KEYS`
@@ -767,7 +767,7 @@ ones in, and asks the new service binary its version: another version is
 rolled back and refused. A swap that fails leaves no probation behind. The
 service then exits 3, and its recovery action (`Restart=always`, launchd's
 KeepAlive, the SCM's) starts the new binary, whose first start restarts the
-tray or the session on it too. Claude keeps running in its jobs.
+app or the session on it too. Claude keeps running in its jobs.
 
 **On a Mac the release is the app.** Its one asset is unpacked into
 `.update/stage`, made root's and fenced there — Apple's signature with the
@@ -778,7 +778,7 @@ answering with it — before the two bundles are exchanged in one rename
 **Probation.** A signed binary is not trusted until it has run. Each start
 of a version on probation under the service manager counts itself, before
 config.toml is even read. It has proved itself once its local socket has
-been served for two minutes and, when someone is logged on who runs a tray
+been served for two minutes and, when someone is logged on who runs the app
 or a session, that has reported; then the `.old` files are retired. A run
 that has not within five minutes exits, a failed start; a version that
 starts more than three times without proving itself is rolled back at its
@@ -822,14 +822,14 @@ with every change under `agent/src` meant to ship.
 
 ## Releasing
 
-Bump `version` in `Cargo.toml`, run `agent/gate.sh gen` (the app's
+Bump `version` in `Cargo.toml` and `app/Cargo.toml`, run `agent/gate.sh gen` (the app's
 generated `constants.ts` carries the version) and `agent/gate.sh`, which also
 moves `session-host/interop/Cargo.lock` to it; commit them all, tag
 `agent-v<version>` on a commit on `main`, push the tag.
 [`.github/workflows/agent.yml`](../.github/workflows/agent.yml) builds the
 Windows binaries, Daedalus Agent.app (universal; zipped for the updater,
 and the disk image), the static Linux service for x86_64 and aarch64 (musl,
-rustls, no controller) and the x86_64 Linux tray, every build `--locked`;
+rustls, no controller) and the x86_64 Linux app, every build `--locked`;
 writes `release.json`, signs it once with `AGENT_SIGNING_KEY` (the
 `release` environment, the operator the required reviewer), checks the
 signature against the compiled-in key, and publishes the release. The tag
@@ -840,12 +840,12 @@ true` is published as a draft, which no agent is offered: try it, then
 `gh release edit agent-v<version> -R daedalus-sh/daedalus
 --draft=false --latest`, and drop the table in the next bump.
 
-The Mac's app is put together by [`macos/package.sh`](macos/package.sh),
+The Mac's bundle is put together by [`macos/package.sh`](macos/package.sh),
 codesigned (Developer ID, hardened runtime; identifiers
 `me.toscanini.daedalus-agent` and `me.toscanini.daedalus-agent-tray`, fixed
 for good), notarized and stapled, and checked as a Mac would; the secrets
 are the `release` environment's `APPLE_*`. The PR check packages it signed
-ad hoc and runs the menu bar app's smoke test.
+ad hoc and runs the app's smoke test.
 
 The agent trusts every key in `RELEASE_PUBLIC_KEYS`: the current one and a
 spare kept offline. Losing every listed private key strands every installed
@@ -854,21 +854,20 @@ agent on its version.
 ## Developing
 
 [`gate.sh`](gate.sh) runs, in a throwaway rust container, fmt, clippy for
-Linux with the tray and the controller, Linux as the static service is
-built (neither), Windows (`x86_64-pc-windows-gnu`) and macOS
+Linux with the controller and without it, the app on Linux, Windows (`x86_64-pc-windows-gnu`) and macOS
 (`aarch64-apple-darwin`, with zig as ring's C compiler), the shared crate
 for iOS (`aarch64-apple-ios`, the same zig), the tests with the
 controller's, and the static musl build: `agent/gate.sh
 [fmt|check|test|musl|gen|all]`. The tests are platform-neutral — the OS
 tools' parsers (`src/telemetry/parse/`), the DNS SRV codec, the units
 `install` writes, every OS's Claude job as command lines — and what needs
-the machine itself (the service, the power request, the tray, `install`,
+the machine itself (the service, the power request, the app, `install`,
 launchd and the ConPTY) is compile-checked for each target, not run.
 
 What differs per OS lives mostly in `src/os/`: one module per OS exporting
 the same names, selected once in `src/os/mod.rs`. Not all of it: a few
-hundred `cfg` tests on the target sit outside it, the tray (`src/tray/`)
-most of all, then the session host, the binary's entry point and the League
+hundred `cfg` tests on the target sit outside it: the app (its own
+`app/src/os/`), the session host, the binary's entry point and the League
 source. Commands whose output is captured under a deadline go through
 `src/exec.rs`.
 

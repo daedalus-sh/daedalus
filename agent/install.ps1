@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   Downloads the newest agent-v* release of the engine repository, places the
-  service and the tray under Program Files, and runs `daedalus-agent install`
-  (the service, the tray's Run key, config.toml). From then on the agent
+  service and the app under Program Files, and runs `daedalus-agent install`
+  (the service, the app's Run key, config.toml). From then on the agent
   keeps this machine awake, keeps one connection to the controller (the
   box's agent) — it listens on nothing the LAN can reach — and updates
   itself. Run from an administrator PowerShell:
@@ -17,7 +17,7 @@
   names a version; the script finds the newest agent-v* release itself).
   Re-running on an installed machine replaces the binaries and keeps
   config.toml. `daedalus-agent uninstall` removes the service and the
-  tray's Run key.
+  app's Run key.
 
   Trust at install is HTTPS to GitHub, and each file is checked against the
   release's manifest (release.json) by SHA-256. Every later update is verified by
@@ -37,8 +37,8 @@
   -Pin it installs unpaired and connects to nothing. At the end, in an
   interactive PowerShell, the script asks for the key from Settings ›
   Machines and runs `daedalus-agent pair`; Enter, or a non-interactive run,
-  skips it and prints the command for later (the tray's "Pair with the
-  box…" does it too). Settings › Machines also gives a line that pairs at
+  skips it and prints the command for later (the app's "This
+  computer" does it too). Settings › Machines also gives a line that pairs at
   once:
 
     & ([scriptblock]::Create((irm https://daedalus.toscanini.me/install.ps1))) `
@@ -117,7 +117,7 @@ if ($service -and $service.Status -ne "Stopped") {
   Stop-Service -Name "daedalus-agent" -Force
   $service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
 }
-# The tray holds its executable open; end it so the file can be replaced.
+# The app holds its executable open; end it so the file can be replaced.
 Get-Process -Name "daedalus-agent-tray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 foreach ($name in $assets.Keys) {
@@ -148,7 +148,7 @@ try {
 } catch {
   Write-Warning "the service started but did not answer on its local pipe yet: $_"
 }
-Write-Host "service logs: $env:ProgramData\daedalus-agent\logs (Administrators); tray and session: %LOCALAPPDATA%\daedalus-agent\logs"
+Write-Host "service logs: $env:ProgramData\daedalus-agent\logs (Administrators); app and session: %LOCALAPPDATA%\daedalus-agent\logs"
 
 # Installed without -Pin, the machine is unpaired and connects to nothing.
 # In an interactive PowerShell, ask for the key and pair; otherwise, or on
@@ -171,6 +171,6 @@ if ($LASTEXITCODE -ne 0) {
   if (-not $paired) {
     Write-Host "pair it with the controller key from Settings › Machines on the box, from an administrator PowerShell:"
     Write-Host "  & `"$exe`" pair --pin <key>"
-    Write-Host "or with `"Pair with the box…`" in the tray"
+    Write-Host "or in the daedalus app"
   }
 }

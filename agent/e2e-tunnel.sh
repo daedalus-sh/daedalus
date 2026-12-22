@@ -132,7 +132,7 @@ tunnel() {
     -v /tmp/agent-cargo:/tmp/agent-cargo -v /tmp/agent-target:/tmp/agent-target \
     -e CARGO_HOME=/tmp/agent-cargo -e CARGO_TARGET_DIR=/tmp/agent-target \
     -e E2E_TUNNEL=/e2e/tunnel.toml -e E2E_EXPECT="$1" \
-    "$RUST_IMAGE" cargo test --locked --no-default-features --lib \
+    "$RUST_IMAGE" cargo test --locked --lib \
     tunnel::tests::e2e_against_wg_easy -- --ignored --exact --nocapture
 }
 tunnel open | tee "$work/open.log"

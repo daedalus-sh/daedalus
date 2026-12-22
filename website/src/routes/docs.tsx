@@ -83,7 +83,7 @@ const SECTIONS: DocSection[] = [
     short: "Add a computer",
     title: "Add a computer",
     blurb:
-      "Every other computer in the house joins the box with the daedalus app: a small service, with a menu bar or tray app beside it. Install it as the person whose Claude Code should run on that machine.",
+      "Every other computer in the house joins the box with the daedalus app: a small service, with an app beside it that has the box's own screens. Install it as the person whose Claude Code should run on that machine.",
     rows: [
       {
         name: "A Mac",
@@ -96,7 +96,7 @@ const SECTIONS: DocSection[] = [
       },
       {
         name: "Windows",
-        body: "From an administrator PowerShell. It installs the service and the tray, and starts them. Nothing opens in the firewall.",
+        body: "From an administrator PowerShell. It installs the service and the app, and starts them. Nothing opens in the firewall.",
         code: ["Set-ExecutionPolicy -Scope Process Bypass -Force", "irm https://daedalus.toscanini.me/install.ps1 | iex"],
       },
       {

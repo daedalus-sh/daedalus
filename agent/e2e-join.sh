@@ -29,7 +29,7 @@ podman run --rm --memory=8g --cpus=4 \
     phone=$!
     cd agent
     export CARGO_TARGET_DIR=/t/agent
-    features="--no-default-features --features controller"
+    features="--features controller"
     cargo test --locked $features --lib --no-run
     wait "$phone"
     export E2E_JOIN="$(mktemp -d)"

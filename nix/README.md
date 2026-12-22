@@ -291,7 +291,7 @@ one. `CONTRIBUTING.md` has the development loop.
 ### The controller
 
 `stacks/daedalus/controller.nix` runs the agent (`agent/`, built by
-`nix/pkgs/daedalus-agent.nix` from the crate's own files, no tray) on the box
+`nix/pkgs/daedalus-agent.nix` from the crate's own files) on the box
 itself in `mode = "controller"`: `daedalus-controller.service`, as the
 operator. Its config.toml is generated and linked at
 `/var/lib/daedalus-agent/config.toml`, the agent's fixed Linux path, from a

@@ -353,8 +353,8 @@ door on it.
 
 ### Engine polish
 
-- **Agent tests that read the machine.** Three tests (the saved policy,
-  the Claude login, the tray's poll of the running service) see the real
+- **Agent tests that read the machine.** Two tests (the saved policy,
+  the Claude login) see the real
   agent when they run on a machine that has one, so the workflow skips them
   on a self-hosted Mac. Give each a temporary state directory and drop the
   skip.

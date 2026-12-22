@@ -2,14 +2,15 @@
 #
 # `check` runs on every PR and push to main that touches agent/: fmt, clippy
 # with warnings denied, and the tests, on Windows, macOS and Linux (all three
-# ship; on Linux clippy also runs without the GTK tray, as the static
-# service is built; on macOS the app and its disk image are packaged, signed
-# ad hoc, and opened in a smoke run). On an `agent-v*` tag, `build-windows`,
+# ship), the app (agent/app/) opened in a smoke run on Linux and macOS, where
+# it is also packaged with its disk image and signed ad hoc. `pages` builds
+# the box's screens once (controller-web/build.mjs); every job that builds the
+# app puts them inside it. On an `agent-v*` tag, `build-windows`,
 # `build-macos` (Daedalus Agent.app: zipped for the updater, in a disk image
 # for people; agent/macos/package.sh), `build-linux` (the static musl
 # service, x86_64 and aarch64, each on a runner of its own architecture so
-# no cross toolchain is involved) and `build-linux-tray` (the GTK tray,
-# glibc, x86_64 only) produce the assets, and `release` writes
+# no cross toolchain is involved) and `build-linux-tray` (the app, which
+# links WebKitGTK: glibc, x86_64 only) produce the assets, and `release` writes
 # `release.json` — the product, version and tag, and per asset its target,
 # role, name, SHA-256 and size — signs it once with the release key under
 # its own context, and publishes a GitHub release every installed agent
@@ -42,6 +43,9 @@ on:
     paths:
       - "agent/**"
       - "ui/src/**/feeds.json"
+      - "ui/src/lib/client/**"
+      - "ui/src/components/this-computer/**"
+      - "controller-web/**"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
       - "nix/modules/*/**.rs"
@@ -52,6 +56,9 @@ on:
     paths:
       - "agent/**"
       - "ui/src/**/feeds.json"
+      - "ui/src/lib/client/**"
+      - "ui/src/components/this-computer/**"
+      - "controller-web/**"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
       - "nix/modules/*/**.rs"
@@ -78,8 +85,36 @@ env:
   LINUX_TRAY_ASSET: daedalus-agent-tray-x86_64-unknown-linux-gnu
 
 jobs:
+  # The box's screens as static files, the same build the box serves
+  # (nix/pkgs/controller-assets.nix), with the engine's module pages.
+  pages:
+    name: The app's pages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --registry https://registry.npmjs.org/
+      - run: pnpm pages
+      - run: pnpm build
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: agent-pages
+          path: ui/dist/controller
+          if-no-files-found: error
+
   check:
     name: Check (${{ matrix.os }})
+    needs: pages
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +129,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The app's pages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: agent-pages
+          path: ui/dist/controller
       # The runners ship rustup, so no third-party toolchain action to pin.
       # With no argument it installs what rust-toolchain.toml names — the
       # rustc the box builds the agent with, clippy and rustfmt — as every
@@ -121,11 +161,12 @@ jobs:
           want="$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)"
           have="$(rustc --version | cut -d' ' -f2)"
           case "$have" in "$want" | "$want".*) ;; *) echo "::error::rustc $have, rust-version $want"; exit 1 ;; esac
-      # The Linux tray links GTK and loads AppIndicator.
-      - name: GTK (Linux)
+      # The app links GTK and WebKitGTK, and loads AppIndicator; xvfb is the
+      # screen of its smoke run.
+      - name: The app's libraries (Linux)
         if: runner.os == 'Linux'
         run: |
-          bash ci-ubuntu-packages.sh libgtk-3-dev libayatana-appindicator3-dev
+          bash ci-ubuntu-packages.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev xvfb
       - name: Portable controller store
         if: runner.os != 'Windows'
         run: |
@@ -147,24 +188,31 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Clippy without the tray (Linux, as the static service is built)
-        if: runner.os == 'Linux'
-        run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked -p daedalus-app --all-targets -- -D warnings
       # The controller (src/controller/): Linux only, as the box builds it.
       - name: Clippy with the controller (Linux)
         if: runner.os == 'Linux'
         run: cargo clippy --locked --features controller --all-targets -- -D warnings
-      # Three tests read the machine they run on (the saved policy, the
+      # Two tests read the machine they run on (the saved policy, the
       # Claude login, the running service), so on a self-hosted Mac they
       # meet the operator's live agent: skipped there until they are
       # isolated (PLAN.md, "Engine polish").
       - name: Test
         env:
-          SKIP: ${{ runner.environment == 'self-hosted' && '--skip core::config::tests::the_controller_table_is_the_boxs_policy_and_a_node_ignores_it --skip claude::profile::tests::profile_readers_tolerate_absence_and_copy_by_name --skip tray::tests::the_backing_runs_off_the_ui_thread' || '' }}
+          SKIP: ${{ runner.environment == 'self-hosted' && '--skip core::config::tests::the_controller_table_is_the_boxs_policy_and_a_node_ignores_it --skip claude::profile::tests::profile_readers_tolerate_absence_and_copy_by_name' || '' }}
         run: |
           # shellcheck disable=SC2086
           cargo test --locked ${{ runner.os == 'Linux' && '--features controller' || '' }} -- $SKIP
+          cargo test --locked -p daedalus-app
+      # The menu and the window, the pages loaded in it, then gone.
+      - name: Open the app (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          cargo build --locked -p daedalus-app
+          DAEDALUS_AGENT_SMOKE=1 xvfb-run -a target/debug/daedalus-agent-tray
       # The Mac's app as a release packages it (agent/macos/package.sh),
       # signed ad hoc: the bundle and its icon, the zip, the disk image's
       # window laid out from the stored layout (no Finder) — then what a Mac runs of it.
@@ -173,7 +221,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          cargo build --locked --bins
+          cargo build --locked --bins -p daedalus-agent -p daedalus-app
           version="$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')"
           macos/package.sh "$version" target/debug "$RUNNER_TEMP/pkg"
       - name: Check the app (macOS)
@@ -191,7 +239,7 @@ jobs:
           said="$(codesign -dv "$app" 2>&1)"
           grep -qx 'Identifier=me.toscanini.daedalus-agent-tray' <<< "$said"
           "$app/Contents/MacOS/daedalus-agent" version
-          # The menu built in the window server, then gone.
+          # The menu and the window built in the window server, then gone.
           DAEDALUS_AGENT_SMOKE=1 "$app/Contents/MacOS/daedalus-agent-tray"
           # The zip unpacks to the one bundle, as the updater requires.
           x="$(mktemp -d)"
@@ -256,10 +304,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The app's pages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: agent-pages
+          path: ui/dist/controller
       - name: Toolchain
         run: rustup toolchain install
       - name: Build
-        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p daedalus-agent -p daedalus-app
       - name: Stage
         shell: bash
         run: |
@@ -290,6 +343,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The app's pages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: agent-pages
+          path: ui/dist/controller
       - name: Toolchain
         run: |
           rustup toolchain install
@@ -299,8 +357,8 @@ jobs:
       # are still out there, and the updater's asset table names one file.
       - name: Build both architectures
         run: |
-          cargo build --release --locked --target aarch64-apple-darwin
-          cargo build --release --locked --target x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin -p daedalus-agent -p daedalus-app
+          cargo build --release --locked --target x86_64-apple-darwin -p daedalus-agent -p daedalus-app
       - name: Universal binaries
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
@@ -439,8 +497,7 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/asc-api-key.p8" "$RUNNER_TEMP/keychains.orig"
 
   # The service as one static musl binary per architecture: rustls for TLS,
-  # no OpenSSL, no glibc, so it runs on any systemd distribution. Built
-  # without the `tray` feature (GTK cannot be linked statically).
+  # no OpenSSL, no glibc, so it runs on any systemd distribution.
   build-linux:
     name: Build (linux ${{ matrix.arch }})
     needs: guard
@@ -469,7 +526,7 @@ jobs:
           rustup toolchain install
           rustup target add ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} --no-default-features --bin daedalus-agent
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin daedalus-agent
       - name: Check the binary runs and is static
         env:
           TARGET: ${{ matrix.target }}
@@ -494,11 +551,11 @@ jobs:
           path: agent/dist/
           if-no-files-found: error
 
-  # The tray for Linux desktops: GTK and AppIndicator are the desktop's own
-  # libraries, so it is a glibc build, on the oldest Ubuntu runner for the
-  # widest reach, and x86_64 only in this version.
+  # The app for Linux desktops: GTK, WebKitGTK and AppIndicator are the
+  # desktop's own libraries, so it is a glibc build, on the oldest Ubuntu
+  # runner for the widest reach, and x86_64 only in this version.
   build-linux-tray:
-    name: Build (linux tray)
+    name: Build (linux app)
     needs: guard
     runs-on: ubuntu-22.04
     defaults:
@@ -508,19 +565,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The app's pages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: agent-pages
+          path: ui/dist/controller
       - name: Toolchain
         run: |
-          bash ci-ubuntu-packages.sh libgtk-3-dev libayatana-appindicator3-dev
+          bash ci-ubuntu-packages.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev xvfb
           rustup toolchain install
       - name: Build
-        run: cargo build --release --locked --target x86_64-unknown-linux-gnu --bin daedalus-agent-tray
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p daedalus-app
       - name: Check the binary starts
         run: |
           set -euo pipefail
-          # No display on a runner: the tray must say so in one line and exit 1.
-          out="$(target/x86_64-unknown-linux-gnu/release/daedalus-agent-tray 2>&1 || true)"
+          app=target/x86_64-unknown-linux-gnu/release/daedalus-agent-tray
+          # Without a display it must say so in one line; with one, open.
+          out="$("$app" 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q "no graphical session"
+          DAEDALUS_AGENT_SMOKE=1 xvfb-run -a "$app"
       - name: Stage
         run: |
           mkdir -p dist

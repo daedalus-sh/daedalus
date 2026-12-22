@@ -1,8 +1,8 @@
 #!/bin/sh
 # The agent's gate, from a Linux box without Rust on it: fmt, clippy for
-# Linux (with the GTK tray and the controller, and without either as the
-# static service is built), Windows and macOS, the tests (the controller's
-# with them), and the static musl service, in a throwaway
+# Linux (with the controller and without it), Windows and macOS, the tests
+# (the controller's with them), the desktop app on Linux (app/; CI has its
+# Windows and macOS builds), and the static musl service, in a throwaway
 # rust container. The shared crate (core/) is a member of the workspace, so
 # every step covers it too. `fmt` and `all` run `cargo fmt`, which rewrites the tree;
 # every mode ends with `cargo fmt --check`. Prints "GATE OK" only when every
@@ -34,9 +34,9 @@
 # The edge crate compiles the feed catalogue in from ui/src (feed/catalog.rs),
 # so ui/ is mounted read-only beside the agent.
 #
-# The Linux tray links GTK, so the container gets GTK's and AppIndicator's
-# development packages (cached in /tmp/agent-apt between runs), and
-# musl-tools for the static build.
+# The app links WebKitGTK, so the container gets its development packages
+# (cached in /tmp/agent-apt between runs), and musl-tools for the static
+# build. It is checked without its pages (app/build.rs).
 #
 # The macOS check builds C: the WireGuard tunnel's boringtun uses ring,
 # whose build compiles C and assembly for the target, and Debian has no
@@ -91,7 +91,7 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
     rm -f /etc/apt/apt.conf.d/docker-clean
     apt-get update -qq >/dev/null 2>&1
     apt-get install -y -qq --no-install-recommends \
-      libgtk-3-dev libayatana-appindicator3-dev musl-tools file >/dev/null 2>&1 \
+      libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev musl-tools file >/dev/null 2>&1 \
       || { echo "apt-get install failed"; exit 1; }
     rustup target add x86_64-pc-windows-gnu aarch64-apple-darwin x86_64-unknown-linux-musl aarch64-apple-ios >/dev/null 2>&1
     rustup component add clippy rustfmt >/dev/null 2>&1
@@ -138,7 +138,7 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
       printf "%s\n" "#!/bin/sh" "exec $zig_dir/zig ar \"\$@\"" > /usr/local/bin/zar
       chmod 755 /usr/local/bin/zcc-aarch64-macos /usr/local/bin/zar
       export CC_aarch64_apple_darwin=/usr/local/bin/zcc-aarch64-macos AR_aarch64_apple_darwin=/usr/local/bin/zar
-      for t in "--features controller" "--no-default-features" "--target x86_64-pc-windows-gnu" "--target aarch64-apple-darwin"; do
+      for t in "--features controller" "" "-p daedalus-app" "--target x86_64-pc-windows-gnu" "--target aarch64-apple-darwin"; do
         echo "--- clippy $t"
         if ! cargo clippy $t --all-targets -- -D warnings > /tmp/clippy.log 2>&1; then
           failed=1
@@ -171,13 +171,14 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
     fi
     if [ "$what" = test ] || [ "$what" = gen ] || [ "$what" = all ]; then
       if ! cargo test --features controller > /tmp/test.log 2>&1; then failed=1; fi
+      if ! cargo test -p daedalus-app >> /tmp/test.log 2>&1; then failed=1; fi
       grep -E "test result|FAILED|panicked" /tmp/test.log
       grep -A8 "generated wire types" /tmp/test.log | head -40
     fi
     if [ "$what" = musl ] || [ "$what" = all ]; then
       echo "--- static service (x86_64-unknown-linux-musl)"
       if cargo build --release --locked --target x86_64-unknown-linux-musl \
-          --no-default-features --bin daedalus-agent > /tmp/musl.log 2>&1; then
+          --bin daedalus-agent > /tmp/musl.log 2>&1; then
         bin=/tmp/agent-target/x86_64-unknown-linux-musl/release/daedalus-agent
         file "$bin"
         ldd "$bin" 2>&1 | head -2

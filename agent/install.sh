@@ -25,11 +25,11 @@
 #     --replace-operator. For a Mac with nobody at it (over ssh); with a
 #     person at it, the disk image is the same install.
 #   Linux (systemd distributions, x86_64 and aarch64): the static service
-#     under /opt/daedalus-agent/bin — and on x86_64 the tray, for desktops —
+#     under /opt/daedalus-agent/bin — and on x86_64 the app, for desktops —
 #     then `daedalus-agent install`: a root systemd service, the session as a
 #     systemd user unit for the user who ran sudo (lingering on, so Claude
-#     remote control runs with nobody logged in), and the tray's XDG
-#     autostart entry where there is a tray. The newest release that carries
+#     remote control runs with nobody logged in), and the app started at
+#     every graphical login. It needs the desktop's WebKitGTK 4.1. The newest release that carries
 #     a build for this architecture is the one installed.
 #
 # Trust at install: every file is checked against the release's signed
@@ -46,7 +46,7 @@
 # nothing. At the end, with a terminal to ask on (/dev/tty, even under
 # `curl | sh`), the script asks for the key from Settings › Machines and
 # runs `daedalus-agent pair`; Enter, or no terminal, skips it and prints the
-# command for later (the tray's "Pair with the box…" does it too). Never
+# command for later (the app's "This computer" does it too). Never
 # waits without a terminal. A paired machine waits for approval: six digits
 # are printed here and shown in Settings › Machines, where an owner checks
 # they are the same and approves. Nothing older than 0.41.0 is installed on a
@@ -108,7 +108,7 @@ offer_pairing() {
   esac
   echo "pair it with the controller key from Settings › Machines on the box:"
   echo "  sudo daedalus-agent pair --pin <key>"
-  echo "or with \"Pair with the box…\" in the tray, where there is one"
+  echo "or in the daedalus app, where there is one"
 }
 
 command -v curl >/dev/null || die "curl is needed"
@@ -249,8 +249,8 @@ install_linux() {
     *) die "no Linux build for $(uname -m); the agent is built for x86_64 and aarch64" ;;
   esac
   asset="daedalus-agent-${arch}-unknown-linux-musl"
-  # The tray links GTK against glibc and is built for x86_64 only; aarch64
-  # machines run without one.
+  # The app links WebKitGTK against glibc and is built for x86_64 only;
+  # aarch64 machines run without one.
   tray_asset=""
   [ "$arch" = x86_64 ] && tray_asset="daedalus-agent-tray-x86_64-unknown-linux-gnu"
 
@@ -303,7 +303,7 @@ install_linux() {
   "$BIN/daedalus-agent" install $LINK_ARGS
   echo
   echo "installed $tag. Status: daedalus-agent status"
-  echo "logs: /var/lib/daedalus-agent/logs (the service), ~/.local/state/daedalus-agent (the session and the tray)"
+  echo "logs: /var/lib/daedalus-agent/logs (the service), ~/.local/state/daedalus-agent (the session and the app)"
   echo "nothing listens on the LAN; the box hears from this machine over its link to the controller"
   offer_pairing "$BIN/daedalus-agent"
 }
