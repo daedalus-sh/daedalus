@@ -121,8 +121,9 @@ fn install(tx: &Connection, stamp: [u8; 32]) -> Result<()> {
 }
 
 impl Store {
-    /// Run once with the verified host epoch and the transferred Rust owner,
-    /// before accepting any request. Neither side can be silently recreated.
+    /// For tests: a witness over rows staged by `enrollment/staging.rs`. A new
+    /// site gets both halves from `found_site`.
+    #[cfg(any(test, feature = "testing"))]
     pub fn initialize_enrollment_witness(&mut self, path: &Path, f: Fence) -> Result<()> {
         let lock = Locked::open(path, false)?;
         ensure!(path.read_dir()?.next().is_none(), "existing witness");

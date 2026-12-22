@@ -221,6 +221,8 @@ ts-rs = { version = "12", default-features = false, features = ["serde-compat", 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # Another connection holding the store, for the link's test of waiting it out.
 rusqlite = { version = "0.37", features = ["bundled"] }
+# Enrollment rows staged for the joining tests; the shipped store cannot.
+daedalus-store = { path = "store", features = ["testing"] }
 
 [build-dependencies]
 winresource = "0.1"

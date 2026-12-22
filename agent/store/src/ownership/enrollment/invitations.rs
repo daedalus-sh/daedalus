@@ -80,16 +80,6 @@ pub(in crate::ownership) fn install(tx: &Connection, f: Fence) -> Result<()> {
 }
 
 impl Store {
-    /// Explicit opt-in after the legacy comparison and ownership switch.
-    pub fn enable_invitations(&mut self, f: Fence) -> Result<()> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        install(&tx, f)?;
-        tx.commit()?;
-        Ok(())
-    }
-
     pub fn issue_invitation(
         &mut self,
         f: Fence,

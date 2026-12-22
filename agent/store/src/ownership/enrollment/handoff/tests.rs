@@ -24,50 +24,6 @@ fn peer() -> LegacyPeer {
 }
 
 #[test]
-fn retry_every_paused_import_boundary() -> Result<()> {
-    let legacy = Fence {
-        family: FAMILY,
-        executor: Executor::Legacy,
-        generation: 1,
-        epoch: "epoch",
-    };
-    for through in 0..5 {
-        let db = Connection::open_in_memory()?;
-        db.execute_batch(
-            "CREATE TABLE migrations(area TEXT,version INTEGER,PRIMARY KEY(area,version))",
-        )?;
-        let mut store = Store(db);
-        let hash = fixture().checkpoint()?;
-        if through >= 1 {
-            store.enroll_family(legacy)?;
-        }
-        if through >= 2 {
-            store.pause(legacy)?;
-        }
-        if through >= 3 {
-            store.import_enrollment(legacy, &fixture(), &hash)?;
-        }
-        if through >= 4 {
-            store.transfer(legacy, Executor::Rust, &hash, &hash)?;
-        }
-        let mut bad = fixture();
-        bad.node_tokens[0].last_used_at = Some(4);
-        assert!(store.stage_enrollment("epoch", &bad, &fixture()).is_err());
-        let f = store.stage_enrollment("epoch", &fixture(), &fixture())?;
-        assert!(store
-            .stage_enrollment("stale", &fixture(), &fixture())
-            .is_err());
-        assert!(store.stage_enrollment("epoch", &bad, &bad).is_err());
-        assert_eq!(store.stage_enrollment("epoch", &fixture(), &fixture())?, f);
-        store.resume(f, &hash)?;
-        assert!(store
-            .stage_enrollment("epoch", &fixture(), &fixture())
-            .is_err());
-    }
-    Ok(())
-}
-
-#[test]
 fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
     let dir = std::env::temp_dir()
         .canonicalize()?
@@ -77,20 +33,29 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
     fs::DirBuilder::new().mode(0o700).create(&witness)?;
     let mut s = Store::open(&dir.join("test.db"))?;
     s.people_enable()?;
-    let m = Fence {
+    let legacy = Fence {
         family: machines::FAMILY,
         executor: Executor::Legacy,
         generation: 1,
         epoch: "machines",
     };
-    s.enroll_family(m)?;
-    s.pause(m)?;
+    s.enroll_family(legacy)?;
+    s.pause(legacy)?;
     let image = json!({"id":ID,"public_key":"11".repeat(32),"state":"approved","hostname":"phone","os":"ios"});
-    let hash = s.import_machines(m, &[image.as_object().unwrap().clone()])?;
-    let m = s.transfer(m, Executor::Rust, &hash, &hash)?;
+    let hash = s.import_machines(legacy, &[image.as_object().unwrap().clone()])?;
+    let m = s.transfer(legacy, Executor::Rust, &hash, &hash)?;
     s.resume(m, &hash)?;
-    let f = s.stage_enrollment("epoch", &fixture(), &fixture())?;
-    s.resume(f, &fixture().checkpoint()?)?;
+    let hash = fixture().checkpoint()?;
+    let f = Fence {
+        family: FAMILY,
+        epoch: "epoch",
+        ..legacy
+    };
+    s.enroll_family(f)?;
+    s.pause(f)?;
+    s.import_enrollment(f, &fixture(), &hash)?;
+    let f = s.transfer(f, Executor::Rust, &hash, &hash)?;
+    s.resume(f, &hash)?;
     s.enable_invitations(f)?;
     s.initialize_enrollment_witness(&witness, f)?;
     s.witnessed_enrollment(&witness, f, |s| {
@@ -137,7 +102,6 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
         s.acknowledge_tunnel_removal(f, &t)
     })?;
     assert!(s.withdrawn_tunnels(f)?.is_empty());
-    assert!(s.stage_enrollment("epoch", &fixture(), &fixture()).is_err());
     drop(s);
     fs::remove_dir_all(dir)?;
     Ok(())

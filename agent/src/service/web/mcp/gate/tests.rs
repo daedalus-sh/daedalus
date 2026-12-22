@@ -1,18 +1,20 @@
-//! The gate over a real store file, handed to Rust as the handoff hands it:
-//! enroll, pause, import, verify, transfer, resume.
+//! The gate over a real store file, started as a new site starts it.
 use super::*;
-use daedalus_store::ownership::mcp::checkpoint;
-use std::collections::HashMap;
+use daedalus_store::ownership::enrollment;
+use std::{collections::HashMap, os::unix::fs::DirBuilderExt};
 
 const EPOCH_VALUE: &str = "e1";
-fn legacy() -> Fence<'static> {
-    Fence {
-        family: FAMILY,
-        epoch: EPOCH_VALUE,
-        executor: Executor::Legacy,
-        generation: 1,
-    }
-}
+const FENCE: Fence = Fence {
+    family: FAMILY,
+    epoch: EPOCH_VALUE,
+    executor: Executor::Rust,
+    generation: 1,
+};
+/// The same family recorded as another executor's.
+const OTHER: Fence = Fence {
+    executor: Executor::Legacy,
+    ..FENCE
+};
 fn token(i: u32, scope: &str, revoked: bool) -> (String, Token) {
     let value = format!("dmcp_test{i}");
     (
@@ -43,36 +45,40 @@ impl Drop for Tree {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-/// A store whose family Rust owns, holding `rows`, and the gateway's file.
-fn tree(rows: &[Token], hand: bool) -> Tree {
+/// A new site's store holding `rows`, or one another executor owns, and the
+/// gateway's file.
+fn tree(rows: Vec<Token>, ours: bool) -> Tree {
     let dir = std::env::temp_dir().join(crate::util::mint_id());
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("store.sqlite");
     let mut store = Store::open(&file).unwrap();
-    store.enroll_family(legacy()).unwrap();
-    if hand {
-        store.pause(legacy()).unwrap();
-        let replica = store.import_mcp_tokens(legacy(), rows).unwrap();
-        store.verify_mcp_tokens(legacy(), rows).unwrap();
-        let next = store
-            .transfer(
-                legacy(),
-                Executor::Rust,
-                &checkpoint(rows).unwrap(),
-                &replica,
-            )
-            .unwrap();
-        let own = store.mcp_checkpoint().unwrap();
-        store.resume(next, &own).unwrap();
-    }
     let witness = dir.join("witness");
-    witness::seal(
-        &witness,
-        rows.iter()
-            .filter(|r| r.revoked_at.is_some())
-            .map(|r| r.id.clone()),
-    )
-    .unwrap();
+    let seal = || witness::seal(&witness, []).map(drop);
+    if ours {
+        let enrollment = dir.join("enrollment");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&enrollment)
+            .unwrap();
+        let family = Fence {
+            family: enrollment::FAMILY,
+            ..FENCE
+        };
+        store
+            .found_site(&enrollment, family, "machines", EPOCH_VALUE, seal)
+            .unwrap();
+        for mut row in rows {
+            let revoked = row.revoked_at.take();
+            store.mcp_mint(FENCE, &row).unwrap();
+            if let Some(at) = revoked {
+                witness::add(&witness, &row.id).unwrap();
+                assert!(store.mcp_revoke(FENCE, &row.id, at).unwrap());
+            }
+        }
+    } else {
+        store.enroll_family(OTHER).unwrap();
+        seal().unwrap();
+    }
     std::fs::write(dir.join("gateway.env"), "MCP_GATEWAY_TOKEN=dmcp_gateway\n").unwrap();
     let env = HashMap::from([
         (EPOCH, EPOCH_VALUE.to_owned()),
@@ -96,7 +102,7 @@ use std::future::Future;
 /// `f` on a site whose tokens Rust owns, for the tests of the whole door.
 pub(in crate::service::web) async fn on_an_owned_site<T>(f: impl Future<Output = T>) -> T {
     let _one = SERIAL.lock().await;
-    scoped(&tree(&[], true), f).await
+    scoped(&tree(vec![], true), f).await
 }
 
 #[test]
@@ -150,7 +156,7 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     let (live, live_row) = token(1, "write", false);
     let (read, read_row) = token(2, "read", false);
     let (gone, gone_row) = token(3, "write", true);
-    let t = tree(&[live_row, read_row, gone_row], true);
+    let t = tree(vec![live_row, read_row, gone_row], true);
     scoped(&t, async {
         assert_eq!(door().await, Ok(Door::Rust));
         let who = identify(&headers(&format!("Bearer {live}")), Door::Rust)
@@ -228,7 +234,7 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     let (again, again_row) = token(5, "write", false);
     let witness_path = PathBuf::from(&t.env[WITNESS]);
     witness::add(&witness_path, &again_row.id).unwrap();
-    let t2 = tree(&[again_row], true);
+    let t2 = tree(vec![again_row], true);
     let mut env = t2.env.clone();
     env.insert(WITNESS, witness_path.display().to_string());
     let t2 = Tree {
@@ -259,9 +265,9 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
 #[tokio::test]
 async fn without_a_family_or_while_it_is_paused_no_token_passes() {
     let _one = SERIAL.lock().await;
-    let (live, row) = token(1, "write", false);
+    let (live, _) = token(1, "write", false);
     // A family that is not the controller's: nobody, not even the gateway.
-    let t = tree(&[row], false);
+    let t = tree(vec![], false);
     scoped(&t, async {
         assert_eq!(door().await, Err(()));
         assert!(list().await.is_err());
@@ -275,7 +281,7 @@ async fn without_a_family_or_while_it_is_paused_no_token_passes() {
     // Paused: table tokens wait, the gateway passes.
     {
         let mut store = Store::open(&t.dir.join("store.sqlite")).unwrap();
-        store.pause(legacy()).unwrap();
+        store.pause(OTHER).unwrap();
     }
     scoped(&t, async {
         assert_eq!(door().await, Ok(Door::Paused));
