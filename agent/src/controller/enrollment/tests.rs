@@ -424,84 +424,125 @@ fn grants_require_current_full_keys_and_fresh_consent_to_rejoin() -> Result<()> 
 }
 
 #[test]
-fn phone_operations_require_a_separate_grant_and_current_person() -> Result<()> {
-    use daedalus_controller_core::operations::{Catalog, Endpoint};
+fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
+    use daedalus_controller_core::operations::{Catalog, Endpoint, Mode};
     let db = Db::new()?;
     let (id, server) = (Identity::generate(), Identity::generate());
     let key = id.public_key().to_bytes();
     let mut store = db.open()?;
     store.person_add("fixture", "other", Role::Owner, "$argon2id$fixture", 12)?;
     let mut c = ctrl(&mut store, &server);
-    let mut request = approval(&id, Purpose::Device, false);
-    request.person = 2;
-    let invitation = c.issue(&OWNER, request, 13)?;
+    let request = || Approval {
+        person: 2,
+        ..approval(&id, Purpose::Device, false)
+    };
+    let machine = approval(&id, Purpose::Machine, false);
+    assert!(c
+        .issue_device(&OWNER, machine, Level::Act, "x", 13)
+        .is_err());
+    assert!(c
+        .issue_device(&OWNER, request(), Level::Act, "", 13)
+        .is_err());
+    let invitation = c.issue_device(&OWNER, request(), Level::Look, "Phone", 13)?;
     let p = prove(&mut c, &id, invitation, Purpose::Device, None, 14)?;
     let digest = p.proof.challenge.hello.device_token_digest().unwrap();
-    c.enroll_local(p, || 14)?;
-    let phone = c.open_link(key, Purpose::Device, 15)?;
-    assert!(c
-        .machine_message(&phone, &key, grants::MachineMessage::Report, 15)
-        .is_err());
+    // The level is written with the invitation and gives nothing before the grant.
     let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
-    let endpoint = Endpoint::Phone {
+    let me = Endpoint::Phone {
         method: "GET".into(),
         route: "/api/v1/me".into(),
     };
-    let op = "identity.me";
+    let ask =
+        |c: &mut Controller, now| c.device_operation(&digest, &catalog, &me, "identity.me", now);
+    assert!(ask(&mut c, 14).is_err());
+    c.enroll_local(p, || 14)?;
+    let phone = c.open_link(key, Purpose::Device, 15)?;
+    assert!(ask(&mut c, 15)? == (key, phone.exchange()));
     assert!(c
-        .phone_operation(&phone, &catalog, &endpoint, op, 15)
+        .machine_message(&phone, &key, grants::MachineMessage::Report, 15)
         .is_err());
     assert!(c
-        .allow_phone(&[0; 32], &phone.exchange(), &catalog, &endpoint, op, 15)
+        .device_operation(&[0; 32], &catalog, &me, "identity.me", 15)
         .is_err());
+
+    // "Look" is every read of the phone's catalog and no write, "act" is all
+    // of it, whatever the catalog says today.
+    let allowed = |c: &mut Controller, now| -> Vec<Mode> {
+        catalog
+            .phone_operations()
+            .filter(|(e, op)| c.phone_operation(&phone, &catalog, e, op, now).is_ok())
+            .map(|(e, op)| catalog.lookup(e, op).unwrap().mode)
+            .collect()
+    };
+    let all = catalog.phone_operations().count();
+    let reads = allowed(&mut c, 16);
+    assert!(!reads.is_empty() && reads.len() < all && reads.iter().all(|m| *m == Mode::Read));
     assert!(c
-        .allow_phone(
-            &OWNER,
-            &phone.exchange(),
-            &catalog,
-            &Endpoint::Browser,
-            op,
-            15
-        )
+        .set_level(&[0; 32], &phone.exchange(), Level::Act, 16)
         .is_err());
-    assert!(c
-        .device_operation(&digest, &catalog, &endpoint, op, 15)
-        .is_err());
-    c.allow_phone(&OWNER, &phone.exchange(), &catalog, &endpoint, op, 15)?;
-    assert!(c
-        .device_operation(&[0; 32], &catalog, &endpoint, op, 15)
-        .is_err());
-    assert_eq!(
-        c.device_operation(&digest, &catalog, &endpoint, op, 15)?,
-        (key, 2)
-    );
-    assert_eq!(c.phone_operation(&phone, &catalog, &endpoint, op, 15)?, 2);
-    assert!(c
-        .phone_operation(&phone, &catalog, &Endpoint::Browser, op, 15)
-        .is_err());
-    assert!(c
-        .phone_operation(
-            &phone,
-            &catalog,
-            &Endpoint::Phone {
-                method: "POST".into(),
-                route: "/api/v1/apply".into()
-            },
-            "apply",
-            15
-        )
-        .is_err());
-    c.store.session_revoke(&OWNER, 16, "logout")?;
-    assert_eq!(c.phone_operation(&phone, &catalog, &endpoint, op, 17)?, 2);
+    assert!(c.set_level(&OWNER, &[0; 32], Level::Act, 16).is_err());
+    assert_eq!(allowed(&mut c, 16).len(), reads.len());
+    c.set_level(&OWNER, &phone.exchange(), Level::Act, 16)?;
+    assert_eq!(allowed(&mut c, 17).len(), all);
+    c.set_level(&OWNER, &phone.exchange(), Level::Look, 17)?;
+    assert_eq!(allowed(&mut c, 18).len(), reads.len());
+    // Never past the phone's own door.
+    for (endpoint, op) in [
+        (&Endpoint::Browser, "identity.me"),
+        (&me, "apply"),
+        (&me, "not.an.operation"),
+    ] {
+        assert!(c
+            .phone_operation(&phone, &catalog, endpoint, op, 18)
+            .is_err());
+    }
+
+    assert!(c.store.device_seen(&phone.exchange())? == Some(("Phone".into(), None)));
+    for (at, seen) in [(20, 20), (70, 20), (80, 80), (30, 80)] {
+        c.store.touch_device(&phone.exchange(), at)?;
+        assert!(c.store.device_seen(&phone.exchange())? == Some(("Phone".into(), Some(seen))));
+    }
+
+    // The approver's sign-out ends nothing; the person's role does, for good.
+    c.store.session_revoke(&OWNER, 19, "logout")?;
+    assert!(ask(&mut c, 20).is_ok());
     c.store
-        .person_set_role("fixture", "other", Role::Guest, 18)?;
+        .person_set_role("fixture", "other", Role::Guest, 21)?;
     c.store
-        .person_set_role("fixture", "other", Role::Owner, 19)?;
-    assert!(c
-        .phone_operation(&phone, &catalog, &endpoint, op, 20)
-        .is_err());
-    assert!(c.open_link(key, Purpose::Device, 20).is_err());
+        .person_set_role("fixture", "other", Role::Owner, 22)?;
+    assert!(ask(&mut c, 23).is_err());
+    assert!(c.open_link(key, Purpose::Device, 23).is_err());
     assert!(c.store.device_subject(c.fence, &digest).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_phone_with_no_level_may_do_nothing_until_an_owner_chooses() -> Result<()> {
+    use daedalus_controller_core::operations::Catalog;
+    let db = Db::new()?;
+    let (id, server) = (Identity::generate(), Identity::generate());
+    let mut store = db.open()?;
+    let mut c = ctrl(&mut store, &server);
+    let invitation = c.issue(&OWNER, approval(&id, Purpose::Device, false), 12)?;
+    let p = prove(&mut c, &id, invitation, Purpose::Device, None, 13)?;
+    c.enroll_local(p, || 13)?;
+    let phone = c.open_link(id.public_key().to_bytes(), Purpose::Device, 14)?;
+    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
+    let allowed = |c: &mut Controller| {
+        catalog
+            .phone_operations()
+            .filter(|(e, op)| c.phone_operation(&phone, &catalog, e, op, 15).is_ok())
+            .count()
+    };
+    assert_eq!(allowed(&mut c), 0);
+    c.set_level(&OWNER, &phone.exchange(), Level::Look, 15)?;
+    assert!(allowed(&mut c) > 0);
+    // Gone with the grant, whatever the row still says.
+    c.revoke_enrollment(&OWNER, &phone.exchange(), 15)?;
+    assert_eq!(allowed(&mut c), 0);
+    assert!(c
+        .set_level(&OWNER, &phone.exchange(), Level::Act, 15)
+        .is_err());
     Ok(())
 }
 

@@ -2,6 +2,7 @@
 //! Times are Unix seconds like sessions, not the imported PostgreSQL rows.
 //! A proven invitation is not a grant. Provisioning must separately reconcile
 //! current policy, revocation and the device's external effects.
+use super::grants::devices::Level;
 use super::*;
 use crate::people::Timing;
 
@@ -76,6 +77,7 @@ impl Store {
             tx.execute_batch(include_str!("grants.sql"))?;
         }
         tx.execute_batch(include_str!("device_tokens.sql"))?;
+        tx.execute_batch(include_str!("devices.sql"))?;
         ready(&tx, f)?;
         tx.commit()?;
         Ok(())
@@ -89,6 +91,7 @@ impl Store {
         c: Consent<'_>,
         now: i64,
         t: Timing,
+        device: Option<(Level, &str)>,
     ) -> Result<()> {
         let tx = self
             .0
@@ -108,6 +111,12 @@ impl Store {
         )?;
         ensure!(changed == 1, "invitation refused");
         ensure!(tx.execute("INSERT INTO invitation_keys(locator,subject) SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM enrollment_grants WHERE subject=?2 AND state!='ended')", params![locator,c.key])?==1,"key already enrolled");
+        if let Some((level, name)) = device {
+            tx.execute(
+                "INSERT INTO enrollment_devices(locator,level,name) VALUES(?,?,?)",
+                params![locator, level.name(), name],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }

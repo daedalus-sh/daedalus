@@ -2,6 +2,7 @@
 //! prepare and supplies the actual peer key on each subsequent call. There is
 //! no lookup by node id, network address, browser identity or tunnel key.
 mod device;
+pub mod devices;
 pub mod manager;
 use super::{invitations::ready, *};
 use crate::people::{Role, Timing};
@@ -23,6 +24,9 @@ pub struct Grant {
     pub exchange: [u8; 32],
     pub person: i64,
     pub role: Role,
+    /// What an owner lets this phone do; none for a machine, and for a
+    /// phone nobody chose a level for, which may do nothing.
+    pub level: Option<devices::Level>,
 }
 
 /// An interrupted attempt is reconciled by exchange and the full peer key.
@@ -156,29 +160,42 @@ impl Store {
         Ok(())
     }
 
-    /// A device operation requires a separate explicit approval. None is
-    /// reserved for opening a link and conveys no operation permission.
+    /// The grant this key holds now, by the rules every use is checked with.
+    /// An active grant is no permission by itself: a phone's operation needs
+    /// its level and its person's role too (the controller's grants.rs).
     pub fn current_enrollment(
         &mut self,
         a: &Authority,
         key: &[u8; 32],
         purpose: &str,
-        operation: Option<&str>,
         now: i64,
     ) -> Result<Grant> {
         let tx = self.0.transaction()?;
         ready(&tx, a.fence)?;
-        let (exchange,person,role):(_,_,String)=tx.query_row(
+        let (exchange, person, role): ([u8; 32], _, String) = tx.query_row(
             "SELECT g.exchange,p.id,p.role FROM enrollment_grants g
              JOIN invitations i ON i.exchange=g.exchange AND i.invalidated=0 AND i.revoked IS NULL
              JOIN people p ON p.id=i.person AND p.role=i.role AND p.disabled_at IS NULL
              WHERE g.subject=?1 AND g.purpose=?2 AND g.state='active' AND g.activated<=?3
-               AND g.site=?4 AND g.controller=?5 AND g.epoch=?6 AND g.generation=?7
-               AND (?8 IS NULL OR (g.purpose='device' AND EXISTS
-                 (SELECT 1 FROM enrollment_device_operations WHERE exchange=g.exchange AND operation=?8)))",
-            params![key,purpose,now,a.site,a.controller,a.fence.epoch,a.fence.generation,operation],
-            |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+               AND g.site=?4 AND g.controller=?5 AND g.epoch=?6 AND g.generation=?7",
+            params![
+                key,
+                purpose,
+                now,
+                a.site,
+                a.controller,
+                a.fence.epoch,
+                a.fence.generation
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let level = if purpose == "device" {
+            devices::level(&tx, &exchange)?
+        } else {
+            None
+        };
         Ok(Grant {
+            level,
             exchange,
             person,
             role: Role::parse(&role).context("unknown role")?,
@@ -186,13 +203,11 @@ impl Store {
     }
 
     /// Owner actions target an exact enrollment, never its replacement.
-    /// Some(operation) adds a phone scope. None withdraws the whole grant.
-    pub fn manage_enrollment(
+    pub fn revoke_enrollment(
         &mut self,
         a: &Authority,
         session: &[u8; 32],
         exchange: &[u8; 32],
-        operation: Option<&str>,
         now: i64,
         t: Timing,
     ) -> Result<()> {
@@ -205,19 +220,10 @@ impl Store {
             "SELECT hex(subject) FROM enrollment_grants WHERE exchange=? AND site=? AND controller=?
               AND epoch=? AND generation=? AND state IN ('preparing','active') AND started<=?",
             params![exchange,a.site,a.controller,a.fence.epoch,a.fence.generation,now],|r|r.get(0))?;
-        let action = if let Some(op) = operation {
-            ensure!(valid(op) && tx.execute(
-                "INSERT INTO enrollment_device_operations SELECT exchange,? FROM enrollment_grants
-                 WHERE exchange=? AND state='active' AND purpose='device'",
-                 params![op,exchange])?==1,"device permission refused");
-            format!("enrollment.allow.{op}")
-        } else {
-            tx.execute("UPDATE enrollment_grants SET state=CASE WHEN peer IS NULL THEN 'ended' ELSE 'cleanup' END WHERE exchange=?",[exchange])?;
-            "enrollment.revoked".into()
-        };
+        tx.execute("UPDATE enrollment_grants SET state=CASE WHEN peer IS NULL THEN 'ended' ELSE 'cleanup' END WHERE exchange=?",[exchange])?;
         tx.execute(
-            "INSERT INTO access_events(at,actor,kind,subject) VALUES(?,?,?,?)",
-            params![now, actor, action, subject],
+            "INSERT INTO access_events(at,actor,kind,subject) VALUES(?,?,'enrollment.revoked',?)",
+            params![now, actor, subject],
         )?;
         tx.commit()?;
         Ok(())

@@ -69,16 +69,15 @@ impl Credential {
                 route,
                 operation,
             } => {
-                let id = phone::device(&EnrollmentDevice {
+                let (id, name) = phone::device(&EnrollmentDevice {
                     digest,
                     method,
                     route,
                     operation,
                 })
                 .ok()?;
-                // It has no machine row of its own: its id is its name.
                 machine_id(&id).then(|| Who {
-                    name: id.clone(),
+                    name,
                     id,
                     os: "unknown".into(),
                 })

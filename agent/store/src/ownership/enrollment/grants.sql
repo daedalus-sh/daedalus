@@ -20,11 +20,6 @@ CREATE TABLE enrollment_grants(
     CHECK(state!='active' OR activated IS NOT NULL)
 ) STRICT;
 CREATE UNIQUE INDEX one_grant_per_key ON enrollment_grants(subject) WHERE state!='ended';
-CREATE TABLE enrollment_device_operations(
-    exchange BLOB NOT NULL REFERENCES enrollment_grants(exchange),
-    operation TEXT NOT NULL,
-    PRIMARY KEY(exchange,operation)
-) STRICT;
 
 -- A revoked key needs a new invitation. Neither a second invitation
 -- issued before enrollment nor a spent proof waiting in another task

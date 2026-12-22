@@ -376,7 +376,12 @@ mod tests {
         }
         assert!(Ticket::new("https://box:8443", &controller).is_ok());
         let old = URL_SAFE_NO_PAD.encode(r#"{"v":1,"app":"https://a","pin":"","secret":""}"#);
-        for bad in ["", "daedalus://pair?p=", "https://a", &format!("{PREFIX}{old}")] {
+        for bad in [
+            "",
+            "daedalus://pair?p=",
+            "https://a",
+            &format!("{PREFIX}{old}"),
+        ] {
             assert!(Ticket::parse(bad).is_err());
         }
     }
@@ -408,11 +413,15 @@ mod tests {
         );
         let (ask, asking) = ticket(&controller).ask();
         let shown = ask.answer(&other).unwrap();
-        assert!(asking.claim(&phone, &shown, "p".into(), "n".into()).is_err());
+        assert!(asking
+            .claim(&phone, &shown, "p".into(), "n".into())
+            .is_err());
         // The right key, over another question.
         let (_, asking) = ticket(&controller).ask();
         let shown = ask.answer(&controller).unwrap();
-        assert!(asking.claim(&phone, &shown, "p".into(), "n".into()).is_err());
+        assert!(asking
+            .claim(&phone, &shown, "p".into(), "n".into())
+            .is_err());
     }
 
     #[test]

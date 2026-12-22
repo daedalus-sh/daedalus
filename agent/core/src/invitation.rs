@@ -90,7 +90,12 @@ pub(crate) fn sign(id: &Identity, domain: &[u8], value: &impl Serialize) -> Resu
     bytes.extend(hash(domain, value)?);
     Ok(id.signing_key().sign(&bytes).to_bytes().to_vec())
 }
-pub(crate) fn check(key: &[u8; 32], domain: &[u8], value: &impl Serialize, sig: &[u8]) -> Result<()> {
+pub(crate) fn check(
+    key: &[u8; 32],
+    domain: &[u8],
+    value: &impl Serialize,
+    sig: &[u8],
+) -> Result<()> {
     let mut bytes = b"daedalus enrollment signature v1\0".to_vec();
     bytes.extend(hash(domain, value)?);
     VerifyingKey::from_bytes(key)?.verify_strict(&bytes, &Signature::from_slice(sig)?)?;

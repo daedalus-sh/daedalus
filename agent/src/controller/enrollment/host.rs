@@ -9,7 +9,7 @@ use super::{
 use crate::{controller::authority::Authority, node::enroll::invited::Remote};
 use daedalus_controller_core::operations::{Catalog, Endpoint};
 use daedalus_core::invitation::Receipt;
-use daedalus_store::ownership::Executor;
+use daedalus_store::ownership::{enrollment::grants::manager::Record, Executor};
 use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
@@ -118,15 +118,26 @@ impl Host<'_> {
     ) -> Result<()> {
         self.inspect(|c, at| c.machine_message(link, subject, message, at))
     }
-    pub fn allow_phone(
+    pub fn issue_device(
+        &mut self,
+        session: &[u8; 32],
+        approval: Approval,
+        level: Level,
+        name: &str,
+    ) -> Result<Invitation> {
+        self.run(|c, at| c.issue_device(session, approval, level, name, at))
+    }
+    pub fn set_level(
         &mut self,
         session: &[u8; 32],
         exchange: &[u8; 32],
-        catalog: &Catalog,
-        endpoint: &Endpoint,
-        op: &str,
+        level: Level,
     ) -> Result<()> {
-        self.run(|c, at| c.allow_phone(session, exchange, catalog, endpoint, op, at))
+        self.run(|c, at| c.set_level(session, exchange, level, at))
+    }
+    /// Every open grant, for a live owner session.
+    pub fn grants(&mut self, session: &[u8; 32]) -> Result<Vec<Record>> {
+        self.inspect(|c, at| c.store.owner_grants(&c.authority(), session, at, TIMING))
     }
     pub fn phone_operation(
         &mut self,

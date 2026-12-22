@@ -251,6 +251,9 @@ impl People {
         // The recovery tables (wave 6.4.4) join a store that already has
         // people before the guarded check below reads them.
         store.people_upgrade()?;
+        // The phones' levels, the same way (wave 6.11.3).
+        #[cfg(target_os = "linux")]
+        store.devices_upgrade()?;
         #[cfg(target_os = "linux")]
         match &authority {
             Some(a) => store.with_current_sessions(a.witness(), a.fence(), |s| {

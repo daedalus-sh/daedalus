@@ -49,8 +49,10 @@ pub(crate) fn preserved(_: &str) -> anyhow::Result<Option<(String, String, Strin
     Ok(None)
 }
 
+/// The paired phone its token digest names, allowed this operation now: its
+/// id, and the name its owner approved it under.
 #[cfg(target_os = "linux")]
-pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
+pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(String, String)> {
     use crate::controller::enrollment::host::Host;
     use anyhow::{ensure, Context};
     use daedalus_controller_core::operations::{Catalog, Endpoint};
@@ -87,21 +89,49 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<String
     };
     let identity =
         crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
-    let mut store = Store::enrollment_reader(&path("DAEDALUS_CONTROLLER_STORE")?)?;
-    Host {
-        authority: &path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
-        witness: &path("DAEDALUS_ENROLLMENT_WITNESS")?,
+    let file = path("DAEDALUS_CONTROLLER_STORE")?;
+    let (authority, witness) = (
+        path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
+        path("DAEDALUS_ENROLLMENT_WITNESS")?,
+    );
+    let mut store = Store::enrollment_reader(&file)?;
+    let mut host = Host {
+        authority: &authority,
+        witness: &witness,
         identity: &identity,
         generation,
         store: &mut store,
+    };
+    let (id, exchange, name, due) = host.inspect(|c, at| {
+        let (key, exchange) = c.device_operation(&digest, &catalog, &endpoint, op, at)?;
+        let (name, seen) = c
+            .store
+            .device_seen(&exchange)?
+            .context("missing device record")?;
+        let due = seen.is_none_or(|t| at - t >= 60);
+        Ok((crate::identity::node_id_of(&key), exchange, name, due))
+    })?;
+    if due {
+        // Shown on the owner's list and decides nothing: a write that fails
+        // never refuses the request it came with.
+        let touched = Store::open(&file).and_then(|mut store| {
+            Host {
+                authority: &authority,
+                witness: &witness,
+                identity: &identity,
+                generation,
+                store: &mut store,
+            }
+            .inspect(|c, at| c.store.touch_device(&exchange, at))
+        });
+        if let Err(error) = touched {
+            tracing::debug!(%error, "a phone's last seen was not recorded");
+        }
     }
-    .inspect(|c, at| {
-        let (key, _) = c.device_operation(&digest, &catalog, &endpoint, op, at)?;
-        Ok(crate::identity::node_id_of(&key))
-    })
+    Ok((id, name))
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn device(_: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
+pub(crate) fn device(_: &super::wire::EnrollmentDevice) -> anyhow::Result<(String, String)> {
     anyhow::bail!("no local enrollment")
 }

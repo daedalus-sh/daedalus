@@ -9,7 +9,10 @@ use daedalus_core::{
 use daedalus_people::TIMING;
 use daedalus_store::{
     ownership::{
-        enrollment::invitations::{Consent, Reservation},
+        enrollment::{
+            grants::devices::Level,
+            invitations::{Consent, Reservation},
+        },
         Fence,
     },
     people::Role,
@@ -23,6 +26,7 @@ pub mod grants;
 pub mod host;
 #[cfg(target_os = "linux")]
 pub mod issuance;
+pub mod tickets;
 
 pub struct Controller<'a> {
     pub store: &'a mut Store,
@@ -59,11 +63,47 @@ impl Proven {
         self.proof.receipt(controller, body)
     }
 }
+/// A WireGuard key in its one spelling, and not the application key again.
+fn check_peer(peer: &str, key: &[u8; 32]) -> Result<()> {
+    ensure!(peer.len() == 44, "invalid tunnel peer");
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use daedalus_core::tunnel::{parse_wg_key, wg_key};
+        let bytes = parse_wg_key(peer).map_err(|_| anyhow::anyhow!("invalid tunnel peer"))?;
+        ensure!(
+            wg_key(&bytes) == *peer && bytes != [0; 32] && bytes != *key,
+            "invalid tunnel peer"
+        );
+    }
+    Ok(())
+}
 impl Controller<'_> {
     pub fn issue(
         &mut self,
         session: &[u8; 32],
         approval: Approval,
+        now: i64,
+    ) -> Result<Invitation> {
+        self.issue_with(session, approval, None, now)
+    }
+    /// An invitation for a phone, with the level and the name its owner
+    /// approved. They take force with its grant and never before.
+    pub fn issue_device(
+        &mut self,
+        session: &[u8; 32],
+        approval: Approval,
+        level: Level,
+        name: &str,
+        now: i64,
+    ) -> Result<Invitation> {
+        ensure!(approval.purpose == Purpose::Device, "not a device");
+        self.issue_with(session, approval, Some((level, name)), now)
+    }
+    fn issue_with(
+        &mut self,
+        session: &[u8; 32],
+        approval: Approval,
+        device: Option<(Level, &str)>,
         now: i64,
     ) -> Result<Invitation> {
         ensure!(
@@ -101,6 +141,7 @@ impl Controller<'_> {
             },
             now,
             TIMING,
+            device,
         )?;
         Ok(invite)
     }
@@ -115,17 +156,7 @@ impl Controller<'_> {
             "wrong enrollment authority or purpose"
         );
         if let Some(peer) = &h.peer {
-            ensure!(peer.len() == 44, "invalid tunnel peer");
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            {
-                use daedalus_core::tunnel::{parse_wg_key, wg_key};
-                let bytes =
-                    parse_wg_key(peer).map_err(|_| anyhow::anyhow!("invalid tunnel peer"))?;
-                ensure!(
-                    wg_key(&bytes) == *peer && bytes != [0; 32] && bytes != h.scope.key,
-                    "invalid tunnel peer"
-                );
-            }
+            check_peer(peer, &h.scope.key)?;
         }
         Ok(())
     }
