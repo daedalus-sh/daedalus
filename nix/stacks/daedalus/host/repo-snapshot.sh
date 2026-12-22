@@ -190,8 +190,8 @@ app_secret_history() {
           p = index(rest, "\002")
           body = (p > 0) ? substr(rest, 1, p - 1) : ""
           patch = (p > 0) ? substr(rest, p + 1) : rest
-          # To end of line, then the trailing period — an actor is an email
-          # address, and stopping at the first dot truncated every one of them.
+          # To end of line, then the trailing period — a name may hold a dot,
+          # and stopping at the first one would cut it.
           if (match(body, /Applied from daedalus by [^\n]+/)) {
             actor = substr(body, RSTART + 25, RLENGTH - 25)
             sub(/\.$/, "", actor)

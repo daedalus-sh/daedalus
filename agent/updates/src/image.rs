@@ -20,7 +20,7 @@
 //!                      push (failure logged) ─▶ done/complete
 //! ```
 use crate::policy::{self, Pin, Pins, Site};
-use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
+use crate::{asked_by, Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -425,7 +425,7 @@ pub fn commit_message(moves: &[Move], actor: &str) -> Vec<String> {
     vec![
         format!("images: {summary}"),
         body,
-        format!("Applied from daedalus by {actor}."),
+        format!("Applied from daedalus by {}.", asked_by(actor)),
     ]
 }
 

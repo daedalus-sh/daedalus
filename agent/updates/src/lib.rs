@@ -387,6 +387,26 @@ impl Reply {
     }
 }
 
+/// Who asked, as a commit names them: `alice`, `Kitchen iPad (device)`,
+/// `laptop (MCP)`. The actor itself (`node:…`, `mcp:…`) is a key for the
+/// code; this is for a person. One line, and nothing from an `@` on: a
+/// token's or a phone's name is free text, and a commit is pushed. The same
+/// rule as host/site-lib.sh `commit_actor`.
+pub fn asked_by(actor: &str) -> String {
+    let (who, kind) = match actor.split_once(':') {
+        Some(("node", who)) => (who, " (device)"),
+        Some(("mcp", who)) => (who, " (MCP)"),
+        _ => (actor, ""),
+    };
+    let who = who.split('@').next().unwrap_or_default();
+    let who: String = who
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let who = if who.is_empty() { "unnamed" } else { &who };
+    format!("{who}{kind}")
+}
+
 /// The status-file view of a run, field for field what today's verb writes
 /// (less the id and the timestamps, which are the driver's).
 pub fn status_line(outcome: Option<&Outcome>, running: Phase) -> (String, String, String) {
