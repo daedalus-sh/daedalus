@@ -151,6 +151,7 @@ let
           && (!(lib.hasPrefix "mail" fact) || reads "mail")
         )
       ) (lib.attrNames (r.environmentFrom or { }))
+      # `waitsForSignIn`: it reads the box's sign-in once, at its start.
       # Another app it cannot start without: a GET that must answer first.
       && require "${p}.waitsFor" (!(r ? waitsFor) || r.waitsFor.module != m.id && pathOK r.waitsFor.path)
       && require "${p}.limits" (
@@ -179,7 +180,7 @@ let
             "mail"
           ]
         && (!(s ? variable) || variableOK s.variable)
-        && (!(s ? required) || s.source == "entered")
+        && (!(s ? required || s ? restarts) || s.source == "entered")
         && lib.any (r: builtins.elem (lib.removePrefix "root.secrets." p) (r.secrets or [ ])) (
           lib.attrValues m.runs
         )

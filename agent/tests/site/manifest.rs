@@ -215,7 +215,8 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             matches!(source, "entered" | "generated" | "database" | "mail")
                 && secret.get("variable").is_some() == matches!(source, "generated" | "mail")
                 && secret.get("variable").is_none_or(variable)
-                && (secret.get("required").is_none() || source == "entered")
+                && (secret.get("required").or(secret.get("restarts")).is_none()
+                    || source == "entered")
                 && m["runs"]
                     .as_object()
                     .unwrap()

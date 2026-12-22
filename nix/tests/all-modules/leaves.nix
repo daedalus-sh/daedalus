@@ -26,6 +26,9 @@ let
 in
 {
   fleet = {
+    # What a host attaches to the proxy: a mount and an environment another
+    # module puts in an app that is only data.
+    intercept.tenants.ryot.note = "every metadata provider it calls";
     # Not a catalog module but the control plane's opt-in part: evaluated here
     # beside wg-easy, whose tunnel it joins.
     daedalus.sessionHost.enable = true;
@@ -129,10 +132,7 @@ in
       myspeed.enable = true;
       nextcloud.enable = true;
       recyclarr.enable = true;
-      ryot = {
-        enable = true;
-        hardcoverTokenFile = "/run/secrets/hardcover-env";
-      };
+      ryot.enable = true;
       seerr.enable = true;
       shelfmark.enable = true;
       shotter = {

@@ -4,40 +4,67 @@
   "kind": "app",
   "name": "Ryot",
   "icon": "icon-ryot.png",
-  "components": {"ryot": {"pin": "ryot"}},
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Groups allowed through the box's sign-in and into Ryot's own.",
+      "default": ["admins"]
+    }
+  },
+  "components": {
+    "ryot": {"project": "IgnisDa/ryot", "pin": "ryot", "repository": "ghcr.io/ignisda/ryot"}
+  },
+  "secrets": {
+    "database": {"source": "database"},
+    "admin": {"source": "generated", "variable": "SERVER_ADMIN_ACCESS_TOKEN"},
+    "mail": {"source": "mail", "variable": "SERVER_SMTP_PASSWORD"},
+    "env": {"source": "entered", "required": false, "restarts": true}
+  },
   "runs": {
     "ryot": {
       "component": "ryot",
-      "mounts": ["etc-intercept"],
+      "mounts": [],
       "environment": {
+        "SERVER_PRO_KEY": "test-env-var",
         "SERVER_OIDC_CLIENT_ID": "ryot-app",
         "FRONTEND_OIDC_BUTTON_LABEL": "Sign in with Pocket ID",
+        "USERS_DISABLE_LOCAL_AUTH": "true",
+        "USERS_ALLOW_REGISTRATION": "true",
         "DISABLE_TELEMETRY": "true"
-      }
+      },
+      "environmentFrom": {
+        "FRONTEND_URL": "url",
+        "SERVER_OIDC_ISSUER_URL": "issuer",
+        "SERVER_SMTP_SERVER": "mailHost",
+        "SERVER_SMTP_USER": "mailSender",
+        "SERVER_SMTP_MAILBOX": "mailMailbox"
+      },
+      "secrets": ["database", "admin", "mail", "env"],
+      "waitsForSignIn": true
     }
   },
-  "resources": {"etc-intercept": {"target": "/etc/intercept", "mode": "ro", "native": "runtime"}},
-  "native": {
-    "requires": {
-      "gateway": "Preserve existing outbound integration and synchronization tasks",
-      "database": "Bind the declared databases to the shared cluster",
-      "jobs": "Run scheduled services under systemd",
-      "credentials": "Materialize the named encrypted slots at activation"
-    },
-    "state": [],
-    "databases": ["ryot"],
-    "slots": ["ryot-env"],
-    "registrations": ["ryot", "ryot-app"],
-    "units": [
-      "ryot-admin-token",
-      "ryot-hardcover-token",
-      "ryot-smtp-env"
-    ],
-    "timers": [],
-    "routes": {
-      "ryot": {"run": "ryot", "probe": "/health", "auth": "oidc", "port": 8000, "reach": "home"}
-    },
-    "listeners": {}
+  "services": {
+    "web": {
+      "run": "ryot",
+      "port": 8000,
+      "healthPath": "/health",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "What you watch, play and read",
+      "open": {"prefixes": ["/icons/"], "paths": ["/manifest.json"]}
+    }
+  },
+  "clients": {
+    "ryot-app": {
+      "name": "Ryot sign-in",
+      "description": "Signs you in to your Ryot account",
+      "groups": "authGroups",
+      "callbacks": ["/api/auth"],
+      "logout": ["/"],
+      "credentials": {"run": "ryot", "secret": "SERVER_OIDC_CLIENT_SECRET"}
+    }
   },
   "faces": {"pages": {
     "ryot": {"category": "media", "order": 30, "probes": ["ryot"]}

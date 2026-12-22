@@ -42,6 +42,7 @@ let
       "myspeed"
       "n8n"
       "recyclarr"
+      "ryot"
       "seerr"
       "stirling-pdf"
     ] entry;
@@ -53,7 +54,7 @@ let
     nixos.render
       {
         mkRootlessContainer = x: x;
-        mkDotenvSecret = file: file;
+        mkDotenvSecret = file: { inherit file; };
         inherit pkgs;
         mkSecretRender = x: x;
         database = "/state/db.env";
@@ -129,7 +130,7 @@ assert lib.all (c: fails (check nixos (with' c))) [
 assert fails (check plain document);
 assert check plain (document // { apps = { inherit (document.apps) metube; }; }) != null;
 assert container.environmentFiles == [ "/run/secrets/metube-env" ];
-assert rendered.sops.secrets.metube-env == "/vault/metube/env.sops";
+assert rendered.sops.secrets.metube-env.file == "/vault/metube/env.sops";
 assert
   container.extraOptions == [
     "--memory=512m"

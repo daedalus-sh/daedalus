@@ -640,6 +640,98 @@
         }
       }
     },
+    "ryot": {
+      "addresses": {
+        "web": {
+          "health": "/health",
+          "port": 8000,
+          "run": "ryot"
+        }
+      },
+      "clients": {
+        "ryot-app": {
+          "callbacks": [
+            "https://ryot.example.org/api/auth"
+          ],
+          "credentials": {
+            "run": "ryot",
+            "secret": "SERVER_OIDC_CLIENT_SECRET"
+          },
+          "description": "Signs you in to your Ryot account",
+          "groups": [
+            "admins"
+          ],
+          "logout": [
+            "https://ryot.example.org"
+          ],
+          "name": "Ryot sign-in"
+        }
+      },
+      "folders": {},
+      "icon": "icon-ryot.png",
+      "name": "Ryot",
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "ryot": {
+          "environment": {
+            "DISABLE_TELEMETRY": "true",
+            "FRONTEND_OIDC_BUTTON_LABEL": "Sign in with Pocket ID",
+            "FRONTEND_URL": "https://ryot.example.org",
+            "SERVER_OIDC_CLIENT_ID": "ryot-app",
+            "SERVER_OIDC_ISSUER_URL": "a issuer",
+            "SERVER_PRO_KEY": "test-env-var",
+            "SERVER_SMTP_MAILBOX": "a mailMailbox",
+            "SERVER_SMTP_SERVER": "a mailHost",
+            "SERVER_SMTP_USER": "a mailSender",
+            "USERS_ALLOW_REGISTRATION": "true",
+            "USERS_DISABLE_LOCAL_AUTH": "true"
+          },
+          "image": "ghcr.io/ignisda/ryot:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [],
+          "secrets": [
+            "database",
+            "admin",
+            "mail",
+            "env"
+          ],
+          "waitsForSignIn": true
+        }
+      },
+      "secrets": {
+        "admin": {
+          "source": "generated",
+          "variable": "SERVER_ADMIN_ACCESS_TOKEN"
+        },
+        "database": {
+          "source": "database"
+        },
+        "env": {
+          "restarts": true,
+          "source": "entered"
+        },
+        "mail": {
+          "source": "mail",
+          "variable": "SERVER_SMTP_PASSWORD"
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "description": "What you watch, play and read",
+        "groups": [
+          "admins"
+        ],
+        "open": {
+          "paths": [
+            "/manifest.json"
+          ],
+          "prefixes": [
+            "/icons/"
+          ]
+        }
+      }
+    },
     "seerr": {
       "addresses": {
         "web": {

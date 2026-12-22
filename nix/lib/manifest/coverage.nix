@@ -98,7 +98,18 @@ let
               }) fleet.${id}.externalRoots
             );
         in
-        require "${key} mounts" (expected == map volume r.volumes)
+        require "${key} mounts" (
+          expected == map volume (
+            # What another module mounts in it (the proxy's certificates) is
+            # that module's.
+            if m ? native then
+              r.volumes
+            else
+              lib.concatMap (d: d.${key}.volumes or [ ]) (
+                owned id options.virtualisation.oci-containers.containers
+              )
+          )
+        )
         && require "${key} environment" (
           lib.all (k: r.environment.${k} or null == run.environment.${k}) (names run.environment)
         )

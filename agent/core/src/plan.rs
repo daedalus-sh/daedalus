@@ -78,6 +78,9 @@ pub struct Run {
     pub limits: Option<Limits>,
     /// Another app's service that must answer before this one starts.
     pub waits_for: Option<Wait>,
+    /// So must the box's sign-in.
+    #[serde(default)]
+    pub waits_for_sign_in: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -111,6 +114,9 @@ pub struct Secret {
     pub source: Source,
     /// The name its value goes by, where the machine writes the file.
     pub variable: Option<String>,
+    /// A new value restarts what reads it.
+    #[serde(default)]
+    pub restarts: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -271,6 +277,7 @@ pub enum Need<'a> {
     Secret(Source),
     Limits,
     WaitsFor,
+    WaitsForSignIn,
     HealthKey,
     Isolated,
     Metrics,
@@ -393,6 +400,11 @@ impl Plan {
                     r.waits_for.is_some(),
                     format!("runs.{name}.waitsFor"),
                     Need::WaitsFor,
+                );
+                need(
+                    r.waits_for_sign_in,
+                    format!("runs.{name}.waitsForSignIn"),
+                    Need::WaitsForSignIn,
                 );
             }
             for (name, a) in &app.addresses {
@@ -622,6 +634,13 @@ mod tests {
                 "apps.recyclarr.secrets.env",
                 "apps.recyclarr.addresses.metrics.metrics",
                 "apps.recyclarr.dashboards",
+                "apps.ryot.secrets.admin",
+                "apps.ryot.secrets.database",
+                "apps.ryot.secrets.env",
+                "apps.ryot.secrets.mail",
+                "apps.ryot.runs.ryot.waitsForSignIn",
+                "apps.ryot.signIn.open",
+                "apps.ryot.clients",
                 "apps.seerr.files",
                 "apps.seerr.secrets.database",
             ]

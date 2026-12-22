@@ -40,6 +40,7 @@
     secret = [
       "source"
       "variable"
+      "restarts"
     ];
     dashboard = [
       "folder"
@@ -52,6 +53,7 @@
       "secrets"
       "limits"
       "waitsFor"
+      "waitsForSignIn"
     ];
     wait = [
       "run"
@@ -256,6 +258,9 @@
         // lib.optionalAttrs (isolated && stored != [ ]) {
           pg.attachments = lib.mkBefore [ "iso-${id}" ];
         };
+      fleet.sso.discoveryConsumers = lib.attrNames (
+        lib.filterAttrs (_: r: r.waitsForSignIn or false) app.runs
+      );
       fleet.appDatabases = lib.optionalAttrs (stored != [ ]) {
         ${id}.consumers = lib.concatMap readers stored;
       };
@@ -332,7 +337,11 @@
         }) (app.clients or { });
       # `<app>-<name>` is the site's sealed file `<app>/<name>.sops`.
       sops.secrets = lib.mapAttrs' (
-        name: _: lib.nameValuePair (unit name) (mkDotenvSecret (vault + "/${id}/${name}.sops"))
+        name: s:
+        lib.nameValuePair (unit name) (
+          mkDotenvSecret (vault + "/${id}/${name}.sops")
+          // lib.optionalAttrs (s.restarts or false) { restartUnits = units name; }
+        )
       ) (from "entered");
       systemd.services =
         lib.mapAttrs' (

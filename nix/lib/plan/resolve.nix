@@ -91,6 +91,7 @@ in
     }
     // when (r ? secrets) { secrets = lib.filter (name: secrets ? ${name}) r.secrets; }
     // when (r ? limits) { inherit (r) limits; }
+    // when (r.waitsForSignIn or false) { waitsForSignIn = true; }
     // when (r ? waitsFor) {
       waitsFor = {
         inherit (service r.waitsFor.module) run port;

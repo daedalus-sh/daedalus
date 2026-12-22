@@ -12,7 +12,7 @@ pub(super) async fn load(f: &Facts, tab: &str) -> Load {
     match tab {
         // `loadRyot`.
         "ryot" => {
-            let version = f.env_j("RYOT_VERSION");
+            let version = f.image_tag_j("ryot");
             Ok(o(vec![
                 ("version", version.clone()),
                 ("gap", pending_gap(version)),
