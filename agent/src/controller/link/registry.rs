@@ -637,7 +637,7 @@ impl Registry {
     /// session-host grant is carried forward from its previous enrollment.
     pub(super) fn opening(&self, key: &[u8; 32], hello: &Hello) -> Result<Binding> {
         if !self.grants.enabled() {
-            return Ok(Binding::Unmigrated);
+            return Ok(self.grants.opening(key, hello)?.0);
         }
         let mut applied = self.apply.lock_ok();
         let (binding, created) = self.grants.opening(key, hello)?;

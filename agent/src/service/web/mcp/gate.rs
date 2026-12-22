@@ -1,10 +1,10 @@
 //! The /mcp token gate (waves 6.9.4, 6.9.5). The store alone knows the
 //! digests: the controller authenticates here and answers every request
-//! itself; the app serves no MCP. While a reseal or a first `init` runs
-//! (paused), every table token is refused with a 503 and the gateway's
-//! token alone passes. A host whose store holds no token family
-//! (`DAEDALUS_MCP_TOKEN_EPOCH` unset, or never initialised) knows no table
-//! token: the gateway's alone passes there.
+//! itself; the app serves no MCP. While the family is
+//! paused, every table token is refused with a 503 and the gateway's token
+//! alone passes. The family is made at the site's first start
+//! (`controller/first_start.rs`); a store without it, or a host that names no
+//! epoch, refuses everyone.
 //!
 //! The rules are those of the app's retired `host/mcp/http.ts` and
 //! `tokens.ts`: a `Bearer` header, JavaScript-trimmed; `ddevice_` and empty
@@ -24,8 +24,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use subtle::ConstantTimeEq;
 
-/// The recovery epoch the store's owner row is read under; unset, no table
-/// token is known.
+/// The recovery epoch the store's owner row is read under.
 pub(super) const EPOCH: &str = "DAEDALUS_MCP_TOKEN_EPOCH";
 /// The gateway's env file (`MCP_GATEWAY_TOKEN=…`).
 pub(super) const GATEWAY: &str = "DAEDALUS_MCP_GATEWAY_TOKEN_FILE";
@@ -57,9 +56,7 @@ static STORE: Mutex<Option<Store>> = Mutex::new(None);
 async fn with_store<T: Send + 'static>(
     f: impl FnOnce(&mut Store, Fence) -> anyhow::Result<T> + Send + 'static,
 ) -> Result<Option<T>, ()> {
-    let Some(epoch) = env(EPOCH).filter(|e| !e.is_empty()) else {
-        return Ok(None);
-    };
+    let epoch = env(EPOCH).filter(|e| !e.is_empty()).ok_or(())?;
     let file = path("DAEDALUS_CONTROLLER_STORE").ok_or(())?;
     tokio::task::spawn_blocking(move || {
         let mut slot = STORE.lock().map_err(|_| ())?;
@@ -91,9 +88,7 @@ async fn with_store<T: Send + 'static>(
 /// Who authenticates now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Door {
-    /// No token family in the store: no table token is known.
-    Legacy,
-    /// A handoff is running: table tokens wait.
+    /// The family is paused: table tokens wait.
     Paused,
     /// The store.
     Rust,
@@ -101,9 +96,7 @@ pub(super) enum Door {
 
 /// The door in force; Err for a store that cannot say (fail closed).
 pub(super) async fn door() -> Result<Door, ()> {
-    let Some(epoch) = env(EPOCH).filter(|e| !e.is_empty()) else {
-        return Ok(Door::Legacy);
-    };
+    let epoch = env(EPOCH).filter(|e| !e.is_empty()).ok_or(())?;
     let file = path("DAEDALUS_CONTROLLER_STORE").ok_or(())?;
     tokio::task::spawn_blocking(move || {
         let mut slot = STORE.lock().map_err(|_| ())?;
@@ -115,7 +108,6 @@ pub(super) async fn door() -> Result<Door, ()> {
             *slot = None;
         }
         Ok(match read.map_err(|_| ())? {
-            Authority::Legacy => Door::Legacy,
             Authority::Paused => Door::Paused,
             Authority::Rust(_) => Door::Rust,
         })
@@ -156,7 +148,7 @@ impl Who {
 pub(super) enum Refusal {
     /// Node's 401, byte for byte.
     Unauthorized,
-    /// The store cannot answer, or a handoff is running.
+    /// The store cannot answer, or the family is paused.
     Unavailable,
 }
 impl Refusal {
@@ -183,7 +175,7 @@ impl Refusal {
 }
 const UNAUTHORIZED: &str =
     r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"bad or missing MCP token"}}"#;
-const UNAVAILABLE: &str = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32002,"message":"the MCP tokens are moving; try again in a moment"}}"#;
+const UNAVAILABLE: &str = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32002,"message":"the MCP tokens cannot be checked; try again in a moment"}}"#;
 
 pub(super) fn js_trim(s: &str) -> &str {
     s.trim_matches(js_space)
@@ -259,7 +251,6 @@ pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Ref
         });
     }
     match door {
-        Door::Legacy => return Err(Refusal::Unauthorized),
         Door::Paused => return Err(Refusal::Unavailable),
         Door::Rust => {}
     }

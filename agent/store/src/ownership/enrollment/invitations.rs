@@ -37,46 +37,51 @@ pub(super) fn ready(tx: &Connection, f: Fence) -> Result<()> {
     Ok(())
 }
 
+/// The invitation and grant tables, in the caller's transaction.
+pub(in crate::ownership) fn install(tx: &Connection, f: Fence) -> Result<()> {
+    active(tx, f)?;
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='invitations')",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
+        tx.execute_batch(
+            "CREATE TABLE invitations(
+          locator BLOB PRIMARY KEY CHECK(length(locator)=32),
+          binding BLOB NOT NULL CHECK(length(binding)=32),
+          issuer_session BLOB NOT NULL CHECK(length(issuer_session)=32),
+          person INTEGER NOT NULL REFERENCES people(id),
+          role TEXT NOT NULL, issued INTEGER NOT NULL, expires INTEGER NOT NULL,
+          exchange BLOB UNIQUE CHECK(length(exchange)=32),
+          spent INTEGER, revoked INTEGER, invalidated INTEGER NOT NULL DEFAULT 0
+        ) STRICT;
+        CREATE TRIGGER invalidate_invitations AFTER UPDATE OF role,disabled_at ON people
+        WHEN old.role IS NOT new.role OR old.disabled_at IS NOT new.disabled_at
+        BEGIN
+          UPDATE invitations SET invalidated=1 WHERE spent IS NULL AND
+            (person=new.id OR issuer_session IN (SELECT digest FROM sessions WHERE person=new.id));
+        END;
+        INSERT INTO migrations(area,version) VALUES('invitations',1);",
+        )?;
+    }
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='enrollment_grants')",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
+        tx.execute_batch(include_str!("grants.sql"))?;
+    }
+    tx.execute_batch(include_str!("device_tokens.sql"))?;
+    ready(tx, f)
+}
+
 impl Store {
     /// Explicit opt-in after the legacy comparison and ownership switch.
     pub fn enable_invitations(&mut self, f: Fence) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        active(&tx, f)?;
-        if !tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='invitations')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            tx.execute_batch(
-                "CREATE TABLE invitations(
-              locator BLOB PRIMARY KEY CHECK(length(locator)=32),
-              binding BLOB NOT NULL CHECK(length(binding)=32),
-              issuer_session BLOB NOT NULL CHECK(length(issuer_session)=32),
-              person INTEGER NOT NULL REFERENCES people(id),
-              role TEXT NOT NULL, issued INTEGER NOT NULL, expires INTEGER NOT NULL,
-              exchange BLOB UNIQUE CHECK(length(exchange)=32),
-              spent INTEGER, revoked INTEGER, invalidated INTEGER NOT NULL DEFAULT 0
-            ) STRICT;
-            CREATE TRIGGER invalidate_invitations AFTER UPDATE OF role,disabled_at ON people
-            WHEN old.role IS NOT new.role OR old.disabled_at IS NOT new.disabled_at
-            BEGIN
-              UPDATE invitations SET invalidated=1 WHERE spent IS NULL AND
-                (person=new.id OR issuer_session IN (SELECT digest FROM sessions WHERE person=new.id));
-            END;
-            INSERT INTO migrations(area,version) VALUES('invitations',1);",
-            )?;
-        }
-        if !tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='enrollment_grants')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            tx.execute_batch(include_str!("grants.sql"))?;
-        }
-        tx.execute_batch(include_str!("device_tokens.sql"))?;
-        ready(&tx, f)?;
+        install(&tx, f)?;
         tx.commit()?;
         Ok(())
     }

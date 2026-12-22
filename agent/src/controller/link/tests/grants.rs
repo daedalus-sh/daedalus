@@ -427,3 +427,32 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
         .is_err());
     Ok(())
 }
+
+/// A controller whose host names no authority answers its machines, and
+/// lets none in.
+#[test]
+fn without_an_authority_nobody_links() -> Result<()> {
+    let events = events();
+    let server = id(200);
+    let registry =
+        Arc::new(Registry::new(Arc::clone(&events), fast()).with_enrollment_guard(server.clone())?);
+    let ctl = Ctl {
+        listener: listen("127.0.0.1:0".parse()?, &server, registry.clone())?,
+        registry: registry.clone(),
+        id: server,
+        events,
+    };
+    let node = id(35);
+    // Not even one the desired set approves.
+    registry.set_desired(vec![entry(
+        &node,
+        DesiredState::Approved,
+        wire::Policy::default(),
+    )]);
+    assert!(raw(&ctl, &node)?.1.contains("enrollment unavailable"));
+    assert!(registry
+        .grants
+        .binding(&node.public_key().to_bytes())
+        .is_err());
+    Ok(())
+}

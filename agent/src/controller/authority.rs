@@ -184,6 +184,14 @@ pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
         return daedalus_people::People::open(file);
     };
     let host = Authority::load(&root, &identity()?)?;
+    guarded(file, host, witness, owner_generation)
+}
+pub(super) fn guarded(
+    file: &Path,
+    host: Authority,
+    witness: PathBuf,
+    owner_generation: i64,
+) -> Result<daedalus_people::People> {
     daedalus_people::People::open_guarded(
         file,
         Box::new(BrowserAuthority {

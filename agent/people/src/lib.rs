@@ -253,12 +253,9 @@ impl People {
         store.people_upgrade()?;
         #[cfg(target_os = "linux")]
         match &authority {
-            Some(a) => store.with_current_sessions(a.witness(), a.fence(), |s| {
-                s.people_owner_exists().and_then(|yes| {
-                    anyhow::ensure!(yes, "missing guarded owner");
-                    Ok(())
-                })
-            })?,
+            // A new site has no owner yet, and the witness says it is this
+            // store: one whose owner was lost is refused here.
+            Some(a) => store.with_current_sessions(a.witness(), a.fence(), |_| Ok(()))?,
             None => anyhow::ensure!(
                 !store.has_enrollment_witness()?,
                 "enrollment authority required"

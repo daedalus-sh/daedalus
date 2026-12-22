@@ -145,9 +145,13 @@ fn outcome(args: &[String]) -> Result<()> {
 fn access_cmd(args: &[String]) -> Result<()> {
     #[cfg(target_os = "linux")]
     if let [cmd, action] = args {
-        // The MCP tokens' one-time handoff to the store (wave 6.9.4).
-        if cmd == "mcp" {
-            return daedalus_agent::controller::mcp_handoff::run(action);
+        // The MCP tokens' revocation witness, written again.
+        if cmd == "mcp" && action == "reseal" {
+            return daedalus_agent::controller::mcp_reseal::run();
+        }
+        // A new site's first start, one step of host/first-start.sh.
+        if cmd == "first-start" {
+            return daedalus_agent::controller::first_start::run(action);
         }
         // The witness's repair, one step of host/access-repair.sh.
         if cmd == "repair" {

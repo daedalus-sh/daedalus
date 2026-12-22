@@ -2,18 +2,18 @@
 //!
 //! The controller's store is the only copy of the machines: the registry,
 //! the game history, the runner tables and `providers.box`. What stays of
-//! the handoff is the owner itself: a fresh host enrolls the family and
-//! hands it to Rust from an empty registry, and a crash between a transfer
-//! and its resume is finished. The machines' journal stays the record of
+//! the handoff is the owner itself: a store that holds no enrollment gets an
+//! empty registry, the controller's, in one transaction (an enrolled one has
+//! had its own since the first start, first_start.rs), and a crash between a
+//! transfer and its resume is finished. The machines' journal stays the record of
 //! every write (the evidence that settles a run in doubt); with nothing to
 //! feed, each tick marks it acknowledged.
 use anyhow::{ensure, Result};
-use daedalus_store::{
-    ownership::{machines::FAMILY, Executor, Fence},
-    Store,
-};
+#[cfg(test)]
+use daedalus_store::ownership::{machines::FAMILY, Fence};
+use daedalus_store::{ownership::Executor, Store};
 
-/// The recovery epoch the family is enrolled with on its first handoff.
+/// The recovery epoch the family starts under.
 pub const EPOCH: &str = "machines-1";
 
 /// The journal acknowledged through its last entry. Answers how many
@@ -46,25 +46,15 @@ pub fn expire(store: &mut Store, now: chrono::DateTime<chrono::Utc>) -> Result<u
     )
 }
 
-/// One tick of the owner: enroll the family and hand it to Rust from an
-/// empty registry (a fresh host), finish a handoff to Rust that a crash
+/// One tick of the owner: start the family on a store that has neither it nor
+/// enrollment, finish a handoff to Rust that a crash
 /// left paused, or, once Rust owns it, settle the journal; and make the
 /// history rows' table where there is none. A family Node still owns is
 /// refused: its table is gone, so it cannot be handed over. Answers how
 /// many journal entries it settled.
 pub fn converge(store: &mut Store) -> Result<usize> {
     let Some(owner) = store.machines_owner()? else {
-        let legacy = Fence {
-            family: FAMILY,
-            epoch: EPOCH,
-            executor: Executor::Legacy,
-            generation: 1,
-        };
-        store.enroll_family(legacy)?;
-        store.pause(legacy)?;
-        let sum = store.import_machines(legacy, &[])?;
-        let rust = store.transfer(legacy, Executor::Rust, &sum, &sum)?;
-        store.resume(rust, &sum)?;
+        store.begin_machines(EPOCH)?;
         store.converge_history()?;
         return Ok(0);
     };

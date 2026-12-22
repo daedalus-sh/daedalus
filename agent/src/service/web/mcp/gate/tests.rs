@@ -251,29 +251,22 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
 }
 
 #[tokio::test]
-async fn before_and_during_a_handoff_the_store_does_not_answer() {
+async fn without_a_family_or_while_it_is_paused_no_token_passes() {
     let _one = SERIAL.lock().await;
     let (live, row) = token(1, "write", false);
-    // Enrolled, never moved: no table token is known; the gateway passes.
+    // A family that is not the controller's: nobody, not even the gateway.
     let t = tree(&[row], false);
     scoped(&t, async {
-        assert_eq!(door().await, Ok(Door::Legacy));
-        assert!(matches!(list().await, Ok(None)));
-        assert_eq!(
-            identify(&headers(&format!("Bearer {live}")), Door::Legacy)
+        assert_eq!(door().await, Err(()));
+        assert!(list().await.is_err());
+        for token in [live.as_str(), "dmcp_gateway"] {
+            assert!(authenticate(&headers(&format!("Bearer {token}")))
                 .await
-                .err(),
-            Some(Refusal::Unauthorized)
-        );
-        assert!(identify(&headers("Bearer dmcp_gateway"), Door::Legacy)
-            .await
-            .is_ok());
-        assert!(authenticate(&headers(&format!("Bearer {live}")))
-            .await
-            .is_err_and(|r| r.status() == StatusCode::UNAUTHORIZED));
+                .is_err_and(|r| r.status() == StatusCode::SERVICE_UNAVAILABLE));
+        }
     })
     .await;
-    // Paused for the handoff: table tokens wait, the gateway passes.
+    // Paused: table tokens wait, the gateway passes.
     {
         let mut store = Store::open(&t.dir.join("store.sqlite")).unwrap();
         store.pause(legacy()).unwrap();
@@ -291,10 +284,17 @@ async fn before_and_during_a_handoff_the_store_does_not_answer() {
             .is_ok());
     })
     .await;
-    // No epoch: no family, without opening anything.
+    // No epoch named: refused, without opening anything.
     let mut env = t.env.clone();
     env.remove(EPOCH);
-    assert_eq!(ENV.scope(env, door()).await, Ok(Door::Legacy));
+    assert_eq!(ENV.scope(env, door()).await, Err(()));
+    // A store that never had the family.
+    let mut env = t.env.clone();
+    let empty = t.dir.join("empty.sqlite");
+    drop(Store::open(&empty).unwrap());
+    env.insert("DAEDALUS_CONTROLLER_STORE", empty.display().to_string());
+    *STORE.lock().unwrap() = None;
+    assert_eq!(ENV.scope(env, door()).await, Err(()));
     // An epoch the store was not enrolled under: fail closed.
     let mut env = t.env.clone();
     env.insert(EPOCH, "other".into());

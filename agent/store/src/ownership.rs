@@ -123,6 +123,30 @@ pub(crate) fn require(db: &Connection, f: Fence, paused: bool) -> Result<()> {
     Ok(())
 }
 
+/// The insert behind every family whose first owner is the controller, in the
+/// caller's transaction.
+fn own(tx: &Connection, f: Fence, checkpoint: &[u8; 32]) -> Result<()> {
+    ensure!(
+        valid(f.family) && valid(f.epoch) && f.generation > 0 && f.executor == Executor::Rust,
+        "invalid initial ownership"
+    );
+    let schema: Option<i64> = tx.query_row(
+        "SELECT max(version) FROM migrations WHERE area='ownership'",
+        [],
+        |r| r.get(0),
+    )?;
+    match schema {
+        None => tx.execute_batch(include_str!("ownership.sql"))?,
+        Some(3) => (),
+        _ => anyhow::bail!("incompatible ownership schema"),
+    }
+    tx.execute(
+        "INSERT INTO owners(family,epoch,executor,generation,paused,checkpoint) VALUES(?,?,'rust',?,0,?)",
+        params![f.family, f.epoch, f.generation, checkpoint.as_slice()],
+    )?;
+    Ok(())
+}
+
 impl Store {
     /// Explicit initial enrollment only. Opening a store never claims effects.
     pub fn enroll_family(&mut self, f: Fence) -> Result<()> {
@@ -182,27 +206,11 @@ impl Store {
         checkpoint: &[u8; 32],
         then: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<()>,
     ) -> Result<()> {
-        ensure!(
-            valid(f.family) && valid(f.epoch) && f.generation == 1 && f.executor == Executor::Rust,
-            "invalid initial ownership"
-        );
+        ensure!(f.generation == 1, "invalid initial ownership");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let schema: Option<i64> = tx.query_row(
-            "SELECT max(version) FROM migrations WHERE area='ownership'",
-            [],
-            |r| r.get(0),
-        )?;
-        match schema {
-            None => tx.execute_batch(include_str!("ownership.sql"))?,
-            Some(3) => (),
-            _ => anyhow::bail!("incompatible ownership schema"),
-        }
-        tx.execute(
-            "INSERT INTO owners(family,epoch,executor,generation,paused,checkpoint) VALUES(?,?,'rust',1,0,?)",
-            params![f.family, f.epoch, checkpoint.as_slice()],
-        )?;
+        own(&tx, f, checkpoint)?;
         then(&tx)?;
         tx.commit()?;
         Ok(())

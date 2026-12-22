@@ -185,6 +185,24 @@ fn insert_session(
     Ok(())
 }
 
+/// `people_enable` in the caller's transaction.
+pub(crate) fn install(tx: &Transaction) -> Result<()> {
+    match schema(tx)? {
+        None => {
+            tx.execute_batch(include_str!("people.sql"))?;
+            tx.execute_batch(include_str!("people-2.sql"))?;
+            recovery_ensure(tx)
+        }
+        // Version 1 gains the Pocket ID links; nothing in it changes.
+        Some(1) => {
+            tx.execute_batch(include_str!("people-2.sql"))?;
+            recovery_ensure(tx)
+        }
+        Some(SCHEMA) => recovery_ensure(tx),
+        _ => anyhow::bail!("incompatible people schema"),
+    }
+}
+
 impl Store {
     /// The Pocket ID links and the recovery tables (empty) on a store that
     /// already has people, and nothing on one that has none: a guarded open
@@ -211,20 +229,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        match schema(&tx)? {
-            None => {
-                tx.execute_batch(include_str!("people.sql"))?;
-                tx.execute_batch(include_str!("people-2.sql"))?;
-                recovery_ensure(&tx)?;
-            }
-            // Version 1 gains the Pocket ID links; nothing in it changes.
-            Some(1) => {
-                tx.execute_batch(include_str!("people-2.sql"))?;
-                recovery_ensure(&tx)?;
-            }
-            Some(SCHEMA) => recovery_ensure(&tx)?,
-            _ => anyhow::bail!("incompatible people schema"),
-        }
+        install(&tx)?;
         tx.commit()?;
         Ok(())
     }

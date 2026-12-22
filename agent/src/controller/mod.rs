@@ -15,11 +15,13 @@ pub mod authority;
 pub mod console_code;
 pub mod decisions;
 pub mod enrollment;
+#[cfg(target_os = "linux")]
+pub mod first_start;
 pub mod image_update;
 pub mod link;
 pub mod machines;
 #[cfg(target_os = "linux")]
-pub mod mcp_handoff;
+pub mod mcp_reseal;
 pub mod metrics_page;
 pub mod providers;
 pub mod root;

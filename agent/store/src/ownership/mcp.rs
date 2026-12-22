@@ -2,7 +2,7 @@
 //! store only compares: the caller holds the legacy writer barrier across
 //! both reads, comparison and resume, and stops use stamps. A SQLite pause
 //! alone cannot stop that writer. After the transfer
-//! (wave 6.9.4, `controller/mcp_handoff.rs`) the store alone authenticates,
+//! (wave 6.9.4; a new site starts there, witness/found.rs) the store alone authenticates,
 //! issues, revokes and stamps, and the witness beside it keeps revocations
 //! across a restored store. The gateway principal is never in these rows.
 use super::*;
@@ -278,10 +278,6 @@ pub struct Identity {
 /// Who authenticates MCP tokens under one recovery epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
-    /// Never enrolled, or enrolled and never moved: no table token is known
-    /// (the app authenticated here until 6.9.5; `access mcp init` moves an
-    /// empty family to Rust).
-    Legacy,
     /// A handoff is under way: nobody authenticates.
     Paused,
     /// The store authenticates, at this generation.
@@ -318,14 +314,15 @@ fn rows(db: &Connection, order: &str) -> Result<Vec<Token>> {
 }
 
 impl Store {
-    /// The owner under `epoch`, as the door decides by it. A different
-    /// epoch, or a replica without its owner, is an error: fail closed.
+    /// The owner under `epoch`, as the door decides by it. No family, another
+    /// epoch, a replica without its owner or an owner that is not the
+    /// controller is an error: fail closed.
     pub fn mcp_authority(&self, epoch: &str) -> Result<Authority> {
         Ok(match self.mcp_owner(epoch)? {
-            None => Authority::Legacy,
+            None => anyhow::bail!("no MCP token family"),
             Some(o) if o.paused => Authority::Paused,
             Some(o) if o.executor == Executor::Rust => Authority::Rust(o.generation),
-            Some(_) => Authority::Legacy,
+            Some(_) => anyhow::bail!("the MCP tokens are not the controller's"),
         })
     }
 
@@ -423,6 +420,22 @@ impl Store {
             .map(|r| r.id)
             .collect())
     }
+}
+
+/// The family with no token in it, the controller's at once.
+#[cfg(target_os = "linux")]
+pub(super) fn begin(tx: &Connection, epoch: &str) -> Result<()> {
+    own(
+        tx,
+        Fence {
+            family: FAMILY,
+            epoch,
+            executor: Executor::Rust,
+            generation: 1,
+        },
+        &checkpoint(&[])?,
+    )?;
+    schema(tx, true)
 }
 
 pub mod witness;
