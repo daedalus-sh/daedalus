@@ -3,8 +3,8 @@ import Foundation
 import FoundationNetworking // URLRequest, when the pure layer is checked on Linux
 #endif
 
-/// The box's API for this app (ios/docs/api.md): `/api/v1` with the node's bearer token, and the one
-/// pairing call before there is a token. Pure: this builds requests and reads answers; `Box` sends them.
+/// The box's API for this app (ios/docs/api.md): `/api/v1` with the node's bearer token.
+/// Pure: this builds requests and reads answers; `Box` sends them.
 nonisolated enum API {
     struct Endpoint: Sendable {
         var method = "GET"
@@ -131,57 +131,10 @@ nonisolated enum API {
         }
     }
 
-    // MARK: Pairing
-
-    /// `POST /api/node/pair`: the ticket from the QR, this device's node key, and what it calls itself.
-    struct PairBody: Encodable, Sendable {
-        var code: String
-        var publicKey: String
-        var hostname: String
-        var os: String
-        var arch: String
-        var version: String
-        var model: String
-
-        enum CodingKeys: String, CodingKey {
-            case code, hostname, os, arch, version, model
-            case publicKey = "public_key"
-        }
-    }
-
-    struct Paired: Decodable, Sendable {
-        var node: String
-        var controller: Controller
-        var box: BoxName
-        var token: String
-
-        struct Controller: Codable, Hashable, Sendable {
-            var pin: String
-            var address: String
-        }
-
-        struct BoxName: Decodable, Sendable {
-            var hostname: String
-        }
-    }
-
-    private struct PairError: Decodable {
-        var error: String
-    }
-
-    static func pairRequest(app: URL, body: PairBody) throws -> URLRequest {
-        var request = URLRequest(url: app.appending(path: "api/node/pair"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(body)
-        return request
-    }
-
-    static func paired(status: Int, data: Data) throws -> Paired {
-        if status == 200, let paired = try? JSONDecoder().decode(Paired.self, from: data) { return paired }
-        if let body = try? JSONDecoder().decode(PairError.self, from: data) { throw BoxError.refused(body.error) }
-        throw BoxError.server("Pairing answered \(status).")
+    /// The controller this device links to: its key to pin, and its address through the tunnel.
+    struct Controller: Codable, Hashable, Sendable {
+        var pin: String
+        var address: String
     }
 
     /// A decoding error, as the one line worth showing: which field, and why.

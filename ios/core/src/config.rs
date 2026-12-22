@@ -139,7 +139,7 @@ impl Config {
         }
         let node = match &self.node {
             None => None,
-            Some(n) => Some(n.checked(Some(&settings))?),
+            Some(n) => Some(n.checked(&settings)?),
         };
         Ok(Checked {
             settings,
@@ -159,7 +159,7 @@ pub fn identity_of(seed_hex: &str) -> Result<Identity, String> {
 }
 
 impl NodeConfig {
-    pub(crate) fn checked(&self, tunnel: Option<&Settings>) -> Result<CheckedNode, String> {
+    fn checked(&self, tunnel: &Settings) -> Result<CheckedNode, String> {
         let identity = identity_of(&self.seed)?;
         let pin =
             parse_fingerprint(&self.controller.pin).map_err(|e| format!("controller.pin: {e}"))?;
@@ -171,15 +171,11 @@ impl NodeConfig {
         // host says (net.rs); an address that names another machine is a
         // pairing gone wrong, said here rather than hidden there.
         let host = address.rsplit_once(':').map_or(address, |(h, _)| h);
-        if let Some(tunnel) = tunnel {
-            if host.parse::<std::net::Ipv4Addr>() != Ok(tunnel.target) {
-                return Err(format!(
-                    "controller.address {address:?} is not the tunnel's ({})",
-                    tunnel.target
-                ));
-            }
-        } else if !address.ends_with(":7788") {
-            return Err("local controller must use port 7788".into());
+        if host.parse::<std::net::Ipv4Addr>() != Ok(tunnel.target) {
+            return Err(format!(
+                "controller.address {address:?} is not the tunnel's ({})",
+                tunnel.target
+            ));
         }
         let h = &self.hello;
         if !matches!(h.os.as_str(), "ios" | "ipados") {

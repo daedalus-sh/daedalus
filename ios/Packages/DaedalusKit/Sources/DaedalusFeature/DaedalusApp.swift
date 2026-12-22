@@ -65,26 +65,20 @@ struct AppRoot: View {
         }
         .tint(DS.brand)
         .animation(.default, value: box.isPaired)
-        .onOpenURL { url in
-            guard let link = PairLink(url: url) else { return }
-            if box.isPaired {
-                offered = link
-            } else {
-                Task { await box.pair(link) }
-            }
-        }
-        .confirmationDialog("Pair with \(offered?.box ?? "this box") instead?",
+        // A link can come from anywhere, so the box it names is confirmed; a scan is its own confirmation.
+        .onOpenURL { offered = PairLink(string: $0.absoluteString) }
+        .confirmationDialog("Pair with \(offered?.host ?? "this box")?",
                             isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }),
                             titleVisibility: .visible) {
-            Button("Pair with \(offered?.box ?? "it")") {
+            Button("Pair with \(offered?.host ?? "it")") {
                 guard let link = offered else { return }
                 Task {
                     await box.unpair()
-                    await box.pair(link)
+                    box.pair(link)
                 }
             }
         } message: {
-            Text("This device forgets \(box.pairing?.boxName ?? "its box"). Remove it there in Settings › Machines.")
+            Text(box.pairing.map { "This device forgets \($0.boxName)." } ?? "Only if you asked for this code on your own box.")
         }
         // From the first value on: an app iOS started in the background may meet its scene late.
         .onChange(of: scenePhase, initial: true) { _, phase in

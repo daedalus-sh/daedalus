@@ -7,9 +7,16 @@ import VisionKit
 struct PairView: View {
     @State private var box = Box.shared
     @State private var scanning = false
-    @State private var inviting = false
 
     var body: some View {
+        if let digits = box.pairDigits {
+            ApprovalView(digits: digits)
+        } else {
+            start
+        }
+    }
+
+    private var start: some View {
         VStack(spacing: 28) {
             Spacer()
             LabyrinthMark()
@@ -19,7 +26,7 @@ struct PairView: View {
             VStack(spacing: 10) {
                 Text("Pair with your box")
                     .font(.largeTitle.bold())
-                Text("On the box, open Settings › Machines and add this device. Then scan the code it shows.")
+                Text("On the box, open Settings › Machines and add a phone. Then scan the code it shows.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -50,20 +57,17 @@ struct PairView: View {
                 .controlSize(.large)
                 .disabled(box.isPairing)
 
-                Button("Use a device invitation") { inviting = true }
-                    .disabled(box.isPairing)
-
                 Button("Paste a pairing link") {
                     guard let text = UIPasteboard.general.string, let link = PairLink(string: text) else {
                         box.clearPairError()
                         pasteFailed = true
                         return
                     }
-                    Task { await box.pair(link) }
+                    box.pair(link)
                 }
                 .disabled(box.isPairing)
             }
-            Text("Remote access uses a private tunnel for this app. Local pairing uses your own network.")
+            Text("Pair on the box's own network. Afterwards the app reaches it from anywhere, through a tunnel of its own.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -71,11 +75,10 @@ struct PairView: View {
         .padding(24)
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
-        .sheet(isPresented: $inviting) { InvitationView() }
         .fullScreenCover(isPresented: $scanning) {
             QRScannerView { link in
                 scanning = false
-                Task { await box.pair(link) }
+                box.pair(link)
             } onCancel: {
                 scanning = false
             }
@@ -184,85 +187,31 @@ private struct QRScanner: UIViewControllerRepresentable {
     }
 }
 
-/// The private invitation is pasted as text, never put in a URL.
-private struct InvitationView: View {
-    @Environment(\.dismiss) private var dismiss
+/// The digits, while the owner compares them on the box and approves.
+private struct ApprovalView: View {
+    let digits: String
     @State private var box = Box.shared
-    @State private var key = ""
-    @State private var address = ""
-    @State private var invitation = ""
-    @State private var linkHost = ""
-    @State private var failure: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("1. Give the owner this public key") {
-                    if key.isEmpty {
-                        ProgressView()
-                    } else {
-                        Text(key).font(.body.monospaced()).textSelection(.enabled)
-                        Button("Copy public key") { UIPasteboard.general.string = key }
-                    }
-                    Text("Ask the owner to issue a device invitation for this exact key.")
-                }
-                Section("2. Enter the box address") {
-                    TextField("https://box.example.org", text: $address)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Text("Use the trusted HTTPS address the owner gave you. Connect to the LAN or VPN first.")
-                }
-                Section("3. Paste the private invitation") {
-                    SecureField("Invitation", text: $invitation)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .privacySensitive()
-                    if let input = DeviceInvitation(address: address, text: invitation) {
-                        if input.remote {
-                            Text("Remote access uses an encrypted tunnel made on this device.")
-                        } else {
-                            TextField("Optional local reporting host", text: $linkHost)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                            Text("Reporting uses the box address on port 7788 unless you enter a different LAN host.")
-                        }
-                    }
-                }
-                if let failure {
-                    Text(failure).foregroundStyle(.red)
-                }
-                Button {
-                    guard let input = DeviceInvitation(address: address, text: invitation) else {
-                        failure = "Check the HTTPS address and paste the entire device invitation."
-                        return
-                    }
-                    failure = nil
-                    Task {
-                        do {
-                            try await box.join(input, linkHost: linkHost)
-                            invitation = ""
-                            dismiss()
-                        } catch {
-                            failure = error.localizedDescription
-                        }
-                    }
-                } label: {
-                    if box.isPairing { ProgressView() } else { Text("Pair this device") }
-                }
-                .disabled(key.isEmpty || invitation.isEmpty || address.isEmpty || box.isPairing)
+        VStack(spacing: 24) {
+            Spacer()
+            Text(digits)
+                .font(.system(size: 52, weight: .semibold, design: .monospaced))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .accessibilityLabel(digits.map(String.init).joined(separator: " "))
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Waiting for approval").font(.headline)
             }
-            .navigationTitle("Device invitation")
-            .interactiveDismissDisabled(box.isPairing)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(box.isPairing)
-                }
-            }
-            .task {
-                do { key = try await box.joiningKey() }
-                catch { failure = error.localizedDescription }
-            }
+            Text("The box shows the same digits. Check that they match, then approve there with your password.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Spacer()
+            Button("Cancel", role: .cancel) { box.cancelPairing() }
         }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity)
     }
 }
