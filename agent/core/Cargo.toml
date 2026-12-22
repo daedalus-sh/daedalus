@@ -23,6 +23,8 @@ testing = []
 
 [dependencies]
 anyhow = "1"
+# Pairing links and tokens, and WireGuard keys as `wg` writes them.
+base64 = "0.22"
 ed25519-dalek = { version = "2", features = ["std", "rand_core"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
@@ -51,8 +53,6 @@ ts-rs = { version = "12", default-features = false, features = ["serde-compat", 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))'.dependencies]
 boringtun = { version = "=0.7.1", default-features = false }
 smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp", "socket-tcp-cubic"] }
-# WireGuard keys as `wg` writes them.
-base64 = "0.22"
 
 # The link's provider against ring's and aws-lc-rs's (link/tls.rs's interop
 # tests), on Linux: ring is built there anyway, and aws-lc-rs is the one

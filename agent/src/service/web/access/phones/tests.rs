@@ -37,6 +37,9 @@ struct Fixture {
 
 /// None where the test does not run as root, as the authority's record must be.
 fn fixture() -> Result<Option<Fixture>> {
+    box_with(true)
+}
+fn box_with(tunnels: bool) -> Result<Option<Fixture>> {
     let server = Identity::generate();
     let mut owner = None;
     let Some((dir, enrollment, people)) = paired_store(&server, |people| {
@@ -53,28 +56,35 @@ fn fixture() -> Result<Option<Fixture>> {
     };
     let peers = Arc::new(Peers::default());
     let (adding, removing) = (peers.clone(), peers.clone());
-    let enrollment = enrollment.with_vpn(
-        move |purpose, _, peer| {
-            assert!(purpose == Purpose::Device);
-            adding.added.lock().unwrap().push(peer.into());
-            Ok(Remote {
-                address: "192.0.2.1:7788".parse()?,
-                peer: PeerConfig {
-                    client_public_key: peer.into(),
-                    address: "10.0.0.2/32".into(),
-                    server_public_key: LocalKey::generate().public_key(),
-                    preshared_key: None,
-                    endpoint: "127.0.0.1:51820".into(),
-                    allowed_ips: vec!["192.0.2.1/32".into()],
-                },
-            })
-        },
-        move |_, peer| {
-            anyhow::ensure!(!removing.down.load(Ordering::SeqCst), "no answer");
-            removing.removed.lock().unwrap().push(peer.into());
-            Ok(())
-        },
-    );
+    let with_vpn = |enrollment: Enrollment| {
+        enrollment.with_vpn(
+            move |purpose, _, peer| {
+                assert!(purpose == Purpose::Device);
+                adding.added.lock().unwrap().push(peer.into());
+                Ok(Remote {
+                    address: "192.0.2.1:7788".parse()?,
+                    peer: PeerConfig {
+                        client_public_key: peer.into(),
+                        address: "10.0.0.2/32".into(),
+                        server_public_key: LocalKey::generate().public_key(),
+                        preshared_key: None,
+                        endpoint: "127.0.0.1:51820".into(),
+                        allowed_ips: vec!["192.0.2.1/32".into()],
+                    },
+                })
+            },
+            move |_, peer| {
+                anyhow::ensure!(!removing.down.load(Ordering::SeqCst), "no answer");
+                removing.removed.lock().unwrap().push(peer.into());
+                Ok(())
+            },
+        )
+    };
+    let enrollment = if tunnels {
+        with_vpn(enrollment)
+    } else {
+        enrollment
+    };
     let mut gate = Gate::new(Some(people.clone()), ORIGIN);
     gate.enrollment = Some(Arc::new(enrollment));
     Ok(Some(Fixture {
@@ -141,7 +151,7 @@ impl Fixture {
         let (ask, asking) = ticket.ask();
         let shown: Shown = self.phone(ASK, &ask).await?;
         let (claim, claiming) = asking
-            .claim(&id, &shown, tunnel.public_key(), name.into())
+            .claim(&id, &shown, Some(tunnel.public_key()), name.into())
             .unwrap();
         let claimed: Claimed = self.phone(CLAIM, &claim).await?;
         let waiting = claiming.wait(&id, &claimed).unwrap();
@@ -218,7 +228,10 @@ impl Fixture {
 async fn a_phone_joins_with_a_code_and_one_approval() -> Result<()> {
     let Some(f) = fixture()? else { return Ok(()) };
     let list = f.list().await?;
-    assert_eq!(list, json!({"canAdd": true, "phones": [], "joining": null}));
+    assert_eq!(
+        list,
+        json!({"tunnels": true, "phones": [], "joining": null})
+    );
     let (id, ticket) = f.offer("ana", "look").await?;
     assert_eq!(f.list().await?["joining"]["state"], "open");
     let phone = f.scan(ticket, "Ana’s iPhone").await.unwrap();
@@ -261,6 +274,58 @@ async fn a_phone_joins_with_a_code_and_one_approval() -> Result<()> {
     );
     // Spent: neither the ticket nor the invitation says anything again.
     assert_eq!(f.invitation(&phone).await.err(), Some(403));
+    Ok(())
+}
+
+/// A computer's app on the box's own network, by the conversation it runs. On a
+/// box that makes no tunnels too, where one that asks for a tunnel is refused.
+#[tokio::test]
+async fn a_computer_joins_without_a_tunnel() -> Result<()> {
+    use daedalus_core::joining::talk::{Next, Talk};
+    for tunnels in [true, false] {
+        let Some(f) = box_with(tunnels)? else {
+            return Ok(());
+        };
+        assert_eq!(f.list().await?["tunnels"], tunnels);
+        if !tunnels {
+            let (_, ticket) = f.offer("ana", "act").await?;
+            assert_eq!(f.scan(ticket, "Phone").await.err(), Some(403));
+        }
+        let (id, ticket) = f.offer("ana", "act").await?;
+        let (mut talk, app, mut send) = Talk::begin(&ticket.link()?, "Ana’s Mac", false)?;
+        assert_eq!(app, ORIGIN);
+        let mut approved = false;
+        let joined = loop {
+            let body: Value = serde_json::from_str(&send.body)?;
+            let answer: Value = f.phone(send.path, &body).await.unwrap();
+            let (next, rest) = talk.next(&answer.to_string())?;
+            match next {
+                Next::Done(joined) => break joined,
+                Next::Declined => panic!("declined"),
+                Next::Send {
+                    send: s,
+                    digits,
+                    wait,
+                } => {
+                    if wait && !approved {
+                        let shown = f.list().await?["joining"]["phone"].take();
+                        assert_eq!(shown["digits"], digits.unwrap());
+                        let form = json!({"id": id, "key": shown["key"], "password": PASSWORD});
+                        assert_eq!(f.page("phones/approve", form).await?.0, 200);
+                        approved = true;
+                    }
+                    send = s;
+                }
+            }
+            talk = rest.unwrap();
+        };
+        assert!(joined.tunnel.is_none() && f.peers.added.lock().unwrap().is_empty());
+        assert_eq!(f.list().await?["phones"][0]["name"], "Ana’s Mac");
+        let row = f.list().await?["phones"][0]["id"].take();
+        let (status, answer) = f.page("phones/revoke", json!({ "id": row })).await?;
+        assert_eq!((status, &answer["tunnelRemoved"]), (200, &json!(true)));
+        assert_eq!(f.list().await?["phones"], json!([]));
+    }
     Ok(())
 }
 

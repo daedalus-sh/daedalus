@@ -1,5 +1,5 @@
-//! Wave 6.11.3: phones, for an owner. A phone joins with a code this page
-//! shows and one approval, and every phone is listed, changed and revoked
+//! The paired devices, phones and computers' apps, for an owner. One joins with a
+//! code this page shows and one approval, and every one is listed, changed and revoked
 //! here. The same JSON, origin and cookie rules as the rest of `/access/api/`.
 //!
 //! | endpoint                          | what                                                        |
@@ -229,13 +229,10 @@ impl Enrollment {
                 })),
             })
         });
-        Ok(json!({ "canAdd": self.has_tunnels(), "phones": phones, "joining": joining }))
+        Ok(json!({ "tunnels": self.has_tunnels(), "phones": phones, "joining": joining }))
     }
 
     fn offer(&self, origin: &str, session: [u8; 32], whom: For) -> Result<Response<Body>> {
-        if !self.has_tunnels() {
-            return Ok(conflict("This box cannot make tunnels yet."));
-        }
         let at = now();
         let ticket = daedalus_core::joining::Ticket::new(origin, self.identity())?;
         let Ok(id) = self.tickets().open(session, whom, ticket.id(), at) else {
@@ -259,7 +256,7 @@ impl Enrollment {
         use crate::controller::enrollment::Approval;
         use daedalus_core::invitation::Purpose;
         let mut tickets = self.tickets();
-        let approved = tickets.approve(session, id, key, now(), |whom, key, name| {
+        let approved = tickets.approve(session, id, key, now(), |whom, claimant| {
             self.patient(|host| {
                 host.issue_device(
                     session,
@@ -267,11 +264,11 @@ impl Enrollment {
                         person: whom.person,
                         role: whom.role,
                         purpose: Purpose::Device,
-                        key: *key,
-                        remote: true,
+                        key: *claimant.key,
+                        remote: claimant.tunnel,
                     },
                     whom.level,
-                    name,
+                    claimant.name,
                 )
             })
         });

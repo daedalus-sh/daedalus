@@ -2,7 +2,7 @@ import { encode } from 'uqr'
 import { get, type Refused } from './browser-sign-in'
 import { isRecord } from './is-record'
 
-// Phones, as the controller lists them to an owner (agent/src/service/web/
+// The paired devices, phones and computers' apps, as the controller lists them to an owner (agent/src/service/web/
 // access/phones.rs): the ones that joined, and this session's own code with
 // the phone that used it. Times are Unix seconds.
 
@@ -36,7 +36,8 @@ export type Joining = {
   phone: { key: string; name: string; digits: string } | null
 }
 
-export type Phones = { canAdd: boolean; phones: Phone[]; joining: Joining | null }
+/** `tunnels`: a device can get a way in from any network. */
+export type Phones = { tunnels: boolean; phones: Phone[]; joining: Joining | null }
 
 const STATES: readonly string[] = ['open', 'waiting', 'approved', 'joined', 'declined']
 const levelOf = (v: unknown): Level | null => (v === 'look' || v === 'act' ? v : null)
@@ -83,7 +84,7 @@ function joiningOf(v: unknown): Joining | null {
 export function readPhones(v: unknown): Phones | null {
   if (!isRecord(v) || !Array.isArray(v.phones)) return null
   return {
-    canAdd: v.canAdd === true,
+    tunnels: v.tunnels === true,
     phones: v.phones.flatMap(phoneOf),
     joining: joiningOf(v.joining),
   }

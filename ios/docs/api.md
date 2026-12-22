@@ -43,7 +43,7 @@ body. Every response carries `Cache-Control: no-store`.
 
 ## Pairing
 
-An owner presses **Add a phone** on Settings › Machines, chooses whose it is
+An owner presses **Add a device** on Settings › Machines, chooses whose it is
 and whether it can look or also act, and gets a QR code. The phone scans it,
 both show the same six digits, and the owner approves with their password.
 Before the approval nothing is provisioned and nothing is stored. Bodies and

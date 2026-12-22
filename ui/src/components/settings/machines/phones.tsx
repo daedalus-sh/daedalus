@@ -33,7 +33,7 @@ import { AddPhone } from './add-phone'
 import { MachineRow } from './machine-section'
 import { WatchRow } from './watch'
 
-// Every phone and tablet, one row each with its facts and its watch: a row of
+// Every phone, tablet and computer's app, one row each with its facts and its watch: a row of
 // machine.list (lib/agent/light.ts), whichever way it joined. What a phone
 // paired with a code may do, and its Revoke, are an owner's and come from
 // their own list (lib/phones.ts), joined here by machine id. One from before
@@ -88,9 +88,9 @@ export function Phones({
   return (
     <Section
       id="phones"
-      title="Phones and tablets"
-      description="A phone scans a code and you approve it here. Its keys are made on the phone, and it reaches the box through a tunnel of its own."
-      aside={count === 0 ? undefined : `${String(count)} phone${count === 1 ? '' : 's'}`}
+      title="Phones and apps"
+      description="A phone, or Daedalus on a computer, joins with a code and you approve it here. Its keys are made on the device and never leave it."
+      aside={count === 0 ? undefined : `${String(count)} device${count === 1 ? '' : 's'}`}
       body={
         <>
           {count > 0 && (
@@ -140,7 +140,7 @@ export function Phones({
           )}
           {owner === false ? (
             <Band>
-              <p className={NOTE_SHOWN}>Sign in as an owner to add or remove a phone.</p>
+              <p className={NOTE_SHOWN}>Sign in as an owner to add or remove a device.</p>
             </Band>
           ) : list === undefined ? (
             <Band>
@@ -152,7 +152,7 @@ export function Phones({
             </Band>
           ) : (
             <AddPhone
-              canAdd={ready.canAdd}
+              tunnels={ready.tunnels}
               joining={ready.joining}
               people={everyone}
               onChanged={load}
@@ -253,7 +253,7 @@ function Access({ p, onChanged }: { p: Phone; onChanged: () => void }) {
           className={`${INSET} flex flex-col gap-2`}
           costClassName={NOTE_SHOWN}
           noteClassName={ASIDE}
-          cost={`${p.name} stops working at once and its tunnel is removed. To use it again, add it with a new code.`}
+          cost={`${p.name} stops working at once, and any tunnel of its own is removed. To use it again, add it with a new code.`}
           confirm="Revoke"
           disabled={busy}
           onConfirm={() => {

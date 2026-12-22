@@ -1,13 +1,29 @@
 use super::*;
-use daedalus_core::invitation::{Hello, Proof, Scope};
-use daedalus_core::joining::{Ask, Claim, Claimed, Shown};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use daedalus_core::identity::Identity;
+use daedalus_core::invitation::{Hello, Invitation, Proof, Purpose, Scope};
+use daedalus_core::joining::{self, Answer, Ask, Claim, Claimed, PickUp, Shown, Ticket};
 use daedalus_core::pairing_code::pairing_code;
+use daedalus_core::tunnel::enrollment::{LocalKey, PeerConfig};
 use daedalus_core::tunnel::{parse_wg_key, testbox::*, wg_key, Tunnel, WireguardConfig};
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Serialize};
+use sha2::{Digest, Sha256};
+use std::net::SocketAddrV4;
 use std::time::Duration;
 
 // The app has one pairing slot, shared across calls and test threads.
 static SERIAL: Mutex<()> = Mutex::new(());
+
+fn now() -> i64 {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    at.unwrap().as_secs() as i64
+}
+/// In the order of the controller's signed Remote.
+#[derive(Serialize)]
+struct Remote {
+    address: SocketAddrV4,
+    peer: PeerConfig,
+}
 
 fn c(value: impl ToString) -> CString {
     CString::new(value.to_string()).unwrap()
@@ -77,10 +93,10 @@ impl Phone {
         let (mut phone, claim) = Self::waiting(controller);
         assert!(phone.hear(&approval(controller, claim.key, |_| ())));
         let hello: Hello = phone.sent(joining::CHALLENGE);
-        assert!(hello.peer.as_deref() == Some(claim.peer.as_str()));
+        assert!(hello.peer.is_some() && hello.peer.as_deref() == claim.peer.as_deref());
         assert!(phone.hear(&hello.challenge(controller).unwrap()));
         let proof: Proof = phone.sent(joining::REDEEM);
-        proof.verify(controller, now().unwrap()).unwrap();
+        proof.verify(controller, now()).unwrap();
         assert!(!phone.last.to_string().contains("ddevice_"));
         (phone, proof)
     }
@@ -96,7 +112,7 @@ fn approval(controller: &Identity, key: [u8; 32], change: impl FnOnce(&mut Scope
         purpose: Purpose::Device,
         key,
         remote: true,
-        expires: now().unwrap() + 600,
+        expires: now() + 600,
     };
     change(&mut scope);
     let invitation = Invitation::new(controller, scope).encode().unwrap();

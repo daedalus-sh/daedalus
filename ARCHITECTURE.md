@@ -471,15 +471,18 @@ that import `accessory.ts`. It takes no command, has no policy and no
 Revoke: it leaves with its phone.
 
 **It joins with a code and one approval** (`agent/src/service/web/access/enrollment.rs`,
-`agent/src/controller/enrollment/tickets.rs`). "Add a phone" shows a QR code: the
+`agent/src/controller/enrollment/tickets.rs`). "Add a device" shows a QR code: the
 box's address, its key's fingerprint and a one-use secret that lives five
 minutes. The app makes its own keys, checks the box's key against the code, and
 only then sends the secret with its own key. The box draws a nonce, both sides
 show the same six digits, and the owner approves that exact key with their
 password. Until then nothing is stored and no tunnel exists. The app then runs
 the signed invitation (`agent/core/src/invitation.rs`), which makes the tunnel
-and the API token. The device's level, "look" or "act", is stored with its
-grant and read at every request.
+and the API token. A computer's app joins the same way, by the link instead of
+the picture (one conversation for both: `agent/core/src/joining/talk.rs`), and
+may ask for no tunnel; it then reaches the box on its own network alone. The
+device's level, "look" or "act", is stored with its grant and read at every
+request.
 
 **The box is its own authority on who joined.** Three parts must agree before
 the controller starts: a record only root can write

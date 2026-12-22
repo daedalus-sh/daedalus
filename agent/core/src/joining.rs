@@ -1,4 +1,4 @@
-//! How a phone asks to join: a ticket from the owner's browser, claimed once,
+//! How a device, a phone or a computer's app, asks to join: a ticket from the owner's browser, claimed once,
 //! then an invitation (invitation.rs) for exactly the key that claimed it.
 //!
 //! ```text
@@ -14,6 +14,10 @@
 //! The box stores only the secret's hash (`Ticket::id`), which is also what
 //! names the ticket on the wire. Knowing it claims nothing. None of these
 //! messages grants anything: the invitation does, after the owner's password.
+//! `peer` is the WireGuard key of the tunnel the device wants, or null: it
+//! then joins for the box's own network. talk.rs is the device's side, whole.
+pub mod talk;
+
 use crate::{
     identity::{digest, format_fingerprint, parse_fingerprint, Identity},
     invitation::{check, sign},
@@ -177,7 +181,7 @@ pub struct Claim {
     secret: [u8; 32],
     pub key: [u8; 32],
     /// The device's WireGuard public key.
-    pub peer: String,
+    pub peer: Option<String>,
     pub name: String,
     signature: Vec<u8>,
 }
@@ -267,7 +271,7 @@ pub struct Asking {
 pub struct Claiming {
     ticket: [u8; 32],
     controller: [u8; 32],
-    peer: String,
+    peer: Option<String>,
 }
 /// Waiting for the owner. `digits` is what the person compares.
 pub struct Waiting {
@@ -296,7 +300,7 @@ impl Asking {
         self,
         id: &Identity,
         shown: &Shown,
-        peer: String,
+        peer: Option<String>,
         name: String,
     ) -> Result<(Claim, Claiming)> {
         let ticket = self.ticket.id();
@@ -359,7 +363,7 @@ mod tests {
         let (ask, asking) = ticket(controller).ask();
         let shown = ask.answer(controller).unwrap();
         asking
-            .claim(phone, &shown, "peer".into(), "Phone".into())
+            .claim(phone, &shown, Some("peer".into()), "Phone".into())
             .unwrap()
     }
 
@@ -423,13 +427,13 @@ mod tests {
         let (ask, asking) = ticket(&controller).ask();
         let shown = ask.answer(&other).unwrap();
         assert!(asking
-            .claim(&phone, &shown, "p".into(), "n".into())
+            .claim(&phone, &shown, Some("p".into()), "n".into())
             .is_err());
         // The right key, over another question.
         let (_, asking) = ticket(&controller).ask();
         let shown = ask.answer(&controller).unwrap();
         assert!(asking
-            .claim(&phone, &shown, "p".into(), "n".into())
+            .claim(&phone, &shown, Some("p".into()), "n".into())
             .is_err());
     }
 
@@ -438,7 +442,7 @@ mod tests {
         let (controller, phone) = (Identity::generate(), Identity::generate());
         let change: [fn(&mut Claim); 4] = [
             |c| c.key = Identity::generate().public_key().to_bytes(),
-            |c| c.peer = "other".into(),
+            |c| c.peer = None,
             |c| c.name = "Other".into(),
             |c| c.secret = [1; 32],
         ];

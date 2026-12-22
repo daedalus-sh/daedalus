@@ -30,7 +30,7 @@ fn scan(
     let (ask, asking) = ticket.ask();
     ensure!(t.unclaimed(&ask.ticket, now), "refused");
     let shown = ask.answer(box_)?;
-    let (claim, claiming) = asking.claim(phone, &shown, wg_key(&[7; 32]), "Phone".into())?;
+    let (claim, claiming) = asking.claim(phone, &shown, Some(wg_key(&[7; 32])), "Phone".into())?;
     claiming.wait(phone, &t.claim(&claim, box_, now)?)
 }
 fn copy(ticket: &Ticket) -> Ticket {
@@ -74,20 +74,20 @@ fn one_approval_for_the_phone_whose_digits_the_page_shows() {
     assert!(!t.approved(&key, None, AT + 2));
 
     // Not another key, another ticket or another session's page.
-    let never = |_: &For, _: &[u8; 32], _: &str| -> Result<Invitation> { panic!("issued") };
+    let never = |_: &For, _: &Claimant<'_>| -> Result<Invitation> { panic!("issued") };
     assert!(t.approve(&ME, &id, &[9; 32], AT + 2, never).is_err());
     assert!(t.approve(&ME, "other", &key, AT + 2, never).is_err());
     assert!(t.approve(&[5; 32], &id, &key, AT + 2, never).is_err());
     assert!(t.view(&[5; 32], AT + 2).is_none());
     // A refusal by the store leaves it waiting.
     assert!(t
-        .approve(&ME, &id, &key, AT + 2, |_, _, _| anyhow::bail!("refused"))
+        .approve(&ME, &id, &key, AT + 2, |_, _| anyhow::bail!("refused"))
         .is_err());
     assert_eq!(state(&mut t, AT + 2), "waiting");
 
-    t.approve(&ME, &id, &key, AT + 3, |w, k, name| {
-        assert!(w.level == Level::Look && *k == key && name == "Phone");
-        Ok(invitation(&box_, k))
+    t.approve(&ME, &id, &key, AT + 3, |w, c| {
+        assert!(w.level == Level::Look && *c.key == key && c.name == "Phone" && c.tunnel);
+        Ok(invitation(&box_, c.key))
     })
     .unwrap();
     assert!(t.approve(&ME, &id, &key, AT + 3, never).is_err());
@@ -114,7 +114,7 @@ fn an_approval_taken_back_lets_nobody_in() {
     let mut t = Tickets::default();
     let (ticket, id) = made(&mut t, &box_, ME, AT);
     let waiting = scan(&mut t, &box_, ticket, &phone, AT).unwrap();
-    t.approve(&ME, &id, &key, AT, |_, k, _| Ok(invitation(&box_, k)))
+    t.approve(&ME, &id, &key, AT, |_, c| Ok(invitation(&box_, c.key)))
         .unwrap();
     assert!(!t.decline(&[5; 32], &id, AT) && t.decline(&ME, &id, AT));
     assert_eq!(state(&mut t, AT), "declined");
@@ -138,7 +138,7 @@ fn a_second_claim_and_a_broken_one_are_refused() {
         .claim(
             &other,
             &ask.answer(&box_).unwrap(),
-            wg_key(&[7; 32]),
+            Some(wg_key(&[7; 32])),
             "Other".into(),
         )
         .unwrap();
@@ -148,7 +148,7 @@ fn a_second_claim_and_a_broken_one_are_refused() {
     for peer in ["x".into(), wg_key(&[0; 32])] {
         let (ask, asking) = copy(&ticket).ask();
         let (claim, _) = asking
-            .claim(&other, &ask.answer(&box_).unwrap(), peer, "O".into())
+            .claim(&other, &ask.answer(&box_).unwrap(), Some(peer), "O".into())
             .unwrap();
         assert!(t.claim(&claim, &box_, AT).is_err());
     }
@@ -157,7 +157,7 @@ fn a_second_claim_and_a_broken_one_are_refused() {
         let (ask, asking) = copy(&ticket).ask();
         let shown = ask.answer(&box_).unwrap();
         asking
-            .claim(id, &shown, wg_key(&[7; 32]), "P".into())
+            .claim(id, &shown, Some(wg_key(&[7; 32])), "P".into())
             .unwrap()
             .0
     };
@@ -205,7 +205,7 @@ fn everything_expires_and_a_new_ticket_ends_the_last() {
     assert!(scan(&mut t, &box_, copy(&ticket), &phone, late).is_err());
     let (ticket, id) = made(&mut t, &box_, ME, AT);
     let waiting = scan(&mut t, &box_, copy(&ticket), &phone, late - 1).unwrap();
-    let issue = |_: &For, k: &[u8; 32], _: &str| Ok(invitation(&box_, k));
+    let issue = |_: &For, c: &Claimant<'_>| Ok(invitation(&box_, c.key));
     // The page's approval of a claim that a new code replaced.
     let (_, _) = made(&mut t, &box_, ME, late - 1);
     assert!(t.approve(&ME, &id, &key, late - 1, issue).is_err());
@@ -221,9 +221,10 @@ fn everything_expires_and_a_new_ticket_ends_the_last() {
     let waiting = scan(&mut t, &box_, ticket, &phone, AT).unwrap();
     t.approve(&ME, &id, &key, late - 1, issue).unwrap();
     assert!(t.pick_up(&waiting.pick_up, &box_, late + 58).is_ok());
-    assert!(t.approved(&key, None, late + 58));
+    let peer = wg_key(&[7; 32]);
+    assert!(t.approved(&key, Some(&peer), late + 58));
     assert!(t.pick_up(&waiting.pick_up, &box_, late + 59).is_err());
-    assert!(!t.approved(&key, None, late + 59));
+    assert!(!t.approved(&key, Some(&peer), late + 59));
 }
 
 #[test]

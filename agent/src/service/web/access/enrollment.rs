@@ -6,7 +6,8 @@
 //! A phone comes with a ticket first (daedalus_core::joining): `ask` proves the
 //! box's key to it, `claim` takes the ticket for good, `pickup` brings the
 //! invitation once the owner approved in the browser (phones.rs). Then the
-//! exchange a machine makes, and only for the approved key and tunnel key.
+//! exchange a machine makes, and only for the approved key and tunnel key. A
+//! device that asks for no tunnel reaches the box on its own network alone.
 //! Until the approval nothing here opens the store or calls the VPN.
 use super::{super::refuse, *};
 use crate::{
@@ -207,11 +208,12 @@ impl Enrollment {
     }
     /// Every withdrawn peer, removed and confirmed absent by the provider.
     pub(super) fn remove_peers(&self) -> Result<()> {
-        let vpn = self
-            .provider
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("no tunnel provider"))?;
-        self.patient(|host| host.reconcile(|exchange, peer| (vpn.remove)(exchange, peer)))?;
+        self.patient(|host| {
+            host.reconcile(|exchange, peer| match &self.provider {
+                Some(vpn) => (vpn.remove)(exchange, peer),
+                None => anyhow::bail!("no tunnel provider"),
+            })
+        })?;
         Ok(())
     }
 
@@ -223,7 +225,10 @@ impl Enrollment {
                 ensure!(tickets.unclaimed(&a.ticket, now()), "no such ticket");
                 answer(&a.answer(&self.identity)?)
             }
-            Request::Claim(c) => answer(&tickets.claim(c, &self.identity, now())?),
+            Request::Claim(c) => {
+                ensure!(c.peer.is_none() || self.has_tunnels(), "no tunnel provider");
+                answer(&tickets.claim(c, &self.identity, now())?)
+            }
             Request::PickUp(p) => answer(&tickets.pick_up(p, &self.identity, now())?),
             _ => anyhow::bail!("not a ticket"),
         }

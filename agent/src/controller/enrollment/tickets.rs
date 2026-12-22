@@ -1,4 +1,4 @@
-//! The tickets behind "Add a phone": made by an owner's session, claimed once
+//! The tickets behind "Add a device": made by an owner's session, claimed once
 //! by the phone that scanned it (daedalus_core::joining), approved by that
 //! same session. A claim is a request and carries no right at all: the
 //! invitation does, issued at the approval for exactly the key that claimed.
@@ -25,7 +25,7 @@ const PICK_UP_SECONDS: i64 = 60;
 
 struct Joiner {
     key: [u8; 32],
-    peer: String,
+    peer: Option<String>,
     name: String,
     nonce: [u8; 32],
     digits: String,
@@ -55,6 +55,13 @@ pub struct For {
     pub person: i64,
     pub role: Role,
     pub level: Level,
+}
+/// Who claimed it, as the approval hands them on.
+pub struct Claimant<'a> {
+    pub key: &'a [u8; 32],
+    pub name: &'a str,
+    /// It asked for a tunnel of its own.
+    pub tunnel: bool,
 }
 /// What the page that made a ticket may see of it.
 #[derive(Debug, PartialEq)]
@@ -166,7 +173,9 @@ impl Tickets {
             .filter(|e| matches!(e.state, State::Open))
             .ok_or_else(|| anyhow::anyhow!("no such ticket"))?;
         c.verify(controller)?;
-        check_peer(&c.peer, &c.key)?;
+        if let Some(peer) = &c.peer {
+            check_peer(peer, &c.key)?;
+        }
         let (claimed, nonce) = c.accept(controller)?;
         entry.state = State::Waiting(Joiner {
             key: c.key,
@@ -224,7 +233,7 @@ impl Tickets {
         id: &str,
         key: &[u8; 32],
         now: i64,
-        issue: impl FnOnce(&For, &[u8; 32], &str) -> Result<Invitation>,
+        issue: impl FnOnce(&For, &Claimant<'_>) -> Result<Invitation>,
     ) -> Result<()> {
         self.expire(now);
         let entry = self
@@ -241,7 +250,14 @@ impl Tickets {
             role: entry.role,
             level: entry.level,
         };
-        let invitation = issue(&whom, &joiner.key, &joiner.name)?;
+        let invitation = issue(
+            &whom,
+            &Claimant {
+                key: &joiner.key,
+                name: &joiner.name,
+                tunnel: joiner.peer.is_some(),
+            },
+        )?;
         let invitation = invitation.encode()?.as_str().to_owned();
         entry.expires = entry.expires.max(now + PICK_UP_SECONDS);
         let State::Waiting(joiner) = std::mem::replace(&mut entry.state, State::Open) else {
@@ -282,12 +298,13 @@ impl Tickets {
     }
 
     /// Whether this key, with this tunnel key, holds an approval to redeem.
-    /// The tunnel key is the claim's: the invitation itself does not name one.
+    /// The tunnel key, or its absence, is the claim's: the invitation does not
+    /// name one.
     pub fn approved(&mut self, key: &[u8; 32], peer: Option<&str>, now: i64) -> bool {
         self.expire(now);
         self.open.values().any(|e| {
             matches!(&e.state, State::Approved(j, _)
-                if j.key == *key && peer.is_none_or(|p| p == j.peer))
+                if j.key == *key && peer == j.peer.as_deref())
         })
     }
 
@@ -331,7 +348,7 @@ impl Tickets {
     pub fn approved_for_test(&mut self, key: [u8; 32], peer: String, expires: i64) {
         let joiner = Joiner {
             key,
-            peer,
+            peer: Some(peer),
             name: "Phone".into(),
             nonce: [0; 32],
             digits: String::new(),

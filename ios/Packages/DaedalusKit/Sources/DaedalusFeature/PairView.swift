@@ -26,7 +26,7 @@ struct PairView: View {
             VStack(spacing: 10) {
                 Text("Pair with your box")
                     .font(.largeTitle.bold())
-                Text("On the box, open Settings › Machines and add a phone. Then scan the code it shows.")
+                Text("On the box, open Settings › Machines and add a device. Then scan the code it shows.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

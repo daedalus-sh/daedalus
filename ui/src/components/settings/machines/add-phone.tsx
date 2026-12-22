@@ -11,8 +11,8 @@ import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 import { ASIDE, Band, CONTROL_H, ERROR_NOTE, FIELD_LABEL, NOTE_SHOWN } from '../shared'
 
-// How a phone or tablet joins: a code to scan, six digits to compare, and
-// the owner's password. The controller holds every rule (agent/src/service/
+// How a phone, or the Daedalus app on a computer, joins: a code to scan or
+// paste, six digits to compare, and the owner's password. The controller holds every rule (agent/src/service/
 // web/access/phones.rs); this draws where the request stands.
 //
 // The code is a secret. It lives in this component's state alone: a page
@@ -23,12 +23,12 @@ type Offer = { id: string; link: string }
 const BODY = 'flex min-w-0 flex-1 basis-56 flex-col items-start gap-2'
 
 export function AddPhone({
-  canAdd,
+  tunnels,
   joining,
   people,
   onChanged,
 }: {
-  canAdd: boolean
+  tunnels: boolean
   joining: Joining | null
   people: Person[]
   onChanged: () => void
@@ -60,8 +60,8 @@ export function AddPhone({
         <Band>
           <p className={NOTE_SHOWN}>
             {joining.state === 'joined'
-              ? `${joining.phone?.name ?? 'The phone'} has joined.`
-              : 'Declined. That phone did not join.'}
+              ? `${joining.phone?.name ?? 'The device'} has joined.`
+              : 'Declined. That device did not join.'}
           </p>
           <Button size="sm" variant="outline" onClick={() => setSeen(joining.id)}>
             Done
@@ -69,7 +69,7 @@ export function AddPhone({
         </Band>
       )}
       <Ask
-        canAdd={canAdd}
+        tunnels={tunnels}
         people={people}
         onOffer={(o) => {
           setOffer(o)
@@ -82,11 +82,11 @@ export function AddPhone({
 
 /** For whom, and what it may do. */
 function Ask({
-  canAdd,
+  tunnels,
   people,
   onOffer,
 }: {
-  canAdd: boolean
+  tunnels: boolean
   people: Person[]
   onOffer: (o: Offer) => void
 }) {
@@ -120,7 +120,7 @@ function Ask({
         {people.length > 1 && (
           <div className={FIELD}>
             <label className={FIELD_LABEL} htmlFor={ids.who}>
-              Whose phone
+              Whose device
             </label>
             <Picker
               id={ids.who}
@@ -145,15 +145,20 @@ function Ask({
             className={`${CONTROL_H} w-44`}
           />
         </div>
-        <Button size="sm" disabled={busy || !canAdd || username === ''} onClick={add}>
-          Add a phone
+        <Button size="sm" disabled={busy || username === ''} onClick={add}>
+          Add a device
         </Button>
       </div>
-      {!canAdd && <p className={NOTE_SHOWN}>This box cannot make tunnels yet.</p>}
+      {!tunnels && (
+        <p className={NOTE_SHOWN}>
+          This box makes no tunnels, so a phone cannot join. The app on a computer can, for this
+          network alone.
+        </p>
+      )}
       {role !== undefined && role !== 'owner' && (
         <p className={NOTE_SHOWN}>
-          The phone app works for owners only today. {username} is a {role}, so this phone would
-          join and show nothing.
+          The phone app works for owners only today. {username} is a {role}, so a phone would join
+          and show nothing.
         </p>
       )}
       {error !== null && <p className={ERROR_NOTE}>{error}</p>}
@@ -188,14 +193,14 @@ function Code({
         <div className={BODY}>
           <p className={NOTE_SHOWN}>
             <b className="font-medium text-foreground">
-              First put the phone on this box’s Wi-Fi, or turn on its VPN.
+              First put the device on this box’s network, or turn on its VPN.
             </b>{' '}
-            The first pairing cannot reach the box from anywhere else. After it, the app works from
-            any network.
+            The first pairing cannot reach the box from anywhere else. After it, a phone or a Mac
+            works from any network.
           </p>
           <p className={NOTE_SHOWN}>
-            Open Daedalus on the phone and scan this. It works once. Nothing joins until you approve
-            it here.
+            Scan this with Daedalus on a phone, or paste it as a link in Daedalus on a computer. It
+            works once. Nothing joins until you approve it here.
           </p>
           <p className={`${ASIDE} m-0 tabular-nums`}>
             expires in <Until at={joining.expiresAt * 1000} />
@@ -208,7 +213,7 @@ function Code({
               onClick={() =>
                 run(() => navigator.clipboard.writeText(link), {
                   invalidate: false,
-                  notice: 'Copied. Send it only to the phone it is for.',
+                  notice: 'Copied. Send it only to the device it is for.',
                 })
               }
             >
@@ -243,7 +248,7 @@ function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => v
     <Band>
       <div className={BODY}>
         <p className={NOTE_SHOWN}>
-          Approved. {joining.phone?.name ?? 'The phone'} is finishing by itself: keep its app open.
+          Approved. {joining.phone?.name ?? 'The device'} is finishing by itself: keep its app open.
         </p>
         <div>
           <Button
@@ -294,14 +299,14 @@ function Approve({
       >
         <p className={NOTE_SHOWN}>
           <strong className="text-foreground">{phone.name}</strong> wants to join
-          {joining.username !== null && ` as ${joining.username}’s phone`}. It will be able to{' '}
+          {joining.username !== null && ` as ${joining.username}’s device`}. It will be able to{' '}
           {act ? 'look and act' : 'look'}.
         </p>
         <p className="m-0 font-mono text-[1.75rem] text-foreground tabular-nums leading-tight tracking-[0.12em]">
           {phone.digits}
         </p>
         <p className={NOTE_SHOWN}>
-          Approve only if the phone in your hand shows these digits. If it shows others, or an
+          Approve only if the device in front of you shows these digits. If it shows others, or an
           error, someone else used the code: decline.
         </p>
         <div className={FIELD}>

@@ -19,12 +19,12 @@ const phone = {
 describe('the list', () => {
   it('reads what the controller says, and drops what it cannot read', () => {
     const v = readPhones({
-      canAdd: true,
+      tunnels: true,
       phones: [phone, { ...phone, level: 'everything', seenAt: null }, { id: 3 }],
       joining: null,
     })
     expect(v?.phones).toEqual([phone, { ...phone, level: null, seenAt: null }])
-    expect(v?.canAdd).toBe(true)
+    expect(v?.tunnels).toBe(true)
     expect(readPhones({ people: [] })).toBeNull()
   })
 

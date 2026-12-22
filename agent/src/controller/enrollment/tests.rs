@@ -535,8 +535,8 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
     assert_eq!(allowed(&mut c, 17).len(), every);
     c.set_level(&OWNER, &phone.exchange(), Level::Look, 17)?;
     assert_eq!(allowed(&mut c, 18).len(), reads.len());
-    // Never past what is offered to a phone.
-    for action in all().filter(|a| a.phone.is_none()) {
+    // Never past what a device or a page is offered.
+    for action in all().filter(|a| a.phone.is_none() && a.browser.is_none()) {
         assert!(c.phone_operation(&phone, action, 18).is_err());
     }
 
