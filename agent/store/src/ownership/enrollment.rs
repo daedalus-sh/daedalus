@@ -1,7 +1,6 @@
 //! Enrollment rows: the codes, tickets, phone tokens and tunnels a machine or
 //! a phone joins with. No authority on open: every call names its fence.
 use super::*;
-use sha2::{Digest, Sha256};
 
 pub const FAMILY: &str = "enrollment";
 pub mod grants;
@@ -17,13 +16,16 @@ fn digest(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
 }
 
+#[cfg(any(test, feature = "testing", target_os = "linux"))]
 fn checksum(rows: &[Vec<serde_json::Value>; 4]) -> Result<[u8; 32]> {
-    let mut h = Sha256::new();
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
     h.update(b"enrollment-v1\0");
     h.update(serde_json::to_vec(rows)?);
     Ok(h.finalize().into())
 }
 
+#[cfg(any(test, feature = "testing", target_os = "linux"))]
 fn checkpoint(db: &Connection) -> Result<[u8; 32]> {
     let mut rows: [Vec<serde_json::Value>; 4] = Default::default();
     let queries = [
