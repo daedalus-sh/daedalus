@@ -213,7 +213,7 @@ impl Refusal {
 /// A restored database cannot select its own epoch or witness directory.
 #[cfg(target_os = "linux")]
 pub trait EnrollmentAuthority: Send + Sync {
-    fn fence(&self) -> daedalus_store::ownership::Fence<'_>;
+    fn epoch(&self) -> &str;
     fn witness(&self) -> &Path;
 }
 
@@ -259,7 +259,7 @@ impl People {
         match &authority {
             // A new site has no owner yet, and the witness says it is this
             // store: one whose owner was lost is refused here.
-            Some(a) => store.with_current_sessions(a.witness(), a.fence(), |_| Ok(()))?,
+            Some(a) => store.with_current_sessions(a.witness(), a.epoch(), |_| Ok(()))?,
             None => anyhow::ensure!(
                 !store.has_enrollment_witness()?,
                 "enrollment authority required"
@@ -282,9 +282,9 @@ impl People {
         #[cfg(target_os = "linux")]
         if let Some(a) = &self.authority {
             return if change {
-                store.witnessed_enrollment(a.witness(), a.fence(), action)
+                store.witnessed_enrollment(a.witness(), a.epoch(), action)
             } else {
-                store.with_current_sessions(a.witness(), a.fence(), action)
+                store.with_current_sessions(a.witness(), a.epoch(), action)
             };
         }
         #[cfg(not(target_os = "linux"))]

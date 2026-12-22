@@ -49,10 +49,6 @@ fn main() -> anyhow::Result<()> {
                 assert!(db.session_check(&[n; 32], now, timing)?.is_none());
             }
         }
-        Some("owner") => {
-            let owner = db.updates_owner()?.map(|o| format!("{:?}", o.executor));
-            println!("{}", owner.unwrap_or_default().to_lowercase());
-        }
         // No controller session of ours: a run in flight reads uncertain.
         Some("runs") => {
             let runs: Vec<String> = db
@@ -65,7 +61,7 @@ fn main() -> anyhow::Result<()> {
                 .collect();
             println!("[{}]", runs.join(","));
         }
-        _ => anyhow::bail!("expected seed, open, revoke, check, owner or runs"),
+        _ => anyhow::bail!("expected seed, open, revoke, check or runs"),
     }
     Ok(())
 }

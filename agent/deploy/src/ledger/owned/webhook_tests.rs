@@ -1,5 +1,4 @@
-//! Synthetic controller store, both ownership families and the same
-//! triggers as the transferred writer. No reader, host verb or network.
+//! Synthetic controller store. No reader, host verb or network.
 use super::*;
 use crate::{
     create::InstallationRepo,
@@ -54,7 +53,7 @@ impl Host for Fake {
     fn listing(&mut self) -> Result<Vec<InstallationRepo>> {
         self.reads += 1;
         if let Some(path) = self.race.take() {
-            Ledger::open_owned(&path, rust("deploy"))?.pin_repository("a1", 99)?;
+            Ledger::open_owned(&path)?.pin_repository("a1", 99)?;
         }
         Ok(vec![InstallationRepo {
             id: self.listed,
@@ -83,14 +82,6 @@ impl Host for Fake {
     fn warn(&self, _: &str, _: &str) {}
     fn failed(&self, _: &str) {}
 }
-fn rust(family: &str) -> Fence<'_> {
-    Fence {
-        family,
-        epoch: "synthetic",
-        generation: 2,
-        executor: Executor::Rust,
-    }
-}
 struct Fixture(PathBuf);
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -103,21 +94,9 @@ fn setup(name: &str) -> Result<(Fixture, PathBuf, Store)> {
     let path = dir.join("core.sqlite");
     let mut store = Store::open(&path)?;
     store.converge_history()?;
-    for family in ["deploy", "machines"] {
-        let f = Fence {
-            executor: Executor::Legacy,
-            generation: 1,
-            ..rust(family)
-        };
-        store.enroll_family(f)?;
-        store.pause(f)?;
-        let owner = store.transfer(f, Executor::Rust, &[1; 32], &[1; 32])?;
-        store.resume(owner, &[1; 32])?;
-    }
+    store.begin_machines()?;
+    ensure!(Ledger::begin_owned(&path)?, "expected a new ledger");
     let db = open(&path)?;
-    db.execute_batch(SCHEMA)?;
-    db.execute_batch(TABLES)?;
-    db.execute_batch("INSERT INTO deploy_origin VALUES(1,zeroblob(16),1,zeroblob(32))")?;
     let row = json!({"id":"a1","name":"widget","stage":"live","awaiting_image":false,"managed_in_nix":false,"source_mode":"registry","deploy_enable":true,
         "postgres":false,"object_storage":false,"litellm":false,"prometheus":false,"mail":false,"auth_mode":"none","auth_isolated":false,
         "hostname":null,"image":null,"auth_health_path":null,"auth_allowed_groups":null,"auth_bypass_rule":null,"egress_container":null,"egress_host_port":null,"limit_cpus":null,"limit_memory_mb":null,"limit_pids":null,"description":"","notes":{},"railpack_env":{},"github_repo_id":null,"build_strategy":"auto","build_publish":"live","build_on_box":true,"updated_at":"2026-11-19T14:00:00.000Z"});
@@ -149,7 +128,6 @@ fn job(id: i64) -> Envelope {
 fn send(path: &Path, e: &Envelope, host: &mut Fake) -> Result<crate::webhook::Answer> {
     deliver(
         path,
-        rust("deploy"),
         e,
         host,
         &mut || "b0000000-0000-4000-8000-000000000001".into(),
@@ -163,7 +141,7 @@ fn interrupt(path: &Path) -> Result<()> {
 
 #[test]
 fn the_pin_comes_only_from_the_listing_and_shares_the_commit() -> Result<()> {
-    let (_dir, path, mut store) = setup("pin")?;
+    let (_dir, path, _store) = setup("pin")?;
     let mut host = Fake {
         listed: 4242,
         ..Default::default()
@@ -171,7 +149,7 @@ fn the_pin_comes_only_from_the_listing_and_shares_the_commit() -> Result<()> {
     let e = push();
     interrupt(&path)?;
     assert!(send(&path, &e, &mut host).is_err());
-    let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+    let ledger = Ledger::open_owned(&path)?;
     assert!(ledger.owned_apps()?[0].github_repo_id.is_none());
     assert!(ledger.queued_builds()?.is_empty());
     assert_eq!(host.wakes, 0);
@@ -183,14 +161,6 @@ fn the_pin_comes_only_from_the_listing_and_shares_the_commit() -> Result<()> {
     let replay = send(&path, &e, &mut host)?;
     assert_eq!(first.body, replay.body);
     assert_eq!((host.wakes, host.reads), (1, 2));
-    assert!(store.pause(rust("deploy")).is_err());
-    let queued = ledger.queued_builds()?.remove(0);
-    assert!(ledger
-        .mark_cancelled(&queued.id, queued.updated_at + 1)?
-        .is_some());
-    store.pause(rust("deploy"))?;
-    assert!(send(&path, &e, &mut host).is_err());
-    assert!(ledger.owned_apps().is_err());
     Ok(())
 }
 
@@ -199,7 +169,7 @@ fn live_push_requires_the_owner_installation_before_link_or_enqueue() -> Result<
     for pinned in [false, true] {
         for missing in [true, false] {
             let (_dir, path, _store) = setup("event-installation")?;
-            let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+            let mut ledger = Ledger::open_owned(&path)?;
             if pinned {
                 ledger.pin_repository("a1", 4242)?;
             }
@@ -233,7 +203,7 @@ fn live_push_requires_the_owner_installation_before_link_or_enqueue() -> Result<
 fn live_push_retries_after_installation_metadata_recovers() -> Result<()> {
     for pinned in [false, true] {
         let (_dir, path, _store) = setup("cache-installation")?;
-        let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+        let mut ledger = Ledger::open_owned(&path)?;
         if pinned {
             ledger.pin_repository("a1", 4242)?;
         }
@@ -277,7 +247,7 @@ fn forged_link_and_stale_selection_do_not_queue() -> Result<()> {
         assert_eq!(send(&path, &e, &mut host)?.status, 503);
         host.broken = false;
         let result = send(&path, &e, &mut host);
-        let ledger = Ledger::open_owned(&path, rust("deploy"))?;
+        let ledger = Ledger::open_owned(&path)?;
         if race {
             assert!(result.is_err());
             assert!(ledger.delivery_outcome(&e.delivery.id)?.is_none());
@@ -293,9 +263,9 @@ fn forged_link_and_stale_selection_do_not_queue() -> Result<()> {
 }
 
 #[test]
-fn a_job_rolls_back_with_delivery_and_obey_both_owners() -> Result<()> {
+fn a_job_rolls_back_with_its_delivery_and_is_recorded_once() -> Result<()> {
     for (id, login) in [(88, "trusted"), (77, "owner")] {
-        let (_dir, path, mut store) = setup("jobs")?;
+        let (_dir, path, store) = setup("jobs")?;
         let mut host = Fake::default();
         interrupt(&path)?;
         assert!(send(&path, &job(id), &mut host).is_err());
@@ -309,22 +279,15 @@ fn a_job_rolls_back_with_delivery_and_obey_both_owners() -> Result<()> {
         assert_eq!(store.game_images(GameTable::RunnerJobs)?.len(), 1);
         let v: Value = serde_json::from_str(&store.game_images(GameTable::RunnerJobs)?[0])?;
         assert_eq!(v["repo"], format!("{login}/widget"));
-        store.pause(rust("machines"))?;
-        let mut e = job(id);
-        e.delivery.id.replace_range(35.., "2");
-        assert!(send(&path, &e, &mut host).is_err());
-        assert!(Ledger::open_owned(&path, rust("deploy"))?
-            .delivery_outcome(&e.delivery.id)?
-            .is_none());
     }
     Ok(())
 }
 
 #[test]
-fn discard_restores_manifest_and_draft_atomically_and_checks_ownership() -> Result<()> {
+fn discard_restores_manifest_and_draft_atomically() -> Result<()> {
     use crate::desired::{export_with_policy, PublicClientSettings};
     let (_dir, path, mut store) = setup("discard")?;
-    let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+    let mut ledger = Ledger::open_owned(&path)?;
     let document = Some(br#"{"schemaVersion":1}"#.as_slice());
     store.draft_write(0, document, "operator")?;
     let revision = store.draft_read()?.revision;
@@ -367,8 +330,6 @@ fn discard_restores_manifest_and_draft_atomically_and_checks_ownership() -> Resu
     assert!(current.document.is_some());
     assert!(ledger.discard_owned(&after, &[], &policy, Some(current.revision), 1)?);
     assert!(store.draft_read()?.document.is_none());
-    store.pause(rust("deploy"))?;
-    assert!(ledger.discard_owned(&after, &[], &policy, None, 1).is_err());
     Ok(())
 }
 
@@ -405,7 +366,7 @@ fn a_build_now_row_is_found_by_get_build_only_under_a_uuid_id() -> Result<()> {
         ("now-hex", "d6eb7a0e598bed84", false),
     ] {
         let (_dir, path, _store) = setup(name)?;
-        let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
+        let mut ledger = Ledger::open_owned(&path)?;
         ledger.pin_repository("a1", 4242)?;
         let queued = build_now(
             &mut ledger,
@@ -419,7 +380,7 @@ fn a_build_now_row_is_found_by_get_build_only_under_a_uuid_id() -> Result<()> {
         )?
         .map_err(anyhow::Error::msg)?;
         ensure!(queued.id == minted && !queued.existing, "not queued");
-        let copy = Ledger::owned_snapshot(&path, rust("deploy"))?;
+        let copy = Ledger::owned_snapshot(&path)?;
         let record = copy.build_record(&queued.id)?;
         ensure!(
             (record != OJson::Null) == found,

@@ -21,10 +21,7 @@ pub fn run() -> Result<()> {
         meta.is_file() && meta.uid() == std::fs::metadata("/proc/self")?.uid(),
         "invalid store"
     );
-    let epoch = env::var("DAEDALUS_MCP_TOKEN_EPOCH").context("missing epoch")?;
     let store = Store::open(&file)?;
-    // Another epoch's store is not this host's.
-    store.mcp_authority(&epoch)?;
     let n = witness::seal(&path("DAEDALUS_MCP_TOKEN_WITNESS")?, store.mcp_revoked()?)?;
     println!("The witness lists {n} revoked tokens.");
     Ok(())

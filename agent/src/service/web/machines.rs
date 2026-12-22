@@ -46,7 +46,7 @@ pub(in crate::service) fn provide(api: Arc<Api>) {
 }
 
 /// In tests, what the handlers read instead of the controller's API and the
-/// mirror's store: canned answers by method, and a store file of their own.
+/// controller's store: canned answers by method, and a store file of their own.
 #[cfg(test)]
 pub(super) type Answer = Box<dyn Fn(&ApiRequest) -> Result<Box<RawValue>, ApiError> + Send + Sync>;
 #[cfg(test)]
@@ -697,7 +697,7 @@ mod tests {
         // Before the owner's first tick there is nothing to answer from.
         let mut reader = Reader::open(&file).unwrap();
         assert_eq!(league_games(&mut reader).unwrap_err(), OpError::Failed);
-        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &changes)
+        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &changes)
             .unwrap();
         let id = f["requestId"].as_str().unwrap();
         let rust = body(id, league_games(&mut reader));

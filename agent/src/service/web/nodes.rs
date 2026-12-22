@@ -169,10 +169,8 @@ impl NodeRec {
     }
 }
 
-/// Every machine of the registry, in `listNodes`' order. A registry never
-/// handed over is a failure, never an empty table. (Until 6.3.6 this read
-/// the history copy of Postgres's `nodes`, which stood still once 6.3.5
-/// stopped replication.)
+/// Every machine of the registry, in `listNodes`' order. A registry not
+/// started yet is a failure, never an empty table.
 pub(super) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
     let mut rows = vec![];
     reader
@@ -738,8 +736,8 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
             ])
         })
         .collect();
-    // Runs that may or may not have run (wave 6.3.4): none unless Rust owns
-    // the machines; a controller that cannot say shows none, as Node does.
+    // Runs that may or may not have run; a controller that cannot say
+    // shows none.
     let unknown = match call(ApiRequest::MachinesUnknown).await? {
         Ok(raw) => prop(Some(&json(&raw)?), "runs")
             .cloned()
@@ -1435,9 +1433,9 @@ mod tests {
         // The machines are the registry's (6.3.6): the history copy holds
         // none of them.
         let mut store = daedalus_store::Store::open(&file).unwrap();
-        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &images)
+        crate::controller::decisions::exec::upkeep::registry_for_tests(&mut store, &images)
             .unwrap();
-        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &[]).unwrap();
+        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &[]).unwrap();
         drop(store);
         let dhcp = dir.join("hosts");
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();

@@ -1,10 +1,10 @@
-//! The writes and reads of the machines' owner over the rows it keeps: the
+//! The writes and reads of the rows the machines family keeps: the
 //! game loop's (`nodes.league`, `nodes.aoe`), the runner pass's, and the
 //! `providers.box` setting a decision writes. The names below say "game"
 //! for all of them. Every write is a whole row image (or a key, for a
-//! deletion), under the owner's fence.
+//! deletion), and needs the family started.
 use super::*;
-use crate::ownership::{machines::FAMILY, require, Executor, Fence};
+use crate::ownership::{machines::FAMILY, require};
 use anyhow::Context;
 use rusqlite::OptionalExtension;
 
@@ -16,41 +16,27 @@ impl Table {
 }
 
 impl Store {
-    /// The game loop's writes under the Rust owner, in one transaction:
+    /// The game loop's writes, in one transaction:
     /// each image replaces its row, each deletion removes one (a row
-    /// already gone is no error: a prune may race a game's end). A
-    /// fenced-off worker or a paused family changes nothing.
-    pub fn write_games(&mut self, f: Fence, changes: &[Change<'_>]) -> Result<()> {
+    /// already gone is no error: a prune may race a game's end).
+    pub fn write_games(&mut self, changes: &[Change<'_>]) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        Self::write_games_in(&tx, f, changes)?;
+        Self::write_games_in(&tx, changes)?;
         tx.commit()?;
         Ok(())
     }
 
     /// The deploy writer already holds the immediate transaction. Check
-    /// both owners here, then plan the monotonic runner update from its
+    /// both families here, then plan the monotonic runner update from its
     /// current rows and write it before the delivery receipt commits.
     pub fn webhook_runner_in(
         tx: &Connection,
-        deploy: Fence,
         plan: impl FnOnce(Vec<String>, Vec<String>) -> Result<Vec<(Table, String)>>,
     ) -> Result<()> {
-        ensure!(
-            !tx.is_autocommit() && deploy.family == "deploy" && deploy.executor == Executor::Rust,
-            "owned webhook transaction required"
-        );
-        require(tx, deploy, false)?;
-        let (epoch,generation):(String,i64)=tx.query_row(
-            "SELECT epoch,generation FROM owners WHERE family=? AND executor='rust' AND paused=0 AND checkpoint IS NOT NULL",
-            [FAMILY],|r|Ok((r.get(0)?,r.get(1)?)))?;
-        let machines = Fence {
-            family: FAMILY,
-            epoch: &epoch,
-            generation,
-            executor: Executor::Rust,
-        };
+        ensure!(!tx.is_autocommit(), "a webhook transaction required");
+        require(tx, "deploy")?;
         let rows = |table: Table| -> Result<Vec<String>> {
             let mut stmt = tx.prepare("SELECT image FROM game_history_rows WHERE source=?")?;
             let result = stmt.query_map([table.name()], |r| r.get(0))?;
@@ -70,14 +56,10 @@ impl Store {
                 delete: false,
             })
             .collect::<Vec<_>>();
-        Self::write_games_in(tx, machines, &changes)
+        Self::write_games_in(tx, &changes)
     }
 
-    fn write_games_in(tx: &Connection, f: Fence, changes: &[Change<'_>]) -> Result<()> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner writes the games"
-        );
+    fn write_games_in(tx: &Connection, changes: &[Change<'_>]) -> Result<()> {
         ensure!(changes.len() <= 100_000, "oversized game write");
         let mut left = CAP;
         let mut items = Vec::with_capacity(changes.len());
@@ -85,7 +67,7 @@ impl Store {
             let (source, key) = c.identity(&mut left)?;
             items.push((source, key, c));
         }
-        require(tx, f, false)?;
+        require(tx, FAMILY)?;
         ensure_rows(tx)?;
         {
             let mut put = tx.prepare(
@@ -108,18 +90,13 @@ impl Store {
     /// Decision 13: the second-by-second detail (`league_frames`,
     /// `aoe_ops`) of every game that started before `before` (a UTC
     /// timestamp as the images spell it) goes; the games' own rows, their
-    /// summaries among them, stay. Under the Rust owner's fence, not
-    /// journalled: nothing is fed from the journal. Answers how many rows
-    /// went.
-    pub fn expire_game_detail(&mut self, f: Fence, before: &str) -> Result<usize> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner writes the games"
-        );
+    /// summaries among them, stay. Answers
+    /// how many rows went.
+    pub fn expire_game_detail(&mut self, before: &str) -> Result<usize> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(&tx, FAMILY)?;
         let seeded: Option<i64> = tx.query_row(
             "SELECT max(version) FROM migrations WHERE area='game_history'",
             [],

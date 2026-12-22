@@ -1,8 +1,7 @@
-//! Settings › Developer's MCP tokens once the store holds them (wave 6.9.4):
+//! Settings › Developer's MCP tokens:
 //! `fetchMcpTokens`, `mintMcpTokenFn`, `revokeMcpTokenFn`
 //! (`ui/src/server/settings.ts` over `host/mcp/tokens.ts`), with their
-//! words and shapes. Before the handoff these refuse (`Failed`) rather than
-//! write a second copy.
+//! words and shapes.
 use super::super::operations::{input, output, Context, OpError, Reply};
 use super::gate::{self, js_trim};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
@@ -47,10 +46,7 @@ fn row(t: &Token) -> Row {
 pub(in crate::service::web) fn list_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
         super::super::operations::ignored(v);
-        let rows = gate::list()
-            .await
-            .map_err(|_| OpError::Failed)?
-            .ok_or(OpError::Failed)?;
+        let rows = gate::list().await.map_err(|_| OpError::Failed)?;
         output(&rows.iter().map(row).collect::<Vec<_>>())
     })
 }
@@ -132,8 +128,7 @@ pub(in crate::service::web) fn mint_entry(_: &Context, v: Value) -> Entry<'_> {
         let shown = row(&stored);
         match gate::mint(stored).await {
             Err(()) => output(&no::<()>("the token was not stored")),
-            Ok(None) => Err(OpError::Failed),
-            Ok(Some(())) => output(&ok(Minted { row: shown, token })),
+            Ok(()) => output(&ok(Minted { row: shown, token })),
         }
     })
 }
@@ -157,9 +152,9 @@ pub(in crate::service::web) fn revoke_entry(_: &Context, v: Value) -> Entry<'_> 
             return Err(OpError::Failed);
         }
         match gate::revoke(request.id, gate::now_us()).await {
-            Ok(Some(true)) => output(&ok(Value::Null)),
-            Ok(Some(false)) => output(&no::<()>("No such token.")),
-            _ => Err(OpError::Failed),
+            Ok(true) => output(&ok(Value::Null)),
+            Ok(false) => output(&no::<()>("No such token.")),
+            Err(()) => Err(OpError::Failed),
         }
     })
 }

@@ -1,28 +1,11 @@
-//! App records and deploy settings belong to the generation which owns
-//! the ledger. Never patch the passive mirror. Keep the PostgreSQL row
-//! images as the durable source for reads and reverse reconciliation.
+//! App records and deploy settings. Each row is kept as the first store wrote
+//! it (`deploy_source.image`), and an edit replaces only the columns it names.
 use super::*;
 use crate::{apps::App, mirror::SETTINGS_KEYS};
 use rusqlite::OptionalExtension;
 use serde_json::json;
 
-/// Check even no-ops and reads against this connection's original fence.
-/// The temporary triggers installed at open remain the final write check.
-fn active(db: &Connection) -> Result<()> {
-    ensure!(
-        !db.is_autocommit()
-            && db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM main.owners JOIN temp.holder USING(epoch,generation)
- WHERE family='deploy' AND executor='rust' AND paused=0 AND checkpoint IS NOT NULL)",
-                [],
-                |r| r.get::<_, bool>(0)
-            )?,
-        "inactive deploy writer"
-    );
-    Ok(())
-}
-
-/// PostgreSQL JSONB cannot represent NUL in either keys or values.
+/// NUL is refused in keys and values.
 fn representable(v: &Value) -> bool {
     match v {
         Value::String(s) => !s.contains('\0'),
@@ -76,7 +59,6 @@ fn timestamp(ms: i64) -> Result<String> {
 impl Ledger {
     /// The webhook uses this inside the very transaction recording its answer.
     pub fn owned_apps_in(db: &Connection) -> Result<Vec<App>> {
-        active(db)?;
         let mut stmt = db.prepare("SELECT id,image FROM deploy_source WHERE name=? ORDER BY id")?;
         let mut rows: [Vec<String>; 3] = Default::default();
         for (slot, t) in rows
@@ -106,7 +88,6 @@ impl Ledger {
     /// The pin is observed state. Never change updated_at or replace a pin,
     /// including one set by another webhook while the repository was read.
     pub fn pin_repository_in(db: &Connection, app_id: &str, repo_id: i64) -> Result<bool> {
-        active(db)?;
         ensure!(
             (1..=9_007_199_254_740_991).contains(&repo_id),
             "invalid repository id"
@@ -126,16 +107,14 @@ impl Ledger {
 
     pub fn owned_setting(&self, key: &str) -> Result<Option<Value>> {
         ensure!(SETTINGS_KEYS.contains(&key), "not a deploy setting");
-        let tx = self.db.unchecked_transaction()?;
-        active(&tx)?;
-        let raw: Option<String> = tx
+        let raw: Option<String> = self
+            .db
             .query_row(
                 "SELECT image FROM deploy_source WHERE name='settings' AND id=?",
                 [key],
                 |r| r.get(0),
             )
             .optional()?;
-        tx.commit()?;
         raw.map(|r| {
             let mut v: Value = serde_json::from_str(&r)?;
             ensure!(Table::Settings.key(&v)? == key, "setting identity mismatch");
@@ -156,7 +135,6 @@ impl Ledger {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        active(&tx)?;
         if let Some(v) = value {
             ensure!(
                 representable(v) && valid_setting(key, v),

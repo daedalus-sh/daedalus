@@ -64,7 +64,7 @@ fn within(level: Option<Level>, mode: Mode) -> bool {
 impl<'a> Controller<'a> {
     pub(super) fn authority(&self) -> Authority<'a> {
         Authority {
-            fence: self.fence,
+            epoch: self.epoch,
             site: self.site,
             controller: self.identity.public_key().to_bytes(),
         }
@@ -195,7 +195,7 @@ impl<'a> Controller<'a> {
         op: &str,
         now: i64,
     ) -> Result<([u8; 32], [u8; 32])> {
-        let (key, exchange) = self.store.device_subject(self.fence, digest)?;
+        let (key, exchange) = self.store.device_subject(self.epoch, digest)?;
         let link = Link {
             key,
             exchange,

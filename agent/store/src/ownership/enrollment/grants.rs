@@ -8,7 +8,8 @@ use super::{invitations::ready, *};
 use crate::people::{Role, Timing};
 
 pub struct Authority<'a> {
-    pub fence: Fence<'a>,
+    /// The host record's.
+    pub epoch: &'a str,
     pub site: &'a str,
     pub controller: [u8; 32],
 }
@@ -78,12 +79,12 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         consent(&tx, c, now, t)?;
         tx.execute(
-            "INSERT INTO enrollment_grants(exchange,subject,purpose,site,controller,epoch,generation,peer,state,started)
-             VALUES(?,?,?,?,?,?,?,?,'preparing',?)",
-            params![c.exchange,c.key,c.purpose,a.site,a.controller,a.fence.epoch,a.fence.generation,c.peer,now])?;
+            "INSERT INTO enrollment_grants(exchange,subject,purpose,site,controller,epoch,peer,state,started)
+             VALUES(?,?,?,?,?,?,?,'preparing',?)",
+            params![c.exchange,c.key,c.purpose,a.site,a.controller,a.epoch,c.peer,now])?;
         match (c.purpose, c.device_digest) {
             ("machine", None) => (),
             ("device", Some(digest)) if digest != [0; 32] => {
@@ -105,9 +106,9 @@ impl Store {
 
     /// Resolve a proof-bound digest under the witness. The caller still
     /// checks this exact exchange, the person and the operation on every use.
-    pub fn device_subject(&self, f: Fence, digest: &[u8; 32]) -> Result<([u8; 32], [u8; 32])> {
+    pub fn device_subject(&self, epoch: &str, digest: &[u8; 32]) -> Result<([u8; 32], [u8; 32])> {
         let tx = self.0.unchecked_transaction()?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         Ok(tx.query_row(
             "SELECT g.subject,g.exchange FROM enrollment_device_tokens t
             JOIN enrollment_grants g ON g.exchange=t.exchange
@@ -128,13 +129,13 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         consent(&tx, c, now, t)?;
         ensure!(
             tx.execute(
                 "UPDATE enrollment_grants SET state='active',activated=?1
              WHERE exchange=?2 AND subject=?3 AND purpose=?4 AND peer IS ?5
-               AND site=?6 AND controller=?7 AND epoch=?8 AND generation=?9
+               AND site=?6 AND controller=?7 AND epoch=?8
                AND state='preparing' AND started<=?1",
                 params![
                     now,
@@ -144,8 +145,7 @@ impl Store {
                     c.peer,
                     a.site,
                     a.controller,
-                    a.fence.epoch,
-                    a.fence.generation
+                    a.epoch
                 ]
             )? == 1,
             "grant no longer pending"
@@ -171,22 +171,14 @@ impl Store {
         now: i64,
     ) -> Result<Grant> {
         let tx = self.0.transaction()?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         let (exchange, person, role): ([u8; 32], _, String) = tx.query_row(
             "SELECT g.exchange,p.id,p.role FROM enrollment_grants g
              JOIN invitations i ON i.exchange=g.exchange AND i.invalidated=0 AND i.revoked IS NULL
              JOIN people p ON p.id=i.person AND p.role=i.role AND p.disabled_at IS NULL
              WHERE g.subject=?1 AND g.purpose=?2 AND g.state='active' AND g.activated<=?3
-               AND g.site=?4 AND g.controller=?5 AND g.epoch=?6 AND g.generation=?7",
-            params![
-                key,
-                purpose,
-                now,
-                a.site,
-                a.controller,
-                a.fence.epoch,
-                a.fence.generation
-            ],
+               AND g.site=?4 AND g.controller=?5 AND g.epoch=?6",
+            params![key, purpose, now, a.site, a.controller, a.epoch],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         let level = if purpose == "device" {
@@ -214,12 +206,12 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         let actor = owner(&tx, session, now, t)?;
         let subject:String=tx.query_row(
             "SELECT hex(subject) FROM enrollment_grants WHERE exchange=? AND site=? AND controller=?
-              AND epoch=? AND generation=? AND state IN ('preparing','active') AND started<=?",
-            params![exchange,a.site,a.controller,a.fence.epoch,a.fence.generation,now],|r|r.get(0))?;
+              AND epoch=? AND state IN ('preparing','active') AND started<=?",
+            params![exchange,a.site,a.controller,a.epoch,now],|r|r.get(0))?;
         tx.execute("UPDATE enrollment_grants SET state=CASE WHEN peer IS NULL THEN 'ended' ELSE 'cleanup' END WHERE exchange=?",[exchange])?;
         tx.execute(
             "INSERT INTO access_events(at,actor,kind,subject) VALUES(?,?,'enrollment.revoked',?)",
@@ -239,8 +231,8 @@ impl Store {
     ) -> Result<Option<String>> {
         Ok(self.0.query_row(
             "SELECT peer FROM enrollment_grants WHERE exchange=? AND subject=? AND purpose='machine'
-              AND state='active' AND site=? AND controller=? AND epoch=? AND generation=?",
-            params![exchange, key, a.site, a.controller, a.fence.epoch, a.fence.generation],
+              AND state='active' AND site=? AND controller=? AND epoch=?",
+            params![exchange, key, a.site, a.controller, a.epoch],
             |r| r.get(0),
         )?)
     }
@@ -260,22 +252,13 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         ensure!(
             tx.execute(
                 "UPDATE enrollment_grants SET peer=?1 WHERE exchange=?2 AND subject=?3
                   AND purpose='machine' AND state='active' AND peer IS ?4 AND site=?5
-                  AND controller=?6 AND epoch=?7 AND generation=?8",
-                params![
-                    peer,
-                    exchange,
-                    key,
-                    held,
-                    a.site,
-                    a.controller,
-                    a.fence.epoch,
-                    a.fence.generation
-                ]
+                  AND controller=?6 AND epoch=?7",
+                params![peer, exchange, key, held, a.site, a.controller, a.epoch]
             )? == 1,
             "changed enrollment"
         );
@@ -292,20 +275,18 @@ impl Store {
 
     pub fn outstanding_enrollments(&mut self, a: &Authority) -> Result<Vec<Outstanding>> {
         let tx = self.0.transaction()?;
-        ready(&tx, a.fence)?;
-        let mut stmt=tx.prepare(
+        ready(&tx, a.epoch)?;
+        let mut stmt = tx.prepare(
             "SELECT exchange,peer,state='preparing' FROM enrollment_grants
-             WHERE state IN ('preparing','cleanup') AND site=? AND controller=? AND epoch=? AND generation=?")?;
-        let rows = stmt.query_map(
-            params![a.site, a.controller, a.fence.epoch, a.fence.generation],
-            |r| {
-                Ok(Outstanding {
-                    exchange: r.get(0)?,
-                    peer: r.get(1)?,
-                    preparing: r.get(2)?,
-                })
-            },
+             WHERE state IN ('preparing','cleanup') AND site=? AND controller=? AND epoch=?",
         )?;
+        let rows = stmt.query_map(params![a.site, a.controller, a.epoch], |r| {
+            Ok(Outstanding {
+                exchange: r.get(0)?,
+                peer: r.get(1)?,
+                preparing: r.get(2)?,
+            })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -315,11 +296,11 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         ensure!(tx.execute(
             "UPDATE enrollment_grants SET state='ended' WHERE exchange=? AND peer IS ? AND site=?
-             AND controller=? AND epoch=? AND generation=? AND state=?",
-            params![record.exchange,record.peer,a.site,a.controller,a.fence.epoch,a.fence.generation,
+             AND controller=? AND epoch=? AND state=?",
+            params![record.exchange,record.peer,a.site,a.controller,a.epoch,
                     if record.preparing {"preparing"}else{"cleanup"}])?==1,"changed enrollment");
         tx.commit()?;
         Ok(())

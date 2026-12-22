@@ -12,8 +12,9 @@ use daedalus_controller_core::{
 };
 use daedalus_store::{
     ownership::{
+        machines::FAMILY,
         routes::{Begun, Effect},
-        Fence, Observation,
+        Observation,
     },
     Store,
 };
@@ -52,15 +53,13 @@ impl Offers<'_> {
 /// None when they could not be read: the ones already followed stand.
 pub fn sync(
     store: &mut Store,
-    f: Fence,
     gw: &mut dyn Gateway,
     file: Option<&Bindings>,
     offers: &Offers,
     now: i64,
 ) -> Result<Summary> {
-    store.holds(f)?;
     let drift = match file {
-        Some(b) => store.adopt_routes(f, b)?,
+        Some(b) => store.adopt_routes(b)?,
         None => vec![],
     };
     let bound: BTreeSet<String> = store.routes()?.into_iter().map(|(a, _)| a).collect();
@@ -78,7 +77,7 @@ pub fn sync(
     // Only the store or the gateway failing stops it: a target that cannot
     // serve holds its own alias alone.
     for alias in &bound {
-        if let Err(e) = settle(store, f, gw, alias, offers, now, &mut out) {
+        if let Err(e) = settle(store, gw, alias, offers, now, &mut out) {
             out.error.get_or_insert(format!("{alias}: {e:#}"));
             break;
         }
@@ -101,7 +100,6 @@ fn landed(step: &str, rows: &[&Row]) -> bool {
 
 fn settle(
     store: &mut Store,
-    f: Fence,
     gw: &mut dyn Gateway,
     alias: &str,
     offers: &Offers,
@@ -129,9 +127,9 @@ fn settle(
         let had = *before.get_or_insert(!mine.is_empty());
         if let Some(lease) = store.route_doubt(alias)? {
             if landed(&lease.step, &mine) {
-                store.observe(f, lease.run, Observation::Applied)?;
+                store.observe(FAMILY, lease.run, Observation::Applied)?;
             } else {
-                store.observe(f, lease.run, Observation::NotApplied)?;
+                store.observe(FAMILY, lease.run, Observation::NotApplied)?;
                 // Sent in this sync and not there: the next one tries again.
                 if let Some(e) = unanswered {
                     wait(format!("the gateway did not take a change: {e}"), out);
@@ -179,7 +177,7 @@ fn settle(
         };
         let actual = held.iter().find(other).or(held.first());
         let actual = actual.map(|h| (&*h.provider, &*h.model, h.revision as i64));
-        if !store.observe_route(f, alias, binding.revision, actual, &at)? {
+        if !store.observe_route(alias, binding.revision, actual, &at)? {
             continue;
         }
         let foreign = held.len() != mine.len();
@@ -226,7 +224,7 @@ fn settle(
             step: &text,
             key: &format!("{now}.{n}"),
         };
-        let run = match store.begin_route(f, effect)? {
+        let run = match store.begin_route(effect)? {
             Begun::Run(run) => run,
             Begun::Moved => continue,
             Begun::Busy => {
@@ -246,7 +244,7 @@ fn settle(
         // No answer: it may have happened, so the lease stays and it is not
         // sent again. The next read settles it, now or after a restart.
         match sent {
-            Ok(()) => store.observe(f, run, Observation::Applied)?,
+            Ok(()) => store.observe(FAMILY, run, Observation::Applied)?,
             Err(e) => unanswered = Some(e),
         }
     }

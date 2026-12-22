@@ -2,8 +2,7 @@
 //! of the scheduler, passive copy and ownership transfer.
 use super::serve;
 use anyhow::{ensure, Context, Result};
-use daedalus_deploy::{exporter::FAMILY, ledger::Ledger, webhook::owned};
-use daedalus_store::ownership::{Executor, Fence};
+use daedalus_deploy::{ledger::Ledger, webhook::owned};
 use std::{
     env,
     os::unix::{
@@ -47,32 +46,17 @@ pub fn wait_scheduler(limit: Duration) -> bool {
 #[derive(Clone)]
 struct Writer {
     store: PathBuf,
-    epoch: String,
-    generation: i64,
 }
 impl Writer {
-    fn enabled(&self, generation: Option<&str>) -> Result<()> {
-        ensure!(
-            generation == Some("rust")
-                && self.store.is_absolute()
-                && !self.epoch.is_empty()
-                && self.generation > 0,
-            "invalid webhook owner"
-        );
-        Ok(())
-    }
-
     fn ready(&self) -> Result<()> {
-        self.enabled(env::var("DAEDALUS_DEPLOY_GENERATION").ok().as_deref())?;
-        Ledger::open_owned(&self.store, self.fence()).context("webhook owner not ready")?;
+        ensure!(self.store.is_absolute(), "invalid controller store");
+        Ledger::open_owned(&self.store).context("webhook ledger not ready")?;
         Ok(())
     }
 
     fn deliver(&self, e: super::Envelope) -> Result<super::Answer> {
-        self.enabled(env::var("DAEDALUS_DEPLOY_GENERATION").ok().as_deref())?;
         let result = owned::deliver(
             &self.store,
-            self.fence(),
             &e,
             &mut crate::service::web::WebhookInputs::new(),
             &mut crate::util::mint_uuid,
@@ -86,15 +70,6 @@ impl Writer {
             Err(_) => tracing::error!(delivery=id,event=%e.delivery.event,"deploy webhook failed"),
         }
         result
-    }
-
-    fn fence(&self) -> Fence<'_> {
-        Fence {
-            family: FAMILY,
-            executor: Executor::Rust,
-            epoch: &self.epoch,
-            generation: self.generation,
-        }
     }
 }
 
@@ -153,8 +128,6 @@ pub(in crate::service) fn start(ready: bool) -> Result<Option<Server>> {
         store: env::var_os("DAEDALUS_CONTROLLER_STORE")
             .context("controller store")?
             .into(),
-        epoch: env::var("DAEDALUS_DEPLOY_EPOCH")?,
-        generation: env::var("DAEDALUS_DEPLOY_WRITER_GENERATION")?.parse()?,
     };
     writer.ready()?;
     let listener = bind(Path::new(&path), uid)?;
@@ -185,24 +158,6 @@ pub(in crate::service) fn start(ready: bool) -> Result<Option<Server>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn require_explicit_rust_and_fixed_writer() {
-        let mut w = Writer {
-            store: "/fixture".into(),
-            epoch: "fixture".into(),
-            generation: 2,
-        };
-        for mode in [None, Some("1"), Some("paused"), Some("Rust"), Some("node")] {
-            assert!(w.enabled(mode).is_err())
-        }
-        assert!(w.enabled(Some("rust")).is_ok());
-        w.generation = 0;
-        assert!(w.enabled(Some("rust")).is_err());
-        w.generation = 2;
-        w.epoch.clear();
-        assert!(w.enabled(Some("rust")).is_err());
-    }
-
     #[test]
     fn a_wake_before_wait_is_coalesced_and_consumed() {
         let signal = Signal::new();

@@ -1,9 +1,7 @@
-//! The game loop. Node's
-//! ingests of the League and Age of Empires frames (core/league/ingest.ts,
+//! The game loop:
+//! the ingests of the League and Age of Empires frames (core/league/ingest.ts,
 //! core/aoe/ingest.ts) as one thread on the bus, writing the controller's
-//! seven game tables (store history/own.rs `write_games`), their only copy
-//! since 6.3.6. While the family is paused mid-handoff, a frame is dropped with the memory of the games, so the
-//! first frame after it starts afresh from the store.
+//! seven game tables (store history/own.rs `write_games`).
 mod aoe;
 mod diff;
 pub(super) mod jsonb;
@@ -18,7 +16,7 @@ use super::reports::{number, parse, J};
 use crate::ipc::rpc::Events;
 use anyhow::{Context, Result};
 use daedalus_store::history::{Change, Table};
-use daedalus_store::ownership::{Executor, Fence};
+use daedalus_store::ownership::machines::FAMILY;
 use daedalus_store::Store;
 use std::path::PathBuf;
 
@@ -87,10 +85,9 @@ pub(super) trait Tables {
     fn aoe_names(&mut self) -> Names;
 }
 
-/// The copy, written under the Rust owner's fence.
+/// The store's copy.
 pub(super) struct Copy<'a> {
     pub store: &'a mut Store,
-    pub fence: Fence<'a>,
     pub feeds: Option<PathBuf>,
 }
 
@@ -135,7 +132,7 @@ impl Tables for Copy<'_> {
                 delete: *delete,
             })
             .collect();
-        self.store.write_games(self.fence, &changes)
+        self.store.write_games(&changes)
     }
     fn next_frame(&mut self, game: f64) -> Result<f64> {
         let rows = self
@@ -335,18 +332,12 @@ pub(in crate::service) fn start(events: &Events) {
                         store = Some(Store::open(std::path::Path::new(&file))?);
                     }
                     let s = store.as_mut().expect("opened above");
-                    let Some(owner) = s.machines_owner()? else {
-                        ingest = Ingest::default();
-                        return Ok(());
-                    };
-                    if owner.executor != Executor::Rust || owner.paused {
+                    if !s.has_family(FAMILY)? {
                         ingest = Ingest::default();
                         return Ok(());
                     }
-                    let fence = owner.fence();
                     let mut copy = Copy {
                         store: s,
-                        fence,
                         feeds: feeds.clone(),
                     };
                     ingest.take(&mut copy, &line, millis_now())
@@ -373,18 +364,8 @@ pub(in crate::service) fn start(events: &Events) {
     }
 }
 
-/// `putName` under the Rust owner (the `TeachAoeName` step).
-pub(in crate::service) fn teach(
-    store: &mut Store,
-    fence: Fence<'_>,
-    kind: &str,
-    id: u64,
-    name: &str,
-) -> Result<()> {
-    let mut copy = Copy {
-        store,
-        fence,
-        feeds: None,
-    };
+/// `putName` (the `TeachAoeName` step).
+pub(in crate::service) fn teach(store: &mut Store, kind: &str, id: u64, name: &str) -> Result<()> {
+    let mut copy = Copy { store, feeds: None };
     aoe::teach(&mut copy, kind, id as f64, name)
 }

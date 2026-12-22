@@ -11,10 +11,7 @@ use daedalus_core::{
     },
     wireguard::WireguardConfig,
 };
-use daedalus_store::ownership::{
-    enrollment::{Snapshot, FAMILY},
-    Executor,
-};
+use daedalus_store::ownership::enrollment::Snapshot;
 use std::{path::PathBuf, time::Duration};
 
 /// The client's half of a machine invitation, for the box's half
@@ -41,12 +38,7 @@ pub(super) fn exchange(
 }
 
 const OWNER: [u8; 32] = [4; 32];
-const F: Fence = Fence {
-    family: FAMILY,
-    generation: 2,
-    epoch: "outside-1",
-    executor: Executor::Rust,
-};
+const EPOCH: &str = "outside-1";
 const SITE: &str = "fixture";
 struct Db(PathBuf);
 impl Drop for Db {
@@ -66,21 +58,10 @@ impl Db {
         s.people_enable()?;
         s.setup_code_mint(&[2; 32], 10, 600)?;
         s.setup_first_owner(&[2; 32], "fixture", "$argon2id$fixture", &OWNER, 11, TIMING)?;
-        let legacy = Fence {
-            executor: Executor::Legacy,
-            generation: 1,
-            ..F
-        };
-        s.enroll_family(legacy)?;
-        s.pause(legacy)?;
-        let snap = Snapshot::parse(
-            br#"{"node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],"node_tunnels":[]}"#,
+        s.stage_enrollment(
+            EPOCH,
+            &Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?,
         )?;
-        let ck = snap.checkpoint()?;
-        s.import_enrollment(legacy, &snap, &ck)?;
-        let rust = s.transfer(legacy, Executor::Rust, &ck, &ck)?;
-        s.resume(rust, &ck)?;
-        s.enable_invitations(rust)?;
         Ok(db)
     }
 }
@@ -98,7 +79,7 @@ fn ctrl<'a>(s: &'a mut Store, id: &'a Identity) -> Controller<'a> {
         store: s,
         identity: id,
         site: SITE,
-        fence: F,
+        epoch: EPOCH,
     }
 }
 fn copy<T: serde::Serialize + serde::de::DeserializeOwned>(v: &T) -> T {
@@ -288,7 +269,6 @@ fn one_claim_even_across_reopen_failure_expiry_and_revocation() -> Result<()> {
         "cancel",
         "expired",
         "restore",
-        "paused",
     ] {
         let db = Db::new()?;
         let (id, server) = (Identity::generate(), Identity::generate());
@@ -310,9 +290,10 @@ fn one_claim_even_across_reopen_failure_expiry_and_revocation() -> Result<()> {
             "logout" => {
                 c.store.session_revoke(&OWNER, 15, "test")?;
             }
-            "cancel" => c.store.cancel_invitation(F, &locator, &OWNER, 15, TIMING)?,
-            "restore" => c.fence.epoch = "outside-2",
-            "paused" => c.store.pause(F)?,
+            "cancel" => c
+                .store
+                .cancel_invitation(EPOCH, &locator, &OWNER, 15, TIMING)?,
+            "restore" => c.epoch = "outside-2",
             _ => {}
         }
         let now = if case == "expired" { 612 } else { 16 };
@@ -463,7 +444,6 @@ fn grants_require_current_full_keys_and_fresh_consent_to_rejoin() -> Result<()> 
     assert!(c
         .issue(&OWNER, approval(&id, Purpose::Device, false), 15)
         .is_err());
-    assert!(c.store.pause(F).is_err());
     let mut other_key = key;
     other_key[31] ^= 1;
     assert!(c.open_link(other_key, Purpose::Machine, 15).is_err());
@@ -482,9 +462,9 @@ fn grants_require_current_full_keys_and_fresh_consent_to_rejoin() -> Result<()> 
     c.site = "other";
     assert!(c.machine_message(&link, &key, Report, 16).is_err());
     c.site = SITE;
-    c.fence.epoch = "outside-2";
+    c.epoch = "outside-2";
     assert!(c.machine_message(&link, &key, Report, 16).is_err());
-    c.fence = F;
+    c.epoch = EPOCH;
     assert!(c.revoke_enrollment(&[0; 32], &link.exchange(), 16).is_err());
     c.machine_message(&link, &key, Report, 16)?;
     c.revoke_enrollment(&OWNER, &link.exchange(), 16)?;
@@ -588,7 +568,7 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
         .person_set_role("fixture", "other", Role::Owner, 22)?;
     assert!(ask(&mut c, 23).is_err());
     assert!(c.open_link(key, Purpose::Device, 23).is_err());
-    assert!(c.store.device_subject(c.fence, &digest).is_err());
+    assert!(c.store.device_subject(c.epoch, &digest).is_err());
     Ok(())
 }
 
@@ -675,7 +655,6 @@ fn interrupted_provider_or_withdrawn_consent_never_authorizes_a_link() -> Result
         let mut store = db.open()?;
         let mut c = ctrl(&mut store, &server);
         assert!(c.open_link(key, Purpose::Machine, 613).is_err());
-        assert!(c.store.pause(F).is_err());
         assert!(c
             .reconcile_enrollments(|_, _| anyhow::bail!("unknown"))
             .is_err());
@@ -687,7 +666,6 @@ fn interrupted_provider_or_withdrawn_consent_never_authorizes_a_link() -> Result
             1
         );
         assert_eq!(c.reconcile_enrollments(|_, _| panic!())?, 0);
-        c.store.pause(F)?;
     }
     Ok(())
 }
@@ -744,25 +722,17 @@ fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()>
         now,
         TIMING,
     )?;
-    let f = a.fence(Executor::Legacy, 1);
-    store.enroll_family(f)?;
-    store.pause(f)?;
-    let snap = Snapshot::parse(
-        br#"{"node_tokens":[],"node_tunnels":[],"node_pair_tickets":[],"enroll_codes":[]}"#,
+    store.stage_enrollment(
+        a.epoch(),
+        &Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?,
     )?;
-    let ck = snap.checkpoint()?;
-    store.import_enrollment(f, &snap, &ck)?;
-    let rust = store.transfer(f, Executor::Rust, &ck, &ck)?;
-    store.resume(rust, &ck)?;
-    store.enable_invitations(rust)?;
-    store.initialize_enrollment_witness(&witness, rust)?;
+    store.initialize_enrollment_witness(&witness, a.epoch())?;
     drop(a);
     let key = id.public_key().to_bytes();
     let mut h = host::Host {
         authority: &authority,
         witness: &witness,
         identity: &server,
-        generation: 2,
         store: &mut store,
     };
     let invite = h.issue(&OWNER, approval(&id, Purpose::Machine, false))?;
@@ -782,7 +752,6 @@ fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()>
         authority: &authority,
         witness: &witness,
         identity: &server,
-        generation: 2,
         store: &mut current,
     };
     h.revoke(&OWNER, &link.exchange())?;
@@ -796,14 +765,13 @@ fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()>
         store: &mut old,
         identity: &server,
         site: &a.site,
-        fence: a.fence(Executor::Rust, 2),
+        epoch: a.epoch(),
     };
     c.machine_message(&link, &key, grants::MachineMessage::Report, now + 60)?;
     let mut stale = host::Host {
         authority: &authority,
         witness: &witness,
         identity: &server,
-        generation: 2,
         store: &mut old,
     };
     assert!(stale

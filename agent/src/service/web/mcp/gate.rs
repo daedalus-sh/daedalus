@@ -1,10 +1,8 @@
 //! The /mcp token gate (waves 6.9.4, 6.9.5). The store alone knows the
 //! digests: the controller authenticates here and answers every request
-//! itself; the app serves no MCP. While the family is
-//! paused, every table token is refused with a 503 and the gateway's token
-//! alone passes. The family is made at the site's first start
-//! (`controller/first_start.rs`); a store without it, or a host that names no
-//! epoch, refuses everyone.
+//! itself. The family is made at the site's first start
+//! (`controller/first_start.rs`); a store without it refuses
+//! everyone.
 //!
 //! The rules are those of the app's retired `host/mcp/http.ts` and
 //! `tokens.ts`: a `Bearer` header, JavaScript-trimmed; `ddevice_` and empty
@@ -14,8 +12,7 @@
 //! restored store), and a store that cannot be read refuses, never opens.
 use super::super::machines::js_space;
 use super::super::Body;
-use daedalus_store::ownership::mcp::{witness, Authority, Token, FAMILY};
-use daedalus_store::ownership::{Executor, Fence};
+use daedalus_store::ownership::mcp::{witness, Token};
 use daedalus_store::Store;
 use http_body_util::BodyExt;
 use hyper::{header, HeaderMap, Response, StatusCode};
@@ -24,8 +21,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use subtle::ConstantTimeEq;
 
-/// The recovery epoch the store's owner row is read under.
-pub(super) const EPOCH: &str = "DAEDALUS_MCP_TOKEN_EPOCH";
 /// The gateway's env file (`MCP_GATEWAY_TOKEN=…`).
 pub(super) const GATEWAY: &str = "DAEDALUS_MCP_GATEWAY_TOKEN_FILE";
 /// The revocation witness (`store/src/ownership/mcp/witness.rs`).
@@ -51,31 +46,18 @@ fn path(name: &'static str) -> Option<PathBuf> {
 /// One writable connection, opened on first use (apply.rs's `open_store`).
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
 
-/// `f` over the store on a blocking thread, under the authority it reads
-/// first: None for an authority that is not Rust's.
+/// `f` over the store on a blocking thread. Err for a store that cannot
+/// answer, or that has no token family (fail closed).
 async fn with_store<T: Send + 'static>(
-    f: impl FnOnce(&mut Store, Fence) -> anyhow::Result<T> + Send + 'static,
-) -> Result<Option<T>, ()> {
-    let epoch = env(EPOCH).filter(|e| !e.is_empty()).ok_or(())?;
+    f: impl FnOnce(&mut Store) -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, ()> {
     let file = path("DAEDALUS_CONTROLLER_STORE").ok_or(())?;
     tokio::task::spawn_blocking(move || {
         let mut slot = STORE.lock().map_err(|_| ())?;
         if slot.is_none() {
             *slot = Some(Store::open(&file).map_err(|_| ())?);
         }
-        let store = slot.as_mut().ok_or(())?;
-        let reply = (|| {
-            let Authority::Rust(generation) = store.mcp_authority(&epoch)? else {
-                return Ok(None);
-            };
-            let fence = Fence {
-                family: FAMILY,
-                epoch: &epoch,
-                executor: Executor::Rust,
-                generation,
-            };
-            f(store, fence).map(Some)
-        })();
+        let reply = f(slot.as_mut().ok_or(())?);
         if reply.is_err() {
             *slot = None;
         }
@@ -85,35 +67,10 @@ async fn with_store<T: Send + 'static>(
     .map_err(|_| ())?
 }
 
-/// Who authenticates now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Door {
-    /// The family is paused: table tokens wait.
-    Paused,
-    /// The store.
-    Rust,
-}
-
-/// The door in force; Err for a store that cannot say (fail closed).
-pub(super) async fn door() -> Result<Door, ()> {
-    let epoch = env(EPOCH).filter(|e| !e.is_empty()).ok_or(())?;
-    let file = path("DAEDALUS_CONTROLLER_STORE").ok_or(())?;
-    tokio::task::spawn_blocking(move || {
-        let mut slot = STORE.lock().map_err(|_| ())?;
-        if slot.is_none() {
-            *slot = Some(Store::open(&file).map_err(|_| ())?);
-        }
-        let read = slot.as_ref().ok_or(())?.mcp_authority(&epoch);
-        if read.is_err() {
-            *slot = None;
-        }
-        Ok(match read.map_err(|_| ())? {
-            Authority::Paused => Door::Paused,
-            Authority::Rust(_) => Door::Rust,
-        })
-    })
-    .await
-    .map_err(|_| ())?
+/// The store answers for its tokens; Err when it cannot, and then nobody
+/// passes, the gateway included.
+pub(super) async fn ready() -> Result<(), ()> {
+    with_store(|store| store.mcp_revoked().map(drop)).await
 }
 
 // ── who presented what ──────────────────────────────────────────────────────
@@ -240,8 +197,8 @@ pub(super) fn now_us() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
 }
 
-/// The identity behind `headers`, under `door`.
-pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Refusal> {
+/// The identity behind `headers`.
+pub(super) async fn identify(headers: &HeaderMap) -> Result<Who, Refusal> {
     let token = bearer(headers).ok_or(Refusal::Unauthorized)?;
     if gateway(&token) {
         return Ok(Who {
@@ -250,23 +207,11 @@ pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Ref
             scope: "write",
         });
     }
-    match door {
-        Door::Paused => return Err(Refusal::Unavailable),
-        Door::Rust => {}
-    }
     let digest = digest(&token);
-    let found = with_store(move |store, f| {
-        let Some(who) = store.mcp_identify(f, &digest)? else {
-            return Ok(None);
-        };
-        // The constant-time confirmation http.ts keeps: the row was found by
-        // its digest, and the digest is the presented token's.
-        Ok(Some(who))
-    })
-    .await
-    .map_err(|_| Refusal::Unavailable)?
-    .ok_or(Refusal::Unavailable)?
-    .ok_or(Refusal::Unauthorized)?;
+    let found = with_store(move |store| store.mcp_identify(&digest))
+        .await
+        .map_err(|_| Refusal::Unavailable)?
+        .ok_or(Refusal::Unauthorized)?;
     let witness = path(WITNESS).ok_or(Refusal::Unavailable)?;
     let id = found.id.clone();
     let listed =
@@ -284,9 +229,7 @@ pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Ref
     };
     // `stampMcpTokenUse`: after the gate, never awaited, never failing it.
     let id = found.id.clone();
-    tokio::spawn(with_store(move |store, f| {
-        store.mcp_stamp(f, &id, now_us())
-    }));
+    tokio::spawn(with_store(move |store| store.mcp_stamp(&id, now_us())));
     Ok(Who {
         id: found.id,
         label: found.label,
@@ -295,20 +238,20 @@ pub(super) async fn identify(headers: &HeaderMap, door: Door) -> Result<Who, Ref
 }
 
 /// Whether `who` still holds, for diagnostics' second confirmation: its
-/// principal now, or None once revoked or the door has moved.
+/// principal now, or None once revoked.
 pub(super) async fn principal_now(who: Who) -> Option<String> {
     if who.id == "gateway" {
         return Some(who.principal());
     }
     let id = who.id.clone();
-    let live = with_store(move |store, f| {
+    let live = with_store(move |store| {
         Ok(store
-            .mcp_list(f)?
+            .mcp_list()?
             .into_iter()
             .any(|t| t.id == id && t.revoked_at.is_none()))
     })
     .await
-    .ok()??;
+    .ok()?;
     let witness = path(WITNESS)?;
     let id = who.id.clone();
     let listed =
@@ -325,10 +268,10 @@ pub(super) async fn principal_now(who: Who) -> Option<String> {
 pub(in crate::service::web) async fn authenticate(
     headers: &HeaderMap,
 ) -> Result<Who, Response<Body>> {
-    match door().await {
-        Err(()) => Err(Refusal::Unavailable.response()),
-        Ok(door) => identify(headers, door).await.map_err(|r| r.response()),
+    if ready().await.is_err() {
+        return Err(Refusal::Unavailable.response());
     }
+    identify(headers).await.map_err(|r| r.response())
 }
 impl Who {
     /// Diagnostics' confirmation of this token, on both sides of a read.
@@ -341,25 +284,25 @@ impl Who {
 // ── Settings › Developer's three (settings.rs) ──────────────────────────────
 
 /// Every row, newest first.
-pub(super) async fn list() -> Result<Option<Vec<Token>>, ()> {
-    with_store(|store, f| store.mcp_list(f)).await
+pub(super) async fn list() -> Result<Vec<Token>, ()> {
+    with_store(|store| store.mcp_list()).await
 }
 /// Store a minted row; its id and digest are already chosen.
-pub(super) async fn mint(row: Token) -> Result<Option<()>, ()> {
-    with_store(move |store, f| store.mcp_mint(f, &row)).await
+pub(super) async fn mint(row: Token) -> Result<(), ()> {
+    with_store(move |store| store.mcp_mint(&row)).await
 }
 /// Revoke `id`: the witness first, so a restored store cannot bring it
 /// back even if the store write is lost, then the row.
-pub(super) async fn revoke(id: String, now: i64) -> Result<Option<bool>, ()> {
+pub(super) async fn revoke(id: String, now: i64) -> Result<bool, ()> {
     let witness = path(WITNESS).ok_or(())?;
-    with_store(move |store, f| {
+    with_store(move |store| {
         // Only an id the store knows reaches the witness: an unknown one is
         // "No such token." and leaves no line behind.
-        if !store.mcp_list(f)?.iter().any(|t| t.id == id) {
+        if !store.mcp_list()?.iter().any(|t| t.id == id) {
             return Ok(false);
         }
         witness::add(&witness, &id)?;
-        store.mcp_revoke(f, &id, now)
+        store.mcp_revoke(&id, now)
     })
     .await
 }

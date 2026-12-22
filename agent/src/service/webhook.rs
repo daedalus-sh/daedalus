@@ -15,7 +15,7 @@ use tokio::{
     time::timeout,
 };
 
-/// Supply a callback that verifies the current deploy fence, calls
+/// Supply a callback that calls
 /// webhook::accept::accept_and_notify with the owned ledger for fresh
 /// installation and scheduler notifications after commit. Keep upstream
 /// calls bounded. A timeout must not hand another callback the writer

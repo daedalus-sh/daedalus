@@ -24,6 +24,7 @@ pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
 mod build_now;
 pub mod owned;
+pub use owned::FAMILY;
 mod reports;
 
 const SCHEMA: &str = "

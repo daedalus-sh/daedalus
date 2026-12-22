@@ -1,7 +1,5 @@
-//! Update tools share the store owner with the browser. A read may
-//! observe a transfer but never starts or resumes one.
+//! The update tools read the queue the browser reads: the store's.
 use super::super::{
-    feeds::snapshot,
     machines,
     operations::{Context, OpError},
     reports::{self, J},
@@ -10,23 +8,7 @@ use super::{get, tools::Run, Outcome};
 use crate::api::wire::ApiRequest;
 use serde_json::Value;
 
-pub(super) async fn store_selected(ctx: &Context) -> bool {
-    let Some(dir) = &ctx.export else { return false };
-    snapshot(&dir.join("updates.json"), Some(&[1.0]), |data| {
-        Some(data?.get("queue")?.as_str()? == "store")
-    })
-    .await
-        == Some(true)
-}
-
 pub(super) fn items(snapshot: &Value) -> Result<J, &'static str> {
-    if snapshot["owner"] != "rust" || snapshot["paused"] != false {
-        return Err(match snapshot["owner"].as_str() {
-            Some("legacy") => "the store is legacy",
-            Some("rust") => "the store is rust",
-            _ => "the store is none",
-        });
-    }
     let text = snapshot["queue"]
         .as_str()
         .ok_or("missing controller queue")?;
@@ -46,38 +28,32 @@ pub(super) fn items(snapshot: &Value) -> Result<J, &'static str> {
     Ok(parsed)
 }
 
-pub(super) async fn entries(ctx: &Context) -> Result<Result<J, &'static str>, OpError> {
-    if !store_selected(ctx).await {
-        return Err(OpError::Failed);
-    }
+pub(super) async fn entries() -> Result<Result<J, &'static str>, OpError> {
     let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     Ok(items(&snap))
 }
 
-/// `QueueMoving`'s sentence.
-pub(super) fn moving_text(why: &str) -> String {
-    format!("The update queue is moving between the app and the controller ({why}); try again in a moment.")
+/// What a queue that cannot be read is answered with.
+pub(super) fn unreadable_text(why: &str) -> String {
+    format!("The update queue cannot be read ({why}).")
 }
-pub(super) fn moving(why: &str) -> Outcome {
-    Outcome::refuse(moving_text(why))
+pub(super) fn unreadable(why: &str) -> Outcome {
+    Outcome::refuse(unreadable_text(why))
 }
 
-pub(super) fn queue(ctx: &Context, _: J, _: bool) -> Run<'_> {
+pub(super) fn queue(_: &Context, _: J, _: bool) -> Run<'_> {
     Box::pin(async move {
-        Ok(match entries(ctx).await? {
+        Ok(match entries().await? {
             Ok(entries) => Outcome::value(&entries),
-            Err(why) => moving(why),
+            Err(why) => unreadable(why),
         })
     })
 }
 
 // The whole list is retained only as an observation. An unavailable cache
 // never substitutes stale data for a failed live read.
-pub(super) async fn keep_list(ctx: &Context, name: &str, doc: &J) {
-    if !store_selected(ctx).await {
-        return;
-    }
+pub(super) async fn keep_list(name: &str, doc: &J) {
     let write = crate::api::wire::UpdatesListWrite {
         name: name.to_owned(),
         body: reports::stringify(Some(doc)),
@@ -91,7 +67,7 @@ pub(super) async fn keep_list(ctx: &Context, name: &str, doc: &J) {
     }
 }
 
-pub(super) fn freshness(ctx: &Context, args: J, _: bool) -> Run<'_> {
+pub(super) fn freshness(_: &Context, args: J, _: bool) -> Run<'_> {
     Box::pin(async move {
         let wanted = match get(&args, "container") {
             None => None,
@@ -111,7 +87,7 @@ pub(super) fn freshness(ctx: &Context, args: J, _: bool) -> Run<'_> {
                 )));
             }
         } else {
-            keep_list(ctx, "images.freshness", &list).await;
+            keep_list("images.freshness", &list).await;
         }
         Ok(Outcome::value(&list))
     })
@@ -122,16 +98,10 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn queue_preserves_order_and_refuses_stale_or_incomplete_snapshots() {
+    fn queue_preserves_order_and_refuses_incomplete_snapshots() {
         let entries = r#"[{"container":"example","toTag":null,"tag":"1","lockstep":[],"ceremony":null,"typed":""}]"#;
-        let mut snap = json!({"owner":"rust","paused":false,"queue":entries});
+        let mut snap = json!({"queue":entries});
         assert_eq!(reports::stringify(Some(&items(&snap).unwrap())), entries);
-        snap["paused"] = json!(true);
-        assert!(items(&snap).is_err());
-        snap["paused"] = json!(false);
-        snap["owner"] = json!("legacy");
-        assert!(items(&snap).is_err());
-        snap["owner"] = json!("rust");
         for bad in [json!(null), json!("{}"), json!("[{}]"), json!("partial")] {
             snap["queue"] = bad;
             assert!(items(&snap).is_err());

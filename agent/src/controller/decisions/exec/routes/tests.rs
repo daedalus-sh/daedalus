@@ -1,23 +1,16 @@
 //! The network exercises N13–16 and N18 against an in-memory LiteLLM, and
-//! what a restart, a lost answer and a fence leave behind.
+//! what a restart and a lost answer leave behind.
 use super::*;
 use daedalus_controller_core::{
     litellm::{inventory, Model, Policy, Reading},
     nodes_file::{self, Bind},
 };
-use daedalus_store::ownership::{machines::FAMILY, routes::Bound, Executor};
+use daedalus_store::ownership::routes::Bound;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const A: &str = "aaaaaaaaaaaaaaaa";
 const B: &str = "bbbbbbbbbbbbbbbb";
-const LEGACY: Fence = Fence {
-    family: FAMILY,
-    epoch: "external-1",
-    executor: Executor::Legacy,
-    generation: 1,
-};
-
 /// What happens to the next change sent.
 #[derive(Default, PartialEq)]
 enum Fault {
@@ -147,7 +140,6 @@ impl Dir {
 struct House {
     dir: Dir,
     store: Store,
-    f: Fence<'static>,
     file: Bindings,
     reads: Vec<Read>,
     policies: Policies,
@@ -159,15 +151,10 @@ fn setup(name: &str) -> House {
     std::fs::create_dir_all(&dir).unwrap();
     let dir = Dir(dir);
     let mut store = Store::open(&dir.file()).unwrap();
-    store.enroll_family(LEGACY).unwrap();
-    store.pause(LEGACY).unwrap();
-    let sum = store.import_machines(LEGACY, &[]).unwrap();
-    let f = store.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap();
-    store.resume(f, &sum).unwrap();
+    store.stage_machines(&[]).unwrap();
     let mut house = House {
         dir,
         store,
-        f,
         file: Bindings::new(),
         reads: vec![offer(A, &["m"]), offer(B, &["m"])],
         policies: Policies::new(),
@@ -200,15 +187,7 @@ impl House {
             reads: &self.reads,
             policies: &|_| Some(policies.clone()),
         };
-        sync(
-            &mut self.store,
-            self.f,
-            gw,
-            Some(&self.file),
-            &offers,
-            self.now,
-        )
-        .unwrap()
+        sync(&mut self.store, gw, Some(&self.file), &offers, self.now).unwrap()
     }
     fn actual(&self, alias: &str) -> Option<(String, i64)> {
         let seen = self.store.route_observed(alias).unwrap()?;
@@ -305,9 +284,7 @@ fn n15_one_winning_revision_and_nothing_resurrected() {
     assert_eq!((s.updated, s.error), (vec!["chat".to_owned()], None));
     assert_eq!(gw.took(), "probe b add b remove a");
     // A late report or change for revision 1 records and sends nothing.
-    let late = b
-        .store
-        .observe_route(b.f, "chat", 1, Some((A, "m", 1)), "late");
+    let late = b.store.observe_route("chat", 1, Some((A, "m", 1)), "late");
     assert!(!late.unwrap());
     let effect = Effect {
         alias: "chat",
@@ -316,7 +293,7 @@ fn n15_one_winning_revision_and_nothing_resurrected() {
         step: "add x",
         key: "late",
     };
-    assert_eq!(b.store.begin_route(b.f, effect).unwrap(), Begun::Moved);
+    assert_eq!(b.store.begin_route(effect).unwrap(), Begun::Moved);
     assert_eq!(b.actual("chat"), Some(("b".into(), 2)));
     // Withdrawn; then the older file comes back.
     let older = b.file.clone();
@@ -336,14 +313,14 @@ fn a_move_made_while_the_target_is_asked_wins() {
     let (mut b, mut gw) = on_a("raced");
     b.assign("chat", Some(B), 1).unwrap();
     // The operator changes their mind while B loads: back to A.
-    let (path, f) = (b.dir.file(), b.f);
+    let path = b.dir.file();
     let mut newer = b.file.clone();
     let back = newer.get_mut("chat").unwrap();
     (back.machine, back.revision) = (Some(A.into()), 3);
     let adopt = newer.clone();
     gw.meanwhile = Some(Box::new(move || {
         let mut other = Store::open(&path).unwrap();
-        assert!(other.adopt_routes(f, &adopt).unwrap().is_empty());
+        assert!(other.adopt_routes(&adopt).unwrap().is_empty());
     }));
     b.sync(&mut gw);
     // B never got a row; A's is rewritten for revision 3.
@@ -358,18 +335,15 @@ fn n16_a_provider_in_doubt_holds_only_its_own_work() {
         b.assign(alias, Some(to), 0).unwrap();
     }
     // Another process left A with a change nothing has answered for.
-    b.store.adopt_routes(b.f, &b.file).unwrap();
-    let begun = b.store.begin_route(
-        b.f,
-        Effect {
-            alias: "gone",
-            ..effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade")
-        },
-    );
+    b.store.adopt_routes(&b.file).unwrap();
+    let begun = b.store.begin_route(Effect {
+        alias: "gone",
+        ..effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade")
+    });
     assert_eq!(begun.unwrap(), Begun::Moved);
     let Begun::Run(run) = b
         .store
-        .begin_route(b.f, effect_of("code", "aaaaaaaaaaaaaaaa/lemonade"))
+        .begin_route(effect_of("code", "aaaaaaaaaaaaaaaa/lemonade"))
         .unwrap()
     else {
         panic!("not begun")
@@ -378,7 +352,7 @@ fn n16_a_provider_in_doubt_holds_only_its_own_work() {
     for _ in 0..5 {
         let again = b
             .store
-            .begin_route(b.f, effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade"));
+            .begin_route(effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade"));
         assert_eq!(again.unwrap(), Begun::Busy);
     }
     assert_eq!(b.store.route_doubt("code").unwrap().unwrap().run, run);
@@ -417,7 +391,7 @@ fn n18_a_restored_file_is_reported_and_the_next_move_passes_it() {
     b.assign("chat", Some(B), 1).unwrap();
     b.sync(&mut gw);
     b.store
-        .adopt_routes(b.f, &b.file)
+        .adopt_routes(&b.file)
         .map(|d| assert!(d.is_empty()))
         .unwrap();
     gw.took();
@@ -447,7 +421,7 @@ fn n18_a_restored_file_is_reported_and_the_next_move_passes_it() {
         reads: &b.reads,
         policies: &|_| None,
     };
-    let s = sync(&mut b.store, b.f, &mut gw, None, &offers, b.now).unwrap();
+    let s = sync(&mut b.store, &mut gw, None, &offers, b.now).unwrap();
     assert_eq!(
         (s.kept, gw.serving("chat")),
         (vec!["chat".into()], "a".into())
@@ -482,7 +456,7 @@ fn a_restart_in_the_middle_of_a_move_settles_from_the_gateway() {
         let run = b.store.route_doubt("chat").unwrap().unwrap().run;
         let mut b = b.restart();
         // The machines' own recovery leaves the run to the writer.
-        assert!(b.store.doubts(b.f).unwrap().is_empty());
+        assert!(b.store.doubts().unwrap().is_empty());
         assert_eq!(b.store.route_doubt("chat").unwrap().unwrap().run, run);
         (gw.dies, gw.dead) = (false, false);
         gw.took();
@@ -539,20 +513,4 @@ fn a_first_binding_takes_over_a_row_the_offers_made() {
             revision: 1
         })
     );
-}
-
-#[test]
-fn a_fenced_off_writer_reads_nothing_and_sends_nothing() {
-    let (mut b, mut gw) = on_a("fence");
-    let reads = gw.reads;
-    let offers = Offers {
-        reads: &b.reads,
-        policies: &|_| None,
-    };
-    let file = Some(&b.file);
-    assert!(sync(&mut b.store, LEGACY, &mut gw, file, &offers, 1).is_err());
-    // Paused for the way back: this generation stops too.
-    b.store.pause(b.f).unwrap();
-    assert!(sync(&mut b.store, b.f, &mut gw, file, &offers, 1).is_err());
-    assert_eq!((gw.reads, gw.took()), (reads, String::new()));
 }

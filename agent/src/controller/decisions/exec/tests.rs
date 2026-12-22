@@ -1,19 +1,10 @@
-//! The card's checks on the executor, with every effect simulated: the old
-//! worker fenced off, a sleeping controller, a lost acknowledgement, a
-//! policy write and the way back.
+//! The card's checks on the executor, with every effect simulated: a
+//! sleeping controller, a lost acknowledgement, a policy write and a crash.
 use super::*;
 use crate::controller::decisions::{decode, plan, Row, View};
-use daedalus_store::ownership::machines::digest;
 
 const A: &str = "0123456789abcdef";
 const B: &str = "fedcba9876543210";
-const LEGACY: Fence = Fence {
-    family: FAMILY,
-    epoch: "external-1",
-    executor: Executor::Legacy,
-    generation: 1,
-};
-
 #[derive(Default)]
 struct Fake {
     log: Vec<String>,
@@ -76,21 +67,16 @@ impl Drop for Dir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-/// A store whose machines are Rust's, imported from `rows`.
-fn owned(name: &str, rows: &[Image]) -> (Dir, Store, Fence<'static>) {
+/// A store holding these machines.
+fn owned(name: &str, rows: &[Image]) -> (Dir, Store) {
     let dir = std::env::temp_dir().join(format!("exec-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
-    store.enroll_family(LEGACY).unwrap();
-    store.pause(LEGACY).unwrap();
-    let sum = store.import_machines(LEGACY, rows).unwrap();
-    let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap();
-    store.resume(rust, &sum).unwrap();
-    (Dir(dir), store, rust)
+    store.stage_machines(rows).unwrap();
+    (Dir(dir), store)
 }
-fn turn<'a>(fence: Fence<'a>, op: &'a str, target: &'a str, key: &'a str) -> Turn<'a> {
+fn turn<'a>(op: &'a str, target: &'a str, key: &'a str) -> Turn<'a> {
     Turn {
-        fence,
         request: Request {
             principal: "admin",
             operation: op,
@@ -127,7 +113,7 @@ fn decided(store: &Store, op: &str, input: Value, id: &str) -> Work {
 
 #[test]
 fn a_revoke_lands_and_answers_while_the_controller_sleeps() -> Result<()> {
-    let (_d, mut store, rust) = owned("revoke", &[image(A, "approved")]);
+    let (_d, mut store) = owned("revoke", &[image(A, "approved")]);
     let mut fx = Fake {
         asleep: true,
         ..Fake::default()
@@ -135,7 +121,7 @@ fn a_revoke_lands_and_answers_while_the_controller_sleeps() -> Result<()> {
     let work = decided(&store, "nodes.revoke_node", json!({"id": A}), A);
     let reply = run(
         &mut store,
-        &turn(rust, "nodes.revoke_node", A, "k1"),
+        &turn("nodes.revoke_node", A, "k1"),
         work,
         &mut fx,
     )?;
@@ -147,38 +133,8 @@ fn a_revoke_lands_and_answers_while_the_controller_sleeps() -> Result<()> {
 }
 
 #[test]
-fn the_old_worker_is_fenced_off_before_any_effect() -> Result<()> {
-    let (_d, mut store, rust) = owned("fence", &[image(A, "approved")]);
-    let mut fx = Fake::default();
-    let work = decided(&store, "nodes.revoke_node", json!({"id": A}), A);
-    assert!(run(
-        &mut store,
-        &turn(LEGACY, "nodes.revoke_node", A, "k1"),
-        work,
-        &mut fx
-    )
-    .is_err());
-    // Handed back to Node: the Rust generation that owned it writes nothing.
-    store.pause(rust)?;
-    let sum = store.machines_handback(rust)?;
-    let back = store.transfer(rust, Executor::Legacy, &sum, &sum)?;
-    store.resume(back, &sum)?;
-    let work = decided(&store, "nodes.revoke_node", json!({"id": A}), A);
-    assert!(run(
-        &mut store,
-        &turn(rust, "nodes.revoke_node", A, "k2"),
-        work,
-        &mut fx
-    )
-    .is_err());
-    assert!(fx.log.is_empty());
-    assert_eq!(store.machine(A)?.unwrap()["state"], "approved");
-    Ok(())
-}
-
-#[test]
 fn a_lost_acknowledgement_is_never_sent_again() -> Result<()> {
-    let (_d, mut store, rust) = owned("lost", &[image(A, "approved")]);
+    let (_d, mut store) = owned("lost", &[image(A, "approved")]);
     let mut fx = Fake {
         lost: true,
         ..Fake::default()
@@ -195,32 +151,22 @@ fn a_lost_acknowledgement_is_never_sent_again() -> Result<()> {
         }))
         .unwrap()
     };
-    let t = turn(rust, "machine.command", A, "k1");
+    let t = turn("machine.command", A, "k1");
     assert!(run(&mut store, &t, Work::Machine(req()), &mut fx).is_err());
-    assert_eq!(store.uncertain(rust, 0)?.len(), 1);
+    assert_eq!(store.uncertain(FAMILY, 0)?.len(), 1);
     fx.lost = false;
     assert!(run(&mut store, &t, Work::Machine(req()), &mut fx).is_err());
     assert_eq!(fx.log, ["forward nodes.command"]);
-    // The way back waits for it to be reconciled.
-    store.pause(rust)?;
-    let sum = store.machines_handback(rust)?;
-    assert!(store.transfer(rust, Executor::Legacy, &sum, &sum).is_err());
     Ok(())
 }
 
 #[test]
-fn one_policy_write_then_back_to_node_at_the_checkpoint() -> Result<()> {
-    let postgres = vec![image(A, "approved"), image(B, "pending")];
-    let (_d, mut store, rust) = owned("policy", &postgres);
+fn a_policy_write_lands_and_an_unknown_machine_is_refused() -> Result<()> {
+    let (_d, mut store) = owned("policy", &[image(A, "approved"), image(B, "pending")]);
     let mut fx = Fake::default();
     let input = json!({"id": A, "set": {"awakeHold": true}});
     let work = decided(&store, "machine.policy", input, A);
-    let reply = run(
-        &mut store,
-        &turn(rust, "machine.policy", A, "k1"),
-        work,
-        &mut fx,
-    )?;
+    let reply = run(&mut store, &turn("machine.policy", A, "k1"), work, &mut fx)?;
     assert_eq!(reply, json!({"ok": true}));
     let a = store.machine(A)?.unwrap();
     assert_eq!(a["policy"], json!({"awakeHold": true}));
@@ -242,23 +188,12 @@ fn one_policy_write_then_back_to_node_at_the_checkpoint() -> Result<()> {
     );
     let gone = run(
         &mut store,
-        &turn(rust, "machine.policy", "1111111111111111", "k2"),
+        &turn("machine.policy", "1111111111111111", "k2"),
         work,
         &mut fx,
     )?;
     assert_eq!(gone, json!({"ok": false}));
-    // The mirror applies the journal; then Node takes back at the checkpoint.
-    let journal = store.machine_journal(0, 64)?;
-    let mut copy = postgres.clone();
-    for (_, id, i) in &journal {
-        copy.retain(|r| r["id"] != json!(id));
-        copy.extend(i.clone());
-    }
-    store.ack_mirror(1, journal.last().unwrap().0)?;
-    store.pause(rust)?;
-    let source = store.machines_handback(rust)?;
-    assert_eq!(source, digest(&copy)?);
-    store.transfer(rust, Executor::Legacy, &source, &digest(&copy)?)?;
+    assert_eq!(store.machine_journal(0, 64)?.len(), 1);
     Ok(())
 }
 
@@ -302,12 +237,12 @@ impl Effects for Silent {
 }
 
 #[test]
-fn a_lost_step_waits_for_evidence_then_frees_the_handoff() -> Result<()> {
-    let (_d, mut store, rust) = owned("doubt", &[image(A, "approved")]);
+fn a_lost_step_waits_for_evidence() -> Result<()> {
+    let (_d, mut store) = owned("doubt", &[image(A, "approved")]);
     let mut fx = Silent(Fake::default());
     let input = json!({"subgen": {"offer": true, "alias": ""}});
     let work = decided(&store, "nodes.save_box_providers", input, A);
-    let t = turn(rust, "nodes.save_box_providers", "box", "k1");
+    let t = turn("nodes.save_box_providers", "box", "k1");
     assert!(run(&mut store, &t, work, &mut fx).is_err());
     // Stopped at the write, before the sync it asks for.
     assert_eq!(fx.0.log.len(), 1);
@@ -317,28 +252,24 @@ fn a_lost_step_waits_for_evidence_then_frees_the_handoff() -> Result<()> {
         asked: vec![],
         answer: None,
     };
-    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 0);
+    assert_eq!(reconcile(&mut store, &mut seen)?, 0);
     assert_eq!(
         seen.asked,
         [json!({"step": "write-setting", "key": "providers.box",
                 "value": {"subgen": {"offer": true, "models": {}}}})]
     );
-    store.pause(rust)?;
-    let sum = store.machines_handback(rust)?;
-    assert!(store.transfer(rust, Executor::Legacy, &sum, &sum).is_err());
-    // The setting holds it: it took. Settled while paused, never sent again.
+    // The setting holds it: it took. Settled, never sent again.
     seen.answer = Some(true);
-    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert_eq!(reconcile(&mut store, &mut seen)?, 1);
     assert_eq!(fx.0.log.len(), 1);
-    assert!(store.uncertain(rust, 0)?.is_empty());
-    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 0);
-    store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    assert!(store.uncertain(FAMILY, 0)?.is_empty());
+    assert_eq!(reconcile(&mut store, &mut seen)?, 0);
     Ok(())
 }
 
 #[test]
-fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> Result<()> {
-    let (_d, mut store, rust) = owned("forward", &[image(A, "approved")]);
+fn a_forward_without_acknowledgement_settles_unknown() -> Result<()> {
+    let (_d, mut store) = owned("forward", &[image(A, "approved")]);
     let mut fx = Fake {
         lost: true,
         ..Fake::default()
@@ -353,17 +284,17 @@ fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> 
         light: false,
     }))
     .unwrap();
-    let t = turn(rust, "machine.command", A, "k1");
+    let t = turn("machine.command", A, "k1");
     assert!(run(&mut store, &t, Work::Machine(req), &mut fx).is_err());
-    assert_eq!(store.uncertain(rust, 0)?.len(), 1);
+    assert_eq!(store.uncertain(FAMILY, 0)?.len(), 1);
     // Nothing to inspect: no Node step is asked about.
     let mut seen = Seen {
         asked: vec![],
         answer: None,
     };
-    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert_eq!(reconcile(&mut store, &mut seen)?, 1);
     assert!(seen.asked.is_empty());
-    assert!(store.uncertain(rust, 0)?.is_empty());
+    assert!(store.uncertain(FAMILY, 0)?.is_empty());
     // Neither applied nor cancelled: shown to the operator with what was asked.
     let unknown = store.unknown_runs(8)?;
     assert_eq!(unknown.len(), 1);
@@ -373,9 +304,6 @@ fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> 
         json!({"step": "forward", "method": "nodes.command"})
     );
     assert_eq!(fx.log, ["forward nodes.command"]);
-    store.pause(rust)?;
-    let sum = store.machines_handback(rust)?;
-    store.transfer(rust, Executor::Legacy, &sum, &sum)?;
     Ok(())
 }
 
@@ -383,7 +311,7 @@ fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> 
 /// its own: a run still waiting for its machine is not one.
 #[test]
 fn a_run_in_progress_is_not_in_doubt() -> Result<()> {
-    let (dir, mut store, rust) = owned("progress", &[image(A, "approved")]);
+    let (dir, mut store) = owned("progress", &[image(A, "approved")]);
     let mut second = Store::open(&dir.0.join("core.sqlite"))?;
     let mut fx = Fake {
         on_forward: Some(Box::new(move || {
@@ -391,7 +319,7 @@ fn a_run_in_progress_is_not_in_doubt() -> Result<()> {
                 asked: vec![],
                 answer: None,
             };
-            assert_eq!(reconcile(&mut second, rust, &mut seen).unwrap(), 0);
+            assert_eq!(reconcile(&mut second, &mut seen).unwrap(), 0);
         })),
         ..Fake::default()
     };
@@ -405,7 +333,7 @@ fn a_run_in_progress_is_not_in_doubt() -> Result<()> {
         light: false,
     }))
     .unwrap();
-    let t = turn(rust, "machine.command", A, "k1");
+    let t = turn("machine.command", A, "k1");
     run(&mut store, &t, Work::Machine(req), &mut fx)?;
     assert_eq!(fx.log, ["forward nodes.command"]);
     assert!(store.unknown_runs(8)?.is_empty());
@@ -414,18 +342,18 @@ fn a_run_in_progress_is_not_in_doubt() -> Result<()> {
 
 #[test]
 fn a_crash_between_steps_settles_unknown_never_by_guess() -> Result<()> {
-    let (_d, mut store, rust) = owned("crash", &[image(A, "approved")]);
+    let (_d, mut store) = owned("crash", &[image(A, "approved")]);
     // Begun, then the process died: no step marked, nothing written.
-    let t = turn(rust, "nodes.revoke_node", A, "k1");
-    let Admission::New(run) = store.admit(rust, t.request, true)? else {
+    let t = turn("nodes.revoke_node", A, "k1");
+    let Admission::New(run) = store.admit(FAMILY, t.request, true)? else {
         panic!()
     };
-    store.begin_effect(rust, run, t.request, true)?;
+    store.begin_effect(FAMILY, run, t.request, true)?;
     let mut seen = Seen {
         asked: vec![],
         answer: Some(true),
     };
-    assert_eq!(reconcile(&mut store, rust, &mut seen)?, 1);
+    assert_eq!(reconcile(&mut store, &mut seen)?, 1);
     assert!(seen.asked.is_empty());
     let unknown = store.unknown_runs(8)?;
     assert_eq!(
@@ -441,7 +369,7 @@ fn enabling_runners_releases_the_target_before_the_pin_writer() -> Result<()> {
     let mut mac = image(A, "approved");
     mac.insert("os".into(), json!("macos"));
     mac.insert("arch".into(), json!("aarch64"));
-    let (dir, mut store, rust) = owned("runner-policy", &[mac]);
+    let (dir, mut store) = owned("runner-policy", &[mac]);
     let mut second = Store::open(&dir.0.join("core.sqlite"))?;
     let mut fx = Fake {
         on_refresh: Some(Box::new(move || {
@@ -451,7 +379,6 @@ fn enabling_runners_releases_the_target_before_the_pin_writer() -> Result<()> {
                 "size": 45000000, "sha256": "a".repeat(64)
             }});
             let caller = door::Call {
-                fence: rust,
                 principal: "node",
                 key: "release",
                 now: "2026-12-18T10:00:01Z",
@@ -469,13 +396,13 @@ fn enabling_runners_releases_the_target_before_the_pin_writer() -> Result<()> {
         json!({"id": A, "set": {"runners":true}}),
         A,
     );
-    let t = turn(rust, "machine.policy", A, "policy");
+    let t = turn("machine.policy", A, "policy");
     assert_eq!(run(&mut store, &t, work, &mut fx)?, json!({"ok":true}));
     assert_eq!(fx.log, ["pins", "after"]);
     let row = store.machine(A)?.unwrap();
     assert_eq!(row["policy"]["runners"], true);
     assert_eq!(row["policy"]["runnersPin"]["version"], "v2.338.2");
     assert_eq!(store.machine_journal(0, 8)?.len(), 2);
-    assert!(store.uncertain(rust, 0)?.is_empty());
+    assert!(store.uncertain(FAMILY, 0)?.is_empty());
     Ok(())
 }

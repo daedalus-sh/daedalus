@@ -1,5 +1,4 @@
-//! 6.3.4: one decision run for real, Rust owning the family `machines`
-//! (on every host since 6.3.6).
+//! One decision run for real.
 //!
 //! The registry is the store's (daedalus_store::ownership::machines): the
 //! only copy, every write journalled. Everything else
@@ -15,11 +14,11 @@
 //! retry with the same key is refused while it waits.
 use super::{Plan, Reply, Step};
 use crate::controller::{machines, providers};
-use anyhow::{bail, ensure, Result};
+use anyhow::{bail, Result};
 use daedalus_store::{
     ownership::{
         machines::{Doubt, Image, Settled, FAMILY},
-        Admission, Executor, Fence, Request,
+        Admission, Request,
     },
     Store,
 };
@@ -64,7 +63,6 @@ pub enum Work {
 /// Who asks, and when: `by` is recorded with a write, `now` is the
 /// controller's clock as Postgres reads a timestamp.
 pub struct Turn<'a> {
-    pub fence: Fence<'a>,
     pub request: Request<'a>,
     pub by: &'a str,
     pub now: &'a str,
@@ -142,10 +140,6 @@ pub fn run(
     work: Work,
     effects: &mut dyn Effects,
 ) -> Result<Value> {
-    ensure!(
-        t.fence.family == FAMILY && t.fence.executor == Executor::Rust,
-        "Rust does not own the machines"
-    );
     let (steps, reply, if_gone) = match &work {
         Work::Decision(p) => (p.steps.clone(), Some(&p.reply), p.if_gone.clone()),
         Work::Machine(req) => (vec![machines::step(req)], None, None),
@@ -169,12 +163,12 @@ pub fn run(
     if !refresh && steps.iter().any(|s| matches!(s, Step::RefreshRunnerPins)) {
         bail!("unexpected runner release plan");
     }
-    let run = match store.admit(t.fence, t.request, true)? {
+    let run = match store.admit(FAMILY, t.request, true)? {
         Admission::New(run) => run,
         Admission::Existing(_) => bail!("this request ran already; it is reconciled, not repeated"),
     };
     let _running = Running::start(store, run);
-    store.begin_effect(t.fence, run, t.request, true)?;
+    store.begin_effect(FAMILY, run, t.request, true)?;
     // Whether each write changed a row, and each effect's answer, by step.
     let mut changed = vec![false; steps.len()];
     let mut answers = vec![Value::Null; steps.len()];
@@ -186,7 +180,7 @@ pub fn run(
         // the step `reconcile` must find evidence for.
         let ahead = in_flight(step, t.by).or_else(|| forwarded(step));
         if let Some(body) = &ahead {
-            store.mark(t.fence, run, Some(body), t.now, landed)?;
+            store.mark(run, Some(body), t.now, landed)?;
         }
         match one_step(store, t, run, step, effects) {
             Ok((c, answer)) => {
@@ -194,7 +188,7 @@ pub fn run(
                 answers[i] = answer;
                 landed |= c || ahead.is_some();
                 if ahead.is_some() {
-                    store.mark(t.fence, run, None, t.now, landed)?;
+                    store.mark(run, None, t.now, landed)?;
                 }
             }
             Err(e) if ahead.is_none() => {
@@ -205,7 +199,7 @@ pub fn run(
                 } else {
                     Settled::Cancelled
                 };
-                store.settle(t.fence, run, known)?;
+                store.settle(run, known)?;
                 return Err(e);
             }
             // No answer: the run stays in doubt, the step marked. A forward
@@ -214,7 +208,7 @@ pub fn run(
             Err(e) => return Err(e),
         }
     }
-    store.settle(t.fence, run, Settled::Applied)?;
+    store.settle(run, Settled::Applied)?;
     if refresh {
         effects.refresh_runner_pins();
         effects.after_decision();
@@ -266,12 +260,7 @@ fn one_step(
             let current = all.iter().find(|r| text(r, "id").as_deref() == Some(id));
             match image_of(step, current, t)? {
                 Some(image) => {
-                    crate::controller::link::write_machines(
-                        store,
-                        t.fence,
-                        run,
-                        &[(id.to_owned(), image)],
-                    )?;
+                    crate::controller::link::write_machines(store, run, &[(id.to_owned(), image)])?;
                     (true, Value::Null)
                 }
                 None => (false, Value::Null),
@@ -364,10 +353,10 @@ impl Drop for Running {
 
 /// The runs in doubt that nobody is running. The set stays locked over the
 /// read, so a run that settles or begins meanwhile is never taken for one.
-fn abandoned(store: &Store, f: Fence<'_>) -> Result<Vec<Doubt>> {
+fn abandoned(store: &Store) -> Result<Vec<Doubt>> {
     let running = running();
     let path = store.path().unwrap_or_default();
-    let mut doubts = store.doubts(f)?;
+    let mut doubts = store.doubts()?;
     doubts.retain(|d| !running.contains(&(path.to_owned(), d.run)));
     Ok(doubts)
 }
@@ -377,11 +366,10 @@ fn abandoned(store: &Store, f: Fence<'_>) -> Result<Vec<Doubt>> {
 /// cancelled when nothing did. One with nothing to inspect (a forward the
 /// machine never acknowledged, a crash between steps) is settled `unknown`
 /// at once: it may or may not have run, the operator is shown it to
-/// re-issue if needed (Settings › Machines), and the handoff is free. The
-/// rest wait for the next pass; none is ever run again. Settled while
-/// paused too: a handoff waits on this.
-pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> Result<usize> {
-    let doubts = abandoned(store, f)?;
+/// re-issue if needed (Settings › Machines). The rest wait for the next
+/// pass; none is ever run again.
+pub fn reconcile(store: &mut Store, inspect: &mut dyn Inspect) -> Result<usize> {
+    let doubts = abandoned(store)?;
     let (found, mut settled) = (doubts.len(), 0);
     for d in doubts {
         let outcome = if d.step.is_null() || d.step["step"] == "forward" {
@@ -397,7 +385,7 @@ pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> 
                 }
             }
         };
-        store.settle(f, d.run, outcome)?;
+        store.settle(d.run, outcome)?;
         if outcome == Settled::Unknown {
             crate::service::faults::run_unknown();
             tracing::warn!(run = d.run, step = %d.step, "a run in doubt may or may not have run: shown to the operator, never sent again");
@@ -412,7 +400,7 @@ pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> 
 
 pub mod door;
 pub mod gateway;
-pub mod mirror;
 pub mod routes;
 #[cfg(test)]
 mod tests;
+pub mod upkeep;

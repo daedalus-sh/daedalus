@@ -8,10 +8,7 @@
 //! decisions/exec.rs. Its effects: the controller's own API for a forwarded
 //! verb; the desired set, the DHCP lines, the runner
 //! release, the session host and the `providers.box` setting in
-//! service/machines_owner/tail.rs (6.3.6: the app's step door is gone).
-//!
-//! While the family is Node's, or paused in a handoff, every one of these
-//! fails.
+//! service/machines_owner/tail.rs.
 use super::super::machines_owner::tail;
 use super::operations::{output, Context, OpError, Reply};
 use crate::api::wire::ApiRequest;
@@ -23,7 +20,10 @@ use crate::controller::decisions::{
 };
 use anyhow::{bail, ensure, Context as _, Result};
 use daedalus_store::{
-    ownership::{machines::Image, Executor, Request},
+    ownership::{
+        machines::{Image, FAMILY},
+        Request,
+    },
     Store,
 };
 use serde_json::{json, Value};
@@ -89,7 +89,6 @@ async fn provider_reply(id: &'static str, ctx: &Context, input: Value) -> Reply 
 /// One of the three lifecycle writes, as server/providers.ts answers it
 /// (`{ok, value: request}` or `{ok: false, reason}`; always-on's `value` is
 /// null), and the release an install pinned, which the MCP tool tells.
-/// While the machines are paused in a handoff, it fails, as the decisions do.
 pub(super) async fn provider(
     id: &'static str,
     ctx: &Context,
@@ -237,13 +236,7 @@ fn run_provider(
     let actor = grant.actor.as_deref().context("the grant names no actor")?;
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
     let mut store = Store::open(std::path::Path::new(&file))?;
-    let owner = store
-        .machines_owner()?
-        .context("the machines were never handed over")?;
-    ensure!(
-        owner.executor == Executor::Rust && !owner.paused,
-        "Rust does not own the machines now"
-    );
+    ensure!(store.has_family(FAMILY)?, "no machines on this store yet");
     let machine = input["machine"].as_str().unwrap_or_default().to_owned();
     let view = providers::Machine {
         id: &machine,
@@ -285,7 +278,6 @@ fn run_provider(
         Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
     let turn = Turn {
-        fence: owner.fence(),
         request: Request {
             principal: actor,
             operation: id,
@@ -408,13 +400,7 @@ fn run_verb(
     let actor = grant.actor.as_deref().context("the grant names no actor")?;
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
     let mut store = Store::open(std::path::Path::new(&file))?;
-    let owner = store
-        .machines_owner()?
-        .context("the machines were never handed over")?;
-    ensure!(
-        owner.executor == Executor::Rust && !owner.paused,
-        "Rust does not own the machines now"
-    );
+    ensure!(store.has_family(FAMILY)?, "no machines on this store yet");
     let Ok(op) = Operation::decode(id, input) else {
         return Ok(None);
     };
@@ -440,7 +426,6 @@ fn run_verb(
         Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
     let turn = Turn {
-        fence: owner.fence(),
         request: Request {
             principal: actor,
             operation: id,
@@ -495,13 +480,7 @@ fn run_decision(
     let actor = grant.actor.as_deref().context("the grant names no actor")?;
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
     let mut store = Store::open(std::path::Path::new(&file))?;
-    let owner = store
-        .machines_owner()?
-        .context("the machines were never handed over")?;
-    ensure!(
-        owner.executor == Executor::Rust && !owner.paused,
-        "Rust does not own the machines now"
-    );
+    ensure!(store.has_family(FAMILY)?, "no machines on this store yet");
     let Ok(op) = decisions::decode(id, &input) else {
         return Ok(Err(()));
     };
@@ -514,7 +493,6 @@ fn run_decision(
         Sha256::digest(serde_json::to_vec(&json!({"id": id, "input": input}))?).into();
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
     let turn = Turn {
-        fence: owner.fence(),
         request: Request {
             principal: actor,
             operation: id,
@@ -790,22 +768,18 @@ fn restart_evidence(status: &Value) -> Option<bool> {
     }
 }
 
-/// One reconcile pass over the machines' runs in doubt, while Rust owns
-/// them (running or paused in a handoff). The machines-owner thread calls
+/// One reconcile pass over the machines' runs in doubt. The machines-owner thread calls
 /// it each tick; it settles only on evidence and never re-sends a step.
 pub(in crate::service) fn reconcile_now(file: &std::path::Path) -> Result<usize> {
     let mut store = Store::open(file)?;
-    let Some(owner) = store.machines_owner()? else {
-        return Ok(0);
-    };
-    if owner.executor != Executor::Rust {
+    if !store.has_family(FAMILY)? {
         return Ok(0);
     }
     let mut evidence = Evidence {
         api: super::machines::api(),
         store: file.into(),
     };
-    exec::reconcile(&mut store, owner.fence(), &mut evidence)
+    exec::reconcile(&mut store, &mut evidence)
 }
 
 impl Effects for Live {
@@ -816,7 +790,6 @@ impl Effects for Live {
         tail::after_decision(&self.api);
     }
     fn request_gateway_sync(&mut self) {
-        // Rust runs the sync while it owns the machines (6.3.4).
         exec::gateway::request();
     }
     fn refresh_runner_pins(&mut self) {
@@ -860,17 +833,11 @@ impl Effects for Live {
     fn delegate(&mut self, step: &Step) -> Result<()> {
         // The game tables and the setting are rows of the store.
         let mut store = Store::open(&self.store)?;
-        let owner = store.machines_owner()?.context("no machines owner")?;
-        ensure!(
-            owner.executor == daedalus_store::ownership::Executor::Rust && !owner.paused,
-            "Rust does not own the machines now"
-        );
-        let fence = owner.fence();
         match step {
             Step::TeachAoeName { kind, id, name } => {
-                super::games::teach(&mut store, fence, kind, *id, name)
+                super::games::teach(&mut store, kind, *id, name)
             }
-            Step::WriteSetting { key, value } => tail::write_setting(&mut store, fence, key, value),
+            Step::WriteSetting { key, value } => tail::write_setting(&mut store, key, value),
             other => bail!("{other:?} is no row of the store"),
         }
     }

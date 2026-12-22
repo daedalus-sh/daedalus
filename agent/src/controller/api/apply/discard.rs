@@ -62,8 +62,6 @@ impl Api {
             ));
         }
         let _guard = publication::lock()?;
-        let owner = publication::Owner::configured()?.ok_or_else(stopped)?;
-        let fence = owner.fence().ok_or_else(stopped)?;
         let mut store = open_store()?;
         let mut ledger = self.deploy_writer()?;
         let _site = crate::service::deploy_site_lock().map_err(|_| stopped())?;
@@ -123,12 +121,14 @@ impl Api {
             key,
             intent: &digest,
         };
-        let Admission::New(run) = store.admit(fence, request(), true).map_err(|_| stopped())?
+        let Admission::New(run) = store
+            .admit(daedalus_deploy::ledger::FAMILY, request(), true)
+            .map_err(|_| stopped())?
         else {
             return Err(stopped());
         };
         store
-            .begin_effect(fence, run, request(), true)
+            .begin_effect(daedalus_deploy::ledger::FAMILY, run, request(), true)
             .map_err(|_| stopped())?;
         let result = ledger.discard_owned(
             g.fetched.registry.as_bytes(),
@@ -143,7 +143,7 @@ impl Api {
             Observation::NotApplied
         };
         store
-            .observe(fence, run, observation)
+            .observe(daedalus_deploy::ledger::FAMILY, run, observation)
             .map_err(|_| stopped())?;
         result
             .map(|dropped| answer(&changes, dropped))

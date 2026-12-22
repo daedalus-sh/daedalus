@@ -1,10 +1,10 @@
 //! Only live Rust dispatch enters this path. A replay cannot start another
 //! external effect. A missing effect response remains for reconciliation.
 use super::*;
-use anyhow::{ensure, Context as _, Result};
-use daedalus_deploy::{exporter::FAMILY, ledger::Ledger};
+use anyhow::{Context as _, Result};
+use daedalus_deploy::ledger::{Ledger, FAMILY};
 use daedalus_store::{
-    ownership::{Admission, Executor, Fence, Observation, Request},
+    ownership::{Admission, Observation, Request},
     Store,
 };
 use sha2::{Digest, Sha256};
@@ -87,21 +87,10 @@ where
         .map_err(|_| OpError::Failed)?;
     let actor = grant.actor.ok_or(OpError::Failed)?;
     let value = tokio::task::spawn_blocking(move || -> Result<OJson> {
-        ensure!(
-            std::env::var("DAEDALUS_DEPLOY_GENERATION").as_deref() == Ok("rust"),
-            "inactive writer"
-        );
-        let epoch = std::env::var("DAEDALUS_DEPLOY_EPOCH")?;
         let path = std::path::PathBuf::from(
             std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("controller store")?,
         );
-        let fence = Fence {
-            family: FAMILY,
-            executor: Executor::Rust,
-            epoch: &epoch,
-            generation: std::env::var("DAEDALUS_DEPLOY_WRITER_GENERATION")?.parse()?,
-        };
-        let mut ledger = Ledger::open_owned(&path, fence)?;
+        let mut ledger = Ledger::open_owned(&path)?;
         let mut store = Store::open(&path)?;
         let intent: [u8; 32] = Sha256::digest(serde_json::to_vec(&input)?).into();
         let request = || Request {
@@ -111,12 +100,12 @@ where
             key: &grant.request,
             intent: &intent,
         };
-        let Admission::New(id) = store.admit(fence, request(), true)? else {
+        let Admission::New(id) = store.admit(FAMILY, request(), true)? else {
             anyhow::bail!("already admitted")
         };
-        store.begin_effect(fence, id, request(), true)?;
+        store.begin_effect(FAMILY, id, request(), true)?;
         let (observed, reply) = envelope.finish(work(&mut ledger, &actor)?);
-        store.observe(fence, id, observed)?;
+        store.observe(FAMILY, id, observed)?;
         tracing::info!(operation, run = id, "deploy request settled");
         reply.context("registry request refused")
     })

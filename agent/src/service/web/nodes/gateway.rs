@@ -1,5 +1,4 @@
-//! What the gateway's writer needs, and the thread it runs on, while Rust
-//! owns the machines. The writes are `controller::decisions::exec::routes`:
+//! What the gateway's writer needs, and the thread it runs on. The writes are `controller::decisions::exec::routes`:
 //! every offered provider's downloaded models as LiteLLM routes, and each
 //! bound alias on its machine. When a run happens is
 //! `controller::decisions::exec::gateway`. Here:
@@ -27,10 +26,7 @@ use daedalus_controller_core::litellm::{
 };
 use daedalus_controller_core::nodes_file::NODE_PROVIDER_KINDS;
 use daedalus_controller_core::render::nodes::{bindings_of, Bindings};
-use daedalus_store::{
-    ownership::{Executor, Fence},
-    Store,
-};
+use daedalus_store::{ownership::machines::FAMILY, Store};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,8 +40,7 @@ const PROBE: Duration = Duration::from_secs(75);
 /// The publishing export (`publishingFacts`) and its one accepted version.
 const PUBLISHING: &str = "publishing.json";
 
-/// Start the thread that runs the sync, for the life of the process. It
-/// syncs only while Rust owns the machines; Node's loop stands down then.
+/// Start the thread that runs the sync, for the life of the process.
 pub(in crate::service) fn start() {
     let spawned = std::thread::Builder::new()
         .name("gateway-sync".into())
@@ -63,7 +58,7 @@ pub(in crate::service) fn start() {
             // The first run settles what the last process left without an answer.
             slot::request();
             slot::run(&|| false, &mut || {
-                owns().then(|| {
+                started().then(|| {
                     let summary = runtime.block_on(sync_once());
                     if let Some(error) = &summary.error {
                         tracing::warn!(error, "gateway sync stopped");
@@ -77,16 +72,14 @@ pub(in crate::service) fn start() {
     }
 }
 
-/// Rust owns the machines, unpaused: the store says so.
-pub(crate) fn owns() -> bool {
+/// The machines' tables are there.
+pub(crate) fn started() -> bool {
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {
         return false;
     };
     Store::open(Path::new(&file))
-        .and_then(|s| s.machines_owner())
-        .ok()
-        .flatten()
-        .is_some_and(|o| o.executor == Executor::Rust && !o.paused)
+        .and_then(|s| s.has_family(FAMILY))
+        .unwrap_or(false)
 }
 
 /// The site checkout the controller writes (`DAEDALUS_CONTROLLER_SITE`).
@@ -106,14 +99,14 @@ pub(super) fn stored_bindings() -> Option<Bindings> {
     }
 }
 
-/// The writer's store, opened with the fence of the owner it runs under.
+/// The controller's store, with its machines.
 pub(super) fn with_store<T>(
-    then: impl FnOnce(&mut Store, Fence) -> anyhow::Result<T>,
+    then: impl FnOnce(&mut Store) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
     let mut store = Store::open(Path::new(&file))?;
-    let owner = store.machines_owner()?.context("no machines owner")?;
-    then(&mut store, owner.fence())
+    anyhow::ensure!(store.has_family(FAMILY)?, "no machines on this store yet");
+    then(&mut store)
 }
 
 fn now_ms() -> i64 {
@@ -137,9 +130,9 @@ async fn sync_once() -> Summary {
             reads: &readings,
             policies: &policies,
         };
-        with_store(|store, f| {
+        with_store(|store| {
             let file = stored_bindings();
-            routes::sync(store, f, &mut gw, file.as_ref(), &offers, now)
+            routes::sync(store, &mut gw, file.as_ref(), &offers, now)
         })
     })
     .await;

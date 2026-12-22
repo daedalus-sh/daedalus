@@ -1,8 +1,5 @@
-//! The names the deploy ledger shares with what it replaced: the tables of
-//! area 6.8 as Node's PostgreSQL spelled them, the `settings` keys the deploy
-//! platform owns, and the checkpoint (epoch and position) the ledger's origin
-//! and every owned write are fenced on. The passive follower of 6.8.2 that
-//! lived here went in 6.8.6, with the PostgreSQL capture it followed.
+//! The names of the deploy ledger's rows (`deploy_source`): the tables of the
+//! first store, and the `settings` keys the deploy platform owns.
 use serde_json::Value;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -93,10 +90,4 @@ impl Table {
             _ => fail("invalid deploy history identity"),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Checkpoint {
-    pub epoch: [u8; 16],
-    pub position: i64,
 }

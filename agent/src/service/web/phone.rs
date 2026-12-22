@@ -324,7 +324,7 @@ fn body_of(outcome: &Result<J, Fail>) -> (StatusCode, String) {
 // ── the sources ─────────────────────────────────────────────────────────────
 
 type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-/// `pendingUpdates` and the queue, or the sentence a moving queue answers.
+/// `pendingUpdates` and the queue, or the sentence an unreadable queue answers.
 type Pending = Result<Result<(J, J), String>, Fail>;
 
 /// What a route reads: the shared operations, as the browser handler and
@@ -337,7 +337,7 @@ pub(super) trait Source: Sync {
     /// A browser operation's value (its Rust handler, as the page reads it).
     fn op<'a>(&'a self, id: &'a str, input: Value) -> Fut<'a, Result<J, Fail>>;
     /// `pendingUpdates` and the queue, keeping no observation; `Err` is the
-    /// sentence a moving queue answers with.
+    /// sentence an unreadable queue answers with.
     fn pending(&self) -> Fut<'_, Pending>;
     /// `export/site.json`'s hostname, empty without one.
     fn hostname(&self) -> Fut<'_, String>;

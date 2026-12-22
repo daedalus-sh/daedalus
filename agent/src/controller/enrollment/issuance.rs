@@ -21,7 +21,7 @@ mod terminal;
 mod tests;
 
 /// The host revalidates the session, recipient and exact approved role
-/// inside the fenced write. No caller can supply the issuer's person ID.
+/// inside the write. No caller can supply the issuer's person ID.
 pub fn issue(host: &mut Host<'_>, token: &Token, approval: Approval) -> Result<Invitation> {
     let digest: Zeroizing<[u8; 32]> = Zeroizing::new(token.digest());
     host.issue(&digest, approval)
@@ -55,8 +55,6 @@ fn with_session(
     ensure!(meta.is_file() && meta.uid() == fs::metadata("/proc/self")?.uid());
     let authority = path("DAEDALUS_ENROLLMENT_AUTHORITY")?;
     let witness = path("DAEDALUS_ENROLLMENT_WITNESS")?;
-    let generation = env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse::<i64>()?;
-    ensure!(generation > 0);
     let identity =
         identity::load_at(&path(crate::core::paths::DATA_DIR_ENV)?.join(identity::FILE))?;
     let people = open_people(&file)?;
@@ -64,7 +62,6 @@ fn with_session(
     let mut host = Host {
         authority: &authority,
         witness: &witness,
-        generation,
         identity: &identity,
         store: &mut store,
     };

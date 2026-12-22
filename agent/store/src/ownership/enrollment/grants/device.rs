@@ -12,23 +12,15 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         let actor: String = tx.query_row(
             "SELECT p.username FROM enrollment_grants g
              JOIN invitations i ON i.exchange=g.exchange AND i.invalidated=0 AND i.revoked IS NULL
              JOIN people p ON p.id=i.person AND p.role=i.role AND p.disabled_at IS NULL
              WHERE g.subject=?1 AND g.exchange=?2 AND g.purpose='device'
                AND g.state='active' AND g.activated<=?3 AND g.site=?4
-               AND g.controller=?5 AND g.epoch=?6 AND g.generation=?7",
-            params![
-                key,
-                exchange,
-                now,
-                a.site,
-                a.controller,
-                a.fence.epoch,
-                a.fence.generation
-            ],
+               AND g.controller=?5 AND g.epoch=?6",
+            params![key, exchange, now, a.site, a.controller, a.epoch],
             |r| r.get(0),
         )?;
         ensure!(tx.execute(

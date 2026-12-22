@@ -191,11 +191,6 @@ fn a_t3_pin_must_be_the_offer_still_fresh() {
 async fn a_queue_edit_writes_the_store_and_answers_the_queue() {
     let dir = std::env::temp_dir().join(crate::util::mint_id());
     std::fs::create_dir_all(dir.join("export")).unwrap();
-    std::fs::write(
-        dir.join("export/updates.json"),
-        json!({"daedalusExport":1,"schemaVersion":1,"data":{"queue":"store"}}).to_string(),
-    )
-    .unwrap();
     let mut ctx = Context::configured();
     ctx.export = Some(dir.join("export"));
     let writes = Arc::new(Shared::new(Vec::new()));
@@ -205,7 +200,7 @@ async fn a_queue_edit_writes_the_store_and_answers_the_queue() {
         vendor: Box::new(|_| None),
         answer: Box::new(move |q| {
             let v = match q {
-                ApiRequest::UpdatesQueueRead => json!({"owner":"rust","paused":false,
+                ApiRequest::UpdatesQueueRead => json!({
                     "generation":2,"revision":4,"queue":"[]","sha256":null}),
                 ApiRequest::UpdatesQueueWrite(w) => {
                     seen.lock().unwrap().push(w.queue.clone());

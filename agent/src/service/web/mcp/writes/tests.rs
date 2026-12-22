@@ -55,7 +55,6 @@ fn tree() -> Box_ {
             "DAEDALUS_CONTROLLER_SITE",
             dir.join("site").display().to_string(),
         ),
-        ("DAEDALUS_DEPLOY_GENERATION", "rust".to_owned()),
     ]);
     Box_ { dir, ctx, env }
 }
@@ -352,12 +351,6 @@ async fn apply_runs_the_controller_apply_and_answers_its_changes() {
     // No digest: refused before anything is asked.
     let (out, plan) = run(&b, apply, json!({}), true, nothing).await;
     assert!(matches!(out, Err(OpError::Failed)) && plan.is_empty());
-
-    // No deploy generation: this box has no Apply.
-    let mut legacy = tree();
-    legacy.env.remove("DAEDALUS_DEPLOY_GENERATION");
-    let (out, _) = run(&legacy, apply, json!({"digest":"ab12"}), true, nothing).await;
-    assert!(matches!(out, Err(OpError::Failed)));
 }
 
 // ── image.update ────────────────────────────────────────────────────────────
@@ -489,15 +482,12 @@ async fn an_image_update_checks_then_starts_the_verb() {
 fn held(queue: &str, revision: i64) -> Reply {
     let sha =
         (queue != "[]").then(|| daedalus_controller_core::nodes_file::sha256_hex(queue.as_bytes()));
-    Ok(
-        json!({"owner":"rust","paused":false,"generation":2,"revision":revision,"queue":queue,"sha256":sha}),
-    )
+    Ok(json!({"revision":revision,"queue":queue,"sha256":sha}))
 }
 
 #[tokio::test]
 async fn the_queue_writes_through_the_store_and_retries_a_conflict() {
     let b = tree();
-    b.export("updates", 1, json!({"queue":"store"}));
     b.export("images", 2, json!({
         "pins": {"pg": {"tag":"17.2","ceremony":"bounces every app","majorCeremony":null,"lockstep":[]},
                  "immich-server": {"tag":"v1.2","ceremony":null,"majorCeremony":null,"lockstep":["immich-ml"]}},
@@ -568,13 +558,6 @@ async fn the_queue_writes_through_the_store_and_retries_a_conflict() {
         (true, "immich-ml already moves with immich-server.".into())
     );
 
-    // The store gave the queue up, mid-write.
-    let (out, _) = run(&b, queue_clear, json!({}), true, |q| match q {
-        ApiRequest::UpdatesQueueRead => held(queued, 2),
-        _ => Ok(json!({"outcome":"not_owner","revision":2})),
-    })
-    .await;
-    assert_eq!(said(&out).1, "The update queue is moving between the app and the controller (the store gave the queue up); try again in a moment.");
     // Five conflicts in a row.
     let (out, plan) = run(
         &b,
@@ -587,26 +570,24 @@ async fn the_queue_writes_through_the_store_and_retries_a_conflict() {
         },
     )
     .await;
-    assert_eq!(said(&out).1, "The update queue is moving between the app and the controller (the queue kept changing under this write); try again in a moment.");
+    assert_eq!(
+        said(&out).1,
+        "The update queue kept changing under this write; try again in a moment."
+    );
     assert_eq!(plan.len(), 10);
     assert_eq!(plan[1], "updates.queue.write 2 app []");
-    // A legacy store is moving too, and nothing is written.
-    let (out, plan) = run(&b, queue_clear, json!({}), true, |_| {
-        Ok(json!({"owner":"legacy","paused":false,"generation":1,"revision":0,"queue":null,"sha256":null}))
-    })
-    .await;
-    assert_eq!(said(&out).1, "The update queue is moving between the app and the controller (the store is legacy); try again in a moment.");
+    // A queue that does not read: nothing is written.
+    let (out, plan) = run(&b, queue_clear, json!({}), true, |_| held("[{}]", 1)).await;
+    assert_eq!(
+        said(&out).1,
+        "The update queue cannot be read (the store holds a queue this app cannot read)."
+    );
     assert_eq!(plan, ["updates.queue.read"]);
-    // The setting's queue is the app's alone.
-    b.export("updates", 1, json!({"queue":"settings"}));
-    let (out, _) = run(&b, queue_clear, json!({}), true, nothing).await;
-    assert!(matches!(out, Err(OpError::Failed)));
 }
 
 #[tokio::test]
 async fn running_the_queue_starts_its_digest() {
     let b = tree();
-    b.export("updates", 1, json!({"queue":"store"}));
     b.export(
         "images",
         2,
@@ -615,10 +596,7 @@ async fn running_the_queue_starts_its_digest() {
     let (out, plan) = run(&b, queue_run, json!({}), true, |_| held("[]", 1)).await;
     assert_eq!(said(&out), (true, "The queue is empty.".into()));
     assert_eq!(plan, ["updates.queue.read"]);
-    let (out, _) = run(&b, queue_run, json!({}), true, |_| {
-        Ok(json!({"owner":"rust","paused":true,"generation":2,"revision":1,"queue":"[]","sha256":null}))
-    })
-    .await;
+    let (out, _) = run(&b, queue_run, json!({}), true, |_| held("[{}]", 1)).await;
     assert_eq!(
         said(&out),
         (

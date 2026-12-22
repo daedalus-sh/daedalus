@@ -23,7 +23,6 @@ use super::games::jsonb;
 use super::reports::{date_parse, parse};
 use anyhow::{Context, Result};
 use daedalus_store::history::{Change, Table};
-use daedalus_store::ownership::Fence;
 use daedalus_store::Store;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -301,8 +300,8 @@ fn images(store: &Store, table: Table) -> Result<Vec<Map<String, Value>>> {
         .collect()
 }
 
-/// Writes in one transaction, journalled for Postgres.
-fn write(store: &mut Store, fence: Fence<'_>, puts: &[Put]) -> Result<()> {
+/// Writes in one transaction.
+fn write(store: &mut Store, puts: &[Put]) -> Result<()> {
     let texts: Vec<(Table, String, bool)> = puts
         .iter()
         .map(|p| {
@@ -320,7 +319,7 @@ fn write(store: &mut Store, fence: Fence<'_>, puts: &[Put]) -> Result<()> {
             delete: *delete,
         })
         .collect();
-    store.write_games(fence, &changes)
+    store.write_games(&changes)
 }
 
 // ── a delivery (core/runners/jobs.ts) ────────────────────────────────────

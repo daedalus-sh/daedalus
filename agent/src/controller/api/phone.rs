@@ -3,11 +3,11 @@
 
 #[cfg(target_os = "linux")]
 fn preserved_by<T>(
-    read: impl FnOnce(&mut daedalus_store::Store, daedalus_store::ownership::Fence) -> anyhow::Result<T>,
+    read: impl FnOnce(&mut daedalus_store::Store, &str) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
     use crate::controller::authority::Authority;
-    use anyhow::{ensure, Context};
-    use daedalus_store::{ownership::Executor, Store};
+    use anyhow::Context;
+    use daedalus_store::Store;
     use std::{env, path::PathBuf};
     let path = |name| {
         env::var_os(name)
@@ -15,23 +15,22 @@ fn preserved_by<T>(
             .filter(|p| p.is_absolute())
             .context("missing enrollment path")
     };
-    let generation: i64 = env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse()?;
-    ensure!(generation > 0, "invalid generation");
     let identity =
         crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
     let authority = Authority::load(&path("DAEDALUS_ENROLLMENT_AUTHORITY")?, &identity)?;
-    let fence = authority.fence(Executor::Rust, generation);
     let mut store = Store::enrollment_reader(&path("DAEDALUS_CONTROLLER_STORE")?)?;
-    store.with_current_sessions(&path("DAEDALUS_ENROLLMENT_WITNESS")?, fence, |s| {
-        read(s, fence)
-    })
+    store.with_current_sessions(
+        &path("DAEDALUS_ENROLLMENT_WITNESS")?,
+        authority.epoch(),
+        |s| read(s, authority.epoch()),
+    )
 }
 
 /// The machine an installed phone's token digest names, as the phone API
 /// shows it: its id, its display name (or hostname) and its system.
 #[cfg(target_os = "linux")]
 pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, String)>> {
-    let machine = preserved_by(|s, fence| s.preserved_machine(fence, digest))?;
+    let machine = preserved_by(|s, epoch| s.preserved_machine(epoch, digest))?;
     Ok(machine.and_then(|m| {
         let text = |k: &str| m.get(k).and_then(serde_json::Value::as_str);
         let name = m
@@ -64,11 +63,7 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
             .filter(|p| p.is_absolute())
             .context("missing enrollment path")
     };
-    let generation: i64 = env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse()?;
-    ensure!(
-        generation > 0 && p.digest.len() == 64,
-        "invalid device lookup"
-    );
+    ensure!(p.digest.len() == 64, "invalid device lookup");
     let mut digest = [0; 32];
     hex::decode_to_slice(&p.digest, &mut digest)?;
     let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
@@ -99,7 +94,6 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
         authority: &authority,
         witness: &witness,
         identity: &identity,
-        generation,
         store: &mut store,
     };
     let (id, exchange, name, due) = host.inspect(|c, at| {
@@ -119,7 +113,6 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
                 authority: &authority,
                 witness: &witness,
                 identity: &identity,
-                generation,
                 store: &mut store,
             }
             .inspect(|c, at| c.store.touch_device(&exchange, at))

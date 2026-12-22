@@ -7,7 +7,7 @@ use crate::api::wire::{ApiRequest, NodeId, NodeRunnerStart, NodeRunnerStop, Root
 use crate::service::web::machines::call;
 use anyhow::{Context, Result};
 use daedalus_store::history::Table;
-use daedalus_store::ownership::{Executor, Fence};
+use daedalus_store::ownership::machines::FAMILY;
 use daedalus_store::Store;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -46,8 +46,7 @@ fn jit_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Called once by the controller: the pass's thread. It works only while Rust owns the machines,
-/// unpaused.
+/// Called once by the controller: the pass's thread.
 pub(in crate::service) fn start() {
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE").filter(|v| !v.is_empty()) else {
         return;
@@ -73,16 +72,11 @@ pub(in crate::service) fn start() {
                         return Ok(());
                     };
                     let mut store = Store::open(Path::new(&file))?;
-                    let Some(owner) = store.machines_owner()? else {
-                        return Ok(());
-                    };
-                    if owner.executor != Executor::Rust || owner.paused {
+                    if !store.has_family(FAMILY)? {
                         return Ok(());
                     }
-                    let fence = owner.fence();
                     let mut world = Live {
                         store: &mut store,
-                        fence,
                         runtime: &runtime,
                         dir,
                     };
@@ -115,14 +109,13 @@ pub(in crate::service) fn start() {
     }
 }
 
-struct Live<'a, 's> {
+struct Live<'a> {
     store: &'a mut Store,
-    fence: Fence<'s>,
     runtime: &'a tokio::runtime::Runtime,
     dir: PathBuf,
 }
 
-impl Live<'_, '_> {
+impl Live<'_> {
     fn api(&self, request: ApiRequest) -> Result<Value, String> {
         match self.runtime.block_on(call(request)) {
             Ok(Ok(raw)) => serde_json::from_str(raw.get()).map_err(|e| e.to_string()),
@@ -154,7 +147,7 @@ impl Live<'_, '_> {
     }
 }
 
-impl World for Live<'_, '_> {
+impl World for Live<'_> {
     fn now_ms(&self) -> f64 {
         chrono::Utc::now().timestamp_millis() as f64
     }
@@ -171,7 +164,7 @@ impl World for Live<'_, '_> {
             .collect()
     }
     fn write(&mut self, puts: &[Put]) -> Result<()> {
-        super::write(self.store, self.fence, puts)
+        super::write(self.store, puts)
     }
     fn machines(&mut self) -> Result<Vec<Machine>> {
         Ok(self

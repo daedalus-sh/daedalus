@@ -12,7 +12,6 @@ CREATE TABLE enrollment_grants(
     site TEXT NOT NULL,
     controller BLOB NOT NULL CHECK(length(controller)=32),
     epoch TEXT NOT NULL,
-    generation INTEGER NOT NULL,
     peer TEXT UNIQUE,
     state TEXT NOT NULL CHECK(state IN ('preparing','active','cleanup','ended')),
     started INTEGER NOT NULL,
@@ -39,13 +38,4 @@ BEGIN
       WHERE state IN ('preparing','active') AND exchange IN
         (SELECT exchange FROM invitations WHERE invalidated=1);
 END;
-
--- Until a reverse adapter can represent the new grants, never hand back
--- a stale four-table copy with an outstanding grant or an unknown VPN effect.
-CREATE TRIGGER drain_enrollment BEFORE UPDATE OF paused ON owners
-WHEN new.family='enrollment' AND new.paused=1 AND
-    EXISTS(SELECT 1 FROM enrollment_grants WHERE state!='ended')
-BEGIN
-    SELECT RAISE(ABORT,'reconcile enrollment grants before transfer');
-END;
-INSERT INTO migrations(area,version) VALUES('enrollment_grants',1);
+INSERT INTO migrations(area,version) VALUES('enrollment_grants',2);

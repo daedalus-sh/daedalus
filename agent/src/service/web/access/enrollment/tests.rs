@@ -121,8 +121,8 @@ async fn a_busy_witness_never_says_signed_out(
 ) -> Result<()> {
     struct Guard(Authority, PathBuf);
     impl daedalus_people::EnrollmentAuthority for Guard {
-        fn fence(&self) -> daedalus_store::ownership::Fence<'_> {
-            self.0.fence(Executor::Rust, 2)
+        fn epoch(&self) -> &str {
+            self.0.epoch()
         }
         fn witness(&self) -> &Path {
             &self.1
@@ -179,25 +179,16 @@ pub(in crate::service::web::access) fn paired_store(
     people_in(&people)?;
     let mut db = Store::open(&file)?;
     let a = Authority::load(&root, server)?;
-    let old = a.fence(Executor::Legacy, 1);
-    db.enroll_family(old)?;
-    db.pause(old)?;
-    let snapshot = Snapshot::parse(
-        br#"{"node_tokens":[],"node_tunnels":[],"node_pair_tickets":[],"enroll_codes":[]}"#,
+    db.stage_enrollment(
+        a.epoch(),
+        &Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?,
     )?;
-    let checkpoint = snapshot.checkpoint()?;
-    db.import_enrollment(old, &snapshot, &checkpoint)?;
-    let f = db.transfer(old, Executor::Rust, &checkpoint, &checkpoint)?;
-    db.resume(f, &checkpoint)?;
-    db.enable_invitations(f)?;
-    db.initialize_enrollment_witness(&witness, f)?;
-    db.witnessed_enrollment(&witness, f, |s| s.bind_legacy_peers(f, &[], &[]))?;
+    db.initialize_enrollment_witness(&witness, a.epoch())?;
     let enrollment = Enrollment {
         authority: root,
         witness,
         file,
         identity: server.clone(),
-        generation: 2,
         provider: None,
         slot: Semaphore::new(1),
         tickets: Mutex::default(),
@@ -268,7 +259,6 @@ async fn exchange(
         authority: &root,
         witness: &witness,
         identity: &server,
-        generation: 2,
         store: &mut db,
     };
     let id = client.public_key().to_bytes();

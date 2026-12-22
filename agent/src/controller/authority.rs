@@ -2,7 +2,6 @@
 // transaction. No database lookup can supply or refresh this authority.
 use anyhow::{ensure, Result};
 use daedalus_core::identity::Identity;
-use daedalus_store::ownership::{enrollment::FAMILY, Executor, Fence};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -118,14 +117,8 @@ impl Authority {
             generation: r.generation,
         })
     }
-    // The database's owner generation is distinct from recovery generation.
-    pub fn fence(&self, executor: Executor, generation: i64) -> Fence<'_> {
-        Fence {
-            family: FAMILY,
-            epoch: &self.epoch,
-            executor,
-            generation,
-        }
+    pub fn epoch(&self) -> &str {
+        &self.epoch
     }
 }
 
@@ -134,12 +127,11 @@ impl Authority {
 struct BrowserAuthority {
     host: Authority,
     witness: PathBuf,
-    owner_generation: i64,
 }
 
 impl daedalus_people::EnrollmentAuthority for BrowserAuthority {
-    fn fence(&self) -> Fence<'_> {
-        self.host.fence(Executor::Rust, self.owner_generation)
+    fn epoch(&self) -> &str {
+        self.host.epoch()
     }
 
     fn witness(&self) -> &Path {
@@ -147,31 +139,24 @@ impl daedalus_people::EnrollmentAuthority for BrowserAuthority {
     }
 }
 
-/// The host's binding: the record's directory, the witness's and the
-/// store's ownership generation. None on a host whose enrollment is not
-/// the controller's.
-pub(super) fn binding() -> Result<Option<(PathBuf, PathBuf, i64)>> {
-    use std::env::var_os;
-    let settings = (
-        var_os("DAEDALUS_ENROLLMENT_AUTHORITY"),
-        var_os("DAEDALUS_ENROLLMENT_WITNESS"),
-        var_os("DAEDALUS_ENROLLMENT_GENERATION"),
-    );
-    let (root, witness, generation) = match settings {
-        (None, None, None) => return Ok(None),
-        (Some(r), Some(w), Some(g)) => (PathBuf::from(r), PathBuf::from(w), g),
+/// The host's binding: the record's directory and the witness's. None on a
+/// host that names no enrollment authority.
+pub(super) fn binding() -> Result<Option<(PathBuf, PathBuf)>> {
+    let read = |name| std::env::var_os(name).map(PathBuf::from);
+    match (
+        read("DAEDALUS_ENROLLMENT_AUTHORITY"),
+        read("DAEDALUS_ENROLLMENT_WITNESS"),
+    ) {
+        (None, None) => Ok(None),
+        (Some(root), Some(witness)) => {
+            ensure!(
+                root.is_absolute() && witness.is_absolute(),
+                "relative authority path"
+            );
+            Ok(Some((root, witness)))
+        }
         _ => anyhow::bail!("incomplete enrollment authority"),
-    };
-    let owner_generation = generation
-        .to_str()
-        .and_then(|g| g.parse::<i64>().ok())
-        .filter(|g| *g > 0)
-        .ok_or_else(|| anyhow::anyhow!("invalid ownership generation"))?;
-    ensure!(
-        root.is_absolute() && witness.is_absolute(),
-        "relative authority path"
-    );
-    Ok(Some((root, witness, owner_generation)))
+    }
 }
 
 /// The controller's own key.
@@ -180,24 +165,16 @@ pub(super) fn identity() -> Result<Identity> {
 }
 
 pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
-    let Some((root, witness, owner_generation)) = binding()? else {
+    let Some((root, witness)) = binding()? else {
         return daedalus_people::People::open(file);
     };
     let host = Authority::load(&root, &identity()?)?;
-    guarded(file, host, witness, owner_generation)
+    guarded(file, host, witness)
 }
 pub(super) fn guarded(
     file: &Path,
     host: Authority,
     witness: PathBuf,
-    owner_generation: i64,
 ) -> Result<daedalus_people::People> {
-    daedalus_people::People::open_guarded(
-        file,
-        Box::new(BrowserAuthority {
-            host,
-            witness,
-            owner_generation,
-        }),
-    )
+    daedalus_people::People::open_guarded(file, Box::new(BrowserAuthority { host, witness }))
 }

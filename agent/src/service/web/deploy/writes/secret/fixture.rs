@@ -9,10 +9,8 @@ use crate::{
     },
     util::Shutdown,
 };
-use daedalus_store::{
-    ownership::{Executor, Fence},
-    Store,
-};
+use daedalus_deploy::ledger::FAMILY;
+use daedalus_store::Store;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -171,17 +169,11 @@ async fn owned_secret_writes() -> Result<()> {
         call(set, "different-id", input(&value)).await,
         "failed"
     ));
-    let fence = Fence {
-        family: "deploy",
-        epoch: "fixture",
-        generation: 1,
-        executor: Executor::Rust,
-    };
     let store = Store::open(&dir.join("test.sqlite"))?;
     assert!(
-        matches!(store.uncertain(fence,0)?.as_slice(),[(_,op,target)] if op=="secret-set" && target=="deploy/root/secret/daedalus/DEMO")
+        matches!(store.uncertain(FAMILY, 0)?.as_slice(),[(_,op,target)] if op=="secret-set" && target=="deploy/root/secret/daedalus/DEMO")
     );
-    assert!(store.pending(fence, 0)?.is_empty());
+    assert!(store.pending(FAMILY, 0)?.is_empty());
     for item in std::fs::read_dir(dir)? {
         let item = item?;
         if item

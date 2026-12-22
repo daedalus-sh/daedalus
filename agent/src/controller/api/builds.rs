@@ -10,27 +10,9 @@ use daedalus_deploy::{
     scheduler::{Follow, Start},
 };
 
-pub(super) fn legacy() -> bool {
-    let key = "DAEDALUS_DEPLOY_GENERATION";
-    [
-        "DAEDALUS_DEPLOY_WRITER_GENERATION",
-        "DAEDALUS_DEPLOY_EPOCH",
-        "DAEDALUS_DEPLOY_SCHEDULER",
-    ]
-    .iter()
-    .all(|k| std::env::var_os(k).is_none())
-        && match std::env::var(key) {
-            Err(std::env::VarError::NotPresent) => true,
-            Ok(s) => s
-                .parse::<i64>()
-                .is_ok_and(|n| (1..=9_007_199_254_740_991).contains(&n) && n.to_string() == s),
-            _ => false,
-        }
-}
-
 impl Api {
-    // Check at the typed door too. A stale caller cannot reach the helper
-    // after a handoff or use a claim for another build of the same app.
+    // Check at the typed door too: a stale caller cannot use a claim for
+    // another build of the same app.
     fn admitted_build(&self, id: &str, app: &str, sha: &str, starting: bool) -> bool {
         if self.has(Capability::Root).is_err() {
             return false;

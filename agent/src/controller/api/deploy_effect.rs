@@ -2,7 +2,6 @@
 //! persist the payload. An interrupted call retains its exclusive target
 //! until reconciliation, including across a change of caller or process.
 use super::{
-    apply::publication::Owner,
     wire::{self, Outcome},
     Api, Capability,
 };
@@ -88,8 +87,6 @@ impl Api {
             _ => bail!("unsupported deploy operation"),
         };
         let target = format!("deploy/root/{resource}");
-        let owner = Owner::configured().ok().flatten().context("inactive")?;
-        let fence = owner.fence().context("inactive")?;
         let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("missing store")?;
         let mut store = Store::open(Path::new(&path))?;
         let intent: [u8; 32] = Sha256::digest(serde_json::to_vec(&call.selectors)?).into();
@@ -110,10 +107,11 @@ impl Api {
             payload: call.payload,
             detach: None,
         };
-        let Admission::New(id) = store.admit(fence, request, true)? else {
+        let Admission::New(id) = store.admit(daedalus_deploy::ledger::FAMILY, request, true)?
+        else {
             bail!("already admitted")
         };
-        store.begin_effect(fence, id, request, true)?;
+        store.begin_effect(daedalus_deploy::ledger::FAMILY, id, request, true)?;
         let reply = self
             .root_run_as(p, None, None)
             .ok()
@@ -124,11 +122,11 @@ impl Api {
         );
         let outcome = match reply.outcome {
             Some(Outcome::Done) => {
-                store.observe(fence, id, Observation::Applied)?;
+                store.observe(daedalus_deploy::ledger::FAMILY, id, Observation::Applied)?;
                 "done"
             }
             Some(Outcome::Refused) => {
-                store.observe(fence, id, Observation::NotApplied)?;
+                store.observe(daedalus_deploy::ledger::FAMILY, id, Observation::NotApplied)?;
                 "refused"
             }
             // The unit may have changed the host before it failed.

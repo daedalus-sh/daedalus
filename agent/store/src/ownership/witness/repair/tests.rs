@@ -24,14 +24,6 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
-fn fence(epoch: &str) -> Fence<'_> {
-    Fence {
-        family: enrollment::FAMILY,
-        epoch,
-        executor: Executor::Rust,
-        generation: 2,
-    }
-}
 
 /// An enrolled box: ana (owner, session 4) and ben, one phone's grant in
 /// force, one invitation nobody used, a console code.
@@ -53,41 +45,18 @@ fn enrolled(name: &str) -> Result<Fixture> {
     s.setup_code_mint(&[2; 32], 1, 600)?;
     s.setup_first_owner(&[2; 32], "ana", HASH, &[4; 32], 2, T)?;
     s.person_add("ana", "ben", Role::Member, HASH, 3)?;
-    let m = Fence {
-        family: machines::FAMILY,
-        executor: Executor::Legacy,
-        generation: 1,
-        epoch: "machines",
-    };
-    s.enroll_family(m)?;
-    s.pause(m)?;
     let image = serde_json::json!({"id":"0123456789abcdef",
         "public_key":"11".repeat(32),"state":"approved","hostname":"pc","os":"windows"});
-    let hash = s.import_machines(m, &[image.as_object().unwrap().clone()])?;
-    let m = s.transfer(m, Executor::Rust, &hash, &hash)?;
-    s.resume(m, &hash)?;
-    let f = Fence {
-        executor: Executor::Legacy,
-        generation: 1,
-        ..fence("one")
-    };
-    s.enroll_family(f)?;
-    s.pause(f)?;
-    let snap = Snapshot::parse(
-        br#"{"node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],"node_tunnels":[]}"#,
-    )?;
-    let hash = snap.checkpoint()?;
-    s.import_enrollment(f, &snap, &hash)?;
-    let rust = s.transfer(f, Executor::Rust, &hash, &hash)?;
-    s.resume(rust, &hash)?;
-    s.enable_invitations(rust)?;
-    s.initialize_enrollment_witness(&b.witness, rust)?;
+    s.stage_machines(&[image.as_object().unwrap().clone()])?;
+    let snap = Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?;
+    s.stage_enrollment("one", &snap)?;
+    s.initialize_enrollment_witness(&b.witness, "one")?;
     s.console_code_mint(&[9; 32], 4, 600)?;
     s.0.execute_batch(&format!(
         "INSERT INTO invitations(locator,binding,issuer_session,person,role,issued,expires,exchange,spent)
            VALUES(zeroblob(32),zeroblob(32),zeroblob(32),1,'owner',4,600,zeroblob(32),5),
                  (x'{one}',zeroblob(32),zeroblob(32),1,'owner',4,600,NULL,NULL);
-         INSERT INTO enrollment_grants VALUES(zeroblob(32),zeroblob(32),'device','{SITE}',x'{key}','one',2,
+         INSERT INTO enrollment_grants VALUES(zeroblob(32),zeroblob(32),'device','{SITE}',x'{key}','one',
            NULL,'active',5,5);",
         one = "01".repeat(32),
         key = "07".repeat(32),
@@ -96,7 +65,7 @@ fn enrolled(name: &str) -> Result<Fixture> {
 }
 fn refused(b: &Fixture, epoch: &str) -> bool {
     let mut s = Store::open(&b.file).unwrap();
-    s.with_current_sessions(&b.witness, fence(epoch), |_| Ok(()))
+    s.with_current_sessions(&b.witness, epoch, |_| Ok(()))
         .is_err()
 }
 fn count(s: &Store, sql: &str) -> i64 {
@@ -106,7 +75,7 @@ fn count(s: &Store, sql: &str) -> i64 {
 /// gone, the standing ones as listed.
 fn repaired(b: &Fixture, epoch: &str, site: &str) {
     let mut s = Store::open(&b.file).unwrap();
-    s.repair_enrollment_witness(&b.witness, fence(epoch), site, &KEY, 100)
+    s.repair_enrollment_witness(&b.witness, epoch, site, &KEY, 100)
         .unwrap();
     drop(s);
     assert!(!refused(b, epoch));
@@ -123,7 +92,7 @@ fn repaired(b: &Fixture, epoch: &str, site: &str) {
     );
     assert_eq!(count(&s, &bound), 1);
     // And the next guarded write goes through.
-    s.witnessed_enrollment(&b.witness, fence(epoch), |_| Ok(()))
+    s.witnessed_enrollment(&b.witness, epoch, |_| Ok(()))
         .unwrap();
 }
 
@@ -149,7 +118,7 @@ fn an_older_store_restored_shows_what_it_would_bring_back() {
     drop(s);
     // Ben leaves after it was taken.
     let mut s = Store::open(&b.file).unwrap();
-    s.witnessed_enrollment(&b.witness, fence("one"), |s| {
+    s.witnessed_enrollment(&b.witness, "one", |s| {
         s.person_set_role("ana", "ben", Role::Guest, 50)
     })
     .unwrap();
@@ -196,14 +165,17 @@ fn a_new_disk_without_witness_or_record() {
 fn a_repair_that_stops_half_way_is_still_refused_and_runs_again() {
     let b = enrolled("again").unwrap();
     let mut s = Store::open(&b.file).unwrap();
-    // Another generation than the store's: nothing is committed.
-    let wrong = Fence {
-        generation: 3,
-        ..fence("one")
-    };
+    // A schema this repair does not know: nothing is committed.
+    let later = "('enrollment',99)";
+    s.0.execute_batch(&format!(
+        "INSERT INTO migrations(area,version) VALUES{later}"
+    ))
+    .unwrap();
     assert!(s
-        .repair_enrollment_witness(&b.witness, wrong, SITE, &KEY, 100)
+        .repair_enrollment_witness(&b.witness, "one", SITE, &KEY, 100)
         .is_err());
+    s.0.execute("DELETE FROM migrations WHERE version=99", [])
+        .unwrap();
     drop(s);
     assert!(refused(&b, "one"));
     repaired(&b, "one", SITE);

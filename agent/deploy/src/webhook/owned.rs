@@ -1,4 +1,4 @@
-//! The live entry point has no unowned fallback. Stage repository links
+//! The live entry point. Stage repository links
 //! from the reader, recheck the routing fields in the writer transaction,
 //! then commit the link, job journal, delivery and answer together.
 use super::{
@@ -12,7 +12,7 @@ use crate::{
     push::{PinnedApp, PushApp},
 };
 use anyhow::{ensure, Result};
-use daedalus_store::{history::Table, ownership::Fence, Store};
+use daedalus_store::{history::Table, Store};
 use rusqlite::{Connection, Error};
 use std::path::Path;
 
@@ -64,7 +64,6 @@ fn lookup(apps: &Routes, id: i64, name: &str) -> Option<(String, PushApp)> {
 
 struct Request<'a, H> {
     host: &'a mut H,
-    fence: Fence<'a>,
     site: Option<SiteGithub>,
     apps: Routes,
     pin: Option<(String, i64)>,
@@ -134,10 +133,8 @@ impl<H: Host> Reads for Request<'_, H> {
             }
         }
         if let Some(job) = &self.job {
-            Store::webhook_runner_in(db, self.fence, |jobs, runners| {
-                self.host.job_rows(job, jobs, runners)
-            })
-            .map_err(|_| Error::InvalidQuery)?;
+            Store::webhook_runner_in(db, |jobs, runners| self.host.job_rows(job, jobs, runners))
+                .map_err(|_| Error::InvalidQuery)?;
             self.recorded = true;
         }
         Ok(())
@@ -168,18 +165,15 @@ impl<H: Host> Notifications for Request<'_, H> {
     }
 }
 
-/// Open for exactly the configured writer. Never adopt a later generation
-/// from the database on a stale process's behalf.
 pub fn deliver(
     path: &Path,
-    fence: Fence,
     e: &Envelope,
     host: &mut impl Host,
     mint: &mut dyn FnMut() -> String,
     now: i64,
 ) -> Result<Answer> {
     ensure!(e.valid(), "invalid delivery");
-    let mut ledger = Ledger::open_owned(path, fence)?;
+    let mut ledger = Ledger::open_owned(path)?;
     let apps = if matches!(e.delivery.event.as_str(), "push" | "repository") {
         routes(ledger.owned_apps()?)
     } else {
@@ -192,7 +186,6 @@ pub fn deliver(
     };
     let mut request = Request {
         host,
-        fence,
         site,
         apps,
         pin: None,

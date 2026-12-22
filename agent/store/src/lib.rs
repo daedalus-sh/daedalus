@@ -6,6 +6,8 @@ use anyhow::{ensure, Result};
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use std::{path::Path, time::Duration};
 const APP_ID: i64 = 0x44414544;
+/// The shared schema: 2 has one writer (`migrate.rs`).
+pub const VERSION: i64 = 2;
 pub struct Store(Connection);
 impl Store {
     pub fn open(file: &Path) -> Result<Self> {
@@ -22,19 +24,17 @@ impl Store {
         let id: i64 = tx.pragma_query_value(None, "application_id", |r| r.get(0))?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
         ensure!(
-            id == APP_ID && version == 1,
+            id == APP_ID && (version == 1 || version == VERSION),
             "incompatible controller database"
         );
         ensure!(
-            tx.query_row(
-                "SELECT max(version) FROM migrations WHERE area='core'",
-                [],
-                |r| r.get::<_, i64>(0)
-            )? == 1,
+            self::version(&tx, "core")? == Some(version),
             "invalid core migration history"
         );
         tx.commit()?;
-        ownership::upgrade(&mut db)?;
+        if version == 1 {
+            migrate::run(&mut db)?;
+        }
         write_ahead(&db)?;
         Ok(Self(db))
     }
@@ -49,6 +49,15 @@ impl Store {
             .0
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
+}
+
+/// The version one area of the store is at; none before its tables were made.
+fn version(db: &Connection, area: &str) -> Result<Option<i64>> {
+    Ok(db.query_row(
+        "SELECT max(version) FROM migrations WHERE area=?",
+        [area],
+        |r| r.get(0),
+    )?)
 }
 
 /// Write-ahead logging, kept in the file's header: a reader never waits for
@@ -131,8 +140,8 @@ fn create(file: &Path) -> Result<()> {
             area TEXT NOT NULL, version INTEGER NOT NULL CHECK(version > 0),
             applied_at INTEGER NOT NULL DEFAULT(unixepoch()),
             PRIMARY KEY(area,version)) STRICT;
-            INSERT INTO migrations(area,version) VALUES('core',1);
-            PRAGMA user_version=1;",
+            INSERT INTO migrations(area,version) VALUES('core',2);
+            PRAGMA user_version=2;",
         )?;
         tx.commit()?;
         db.close().map_err(|(_, e)| e)?;
@@ -159,7 +168,7 @@ mod tests {
         #[cfg(unix)]
         let dir = dir.canonicalize()?;
         let file = dir.join("core.sqlite");
-        assert_eq!(Store::open(&file)?.schema_version()?, 1);
+        assert_eq!(Store::open(&file)?.schema_version()?, 2);
         #[cfg(unix)]
         {
             let link = dir.join("alias.sqlite");
@@ -174,7 +183,7 @@ mod tests {
                     .get::<_, i64>(0))?,
             1
         );
-        store.0.pragma_update(None, "user_version", 2)?;
+        store.0.pragma_update(None, "user_version", 3)?;
         drop(store);
         assert!(Store::open(&file).is_err());
         let foreign = dir.join("foreign.sqlite");
@@ -277,7 +286,7 @@ mod tests {
         let file = dir.join("core.sqlite");
         let stray = dir.join(".core.sqlite.1-0.new");
         std::fs::File::create(&stray)?;
-        assert_eq!(Store::open(&file)?.schema_version()?, 1);
+        assert_eq!(Store::open(&file)?.schema_version()?, 2);
         assert!(std::fs::metadata(&file)?.len() > 0);
         #[cfg(unix)]
         {
@@ -296,7 +305,7 @@ mod tests {
         // A second creation racing the first finds the store in place and
         // keeps it.
         create(&file)?;
-        assert_eq!(Store::open(&file)?.schema_version()?, 1);
+        assert_eq!(Store::open(&file)?.schema_version()?, 2);
         let empty = dir.join("empty.sqlite");
         std::fs::File::create(&empty)?;
         assert!(Store::open(&empty).is_err());
@@ -309,6 +318,9 @@ mod tests {
 pub mod apply_ops;
 pub mod draft;
 pub mod history;
+mod migrate;
+#[cfg(any(test, feature = "testing"))]
+pub use migrate::compare;
 pub mod module_actions;
 pub mod ownership;
 pub mod people;

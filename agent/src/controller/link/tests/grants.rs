@@ -10,8 +10,8 @@ use daedalus_people::TIMING;
 use daedalus_store::{
     ownership::{
         enrollment::Snapshot,
-        machines::{Image, Settled},
-        Admission, Executor, Fence, Request,
+        machines::{Image, Settled, FAMILY},
+        Admission, Request,
     },
     people::Role as PersonRole,
     Store,
@@ -36,7 +36,6 @@ fn image(node: &Identity, state: &str) -> Image {
 fn write(
     cfg: &HostConfig,
     db: &mut Store,
-    f: Fence,
     node: &Identity,
     key: &str,
     image: Option<Image>,
@@ -49,21 +48,26 @@ fn write(
         key,
         intent: &[5; 32],
     };
-    let Admission::New(run) = db.admit(f, r, true)? else {
+    let Admission::New(run) = db.admit(FAMILY, r, true)? else {
         unreachable!()
     };
-    db.begin_effect(f, run, r, true)?;
+    db.begin_effect(FAMILY, run, r, true)?;
     let rows = [(id, image)];
-    assert!(db.write_machines(f, run, &rows).is_err());
-    cfg.write(db, f, run, &rows)?;
-    db.settle(f, run, Settled::Applied)
+    assert!(db.write_machines(run, &rows).is_err());
+    cfg.write(db, run, &rows)?;
+    db.settle(run, Settled::Applied)
+}
+fn journal_head(db: &Store) -> Result<i64> {
+    Ok(db
+        .machine_journal(0, 512)?
+        .last()
+        .map_or(0, |(seq, ..)| *seq))
 }
 fn join(cfg: &HostConfig, db: &mut Store, client: &Identity, purpose: Purpose) -> Result<[u8; 32]> {
     let mut host = Host {
         authority: &cfg.authority,
         witness: &cfg.witness,
         identity: &cfg.identity,
-        generation: cfg.generation,
         store: db,
     };
     let key = client.public_key().to_bytes();
@@ -85,13 +89,12 @@ fn join(cfg: &HostConfig, db: &mut Store, client: &Identity, purpose: Purpose) -
     Ok(host.open_link(key, purpose)?.exchange())
 }
 
-/// A controller whose machines and enrollment are Rust's, with one owner
-/// signed in (`OWNER`) and `kept` approved before the transfer. None when
+/// A controller with one owner signed in (`OWNER`), and `kept` approved
+/// before enrollment existed. None when
 /// not root: the authority record must be root's.
 struct Site {
     ctl: Ctl,
     db: Store,
-    machines: Fence<'static>,
     record: PathBuf,
     allow: PathBuf,
     dir: Dir,
@@ -106,7 +109,6 @@ fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
     let config = HostConfig {
         authority: dir.0.join("authority"),
         file: dir.0.join("controller"),
-        generation: 2,
         witness: dir.0.join("witness"),
         identity: Identity::generate(),
     };
@@ -141,32 +143,15 @@ fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
     db.people_enable()?;
     db.setup_code_mint(&[2; 32], at, 600)?;
     db.setup_first_owner(&[2; 32], "fixture", "$argon2id$fixture", &OWNER, at, TIMING)?;
-    let mf = Fence {
-        family: "machines",
-        executor: Executor::Legacy,
-        generation: 1,
-        epoch: "machines-1",
-    };
-    db.enroll_family(mf)?;
-    db.pause(mf)?;
     let initial: Vec<_> = kept.iter().map(|n| image(n, "approved")).collect();
-    let hash = db.import_machines(mf, &initial)?;
-    let machines = db.transfer(mf, Executor::Rust, &hash, &hash)?;
-    db.resume(machines, &hash)?;
-    let f = a.fence(Executor::Legacy, 1);
-    db.enroll_family(f)?;
-    db.pause(f)?;
-    let snapshot = Snapshot::parse(
-        br#"{"node_tokens":[],"node_tunnels":[],"node_pair_tickets":[],"enroll_codes":[]}"#,
+    db.stage_machines(&initial)?;
+    db.stage_enrollment(
+        a.epoch(),
+        &Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?,
     )?;
-    let ck = snapshot.checkpoint()?;
-    db.import_enrollment(f, &snapshot, &ck)?;
-    let f = db.transfer(f, Executor::Rust, &ck, &ck)?;
-    db.resume(f, &ck)?;
-    db.enable_invitations(f)?;
-    db.initialize_enrollment_witness(&config.witness, f)?;
+    db.initialize_enrollment_witness(&config.witness, a.epoch())?;
     assert!(db
-        .initialize_enrollment_witness(&config.witness, f)
+        .initialize_enrollment_witness(&config.witness, a.epoch())
         .is_err());
     drop(a);
     let events = events();
@@ -190,7 +175,6 @@ fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
     Ok(Some(Site {
         ctl,
         db,
-        machines,
         record,
         allow,
         dir,
@@ -203,7 +187,6 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     let Some(Site {
         ctl,
         mut db,
-        machines,
         record,
         allow,
         dir,
@@ -274,7 +257,6 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     Host {
         authority: &cfg.authority,
         witness: &cfg.witness,
-        generation: cfg.generation,
         identity: &cfg.identity,
         store: &mut db,
     }
@@ -327,14 +309,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
             format!("{}{part}", stale.display()),
         )?;
     }
-    write(
-        cfg,
-        &mut db,
-        machines,
-        &old,
-        "revoke",
-        Some(image(&old, "revoked")),
-    )?;
+    write(cfg, &mut db, &old, "revoke", Some(image(&old, "revoked")))?;
     // A new invitation must not silently undo an explicit revocation.
     assert!(join(cfg, &mut db, &old, Purpose::Machine).is_err());
     registry.retry_allow_list();
@@ -347,26 +322,18 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(registry
         .command(&old.node_id(), Command::CheckUpdate)
         .is_err());
-    write(
-        cfg,
-        &mut db,
-        machines,
-        &old,
-        "restore",
-        Some(image(&old, "approved")),
-    )?;
+    write(cfg, &mut db, &old, "restore", Some(image(&old, "approved")))?;
     registry.set_desired(desired());
     assert!(raw(&ctl, &old)?.1.contains("enrollment unavailable"));
     assert!(!fs::read_to_string(&allow)?.contains(&old.node_id()));
     let mut prior = Store::enrollment_reader(&stale)?;
     let a = Authority::load(&cfg.authority, &cfg.identity)?;
-    let fence = a.fence(Executor::Rust, 2);
     ensure!(
-        prior.preserved_link(fence, &old.node_id(), old.public_key().as_bytes())?,
+        prior.preserved_link(a.epoch(), &old.node_id(), old.public_key().as_bytes())?,
         "expected stale approval"
     );
     assert!(prior
-        .with_current_sessions(&cfg.witness, fence, |_| Ok(()))
+        .with_current_sessions(&cfg.witness, a.epoch(), |_| Ok(()))
         .is_err());
 
     // A queued command belongs to this exact grant. It cannot follow the
@@ -381,7 +348,6 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     Host {
         authority: &cfg.authority,
         witness: &cfg.witness,
-        generation: 2,
         identity: &cfg.identity,
         store: &mut db,
     }
@@ -391,7 +357,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     let (mut fresh, reply) = raw(&ctl, &old)?;
     assert!(reply.contains(r#""state":"approved""#));
     assert!(matches!(fresh.recv()?, ltls::Recv::Idle));
-    write(cfg, &mut db, machines, &old, "delete", None)?;
+    write(cfg, &mut db, &old, "delete", None)?;
     let _ = fresh.send(wire::HB_LINE);
     wait_for("signed link to expire", 3, || {
         !summary(&ctl, &old).unwrap().connected
@@ -401,7 +367,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(summary(&ctl, &other).unwrap().connected);
     // Forget preserves the machine's application identity on the Mac.
     // The new grant authorizes only that TLS client, for a fresh policy.
-    let before = db.mirror_position()?.1;
+    let before = journal_head(&db)?;
     let exchanged = join(cfg, &mut db, &old, Purpose::Machine)?;
     ensure!(exchanged != grant);
     let key = old.public_key().to_bytes();
@@ -441,7 +407,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     );
     assert!(!fs::read_to_string(&allow)?.contains(&old.node_id()));
     assert!(fs::read_to_string(&allow)?.contains(&other.node_id()));
-    let after = db.mirror_position()?.1;
+    let after = journal_head(&db)?;
     assert_eq!(after, before + 1);
     assert_eq!(db.journalled_join(0)?, (after, true));
     assert_eq!(db.journalled_join(after)?, (after, false));
@@ -449,7 +415,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     let (_again, answer) = raw(&ctl, &old)?;
     assert!(answer.contains(r#""state":"approved""#));
     assert!(db.machine(&old.node_id())?.is_some_and(|r| r == saved));
-    assert_eq!(db.mirror_position()?.1, after);
+    assert_eq!(journal_head(&db)?, after);
     assert!(summary(&ctl, &other).unwrap().connected);
     // The store held whole by another connection for longer than any one
     // read waits: the links ask again and stay.
@@ -503,7 +469,7 @@ fn an_unknown_machine_waits_with_no_right_until_its_key_is_approved() -> Result<
     };
     let registry = s.ctl.registry.clone();
     let stamp = |s: &Site| fs::read(s.cfg().witness.join("current")).unwrap();
-    let before = (stamp(&s), s.db.mirror_position()?);
+    let before = (stamp(&s), journal_head(&s.db)?);
     let (nid, key) = (new.node_id(), new.public_key().to_bytes());
 
     // It waits; both sides show the same digits, other ones each time.
@@ -543,7 +509,7 @@ fn an_unknown_machine_waits_with_no_right_until_its_key_is_approved() -> Result<
     .contains("enrollment unavailable"));
     // None of it was written anywhere.
     assert!(s.db.machine(&nid)?.is_none());
-    assert!(before == (stamp(&s), s.db.mirror_position()?));
+    assert!(before == (stamp(&s), journal_head(&s.db)?));
 
     // The page named another key than the one that waits under this id, or a
     // machine that does not wait: nothing is approved.
@@ -577,21 +543,13 @@ fn an_unknown_machine_waits_with_no_right_until_its_key_is_approved() -> Result<
     });
 
     // Revoked: turned away, never back to waiting.
-    let m = s.machines;
     let cfg = s.ctl.registry.grants.host.as_ref().unwrap();
-    write(
-        cfg,
-        &mut s.db,
-        m,
-        &new,
-        "revoke",
-        Some(image(&new, "revoked")),
-    )?;
+    write(cfg, &mut s.db, &new, "revoke", Some(image(&new, "revoked")))?;
     gone(&s.ctl, &new);
     assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
     assert!(registry.approve(&nid, &key, &OWNER).is_ok_and(|done| !done));
     // Forgotten: it may ask again, and the old grant does not come back.
-    write(cfg, &mut s.db, m, &new, "forget", None)?;
+    write(cfg, &mut s.db, &new, "forget", None)?;
     registry.set_desired(vec![]);
     let (_again, answer) = raw(&s.ctl, &new)?;
     digits(&s.ctl, &new, &answer)?;
@@ -633,7 +591,6 @@ fn a_waiting_link_is_never_approved_by_the_set_and_no_failure_reads_as_unknown()
     Host {
         authority: &cfg.authority,
         witness: &cfg.witness,
-        generation: cfg.generation,
         identity: &cfg.identity,
         store: &mut s.db,
     }
@@ -660,7 +617,6 @@ fn waiting_links_that_flood_are_cut_and_hold_no_write() -> Result<()> {
     };
     let witness = s.cfg().witness.clone();
     let a = Authority::load(&s.cfg().authority, &s.cfg().identity)?;
-    let f = a.fence(Executor::Rust, s.cfg().generation);
     let mut loud = vec![];
     for n in 0..16 {
         let mut t = raw(&s.ctl, &id(100 + n))?.0;
@@ -676,7 +632,7 @@ fn waiting_links_that_flood_are_cut_and_hold_no_write() -> Result<()> {
         }));
     }
     for n in 0..60 {
-        s.db.witnessed_enrollment(&witness, f, |_| Ok(()))
+        s.db.witnessed_enrollment(&witness, a.epoch(), |_| Ok(()))
             .unwrap_or_else(|e| panic!("write {n}: {e:#}"));
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -803,9 +759,8 @@ fn a_tunnel_is_only_for_a_machine_under_its_own_grant() -> Result<()> {
     assert!(summary(&s.ctl, &new).unwrap().connected);
     // A revocation asks for the old tunnels to take away: this box, like
     // every new one, never had any.
-    let f = Authority::load(&s.cfg().authority, &s.cfg().identity)?;
-    let f = f.fence(Executor::Rust, s.cfg().generation);
-    assert!(s.db.withdrawn_tunnels(f)?.is_empty());
+    let a = Authority::load(&s.cfg().authority, &s.cfg().identity)?;
+    assert!(s.db.withdrawn_tunnels(a.epoch())?.is_empty());
     Ok(())
 }
 

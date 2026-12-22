@@ -170,18 +170,17 @@ mod tests {
 
     #[test]
     fn a_fresh_host_has_no_policy_and_a_saved_one_is_read() {
-        use crate::controller::decisions::exec::mirror;
+        use crate::controller::decisions::exec::upkeep;
         use crate::service::machines_owner::tail::write_setting;
         let dir = std::env::temp_dir().join(format!("box-policy-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("core.sqlite");
         let mut store = daedalus_store::Store::open(&file).unwrap();
-        mirror::converge(&mut store).unwrap();
+        upkeep::converge(&mut store).unwrap();
         let mut reader = Reader::open(&file).unwrap();
         assert!(stored(&mut reader).unwrap().is_none());
-        let owner = store.machines_owner().unwrap().unwrap();
         let value = serde_json::json!({"subgen": {"offer": true, "models": {}}});
-        write_setting(&mut store, owner.fence(), KEY, &value).unwrap();
+        write_setting(&mut store, KEY, &value).unwrap();
         let read = stored(&mut reader).unwrap();
         assert_eq!(
             answer(true, read.as_ref()).unwrap().get(),

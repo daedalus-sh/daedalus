@@ -213,7 +213,7 @@ fn draft(store: &Store) -> Result<(Option<Value>, String), ApiError> {
         .map(|b| serde_json::from_slice::<Value>(&b))
         .transpose()
         .map_err(|_| unavailable("the site draft does not decode"))?;
-    Ok((doc, format!("draft {}.{}", d.generation, d.revision)))
+    Ok((doc, format!("draft {}", d.revision)))
 }
 
 /// What the running system says, for the module keys
@@ -583,8 +583,7 @@ impl Api {
             digest: None,
             reason,
         };
-        let owner = publication::Owner::configured()?;
-        let _guard = owner.as_ref().map(|_| publication::lock()).transpose()?;
+        let _guard = publication::lock()?;
         let mut store = open_store()?;
         let g = self.gather(&store)?;
         if let Some(reason) = unreconciled(self.reconcile(&mut store, &g.fetched.status)) {
@@ -608,9 +607,7 @@ impl Api {
             return Ok(moved);
         }
         if let Some(setup) = setup {
-            if owner.as_ref().and_then(publication::Owner::fence).is_none()
-                || !setup.allows(&g.fetched.registry, &planned.changed)
-            {
+            if !setup.allows(&g.fetched.registry, &planned.changed) {
                 return Ok(refused(
                     O::Unavailable,
                     "setup changed while planning".into(),
@@ -623,7 +620,6 @@ impl Api {
         let base = serde_json::to_string(&g.read.base)
             .map_err(|_| ApiError::new(ErrorCode::Internal, "the base"))?;
         let lease = publication::Lease::planned(
-            owner,
             &operation,
             &mut store,
             &planned.digest,
@@ -641,7 +637,7 @@ impl Api {
                 detach: Some(true),
             },
             None,
-            lease,
+            Some(lease),
         );
         let changed: Vec<_> = planned.changed.into_iter().map(change).collect();
         match started {
@@ -702,7 +698,7 @@ impl Api {
         };
         // An intent can survive a lost start reply. Do not treat a stale or
         // absent status file as proof that the detached root unit has ended.
-        if publication::Owner::configured()?.is_some() && !self.verb_idle(APPLY_VERB) {
+        if !self.verb_idle(APPLY_VERB) {
             return Ok(Some(
                 "the Apply helper is running or cannot be verified".into(),
             ));

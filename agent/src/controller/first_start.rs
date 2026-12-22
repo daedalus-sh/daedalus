@@ -24,9 +24,7 @@
 use super::authority::{self, Authority};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
-    ownership::{
-        enrollment::FAMILY, mcp::witness as revoked, witness::found::witness_present, Executor,
-    },
+    ownership::{enrollment::FAMILY, mcp::witness as revoked, witness::found::witness_present},
     Store,
 };
 use std::{
@@ -45,9 +43,6 @@ struct Site {
     identity: PathBuf,
     authority: PathBuf,
     witness: PathBuf,
-    /// The store's ownership generation of the enrollment family.
-    generation: i64,
-    mcp_epoch: String,
     mcp_witness: PathBuf,
 }
 
@@ -92,15 +87,13 @@ impl Site {
                 .filter(|p| p.is_absolute())
                 .with_context(|| format!("{name} names no path"))
         };
-        let (authority, witness, generation) =
+        let (authority, witness) =
             authority::binding()?.context("this host names no enrollment authority")?;
         Ok(Self {
             store: path("DAEDALUS_CONTROLLER_STORE")?,
             identity: crate::core::paths::data_dir().join(crate::identity::FILE),
             authority,
             witness,
-            generation,
-            mcp_epoch: env::var("DAEDALUS_MCP_TOKEN_EPOCH").context("no MCP token epoch")?,
             mcp_witness: path("DAEDALUS_MCP_TOKEN_WITNESS")?,
         })
     }
@@ -119,7 +112,12 @@ impl Site {
             return Ok(State::Resume);
         }
         let store = match present(&self.store)? {
-            Some(_) => Some(Store::enrollment_reader(&self.store).context("the database")?),
+            Some(_) => {
+                // The first to open it after an upgrade: a store of the last
+                // schema is migrated here, or refused as it is.
+                Store::open(&self.store).context("the database")?;
+                Some(Store::enrollment_reader(&self.store).context("the database")?)
+            }
             None => None,
         };
         let parts = [
@@ -131,7 +129,7 @@ impl Site {
             (
                 "the database's enrollment",
                 match &store {
-                    Some(s) => s.holds_family(FAMILY)?,
+                    Some(s) => s.has_family(FAMILY)?,
                     None => false,
                 },
             ),
@@ -182,7 +180,7 @@ impl Site {
         let host = Authority::load(&self.authority, &identity)?;
         Store::enrollment_reader(&self.store)?.with_current_sessions(
             &self.witness,
-            host.fence(Executor::Rust, self.generation),
+            host.epoch(),
             |_| Ok(()),
         )
     }
@@ -207,13 +205,9 @@ impl Site {
         let identity = crate::identity::load_at(&self.identity)?;
         let host = Authority::load(&self.authority, &identity).context("the host's record")?;
         Store::open(&self.store)?
-            .found_site(
-                &self.witness,
-                host.fence(Executor::Rust, self.generation),
-                super::decisions::exec::mirror::EPOCH,
-                &self.mcp_epoch,
-                || revoked::seal(&self.mcp_witness, None).map(drop),
-            )
+            .found_site(&self.witness, host.epoch(), || {
+                revoked::seal(&self.mcp_witness, None).map(drop)
+            })
             .with_context(|| format!("the first start cannot be finished: {REPAIR}"))
     }
 }

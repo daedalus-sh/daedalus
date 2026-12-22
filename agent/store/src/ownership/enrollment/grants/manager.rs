@@ -28,7 +28,7 @@ impl Store {
         t: Timing,
     ) -> Result<Vec<Record>> {
         let tx = self.0.transaction()?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         owner(&tx, session, now, t)?;
         let mut stmt = tx.prepare(
             "SELECT g.exchange,g.subject,p.username,i.role,g.purpose='device',g.peer IS NOT NULL,g.state,
@@ -36,16 +36,11 @@ impl Store {
              FROM enrollment_grants g JOIN invitations i ON i.exchange=g.exchange
              JOIN people p ON p.id=i.person
              LEFT JOIN enrollment_devices d ON d.locator=i.locator
-             WHERE g.site=?1 AND g.controller=?2 AND g.epoch=?3 AND g.generation=?4
+             WHERE g.site=?1 AND g.controller=?2 AND g.epoch=?3
                AND g.state IN ('preparing','active','cleanup')
              ORDER BY g.started,g.exchange",
         )?;
-        let mut rows = stmt.query(params![
-            a.site,
-            a.controller,
-            a.fence.epoch,
-            a.fence.generation
-        ])?;
+        let mut rows = stmt.query(params![a.site, a.controller, a.epoch])?;
         let mut result = Vec::new();
         while let Some(row) = rows.next()? {
             let facts = match row.get::<_, Option<String>>(8)? {

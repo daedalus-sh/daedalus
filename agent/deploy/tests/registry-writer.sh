@@ -13,10 +13,7 @@ export DAEDALUS_DEPLOY_SITE_LOCK="$tmp/site.lock"
 export DAEDALUS_DEPLOY_VERBS="$tmp/verbs"
 export DAEDALUS_DEPLOY_BASE_DOMAIN=example.test
 export DAEDALUS_DEPLOY_GITHUB_OWNER=fixture
-export DAEDALUS_DEPLOY_GENERATION=rust
 export DAEDALUS_DEPLOY_SCHEDULER=1
-export DAEDALUS_DEPLOY_WRITER_GENERATION=1
-export DAEDALUS_DEPLOY_EPOCH=fixture
 unset DAEDALUS_DEPLOY_READER DAEDALUS_DEPLOY_READER_UID
 mkdir -p "$tmp/site/vault/apps" "$tmp/export" "$tmp/verbs"
 export DAEDALUS_APP_STATUS_SOCKET=disabled

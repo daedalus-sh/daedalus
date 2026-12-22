@@ -1,14 +1,9 @@
-//! MCP token ownership. The store alone authenticates, issues, revokes and
+//! The MCP tokens. The store alone authenticates, issues, revokes and
 //! stamps the tokens, and the witness beside it keeps revocations across a
 //! restored store. The gateway principal is never in these rows.
 use super::*;
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
 
 pub const FAMILY: &str = "mcp_tokens";
-// The doors a scope is good for. Include this interpretation in the
-// checkpoint, independent of future catalog additions.
-const DOORS: &[u8] = b"mcp_tokens/v1\0/mcp\0/mcp/league\0/mcp/aoe\0";
 
 /// One token's record. All times are Unix microseconds. Deliberately
 /// neither Debug nor Serialize. The only credential field is lowercase SHA-256 hex.
@@ -20,12 +15,6 @@ pub struct Token {
     pub created_at: i64,
     pub last_used_at: Option<i64>,
     pub revoked_at: Option<i64>,
-}
-
-pub struct Owner {
-    pub executor: Executor,
-    pub generation: i64,
-    pub paused: bool,
 }
 
 fn hex(c: u8) -> bool {
@@ -53,143 +42,22 @@ fn validate(row: &Token) -> Result<()> {
     Ok(())
 }
 
-/// Row order is immaterial. Neither this comparison value nor individual
-/// digests belong in operator output.
-pub fn checkpoint(rows: &[Token]) -> Result<[u8; 32]> {
-    let mut ordered = BTreeMap::new();
-    let mut hashes = BTreeSet::new();
-    for row in rows {
-        validate(row)?;
-        ensure!(
-            ordered.insert(&row.id, row).is_none() && hashes.insert(&row.token_hash),
-            "duplicate MCP token"
-        );
-    }
-    let mut sum = Sha256::new();
-    sum.update(DOORS);
-    for row in ordered.values() {
-        for field in [&row.id, &row.label, &row.scope, &row.token_hash] {
-            sum.update((field.len() as u64).to_be_bytes());
-            sum.update(field.as_bytes());
-        }
-        sum.update(row.created_at.to_be_bytes());
-        for time in [row.last_used_at, row.revoked_at] {
-            sum.update([u8::from(time.is_some())]);
-            if let Some(time) = time {
-                sum.update(time.to_be_bytes());
-            }
-        }
-    }
-    Ok(sum.finalize().into())
-}
-
-fn schema(db: &Connection, install: bool) -> Result<()> {
-    let version: Option<i64> = db.query_row(
-        "SELECT max(version) FROM migrations WHERE area=?",
-        [FAMILY],
-        |r| r.get(0),
-    )?;
-    match version {
-        None if install => db.execute_batch(
-            "CREATE TABLE mcp_tokens(
-                id TEXT PRIMARY KEY,
-                label TEXT NOT NULL,
-                scope TEXT NOT NULL CHECK(scope IN ('read','write')),
-                token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash)=64 AND token_hash NOT GLOB '*[^0-9a-f]*'),
-                created_at INTEGER NOT NULL,
-                last_used_at INTEGER,
-                revoked_at INTEGER
-            ) STRICT;
-            INSERT INTO migrations(area,version) VALUES('mcp_tokens',1);"
-        )?,
-        Some(1) => (),
-        _ => anyhow::bail!("missing or incompatible MCP token schema"),
-    }
+/// Every call checks this. A store that never started the family, or holds
+/// another version of it, authenticates nothing.
+fn installed(db: &Connection) -> Result<()> {
+    require(db, FAMILY)?;
+    ensure!(
+        version(db, FAMILY)? == Some(1),
+        "incompatible MCP token schema"
+    );
     Ok(())
 }
-
-impl Store {
-    /// Supply the epoch independently of this store, including after a restart.
-    pub fn mcp_owner(&self, epoch: &str) -> Result<Option<Owner>> {
-        let tx = self.0.unchecked_transaction()?;
-        let version: Option<i64> = tx.query_row(
-            "SELECT max(version) FROM migrations WHERE area='ownership'",
-            [],
-            |r| r.get(0),
-        )?;
-        let installed = tx.table_exists(None, FAMILY)?;
-        if installed {
-            schema(&tx, false)?;
-        }
-        if version.is_none() {
-            ensure!(
-                !installed && !tx.table_exists(None, "owners")?,
-                "missing ownership migration"
-            );
-            return Ok(None);
-        }
-        ensure!(version == Some(3), "incompatible ownership schema");
-        let owner = tx
-            .query_row(
-                "SELECT generation,paused,executor FROM owners WHERE family=?",
-                [FAMILY],
-                |r| {
-                    Ok(Owner {
-                        executor: match r.get::<_, String>(2)?.as_str() {
-                            "rust" => Executor::Rust,
-                            _ => Executor::Legacy,
-                        },
-                        generation: r.get(0)?,
-                        paused: r.get(1)?,
-                    })
-                },
-            )
-            .optional()?;
-        ensure!(!installed || owner.is_some(), "missing MCP token owner");
-        if let Some(o) = &owner {
-            ensure!(installed || o.generation == 1, "missing MCP token replica");
-            require(
-                &tx,
-                Fence {
-                    family: FAMILY,
-                    epoch,
-                    executor: o.executor,
-                    generation: o.generation,
-                },
-                o.paused,
-            )?;
-        }
-        Ok(owner)
-    }
-}
-
-// ── active authority ────────────────────────────────────────────────────────
-// Every call names the reviewed fence; a paused or stale owner refuses.
-// The gateway's principal is never a row here either.
 
 /// What a presented token proved. Neither Debug nor Serialize.
 pub struct Identity {
     pub id: String,
     pub label: String,
     pub scope: String,
-}
-
-/// Who authenticates MCP tokens under one recovery epoch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Authority {
-    /// The family is paused: no token authenticates.
-    Paused,
-    /// The store authenticates, at this generation.
-    Rust(i64),
-}
-
-fn fenced(db: &Connection, f: Fence, paused: bool) -> Result<()> {
-    ensure!(
-        f.family == FAMILY && f.executor == Executor::Rust,
-        "expected Rust MCP owner"
-    );
-    require(db, f, paused)?;
-    schema(db, false)
 }
 
 fn rows(db: &Connection, order: &str) -> Result<Vec<Token>> {
@@ -213,23 +81,11 @@ fn rows(db: &Connection, order: &str) -> Result<Vec<Token>> {
 }
 
 impl Store {
-    /// The owner under `epoch`, as the door decides by it. No family, another
-    /// epoch, a replica without its owner or an owner that is not the
-    /// controller is an error: fail closed.
-    pub fn mcp_authority(&self, epoch: &str) -> Result<Authority> {
-        Ok(match self.mcp_owner(epoch)? {
-            None => anyhow::bail!("no MCP token family"),
-            Some(o) if o.paused => Authority::Paused,
-            Some(o) if o.executor == Executor::Rust => Authority::Rust(o.generation),
-            Some(_) => anyhow::bail!("the MCP tokens are not the controller's"),
-        })
-    }
-
     /// The live row behind `digest` (lowercase SHA-256 hex), or None for an
     /// unknown or revoked one. Reads only.
-    pub fn mcp_identify(&self, f: Fence, digest: &str) -> Result<Option<Identity>> {
+    pub fn mcp_identify(&self, digest: &str) -> Result<Option<Identity>> {
         let tx = self.0.unchecked_transaction()?;
-        fenced(&tx, f, false)?;
+        installed(&tx)?;
         if digest.len() != 64 || !digest.bytes().all(hex) {
             return Ok(None);
         }
@@ -248,12 +104,12 @@ impl Store {
             .optional()?)
     }
 
-    /// Record a use. Only a live row under the current owner is stamped.
-    pub fn mcp_stamp(&mut self, f: Fence, id: &str, now: i64) -> Result<()> {
+    /// Record a use. Only a live row is stamped.
+    pub fn mcp_stamp(&mut self, id: &str, now: i64) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        fenced(&tx, f, false)?;
+        installed(&tx)?;
         tx.execute(
             "UPDATE mcp_tokens SET last_used_at=? WHERE id=? AND revoked_at IS NULL",
             params![now, id],
@@ -263,14 +119,14 @@ impl Store {
     }
 
     /// Every row, newest first, revoked ones included.
-    pub fn mcp_list(&self, f: Fence) -> Result<Vec<Token>> {
+    pub fn mcp_list(&self) -> Result<Vec<Token>> {
         let tx = self.0.unchecked_transaction()?;
-        fenced(&tx, f, false)?;
+        installed(&tx)?;
         rows(&tx, "ORDER BY created_at DESC, id DESC")
     }
 
     /// Store a freshly minted token: its digest only.
-    pub fn mcp_mint(&mut self, f: Fence, row: &Token) -> Result<()> {
+    pub fn mcp_mint(&mut self, row: &Token) -> Result<()> {
         validate(row)?;
         ensure!(
             row.last_used_at.is_none() && row.revoked_at.is_none(),
@@ -279,7 +135,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        fenced(&tx, f, false)?;
+        installed(&tx)?;
         tx.execute(
             "INSERT INTO mcp_tokens(id,label,scope,token_hash,created_at) VALUES(?,?,?,?,?)",
             params![row.id, row.label, row.scope, row.token_hash, row.created_at],
@@ -290,11 +146,11 @@ impl Store {
 
     /// Revoke: true when the id named a row. A second call re-stamps the
     /// time; the token stays refused either way.
-    pub fn mcp_revoke(&mut self, f: Fence, id: &str, now: i64) -> Result<bool> {
+    pub fn mcp_revoke(&mut self, id: &str, now: i64) -> Result<bool> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        fenced(&tx, f, false)?;
+        installed(&tx)?;
         let n = tx.execute(
             "UPDATE mcp_tokens SET revoked_at=? WHERE id=?",
             params![now, id],
@@ -306,7 +162,7 @@ impl Store {
     /// The ids of every revoked row: what a fresh witness is sealed from.
     pub fn mcp_revoked(&self) -> Result<Vec<String>> {
         let tx = self.0.unchecked_transaction()?;
-        schema(&tx, false)?;
+        installed(&tx)?;
         Ok(rows(&tx, "WHERE revoked_at IS NOT NULL")?
             .into_iter()
             .map(|r| r.id)
@@ -314,20 +170,24 @@ impl Store {
     }
 }
 
-/// The family with no token in it, the controller's at once.
+/// The family with no token in it.
 #[cfg(any(test, target_os = "linux"))]
-pub(super) fn begin(tx: &Connection, epoch: &str) -> Result<()> {
-    own(
-        tx,
-        Fence {
-            family: FAMILY,
-            epoch,
-            executor: Executor::Rust,
-            generation: 1,
-        },
-        &checkpoint(&[])?,
+pub(super) fn begin(tx: &Connection) -> Result<()> {
+    ensure!(!started(tx, FAMILY)?, "the MCP tokens already exist");
+    install_runs(tx)?;
+    tx.execute_batch(
+        "CREATE TABLE mcp_tokens(
+                id TEXT PRIMARY KEY,
+                label TEXT NOT NULL,
+                scope TEXT NOT NULL CHECK(scope IN ('read','write')),
+                token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash)=64 AND token_hash NOT GLOB '*[^0-9a-f]*'),
+                created_at INTEGER NOT NULL,
+                last_used_at INTEGER,
+                revoked_at INTEGER
+            ) STRICT;
+            INSERT INTO migrations(area,version) VALUES('mcp_tokens',1);",
     )?;
-    schema(tx, true)
+    Ok(())
 }
 
 pub mod witness;

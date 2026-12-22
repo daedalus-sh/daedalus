@@ -15,19 +15,6 @@ END;
 -- Apply every kind of withdrawal in the same witnessed transaction as
 -- the registry change. Keep tunnels until the provider confirms removal.
 CREATE VIEW withdraw_link(id,public_key) AS SELECT NULL,NULL WHERE 0;
-CREATE TRIGGER end_link INSTEAD OF INSERT ON withdraw_link
-BEGIN
-    UPDATE enrollment_legacy_links SET withdrawn=1 WHERE id=new.id;
-    DELETE FROM enrollment_tokens WHERE node_id=new.id;
-    DELETE FROM enrollment_codes WHERE node_id=new.id;
-    UPDATE enrollment_grants SET state=CASE WHEN peer IS NULL THEN 'ended' ELSE 'cleanup' END
-        WHERE state IN ('active','preparing') AND purpose='machine'
-        AND hex(subject)=upper(new.public_key);
-    UPDATE invitations SET invalidated=1 WHERE locator IN
-        (SELECT locator FROM invitation_keys WHERE hex(subject)=upper(new.public_key))
-        AND NOT EXISTS (SELECT 1 FROM enrollment_grants g
-                        WHERE g.exchange=invitations.exchange AND g.purpose='device');
-END;
 CREATE TRIGGER withdraw_deleted_link AFTER DELETE ON machines
 BEGIN
     INSERT INTO withdraw_link VALUES(old.id,json_extract(old.image,'$.public_key'));

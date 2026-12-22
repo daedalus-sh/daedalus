@@ -9,10 +9,8 @@ use crate::{
     },
     util::Shutdown,
 };
-use daedalus_store::{
-    ownership::{Executor, Fence},
-    Store,
-};
+use daedalus_deploy::ledger::FAMILY;
+use daedalus_store::Store;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -74,13 +72,7 @@ async fn owned_registry_writes() -> Result<()> {
     }
     machines::provide(api);
     let path = dir.join("test.sqlite");
-    let fence = Fence {
-        family: "deploy",
-        epoch: "fixture",
-        generation: 1,
-        executor: Executor::Rust,
-    };
-    let mut ledger = Ledger::open_owned(&path, fence)?;
+    let mut ledger = Ledger::open_owned(&path)?;
     assert!(ledger.owned_apps()?.is_empty());
     let record = |name: &str| json!({"app":{"name":name,"stage":"lab","description":"sample","postgres":false,"objectStorage":false,"litellm":false,"prometheus":false}});
     let create = "registry.create_app";
@@ -140,11 +132,8 @@ async fn owned_registry_writes() -> Result<()> {
         r#"{"ok":true}"#
     );
     assert!(ledger.owned_apps()?.is_empty());
-    let mut store = Store::open(&path)?;
-    assert!(store.pending(fence, 0)?.is_empty() && store.uncertain(fence, 0)?.is_empty());
-    store.pause(fence)?;
-    assert!(call(create, "paused", record("demo")).await.is_err());
-    assert!(ledger.owned_apps().is_err());
+    let store = Store::open(&path)?;
+    assert!(store.pending(FAMILY, 0)?.is_empty() && store.uncertain(FAMILY, 0)?.is_empty());
     Ok(())
 }
 

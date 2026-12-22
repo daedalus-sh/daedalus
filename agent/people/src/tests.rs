@@ -204,16 +204,13 @@ fn the_switch_opens_an_existing_store_once() {
 }
 
 #[cfg(target_os = "linux")]
+const EPOCH: &str = "test-authority";
+#[cfg(target_os = "linux")]
 struct Host(std::path::PathBuf);
 #[cfg(target_os = "linux")]
 impl EnrollmentAuthority for Host {
-    fn fence(&self) -> daedalus_store::ownership::Fence<'_> {
-        daedalus_store::ownership::Fence {
-            family: daedalus_store::ownership::enrollment::FAMILY,
-            epoch: "test-authority",
-            executor: daedalus_store::ownership::Executor::Rust,
-            generation: 2,
-        }
+    fn epoch(&self) -> &str {
+        EPOCH
     }
     fn witness(&self) -> &Path {
         &self.0
@@ -222,27 +219,13 @@ impl EnrollmentAuthority for Host {
 /// `file`'s enrollment is the controller's from here, its witness at `path`.
 #[cfg(target_os = "linux")]
 fn enroll(file: &Path, path: &Path) {
-    use daedalus_store::ownership::{enrollment::Snapshot, Executor, Fence};
+    use daedalus_store::ownership::enrollment::Snapshot;
     use std::os::unix::fs::DirBuilderExt;
     std::fs::DirBuilder::new().mode(0o700).create(path).unwrap();
-    let host = Host(path.into());
     let mut store = Store::open(file).unwrap();
-    let f = Fence {
-        executor: Executor::Legacy,
-        generation: 1,
-        ..host.fence()
-    };
-    store.enroll_family(f).unwrap();
-    store.pause(f).unwrap();
-    let snapshot = Snapshot::parse(
-        br#"{"node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],"node_tunnels":[]}"#,
-    )
-    .unwrap();
-    let hash = snapshot.checkpoint().unwrap();
-    store.import_enrollment(f, &snapshot, &hash).unwrap();
-    let rust = store.transfer(f, Executor::Rust, &hash, &hash).unwrap();
-    store.resume(rust, &hash).unwrap();
-    store.initialize_enrollment_witness(path, rust).unwrap();
+    let empty = Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#).unwrap();
+    store.stage_enrollment(EPOCH, &empty).unwrap();
+    store.initialize_enrollment_witness(path, EPOCH).unwrap();
 }
 
 /// Someone else's hold on the witness (a machine's report) is waited out,

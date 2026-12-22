@@ -9,7 +9,7 @@ use super::super::{
 use super::{
     get, text,
     tools::{obj, s, untrusted, Run},
-    updates::{keep_list, store_selected},
+    updates::keep_list,
     Outcome,
 };
 use crate::api::wire::ApiRequest;
@@ -182,10 +182,7 @@ pub(super) fn dir() -> Result<PathBuf, OpError> {
         .ok_or(OpError::Failed)
 }
 
-async fn runs(ctx: &Context) -> Result<Option<J>, OpError> {
-    if !store_selected(ctx).await {
-        return Ok(None);
-    }
+async fn runs() -> Result<J, OpError> {
     let raw = machines::call(ApiRequest::UpdatesRuns).await??;
     let doc = reports::parse(raw.get()).ok_or(OpError::Failed)?;
     let Some(J::Arr(rows)) = get(&doc, "runs") else {
@@ -201,17 +198,17 @@ async fn runs(ctx: &Context) -> Result<Option<J>, OpError> {
                 .to_vec())
         })
         .collect();
-    Ok(Some(J::Arr(rows)))
+    Ok(J::Arr(rows))
 }
 
-pub(super) async fn projection(ctx: &Context) -> Result<J, OpError> {
+pub(super) async fn projection(_: &Context) -> Result<J, OpError> {
     let dir = dir()?;
     let (images, engine, claude, versions, runs) = tokio::join!(
         read(&dir, IMAGE),
         read(&dir, ENGINE),
         read(&dir, CLAUDE),
         read(&dir, VERSION),
-        runs(ctx)
+        runs()
     );
     let mut fields = vec![
         ("images", images),
@@ -219,9 +216,7 @@ pub(super) async fn projection(ctx: &Context) -> Result<J, OpError> {
         ("claudeCode", claude),
         ("versions", versions),
     ];
-    if let Some(rows) = runs? {
-        fields.push(("runs", rows));
-    }
+    fields.push(("runs", runs?));
     Ok(obj(fields))
 }
 
@@ -413,7 +408,7 @@ pub(super) fn versions(ctx: &Context, _: J, _: bool) -> Run<'_> {
         let dir = dir()?;
         let (games, status) = tokio::join!(games(ctx), read(&dir, VERSION));
         let out = obj(vec![("games", games?), ("lastUpdate", status)]);
-        keep_list(ctx, "versions.pending", &out).await;
+        keep_list("versions.pending", &out).await;
         Ok(Outcome::value(&out))
     })
 }
@@ -486,7 +481,7 @@ mod tests {
             vendor: Box::new(|_| unreachable!()),
             answer: Box::new(|q| {
                 Ok(to_raw_value(&match q {
-                    ApiRequest::UpdatesRuns => json!({"runs":[{"id":7,"generation":1,"kind":"image","operation":"o",
+                    ApiRequest::UpdatesRuns => json!({"runs":[{"id":7,"kind":"image","operation":"o",
                         "principal":"p","state":"applied","phase":"complete","request":"{}","claim":"[]","outcome":null}]}),
                     ApiRequest::RootFollow(q) => {
                         assert_eq!(q.run, "one");
@@ -499,9 +494,7 @@ mod tests {
             }),
         };
         machines::FAKE.scope(fake,async {
-            assert_eq!(runs(&ctx).await.unwrap(),None);
-            std::fs::write(dir.join("updates.json"),r#"{"daedalusExport":1,"schemaVersion":1,"data":{"queue":"store"}}"#).unwrap();
-            let rows=runs(&ctx).await.unwrap().unwrap();
+            let rows=runs().await.unwrap();
             assert_eq!(rows,J::Arr(vec![reports::parse(r#"{"id":7,"kind":"image","principal":"p","state":"applied","phase":"complete","outcome":null}"#).unwrap()]));
             let version=read(&dir,VERSION).await;
             assert_eq!(get(&version,"state"),Some(&s("failed")));

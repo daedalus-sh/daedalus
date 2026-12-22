@@ -1,14 +1,8 @@
-//! Each write on a registry Rust owns.
+//! Each write on the registry.
 use super::*;
 
 const A: &str = "0123456789abcdef";
 const B: &str = "fedcba9876543210";
-const LEGACY: Fence = Fence {
-    family: FAMILY,
-    epoch: "external-1",
-    executor: Executor::Legacy,
-    generation: 1,
-};
 const NOW: &str = "2026-12-18T10:00:00.000000+00:00";
 
 fn image(id: &str, state: &str) -> Image {
@@ -28,20 +22,15 @@ impl Drop for Dir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn owned(name: &str, rows: &[Image]) -> (Dir, Store, Fence<'static>) {
+fn owned(name: &str, rows: &[Image]) -> (Dir, Store) {
     let dir = std::env::temp_dir().join(format!("door-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
-    store.enroll_family(LEGACY).unwrap();
-    store.pause(LEGACY).unwrap();
-    let sum = store.import_machines(LEGACY, rows).unwrap();
-    let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap();
-    store.resume(rust, &sum).unwrap();
-    (Dir(dir), store, rust)
+    store.stage_machines(rows).unwrap();
+    (Dir(dir), store)
 }
-fn call<'a>(fence: Fence<'a>, key: &'a str) -> Call<'a> {
+fn call(key: &str) -> Call<'_> {
     Call {
-        fence,
         principal: "node",
         key,
         now: NOW,
@@ -50,13 +39,13 @@ fn call<'a>(fence: Fence<'a>, key: &'a str) -> Call<'a> {
 
 #[test]
 fn a_sighting_moves_only_its_columns_and_never_back_in_time() -> Result<()> {
-    let (_d, mut store, rust) = owned("observed", &[image(A, "approved")]);
+    let (_d, mut store) = owned("observed", &[image(A, "approved")]);
     let rows = json!({"rows": [
         {"id": A, "facts": {"lan_ip": "192.168.0.9", "last_seen_at": "2026-12-18T09:30:00.123Z"}},
         {"id": B, "facts": {"hostname": "gone"}},
     ]});
     assert_eq!(
-        write(&mut store, &call(rust, "k1"), "observed", &rows)?,
+        write(&mut store, &call("k1"), "observed", &rows)?,
         Value::Null
     );
     let a = store.machine(A)?.unwrap();
@@ -65,19 +54,19 @@ fn a_sighting_moves_only_its_columns_and_never_back_in_time() -> Result<()> {
     assert_eq!(store.machine_journal(0, 8)?.len(), 1);
     // An older sighting moves nothing; a column it may not move is refused.
     let old = json!({"rows": [{"id": A, "facts": {"last_seen_at": "2026-12-18T08:00:00Z"}}]});
-    write(&mut store, &call(rust, "k2"), "observed", &old)?;
+    write(&mut store, &call("k2"), "observed", &old)?;
     assert_eq!(store.machine_journal(0, 8)?.len(), 1);
     let bad = json!({"rows": [{"id": A, "facts": {"state": "approved"}}]});
-    assert!(write(&mut store, &call(rust, "k3"), "observed", &bad).is_err());
-    assert!(store.uncertain(rust, 0)?.is_empty());
+    assert!(write(&mut store, &call("k3"), "observed", &bad).is_err());
+    assert!(store.uncertain(FAMILY, 0)?.is_empty());
     Ok(())
 }
 
 #[test]
 fn a_policy_request_writes_an_approved_row_once_as_the_machine() -> Result<()> {
-    let (_d, mut store, rust) = owned("request", &[image(A, "approved"), image(B, "revoked")]);
+    let (_d, mut store) = owned("request", &[image(A, "approved"), image(B, "revoked")]);
     let set = json!({"id": A, "set": {"awakeHold": true}});
-    let row = write(&mut store, &call(rust, "k1"), "policy_request", &set)?;
+    let row = write(&mut store, &call("k1"), "policy_request", &set)?;
     assert_eq!(
         row,
         json!({"id": A, "hostname": "pc", "policy": {"awakeHold": true}})
@@ -87,12 +76,12 @@ fn a_policy_request_writes_an_approved_row_once_as_the_machine() -> Result<()> {
     assert_eq!(a["policy_changed_at"], NOW);
     // Held already, or not approved: nothing written, undefined to Node.
     assert_eq!(
-        write(&mut store, &call(rust, "k2"), "policy_request", &set)?,
+        write(&mut store, &call("k2"), "policy_request", &set)?,
         Value::Null
     );
     let revoked = json!({"id": B, "set": {"awakeHold": true}});
     assert_eq!(
-        write(&mut store, &call(rust, "k3"), "policy_request", &revoked)?,
+        write(&mut store, &call("k3"), "policy_request", &revoked)?,
         Value::Null
     );
     assert_eq!(store.machine_journal(0, 8)?.len(), 1);
@@ -101,23 +90,20 @@ fn a_policy_request_writes_an_approved_row_once_as_the_machine() -> Result<()> {
 
 #[test]
 fn a_phone_keeps_its_facts() -> Result<()> {
-    let (_d, mut store, rust) = owned("device", &[image(A, "approved")]);
+    let (_d, mut store) = owned("device", &[image(A, "approved")]);
     let later = json!({"id": A, "device": {"model": "iPhone17,2"}});
-    write(&mut store, &call(rust, "k1"), "device", &later)?;
+    write(&mut store, &call("k1"), "device", &later)?;
     assert_eq!(store.machine(A)?.unwrap()["device"]["model"], "iPhone17,2");
     Ok(())
 }
 
 #[test]
-fn only_the_rust_owner_writes_and_a_key_runs_once() -> Result<()> {
-    let (_d, mut store, rust) = owned("fence", &[image(A, "approved")]);
+fn a_key_runs_once() -> Result<()> {
+    let (_d, mut store) = owned("once", &[image(A, "approved")]);
     let device = json!({"id": A, "device": {}});
-    assert!(write(&mut store, &call(LEGACY, "k1"), "device", &device).is_err());
-    write(&mut store, &call(rust, "k1"), "device", &device)?;
-    assert!(write(&mut store, &call(rust, "k1"), "device", &device).is_err());
-    assert!(write(&mut store, &call(rust, "k2"), "nothing", &device).is_err());
-    store.pause(rust)?;
-    assert!(write(&mut store, &call(rust, "k3"), "device", &device).is_err());
+    write(&mut store, &call("k1"), "device", &device)?;
+    assert!(write(&mut store, &call("k1"), "device", &device).is_err());
+    assert!(write(&mut store, &call("k2"), "nothing", &device).is_err());
     Ok(())
 }
 
@@ -137,16 +123,13 @@ fn runner_archive_tracks_platform_and_never_reactivates_a_node() -> Result<()> {
         assert!(writes.is_empty());
         assert_eq!(answer, false);
     }
-    let (_d, mut store, rust) = owned("runner-pin", &[row]);
+    let (_d, mut store) = owned("runner-pin", &[row]);
     let mut wrong = input.clone();
     wrong["pin"]["url"]=json!("https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz");
-    assert!(write(&mut store, &call(rust, "wrong"), "runner_pin", &wrong).is_err());
+    assert!(write(&mut store, &call("wrong"), "runner_pin", &wrong).is_err());
+    assert_eq!(write(&mut store, &call("one"), "runner_pin", &input)?, true);
     assert_eq!(
-        write(&mut store, &call(rust, "one"), "runner_pin", &input)?,
-        true
-    );
-    assert_eq!(
-        write(&mut store, &call(rust, "two"), "runner_pin", &input)?,
+        write(&mut store, &call("two"), "runner_pin", &input)?,
         false
     );
     assert_eq!(
@@ -167,20 +150,20 @@ fn a_write_beside_the_reconciler_is_never_judged_crashed() -> Result<()> {
             Ok(None)
         }
     }
-    let (dir, mut store, rust) = owned("beside", &[image(A, "approved")]);
+    let (dir, mut store) = owned("beside", &[image(A, "approved")]);
     let mut second = Store::open(&dir.0.join("core.sqlite"))?;
     let done = std::sync::atomic::AtomicBool::new(false);
     let (written, judged) = std::thread::scope(|s| {
         let owner = s.spawn(|| {
             let mut judged = 0;
             while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                judged += super::super::reconcile(&mut second, rust, &mut Nothing).unwrap();
+                judged += super::super::reconcile(&mut second, &mut Nothing).unwrap();
             }
             judged
         });
         let written = (0..200).try_for_each(|n| {
             let device = json!({"id": A, "device": {"n": n}});
-            write(&mut store, &call(rust, &format!("k{n}")), "device", &device).map(drop)
+            write(&mut store, &call(&format!("k{n}")), "device", &device).map(drop)
         });
         done.store(true, std::sync::atomic::Ordering::Relaxed);
         (written, owner.join().unwrap())

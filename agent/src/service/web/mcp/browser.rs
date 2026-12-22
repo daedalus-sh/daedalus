@@ -7,7 +7,7 @@
 //! (`writes.rs`): one implementation, three doors, each wording the same
 //! outcome its own way. The browser's words are Node's: a flow answers
 //! `{ ok: true, id, ...value }` or `{ ok: false, code, reason }`; a thrown
-//! error (a moving queue, a controller refusal the flow let through, a
+//! error (an unreadable queue, a controller refusal the flow let through, a
 //! validator that refused the input) is a failure with its reason.
 //!
 //! The actor of a write is the grant's (`machine_writes::GRANT`), never an

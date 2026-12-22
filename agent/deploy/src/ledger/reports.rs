@@ -1,5 +1,5 @@
 //! Keep outbound reports in the existing request journal. An unanswered
-//! attempt prevents handoff and can only be resumed with a read. Do not
+//! attempt can only be resumed with a read. Do not
 //! retain log output, API credentials or GitHub responses here.
 use super::*;
 use anyhow::{ensure, Result};

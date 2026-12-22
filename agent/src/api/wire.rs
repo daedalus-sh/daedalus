@@ -880,7 +880,7 @@ impl std::fmt::Debug for EnrollmentDevice {
 /// `machines.unknown`: the machines' runs that ended `unknown`, newest
 /// first (store `unknown_runs`): sent without an answer and with nothing
 /// to inspect, so neither applied nor cancelled. Never sent again; the
-/// operator re-issues one if needed. Empty unless Rust owns the machines.
+/// operator re-issues one if needed.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MachinesUnknownRuns {
@@ -908,8 +908,6 @@ pub struct MachinesRowsAsk {
 
 /// The rows of the table the controller's store holds, each its image
 /// (Postgres column names, timestamps as text), in no particular order.
-/// Refused unless Rust owns the machines; paused in a handoff it still
-/// answers, since nothing then writes them.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, Serialize)]
 pub struct MachineRows {
@@ -947,31 +945,15 @@ pub struct ThemeChoice {
     pub scheme: String,
 }
 
-/// Who owns the update family (store crate `ownership::updates`): nobody
-/// yet (`none`: the app's setting, never handed over), the app, or the
-/// controller.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum UpdatesOwner {
-    None,
-    Legacy,
-    Rust,
-}
-
-/// `updates.queue.read`: the owner, and the queue once the store holds a
-/// copy. `queue` is its JSON text (lib/update-queue.ts `QueueItem[]`),
-/// `sha256` the digest a handoff compares.
+/// `updates.queue.read`: the queue. `queue` is its JSON text
+/// (lib/update-queue.ts `QueueItem[]`), `sha256` the digest
+/// `updates.queue.run` compares.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct UpdatesQueue {
-    pub owner: UpdatesOwner,
-    /// A handoff is running: nothing is written until it ends.
-    pub paused: bool,
-    pub generation: i64,
-    pub revision: Option<i64>,
-    pub queue: Option<String>,
-    pub sha256: Option<String>,
+    pub revision: i64,
+    pub queue: String,
+    pub sha256: String,
 }
 
 /// `updates.queue.write`: the whole queue, if the store still holds
@@ -986,15 +968,13 @@ pub struct UpdatesQueueWrite {
     pub actor: String,
 }
 
-/// How a `updates.queue.write` ended. `not_owner`: the controller does not
-/// hold the queue now (a handoff is running or it is the app's).
+/// How a `updates.queue.write` ended.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdatesQueueOutcome {
     Written,
     Conflict,
-    NotOwner,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1002,7 +982,7 @@ pub enum UpdatesQueueOutcome {
 pub struct UpdatesQueueWritten {
     pub outcome: UpdatesQueueOutcome,
     /// The revision now: the new one when written, the current one else.
-    pub revision: Option<i64>,
+    pub revision: i64,
 }
 
 /// `updates.queue.run`'s parameters: who runs it, and the digest of the
@@ -1035,7 +1015,6 @@ pub enum UpdatesRunState {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct UpdatesRun {
     pub id: i64,
-    pub generation: i64,
     pub kind: String,
     pub operation: String,
     pub principal: String,

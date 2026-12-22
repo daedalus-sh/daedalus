@@ -1,7 +1,6 @@
 //! A new site's first rows. Everything the controller guards starts here, in
 //! one transaction: the people's tables, the machines, the MCP tokens and
-//! enrollment, each family the controller's from its first row, and the
-//! store's half of the witness.
+//! enrollment, and the store's half of the witness.
 //!
 //! This runs only while root's first-start marker stands (the agent's
 //! `controller/first_start.rs`). Root makes the marker when nothing of an
@@ -22,19 +21,12 @@ pub fn witness_present(path: &Path) -> Result<bool> {
     }
 }
 
-/// No family has an owner and no person is known: a store no controller ever
+/// No family started and no person is known: a store no controller ever
 /// served from.
 fn untouched(db: &Connection) -> Result<bool> {
-    for table in ["owners", "people"] {
-        if db.table_exists(None, table)?
-            && db.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| {
-                r.get::<_, bool>(0)
-            })?
-        {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    Ok(version(db, "ownership")?.is_none()
+        && (!db.table_exists(None, "people")?
+            || !db.query_row("SELECT EXISTS(SELECT 1 FROM people)", [], |r| r.get(0))?))
 }
 
 impl Store {
@@ -54,15 +46,14 @@ impl Store {
     pub fn found_site(
         &mut self,
         path: &Path,
-        f: Fence,
-        machines_epoch: &str,
-        mcp_epoch: &str,
+        epoch: &str,
         seal: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
         let lock = Locked::open(path, false)?;
         let has = |name: &str| path.join(name).try_exists();
-        if self.holds_family(enrollment::FAMILY)? {
-            check(&self.0, f).context("the database belongs to another enrollment record")?;
+        if self.has_family(enrollment::FAMILY)? {
+            enrollment::active(&self.0, epoch)
+                .context("the database belongs to another enrollment record")?;
             if has("pending")? {
                 ensure!(
                     self.0.query_row(
@@ -81,9 +72,9 @@ impl Store {
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
             ensure!(untouched(&tx)?, "the database is not a new one");
             people::install(&tx)?;
-            machines::begin(&tx, machines_epoch)?;
-            mcp::begin(&tx, mcp_epoch)?;
-            enrollment::begin(&tx, f)?;
+            machines::begin(&tx)?;
+            mcp::begin(&tx)?;
+            enrollment::begin(&tx, epoch)?;
             install(
                 &tx,
                 lock.pending(OpenOptions::new().create(true).truncate(true))?,
@@ -93,7 +84,7 @@ impl Store {
             lock.publish()?;
         }
         drop(lock);
-        self.with_current_sessions(path, f, |_| Ok(()))
+        self.with_current_sessions(path, epoch, |_| Ok(()))
     }
 }
 

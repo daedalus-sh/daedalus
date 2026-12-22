@@ -23,13 +23,6 @@ impl Drop for Fixture {
     }
 }
 
-const LEGACY: Fence = Fence {
-    family: FAMILY,
-    epoch: "external-1",
-    executor: Executor::Legacy,
-    generation: 1,
-};
-
 fn item(container: &str, to_tag: Option<&str>) -> Item {
     Item {
         container: container.into(),
@@ -41,18 +34,12 @@ fn item(container: &str, to_tag: Option<&str>) -> Item {
     }
 }
 
-/// The handoff in: pause the legacy owner, import, compare, transfer,
-/// resume. Returns the Rust fence.
-fn hand_in(s: &mut Store, queue: &[Item]) -> Fence<'static> {
-    s.enroll_family(LEGACY).unwrap();
-    s.pause(LEGACY).unwrap();
-    let sum = s.import_updates(LEGACY, queue, "op").unwrap();
-    // The app's copy, read again after the import, canonicalized.
-    let replica = digest(&parse_queue(&serde_json::to_vec(queue).unwrap()).unwrap());
-    assert_eq!(s.updates_checkpoint(LEGACY).unwrap(), sum);
-    let rust = s.transfer(LEGACY, Executor::Rust, &sum, &replica).unwrap();
-    s.resume(rust, &sum).unwrap();
-    rust
+/// A started family holding `queue`.
+fn begin(s: &mut Store, queue: &[Item]) {
+    assert!(s.begin_updates().unwrap());
+    if !queue.is_empty() {
+        s.write_update_queue(0, queue, "op").unwrap();
+    }
 }
 
 fn image_request(targets: &[(&str, Option<&str>)]) -> Value {
@@ -62,13 +49,13 @@ fn image_request(targets: &[(&str, Option<&str>)]) -> Value {
     })
 }
 
-fn admit(s: &mut Store, f: Fence, key: &str, kind: Kind, claims: bool) -> Result<i64> {
+fn admit(s: &mut Store, key: &str, kind: Kind, claims: bool) -> Result<i64> {
     let request = if kind == Kind::Image && !claims {
         image_request(&[("grafana", Some("12.1"))])
     } else {
         json!({"queue": claims})
     };
-    let (a, _) = s.admit_update(f, "op", key, "image.update", kind, &request, claims, true)?;
+    let (a, _) = s.admit_update("op", key, "image.update", kind, &request, claims, true)?;
     Ok(match a {
         Admission::New(id) | Admission::Existing(id) => id,
     })
@@ -83,84 +70,51 @@ fn states(s: &Store, session: &str) -> Vec<(i64, State)> {
 }
 
 #[test]
-fn a_fresh_store_has_no_queue_and_the_legacy_owner_cannot_write_it() {
+fn a_fresh_store_has_no_queue_until_it_starts_and_starts_once() {
     let dir = Fixture::new("fresh");
     let mut s = dir.open();
     assert!(s.update_queue().is_err());
-    s.enroll_family(LEGACY).unwrap();
-    // Not paused: no import.
-    assert!(s.import_updates(LEGACY, &[], "op").is_err());
-    s.pause(LEGACY).unwrap();
-    s.import_updates(LEGACY, &[], "op").unwrap();
-    assert_eq!(s.update_queue().unwrap().1, Vec::<Item>::new());
-    // The legacy owner holds the queue in the app: the store's copy is not
-    // its to write, nor is it the Rust owner's before the transfer.
-    assert!(s.write_update_queue(LEGACY, 1, &[], "op").is_err());
-    let not_yet = Fence {
-        executor: Executor::Rust,
-        generation: 2,
-        ..LEGACY
-    };
-    assert!(s.write_update_queue(not_yet, 1, &[], "op").is_err());
-}
-
-#[test]
-fn handoff_in_edits_and_the_way_back_carry_the_latest_queue() {
-    let dir = Fixture::new("handoff");
-    let mut s = dir.open();
+    assert!(s.write_update_queue(0, &[], "op").is_err());
+    assert!(!s.updates_installed().unwrap());
     let queued = [item("grafana", Some("12.1"))];
-    let rust = hand_in(&mut s, &queued);
+    begin(&mut s, &queued);
+    assert!(!s.begin_updates().unwrap());
     let (r, q) = s.update_queue().unwrap();
-    assert_eq!(q, queued);
-    // A pin added and one taken away; a second tab's stale write conflicts.
+    assert_eq!((r, &q[..]), (1, &queued[..]));
+    // A pin added; a second tab's stale write conflicts.
     let more = [item("grafana", Some("12.1")), item("loki", None)];
     assert_eq!(
-        s.write_update_queue(rust, r, &more, "op").unwrap(),
+        s.write_update_queue(r, &more, "op").unwrap(),
         QueueWrite::Written { revision: r + 1 }
     );
     assert_eq!(
-        s.write_update_queue(rust, r, &[], "tab2").unwrap(),
+        s.write_update_queue(r, &[], "tab2").unwrap(),
         QueueWrite::Conflict { revision: r + 1 }
     );
-    // A transfer compared against a copy that differs is refused.
-    s.pause(rust).unwrap();
-    let back = s.updates_handback(rust).unwrap();
-    assert_eq!(back, more);
-    let sum = s.updates_checkpoint(rust).unwrap();
-    assert!(s
-        .transfer(rust, Executor::Legacy, &sum, &digest(&queued))
-        .is_err());
-    let legacy = s
-        .transfer(rust, Executor::Legacy, &sum, &digest(&back))
-        .unwrap();
-    assert_eq!(legacy.generation, 3);
-    s.resume(legacy, &sum).unwrap();
-    // The Rust owner of generation 2 writes nothing any more.
-    assert!(s.write_update_queue(rust, r + 1, &[], "op").is_err());
+    assert_eq!(s.update_queue().unwrap().1, more);
 }
 
 #[test]
 fn pending_running_and_uncertain_are_told_apart() {
     let dir = Fixture::new("states");
     let mut s = dir.open();
-    let rust = hand_in(&mut s, &[]);
-    let id = admit(&mut s, rust, "k1", Kind::Image, false).unwrap();
+    begin(&mut s, &[]);
+    let id = admit(&mut s, "k1", Kind::Image, false).unwrap();
     assert_eq!(states(&s, "boot-1"), [(id, State::Pending)]);
-    s.begin_update(rust, id, "boot-1", "unit-a", true).unwrap();
+    s.begin_update(id, "boot-1", "unit-a", true).unwrap();
     // Running in the life that handed it over.
     assert_eq!(states(&s, "boot-1"), [(id, State::Running)]);
     // The controller restarted: nobody can vouch for the worker.
     assert_eq!(states(&s, "boot-2"), [(id, State::Uncertain)]);
     // A second begin is refused: exactly one caller takes the run.
-    assert!(s.begin_update(rust, id, "boot-1", "unit-b", true).is_err());
+    assert!(s.begin_update(id, "boot-1", "unit-b", true).is_err());
     // The worker vanished without a result: uncertain in every life.
-    s.lose_update(rust, id).unwrap();
+    s.lose_update(id).unwrap();
     assert_eq!(states(&s, "boot-1"), [(id, State::Uncertain)]);
     // The kind's target stays held: no second image run while unknown.
-    assert!(admit(&mut s, rust, "k2", Kind::Image, false).is_err());
+    assert!(admit(&mut s, "k2", Kind::Image, false).is_err());
     // Settled from what the box shows, not run again.
     s.reconcile_update(
-        rust,
         id,
         Observation::NotApplied,
         &json!({"state": "failed"}),
@@ -169,10 +123,9 @@ fn pending_running_and_uncertain_are_told_apart() {
     )
     .unwrap();
     assert_eq!(states(&s, "boot-1"), [(id, State::Cancelled)]);
-    let id2 = admit(&mut s, rust, "k2", Kind::Image, false).unwrap();
-    s.begin_update(rust, id2, "boot-1", "unit-c", true).unwrap();
+    let id2 = admit(&mut s, "k2", Kind::Image, false).unwrap();
+    s.begin_update(id2, "boot-1", "unit-c", true).unwrap();
     s.finish_update(
-        rust,
         id2,
         "unit-c",
         Observation::Applied,
@@ -183,76 +136,43 @@ fn pending_running_and_uncertain_are_told_apart() {
     .unwrap();
     assert_eq!(states(&s, "boot-1")[1], (id2, State::Applied));
     // One kind does not hold another's target.
-    admit(&mut s, rust, "k3", Kind::Version, false).unwrap();
-    admit(&mut s, rust, "k4", Kind::Engine, false).unwrap();
+    admit(&mut s, "k3", Kind::Version, false).unwrap();
+    admit(&mut s, "k4", Kind::Engine, false).unwrap();
 }
 
 #[test]
-fn a_late_worker_is_refused_also_after_the_family_came_back() {
+fn a_late_worker_is_refused() {
     let dir = Fixture::new("late");
     let mut s = dir.open();
-    let rust = hand_in(&mut s, &[]);
-    let id = admit(&mut s, rust, "k1", Kind::Image, false).unwrap();
-    s.begin_update(rust, id, "boot-1", "unit-a", true).unwrap();
-    // The handoff back pauses: the running attempt is not cancelled, and
-    // the transfer waits for it.
-    s.pause(rust).unwrap();
-    assert_eq!(states(&s, "boot-1"), [(id, State::Running)]);
-    let sum = s.updates_checkpoint(rust);
-    assert!(sum.is_err(), "drain first");
+    begin(&mut s, &[]);
+    let id = admit(&mut s, "k1", Kind::Image, false).unwrap();
+    s.begin_update(id, "boot-1", "unit-a", true).unwrap();
     // It goes quiet; the controller inspects the box and settles it.
-    s.lose_update(rust, id).unwrap();
-    s.reconcile_update(
-        rust,
-        id,
-        Observation::Applied,
-        &json!({"state": "done"}),
-        true,
-        "op",
-    )
-    .unwrap();
-    let sum = s.updates_checkpoint(rust).unwrap();
-    let legacy = s.transfer(rust, Executor::Legacy, &sum, &sum).unwrap();
-    s.resume(legacy, &sum).unwrap();
-    // The worker of generation 2 wakes up: refused at finish.
-    let late = |s: &mut Store, f: Fence| {
-        s.finish_update(
-            f,
-            id,
-            "unit-a",
-            Observation::Applied,
-            &json!({"state": "done"}),
-            true,
-            "op",
-        )
-    };
-    assert!(late(&mut s, rust).is_err());
-    // And again after the family moved back to Rust (generation 4).
-    s.pause(legacy).unwrap();
-    let sum = s.updates_checkpoint(legacy).unwrap();
-    let rust4 = s.transfer(legacy, Executor::Rust, &sum, &sum).unwrap();
-    s.resume(rust4, &sum).unwrap();
-    assert_eq!(rust4.generation, 4);
-    assert!(late(&mut s, rust).is_err());
-    assert!(late(&mut s, rust4).is_err(), "settled runs stay settled");
-    assert!(s.lose_update(rust, id).is_err());
-    assert!(s.begin_update(rust, id, "boot-2", "unit-a", true).is_err());
+    s.lose_update(id).unwrap();
+    let done = json!({"state": "done"});
+    s.reconcile_update(id, Observation::Applied, &done, true, "op")
+        .unwrap();
+    // The worker wakes up: refused at finish.
+    assert!(s
+        .finish_update(id, "unit-a", Observation::Applied, &done, true, "op")
+        .is_err());
+    assert!(s.lose_update(id).is_err());
+    assert!(s.begin_update(id, "boot-2", "unit-a", true).is_err());
 }
 
 #[test]
 fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
     let dir = Fixture::new("claim");
     let mut s = dir.open();
-    let rust = hand_in(&mut s, &[]);
+    begin(&mut s, &[]);
     // An empty queue is not a run.
-    assert!(admit(&mut s, rust, "q0", Kind::Image, true).is_err());
+    assert!(admit(&mut s, "q0", Kind::Image, true).is_err());
     let (r, _) = s.update_queue().unwrap();
     let batch = [item("grafana", Some("12.1")), item("loki", None)];
-    s.write_update_queue(rust, r, &batch, "op").unwrap();
+    s.write_update_queue(r, &batch, "op").unwrap();
     let request = json!({"queue": true});
     let (a, claim) = s
         .admit_update(
-            rust,
             "op",
             "q1",
             "updates.queue_run",
@@ -267,7 +187,6 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
     // The same request again is the same run with the same batch.
     let (again, claim2) = s
         .admit_update(
-            rust,
             "op",
             "q1",
             "updates.queue_run",
@@ -279,19 +198,18 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
         .unwrap();
     assert_eq!((again, claim2), (Admission::Existing(id), claim));
     // Another door, another key: the batch is not claimed twice.
-    assert!(admit(&mut s, rust, "q2", Kind::Image, true).is_err());
+    assert!(admit(&mut s, "q2", Kind::Image, true).is_err());
     // The queue is still edited while it runs.
-    s.begin_update(rust, id, "boot-1", "unit-a", true).unwrap();
+    s.begin_update(id, "boot-1", "unit-a", true).unwrap();
     let (r, _) = s.update_queue().unwrap();
     let changed = [
         item("grafana", Some("12.2")),
         item("loki", None),
         item("tempo", None),
     ];
-    s.write_update_queue(rust, r, &changed, "op").unwrap();
+    s.write_update_queue(r, &changed, "op").unwrap();
     // A failed batch stays queued as chosen.
     s.finish_update(
-        rust,
         id,
         "unit-a",
         Observation::NotApplied,
@@ -304,7 +222,6 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
     // One that landed takes only the exact items it claimed.
     let (_, claim) = s
         .admit_update(
-            rust,
             "op",
             "q3",
             "updates.queue_run",
@@ -316,18 +233,17 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
         .unwrap();
     let id = s.update_runs("b", 0, 64).unwrap().last().unwrap().id;
     assert_eq!(claim.as_deref(), Some(&changed[..]));
-    s.begin_update(rust, id, "boot-1", "unit-b", true).unwrap();
+    s.begin_update(id, "boot-1", "unit-b", true).unwrap();
     let (r, _) = s.update_queue().unwrap();
     let during = [
         item("grafana", Some("12.3")),
         item("loki", None),
         item("tempo", None),
     ];
-    s.write_update_queue(rust, r, &during, "op").unwrap();
+    s.write_update_queue(r, &during, "op").unwrap();
     // Landing needs an applied observation.
     assert!(s
         .finish_update(
-            rust,
             id,
             "unit-b",
             Observation::NotApplied,
@@ -337,7 +253,6 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
         )
         .is_err());
     s.finish_update(
-        rust,
         id,
         "unit-b",
         Observation::Applied,
@@ -353,14 +268,10 @@ fn a_batch_is_claimed_once_and_leaves_the_queue_only_when_it_landed() {
 fn artifacts_are_resolved_when_the_run_executes() {
     let dir = Fixture::new("fresh-artifacts");
     let mut s = dir.open();
-    // A queue carrying a resolved digest is not the app's queue.
-    let with_digest = br#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":"","digest":"sha256:00"}]"#;
-    assert!(parse_queue(with_digest).is_err());
-    assert!(parse_queue(br#"[{"container":"grafana","toTag":"12.1@sha256:00","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#).is_err());
-    let rust = hand_in(&mut s, &[]);
+    begin(&mut s, &[]);
     let (r, _) = s.update_queue().unwrap();
     assert!(s
-        .write_update_queue(rust, r, &[item("grafana", Some("sha256:00"))], "op")
+        .write_update_queue(r, &[item("grafana", Some("sha256:00"))], "op")
         .is_err());
     // A request with a resolved artifact is refused at admission.
     for request in [
@@ -369,7 +280,6 @@ fn artifacts_are_resolved_when_the_run_executes() {
     ] {
         assert!(s
             .admit_update(
-                rust,
                 "op",
                 "d",
                 "image.update",
@@ -380,59 +290,23 @@ fn artifacts_are_resolved_when_the_run_executes() {
             )
             .is_err());
     }
-    // A run admitted before a pause never executes after it: the pause
-    // cancels it, and the next owner admits it again from the queue as it
-    // then is, to be resolved then.
-    s.write_update_queue(rust, r, &[item("grafana", Some("12.1"))], "op")
-        .unwrap();
-    let id = admit(&mut s, rust, "q1", Kind::Image, true).unwrap();
-    s.pause(rust).unwrap();
-    assert_eq!(states(&s, "boot-1"), [(id, State::Cancelled)]);
-    let sum = s.updates_checkpoint(rust).unwrap();
-    let legacy = s.transfer(rust, Executor::Legacy, &sum, &sum).unwrap();
-    s.resume(legacy, &sum).unwrap();
-    s.pause(legacy).unwrap();
-    let rust4 = s.transfer(legacy, Executor::Rust, &sum, &sum).unwrap();
-    s.resume(rust4, &sum).unwrap();
-    assert!(s.begin_update(rust, id, "boot-1", "unit-a", true).is_err());
-    assert!(s.begin_update(rust4, id, "boot-1", "unit-a", true).is_err());
-    let id2 = admit(&mut s, rust4, "q2", Kind::Image, true).unwrap();
-    assert!(id2 > id);
-    s.begin_update(rust4, id2, "boot-1", "unit-a", true)
-        .unwrap();
 }
 
 #[test]
-fn lists_are_kept_by_the_rust_owner_and_dropped_by_an_import() {
+fn a_list_is_kept_with_when_it_was_computed() {
     let dir = Fixture::new("lists");
     let mut s = dir.open();
-    let rust = hand_in(&mut s, &[]);
+    begin(&mut s, &[]);
     assert_eq!(s.update_list("updates.pending").unwrap(), None);
     let body = json!({"behind": 1, "images": [{"container": "grafana"}]});
-    s.write_update_list(rust, "updates.pending", &body, 1_700_000_000)
+    s.write_update_list("updates.pending", &body, 1_700_000_000)
         .unwrap();
     assert_eq!(
         s.update_list("updates.pending").unwrap(),
         Some((body.clone(), 1_700_000_000))
     );
-    assert!(s
-        .write_update_list(rust, "updates.status", &body, 1)
-        .is_err());
+    assert!(s.write_update_list("updates.status", &body, 1).is_err());
     assert!(s.update_list("nope").is_err());
-    // Back to the app and in again: the lists start empty.
-    s.pause(rust).unwrap();
-    assert!(s
-        .write_update_list(rust, "versions.pending", &body, 1)
-        .is_err());
-    let sum = s.updates_checkpoint(rust).unwrap();
-    let legacy = s.transfer(rust, Executor::Legacy, &sum, &sum).unwrap();
-    s.resume(legacy, &sum).unwrap();
-    assert!(s
-        .write_update_list(legacy, "versions.pending", &body, 1)
-        .is_err());
-    s.pause(legacy).unwrap();
-    s.import_updates(legacy, &[], "op").unwrap();
-    assert_eq!(s.update_list("updates.pending").unwrap(), None);
 }
 
 /// Reopen the store between every step: the state a crash leaves is the
@@ -442,46 +316,23 @@ fn lists_are_kept_by_the_rust_owner_and_dropped_by_an_import() {
 fn every_boundary_survives_a_restart() {
     let dir = Fixture::new("restart");
     let queued = [item("grafana", Some("12.1"))];
-    {
-        let mut s = dir.open();
-        s.enroll_family(LEGACY).unwrap();
-        s.pause(LEGACY).unwrap();
-    }
-    let sum = {
-        let mut s = dir.open();
-        // Paused across the restart: the import may run (again).
-        s.import_updates(LEGACY, &queued, "op").unwrap();
-        s.import_updates(LEGACY, &queued, "op").unwrap()
-    };
-    let rust = {
-        let mut s = dir.open();
-        assert_eq!(s.updates_checkpoint(LEGACY).unwrap(), sum);
-        s.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap()
-    };
-    {
-        let mut s = dir.open();
-        // Transferred but not resumed: no writes, no runs yet.
-        assert!(admit(&mut s, rust, "q1", Kind::Image, true).is_err());
-        assert!(s.transfer(LEGACY, Executor::Rust, &sum, &sum).is_err());
-        s.resume(rust, &sum).unwrap();
-    }
+    begin(&mut dir.open(), &queued);
     let id = {
         let mut s = dir.open();
-        admit(&mut s, rust, "q1", Kind::Image, true).unwrap()
+        admit(&mut s, "q1", Kind::Image, true).unwrap()
     };
     {
         let mut s = dir.open();
         // The retry after a lost acknowledgement finds the same run.
-        assert_eq!(admit(&mut s, rust, "q1", Kind::Image, true).unwrap(), id);
-        s.begin_update(rust, id, "boot-1", "unit-a", true).unwrap();
+        assert_eq!(admit(&mut s, "q1", Kind::Image, true).unwrap(), id);
+        s.begin_update(id, "boot-1", "unit-a", true).unwrap();
     }
     {
         let mut s = dir.open();
         // The controller came back: the run is uncertain, never resent.
         assert_eq!(states(&s, "boot-2"), [(id, State::Uncertain)]);
-        assert!(s.begin_update(rust, id, "boot-2", "unit-b", true).is_err());
+        assert!(s.begin_update(id, "boot-2", "unit-b", true).is_err());
         s.reconcile_update(
-            rust,
             id,
             Observation::Applied,
             &json!({"state": "done"}),
@@ -499,7 +350,7 @@ fn every_boundary_survives_a_restart() {
 fn a_later_schema_is_refused() {
     let dir = Fixture::new("schema");
     let mut s = dir.open();
-    hand_in(&mut s, &[]);
+    begin(&mut s, &[]);
     s.0.execute(
         "INSERT INTO migrations(area,version) VALUES('updates',2)",
         [],
@@ -512,25 +363,17 @@ fn a_later_schema_is_refused() {
 fn the_last_runs_are_a_tail_of_the_newest_and_never_the_history() {
     let fixture = Fixture::new("tail");
     let mut s = fixture.open();
-    let rust = hand_in(&mut s, &[]);
+    begin(&mut s, &[]);
     assert!(s.last_update_runs("boot-1", 5).unwrap().is_empty());
     let mut ids = Vec::new();
     for n in 0..8 {
-        let id = admit(&mut s, rust, &format!("k{n}"), Kind::Image, false).unwrap();
+        let id = admit(&mut s, &format!("k{n}"), Kind::Image, false).unwrap();
         ids.push(id);
         let tail = s.last_update_runs("boot-1", 5).unwrap();
         let tail: Vec<i64> = tail.iter().map(|r| r.id).collect();
         assert_eq!(tail, ids[ids.len().saturating_sub(5)..]);
-        s.begin_update(rust, id, "boot-1", "unit", true).unwrap();
-        s.finish_update(
-            rust,
-            id,
-            "unit",
-            Observation::NotApplied,
-            &json!({}),
-            false,
-            "op",
-        )
-        .unwrap();
+        s.begin_update(id, "boot-1", "unit", true).unwrap();
+        s.finish_update(id, "unit", Observation::NotApplied, &json!({}), false, "op")
+            .unwrap();
     }
 }

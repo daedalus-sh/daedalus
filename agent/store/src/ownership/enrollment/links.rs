@@ -1,9 +1,9 @@
-//! A one-time exception for keys already approved at transfer. The source
-//! is the compared machine registry, never a network address or token.
+//! A one-time exception for keys approved before the signed grants. The source
+//! is the machine registry of that day, never a network address or token.
 //! Any subsequent withdrawal or enrollment permanently ends the exception.
 use super::*;
 
-// Only the host witness (Linux) hands a store over.
+// Only the host witness (Linux) starts it.
 #[cfg(target_os = "linux")]
 pub(in crate::ownership) fn freeze(tx: &Connection) -> Result<()> {
     tx.execute_batch(
@@ -20,8 +20,8 @@ pub(in crate::ownership) fn freeze(tx: &Connection) -> Result<()> {
         return Ok(());
     }
     machines::installed(tx)?;
-    ensure!(tx.query_row("SELECT EXISTS(SELECT 1 FROM owners WHERE family='machines' AND executor='rust' AND paused=0)",[],|r|r.get::<_,bool>(0))?,"machine owner not ready");
     tx.execute_batch(include_str!("links.sql"))?;
+    tx.execute_batch(END_LINK)?;
     Ok(())
 }
 
@@ -37,15 +37,15 @@ impl Store {
         db.pragma_update(None, "trusted_schema", false)?;
         ensure!(
             db.pragma_query_value(None, "application_id", |r| r.get::<_, i64>(0))? == APP_ID
-                && db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? == 1,
+                && db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? == VERSION,
             "incompatible enrollment store"
         );
         Ok(Self(db))
     }
 
-    pub fn preserved_link(&self, f: Fence, id: &str, key: &[u8; 32]) -> Result<bool> {
+    pub fn preserved_link(&self, epoch: &str, id: &str, key: &[u8; 32]) -> Result<bool> {
         let tx = self.0.unchecked_transaction()?;
-        invitations::ready(&tx, f)?;
+        invitations::ready(&tx, epoch)?;
         let kept = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM enrollment_legacy_links l
              WHERE l.id=?1 AND l.public_key=lower(hex(?2)) AND l.withdrawn=0
@@ -58,8 +58,7 @@ impl Store {
         }
         machines::installed(&tx)?;
         Ok(tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM machines m JOIN owners o ON o.family='machines'
-              WHERE o.executor='rust' AND o.paused=0 AND m.id=?1
+            "SELECT EXISTS(SELECT 1 FROM machines m WHERE m.id=?1
               AND lower(json_extract(m.image,'$.public_key'))=lower(hex(?2))
               AND json_extract(m.image,'$.state')='approved')",
             params![id, key],

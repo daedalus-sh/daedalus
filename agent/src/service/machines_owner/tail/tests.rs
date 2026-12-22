@@ -252,26 +252,25 @@ fn a_root_answer_reads_as_the_app_read_it() {
     );
 }
 
-/// The setting is the store's row: written under the owner's fence, in the
-/// app's spelling, and read back as a lost write's evidence.
+/// The setting is the store's row: written in the app's spelling,
+/// and read back as a lost write's evidence.
 #[test]
 fn the_box_providers_are_a_row_of_the_store() {
-    use crate::controller::decisions::exec::mirror;
+    use crate::controller::decisions::exec::upkeep;
     let dir = std::env::temp_dir().join(format!("box-setting-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
-    mirror::converge(&mut store).unwrap();
-    let owner = store.machines_owner().unwrap().unwrap();
+    upkeep::converge(&mut store).unwrap();
     let value = json!({"subgen": {"offer": true, "models": {"whisper": {"alias": "stt"}}}});
     assert!(!setting_holds(&store, "providers.box", &value).unwrap());
-    write_setting(&mut store, owner.fence(), "providers.box", &value).unwrap();
+    write_setting(&mut store, "providers.box", &value).unwrap();
     assert!(setting_holds(&store, "providers.box", &value).unwrap());
     assert!(!setting_holds(&store, "providers.box", &json!({})).unwrap());
     let row = &store.game_images(Table::Settings).unwrap()[0];
     assert!(row.starts_with(
         r#"{"key": "providers.box", "value": {"subgen": {"offer": true, "models": {"whisper": {"alias": "stt"}}}}, "updated_at": ""#
     ));
-    assert!(write_setting(&mut store, owner.fence(), "theme", &value).is_err());
+    assert!(write_setting(&mut store, "theme", &value).is_err());
     assert!(setting_holds(&store, "theme", &value).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }

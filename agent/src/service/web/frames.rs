@@ -723,8 +723,8 @@ mod tests {
         let mut store = daedalus_store::Store::open(&file).unwrap();
         // The machines' names are the registry's (6.3.6).
         let names: Vec<&str> = nodes.iter().map(String::as_str).collect();
-        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &names).unwrap();
-        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &changes)
+        crate::controller::decisions::exec::upkeep::registry_for_tests(&mut store, &names).unwrap();
+        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &changes)
             .unwrap();
         drop(store);
         for line in f["lines"].as_array().unwrap() {
@@ -863,8 +863,8 @@ mod tests {
         let mut store = daedalus_store::Store::open(&file).unwrap();
         // The machines' names are the registry's (6.3.6).
         let names: Vec<&str> = nodes.iter().map(String::as_str).collect();
-        crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &names).unwrap();
-        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &changes)
+        crate::controller::decisions::exec::upkeep::registry_for_tests(&mut store, &names).unwrap();
+        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &changes)
             .unwrap();
         drop(store);
         for line in f["lines"].as_array().unwrap() {

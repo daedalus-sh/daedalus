@@ -4,4 +4,4 @@ import type { UpdatesRunState } from "./UpdatesRunState";
 /**
  * One update run. `request`, `claim` and `outcome` are JSON text.
  */
-export type UpdatesRun = { id: number, generation: number, kind: string, operation: string, principal: string, state: UpdatesRunState, phase: string, request: string, claim: string | null, outcome: string | null, };
+export type UpdatesRun = { id: number, kind: string, operation: string, principal: string, state: UpdatesRunState, phase: string, request: string, claim: string | null, outcome: string | null, };

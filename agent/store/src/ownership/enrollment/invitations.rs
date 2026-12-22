@@ -1,5 +1,5 @@
-//! Issuer consent and one-use challenge reservations for the Rust writer.
-//! Times are Unix seconds like sessions, not the imported PostgreSQL rows.
+//! Issuer consent and one-use challenge reservations for the controller.
+//! Times are Unix seconds like sessions, not the microseconds of the older rows.
 //! A proven invitation is not a grant. Provisioning must separately reconcile
 //! current policy, revocation and the device's external effects.
 use super::grants::devices::Level;
@@ -21,10 +21,10 @@ pub struct Reservation<'a> {
     pub exchange: &'a [u8; 32],
 }
 
-pub(in crate::ownership) fn ready(tx: &Connection, f: Fence) -> Result<()> {
-    active(tx, f)?;
+pub(in crate::ownership) fn ready(tx: &Connection, epoch: &str) -> Result<()> {
+    active(tx, epoch)?;
     // People 2 only adds the optional Pocket ID links beside the people.
-    for (area, newest) in [("people", 2), ("invitations", 1), ("enrollment_grants", 1)] {
+    for (area, newest) in [("people", 2), ("invitations", 1), ("enrollment_grants", 2)] {
         ensure!(
             matches!(
                 tx.query_row(
@@ -42,8 +42,8 @@ pub(in crate::ownership) fn ready(tx: &Connection, f: Fence) -> Result<()> {
 
 /// The invitation and grant tables, in the caller's transaction.
 #[cfg(any(test, feature = "testing", target_os = "linux"))]
-pub(in crate::ownership) fn install(tx: &Connection, f: Fence) -> Result<()> {
-    active(tx, f)?;
+pub(in crate::ownership) fn install(tx: &Connection, epoch: &str) -> Result<()> {
+    active(tx, epoch)?;
     if !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='invitations')",
         [],
@@ -77,13 +77,13 @@ pub(in crate::ownership) fn install(tx: &Connection, f: Fence) -> Result<()> {
     }
     tx.execute_batch(include_str!("device_tokens.sql"))?;
     tx.execute_batch(include_str!("devices.sql"))?;
-    ready(tx, f)
+    ready(tx, epoch)
 }
 
 impl Store {
     pub fn issue_invitation(
         &mut self,
-        f: Fence,
+        epoch: &str,
         locator: &[u8; 32],
         binding: &[u8; 32],
         c: Consent<'_>,
@@ -93,7 +93,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         ensure!(
             now >= 0 && c.expires > now && c.expires - now <= 600,
             "invalid invitation lifetime"
@@ -121,7 +121,7 @@ impl Store {
     /// One challenge per invitation. Never replace the exchange on retry.
     pub fn reserve_invitation(
         &mut self,
-        f: Fence,
+        epoch: &str,
         r: Reservation<'_>,
         now: i64,
         t: Timing,
@@ -129,7 +129,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         ensure!(
             current(&tx, &r, now, t)?
                 && tx.execute(
@@ -145,7 +145,7 @@ impl Store {
     /// Commit the spend even if consent has expired or proof later fails.
     pub fn spend_invitation(
         &mut self,
-        f: Fence,
+        epoch: &str,
         r: Reservation<'_>,
         now: i64,
         t: Timing,
@@ -153,7 +153,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         let approved = current(&tx, &r, now, t)?;
         let spent=tx.execute("UPDATE invitations SET spent=? WHERE locator=? AND binding=? AND exchange=? AND spent IS NULL",params![now,r.locator,r.binding,r.exchange])?;
         tx.commit()?;
@@ -162,7 +162,7 @@ impl Store {
     }
     pub fn cancel_invitation(
         &mut self,
-        f: Fence,
+        epoch: &str,
         locator: &[u8; 32],
         session: &[u8; 32],
         now: i64,
@@ -171,7 +171,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         ensure!(tx.execute("UPDATE invitations SET revoked=?1 WHERE locator=?2 AND revoked IS NULL AND spent IS NULL AND EXISTS(
         SELECT 1 FROM sessions s JOIN people p ON p.id=s.person WHERE s.digest=?3 AND p.role='owner'
         AND p.disabled_at IS NULL AND s.revoked_at IS NULL AND s.expires_at>?1 AND s.last_seen BETWEEN ?1-?4 AND ?1)",

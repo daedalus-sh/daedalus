@@ -1,18 +1,18 @@
 //! A detached root start is not completion. One publication of the registry
 //! at a time, an Apply or a direct registration: the controller's store
 //! admits either only while neither is unsettled, in one write transaction
-//! (store `apply_ops`), and checks the ledger's owner there and again
-//! immediately before the start. Nothing settles on a timer: an Apply from
+//! (store `apply_ops`), and reads the ledger again immediately before the
+//! start. Nothing settles on a timer: an Apply from
 //! its status or its commit (`reconcile`), a registration from its status
 //! file and the bytes on disk (`settle_registration`).
 use super::*;
 use daedalus_deploy::{
     apps::{self, App},
     desired,
-    ledger::Ledger,
+    ledger::{Ledger, FAMILY},
     ojson::OJson,
 };
-use daedalus_store::ownership::{Executor, Fence, Observation};
+use daedalus_store::ownership::Observation;
 use sha2::{Digest, Sha256};
 use std::sync::{Mutex, MutexGuard};
 
@@ -24,69 +24,16 @@ pub(super) fn lock() -> Result<MutexGuard<'static, ()>, ApiError> {
     PUBLICATION.lock().map_err(|_| blocked())
 }
 fn blocked() -> ApiError {
-    unavailable("the registry publication is paused, changed or awaiting reconciliation")
+    unavailable("the registry publication changed or is awaiting reconciliation")
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(in crate::controller::api) struct Owner {
-    generation: i64,
-    epoch: Option<String>,
+fn store_path() -> Result<std::path::PathBuf, ApiError> {
+    std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+        .map(Into::into)
+        .ok_or_else(blocked)
 }
-impl Owner {
-    fn parse(
-        mode: Option<&str>,
-        generation: Option<&str>,
-        epoch: Option<&str>,
-    ) -> Result<Option<Self>, ApiError> {
-        let (g, e) = match mode {
-            None if generation.is_none() && epoch.is_none() => return Ok(None),
-            Some("rust") => (
-                generation.ok_or_else(blocked)?,
-                Some(
-                    epoch
-                        .filter(|s| {
-                            !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
-                        })
-                        .ok_or_else(blocked)?
-                        .to_string(),
-                ),
-            ),
-            Some(g) => (g, None),
-            None => return Err(blocked()),
-        };
-        let generation = g.parse::<i64>().map_err(|_| blocked())?;
-        if !(1..=9007199254740991).contains(&generation) || generation.to_string() != g {
-            return Err(blocked());
-        }
-        Ok(Some(Self {
-            generation,
-            epoch: e,
-        }))
-    }
-    pub(in crate::controller::api) fn configured() -> Result<Option<Self>, ApiError> {
-        let read = |key: &str| {
-            std::env::var_os(key)
-                .map(|v| v.into_string().map_err(|_| blocked()))
-                .transpose()
-        };
-        Self::parse(
-            read("DAEDALUS_DEPLOY_GENERATION")?.as_deref(),
-            read("DAEDALUS_DEPLOY_WRITER_GENERATION")?.as_deref(),
-            read("DAEDALUS_DEPLOY_EPOCH")?.as_deref(),
-        )
-    }
-    pub(in crate::controller::api) fn fence(&self) -> Option<Fence<'_>> {
-        Some(Fence {
-            family: "deploy",
-            epoch: self.epoch.as_deref()?,
-            executor: Executor::Rust,
-            generation: self.generation,
-        })
-    }
-}
-fn rows(f: Fence) -> Result<Vec<App>, ApiError> {
-    let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE").ok_or_else(blocked)?;
-    Ledger::open_owned(Path::new(&path), f)
+fn rows() -> Result<Vec<App>, ApiError> {
+    Ledger::open_owned(&store_path()?)
         .and_then(|l| l.owned_apps())
         .map_err(|_| blocked())
 }
@@ -126,19 +73,14 @@ fn render(
     Ok((Value::Array(records), text))
 }
 pub(super) fn project(f: &mut Fetched) -> Result<(), ApiError> {
-    let owner = Owner::configured()?;
-    match owner.as_ref().and_then(Owner::fence) {
-        Some(fence) if f.version == 2 && f.records.is_null() && f.registry.is_empty() => {
-            (f.records, f.registry) = render(&rows(fence)?, &policy()?)?;
-            Ok(())
-        }
-        None if f.version == if owner.is_some() { 3 } else { 1 } => Ok(()),
-        _ => Err(blocked()),
+    if f.version != 2 || !f.records.is_null() || !f.registry.is_empty() {
+        return Err(blocked());
     }
+    (f.records, f.registry) = render(&rows()?, &policy()?)?;
+    Ok(())
 }
 
 pub(in crate::controller::api) struct Lease {
-    owner: Owner,
     id: String,
     registration: bool,
 }
@@ -149,9 +91,7 @@ impl Lease {
         self.registration.then(|| self.id.clone())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn planned(
-        owner: Option<Owner>,
         id: &str,
         store: &mut Store,
         digest: &[u8; 32],
@@ -159,19 +99,10 @@ impl Lease {
         actor: &str,
         before: &Fetched,
         commit: bool,
-    ) -> Result<Option<Self>, ApiError> {
+    ) -> Result<Self, ApiError> {
         store
-            .apply_op_intent_with_registry(
-                id,
-                digest,
-                base,
-                actor,
-                owner.as_ref().and_then(Owner::fence),
-            )
+            .apply_op_intent_with_registry(id, digest, base, actor, true)
             .map_err(|e| unavailable(format!("the operation was not recorded: {e}")))?;
-        let Some(owner) = owner else {
-            return Ok(None);
-        };
         // A plan read before the operation was recorded cannot authorize a
         // newer registry, or a commit switch turned since (the store's,
         // bound into the plan).
@@ -181,11 +112,10 @@ impl Lease {
                     && before.records == after.records
                     && site_edit::commit_switch().ok() == Some(commit) =>
             {
-                Ok(Some(Self {
-                    owner,
+                Ok(Self {
                     id: id.to_string(),
                     registration: false,
-                }))
+                })
             }
             _ => {
                 store
@@ -196,10 +126,7 @@ impl Lease {
         }
     }
     pub(in crate::controller::api) fn check(&self) -> Result<(), ApiError> {
-        if let Some(f) = self.owner.fence() {
-            rows(f)?;
-        }
-        Ok(())
+        rows().map(drop)
     }
     /// The run ended, or its answer was lost (None).
     pub(in crate::controller::api) fn completed(self, api: &Api, r: Option<&wire::RootRunOk>) {
@@ -288,11 +215,7 @@ impl Api {
         &self,
         store: &mut Store,
     ) -> Result<Option<String>, ApiError> {
-        let owner = Owner::configured()?;
-        let Some(f) = owner.as_ref().and_then(Owner::fence) else {
-            return Ok(None);
-        };
-        let Some(open) = store.registration_unsettled(f).map_err(|_| blocked())? else {
+        let Some(open) = store.registration_unsettled().map_err(|_| blocked())? else {
             return Ok(None);
         };
         let (id, state) = crate::service::register_status();
@@ -305,7 +228,7 @@ impl Api {
         }
         let bytes = std::fs::read(self.site_dir()?.join("apps.json")).map_err(|_| blocked())?;
         store
-            .observe(f, open.row, written(&bytes, &open.sha256))
+            .observe(FAMILY, open.row, written(&bytes, &open.sha256))
             .map_err(|_| blocked())?;
         Ok(None)
     }
@@ -330,10 +253,7 @@ impl Api {
     }
 
     pub(crate) fn deploy_writer(&self) -> Result<Ledger, ApiError> {
-        let owner = Owner::configured()?.ok_or_else(blocked)?;
-        let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE").ok_or_else(blocked)?;
-        Ledger::open_owned(Path::new(&path), owner.fence().ok_or_else(blocked)?)
-            .map_err(|_| blocked())
+        Ledger::open_owned(&store_path()?).map_err(|_| blocked())
     }
 
     pub(crate) fn registration_commit(&self) -> Result<bool, ApiError> {
@@ -342,7 +262,7 @@ impl Api {
     }
 
     /// The deploy adapter passes only an approved typed registration. Rebuild
-    /// the exact register file behind both fences. Never dispatch caller bytes
+    /// the exact register file under the publication lock. Never dispatch caller bytes
     /// through the generic root.run endpoint, which refuses the verb.
     pub(crate) fn register_owned(
         &self,
@@ -367,19 +287,17 @@ impl Api {
             )),
             detach: Some(true),
         };
-        let owner = Owner::configured()?.ok_or_else(blocked)?;
-        let f = owner.fence().ok_or_else(blocked)?;
         let id = crate::util::mint_id();
         let digest = Sha256::digest(input.apps_json.as_bytes()).into();
         let row = store
-            .registration_begin(f, &id, &digest)
+            .registration_begin(&id, &digest)
             .map_err(|_| blocked())?;
         let checked = (|| {
             let text = std::fs::read_to_string(self.site_dir()?.join("apps.json"))
                 .map_err(|_| blocked())?;
             let committed =
                 apps::parse_committed_with_policy(&text, policy()?).ok_or_else(blocked)?;
-            let file = apps::register_file(&rows(f)?, &committed).ok_or_else(blocked)?;
+            let file = apps::register_file(&rows()?, &committed).ok_or_else(blocked)?;
             if text != prior
                 || site.parent().and_then(head).as_ref() != Some(&revision)
                 || !text.starts_with(render::registry::MANAGED)
@@ -393,12 +311,11 @@ impl Api {
         })();
         if let Err(e) = checked {
             store
-                .observe(f, row, Observation::NotApplied)
+                .observe(FAMILY, row, Observation::NotApplied)
                 .map_err(|_| blocked())?;
             return Err(e);
         }
         let lease = Lease {
-            owner,
             id,
             registration: true,
         };
@@ -415,41 +332,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn unconfigured_is_distinct_from_paused_or_incomplete() {
-        assert_eq!(Owner::parse(None, None, None).unwrap(), None);
-        for args in [
-            (None, Some("2"), None),
-            (Some("paused"), None, None),
-            (Some("rust"), None, None),
-            (Some("rust"), Some("2"), None),
-            (Some("rust"), Some("0"), Some("e")),
-            (Some("01"), None, None),
-        ] {
-            assert!(Owner::parse(args.0, args.1, args.2).is_err())
-        }
-        let legacy = Owner::parse(Some("1"), None, None).unwrap().unwrap();
-        assert_eq!(legacy.fence(), None);
-        let rust = Owner::parse(Some("rust"), Some("2"), Some("e"))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            rust.fence(),
-            Some(Fence {
-                family: "deploy",
-                epoch: "e",
-                executor: Executor::Rust,
-                generation: 2
-            })
-        );
-    }
-
-    const RUST: Fence = Fence {
-        family: "deploy",
-        epoch: "fixture",
-        executor: Executor::Rust,
-        generation: 1,
-    };
     const RUN: &str = "0123456789abcdef";
     const NEXT: &str = "fedcba9876543210";
     const NEW: &str = "the registry with the new app";
@@ -473,9 +355,6 @@ mod tests {
             .env("DAEDALUS_CONTROLLER_STORE", dir.join("core.sqlite"))
             .env("DAEDALUS_CONTROLLER_SITE", dir.join("site"))
             .env("DAEDALUS_DEPLOY_VERBS", dir.join("verbs"))
-            .env("DAEDALUS_DEPLOY_GENERATION", "rust")
-            .env("DAEDALUS_DEPLOY_WRITER_GENERATION", "1")
-            .env("DAEDALUS_DEPLOY_EPOCH", "fixture")
             .output()
             .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -543,16 +422,12 @@ mod tests {
         };
         let apps = dir.join("site/apps.json");
         std::fs::write(&apps, "the old registry").unwrap();
-        assert!(Ledger::begin_owned(&dir.join("core.sqlite"), RUST).unwrap());
+        assert!(Ledger::begin_owned(&dir.join("core.sqlite")).unwrap());
         let sha: [u8; 32] = Sha256::digest(NEW.as_bytes()).into();
         // One registration, admitted and asked for as register_owned does.
         let register = |api: &Api, id: &str| {
-            open_store()
-                .unwrap()
-                .registration_begin(RUST, id, &sha)
-                .unwrap();
+            open_store().unwrap().registration_begin(id, &sha).unwrap();
             let lease = Lease {
-                owner: Owner::configured().unwrap().unwrap(),
                 id: id.into(),
                 registration: true,
             };
@@ -567,7 +442,7 @@ mod tests {
         let open = || {
             open_store()
                 .unwrap()
-                .registration_unsettled(RUST)
+                .registration_unsettled()
                 .unwrap()
                 .map(|r| r.run)
         };
@@ -595,10 +470,7 @@ mod tests {
         // The controller restarted while it ran: a new one knows no run. It
         // waits for the unit, then for the status file's own word on it.
         let run = "00000000000000aa";
-        open_store()
-            .unwrap()
-            .registration_begin(RUST, run, &sha)
-            .unwrap();
+        open_store().unwrap().registration_begin(run, &sha).unwrap();
         *answers.lock().unwrap() = (String::new(), "activating");
         let next = api();
         let settle = || {

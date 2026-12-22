@@ -177,18 +177,14 @@ fn manifest_of(apps: &Snap, applied: Option<&Path>) -> Result<Value, String> {
 
 /// `nodesForFile()`: the approved machines that are not phones or tablets,
 /// resolved as site/nodes.json writes them, from the controller's rows
-/// (`machines.rows` `nodes`), which it answers only while Rust owns them.
+/// (`machines.rows` `nodes`).
 fn machine_rows() -> Result<Value, String> {
-    use daedalus_store::{ownership::Executor, Store};
+    use daedalus_store::{ownership::machines::FAMILY, Store};
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
         .ok_or_else(|| "the controller keeps no store".to_owned())?;
     let store = Store::open(Path::new(&file)).map_err(|e| format!("{e:#}"))?;
-    if !store
-        .machines_owner()
-        .map_err(|e| format!("{e:#}"))?
-        .is_some_and(|o| o.executor == Executor::Rust)
-    {
-        return Err("Rust does not own the machines now".into());
+    if !store.has_family(FAMILY).map_err(|e| format!("{e:#}"))? {
+        return Err("no machines on this store yet".into());
     }
     let images = store.machines().map_err(|e| format!("{e:#}"))?;
     resolve_rows(images)

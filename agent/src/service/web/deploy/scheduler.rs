@@ -1,4 +1,4 @@
-//! One scheduler per controller. Its sole admission is the store's fenced
+//! One scheduler per controller. Its sole admission is the store's
 //! dispatch slot. A timeout, missing heartbeat or restart cannot free it.
 use super::{files, hook, reader::Reader, reporting, settlement};
 use crate::service::{web::machines, webhook};
@@ -10,14 +10,12 @@ use daedalus_deploy::{
     deployments::parse_time,
     detect,
     dispatch::{self, AppBuildFacts},
-    exporter::FAMILY,
     ledger::Ledger,
     offbox::OffboxHost,
     queue::BuildRow,
     scheduler::{self, BuildHost, Follow, HostStatus, SchedulerState, SetupUnavailable, Start},
     sweep::{self, GhAnswer, Listed, SweepHost},
 };
-use daedalus_store::ownership::{Executor, Fence};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -36,31 +34,11 @@ fn now() -> i64 {
 }
 fn open() -> Result<Ledger> {
     ensure!(
-        env::var("DAEDALUS_DEPLOY_SCHEDULER").as_deref() == Ok("1")
-            && env::var("DAEDALUS_DEPLOY_GENERATION").as_deref() == Ok("rust"),
+        env::var("DAEDALUS_DEPLOY_SCHEDULER").as_deref() == Ok("1"),
         "scheduler not admitted"
     );
-    let epoch = env::var("DAEDALUS_DEPLOY_EPOCH")?;
-    let raw = env::var("DAEDALUS_DEPLOY_WRITER_GENERATION")?;
-    let generation = raw.parse::<i64>()?;
-    ensure!(
-        !epoch.is_empty()
-            && epoch.len() <= 256
-            && !epoch.chars().any(char::is_control)
-            && (1..=9_007_199_254_740_991).contains(&generation)
-            && generation.to_string() == raw,
-        "invalid deploy owner"
-    );
     let path = files::path("DAEDALUS_CONTROLLER_STORE").context("missing controller store")?;
-    Ledger::open_owned(
-        &path,
-        Fence {
-            family: FAMILY,
-            epoch: &epoch,
-            executor: Executor::Rust,
-            generation,
-        },
-    )
+    Ledger::open_owned(&path)
 }
 
 fn facts(app: &App) -> Result<AppBuildFacts> {

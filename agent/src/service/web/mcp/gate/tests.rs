@@ -1,20 +1,8 @@
 //! The gate over a real store file, started as a new site starts it.
 use super::*;
-use daedalus_store::ownership::enrollment;
 use std::{collections::HashMap, os::unix::fs::DirBuilderExt};
 
-const EPOCH_VALUE: &str = "e1";
-const FENCE: Fence = Fence {
-    family: FAMILY,
-    epoch: EPOCH_VALUE,
-    executor: Executor::Rust,
-    generation: 1,
-};
-/// The same family recorded as another executor's.
-const OTHER: Fence = Fence {
-    executor: Executor::Legacy,
-    ..FENCE
-};
+const EPOCH: &str = "e1";
 fn token(i: u32, scope: &str, revoked: bool) -> (String, Token) {
     let value = format!("dmcp_test{i}");
     (
@@ -45,43 +33,30 @@ impl Drop for Tree {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-/// A new site's store holding `rows`, or one another executor owns, and the
-/// gateway's file.
-fn tree(rows: Vec<Token>, ours: bool) -> Tree {
+/// A new site's store holding `rows`, and the gateway's file.
+fn tree(rows: Vec<Token>) -> Tree {
     let dir = std::env::temp_dir().join(crate::util::mint_id());
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("store.sqlite");
     let mut store = Store::open(&file).unwrap();
     let witness = dir.join("witness");
     let seal = || witness::seal(&witness, []).map(drop);
-    if ours {
-        let enrollment = dir.join("enrollment");
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&enrollment)
-            .unwrap();
-        let family = Fence {
-            family: enrollment::FAMILY,
-            ..FENCE
-        };
-        store
-            .found_site(&enrollment, family, "machines", EPOCH_VALUE, seal)
-            .unwrap();
-        for mut row in rows {
-            let revoked = row.revoked_at.take();
-            store.mcp_mint(FENCE, &row).unwrap();
-            if let Some(at) = revoked {
-                witness::add(&witness, &row.id).unwrap();
-                assert!(store.mcp_revoke(FENCE, &row.id, at).unwrap());
-            }
+    let enrollment = dir.join("enrollment");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&enrollment)
+        .unwrap();
+    store.found_site(&enrollment, EPOCH, seal).unwrap();
+    for mut row in rows {
+        let revoked = row.revoked_at.take();
+        store.mcp_mint(&row).unwrap();
+        if let Some(at) = revoked {
+            witness::add(&witness, &row.id).unwrap();
+            assert!(store.mcp_revoke(&row.id, at).unwrap());
         }
-    } else {
-        store.enroll_family(OTHER).unwrap();
-        seal().unwrap();
     }
     std::fs::write(dir.join("gateway.env"), "MCP_GATEWAY_TOKEN=dmcp_gateway\n").unwrap();
     let env = HashMap::from([
-        (EPOCH, EPOCH_VALUE.to_owned()),
         ("DAEDALUS_CONTROLLER_STORE", file.display().to_string()),
         (WITNESS, witness.display().to_string()),
         (GATEWAY, dir.join("gateway.env").display().to_string()),
@@ -99,10 +74,10 @@ async fn scoped<T>(t: &Tree, f: impl Future<Output = T>) -> T {
 }
 use std::future::Future;
 
-/// `f` on a site whose tokens Rust owns, for the tests of the whole door.
+/// `f` on a started site, for the tests of the whole door.
 pub(in crate::service::web) async fn on_an_owned_site<T>(f: impl Future<Output = T>) -> T {
     let _one = SERIAL.lock().await;
-    scoped(&tree(vec![], true), f).await
+    scoped(&tree(vec![]), f).await
 }
 
 #[test]
@@ -156,10 +131,10 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     let (live, live_row) = token(1, "write", false);
     let (read, read_row) = token(2, "read", false);
     let (gone, gone_row) = token(3, "write", true);
-    let t = tree(vec![live_row, read_row, gone_row], true);
+    let t = tree(vec![live_row, read_row, gone_row]);
     scoped(&t, async {
-        assert_eq!(door().await, Ok(Door::Rust));
-        let who = identify(&headers(&format!("Bearer {live}")), Door::Rust)
+        assert_eq!(ready().await, Ok(()));
+        let who = identify(&headers(&format!("Bearer {live}")))
             .await
             .ok()
             .unwrap();
@@ -167,24 +142,20 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
             (who.scope, who.actor().as_deref()),
             ("write", Some("mcp:label 1"))
         );
-        let who = identify(&headers(&format!("Bearer {read}")), Door::Rust)
+        let who = identify(&headers(&format!("Bearer {read}")))
             .await
             .ok()
             .unwrap();
         assert_eq!(who.actor(), None);
         assert_eq!(
-            identify(&headers(&format!("Bearer {gone}")), Door::Rust)
-                .await
-                .err(),
+            identify(&headers(&format!("Bearer {gone}"))).await.err(),
             Some(Refusal::Unauthorized)
         );
         assert_eq!(
-            identify(&headers("Bearer dmcp_unknown"), Door::Rust)
-                .await
-                .err(),
+            identify(&headers("Bearer dmcp_unknown")).await.err(),
             Some(Refusal::Unauthorized)
         );
-        let gw = identify(&headers("Bearer dmcp_gateway"), Door::Rust)
+        let gw = identify(&headers("Bearer dmcp_gateway"))
             .await
             .ok()
             .unwrap();
@@ -193,25 +164,21 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
         // Mint, list, revoke through Settings' three.
         let (fresh, fresh_row) = token(4, "read", false);
         let id = fresh_row.id.clone();
-        assert_eq!(mint(fresh_row).await, Ok(Some(())));
-        let rows = list().await.unwrap().unwrap();
+        assert_eq!(mint(fresh_row).await, Ok(()));
+        let rows = list().await.unwrap();
         assert_eq!(
             rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>()[0],
             id,
             "newest first"
         );
-        assert!(identify(&headers(&format!("Bearer {fresh}")), Door::Rust)
-            .await
-            .is_ok());
+        assert!(identify(&headers(&format!("Bearer {fresh}"))).await.is_ok());
         assert_eq!(
             revoke("00000000-0000-4000-8000-000000000099".into(), 9).await,
-            Ok(Some(false))
+            Ok(false)
         );
-        assert_eq!(revoke(id.clone(), 9).await, Ok(Some(true)));
+        assert_eq!(revoke(id.clone(), 9).await, Ok(true));
         assert_eq!(
-            identify(&headers(&format!("Bearer {fresh}")), Door::Rust)
-                .await
-                .err(),
+            identify(&headers(&format!("Bearer {fresh}"))).await.err(),
             Some(Refusal::Unauthorized)
         );
         assert!(witness::read(&PathBuf::from(&t.env[WITNESS]))
@@ -234,7 +201,7 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     let (again, again_row) = token(5, "write", false);
     let witness_path = PathBuf::from(&t.env[WITNESS]);
     witness::add(&witness_path, &again_row.id).unwrap();
-    let t2 = tree(vec![again_row], true);
+    let t2 = tree(vec![again_row]);
     let mut env = t2.env.clone();
     env.insert(WITNESS, witness_path.display().to_string());
     let t2 = Tree {
@@ -243,19 +210,14 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     };
     scoped(&t2, async {
         assert_eq!(
-            identify(&headers(&format!("Bearer {again}")), Door::Rust)
-                .await
-                .err(),
+            identify(&headers(&format!("Bearer {again}"))).await.err(),
             Some(Refusal::Unauthorized)
         );
         // No witness at all: fail closed.
         let mut env = t2.env.clone();
         env.insert(WITNESS, t2.dir.join("absent").display().to_string());
         let out = ENV
-            .scope(
-                env,
-                identify(&headers(&format!("Bearer {again}")), Door::Rust),
-            )
+            .scope(env, identify(&headers(&format!("Bearer {again}"))))
             .await;
         assert_eq!(out.err(), Some(Refusal::Unavailable));
     })
@@ -263,55 +225,31 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
 }
 
 #[tokio::test]
-async fn without_a_family_or_while_it_is_paused_no_token_passes() {
+async fn without_a_family_no_token_passes() {
     let _one = SERIAL.lock().await;
     let (live, _) = token(1, "write", false);
-    // A family that is not the controller's: nobody, not even the gateway.
-    let t = tree(vec![], false);
-    scoped(&t, async {
-        assert_eq!(door().await, Err(()));
-        assert!(list().await.is_err());
-        for token in [live.as_str(), "dmcp_gateway"] {
-            assert!(authenticate(&headers(&format!("Bearer {token}")))
-                .await
-                .is_err_and(|r| r.status() == StatusCode::SERVICE_UNAVAILABLE));
-        }
-    })
-    .await;
-    // Paused: table tokens wait, the gateway passes.
-    {
-        let mut store = Store::open(&t.dir.join("store.sqlite")).unwrap();
-        store.pause(OTHER).unwrap();
-    }
-    scoped(&t, async {
-        assert_eq!(door().await, Ok(Door::Paused));
-        assert_eq!(
-            identify(&headers(&format!("Bearer {live}")), Door::Paused)
-                .await
-                .err(),
-            Some(Refusal::Unavailable)
-        );
-        assert!(identify(&headers("Bearer dmcp_gateway"), Door::Paused)
-            .await
-            .is_ok());
-    })
-    .await;
-    // No epoch named: refused, without opening anything.
-    let mut env = t.env.clone();
-    env.remove(EPOCH);
-    assert_eq!(ENV.scope(env, door()).await, Err(()));
-    // A store that never had the family.
-    let mut env = t.env.clone();
+    // A store that never had the family, and one that cannot be read:
+    // nobody, not even the gateway.
+    let t = tree(vec![]);
     let empty = t.dir.join("empty.sqlite");
     drop(Store::open(&empty).unwrap());
-    env.insert("DAEDALUS_CONTROLLER_STORE", empty.display().to_string());
-    *STORE.lock().unwrap() = None;
-    assert_eq!(ENV.scope(env, door()).await, Err(()));
-    // An epoch the store was not enrolled under: fail closed.
-    let mut env = t.env.clone();
-    env.insert(EPOCH, "other".into());
-    *STORE.lock().unwrap() = None;
-    assert_eq!(ENV.scope(env, door()).await, Err(()));
+    let garbage = t.dir.join("garbage.sqlite");
+    std::fs::write(&garbage, [7; 4096]).unwrap();
+    for file in [empty, garbage] {
+        let mut env = t.env.clone();
+        env.insert("DAEDALUS_CONTROLLER_STORE", file.display().to_string());
+        *STORE.lock().unwrap() = None;
+        ENV.scope(env, async {
+            assert_eq!(ready().await, Err(()));
+            assert!(list().await.is_err());
+            for token in [live.as_str(), "dmcp_gateway"] {
+                assert!(authenticate(&headers(&format!("Bearer {token}")))
+                    .await
+                    .is_err_and(|r| r.status() == StatusCode::SERVICE_UNAVAILABLE));
+            }
+        })
+        .await;
+    }
     *STORE.lock().unwrap() = None;
     // Node's 401, byte for byte.
     let r = Refusal::Unauthorized.response();

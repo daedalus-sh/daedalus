@@ -59,6 +59,7 @@ impl State {
 /// What every direct publication of the registry holds (the unique index
 /// `active_target`): site/apps.json itself.
 const REGISTRY: &str = "site/apps.json";
+const DEPLOY: &str = "deploy";
 
 /// A direct registration nobody has settled yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,18 +199,18 @@ impl Store {
         base: &str,
         actor: &str,
     ) -> Result<()> {
-        self.apply_op_intent_with_registry(id, digest, base, actor, None)
+        self.apply_op_intent_with_registry(id, digest, base, actor, false)
     }
 
-    /// Pin the deploy owner and the Apply operation in one write transaction.
-    /// Deployment pause and app edits take the same SQLite write lock.
+    /// `registry`: the Apply publishes the app list too, so no other publication
+    /// of it may be open. App edits take the same SQLite write lock.
     pub fn apply_op_intent_with_registry(
         &mut self,
         id: &str,
         digest: &[u8; 32],
         base: &str,
         actor: &str,
-        registry: Option<crate::ownership::Fence>,
+        registry: bool,
     ) -> Result<()> {
         ensure!(hex16(id), "an operation id is sixteen lowercase hex");
         ensure!(
@@ -221,12 +222,8 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         schema(&tx)?;
-        if let Some(f) = registry {
-            ensure!(
-                f.family == "deploy" && f.executor == crate::ownership::Executor::Rust,
-                "wrong registry owner"
-            );
-            crate::ownership::require(&tx, f, false)?;
+        if registry {
+            crate::ownership::require(&tx, DEPLOY)?;
             ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM runs WHERE state IN ('pending','uncertain') AND (family='site.apply' OR target='site/apps.json'))",[],|r|r.get::<_,bool>(0))?,"registry publication in progress");
         }
         ensure!(
@@ -253,12 +250,7 @@ impl Store {
     /// refused in the same write transaction while an Apply or another
     /// registration is unsettled. `apply_op_intent_with_registry` refuses
     /// the other way round.
-    pub fn registration_begin(
-        &mut self,
-        f: crate::ownership::Fence,
-        run: &str,
-        sha256: &[u8; 32],
-    ) -> Result<i64> {
+    pub fn registration_begin(&mut self, run: &str, sha256: &[u8; 32]) -> Result<i64> {
         ensure!(hex16(run), "a run id is sixteen lowercase hex");
         let tx = self
             .0
@@ -280,7 +272,7 @@ impl Store {
             key: run,
             intent: sha256,
         };
-        let crate::ownership::Admission::New(row) = Self::reserve(&tx, f, request)? else {
+        let crate::ownership::Admission::New(row) = Self::reserve(&tx, DEPLOY, request)? else {
             anyhow::bail!("a run registers once");
         };
         tx.execute("UPDATE runs SET state='uncertain' WHERE id=?", [row])?;
@@ -289,17 +281,14 @@ impl Store {
     }
 
     /// The direct registration not yet settled, if any (`observe` settles it).
-    pub fn registration_unsettled(
-        &self,
-        f: crate::ownership::Fence,
-    ) -> Result<Option<Registration>> {
-        crate::ownership::require(&self.0, f, false)?;
+    pub fn registration_unsettled(&self) -> Result<Option<Registration>> {
+        crate::ownership::require(&self.0, DEPLOY)?;
         Ok(self
             .0
             .query_row(
                 "SELECT id,request_key,intent FROM runs
-                 WHERE family=? AND generation=? AND target=? AND state='uncertain'",
-                params![f.family, f.generation, REGISTRY],
+                 WHERE family=? AND target=? AND state='uncertain'",
+                params![DEPLOY, REGISTRY],
                 |r| {
                     Ok(Registration {
                         row: r.get(0)?,
@@ -432,56 +421,30 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn registry_and_apply_intent_are_fenced_together() {
-        use crate::ownership::{Executor, Fence};
-        let (dir, mut s) = store("registry");
-        let f = Fence {
-            family: "deploy",
-            epoch: "e",
-            executor: Executor::Legacy,
-            generation: 1,
-        };
-        s.enroll_family(f).unwrap();
-        s.pause(f).unwrap();
-        let f = s.transfer(f, Executor::Rust, &[5; 32], &[5; 32]).unwrap();
-        s.resume(f, &[5; 32]).unwrap();
-        for wrong in [
-            Fence { generation: 1, ..f },
-            Fence {
-                epoch: "stale",
-                ..f
-            },
-            Fence {
-                executor: Executor::Legacy,
-                ..f
-            },
-        ] {
-            assert!(s
-                .apply_op_intent_with_registry(A, &[1; 32], "base", "op", Some(wrong))
-                .is_err());
-        }
-        s.apply_op_intent_with_registry(A, &[1; 32], "base", "op", Some(f))
-            .unwrap();
-        s.apply_op_settle(A, State::NotApplied, None).unwrap();
-        // Transfer installs the deploy ledger before resuming Rust. This
-        // store-only fixture has no deploy crate. Model the columns its
-        // drain check reads and verify a pending dispatch prevents pause.
-        assert!(s.pause(f).is_err());
-        s.0.execute_batch(
-            "CREATE TABLE deploy_dispatch(id TEXT);
-             CREATE TABLE deploy_builds(state TEXT);
-             CREATE TABLE deploy_locks(name TEXT);
-             CREATE TABLE deploy_requests(outcome TEXT);
-             INSERT INTO deploy_dispatch VALUES ('pending');",
-        )
-        .unwrap();
-        assert!(s.pause(f).is_err());
-        s.0.execute("DELETE FROM deploy_dispatch", []).unwrap();
-        s.pause(f).unwrap();
+    fn deploy(s: &mut Store) {
         assert!(s
-            .apply_op_intent_with_registry(B, &[1; 32], "base", "op", Some(f))
-            .is_err());
+            .begin_family(DEPLOY, |tx| {
+                tx.execute(
+                    "INSERT INTO migrations(area,version) VALUES('deploy',1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap());
+    }
+
+    /// An Apply that publishes the app list needs the deploy records, whose
+    /// open work it is checked against.
+    #[test]
+    fn a_registry_apply_needs_the_deploy_records() {
+        let (dir, mut s) = store("registry");
+        let apply = |s: &mut Store, id: &str| {
+            s.apply_op_intent_with_registry(id, &[1; 32], "base", "op", true)
+        };
+        assert!(apply(&mut s, A).is_err());
+        assert_eq!(s.apply_op_last().unwrap(), None);
+        deploy(&mut s);
+        apply(&mut s, A).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -489,18 +452,12 @@ mod tests {
     /// whichever pair it is, and the next only once that one settles.
     #[test]
     fn one_publication_at_a_time_whoever_asks_first() {
-        use crate::ownership::{Executor, Fence, Observation};
-        let f = Fence {
-            family: "deploy",
-            epoch: "e",
-            executor: Executor::Rust,
-            generation: 1,
-        };
+        use crate::ownership::Observation;
         let apply = |s: &mut Store, id: &str| {
-            s.apply_op_intent_with_registry(id, &[1; 32], "base", "op", Some(f))
+            s.apply_op_intent_with_registry(id, &[1; 32], "base", "op", true)
                 .is_ok()
         };
-        let register = |s: &mut Store, id: &str| s.registration_begin(f, id, &[2; 32]).is_ok();
+        let register = |s: &mut Store, id: &str| s.registration_begin(id, &[2; 32]).is_ok();
         type Door<'a> = &'a (dyn Fn(&mut Store, &str) -> bool + Sync);
         let pairs: [(&str, Door, Door); 3] = [
             ("two Applies", &apply, &apply),
@@ -509,7 +466,7 @@ mod tests {
         ];
         for (what, one, two) in pairs {
             let (dir, mut s) = store("race");
-            s.enroll_owned(f, &[5; 32], |_| Ok(())).unwrap();
+            deploy(&mut s);
             // Neither had ever run here: the first Apply installs its table.
             for round in 0..20 {
                 let file = dir.canonicalize().unwrap().join("core.sqlite");
@@ -529,13 +486,13 @@ mod tests {
                 // While it is unsettled, one that comes later is refused too.
                 assert!(!apply(&mut s, A) && !register(&mut s, B), "{what}");
                 let op = s.apply_op_unsettled().unwrap();
-                let direct = s.registration_unsettled(f).unwrap();
+                let direct = s.registration_unsettled().unwrap();
                 assert!(op.is_some() != direct.is_some(), "{what}");
                 if let Some(op) = op {
                     s.apply_op_settle(&op.id, State::Failed, None).unwrap();
                 }
                 if let Some(r) = direct {
-                    s.observe(f, r.row, Observation::NotApplied).unwrap();
+                    s.observe(DEPLOY, r.row, Observation::NotApplied).unwrap();
                 }
             }
             std::fs::remove_dir_all(dir).unwrap();

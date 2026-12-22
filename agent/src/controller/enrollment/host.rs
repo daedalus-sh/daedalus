@@ -1,5 +1,5 @@
-//! Linux endpoint boundary. The host config supplies paths, the reviewed
-//! writer generation and the controller identity. Each call independently
+//! Linux endpoint boundary. The host config supplies the authority's paths
+//! and the controller identity. Each call independently
 //! checks the outside record and holds both locks through the entire action.
 //! A failure does not fall back to local transport or a previous decision.
 use super::{
@@ -9,7 +9,7 @@ use super::{
 use crate::{controller::authority::Authority, node::enroll::Remote};
 use daedalus_controller_core::operations::{Catalog, Endpoint};
 use daedalus_core::invitation::Receipt;
-use daedalus_store::ownership::{enrollment::grants::manager::Record, Executor};
+use daedalus_store::ownership::enrollment::grants::manager::Record;
 use std::{
     path::Path,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -19,7 +19,6 @@ pub struct Host<'a> {
     pub authority: &'a Path,
     pub witness: &'a Path,
     pub identity: &'a Identity,
-    pub generation: i64,
     pub store: &'a mut Store,
 }
 
@@ -37,16 +36,15 @@ impl Host<'_> {
         action: impl FnOnce(&mut Controller, i64) -> Result<T>,
     ) -> Result<T> {
         let a = Authority::load(self.authority, self.identity)?;
-        let fence = a.fence(Executor::Rust, self.generation);
         self.store
-            .witnessed_enrollment(self.witness, fence, |store| {
+            .witnessed_enrollment(self.witness, a.epoch(), |store| {
                 let at = now();
                 ensure!(at >= 0, "invalid enrollment clock");
                 action(
                     &mut Controller {
                         store,
                         identity: self.identity,
-                        fence,
+                        epoch: a.epoch(),
                         site: &a.site,
                     },
                     at,
@@ -59,16 +57,15 @@ impl Host<'_> {
         action: impl FnOnce(&mut Controller, i64) -> Result<T>,
     ) -> Result<T> {
         let a = Authority::load(self.authority, self.identity)?;
-        let fence = a.fence(Executor::Rust, self.generation);
         self.store
-            .with_current_sessions(self.witness, fence, |store| {
+            .with_current_sessions(self.witness, a.epoch(), |store| {
                 let at = now();
                 ensure!(at >= 0, "invalid enrollment clock");
                 action(
                     &mut Controller {
                         store,
                         identity: self.identity,
-                        fence,
+                        epoch: a.epoch(),
                         site: &a.site,
                     },
                     at,
@@ -82,7 +79,7 @@ impl Host<'_> {
     pub fn cancel(&mut self, session: &[u8; 32], locator: &[u8; 32]) -> Result<()> {
         self.run(|c, at| {
             c.store
-                .cancel_invitation(c.fence, locator, session, at, TIMING)
+                .cancel_invitation(c.epoch, locator, session, at, TIMING)
         })
     }
     pub fn challenge(&mut self, hello: Hello, purpose: Purpose) -> Result<Challenge> {

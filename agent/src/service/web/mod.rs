@@ -385,9 +385,7 @@ impl Web {
             let who = self.access.pocket_id_of(headers).await;
             return Ok(site::profile_picture(&self.handlers, &who).await);
         }
-        if path == "/settings/github/callback"
-            && std::env::var("DAEDALUS_DEPLOY_GENERATION").as_deref() == Ok("rust")
-        {
+        if path == "/settings/github/callback" {
             return deploy::writes::github_live::callback(
                 self,
                 headers,

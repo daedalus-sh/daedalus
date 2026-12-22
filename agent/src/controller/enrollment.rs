@@ -1,6 +1,5 @@
 //! Controller side of a one-use invitation. No network listener or implicit
-//! authority. The caller supplies the outside epoch and currently owned fence,
-//! never a generation, clock, session or site read from the request body.
+//! authority. The caller supplies the outside epoch, never a clock, session or site read from the request body.
 use anyhow::{ensure, Result};
 use daedalus_core::{
     identity::Identity,
@@ -8,12 +7,9 @@ use daedalus_core::{
 };
 use daedalus_people::TIMING;
 use daedalus_store::{
-    ownership::{
-        enrollment::{
-            grants::devices::Level,
-            invitations::{Consent, Reservation},
-        },
-        Fence,
+    ownership::enrollment::{
+        grants::devices::Level,
+        invitations::{Consent, Reservation},
     },
     people::Role,
     Store,
@@ -31,7 +27,7 @@ pub mod tickets;
 pub struct Controller<'a> {
     pub store: &'a mut Store,
     pub identity: &'a Identity,
-    pub fence: Fence<'a>,
+    pub epoch: &'a str,
     pub site: &'a str,
 }
 
@@ -118,8 +114,8 @@ impl Controller<'_> {
             .ok_or_else(|| anyhow::anyhow!("invalid clock"))?;
         let scope = Scope {
             site: self.site.into(),
-            epoch: self.fence.epoch.into(),
-            generation: self.fence.generation,
+            epoch: self.epoch.into(),
+            generation: 1,
             person: approval.person,
             role: approval.role.name().into(),
             purpose: approval.purpose,
@@ -129,7 +125,7 @@ impl Controller<'_> {
         };
         let invite = Invitation::new(self.identity, scope);
         self.store.issue_invitation(
-            self.fence,
+            self.epoch,
             &invite.locator(),
             &invite.binding()?,
             Consent {
@@ -149,8 +145,7 @@ impl Controller<'_> {
     fn check(&self, h: &Hello, purpose: Purpose) -> Result<()> {
         ensure!(
             h.scope.site == self.site
-                && h.scope.epoch == self.fence.epoch
-                && h.scope.generation == self.fence.generation
+                && h.scope.epoch == self.epoch
                 && h.scope.purpose == purpose
                 && h.scope.remote == h.peer.is_some(),
             "wrong enrollment authority or purpose"
@@ -166,7 +161,7 @@ impl Controller<'_> {
         let challenge = hello.challenge(self.identity)?;
         let hello = &challenge.hello;
         self.store.reserve_invitation(
-            self.fence,
+            self.epoch,
             Reservation {
                 locator: &hello.locator,
                 binding: &hello.binding(self.identity)?,
@@ -182,7 +177,7 @@ impl Controller<'_> {
         let hello = &proof.challenge.hello;
         self.check(hello, purpose)?;
         self.store.spend_invitation(
-            self.fence,
+            self.epoch,
             Reservation {
                 locator: &hello.locator,
                 binding: &hello.binding(self.identity)?,

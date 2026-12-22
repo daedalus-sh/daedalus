@@ -313,8 +313,7 @@ impl actions::Github for Github<'_> {
     }
 }
 
-/// Called after the adapter has authorized the principal. The writer is
-/// fenced again on every mutation. No transaction spans a GitHub read.
+/// Called after the adapter has authorized the principal. No transaction spans a GitHub read.
 pub(super) fn build_now(
     api: &Api,
     name: &str,

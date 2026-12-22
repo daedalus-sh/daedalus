@@ -6,37 +6,20 @@ use std::path::PathBuf;
 
 struct Fixture(PathBuf);
 impl Fixture {
-    fn new(epoch: &str) -> Self {
+    fn new() -> Self {
         let dir = std::env::temp_dir()
             .canonicalize()
             .unwrap()
             .join(format!("update-recovery-{}", crate::util::mint_id()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("core.sqlite");
-        let mut store = Store::open(&path).unwrap();
-        let legacy = Fence {
-            family: updates::FAMILY,
-            epoch,
-            executor: Executor::Legacy,
-            generation: 1,
-        };
-        store.enroll_family(legacy).unwrap();
-        store.pause(legacy).unwrap();
-        let checkpoint = store.import_updates(legacy, &[], "op").unwrap();
-        let owner = store
-            .transfer(legacy, Executor::Rust, &checkpoint, &checkpoint)
-            .unwrap();
-        store.resume(owner, &checkpoint).unwrap();
+        Store::open(&path).unwrap().begin_updates().unwrap();
         TEST_STORE.with(|s| *s.borrow_mut() = Some(path.into()));
         Self(dir)
     }
     fn start(&self, verb: &str, unit: &str, began: &str) {
-        let id = admit(verb, unit, None, false).unwrap().unwrap().id;
-        let mut store = open().unwrap();
-        let owner = store.updates_owner().unwrap().unwrap();
-        store
-            .begin_update(owner.fence(), id, began, unit, true)
-            .unwrap();
+        let id = admit(verb, unit, None, false).unwrap().id;
+        open().unwrap().begin_update(id, began, unit, true).unwrap();
     }
     fn publish(&self, verb: &str, status: Value) {
         std::fs::write(
@@ -64,7 +47,7 @@ impl Drop for Fixture {
 
 #[test]
 fn replacement_observes_delayed_terminal_status_without_resubmitting() {
-    let f = Fixture::new(EPOCH);
+    let f = Fixture::new();
     let verb = "engine-update";
     f.start(verb, "current", "previous-controller");
     f.publish(
@@ -96,7 +79,7 @@ fn replacement_observes_delayed_terminal_status_without_resubmitting() {
 
 #[test]
 fn a_live_relay_is_never_claimed_by_recovery() {
-    let f = Fixture::new(EPOCH);
+    let f = Fixture::new();
     f.start("engine-update", "relay", session());
     f.publish(
         "engine-update",
@@ -108,20 +91,8 @@ fn a_live_relay_is_never_claimed_by_recovery() {
 }
 
 #[test]
-fn replacement_does_not_adopt_a_different_epoch() {
-    let f = Fixture::new("unrelated");
-    f.start("engine-update", "old", "previous-controller");
-    f.publish(
-        "engine-update",
-        json!({"id":"old","state":"done","phase":"complete"}),
-    );
-    recover(&f.0, |_| panic!("wrong owner"));
-    assert_eq!(f.states(), [State::Uncertain]);
-}
-
-#[test]
 fn shutdown_preserves_uncertain_run_and_the_next_start_can_settle_failure() {
-    let f = Fixture::new(EPOCH);
+    let f = Fixture::new();
     f.start("engine-update", "attempt", "previous-controller");
     recover(&f.0, |_| true);
     assert_eq!(f.states(), [State::Uncertain]);
@@ -134,24 +105,18 @@ fn shutdown_preserves_uncertain_run_and_the_next_start_can_settle_failure() {
 }
 
 #[test]
-fn a_paused_owner_drains_all_four_verbs_and_keeps_a_reboot_batch() {
-    let f = Fixture::new(EPOCH);
+fn a_replacement_drains_all_four_verbs_and_keeps_a_reboot_batch() {
+    let f = Fixture::new();
     let mut store = open().unwrap();
-    let owner = store.updates_owner().unwrap().unwrap();
-    let queue=updates::parse_queue(br#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#).unwrap();
+    let queue=serde_json::from_slice::<Vec<Item>>(br#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#).unwrap();
     let rev = store.update_queue().unwrap().0;
     assert!(matches!(
-        store
-            .write_update_queue(owner.fence(), rev, &queue, "op")
-            .unwrap(),
+        store.write_update_queue(rev, &queue, "op").unwrap(),
         QueueWrite::Written { .. }
     ));
-    let id = admit("image-update", "batch", None, true)
-        .unwrap()
-        .unwrap()
-        .id;
+    let id = admit("image-update", "batch", None, true).unwrap().id;
     store
-        .begin_update(owner.fence(), id, "previous-controller", "image", true)
+        .begin_update(id, "previous-controller", "image", true)
         .unwrap();
     for (verb, unit) in [
         ("version-update", "version"),
@@ -160,8 +125,6 @@ fn a_paused_owner_drains_all_four_verbs_and_keeps_a_reboot_batch() {
     ] {
         f.start(verb, unit, "previous-controller");
     }
-    store.pause(owner.fence()).unwrap();
-    assert!(store.updates_checkpoint(owner.fence()).is_err());
     for (verb, id, phase) in [
         ("image-update", "image", "reboot-required"),
         ("version-update", "version", "reboot-required"),
@@ -176,26 +139,11 @@ fn a_paused_owner_drains_all_four_verbs_and_keeps_a_reboot_batch() {
     recover(&f.0, |_| panic!("all four terminal receipts exist"));
     assert_eq!(f.states(), [State::Applied; 4]);
     assert_eq!(store.update_queue().unwrap().1, queue);
-    assert!(store.updates_checkpoint(owner.fence()).is_ok());
 }
 
 #[test]
-fn late_old_status_cannot_settle_a_replacement_generation() {
-    let f = Fixture::new(EPOCH);
-    let mut store = open().unwrap();
-    let rust = store.updates_owner().unwrap().unwrap();
-    store.pause(rust.fence()).unwrap();
-    let digest = store.updates_checkpoint(rust.fence()).unwrap();
-    let legacy = store
-        .transfer(rust.fence(), Executor::Legacy, &digest, &digest)
-        .unwrap();
-    store.resume(legacy, &digest).unwrap();
-    store.pause(legacy).unwrap();
-    let digest = store.import_updates(legacy, &[], "op").unwrap();
-    let next = store
-        .transfer(legacy, Executor::Rust, &digest, &digest)
-        .unwrap();
-    store.resume(next, &digest).unwrap();
+fn late_old_status_cannot_settle_another_run() {
+    let f = Fixture::new();
     f.start("engine-update", "new-unit", "previous-controller");
     f.publish(
         "engine-update",

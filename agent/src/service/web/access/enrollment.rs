@@ -25,7 +25,7 @@ use daedalus_core::{
         Ask, Claim, PickUp, ASK, CHALLENGE as PAIR_CHALLENGE, CLAIM, PICK_UP, REDEEM as PAIR_REDEEM,
     },
 };
-use daedalus_store::{ownership::Executor, Store};
+use daedalus_store::Store;
 use std::path::PathBuf;
 
 const CHALLENGE: &str = "/api/agent/enroll/challenge";
@@ -51,7 +51,6 @@ pub(super) struct Enrollment {
     witness: PathBuf,
     file: PathBuf,
     identity: Identity,
-    generation: i64,
     provider: Option<Vpn>,
     slot: Semaphore,
     tickets: Mutex<Tickets>,
@@ -151,7 +150,7 @@ fn answer<T: serde::Serialize>(body: &T) -> Result<Response<Body>> {
 
 impl Enrollment {
     pub(super) fn configured() -> Result<Option<Arc<Self>>> {
-        use std::env::{var, var_os};
+        use std::env::var_os;
         if var_os("DAEDALUS_ENROLLMENT_AUTHORITY").is_none() {
             return Ok(None);
         }
@@ -161,8 +160,6 @@ impl Enrollment {
                 .filter(|p| p.is_absolute())
                 .ok_or_else(|| anyhow::anyhow!("missing enrollment path"))
         };
-        let generation = var("DAEDALUS_ENROLLMENT_GENERATION")?.parse::<i64>()?;
-        ensure!(generation > 0, "invalid enrollment generation");
         let identity =
             crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
         let provider = Provider::configured()?.map(|p| {
@@ -180,7 +177,6 @@ impl Enrollment {
             witness: path("DAEDALUS_ENROLLMENT_WITNESS")?,
             file: path("DAEDALUS_CONTROLLER_STORE")?,
             identity,
-            generation,
             provider,
             slot: Semaphore::new(1),
             tickets: Mutex::default(),
@@ -234,7 +230,7 @@ impl Enrollment {
     }
 
     fn with_host<T>(&self, action: impl FnOnce(&mut Host<'_>) -> Result<T>) -> Result<T> {
-        // Store::open can create a new DB. A missing transferred store must
+        // Store::open can create a new DB. A missing store must
         // fail closed before any attempt to open it.
         ensure!(
             self.file.symlink_metadata()?.is_file(),
@@ -245,7 +241,6 @@ impl Enrollment {
             authority: &self.authority,
             witness: &self.witness,
             identity: &self.identity,
-            generation: self.generation,
             store: &mut store,
         })
     }
@@ -264,11 +259,8 @@ impl Enrollment {
             Request::Probe => {
                 ensure!(self.provider.is_some(), "no tunnel provider");
                 let a = Authority::load(&self.authority, &self.identity)?;
-                host.store.with_current_sessions(
-                    &self.witness,
-                    a.fence(Executor::Rust, self.generation),
-                    |_| Ok(()),
-                )?;
+                host.store
+                    .with_current_sessions(&self.witness, a.epoch(), |_| Ok(()))?;
                 Ok(refuse(StatusCode::NO_CONTENT))
             }
             Request::Challenge(purpose, hello) => {

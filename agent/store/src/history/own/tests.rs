@@ -1,26 +1,10 @@
 use super::*;
 
-const LEGACY: Fence = Fence {
-    family: FAMILY,
-    epoch: "external-1",
-    executor: Executor::Legacy,
-    generation: 1,
-};
 const GAME: &str = r#"{"game_id":7,"frames":1}"#;
 const GAME2: &str = r#"{"game_id":7,"frames":2}"#;
 
-/// The family handed to Rust, on a store that has no owner yet.
-pub(in crate::history) fn rust(store: &mut Store) -> Result<Fence<'static>> {
-    store.enroll_family(LEGACY)?;
-    store.pause(LEGACY)?;
-    store.transfer(LEGACY, Executor::Rust, &[1; 32], &[1; 32])?;
-    let rust = Fence {
-        executor: Executor::Rust,
-        generation: 2,
-        ..LEGACY
-    };
-    store.resume(rust, &[1; 32])?;
-    Ok(rust)
+pub(in crate::history) fn started(store: &mut Store) -> Result<()> {
+    store.begin_machines()
 }
 
 struct Dir(std::path::PathBuf);
@@ -44,32 +28,22 @@ fn up(table: Table, json: &str) -> Change<'_> {
         delete: false,
     }
 }
-/// Only the running Rust owner writes, and a fresh store gets its table with
-/// the first write.
+/// Nothing is written before the family started, and a fresh store gets its
+/// table with the first write.
 #[test]
-fn only_the_running_owner_writes() -> Result<()> {
+fn only_a_started_family_writes() -> Result<()> {
     let d = dir("own");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    let owner = rust(&mut store)?;
-    assert!(store
-        .write_games(LEGACY, &[up(Table::LeagueGames, GAME)])
-        .is_err());
-    store.write_games(owner, &[up(Table::LeagueGames, GAME)])?;
-    store.write_games(owner, &[up(Table::LeagueGames, GAME2)])?;
+    assert!(store.write_games(&[up(Table::LeagueGames, GAME)]).is_err());
+    started(&mut store)?;
+    store.write_games(&[up(Table::LeagueGames, GAME)])?;
+    store.write_games(&[up(Table::LeagueGames, GAME2)])?;
     // A row already gone is no error.
-    store.write_games(
-        owner,
-        &[Change {
-            table: Table::AoeOps,
-            json: r#"{"key":"g9","first":0}"#,
-            delete: true,
-        }],
-    )?;
-    assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
-    store.pause(owner)?;
-    assert!(store
-        .write_games(owner, &[up(Table::LeagueGames, GAME)])
-        .is_err());
+    store.write_games(&[Change {
+        table: Table::AoeOps,
+        json: r#"{"key":"g9","first":0}"#,
+        delete: true,
+    }])?;
     assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
     Ok(())
 }
@@ -84,15 +58,12 @@ fn reads_by_key_and_field() -> Result<()> {
     const FRAME: &str =
         r#"{"n": 0, "at": "2026-12-17T21:00:00+00:00", "body": {"x": 1}, "game_id": 7}"#;
     const OPS: &str = r#"{"key": "g1", "ops": [{"i": 0}], "count": 1, "first": 0}"#;
-    let owner = rust(&mut store)?;
-    store.write_games(
-        owner,
-        &[
-            up(Table::LeagueGames, GAME),
-            up(Table::LeagueFrames, FRAME),
-            up(Table::AoeOps, OPS),
-        ],
-    )?;
+    started(&mut store)?;
+    store.write_games(&[
+        up(Table::LeagueGames, GAME),
+        up(Table::LeagueFrames, FRAME),
+        up(Table::AoeOps, OPS),
+    ])?;
     assert_eq!(
         store.game_row(Table::LeagueGames, r#"{"game_id": 7}"#)?,
         Some(GAME.to_owned())
@@ -141,17 +112,10 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
         (Table::AoeOps, r#"{"key":"new","first":0}"#),
     ];
     // No rows yet: nothing to delete.
-    store.enroll_family(LEGACY)?;
-    store.pause(LEGACY)?;
-    let rust = store.transfer(LEGACY, Executor::Rust, &[1; 32], &[1; 32])?;
-    store.resume(rust, &[1; 32])?;
-    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 0);
-    store.write_games(rust, &games.map(|(t, json)| up(t, json)))?;
-    // Only the Rust owner.
-    assert!(store
-        .expire_game_detail(LEGACY, "2026-09-01T00:00:00")
-        .is_err());
-    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 3);
+    started(&mut store)?;
+    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
+    store.write_games(&games.map(|(t, json)| up(t, json)))?;
+    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 3);
     assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
     assert_eq!(store.game_images(Table::AoeGames)?.len(), 2);
     assert_eq!(store.game_images(Table::LeagueFrames)?.len(), 1);
@@ -162,6 +126,6 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
     let old: Value = serde_json::from_str(&old)?;
     assert_eq!(old["frames"], 0);
     assert_eq!(old["summary"]["win"], true);
-    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 0);
+    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
     Ok(())
 }

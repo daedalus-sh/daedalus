@@ -4,11 +4,11 @@
 //! machine's own policy request (`policy_request`), a phone's device facts
 //! (`device`) and the runner archive's pin (`runner_pin`).
 //!
-//! Every write is one run under the owner's fence: admitted, begun, the
+//! Every write is one run: admitted, begun, the
 //! registry written and journalled, settled. Nothing
 //! here is an effect outside the store, so a write either lands whole or
 //! answers an error, and its run is settled either way.
-use super::{text, Executor, Fence, Image, Request, Store, FAMILY};
+use super::{text, Image, Request, Store, FAMILY};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::ownership::Admission;
 use serde_json::{json, Map, Value};
@@ -32,7 +32,6 @@ const OBSERVED: [&str; 7] = [
 /// A write's caller and moment: who it is recorded under, the request's
 /// own key (never reused), and now, as RFC 3339.
 pub struct Call<'a> {
-    pub fence: Fence<'a>,
     pub principal: &'a str,
     pub key: &'a str,
     pub now: &'a str,
@@ -41,10 +40,6 @@ pub struct Call<'a> {
 /// Runs one write of `kind` on the registry, and its answer: the row a
 /// policy request wrote, whether a runner pin moved, else null.
 pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Result<Value> {
-    ensure!(
-        c.fence.family == FAMILY && c.fence.executor == Executor::Rust,
-        "Rust does not own the machines"
-    );
     ensure!(KINDS.contains(&kind), "no write `{kind}`");
     let o = input.as_object().context("the input is an object")?;
     let all = store.machines()?;
@@ -63,23 +58,23 @@ pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Resu
         key: c.key,
         intent: &intent,
     };
-    let run = match store.admit(c.fence, request, true)? {
+    let run = match store.admit(FAMILY, request, true)? {
         Admission::New(run) => run,
         Admission::Existing(_) => bail!("this write ran already"),
     };
     let _running = super::Running::start(store, run);
-    store.begin_effect(c.fence, run, request, true)?;
+    store.begin_effect(FAMILY, run, request, true)?;
     let written = if rows.is_empty() {
         Ok(())
     } else {
-        crate::controller::link::write_machines(store, c.fence, run, &rows)
+        crate::controller::link::write_machines(store, run, &rows)
     };
     let outcome = if written.is_ok() && !rows.is_empty() {
         daedalus_store::ownership::machines::Settled::Applied
     } else {
         daedalus_store::ownership::machines::Settled::Cancelled
     };
-    store.settle(c.fence, run, outcome)?;
+    store.settle(run, outcome)?;
     written?;
     Ok(answer)
 }

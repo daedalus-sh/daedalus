@@ -60,11 +60,8 @@ impl Store {
     /// to, and the site its signed enrollments name, if it has any.
     pub fn enrollment_origin(&self) -> Result<(String, Option<String>)> {
         Ok((
-            self.0.query_row(
-                "SELECT epoch FROM owners WHERE family=?",
-                [enrollment::FAMILY],
-                |r| r.get(0),
-            )?,
+            self.0
+                .query_row("SELECT epoch FROM enrollment_authority", [], |r| r.get(0))?,
             self.0
                 .query_row(
                     "SELECT site FROM enrollment_grants ORDER BY started DESC LIMIT 1",
@@ -82,7 +79,7 @@ impl Store {
     pub fn repair_enrollment_witness(
         &mut self,
         path: &Path,
-        f: Fence,
+        epoch: &str,
         site: &str,
         controller: &[u8; 32],
         now: i64,
@@ -98,17 +95,12 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let old: String =
-            tx.query_row("SELECT epoch FROM owners WHERE family=?", [f.family], |r| {
-                r.get(0)
-            })?;
-        check(&tx, Fence { epoch: &old, ..f })?;
-        tx.execute(
-            "UPDATE owners SET epoch=? WHERE family=?",
-            params![f.epoch, f.family],
-        )?;
+            tx.query_row("SELECT epoch FROM enrollment_authority", [], |r| r.get(0))?;
+        enrollment::active(&tx, &old)?;
+        tx.execute("UPDATE enrollment_authority SET epoch=?", [epoch])?;
         tx.execute(
             "UPDATE enrollment_grants SET epoch=?,site=? WHERE epoch=? AND controller=?",
-            params![f.epoch, site, old, controller],
+            params![epoch, site, old, controller],
         )?;
         tx.execute(
             "UPDATE sessions SET revoked_at=?,revoked_reason='repair' WHERE revoked_at IS NULL",
@@ -134,7 +126,7 @@ impl Store {
         tx.commit()?;
         lock.publish()?;
         drop(lock);
-        self.with_current_sessions(path, f, |_| Ok(()))
+        self.with_current_sessions(path, epoch, |_| Ok(()))
     }
 }
 

@@ -1,14 +1,9 @@
-//! 6.3.6: what the app still did around a machine, done by the controller.
-//! Until this wave four pieces of the app's machine code ran beside Rust's
-//! ownership: the minute loop that kept each machine's last-known facts and
-//! the DHCP lines, the `nodes.policy_request` and `nodes.left` events, and
-//! the machine-steps door the decisions handed their tail to. All four are
-//! here now, on the registry, and the app keeps none of them:
+//! What the controller does around a machine, on the registry:
 //!
 //! - **The desired set** (`sync_desired`): every row of the registry, as
 //!   `nodes.set_desired` takes it (controller/roster/desired.rs), sent by
 //!   the controller to itself. Sent when it differs from the last set sent
-//!   (each owner tick, so a restart sends it at once), and always when a
+//!   (each tick, so a restart sends it at once), and always when a
 //!   decision asks for it now. After each set that changed, site/nodes.json
 //!   follows (`request_nodes_file`).
 //! - **What follows a decision** (`after_decision`): the DHCP lines, the
@@ -31,10 +26,7 @@ use crate::controller::decisions::exec::door;
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
     history::{Change, Table},
-    ownership::{
-        machines::{Image, Owner},
-        Executor, Fence,
-    },
+    ownership::machines::{Image, FAMILY},
     Store,
 };
 use serde_json::{json, Map, Value};
@@ -74,34 +66,20 @@ fn store_file() -> Result<PathBuf> {
         .context("the controller keeps no store")
 }
 
-/// The store and the owner's fence, while Rust owns the machines and no
-/// handoff pauses them; None otherwise (nothing is written then).
-fn owned() -> Result<Option<(Store, Owner)>> {
+/// The store, once the machines' tables are there; None before the first tick.
+fn started() -> Result<Option<Store>> {
     let store = Store::open(&store_file()?)?;
-    let Some(owner) = store.machines_owner()? else {
-        return Ok(None);
-    };
-    if owner.executor != Executor::Rust || owner.paused {
-        return Ok(None);
-    }
-    Ok(Some((store, owner)))
+    Ok(store.has_family(FAMILY)?.then_some(store))
 }
 
-/// One write through the machines door (decisions/exec/door.rs) under the
-/// owner's fence, as `principal` (the controller's own, or the machine's).
-fn door_write(
-    store: &mut Store,
-    fence: Fence<'_>,
-    principal: &str,
-    kind: &str,
-    input: &Value,
-) -> Result<Value> {
+/// One write through the machines door (decisions/exec/door.rs), as
+/// `principal` (the controller's own, or the machine's).
+fn door_write(store: &mut Store, principal: &str, kind: &str, input: &Value) -> Result<Value> {
     use rand_core::{OsRng, RngCore};
     let mut key = [0u8; 16];
     OsRng.fill_bytes(&mut key);
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
     let call = door::Call {
-        fence,
         principal,
         key: &hex::encode(key),
         now: &now,
@@ -196,12 +174,12 @@ fn site_dir() -> Option<PathBuf> {
 static DESIRED: Mutex<Option<SetDesired>> = Mutex::new(None);
 
 /// Send the registry's set: always with `force` (`syncDesired`: every decision,
-/// request and moved address), and on the owner's tick only when it differs
+/// request and moved address), and on the tick only when it differs
 /// from the last one sent, which a restart has none of. True when sent.
 /// Nothing while Rust does not own the machines.
 pub(in crate::service) fn sync_desired(api: &Api, force: bool) -> Result<bool> {
     let mut last = DESIRED.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((store, _)) = owned()? else {
+    let Some(store) = started()? else {
         return Ok(false);
     };
     let images = store.machines()?;
@@ -294,7 +272,7 @@ fn sync_nodes_file() -> Result<()> {
             Err(e) => bail!("site/nodes.json cannot be read: {e}"),
         };
         let base = base_of(committed.as_deref());
-        let Some((store, _)) = owned()? else {
+        let Some(store) = started()? else {
             return Ok(());
         };
         let rows = store
@@ -406,7 +384,7 @@ pub(in crate::service) fn publish_dhcp(api: &Api) -> Result<bool> {
             .unwrap_or_default(),
         None => BTreeSet::new(),
     };
-    let Some((store, _)) = owned()? else {
+    let Some(store) = started()? else {
         return Ok(false);
     };
     let body = dhcp_document(&store.machines()?, &household);
@@ -620,7 +598,7 @@ pub(in crate::service) fn observe(api: &Api) -> Result<()> {
     if seen.is_empty() {
         return Ok(());
     }
-    let Some((mut store, owner)) = owned()? else {
+    let Some(mut store) = started()? else {
         return Ok(());
     };
     let images = store.machines()?;
@@ -642,7 +620,6 @@ pub(in crate::service) fn observe(api: &Api) -> Result<()> {
     if !rows.is_empty() {
         door_write(
             &mut store,
-            owner.fence(),
             "controller",
             "observed",
             &json!({ "rows": rows }),
@@ -674,7 +651,6 @@ pub(in crate::service) fn observe(api: &Api) -> Result<()> {
         if !same_device(&facts, kept) {
             door_write(
                 &mut store,
-                owner.fence(),
                 "controller",
                 "device",
                 &json!({"id": id, "device": facts}),
@@ -720,12 +696,11 @@ pub(in crate::service) fn policy_request(api: &Api, id: &str, changes: &Value) -
     if set.is_empty() {
         return Ok(false);
     }
-    let Some((mut store, owner)) = owned()? else {
-        bail!("Rust does not own the machines now");
+    let Some(mut store) = started()? else {
+        bail!("no machines on this store yet");
     };
     let row = door_write(
         &mut store,
-        owner.fence(),
         &format!("node:{id}"),
         "policy_request",
         &json!({"id": id, "set": set}),
@@ -824,7 +799,7 @@ pub(in crate::service) type Refreshed = (Vec<String>, Vec<(String, String)>);
 pub(in crate::service) fn refresh_runner_pins(api: &Api) -> Result<Refreshed> {
     use daedalus_queries::release::wire::{InstallerKind, InstallerQuery, Request};
     let feeds = std::env::var_os("DAEDALUS_FEED_SOCKET").map(PathBuf::from);
-    let Some((mut store, owner)) = owned()? else {
+    let Some(mut store) = started()? else {
         return Ok((vec![], vec![]));
     };
     let (mut moved, mut failed) = (vec![], vec![]);
@@ -853,7 +828,6 @@ pub(in crate::service) fn refresh_runner_pins(api: &Api) -> Result<Refreshed> {
         }
         match door_write(
             &mut store,
-            owner.fence(),
             "controller",
             "runner_pin",
             &json!({"id": id, "pin": pin}),
@@ -895,22 +869,14 @@ pub(in crate::service) fn restart_session_host(api: &Api, actor: &str) -> Value 
 }
 
 /// The one setting a decision writes, `providers.box`: the row in the store,
-/// as the app's `settings` table spelled it, under the owner's fence.
-pub(in crate::service) fn write_setting(
-    store: &mut Store,
-    fence: Fence<'_>,
-    key: &str,
-    value: &Value,
-) -> Result<()> {
+/// as the app's `settings` table spelled it.
+pub(in crate::service) fn write_setting(store: &mut Store, key: &str, value: &Value) -> Result<()> {
     let row = crate::service::web::games::setting_row(key, value)?;
-    store.write_games(
-        fence,
-        &[Change {
-            table: Table::Settings,
-            json: &row,
-            delete: false,
-        }],
-    )
+    store.write_games(&[Change {
+        table: Table::Settings,
+        json: &row,
+        delete: false,
+    }])
 }
 
 /// Whether the setting holds `value` now: a lost write's evidence.
@@ -920,9 +886,9 @@ pub(in crate::service) fn setting_holds(store: &Store, key: &str, value: &Value)
     Ok(row.is_some_and(|r| &r["value"] == value))
 }
 
-// ── the owner's tick ────────────────────────────────────────────────────────
+// ── the tick ────────────────────────────────────────────────────────
 
-/// What the owner thread keeps between ticks for this module.
+/// What the thread keeps between ticks for this module.
 #[derive(Default)]
 pub(super) struct Ticks {
     observed: Option<std::time::Instant>,
@@ -931,7 +897,7 @@ pub(super) struct Ticks {
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// One owner tick: the set when it moved, and the observation once a minute.
+/// One tick: the set when it moved, and the observation once a minute.
 /// A failure is logged once per distinct error.
 pub(super) fn tick(api: &Api, t: &mut Ticks) {
     let turn = (|| -> Result<()> {

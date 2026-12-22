@@ -7,9 +7,7 @@ const ID: &str = "0123456789abcdef";
 fn fixture() -> Snapshot {
     let data = json!({
         "node_tokens":[{"node_id":ID,"token_hash":"1".repeat(64),"created_at":1234567,"last_used_at":null}],
-        "node_tunnels":[{"node_id":ID,"client_id":1,"address":"192.0.2.1","created_at":1}],
-        "node_pair_tickets":[{"ticket_hash":"2".repeat(64),"client_id":2,"address":"192.0.2.2","created_by":"owner","expires_at":20,"spent_at":null,"created_at":1}],
-        "enroll_codes":[{"code_hash":"3".repeat(64),"node_id":ID,"client_id":1,"challenge":"a".repeat(43),"controller_pin":"fixture","controller_address":"example.invalid","expires_at":30,"created_at":2}]
+        "node_tunnels":[{"node_id":ID,"client_id":1,"address":"192.0.2.1","created_at":1}]
     });
     Snapshot::parse(&serde_json::to_vec(&data).unwrap()).unwrap()
 }
@@ -32,31 +30,10 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
     let witness = dir.join("witness");
     fs::DirBuilder::new().mode(0o700).create(&witness)?;
     let mut s = Store::open(&dir.join("test.db"))?;
-    s.people_enable()?;
-    let legacy = Fence {
-        family: machines::FAMILY,
-        executor: Executor::Legacy,
-        generation: 1,
-        epoch: "machines",
-    };
-    s.enroll_family(legacy)?;
-    s.pause(legacy)?;
+    let f = "epoch";
     let image = json!({"id":ID,"public_key":"11".repeat(32),"state":"approved","hostname":"phone","os":"ios"});
-    let hash = s.import_machines(legacy, &[image.as_object().unwrap().clone()])?;
-    let m = s.transfer(legacy, Executor::Rust, &hash, &hash)?;
-    s.resume(m, &hash)?;
-    let hash = fixture().checkpoint()?;
-    let f = Fence {
-        family: FAMILY,
-        epoch: "epoch",
-        ..legacy
-    };
-    s.enroll_family(f)?;
-    s.pause(f)?;
-    s.import_enrollment(f, &fixture(), &hash)?;
-    let f = s.transfer(f, Executor::Rust, &hash, &hash)?;
-    s.resume(f, &hash)?;
-    s.enable_invitations(f)?;
+    s.stage_machines(&[image.as_object().unwrap().clone()])?;
+    s.stage_enrollment(f, &fixture())?;
     s.initialize_enrollment_witness(&witness, f)?;
     s.witnessed_enrollment(&witness, f, |s| {
         let mut replaced = peer();
@@ -75,10 +52,6 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
         assert_eq!(machine["hostname"], "phone");
         assert!(s.preserved_machine(f, &"4".repeat(64))?.is_none());
         assert!(s.withdrawn_tunnels(f)?.is_empty());
-        s.take_enrollment_code(f, &"3".repeat(64))?
-            .context("code missing")?;
-        s.take_pair_ticket(f, &"2".repeat(64), 7)?
-            .context("ticket missing")?;
         s.0.execute(
             "UPDATE machines SET image=json_set(image,'$.state','revoked')",
             [],

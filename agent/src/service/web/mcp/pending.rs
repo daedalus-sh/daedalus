@@ -98,15 +98,15 @@ async fn system(ctx: &Context) -> OJson {
 
 /// The phone's `/api/v1/updates` (wave 6.9.6, `web/phone.rs`): this
 /// projection and the queue it was made from, read once, with no
-/// observation kept (only the dedicated tool keeps one). Err(sentence) while
-/// the queue moves between owners, the tool's refusal in its own words.
+/// observation kept (only the dedicated tool keeps one). Err(sentence) when
+/// the queue cannot be read, the tool's refusal in its own words.
 pub(in crate::service::web) async fn for_phone(
     ctx: &Context,
 ) -> Result<Result<(J, J), String>, OpError> {
-    let queue = match updates::entries(ctx).await? {
+    let queue = match updates::entries().await? {
         Ok(queue) => queue,
         Err(why) => {
-            let refusal = updates::moving(why);
+            let refusal = updates::unreadable(why);
             return Ok(Err(refusal
                 .content
                 .into_iter()
@@ -121,7 +121,7 @@ pub(in crate::service::web) async fn for_phone(
 }
 
 pub(super) async fn pending(ctx: &Context) -> Result<J, OpError> {
-    let queue = updates::entries(ctx).await?.map_err(|_| OpError::Failed)?;
+    let queue = updates::entries().await?.map_err(|_| OpError::Failed)?;
     projection(ctx, queue).await
 }
 
@@ -164,12 +164,12 @@ fn assemble(
 }
 pub(super) fn updates_pending(ctx: &Context, _: J, _: bool) -> Run<'_> {
     Box::pin(async move {
-        let queue = match updates::entries(ctx).await? {
+        let queue = match updates::entries().await? {
             Ok(entries) => entries,
-            Err(why) => return Ok(updates::moving(why)),
+            Err(why) => return Ok(updates::unreadable(why)),
         };
         let doc = projection(ctx, queue).await?;
-        updates::keep_list(ctx, "updates.pending", &doc).await;
+        updates::keep_list("updates.pending", &doc).await;
         Ok(Outcome::value(&doc))
     })
 }

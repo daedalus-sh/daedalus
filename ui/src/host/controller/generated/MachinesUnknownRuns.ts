@@ -5,6 +5,6 @@ import type { MachineUnknownRun } from "./MachineUnknownRun";
  * `machines.unknown`: the machines' runs that ended `unknown`, newest
  * first (store `unknown_runs`): sent without an answer and with nothing
  * to inspect, so neither applied nor cancelled. Never sent again; the
- * operator re-issues one if needed. Empty unless Rust owns the machines.
+ * operator re-issues one if needed.
  */
 export type MachinesUnknownRuns = { runs: Array<MachineUnknownRun>, };

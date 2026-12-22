@@ -6,13 +6,11 @@ use daedalus_deploy::{
     apps::{self, App},
     builds::{self, BuildState},
     deployments::{self, DeploymentsHost, ImageInfo},
-    exporter::FAMILY,
     ledger::Ledger,
     queue::BuildRow,
     report::{self as text, Delivery, DeployLike},
 };
 use daedalus_queries::reporting::{Action, Ask, Probe, Reply, Target, FRAME};
-use daedalus_store::ownership::{Executor, Fence};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -41,28 +39,8 @@ fn now() -> i64 {
 }
 
 fn open() -> Result<Ledger> {
-    let epoch = env::var("DAEDALUS_DEPLOY_EPOCH")?;
-    let writer = env::var("DAEDALUS_DEPLOY_WRITER_GENERATION")?;
-    let generation: i64 = writer.parse()?;
-    ensure!(
-        env::var("DAEDALUS_DEPLOY_GENERATION")? == "rust"
-            && !epoch.is_empty()
-            && epoch.len() <= 256
-            && !epoch.chars().any(char::is_control)
-            && generation > 0
-            && writer == generation.to_string(),
-        "inactive generation"
-    );
     let path = files::path("DAEDALUS_CONTROLLER_STORE").context("no store")?;
-    Ledger::open_owned(
-        &path,
-        Fence {
-            family: FAMILY,
-            epoch: &epoch,
-            generation,
-            executor: Executor::Rust,
-        },
-    )
+    Ledger::open_owned(&path)
 }
 
 pub(super) fn reporter_socket() -> Option<UnixStream> {

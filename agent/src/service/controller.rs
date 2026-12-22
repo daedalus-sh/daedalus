@@ -164,10 +164,10 @@ impl ControllerDoors {
                     .context("starting update recovery")?;
             }
         }
-        // The door to the deploy ledger, under the Rust writer (deploy.rs):
+        // The door to the deploy ledger (deploy.rs):
         // in the same store, after its validation.
         let deploy = super::deploy::start(ready);
-        // Who owns the machines, converged to the switch (wave 6.3.4).
+        // The machines' registry (machines_owner.rs).
         let machines = super::machines_owner::start();
         // What the web front's own handlers read (web/machines.rs).
         let own = Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg));
@@ -184,11 +184,11 @@ impl ControllerDoors {
         super::web::games::start(&shared.events);
         // A machine's own settings request and its log-out (6.3.6).
         super::machines_owner::tail::start_events(&shared.events);
-        // GitHub's runners on the machines, while Rust owns them (6.3.4).
+        // GitHub's runners on the machines.
         super::web::runners::live::start();
         let webhook = super::webhook::start(ready)?;
         let scheduler = super::web::deploy::scheduler::Worker::start(ready)?;
-        // The gateway sync, run here while Rust owns the machines (6.3.4).
+        // The gateway sync, run here.
         super::web::nodes::gateway::start();
         // Where nix names a web socket, the private UI is behind it: a
         // controller that cannot serve it is a failed controller, ended here

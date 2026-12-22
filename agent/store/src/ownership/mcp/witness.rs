@@ -6,9 +6,8 @@
 //! holds only the ids of revoked rows (never a digest or a label) and only
 //! grows: a revocation is written here BEFORE the store, so a crash between
 //! the two leaves the token refused. The door refuses every token while the
-//! file is missing or unreadable once Rust owns the family; `seal` writes it
-//! from the store's own revoked rows, at the transfer or by an explicit
-//! recovery step, never on startup.
+//! file is missing or unreadable; `seal` writes it from the store's own revoked
+//! rows, at the first start or by an explicit recovery step, never on startup.
 use anyhow::{ensure, Result};
 use std::{
     collections::BTreeSet,

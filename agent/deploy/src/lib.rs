@@ -7,7 +7,7 @@
 //! trait or an argument. The only state is the SQLite ledger, so that a
 //! delivery's record and its queue decision commit in one transaction.
 //!
-//! Live since 6.8.4: the controller is the deploy platform.s only owner, and
+//! Live since 6.8.4: the controller is the deploy platform's only owner, and
 //! since 6.8.6 Node keeps none of its code or tables.
 #![forbid(unsafe_code)]
 
@@ -22,7 +22,6 @@ pub mod deployments;
 pub mod desired;
 pub mod detect;
 pub mod dispatch;
-pub mod exporter;
 pub mod github_app;
 pub mod icons;
 pub mod js;

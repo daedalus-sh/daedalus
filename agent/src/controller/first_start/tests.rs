@@ -39,8 +39,6 @@ fn new(name: &str) -> (Dir, Site) {
         identity: dir.join("data/identity.key"),
         authority: dir.join("enrollment/authority"),
         witness: dir.join("witness"),
-        generation: 2,
-        mcp_epoch: "initial".into(),
         mcp_witness: dir.join("mcp/revoked"),
     };
     (Dir(dir), site)
@@ -110,7 +108,7 @@ fn a_new_box_starts_once_and_then_only_checks() -> Result<()> {
     // The first owner's ceremony works under the new authority.
     let id = crate::identity::load_at(&s.identity)?;
     let host = Authority::load(&s.authority, &id)?;
-    let people = authority::guarded(&s.store, host, s.witness.clone(), s.generation)?;
+    let people = authority::guarded(&s.store, host, s.witness.clone())?;
     assert!(!people.owner_exists()?);
     let code = people.mint_setup_code(1)?.unwrap();
     assert!(people.setup(&code, "ana", "a long enough one", 2)?.is_ok());
@@ -189,7 +187,7 @@ fn a_restored_database_is_refused() -> Result<()> {
     copy(&s.store, &old);
     let id = crate::identity::load_at(&s.identity)?;
     let host = Authority::load(&s.authority, &id)?;
-    let people = authority::guarded(&s.store, host, s.witness.clone(), s.generation)?;
+    let people = authority::guarded(&s.store, host, s.witness.clone())?;
     people.mint_setup_code(1)?;
     drop(people);
     copy(&old, &s.store);
@@ -199,7 +197,7 @@ fn a_restored_database_is_refused() -> Result<()> {
     // A store with a past and no enrollment, on a new disk.
     let (_d, s) = new("before-enrollment");
     let mut db = Store::open(&s.store)?;
-    db.begin_machines("machines-1")?;
+    db.begin_machines()?;
     drop(db);
     assert!(refusal(&s).contains("before enrollment existed"));
     // The same, put in place while a first start is under way.

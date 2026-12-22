@@ -92,7 +92,7 @@ pub(in crate::service::web) enum Flow {
     /// An Apply whose plan is not the one reviewed: why, and the plan now
     /// (`{changed, digest}`). Nothing was applied.
     Changed(String, J),
-    /// A thrown `Error`'s message (a `QueueMoving` among them).
+    /// A thrown `Error`'s message (an unreadable queue's among them).
     Threw(String),
     /// A `ControllerError` the flow let through: its code and message.
     Controller(String, String),
@@ -122,9 +122,9 @@ impl Flow {
         Self::Controller(code, e.msg)
     }
 }
-/// `QueueMoving`'s sentence, thrown.
-fn moving(why: &str) -> Flow {
-    Flow::Threw(updates::moving_text(why))
+/// An unreadable queue's sentence, thrown.
+fn unreadable(why: &str) -> Flow {
+    Flow::Threw(updates::unreadable_text(why))
 }
 
 /// The actor the phone's door named for this write (`node:<name>`, from
@@ -262,9 +262,6 @@ pub(in crate::service::web) async fn apply_flow(
     actor: String,
     digest: String,
 ) -> Result<Flow, OpError> {
-    if env("DAEDALUS_DEPLOY_GENERATION").as_deref() != Some("rust") {
-        return Err(OpError::Failed);
-    }
     let _chain = APPLY.lock().await;
     let status = status_of("apply").await?;
     if running(&status) {
@@ -653,13 +650,9 @@ fn queue_j(q: &[Item]) -> J {
     J::Arr(q.iter().map(item_j).collect())
 }
 
-/// The store's queue now, with its revision and digest; Err(why) for the
-/// app's `QueueMoving`. The store must be the host's choice: the setting's
-/// queue is the app's alone.
-async fn held(ctx: &Context) -> Result<Result<(i64, Option<String>, Vec<Item>), String>, OpError> {
-    if !updates::store_selected(ctx).await {
-        return Err(OpError::Failed);
-    }
+/// The store's queue now, with its revision and digest; Err(why) for one
+/// that cannot be read.
+async fn held() -> Result<Result<(i64, Option<String>, Vec<Item>), String>, OpError> {
     let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     Ok(match updates::items(&snap) {
@@ -680,11 +673,11 @@ async fn held(ctx: &Context) -> Result<Result<(i64, Option<String>, Vec<Item>), 
 
 /// `controllerStore().update`: re-read and re-apply on a conflict, five
 /// times, as `app`.
-async fn update(ctx: &Context, change: impl Fn(Vec<Item>) -> Vec<Item>) -> Result<Flow, OpError> {
+async fn update(change: impl Fn(Vec<Item>) -> Vec<Item>) -> Result<Flow, OpError> {
     for _ in 0..5 {
-        let (revision, _, now) = match held(ctx).await? {
+        let (revision, _, now) = match held().await? {
             Ok(h) => h,
-            Err(why) => return Ok(moving(&why)),
+            Err(why) => return Ok(unreadable(&why)),
         };
         let next = change(now);
         let queue = serde_json::to_string(&next).map_err(|_| OpError::Failed)?;
@@ -701,13 +694,13 @@ async fn update(ctx: &Context, change: impl Fn(Vec<Item>) -> Vec<Item>) -> Resul
                 .ok_or(OpError::Failed)?,
             Err(e) => return Ok(Flow::controller(e)),
         };
-        match outcome.as_str() {
-            "written" => return Ok(Flow::Value(queue_j(&next))),
-            "not_owner" => return Ok(moving("the store gave the queue up")),
-            _ => {}
+        if outcome == "written" {
+            return Ok(Flow::Value(queue_j(&next)));
         }
     }
-    Ok(moving("the queue kept changing under this write"))
+    Ok(Flow::Threw(
+        "The update queue kept changing under this write; try again in a moment.".into(),
+    ))
 }
 
 pub(super) fn queue_add<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
@@ -732,10 +725,10 @@ pub(in crate::service::web) async fn enqueue(
     to_tag: Option<String>,
     typed: String,
 ) -> Result<Flow, OpError> {
-    // loadUpdates reads the queue first, and a moving queue throws there.
-    let queue = match held(ctx).await? {
+    // loadUpdates reads the queue first, and an unreadable one throws there.
+    let queue = match held().await? {
         Ok((_, _, q)) => q,
-        Err(why) => return Ok(moving(&why)),
+        Err(why) => return Ok(unreadable(&why)),
     };
     let pins = images(ctx).await;
     let row = if let Some((_, p, lockstep)) = pins.pins.iter().find(|(n, ..)| *n == container) {
@@ -785,7 +778,7 @@ pub(in crate::service::web) async fn enqueue(
         lockstep,
         typed,
     };
-    update(ctx, move |q| {
+    update(move |q| {
         let mut next: Vec<Item> = q
             .into_iter()
             .filter(|i| i.container != item.container)
@@ -805,13 +798,10 @@ pub(super) fn queue_remove<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a
 }
 /// `unqueueItem`: the queue without this pin.
 pub(in crate::service::web) async fn unqueue(
-    ctx: &Context,
+    _: &Context,
     container: String,
 ) -> Result<Flow, OpError> {
-    update(ctx, move |q| {
-        q.into_iter().filter(|i| i.container != container).collect()
-    })
-    .await
+    update(move |q| q.into_iter().filter(|i| i.container != container).collect()).await
 }
 
 pub(super) fn queue_clear<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
@@ -821,15 +811,15 @@ pub(super) fn queue_clear<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
     })
 }
 /// `clearQueue`: an empty queue.
-pub(in crate::service::web) async fn clear(ctx: &Context) -> Result<Flow, OpError> {
-    update(ctx, |_| vec![]).await
+pub(in crate::service::web) async fn clear(_: &Context) -> Result<Flow, OpError> {
+    update(|_| vec![]).await
 }
 
 /// `queueItem` (core/update-queue.ts `withItem`): the page's own row, as it
 /// decided it, after any earlier entry for the same pin is dropped. Unlike
 /// the tools' `enqueue`, the page resolved the row itself.
-pub(super) async fn put(ctx: &Context, item: Item) -> Result<Flow, OpError> {
-    update(ctx, move |q| {
+pub(super) async fn put(_: &Context, item: Item) -> Result<Flow, OpError> {
+    update(move |q| {
         let mut next: Vec<Item> = q
             .into_iter()
             .filter(|i| i.container != item.container)
@@ -842,10 +832,10 @@ pub(super) async fn put(ctx: &Context, item: Item) -> Result<Flow, OpError> {
 
 /// `settleBatch` with the queue in the store: Rust reconciles the run
 /// itself, so the page's report changes nothing and the queue is read.
-pub(super) async fn settled(ctx: &Context) -> Result<Flow, OpError> {
-    Ok(match held(ctx).await? {
+pub(super) async fn settled(_: &Context) -> Result<Flow, OpError> {
+    Ok(match held().await? {
         Ok((_, _, q)) => Flow::Value(queue_j(&q)),
-        Err(why) => moving(&why),
+        Err(why) => unreadable(&why),
     })
 }
 
@@ -876,14 +866,8 @@ pub(super) async fn run_reviewed(
             "The queue changed. Refresh and review the pins again.",
         )
     };
-    if !updates::store_selected(ctx).await {
-        return Err(OpError::Failed);
-    }
     let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
-    if snap["owner"] != "rust" || snap["paused"] != false || !snap["queue"].is_string() {
-        return Ok(changed());
-    }
     if updates::items(&snap).is_err() {
         return Ok(changed());
     }

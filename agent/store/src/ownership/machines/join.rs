@@ -11,6 +11,7 @@ use crate::{
     people::Timing,
 };
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 const JOIN: &str = "machines.enrollment.join";
 
@@ -64,9 +65,9 @@ fn unknown(tx: &Connection, id: &str, key: &[u8; 32]) -> Result<bool> {
 impl Store {
     /// Whether this exact key may wait for a decision (`unknown`). An error
     /// is never an answer: the caller refuses.
-    pub fn unknown_machine(&self, f: Fence, id: &str, key: &[u8; 32]) -> Result<bool> {
+    pub fn unknown_machine(&self, epoch: &str, id: &str, key: &[u8; 32]) -> Result<bool> {
         let tx = self.0.unchecked_transaction()?;
-        ready(&tx, f)?;
+        ready(&tx, epoch)?;
         unknown(&tx, id, key)
     }
 
@@ -84,12 +85,11 @@ impl Store {
         t: Timing,
     ) -> Result<()> {
         check_hello(&h)?;
-        self.witnessed_enrollment(witness, a.fence, |s| {
-            let owner = s.machines_owner()?.context("missing machine owner")?;
+        self.witnessed_enrollment(witness, a.epoch, |s| {
             let tx = s
                 .0
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
-            ready(&tx, a.fence)?;
+            ready(&tx, a.epoch)?;
             ensure!(unknown(&tx, h.id, &h.key)?, "machine already decided");
             // Spent and expired as it is written: no one can redeem it.
             let part = |name: &str| -> [u8; 32] {
@@ -125,9 +125,9 @@ impl Store {
                 params![locator, h.key],
             )?;
             tx.execute(
-                "INSERT INTO enrollment_grants(exchange,subject,purpose,site,controller,epoch,generation,state,started,activated)
-                 VALUES(?1,?2,'machine',?3,?4,?5,?6,'active',?7,?7)",
-                params![h.exchange, h.key, a.site, a.controller, a.fence.epoch, a.fence.generation, now],
+                "INSERT INTO enrollment_grants(exchange,subject,purpose,site,controller,epoch,state,started,activated)
+                 VALUES(?1,?2,'machine',?3,?4,?5,'active',?6,?6)",
+                params![h.exchange, h.key, a.site, a.controller, a.epoch, now],
             )?;
             tx.execute(
                 "INSERT INTO access_events(at,actor,kind,subject)
@@ -135,7 +135,7 @@ impl Store {
                  FROM sessions s JOIN people p ON p.id=s.person WHERE s.digest=?3",
                 params![now, h.key, session],
             )?;
-            Self::record(&tx, owner.fence(), a, &h)?;
+            Self::record(&tx, a, &h)?;
             tx.commit()?;
             Ok(())
         })
@@ -143,22 +143,19 @@ impl Store {
 
     /// Enforce the original exchange again inside the exclusive witness.
     /// Admission, registry, journal and settlement share one transaction.
-    /// No external effect is needed until the existing mirror catches up.
     pub fn join_machine(&mut self, witness: &Path, a: &Authority, h: Hello<'_>) -> Result<()> {
         check_hello(&h)?;
-        self.witnessed_enrollment(witness, a.fence, |s| {
-            let owner = s.machines_owner()?.context("missing machine owner")?;
+        self.witnessed_enrollment(witness, a.epoch, |s| {
             let tx =
                 s.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            Self::record(&tx, owner.fence(), a, &h)?;
+            Self::record(&tx, a, &h)?;
             tx.commit()?;
             Ok(())
         })
     }
 
-    fn record(tx: &Connection, f: Fence, a: &Authority, h: &Hello<'_>) -> Result<()> {
-        ensure!(f.executor == Executor::Rust, "wrong machine owner");
-        require(tx, f, false)?;
+    fn record(tx: &Connection, a: &Authority, h: &Hello<'_>) -> Result<()> {
+        require(tx, FAMILY)?;
         installed(tx)?;
         let (actor,key,request,now):(String,String,String,String)=tx.query_row(
                 "SELECT issuer.username,lower(hex(g.subject)),lower(hex(g.exchange)),strftime('%Y-%m-%dT%H:%M:%SZ','now')
@@ -167,16 +164,16 @@ impl Store {
                  JOIN people p ON p.id=i.person AND p.role=i.role AND p.disabled_at IS NULL
                  JOIN sessions s ON s.digest=i.issuer_session JOIN people issuer ON issuer.id=s.person
                  WHERE g.exchange=?1 AND g.subject=?2 AND g.purpose='machine' AND g.state='active'
-                   AND g.site=?3 AND g.controller=?4 AND g.epoch=?5 AND g.generation=?6
+                   AND g.site=?3 AND g.controller=?4 AND g.epoch=?5
                    AND g.activated<=unixepoch() AND i.invalidated=0 AND i.revoked IS NULL",
-                params![h.exchange,h.key,a.site,a.controller,a.fence.epoch,a.fence.generation],
+                params![h.exchange,h.key,a.site,a.controller,a.epoch],
                 |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
         ensure!(!tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM machines WHERE id=?1 OR lower(json_extract(image,'$.public_key'))=?2)",
                 params![h.id,key],|r|r.get::<_,bool>(0))?, "machine already decided");
         let Admission::New(run) = Self::reserve(
             tx,
-            f,
+            FAMILY,
             Request {
                 principal: &actor,
                 operation: JOIN,
@@ -210,8 +207,8 @@ impl Store {
             params![h.id, image],
         )?;
         tx.execute(
-            "INSERT INTO machine_journal(generation,run,id,image) VALUES(?,?,?,?)",
-            params![f.generation, run, h.id, image],
+            "INSERT INTO machine_journal(run,id,image) VALUES(?,?,?)",
+            params![run, h.id, image],
         )?;
         ensure!(
             tx.execute(

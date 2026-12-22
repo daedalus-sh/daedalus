@@ -30,8 +30,8 @@ use std::{
 };
 
 // No two callbacks, key changes, setup starts or pending retries race one
-// another in this controller. The durable finish lock and writer fence
-// also cover process replacement.
+// another in this controller. The durable finish lock
+// also covers process replacement.
 static EDIT: Mutex<()> = Mutex::new(());
 fn active() -> Result<std::sync::MutexGuard<'static, ()>> {
     EDIT.lock()

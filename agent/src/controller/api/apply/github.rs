@@ -212,8 +212,6 @@ impl Api {
         self.has(Capability::Root)?;
         self.has(Capability::ApplyRunner)?;
         let _guard = publication::lock()?;
-        let owner = publication::Owner::configured()?.ok_or_else(refused)?;
-        owner.fence().ok_or_else(refused)?;
         let mut store = open_store()?;
         let g = self.gather(&store)?;
         if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
@@ -259,14 +257,7 @@ impl Api {
         let digest = Sha256::digest(payload.as_bytes()).into();
         let base = serde_json::to_string(&g.read.base).map_err(|_| refused())?;
         let lease = publication::Lease::planned(
-            Some(owner),
-            &operation,
-            &mut store,
-            &digest,
-            &base,
-            actor,
-            &g.fetched,
-            commit,
+            &operation, &mut store, &digest, &base, actor, &g.fetched, commit,
         )?;
         let answer = self.root_run_as(
             wire::RootRun {
@@ -276,7 +267,7 @@ impl Api {
                 detach: Some(true),
             },
             None,
-            lease,
+            Some(lease),
         )?;
         if answer.outcome == Some(wire::Outcome::Refused) {
             let _ = store.apply_op_settle(&operation, State::NotApplied, None);

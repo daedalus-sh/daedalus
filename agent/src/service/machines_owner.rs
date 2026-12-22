@@ -1,8 +1,6 @@
-//! 6.3.4: the machines family's owner, converged every few seconds
-//! (decisions/exec/mirror.rs `converge`). The owner is Rust on every host:
-//! a store without enrollment gets an empty registry at the first tick,
-//! a crash half way through a handoff is finished,
-//! and every tick after settles the journal.
+//! The machines' thread, every few seconds: the runs in doubt settled on
+//! evidence, and the registry's tables made where there are none
+//! (decisions/exec/upkeep.rs).
 //!
 //! At the start and once a day it deletes the games' old detail (`expire`).
 //!
@@ -12,7 +10,7 @@
 //! A failure is logged once per distinct error, and again when it clears.
 pub(in crate::service) mod tail;
 
-use crate::controller::decisions::exec::mirror;
+use crate::controller::decisions::exec::upkeep;
 use daedalus_store::Store;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,22 +90,21 @@ fn run(config: &Config, stop: &AtomicBool) {
                 }
             }
         }
-        let turn = (|| -> anyhow::Result<usize> {
+        let turn = (|| -> anyhow::Result<()> {
             if store.is_none() {
                 store = Some(Store::open(&config.store)?);
             }
             let s = store.as_mut().expect("opened above");
             #[cfg(target_os = "linux")]
             let joined = if s.has_enrollment_witness()? {
-                // The journal's head, read before it is settled: whether a
-                // join landed since the last refresh.
+                // Whether a join landed since the last refresh.
                 Some(s.journalled_join(refreshed)?)
             } else {
                 None
             };
-            let settled = mirror::converge(s)?;
+            upkeep::converge(s)?;
             if expired.is_none_or(|at| at.elapsed() >= DAY) {
-                let rows = mirror::expire(s, chrono::Utc::now())?;
+                let rows = upkeep::expire(s, chrono::Utc::now())?;
                 expired = Some(Instant::now());
                 if rows > 0 {
                     tracing::info!(rows, "game detail past its 90 days deleted");
@@ -121,15 +118,12 @@ fn run(config: &Config, stop: &AtomicBool) {
                     tail::sync_desired(&api, true).map(drop)
                 })?;
             }
-            Ok(settled)
+            Ok(())
         })();
         match turn {
-            Ok(settled) => {
+            Ok(()) => {
                 if last.take().is_some() {
                     tracing::info!("machines owner converged again");
-                }
-                if settled > 0 {
-                    tracing::debug!(settled, "machines journal settled");
                 }
             }
             Err(error) => {
@@ -156,21 +150,21 @@ fn run(config: &Config, stop: &AtomicBool) {
 #[cfg(target_os = "linux")]
 fn refresh(
     last: &mut i64,
-    (acknowledged, joined): (i64, bool),
+    (head, joined): (i64, bool),
     sync: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
-    if joined && acknowledged > *last {
+    if joined && head > *last {
         sync()?;
     }
-    *last = acknowledged;
+    *last = head;
     Ok(())
 }
 
 #[cfg(all(test, target_os = "linux"))]
 #[test]
-fn desired_refresh_waits_for_mirror_and_retries_only_the_read() -> anyhow::Result<()> {
+fn desired_refresh_waits_for_a_join_and_retries_only_the_read() -> anyhow::Result<()> {
     let mut last = 0;
-    refresh(&mut last, (0, false), || panic!("unmirrored join"))?;
+    refresh(&mut last, (0, false), || panic!("no join"))?;
     assert!(refresh(&mut last, (3, true), || anyhow::bail!("offline")).is_err());
     assert_eq!(last, 0);
     refresh(&mut last, (3, true), || Ok(()))?;

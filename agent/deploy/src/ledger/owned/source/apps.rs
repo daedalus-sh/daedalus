@@ -91,7 +91,6 @@ fn insert(tx: &Transaction<'_>, table: Table, v: Value) -> Result<()> {
 
 fn begin(db: &mut Connection) -> Result<Transaction<'_>> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    active(&tx)?;
     if tx.table_exists(None, "apply_operations")? {
         ensure!(
             !tx.query_row(

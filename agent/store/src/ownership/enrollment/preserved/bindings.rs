@@ -1,6 +1,6 @@
-//! Existing tunnels contain no peer keys in PostgreSQL. Bind a reviewed,
-//! independently observed provider inventory once, before enabling writes.
-//! Keep that identity even after withdrawal to prevent re-binding by address.
+//! The tunnels from before the signed grants, each bound once to the peer key
+//! it was reviewed with. The binding stays after a withdrawal: it names the
+//! exact peer to take away, and never another one at the same address.
 use super::*;
 use std::net::Ipv4Addr;
 
@@ -19,19 +19,20 @@ pub struct LegacyTunnel {
 }
 
 impl Store {
-    /// Both lists contain only the imported clients: the reviewed inventory and
-    /// a fresh observation of the provider.
+    /// For tests: bind the staged tunnels. Both lists hold the same clients, the
+    /// reviewed inventory and a fresh observation of the provider.
     /// All calls here must run under witnessed_enrollment.
+    #[cfg(any(test, feature = "testing"))]
     pub fn bind_legacy_peers(
         &mut self,
-        f: Fence,
+        epoch: &str,
         reviewed: &[LegacyPeer],
         actual: &[LegacyPeer],
     ) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        invitations::ready(&tx, f)?;
+        invitations::ready(&tx, epoch)?;
         ensure!(
             reviewed.len() == actual.len()
                 && reviewed.len()
@@ -77,9 +78,9 @@ impl Store {
         Ok(())
     }
 
-    pub fn withdrawn_tunnels(&self, f: Fence) -> Result<Vec<LegacyTunnel>> {
+    pub fn withdrawn_tunnels(&self, epoch: &str) -> Result<Vec<LegacyTunnel>> {
         let tx = self.0.unchecked_transaction()?;
-        invitations::ready(&tx, f)?;
+        invitations::ready(&tx, epoch)?;
         // A box that never had a tunnel from before the grants has no list of
         // them either (`bind_legacy_peers` made it): none to take away.
         if !tx.query_row(
@@ -113,11 +114,11 @@ impl Store {
     }
     /// Only after verifying the exact peer is absent from both provider
     /// inventory and kernel. A failed observation leaves cleanup pending.
-    pub fn acknowledge_tunnel_removal(&mut self, f: Fence, t: &LegacyTunnel) -> Result<()> {
+    pub fn acknowledge_tunnel_removal(&mut self, epoch: &str, t: &LegacyTunnel) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        invitations::ready(&tx, f)?;
+        invitations::ready(&tx, epoch)?;
         let b = &t.binding;
         ensure!(tx.execute("DELETE FROM enrollment_tunnels WHERE node_id=?1 AND client_id=?2 AND address=?3 AND created_at=?4
           AND EXISTS(SELECT 1 FROM enrollment_legacy_peers b JOIN enrollment_legacy_links l ON b.node_id=l.id

@@ -17,10 +17,7 @@
 //! so `list` shows what stands and since when; the operator revokes again.
 use super::authority::{self, Authority};
 use anyhow::{bail, ensure, Context, Result};
-use daedalus_store::{
-    ownership::{witness::repair::Standing, Executor},
-    Store,
-};
+use daedalus_store::{ownership::witness::repair::Standing, Store};
 use std::{env, fmt::Write, fs::File, os::unix::fs::MetadataExt, path::PathBuf};
 
 pub fn run(step: &str) -> Result<()> {
@@ -34,8 +31,8 @@ pub fn run(step: &str) -> Result<()> {
         meta.is_file() && meta.uid() == std::fs::metadata("/proc/self")?.uid(),
         "the store is not this user's own file"
     );
-    let (root, witness, generation) =
-        authority::binding()?.context("this host's enrollment is not the controller's")?;
+    let (root, witness) =
+        authority::binding()?.context("this host names no enrollment authority")?;
     let mut store = Store::open(&file)?;
     if step == "list" {
         print!("{}", listing(&store.standing_rights()?));
@@ -60,12 +57,11 @@ pub fn run(step: &str) -> Result<()> {
             .context("the controller still runs: stop it first")?;
     }
     let host = Authority::load(&root, &identity).context("the host's enrollment record")?;
-    let fence = host.fence(Executor::Rust, generation);
     match step {
-        "check" => store.with_current_sessions(&witness, fence, |_| Ok(())),
+        "check" => store.with_current_sessions(&witness, host.epoch(), |_| Ok(())),
         "seal" => store.repair_enrollment_witness(
             &witness,
-            fence,
+            host.epoch(),
             &host.site,
             &identity.public_key().to_bytes(),
             now()?,

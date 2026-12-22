@@ -72,7 +72,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ready(&tx, a.fence)?;
+        ready(&tx, a.epoch)?;
         let actor = owner(&tx, session, now, t)?;
         // A phone paired before levels has no row, and no name of its own.
         ensure!(
@@ -81,16 +81,9 @@ impl Store {
                  SELECT i.locator,?1,'Phone' FROM enrollment_grants g
                  JOIN invitations i ON i.exchange=g.exchange
                  WHERE g.exchange=?2 AND g.purpose='device' AND g.state='active' AND g.site=?3
-                   AND g.controller=?4 AND g.epoch=?5 AND g.generation=?6
+                   AND g.controller=?4 AND g.epoch=?5
                  ON CONFLICT(locator) DO UPDATE SET level=excluded.level",
-                params![
-                    level.name(),
-                    exchange,
-                    a.site,
-                    a.controller,
-                    a.fence.epoch,
-                    a.fence.generation
-                ]
+                params![level.name(), exchange, a.site, a.controller, a.epoch]
             )? == 1,
             "device unavailable"
         );

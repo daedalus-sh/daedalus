@@ -58,9 +58,7 @@ impl Reader {
 
     /// `each` over the registry's rows (ownership/machines.rs), in one read
     /// and no particular order: the machines as the controller holds them,
-    /// the only copy since 6.3.6. Each is the image Postgres's `nodes` row
-    /// had (`to_jsonb`, column names). A registry never handed over is an
-    /// error, never an empty list.
+    /// each its whole image. A registry never started is an error, never an empty list.
     pub fn machines(&mut self, mut each: impl FnMut(&str) -> Result<()>) -> Result<()> {
         let tx = self.0.transaction()?;
         {
@@ -162,27 +160,24 @@ mod tests {
             "1,".repeat(100) + "1"
         );
         let mut db = Store::open(&file)?;
-        let rust = super::super::own::tests::rust(&mut db)?;
-        db.write_games(
-            rust,
-            &[
-                Change {
-                    table: Table::LeagueGames,
-                    json: r#"{"game_id": 1, "detail": null, "summary": {"win": true, "kda": 1.50}}"#,
-                    delete: false,
-                },
-                Change {
-                    table: Table::LeagueGames,
-                    json: &big,
-                    delete: false,
-                },
-                Change {
-                    table: Table::AoeNames,
-                    json: r#"{"kind": "tech", "id": 906, "name": "x"}"#,
-                    delete: false,
-                },
-            ],
-        )?;
+        super::super::own::tests::started(&mut db)?;
+        db.write_games(&[
+            Change {
+                table: Table::LeagueGames,
+                json: r#"{"game_id": 1, "detail": null, "summary": {"win": true, "kda": 1.50}}"#,
+                delete: false,
+            },
+            Change {
+                table: Table::LeagueGames,
+                json: &big,
+                delete: false,
+            },
+            Change {
+                table: Table::AoeNames,
+                json: r#"{"kind": "tech", "id": 906, "name": "x"}"#,
+                delete: false,
+            },
+        ])?;
         let mut reader = Reader::open(&file)?;
         let mut rows = reader
             .read(|view| {

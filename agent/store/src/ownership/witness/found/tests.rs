@@ -4,12 +4,7 @@ use super::*;
 use crate::people::Timing;
 use std::{os::unix::fs::DirBuilderExt, path::PathBuf};
 
-const F: Fence = Fence {
-    family: enrollment::FAMILY,
-    epoch: "one",
-    executor: Executor::Rust,
-    generation: 2,
-};
+const F: &str = "one";
 const T: Timing = Timing {
     max: 28800,
     idle: 1800,
@@ -42,12 +37,12 @@ fn new(name: &str) -> Site {
     }
     b
 }
-fn found(b: &Site, f: Fence) -> Result<()> {
-    Store::open(&b.file)?.found_site(&b.witness, f, "machines-1", "initial", || Ok(()))
+fn found(b: &Site, epoch: &str) -> Result<()> {
+    Store::open(&b.file)?.found_site(&b.witness, epoch, || Ok(()))
 }
 
 #[test]
-fn a_first_start_owns_every_family_and_a_second_changes_nothing() -> Result<()> {
+fn a_first_start_makes_every_family_and_a_second_changes_nothing() -> Result<()> {
     let b = new("fresh");
     assert!(!witness_present(&b.witness)?);
     assert!(Store::open(&b.file)?.is_untouched()?);
@@ -59,9 +54,7 @@ fn a_first_start_owns_every_family_and_a_second_changes_nothing() -> Result<()> 
 
     let mut s = Store::open(&b.file)?;
     assert!(!s.is_untouched()?);
-    let m = s.machines_owner()?.unwrap();
-    assert!(m.executor == Executor::Rust && !m.paused && s.machines()?.is_empty());
-    assert_eq!(s.mcp_authority("initial")?, mcp::Authority::Rust(1));
+    assert!(s.machines()?.is_empty() && s.mcp_list()?.is_empty());
     // The registry's triggers are in place: revoking a machine ends its link.
     let triggers: i64 = s.0.query_row(
         "SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name LIKE 'withdraw%'",
@@ -86,9 +79,7 @@ fn a_first_start_owns_every_family_and_a_second_changes_nothing() -> Result<()> 
 fn a_start_cut_off_at_any_step_is_finished() -> Result<()> {
     // Before the commit: `pending` on disk, the store untouched.
     let b = new("early");
-    let cut = Store::open(&b.file)?.found_site(&b.witness, F, "machines-1", "initial", || {
-        anyhow::bail!("power")
-    });
+    let cut = Store::open(&b.file)?.found_site(&b.witness, F, || anyhow::bail!("power"));
     assert!(cut.is_err());
     assert!(b.witness.join("pending").exists() && !b.witness.join("current").exists());
     assert!(Store::open(&b.file)?.is_untouched()?);
@@ -126,8 +117,8 @@ fn a_store_or_a_witness_with_a_history_is_never_started_over() -> Result<()> {
     // Another host record.
     let b = new("other-record");
     found(&b, F)?;
-    assert!(found(&b, Fence { epoch: "two", ..F }).is_err());
-    // A store older than enrollment that knows people, or owns anything.
+    assert!(found(&b, "two").is_err());
+    // A store older than enrollment that knows people, or holds anything.
     let b = new("people");
     let mut s = Store::open(&b.file)?;
     s.people_enable()?;
@@ -137,7 +128,7 @@ fn a_store_or_a_witness_with_a_history_is_never_started_over() -> Result<()> {
     drop(s);
     assert!(found(&b, F).is_err());
     let b = new("machines");
-    Store::open(&b.file)?.begin_machines("machines-1")?;
+    Store::open(&b.file)?.begin_machines()?;
     assert!(found(&b, F).is_err());
     assert!(!b.witness.join("current").exists());
     Ok(())
@@ -148,7 +139,7 @@ fn machines_missing_from_an_enrolled_store_are_not_made_again() -> Result<()> {
     let b = new("no-machines");
     found(&b, F)?;
     let mut s = Store::open(&b.file)?;
-    s.0.execute("DELETE FROM owners WHERE family='machines'", [])?;
-    assert!(s.begin_machines("machines-1").is_err());
+    s.0.execute("DELETE FROM migrations WHERE area='machines'", [])?;
+    assert!(s.begin_machines().is_err());
     Ok(())
 }

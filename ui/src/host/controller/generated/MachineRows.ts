@@ -3,7 +3,5 @@
 /**
  * The rows of the table the controller's store holds, each its image
  * (Postgres column names, timestamps as text), in no particular order.
- * Refused unless Rust owns the machines; paused in a handoff it still
- * answers, since nothing then writes them.
  */
 export type MachineRows = { rows: Array<Record<string, unknown>>, };

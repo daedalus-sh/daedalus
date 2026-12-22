@@ -5,4 +5,4 @@ export type UpdatesQueueWritten = { outcome: UpdatesQueueOutcome,
 /**
  * The revision now: the new one when written, the current one else.
  */
-revision: number | null, };
+revision: number, };

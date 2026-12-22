@@ -1,7 +1,5 @@
-//! The update queue, the update runs and the update lists
-//! as the store holds them: Rust owns the family `updates` (spec 6,
-//! "updates owns its queue"), and a fresh host's controller takes it with an
-//! empty queue (agent/src/controller/api/updates.rs `take_unowned`).
+//! The update queue, the update runs and the update lists. The controller
+//! starts them with an empty queue.
 //!
 //! **Runs.** Every update (image, version, engine, Claude Code, the queue as
 //! one image run) is one row of the shared `runs` table, its target the
@@ -17,21 +15,13 @@
 //! | `uncertain` | a worker took it, and the controller that handed it over is gone or the worker vanished without a result: the box may or may not be changed; `reconcile_update` after inspecting it, never a resend |
 //! | `applied` / `cancelled` | observed: how it ended is recorded |
 //!
-//! **Late workers.** Every worker call names the generation it was started
-//! under; a worker of an older generation is refused at finish, also after the family was transferred back.
-//!
 //! **Fresh artifacts.** Nothing here holds a resolved artifact: a queued pin
 //! names a tag, never a digest (an item with any field beyond the app's is
-//! refused), a run's request may not carry one either, and a pending run
-//! never survives a pause (the shared `pause` cancels it). So the digest an
+//! refused), and a run's request may not carry one either. So the digest an
 //! update moves to is always resolved by its worker when it runs.
 //!
 //! **Lists.** `updates.pending`, `versions.pending` and `images.freshness`
-//! as last computed, with when: a feed cache, so disposable. An import
-//! drops them, and only the Rust owner writes them.
-//!
-//! The tables are opt-in like the machines registry: the first import
-//! installs them.
+//! as last computed, with when: a feed cache, so disposable.
 use super::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -107,7 +97,6 @@ pub enum State {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Run {
     pub id: i64,
-    pub generation: i64,
     pub kind: Kind,
     pub operation: String,
     pub principal: String,
@@ -131,22 +120,6 @@ pub enum QueueWrite {
     Conflict {
         revision: i64,
     },
-}
-
-/// The checkpoint both copies of the queue are compared by: the sha256 of
-/// its canonical JSON (the items in order, each field in `Item`'s order).
-pub fn digest(queue: &[Item]) -> [u8; 32] {
-    let json = serde_json::to_vec(queue).expect("a queue serializes");
-    Sha256::digest(json).into()
-}
-
-/// The queue the app holds, read from its JSON (the `updates.queue`
-/// setting's value; absent is empty).
-pub fn parse_queue(json: &[u8]) -> Result<Vec<Item>> {
-    let queue: Vec<Item> =
-        serde_json::from_slice(json).map_err(|e| anyhow::anyhow!("not an update queue: {e}"))?;
-    checked_queue(&queue)?;
-    Ok(queue)
 }
 
 fn text(s: &str, what: &str) -> Result<()> {
@@ -215,14 +188,7 @@ fn unresolved_request(v: &Value) -> Result<()> {
     Ok(())
 }
 
-fn schema(tx: &Connection) -> Result<()> {
-    match tx.query_row(
-        "SELECT max(version) FROM migrations WHERE area='updates'",
-        [],
-        |r| r.get::<_, Option<i64>>(0),
-    )? {
-        None => tx.execute_batch(
-            "CREATE TABLE update_queue(
+const TABLES: &str = "CREATE TABLE update_queue(
        one INTEGER PRIMARY KEY CHECK(one=1),
        revision INTEGER NOT NULL CHECK(revision>=0),
        queue TEXT NOT NULL CHECK(json_valid(queue) AND json_type(queue)='array'),
@@ -246,22 +212,12 @@ fn schema(tx: &Connection) -> Result<()> {
        body TEXT NOT NULL CHECK(json_valid(body)),
        checked_at INTEGER NOT NULL
      ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('updates',1);",
-        )?,
-        Some(VERSION) => (),
-        _ => anyhow::bail!("incompatible updates schema"),
-    }
-    Ok(())
-}
+     INSERT INTO migrations(area,version) VALUES('updates',1);";
 
 fn installed(db: &Connection) -> Result<()> {
     ensure!(
-        db.query_row(
-            "SELECT max(version) FROM migrations WHERE area='updates'",
-            [],
-            |r| r.get::<_, Option<i64>>(0)
-        )? == Some(VERSION),
-        "the update queue was never imported"
+        version(db, FAMILY)? == Some(VERSION),
+        "the update queue was never started"
     );
     Ok(())
 }
@@ -284,14 +240,6 @@ fn save_queue(tx: &Connection, revision: i64, queue: &[Item], actor: &str) -> Re
     Ok(next)
 }
 
-fn outstanding(tx: &Connection) -> Result<i64> {
-    Ok(tx.query_row(
-        "SELECT count(*) FROM runs WHERE family=? AND state IN('pending','uncertain')",
-        [FAMILY],
-        |r| r.get(0),
-    )?)
-}
-
 fn valid_actor(actor: &str) -> Result<()> {
     ensure!(valid(actor), "invalid actor");
     Ok(())
@@ -309,16 +257,14 @@ fn intent(kind: Kind, operation: &str, request: &[u8], claims: bool) -> [u8; 32]
     h.finalize().into()
 }
 
-/// The worker's half of a run, under the fence it was started with, paused
-/// or not (a paused family drains its running work).
-fn worker(tx: &Connection, f: Fence, id: i64, unit: &str) -> Result<()> {
-    ensure!(f.family == FAMILY, "not the updates fence");
-    require(tx, f, false).or_else(|_| require(tx, f, true))?;
+/// The worker's half of a run.
+fn worker(tx: &Connection, id: i64, unit: &str) -> Result<()> {
+    require(tx, FAMILY)?;
     ensure!(
         tx.query_row(
             "SELECT count(*) FROM runs JOIN update_runs ON run=id
-             WHERE id=? AND family=? AND generation=? AND state='uncertain' AND unit=?",
-            params![id, f.family, f.generation, unit],
+             WHERE id=? AND family=? AND state='uncertain' AND unit=?",
+            params![id, FAMILY, unit],
             |r| r.get::<_, i64>(0)
         )? == 1,
         "not a run this worker holds"
@@ -374,127 +320,31 @@ fn settle(
     Ok(())
 }
 
-/// Who owns the family now, as the shared `owners` row says.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Owner {
-    pub executor: Executor,
-    pub generation: i64,
-    pub paused: bool,
-    /// The outside recovery epoch the row was enrolled with.
-    pub epoch: String,
-}
-impl Owner {
-    /// The fence this owner acts under.
-    pub fn fence(&self) -> Fence<'_> {
-        Fence {
-            family: FAMILY,
-            epoch: &self.epoch,
-            executor: self.executor,
-            generation: self.generation,
-        }
-    }
-}
-
 impl Store {
-    /// The family's owner; none before it was enrolled. Installs nothing.
-    pub fn updates_owner(&self) -> Result<Option<Owner>> {
-        let enrolled: Option<i64> = self.0.query_row(
-            "SELECT max(version) FROM migrations WHERE area='ownership'",
-            [],
-            |r| r.get(0),
-        )?;
-        if enrolled.is_none() {
-            return Ok(None);
-        }
-        let row: Option<(String, i64, bool, String)> = self
-            .0
-            .query_row(
-                "SELECT executor,generation,paused,epoch FROM owners WHERE family=?",
-                [FAMILY],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .optional()?;
-        row.map(|(executor, generation, paused, epoch)| {
-            Ok(Owner {
-                executor: match executor.as_str() {
-                    "legacy" => Executor::Legacy,
-                    "rust" => Executor::Rust,
-                    _ => anyhow::bail!("invalid executor"),
-                },
-                generation,
-                paused,
-                epoch,
-            })
-        })
-        .transpose()
+    /// Start the family with an empty queue. False when it already started.
+    pub fn begin_updates(&mut self) -> Result<bool> {
+        self.begin_family(FAMILY, |tx| Ok(tx.execute_batch(TABLES)?))
     }
 
-    /// Whether the queue's tables exist: the family was imported once.
+    /// Whether the family started: the queue's tables exist.
     pub fn updates_installed(&self) -> Result<bool> {
-        Ok(self
-            .0
-            .query_row(
-                "SELECT max(version) FROM migrations WHERE area='updates'",
-                [],
-                |r| r.get::<_, Option<i64>>(0),
-            )?
-            .is_some())
+        self.has_family(FAMILY)
     }
 
-    /// One run's generation and kind, for its worker's fence.
-    pub fn update_run_of(&self, id: i64) -> Result<Option<(i64, Kind)>> {
+    /// One run's kind.
+    pub fn update_run_of(&self, id: i64) -> Result<Option<Kind>> {
         if !self.updates_installed()? {
             return Ok(None);
         }
-        let row: Option<(i64, String)> = self
+        let kind: Option<String> = self
             .0
             .query_row(
-                "SELECT generation,kind FROM runs JOIN update_runs ON run=id WHERE id=? AND family=?",
+                "SELECT kind FROM runs JOIN update_runs ON run=id WHERE id=? AND family=?",
                 params![id, FAMILY],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| r.get(0),
             )
             .optional()?;
-        row.map(|(g, k)| Ok((g, Kind::parse(&k)?))).transpose()
-    }
-
-    /// The handoff's first half, under the paused legacy owner: the queue
-    /// becomes this copy of the app's, the lists are dropped, and the
-    /// queue's digest is what the transfer compares. Refused while any
-    /// update run is outstanding.
-    pub fn import_updates(&mut self, f: Fence, queue: &[Item], actor: &str) -> Result<[u8; 32]> {
-        ensure!(f.family == FAMILY, "not the updates fence");
-        valid_actor(actor)?;
-        checked_queue(queue)?;
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, true)?;
-        schema(&tx)?;
-        ensure!(outstanding(&tx)? == 0, "drain outstanding work first");
-        let (revision, _) = queue_row(&tx)?;
-        save_queue(&tx, revision, queue, actor)?;
-        tx.execute("DELETE FROM update_lists", [])?;
-        tx.commit()?;
-        Ok(digest(queue))
-    }
-
-    /// The store's checkpoint under a paused owner, for `transfer`: the
-    /// queue's digest once no run is outstanding. The way back reads the
-    /// queue with it (`updates_handback`).
-    pub fn updates_checkpoint(&self, f: Fence) -> Result<[u8; 32]> {
-        Ok(digest(&self.updates_handback(f)?))
-    }
-
-    /// The way back, under the paused owner: the queue the app must hold
-    /// before `transfer` hands the family back. Refused while any update
-    /// run is outstanding: reconcile it first.
-    pub fn updates_handback(&self, f: Fence) -> Result<Vec<Item>> {
-        ensure!(f.family == FAMILY, "not the updates fence");
-        let tx = self.0.unchecked_transaction()?;
-        require(&tx, f, true)?;
-        installed(&tx)?;
-        ensure!(outstanding(&tx)? == 0, "drain outstanding work first");
-        Ok(queue_row(&tx)?.1)
+        kind.map(|k| Kind::parse(&k)).transpose()
     }
 
     /// The queue and its revision.
@@ -505,25 +355,19 @@ impl Store {
     }
 
     /// Replace the queue (add, remove, clear: the caller's function of the
-    /// queue it read) if it is still the revision read, under the Rust
-    /// owner.
+    /// queue it read) if it is still the revision read.
     pub fn write_update_queue(
         &mut self,
-        f: Fence,
         expected: i64,
         queue: &[Item],
         actor: &str,
     ) -> Result<QueueWrite> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner writes the queue"
-        );
         valid_actor(actor)?;
         checked_queue(queue)?;
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(&tx, FAMILY)?;
         installed(&tx)?;
         let (revision, _) = queue_row(&tx)?;
         if revision != expected {
@@ -541,7 +385,6 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     pub fn admit_update(
         &mut self,
-        f: Fence,
         principal: &str,
         key: &str,
         operation: &str,
@@ -550,10 +393,6 @@ impl Store {
         claims: bool,
         permitted: bool,
     ) -> Result<(Admission, Option<Vec<Item>>)> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner starts updates"
-        );
         ensure!(permitted, "not authorized");
         ensure!(
             !claims || kind == Kind::Image,
@@ -591,7 +430,7 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
-        let admission = Self::reserve(&tx, f, r)?;
+        let admission = Self::reserve(&tx, FAMILY, r)?;
         let id = match admission {
             Admission::Existing(id) => {
                 let claim: Option<String> =
@@ -635,27 +474,22 @@ impl Store {
     /// the worker goes away first.
     pub fn begin_update(
         &mut self,
-        f: Fence,
         id: i64,
         session: &str,
         unit: &str,
         permitted: bool,
     ) -> Result<()> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner starts updates"
-        );
         ensure!(permitted, "not authorized");
         ensure!(valid(session) && valid(unit), "invalid worker");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(&tx, FAMILY)?;
         installed(&tx)?;
         ensure!(
             tx.execute(
-                "UPDATE runs SET state='uncertain' WHERE id=? AND family=? AND generation=? AND state='pending'",
-                params![id, f.family, f.generation]
+                "UPDATE runs SET state='uncertain' WHERE id=? AND family=? AND state='pending'",
+                params![id, FAMILY]
             )? == 1,
             "attempt refused"
         );
@@ -676,7 +510,6 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     pub fn finish_update(
         &mut self,
-        f: Fence,
         id: i64,
         unit: &str,
         observed: Observation,
@@ -688,7 +521,7 @@ impl Store {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        worker(&tx, f, id, unit)?;
+        worker(&tx, id, unit)?;
         settle(&tx, id, observed, outcome, landed, actor)?;
         tx.commit()?;
         Ok(())
@@ -696,16 +529,15 @@ impl Store {
 
     /// The worker is gone without a result (its unit ended, no status): the
     /// run is `uncertain` from here, whichever controller reads it.
-    pub fn lose_update(&mut self, f: Fence, id: i64) -> Result<()> {
-        ensure!(f.family == FAMILY, "not the updates fence");
+    pub fn lose_update(&mut self, id: i64) -> Result<()> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        require(&tx, FAMILY)?;
         ensure!(
             tx.execute(
-                "UPDATE update_runs SET lost=1,updated_at=unixepoch() WHERE run=(SELECT id FROM runs WHERE id=? AND family=? AND generation=? AND state='uncertain')",
-                params![id, f.family, f.generation]
+                "UPDATE update_runs SET lost=1,updated_at=unixepoch() WHERE run=(SELECT id FROM runs WHERE id=? AND family=? AND state='uncertain')",
+                params![id, FAMILY]
             )? == 1,
             "not an active attempt"
         );
@@ -715,27 +547,25 @@ impl Store {
 
     /// An uncertain run, settled from what the box shows (the pin in the
     /// checkout, the running image, the status file), never by running it
-    /// again. Allowed while the family is paused: this is the drain.
+    /// again.
     #[allow(clippy::too_many_arguments)]
     pub fn reconcile_update(
         &mut self,
-        f: Fence,
         id: i64,
         observed: Observation,
         outcome: &Value,
         landed: bool,
         actor: &str,
     ) -> Result<()> {
-        ensure!(f.family == FAMILY, "not the updates fence");
         valid_actor(actor)?;
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false).or_else(|_| require(&tx, f, true))?;
+        require(&tx, FAMILY)?;
         ensure!(
             tx.query_row(
-                "SELECT count(*) FROM runs WHERE id=? AND family=? AND generation=? AND state='uncertain'",
-                params![id, f.family, f.generation],
+                "SELECT count(*) FROM runs WHERE id=? AND family=? AND state='uncertain'",
+                params![id, FAMILY],
                 |r| r.get::<_, i64>(0)
             )? == 1,
             "not an active attempt"
@@ -764,33 +594,32 @@ impl Store {
         let tx = self.0.unchecked_transaction()?;
         installed(&tx)?;
         let mut stmt = tx.prepare(
-            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit
-             FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?"
+            "SELECT id,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit
+             FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?",
         )?;
         let rows = stmt.query_map(params![FAMILY, after, limit], |r| {
             Ok((
                 (
                     r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
-                    r.get::<_, String>(5)?,
                 ),
                 (
-                    r.get::<_, Option<String>>(6)?,
-                    r.get::<_, bool>(7)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, bool>(6)?,
+                    r.get::<_, String>(7)?,
                     r.get::<_, String>(8)?,
-                    r.get::<_, String>(9)?,
+                    r.get::<_, Option<String>>(9)?,
                     r.get::<_, Option<String>>(10)?,
-                    r.get::<_, Option<String>>(11)?,
                 ),
-                r.get::<_, Option<String>>(12)?,
+                r.get::<_, Option<String>>(11)?,
             ))
         })?;
         rows.map(|row| {
             let (
-                (id, generation, kind, operation, principal, state),
+                (id, kind, operation, principal, state),
                 (owner, lost, phase, request, claim, outcome),
                 unit,
             ) = row?;
@@ -804,7 +633,6 @@ impl Store {
             };
             Ok(Run {
                 id,
-                generation,
                 kind: Kind::parse(&kind)?,
                 operation,
                 principal,
@@ -819,25 +647,15 @@ impl Store {
         .collect()
     }
 
-    /// Keep a list as last computed, under the Rust owner.
-    pub fn write_update_list(
-        &mut self,
-        f: Fence,
-        name: &str,
-        body: &Value,
-        checked_at: i64,
-    ) -> Result<()> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner keeps the lists"
-        );
+    /// Keep a list as last computed.
+    pub fn write_update_list(&mut self, name: &str, body: &Value, checked_at: i64) -> Result<()> {
         ensure!(LISTS.contains(&name), "not an update list");
         let json = serde_json::to_string(body)?;
         ensure!(json.len() <= MAX_LIST, "the list is too large");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(&tx, FAMILY)?;
         installed(&tx)?;
         tx.execute(
             "INSERT INTO update_lists(name,body,checked_at) VALUES(?1,?2,?3)
@@ -849,7 +667,7 @@ impl Store {
     }
 
     /// A list as last kept, and when it was computed; none before the
-    /// first computation after the import.
+    /// first computation.
     pub fn update_list(&self, name: &str) -> Result<Option<(Value, i64)>> {
         ensure!(LISTS.contains(&name), "not an update list");
         let tx = self.0.unchecked_transaction()?;

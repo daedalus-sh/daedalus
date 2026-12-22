@@ -5,15 +5,12 @@
 //! absent row answers `None` and the caller's default stands, the app's own
 //! reading of a missing row (lib/repo/settings.ts `readSetting`).
 //!
-//! The values the app held were carried over once (until 6.10.1); the
-//! `preferences_carried` table is that carry's marker, kept with the schema.
-//!
 //! The tables are opt-in, like the draft's: a read on a store that never held
 //! a preference installs nothing.
 use super::*;
 use rusqlite::{params, OptionalExtension};
 
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 /// The largest value kept: a theme choice is a few hundred bytes.
 pub const MAX_VALUE: usize = 16 * 1024;
 
@@ -58,12 +55,7 @@ fn schema(tx: &Connection) -> Result<()> {
        actor TEXT NOT NULL,
        updated_at INTEGER NOT NULL DEFAULT(unixepoch())
      ) STRICT;
-     CREATE TABLE preferences_carried(
-       id INTEGER PRIMARY KEY CHECK(id=1),
-       keys INTEGER NOT NULL CHECK(keys>=0),
-       at INTEGER NOT NULL DEFAULT(unixepoch())
-     ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('preferences',1);",
+     INSERT INTO migrations(area,version) VALUES('preferences',2);",
     )?;
     Ok(())
 }

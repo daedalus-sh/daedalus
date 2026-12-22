@@ -32,11 +32,11 @@
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock, with one model binding changed when `bind` names it: `committed`, `unchanged`, `stale` (the file is not `base`), `binding_stale` (the binding is not at `bind.expected`) or `refused` | `nodes.file` |
-//! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
-//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`) the controller holds (wave 6.3.5); `unavailable` unless Rust owns the machines | `controller` |
+//! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first | `controller` |
+//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`) the controller holds | `controller` |
 //! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): `{changed, site, blocked, digest}`, the digest naming this plan | `site.draft` |
 //! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor, digest}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy`, `unavailable`, or `changed` when the digest is not this plan's (nothing written, the plan to review now in the answer) | `apply.runner` |
-//! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
+//! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store (wave 6.7.3, updates.rs) | `updates.store` |
 //! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
 //! | `updates.queue.run` | `RootRunOk`: the queue as one detached `image-update` run `{actor, sha256}`, its batch claimed in the store if it is the queue the caller read | `updates.store` |
 //! | `updates.runs` | `UpdatesRunList`: the last few update runs: pending, running, uncertain, applied or cancelled | `updates.store` |
@@ -132,10 +132,9 @@ pub const ROOT_DETACH_WAIT: Duration = Duration::from_secs(30);
 pub const NODES_FILE_VERB: &str = "nodes-file";
 
 /// `machines.rows` (wave 6.3.5): one table's rows as the registry holds
-/// them. Answered while Rust owns the machines, paused or not (nothing
-/// writes them in a pause); `unavailable` otherwise.
+/// them; `unavailable` before the machines' tables are there.
 fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError> {
-    use daedalus_store::{history::Table, ownership::Executor, Store};
+    use daedalus_store::{history::Table, ownership::machines::FAMILY, Store};
     use wire::MachineRowsTable as T;
     let unavailable = |m: &str| ApiError::new(ErrorCode::Unavailable, m.to_owned());
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
@@ -143,12 +142,8 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
     let failed =
         |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`machines.rows`: {e:#}"));
     let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
-    if !store
-        .machines_owner()
-        .map_err(failed)?
-        .is_some_and(|o| o.executor == Executor::Rust)
-    {
-        return Err(unavailable("Rust does not own the machines now"));
+    if !store.has_family(FAMILY).map_err(failed)? {
+        return Err(unavailable("no machines on this store yet"));
     }
     let raw =
         |text: String| serde_json::value::RawValue::from_string(text).map_err(|e| failed(e.into()));
@@ -170,21 +165,16 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
 }
 
 /// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
-/// for Settings › Machines. Empty while the machines are not Rust's: no
-/// such run exists then.
+/// for Settings › Machines.
 pub(crate) fn machines_unknown() -> Result<wire::MachinesUnknownRuns, ApiError> {
-    use daedalus_store::{ownership::Executor, Store};
+    use daedalus_store::{ownership::machines::FAMILY, Store};
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {
         return Ok(wire::MachinesUnknownRuns { runs: vec![] });
     };
     let failed =
         |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`machines.unknown`: {e:#}"));
     let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
-    let rust = store
-        .machines_owner()
-        .map_err(failed)?
-        .is_some_and(|o| o.executor == Executor::Rust);
-    if !rust {
+    if !store.has_family(FAMILY).map_err(failed)? {
         return Ok(wire::MachinesUnknownRuns { runs: vec![] });
     }
     let runs = store.unknown_runs(50).map_err(failed)?;
@@ -596,7 +586,7 @@ impl Api {
     ///
     /// With the update family in the store (wave 6.7.3), an update verb's
     /// run is admitted there first: one scheduler for every door, refused
-    /// while its kind is held or the family is moving.
+    /// while its kind is held.
     fn root_run(&self, p: wire::RootRun) -> Result<wire::RootRunOk, ApiError> {
         if matches!(p.verb.as_str(), "apply" | "register") {
             return Err(ApiError::new(
@@ -607,14 +597,13 @@ impl Api {
         if matches!(
             p.verb.as_str(),
             "secret-set" | "task-run" | "workspace-clone" | "deploy"
-        ) && !builds::legacy()
-        {
+        ) {
             return Err(ApiError::new(
                 ErrorCode::Unavailable,
                 "the deployment writer owns this verb",
             ));
         }
-        if matches!(p.verb.as_str(), "build" | "build-cancel") && !builds::legacy() {
+        if matches!(p.verb.as_str(), "build" | "build-cancel") {
             return Err(ApiError::new(
                 ErrorCode::Unavailable,
                 "the deploy scheduler owns builds",
@@ -629,7 +618,8 @@ impl Api {
                     p.payload.as_deref(),
                     false,
                 )?
-                .map(|a| a.id)
+                .id
+                .into()
             }
             _ => None,
         };
@@ -637,7 +627,7 @@ impl Api {
     }
 
     /// Settle the update runs this controller lost (wave 6.7.3) from the
-    /// status files their verbs left, before anything is admitted or moved.
+    /// status files their verbs left, before anything is admitted.
     fn updates_reconcile(&self) {
         if let Some(dir) = &self.updates_verbs {
             updates::reconcile(dir);
@@ -655,13 +645,7 @@ impl Api {
             &crate::util::mint_id(),
             Some(&request),
             true,
-        )?
-        .ok_or_else(|| {
-            ApiError::new(
-                ErrorCode::Unavailable,
-                "the app holds the update queue: it runs the queue itself",
-            )
-        })?;
+        )?;
         let claim = admitted.claim.clone().unwrap_or_default();
         // The batch the caller checked (its ceremonies against today's pins),
         // or nothing: a queue that changed since that read is not run.
@@ -1401,8 +1385,8 @@ mod tests {
         // Nonsense is refused here, before a root process is spent on it.
         for p in [
             serde_json::json!({"verb": "Reboot"}),
-            serde_json::json!({"verb": "deploy", "selectors": {"app": "a\nb"}}),
-            serde_json::json!({"verb": "deploy", "selectors": {"app": "-rf"}}),
+            serde_json::json!({"verb": "restart", "selectors": {"app": "a\nb"}}),
+            serde_json::json!({"verb": "restart", "selectors": {"app": "-rf"}}),
             serde_json::json!({"verb": "secret", "payload": "x".repeat(crate::controller::root::MAX_PAYLOAD + 1)}),
             serde_json::json!({"verb": "reboot", "unit": "sshd.service"}),
         ] {
@@ -1655,7 +1639,7 @@ mod tests {
 
         let ok = call(
             "root.run",
-            serde_json::json!({"verb": "build", "detach": true}),
+            serde_json::json!({"verb": "restart", "detach": true}),
         );
         assert_eq!(ok["outcome"], Value::Null, "{ok}");
         let run = ok["run"].as_str().unwrap().to_string();
@@ -1682,7 +1666,7 @@ mod tests {
 
         let refused = call(
             "root.run",
-            serde_json::json!({"verb": "build", "detach": true}),
+            serde_json::json!({"verb": "restart", "detach": true}),
         );
         assert_eq!(refused["outcome"], "refused");
         assert_eq!(refused["detail"], "another build runs");

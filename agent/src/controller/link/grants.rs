@@ -1,6 +1,6 @@
 //! One enrollment per TLS connection. Check the proved full key under the
 //! independent authority at admission, for every message and while idle.
-//! A legacy machine may keep exactly the right frozen at transfer. No error
+//! A legacy machine may keep exactly the right recorded when enrollment began. No error
 //! in the signed path can select the legacy path.
 //!
 //! A machine's key nothing was ever decided about waits (`Binding::Waiting`):
@@ -10,16 +10,12 @@
 use crate::identity::{node_id_of, Identity};
 use crate::service::faults;
 use anyhow::Result;
-use daedalus_store::{
-    ownership::{machines::Image, Fence},
-    Store,
-};
+use daedalus_store::{ownership::machines::Image, Store};
 #[cfg(target_os = "linux")]
 use {
     crate::controller::{authority::Authority, enrollment::host::Host},
     anyhow::{ensure, Context},
     daedalus_core::invitation::Purpose,
-    daedalus_store::ownership::Executor,
     std::{env::var_os, path::PathBuf},
 };
 
@@ -85,7 +81,6 @@ pub(super) struct HostConfig {
     pub(super) authority: PathBuf,
     pub(super) witness: PathBuf,
     pub(super) file: PathBuf,
-    pub(super) generation: i64,
     pub(super) identity: Identity,
 }
 
@@ -98,11 +93,8 @@ impl HostConfig {
                 .filter(|p| p.is_absolute())
                 .context("missing enrollment path")
         };
-        let generation = std::env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse::<i64>()?;
-        ensure!(generation > 0, "invalid generation");
         Ok(Self {
             identity,
-            generation,
             authority: path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
             witness: path("DAEDALUS_ENROLLMENT_WITNESS")?,
             file: path("DAEDALUS_CONTROLLER_STORE")?,
@@ -112,7 +104,6 @@ impl HostConfig {
         Host {
             authority: &self.authority,
             witness: &self.witness,
-            generation: self.generation,
             identity: &self.identity,
             store,
         }
@@ -120,7 +111,7 @@ impl HostConfig {
     fn binding(&self, key: &[u8; 32], opening: Option<Purpose>) -> Result<(Binding, bool)> {
         let mut store = Store::enrollment_reader(&self.file)?;
         self.session(&mut store).inspect(|c, now| {
-            if c.store.preserved_link(c.fence, &node_id_of(key), key)? {
+            if c.store.preserved_link(c.epoch, &node_id_of(key), key)? {
                 if let Some(purpose) = opening {
                     let row = c
                         .store
@@ -147,7 +138,7 @@ impl HostConfig {
                     false,
                 ));
             }
-            if opening.is_some() && c.store.unknown_machine(c.fence, &node_id_of(key), key)? {
+            if opening.is_some() && c.store.unknown_machine(c.epoch, &node_id_of(key), key)? {
                 return Ok((Binding::Waiting, false));
             }
             let link = c.open_link(*key, Purpose::Machine, now)?;
@@ -170,23 +161,16 @@ impl HostConfig {
     fn waits(&self, key: &[u8; 32]) -> Result<bool> {
         let mut store = Store::enrollment_reader(&self.file)?;
         self.session(&mut store)
-            .inspect(|c, _| c.store.unknown_machine(c.fence, &node_id_of(key), key))
+            .inspect(|c, _| c.store.unknown_machine(c.epoch, &node_id_of(key), key))
     }
     pub(super) fn write(
         &self,
         store: &mut Store,
-        f: Fence,
         run: i64,
         rows: &[(String, Option<Image>)],
     ) -> Result<()> {
         let a = Authority::load(&self.authority, &self.identity)?;
-        store.write_enrolled_machines(
-            &self.witness,
-            a.fence(Executor::Rust, self.generation),
-            f,
-            run,
-            rows,
-        )
+        store.write_enrolled_machines(&self.witness, a.epoch(), run, rows)
     }
 }
 
@@ -203,7 +187,7 @@ impl HostConfig {
     ) -> Result<()> {
         let a = Authority::load(&self.authority, &self.identity)?;
         let scope = daedalus_store::ownership::enrollment::grants::Authority {
-            fence: a.fence(Executor::Rust, self.generation),
+            epoch: a.epoch(),
             site: &a.site,
             controller: self.identity.public_key().to_bytes(),
         };
@@ -239,7 +223,6 @@ fn configured() -> bool {
     [
         "DAEDALUS_ENROLLMENT_AUTHORITY",
         "DAEDALUS_ENROLLMENT_WITNESS",
-        "DAEDALUS_ENROLLMENT_GENERATION",
     ]
     .iter()
     .any(|n| var_os(n).is_some())
@@ -254,7 +237,7 @@ impl Guard {
                 let a = Authority::load(&host.authority, &host.identity)?;
                 Store::enrollment_reader(&host.file)?.with_current_sessions(
                     &host.witness,
-                    a.fence(Executor::Rust, host.generation),
+                    a.epoch(),
                     |_| Ok(()),
                 )?;
                 return Ok(Self {
@@ -518,11 +501,10 @@ fn patient<T>(mut ask: impl FnMut() -> Result<T>) -> Result<T> {
     }
 }
 
-/// Both the decision executor (browser and MCP) and the local Node adapter
-/// write here. The store also rejects an unguarded write after transfer.
+/// Every machine write goes through here. The store rejects an unguarded one
+/// where enrollment is witnessed.
 pub(crate) fn write_machines(
     store: &mut Store,
-    f: Fence,
     run: i64,
     rows: &[(String, Option<Image>)],
 ) -> Result<()> {
@@ -530,7 +512,7 @@ pub(crate) fn write_machines(
     if configured() {
         let id =
             crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
-        return HostConfig::configured(id)?.write(store, f, run, rows);
+        return HostConfig::configured(id)?.write(store, run, rows);
     }
-    store.write_machines(f, run, rows)
+    store.write_machines(run, rows)
 }

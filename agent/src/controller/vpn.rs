@@ -4,10 +4,7 @@ use crate::node::enroll::Remote;
 use anyhow::{ensure, Result};
 use daedalus_core::invitation::Purpose;
 use daedalus_core::tunnel::{parse_wg_key, wg_key};
-use daedalus_store::{
-    ownership::{enrollment::handoff::bindings::LegacyPeer, Fence},
-    Store,
-};
+use daedalus_store::{ownership::enrollment::preserved::bindings::LegacyPeer, Store};
 use std::{
     io::{Read, Write},
     net::{Shutdown, SocketAddrV4},
@@ -153,20 +150,20 @@ impl Provider {
     /// Under witnessed_enrollment, read only immutable bindings for machines
     /// already withdrawn. A lost response leaves cleanup pending. A retry
     /// must observe absence again, including the live WireGuard interface.
-    pub fn withdraw_legacy(&self, store: &mut Store, f: Fence) -> Result<usize> {
-        let pending = store.withdrawn_tunnels(f)?;
+    pub fn withdraw_legacy(&self, store: &mut Store, epoch: &str) -> Result<usize> {
+        let pending = store.withdrawn_tunnels(epoch)?;
         let mut complete = 0;
         for t in pending {
             if self
                 .legacy(&t.binding)
                 .is_ok_and(|reply| reply.as_slice() == b"absent")
             {
-                store.acknowledge_tunnel_removal(f, &t)?;
+                store.acknowledge_tunnel_removal(epoch, &t)?;
                 complete += 1;
             }
         }
         ensure!(
-            store.withdrawn_tunnels(f)?.is_empty(),
+            store.withdrawn_tunnels(epoch)?.is_empty(),
             "legacy VPN removal requires reconciliation"
         );
         Ok(complete)
@@ -177,9 +174,9 @@ impl Provider {
 mod tests {
     use super::*;
     use daedalus_store::ownership::{
-        enrollment::{Snapshot, FAMILY},
-        machines::Settled,
-        Admission, Executor, Request,
+        enrollment::Snapshot,
+        machines::{Settled, FAMILY},
+        Admission, Request,
     };
     use serde_json::json;
     use std::{
@@ -243,36 +240,15 @@ mod tests {
         db.people_enable()?;
         let identity = [9; 32];
         let id = crate::identity::node_id_of(&identity);
-        let m = Fence {
-            family: "machines",
-            executor: Executor::Legacy,
-            generation: 1,
-            epoch: "test",
-        };
-        db.enroll_family(m)?;
-        db.pause(m)?;
+        let epoch = "test";
         let image = json!({"id":id,"public_key":hex::encode(identity),"hostname":"test","os":"macos","state":"approved"});
-        let hash = db.import_machines(m, &[image.as_object().unwrap().clone()])?;
-        let m = db.transfer(m, Executor::Rust, &hash, &hash)?;
-        db.resume(m, &hash)?;
+        db.stage_machines(&[image.as_object().unwrap().clone()])?;
         let snapshot = Snapshot::parse(&serde_json::to_vec(&json!({
-            "node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],
+            "node_tokens":[],
             "node_tunnels":[{"node_id":id,"client_id":21,"address":"192.0.2.3","created_at":50}]
         }))?)?;
-        let hash = snapshot.checkpoint()?;
-        let f = Fence {
-            family: FAMILY,
-            executor: Executor::Legacy,
-            generation: 1,
-            epoch: "test",
-        };
-        db.enroll_family(f)?;
-        db.pause(f)?;
-        db.import_enrollment(f, &snapshot, &hash)?;
-        let f = db.transfer(f, Executor::Rust, &hash, &hash)?;
-        db.resume(f, &hash)?;
-        db.enable_invitations(f)?;
-        db.initialize_enrollment_witness(&witness, f)?;
+        db.stage_enrollment(epoch, &snapshot)?;
+        db.initialize_enrollment_witness(&witness, epoch)?;
 
         let provider = Provider {
             socket: root.join("vpn"),
@@ -313,7 +289,9 @@ mod tests {
             peer: [7; 32],
         };
         let reviewed = std::slice::from_ref(&reviewed);
-        db.witnessed_enrollment(&witness, f, |s| s.bind_legacy_peers(f, reviewed, reviewed))?;
+        db.witnessed_enrollment(&witness, epoch, |s| {
+            s.bind_legacy_peers(epoch, reviewed, reviewed)
+        })?;
         let req = Request {
             principal: "test",
             operation: "machine.write",
@@ -321,21 +299,21 @@ mod tests {
             key: "remove",
             intent: &[2; 32],
         };
-        let Admission::New(run) = db.admit(m, req, true)? else {
+        let Admission::New(run) = db.admit(FAMILY, req, true)? else {
             unreachable!()
         };
-        db.begin_effect(m, run, req, true)?;
-        db.write_enrolled_machines(&witness, f, m, run, &[(id.clone(), None)])?;
-        db.settle(m, run, Settled::Applied)?;
+        db.begin_effect(FAMILY, run, req, true)?;
+        db.write_enrolled_machines(&witness, epoch, run, &[(id.clone(), None)])?;
+        db.settle(run, Settled::Applied)?;
         assert!(db
-            .witnessed_enrollment(&witness, f, |s| provider.withdraw_legacy(s, f))
+            .witnessed_enrollment(&witness, epoch, |s| provider.withdraw_legacy(s, epoch))
             .is_err());
-        assert_eq!(db.withdrawn_tunnels(f)?.len(), 1);
+        assert_eq!(db.withdrawn_tunnels(epoch)?.len(), 1);
         assert_eq!(
-            db.witnessed_enrollment(&witness, f, |s| provider.withdraw_legacy(s, f))?,
+            db.witnessed_enrollment(&witness, epoch, |s| provider.withdraw_legacy(s, epoch))?,
             1
         );
-        assert!(db.withdrawn_tunnels(f)?.is_empty());
+        assert!(db.withdrawn_tunnels(epoch)?.is_empty());
         responder.join().unwrap()?;
         drop(db);
         fs::remove_dir_all(root)?;

@@ -950,13 +950,16 @@ async fn our_session_decides_everything() {
             "{path}"
         );
     }
-    for path in [
-        "/api/controller/preferences",
-        "/api/controller/roles.list",
-        "/settings/github/callback",
-    ] {
+    for path in ["/api/controller/preferences", "/api/controller/roles.list"] {
         assert_eq!(plain("GET", path, "", None).await.status(), 404, "{path}");
     }
+    // GitHub's answer to someone who is not a signed-in admin changes nothing.
+    let res = plain("GET", "/settings/github/callback", "", None).await;
+    assert_eq!(res.status(), 302);
+    assert!(res.headers()["location"]
+        .to_str()
+        .unwrap()
+        .ends_with("reason=other-actor"));
     // The panel's Sign out link (`GET /api/auth/end`) is ours: it ends our
     // session, clears the cookie and goes to our sign-in page. Signed out, the same link only goes there.
     assert_eq!(

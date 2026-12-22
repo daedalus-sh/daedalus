@@ -7,14 +7,12 @@ use crate::{
     util::Shutdown,
 };
 use anyhow::{ensure, Context, Result};
-use daedalus_store::ownership::Executor;
 use std::{env, path::PathBuf, time::Duration};
 
 struct Worker {
     authority: PathBuf,
     witness: PathBuf,
     file: PathBuf,
-    generation: i64,
     identity: Identity,
     provider: Option<Provider>,
 }
@@ -29,7 +27,6 @@ impl Worker {
         let mut host = Host {
             authority: &self.authority,
             witness: &self.witness,
-            generation: self.generation,
             identity: &self.identity,
             store: &mut db,
         };
@@ -37,7 +34,7 @@ impl Worker {
             let a = c.authority();
             Ok((
                 !c.store.outstanding_enrollments(&a)?.is_empty(),
-                !c.store.withdrawn_tunnels(c.fence)?.is_empty(),
+                !c.store.withdrawn_tunnels(c.epoch)?.is_empty(),
             ))
         })?;
         if !signed && !legacy {
@@ -47,7 +44,6 @@ impl Worker {
         let mut host = Host {
             authority: &self.authority,
             witness: &self.witness,
-            generation: self.generation,
             identity: &self.identity,
             store: &mut db,
         };
@@ -65,8 +61,10 @@ impl Worker {
         if legacy {
             let provider = self.provider.as_ref().context("missing VPN adapter")?;
             let a = Authority::load(&self.authority, &self.identity)?;
-            let f = a.fence(Executor::Rust, self.generation);
-            db.witnessed_enrollment(&self.witness, f, |store| provider.withdraw_legacy(store, f))?;
+            let epoch = a.epoch();
+            db.witnessed_enrollment(&self.witness, epoch, |store| {
+                provider.withdraw_legacy(store, epoch)
+            })?;
         }
         signed_result
     }
@@ -79,16 +77,13 @@ fn configured(identity: Identity) -> Result<Worker> {
             .filter(|p| p.is_absolute())
             .context("missing enrollment path")
     };
-    let worker = Worker {
+    Ok(Worker {
         identity,
         file: path("DAEDALUS_CONTROLLER_STORE")?,
         authority: path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
         witness: path("DAEDALUS_ENROLLMENT_WITNESS")?,
-        generation: env::var("DAEDALUS_ENROLLMENT_GENERATION")?.parse()?,
         provider: Provider::configured()?,
-    };
-    ensure!(worker.generation > 0, "invalid enrollment generation");
-    Ok(worker)
+    })
 }
 
 /// A witnessed machine withdrawal must not report success before the
@@ -101,7 +96,7 @@ pub(crate) fn after_withdrawal() -> Result<()> {
 }
 
 pub fn start(identity: Identity, stop: &Shutdown) -> Result<()> {
-    if env::var_os("DAEDALUS_ENROLLMENT_GENERATION").is_none() {
+    if env::var_os("DAEDALUS_ENROLLMENT_AUTHORITY").is_none() {
         return Ok(());
     }
     let worker = configured(identity)?;
@@ -138,7 +133,6 @@ pub(crate) fn poll_without_provider(host: &super::host::Host<'_>, file: PathBuf)
     Worker {
         authority: host.authority.to_owned(),
         witness: host.witness.to_owned(),
-        generation: host.generation,
         identity: host.identity.clone(),
         file,
         provider: None,

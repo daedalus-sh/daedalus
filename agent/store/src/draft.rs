@@ -9,22 +9,25 @@
 //!
 //! The table is opt-in, like the Apply journal: `read` on a store that
 //! never held a draft installs nothing and answers none at revision 0; the
-//! first write installs it. Its `owner`, `generation`, `imported` and
-//! `released` columns are from the handoff that moved the draft out of the
-//! Node app: a write records the store as the owner, and the generation
-//! stays part of an Apply's epoch.
+//! first write installs it.
 use super::*;
 use anyhow::Context;
 use rusqlite::{params, OptionalExtension};
 
 /// The largest draft kept: a site document is a few KiB.
 pub const MAX_DOCUMENT: usize = 256 * 1024;
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
+pub(crate) const TABLE: &str = "CREATE TABLE site_draft(
+       site TEXT PRIMARY KEY CHECK(site='site'),
+       revision INTEGER NOT NULL CHECK(revision>=0),
+       document BLOB CHECK(document IS NULL OR length(document)<=262144),
+       actor TEXT,
+       updated_at INTEGER NOT NULL DEFAULT(unixepoch())
+     ) STRICT;";
 
 /// The draft as stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
-    pub generation: i64,
     pub revision: i64,
     pub document: Option<Vec<u8>>,
 }
@@ -48,22 +51,13 @@ fn schema(tx: &Connection) -> Result<()> {
         |r| r.get(0),
     )?;
     match v {
-        None => tx.execute_batch(
-            "CREATE TABLE site_draft(
-       site TEXT PRIMARY KEY CHECK(site='site'),
-       owner TEXT NOT NULL CHECK(owner IN('legacy','moving-in','store','moving-out')),
-       generation INTEGER NOT NULL CHECK(generation>=0),
-       revision INTEGER NOT NULL CHECK(revision>=0),
-       document BLOB CHECK(document IS NULL OR length(document)<=262144),
-       actor TEXT,
-       imported TEXT,
-       released TEXT,
-       updated_at INTEGER NOT NULL DEFAULT(unixepoch()),
-       CHECK(document IS NULL OR owner='store' OR owner='moving-out')
-     ) STRICT;
-     INSERT INTO site_draft(site,owner,generation,revision) VALUES('site','legacy',0,0);
-     INSERT INTO migrations(area,version) VALUES('draft',1);",
-        )?,
+        None => {
+            tx.execute_batch(TABLE)?;
+            tx.execute_batch(
+                "INSERT INTO site_draft(site,revision) VALUES('site',0);
+                 INSERT INTO migrations(area,version) VALUES('draft',2);",
+            )?;
+        }
         Some(VERSION) => (),
         _ => anyhow::bail!("incompatible draft schema"),
     }
@@ -85,13 +79,12 @@ fn installed(db: &Connection) -> Result<bool> {
 
 fn row(db: &Connection) -> Result<Draft> {
     Ok(db.query_row(
-        "SELECT generation,revision,document FROM site_draft WHERE site='site'",
+        "SELECT revision,document FROM site_draft WHERE site='site'",
         [],
         |r| {
             Ok(Draft {
-                generation: r.get(0)?,
-                revision: r.get(1)?,
-                document: r.get(2)?,
+                revision: r.get(0)?,
+                document: r.get(1)?,
             })
         },
     )?)
@@ -119,7 +112,6 @@ impl Store {
     pub fn draft_read(&self) -> Result<Draft> {
         if !installed(&self.0)? {
             return Ok(Draft {
-                generation: 0,
                 revision: 0,
                 document: None,
             });
@@ -164,14 +156,13 @@ impl Store {
         }
         let revision = now.revision.checked_add(1).context("draft revision")?;
         tx.execute(
-            "UPDATE site_draft SET owner='store',revision=?,document=?,actor=?,updated_at=unixepoch() WHERE site='site'",
+            "UPDATE site_draft SET revision=?,document=?,actor=?,updated_at=unixepoch() WHERE site='site'",
             params![revision, document, actor],
         )?;
         Ok(Write::Written { revision })
     }
 
-    /// The revision a store-owned draft was last written at by `actor`,
-    /// for diagnostics. Never the document.
+    /// Who last wrote the draft, for diagnostics. Never the document.
     pub fn draft_actor(&self) -> Result<Option<String>> {
         if !installed(&self.0)? {
             return Ok(None);
@@ -204,12 +195,12 @@ mod tests {
     const A: &[u8] = br#"{"identity":{"baseDomain":"a.example"}}"#;
     const B: &[u8] = br#"{"identity":{"baseDomain":"b.example"}}"#;
 
-    /// A new host: nothing has ever moved a draft into its store.
+    /// A new host: nothing has ever written a draft into its store.
     #[test]
     fn a_fresh_store_reads_empty_and_takes_the_first_write() {
         let (dir, mut s) = store("fresh");
         let d = s.draft_read().unwrap();
-        assert_eq!((d.generation, d.revision, d.document), (0, 0, None));
+        assert_eq!((d.revision, d.document), (0, None));
         assert!(!installed(&s.0).unwrap());
         assert_eq!(
             s.draft_write(0, Some(A), "op").unwrap(),
@@ -259,7 +250,7 @@ mod tests {
     fn a_later_schema_is_refused() {
         let (dir, mut s) = store("schema");
         s.draft_write(0, Some(A), "op").unwrap();
-        s.0.execute("INSERT INTO migrations(area,version) VALUES('draft',2)", [])
+        s.0.execute("INSERT INTO migrations(area,version) VALUES('draft',3)", [])
             .unwrap();
         assert!(s.draft_read().is_err());
         assert!(s.draft_write(1, None, "op").is_err());

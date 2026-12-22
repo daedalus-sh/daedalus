@@ -16,15 +16,7 @@ use super::machines::{installed, FAMILY};
 use super::*;
 use daedalus_controller_core::render::nodes::Bindings;
 
-pub(super) fn schema(tx: &Connection) -> Result<()> {
-    let v: Option<i64> = tx.query_row(
-        "SELECT max(version) FROM migrations WHERE area='machines'",
-        [],
-        |r| r.get(0),
-    )?;
-    if v == Some(1) {
-        tx.execute_batch(
-            "CREATE TABLE routes(
+pub(super) const TABLES: &str = "CREATE TABLE routes(
        alias TEXT PRIMARY KEY,
        gateway TEXT NOT NULL,
        node TEXT,
@@ -46,12 +38,7 @@ pub(super) fn schema(tx: &Connection) -> Result<()> {
        revision INTEGER NOT NULL,
        step TEXT NOT NULL,
        run INTEGER NOT NULL REFERENCES runs(id)
-     ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('machines',2);",
-        )?;
-    }
-    Ok(())
-}
+     ) STRICT;";
 
 /// The gateway the box runs (`routes.gateway`).
 const GATEWAY: &str = "litellm";
@@ -120,30 +107,20 @@ const OPEN: &str = "SELECT l.step,l.run FROM route_leases l JOIN runs r ON r.id=
      WHERE r.state IN ('pending','uncertain') AND";
 
 impl Store {
-    fn routes_tx(&mut self, f: Fence) -> Result<rusqlite::Transaction<'_>> {
-        ensure!(
-            f.family == FAMILY && f.executor == Executor::Rust,
-            "only the Rust owner writes routes"
-        );
+    fn routes_tx(&mut self) -> Result<rusqlite::Transaction<'_>> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        require(&tx, f, false)?;
+        require(&tx, FAMILY)?;
         installed(&tx)?;
         Ok(tx)
-    }
-
-    /// Whether `f` still holds the machines family.
-    pub fn holds(&self, f: Fence) -> Result<()> {
-        let tx = self.0.unchecked_transaction()?;
-        require(&tx, f, false)
     }
 
     /// Follow the committed bindings. Answers the aliases left as they were
     /// because the file is not the one they follow, with the file's revision
     /// (0: absent) and the one in force.
-    pub fn adopt_routes(&mut self, f: Fence, file: &Bindings) -> Result<Vec<(String, i64, i64)>> {
-        let tx = self.routes_tx(f)?;
+    pub fn adopt_routes(&mut self, file: &Bindings) -> Result<Vec<(String, i64, i64)>> {
+        let tx = self.routes_tx()?;
         let mut drift = vec![];
         for (alias, b) in file {
             let new = Bound {
@@ -204,13 +181,12 @@ impl Store {
     /// recorded, once the alias has moved past it.
     pub fn observe_route(
         &mut self,
-        f: Fence,
         alias: &str,
         revision: i64,
         actual: Option<(&str, &str, i64)>,
         at: &str,
     ) -> Result<bool> {
-        let tx = self.routes_tx(f)?;
+        let tx = self.routes_tx()?;
         if bound(&tx, alias)?.is_none_or(|b| b.revision != revision) {
             return Ok(false);
         }
@@ -267,8 +243,8 @@ impl Store {
     /// Write one effect ahead: its run, uncertain until observed, and the
     /// provider's lease, in one transaction with the check that the alias is
     /// still at the revision it was decided under.
-    pub fn begin_route(&mut self, f: Fence, e: Effect) -> Result<Begun> {
-        let tx = self.routes_tx(f)?;
+    pub fn begin_route(&mut self, e: Effect) -> Result<Begun> {
+        let tx = self.routes_tx()?;
         if bound(&tx, e.alias)?.is_none_or(|b| b.revision != e.revision) {
             return Ok(Begun::Moved);
         }
@@ -286,7 +262,7 @@ impl Store {
             key: e.key,
             intent: &[0; 32],
         };
-        let Admission::New(run) = Self::reserve(&tx, f, request)? else {
+        let Admission::New(run) = Self::reserve(&tx, FAMILY, request)? else {
             anyhow::bail!("a route effect was already sent under this key");
         };
         tx.execute("UPDATE runs SET state='uncertain' WHERE id=?", [run])?;

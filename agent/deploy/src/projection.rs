@@ -1,10 +1,10 @@
-//! The deploy ledger.s rows read as this crate.s own records (wave 6.8.2; the
+//! The deploy ledger's rows read as this crate's own records (wave 6.8.2; the
 //! passive copy it first read went in 6.8.6). Rows are kept as `to_jsonb`
 //! wrote them in PostgreSQL; this turns them into `App`
 //! the way lib/repo/apps.ts reads the registry (children by position, the
 //! list by name) and into `BuildRow` the way lib/repo/builds.ts `toBuildRow`
-//! does, then loads the builds and deploys into a ledger. Everything the
-//! deploy reads answer from beside Node starts here, at one checkpoint.
+//! does, then loads the builds and deploys into a ledger. Every deploy
+//! read starts here, from one transaction.
 //!
 //! Errors name the table and the column, never a value.
 
@@ -16,16 +16,15 @@ use crate::apps::{App, EnvRow, TaskRow};
 use crate::builds::{iso, parse_time};
 use crate::deployments::Deployment;
 use crate::ledger::Ledger;
-use crate::mirror::{Checkpoint, Error, Result, Table};
+use crate::mirror::{Error, Result, Table};
 use crate::ojson::OJson;
 use crate::queue::BuildRow;
 
 mod records;
 pub use records::Records;
 
-/// The registry and the build history, as they stood at `at`.
+/// The registry and the build history, from one read.
 pub struct Copy {
-    pub at: Checkpoint,
     pub records: Records,
     /// By name, as `listApps` orders them.
     pub apps: Vec<App>,
@@ -43,7 +42,7 @@ impl Copy {
     }
 }
 
-pub(crate) fn from_rows(at: Checkpoint, rows: [Vec<String>; 7]) -> Result<Copy> {
+pub(crate) fn from_rows(rows: [Vec<String>; 7]) -> Result<Copy> {
     let [apps, env, tasks, deploys, builds, _, settings] = rows;
     let apps = registry(&apps, &env, &tasks)?;
     let mut ledger = Ledger::in_memory().map_err(Error::from)?;
@@ -70,7 +69,6 @@ pub(crate) fn from_rows(at: Checkpoint, rows: [Vec<String>; 7]) -> Result<Copy> 
             builds,
             deployments: deploys,
         },
-        at,
         apps,
         ledger,
         settings,

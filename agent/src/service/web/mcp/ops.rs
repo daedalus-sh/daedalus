@@ -673,10 +673,7 @@ mod tests {
     #[tokio::test]
     async fn the_game_history_is_sized_and_unread_is_null() {
         use super::super::super::machines::{Fake, FAKE};
-        use daedalus_store::{
-            history::{Change, Table},
-            ownership::{machines::FAMILY, Executor, Fence},
-        };
+        use daedalus_store::history::{Change, Table};
         let dir = std::env::temp_dir().join(format!("game-size-{}", crate::util::mint_id()));
         let store = dir.join("core.sqlite");
         std::fs::create_dir(&dir).unwrap();
@@ -690,26 +687,12 @@ mod tests {
         };
         assert_eq!(reports::stringify(Some(&read(store.clone()).await)), "null");
         let mut db = daedalus_store::Store::open(&store).unwrap();
-        let legacy = Fence {
-            family: FAMILY,
-            epoch: "test",
-            executor: Executor::Legacy,
-            generation: 1,
-        };
-        db.enroll_family(legacy).unwrap();
-        db.pause(legacy).unwrap();
-        let rust = db
-            .transfer(legacy, Executor::Rust, &[1; 32], &[1; 32])
-            .unwrap();
-        db.resume(rust, &[1; 32]).unwrap();
-        db.write_games(
-            rust,
-            &[Change {
-                table: Table::LeagueFrames,
-                json: r#"{"game_id":1,"n":0}"#,
-                delete: false,
-            }],
-        )
+        db.stage_machines(&[]).unwrap();
+        db.write_games(&[Change {
+            table: Table::LeagueFrames,
+            json: r#"{"game_id":1,"n":0}"#,
+            delete: false,
+        }])
         .unwrap();
         assert_eq!(
             reports::stringify(Some(&read(store).await)),

@@ -818,7 +818,7 @@ fn table_rows(rows: Vec<super::NodeRec>) -> Vec<NodesTableRow> {
 /// The gateway's writer then follows the new revision: a change it was
 /// making for the previous one is refused from here on.
 async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
-    let live = with_store(|s, _| s.route(&bind.alias)).map_err(|error| {
+    let live = with_store(|s| s.route(&bind.alias)).map_err(|error| {
         tracing::warn!(error = %format!("{error:#}"), "placement: the store could not be read");
         OpError::Failed
     })?;
@@ -852,7 +852,7 @@ async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
             Some("committed" | "unchanged") => {
                 // Missed here, the next sync adopts it.
                 if let Some(file) = stored_bindings() {
-                    let adopted = with_store(|s, f| s.adopt_routes(f, &file).map(drop));
+                    let adopted = with_store(|s| s.adopt_routes(&file).map(drop));
                     if let Err(error) = adopted {
                         tracing::warn!(error = %format!("{error:#}"), "placement: not adopted yet");
                     }
@@ -935,7 +935,7 @@ pub(in super::super) fn assign_entry(
             Err(reason) => return refuse(reason),
         };
         // Already bound there and offered, by the binding the writer follows.
-        let followed = with_store(|s, _| s.route(&alias)).ok().flatten();
+        let followed = with_store(|s| s.route(&alias)).ok().flatten();
         if view.binding.is_some()
             && followed.is_some_and(|b| b.revision as u64 == view.revision)
             && view.offers.iter().any(|o| o.offer && o.target() == target)

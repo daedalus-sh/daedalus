@@ -1,7 +1,7 @@
 use super::*;
 use crate::controller::authority::Authority;
 use daedalus_core::{identity::Identity, tunnel::wg_key};
-use daedalus_store::ownership::{enrollment::Snapshot, Executor};
+use daedalus_store::ownership::enrollment::Snapshot;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Permissions},
@@ -69,7 +69,6 @@ fn launch(root: &Fixture, action: &str) -> Result<(File, Child)> {
         .env("DAEDALUS_CONTROLLER_STORE", root.0.join("store"))
         .env("DAEDALUS_ENROLLMENT_AUTHORITY", root.0.join("authority"))
         .env("DAEDALUS_ENROLLMENT_WITNESS", root.0.join("witness"))
-        .env("DAEDALUS_ENROLLMENT_GENERATION", "2")
         .stdin(slave.try_clone()?)
         .stdout(if redirect {
             Stdio::null()
@@ -144,18 +143,11 @@ fn migration_over_lan_ssh() -> Result<()> {
         Zeroizing::new(Sha256::digest(token.as_str()).into())
     };
     let mut store = Store::open(&db)?;
-    let legacy = a.fence(Executor::Legacy, 1);
-    store.enroll_family(legacy)?;
-    store.pause(legacy)?;
-    let snapshot = Snapshot::parse(
-        br#"{"node_tokens":[],"node_tunnels":[],"node_pair_tickets":[],"enroll_codes":[]}"#,
+    store.stage_enrollment(
+        a.epoch(),
+        &Snapshot::parse(br#"{"node_tokens":[],"node_tunnels":[]}"#)?,
     )?;
-    let ck = snapshot.checkpoint()?;
-    store.import_enrollment(legacy, &snapshot, &ck)?;
-    let rust = store.transfer(legacy, Executor::Rust, &ck, &ck)?;
-    store.resume(rust, &ck)?;
-    store.enable_invitations(rust)?;
-    store.initialize_enrollment_witness(&witness, rust)?;
+    store.initialize_enrollment_witness(&witness, a.epoch())?;
 
     for (username, join) in [("recipient", false), ("owner", false), ("owner", true)] {
         let machine = Identity::generate();
@@ -194,7 +186,6 @@ fn migration_over_lan_ssh() -> Result<()> {
             authority: &authority,
             witness: &witness,
             identity: &server,
-            generation: 2,
             store: &mut store,
         };
         if join {

@@ -23,7 +23,6 @@ use std::{
 
 // Serialize create through its pin and first build. A delete and recreate
 // must not let a new app inherit an earlier create request's first build.
-// The ownership fence separately prevents a second controller generation.
 static EDIT: Mutex<()> = Mutex::new(());
 
 fn regular(path: &Path) -> std::io::Result<File> {

@@ -140,14 +140,6 @@ impl<'a> Locked<'a> {
     }
 }
 
-fn check(db: &Connection, f: Fence) -> Result<()> {
-    ensure!(
-        f.family == enrollment::FAMILY && f.executor == Executor::Rust,
-        "wrong owner"
-    );
-    require(db, f, false)
-}
-
 /// The store's half of the witness, holding `stamp`.
 fn install(tx: &Connection, stamp: [u8; 32]) -> Result<()> {
     tx.execute_batch(
@@ -164,13 +156,13 @@ impl Store {
     /// For tests: a witness over rows staged by `enrollment/staging.rs`. A new
     /// site gets both halves from `found_site`.
     #[cfg(any(test, feature = "testing"))]
-    pub fn initialize_enrollment_witness(&mut self, path: &Path, f: Fence) -> Result<()> {
+    pub fn initialize_enrollment_witness(&mut self, path: &Path, epoch: &str) -> Result<()> {
         let lock = Locked::open(path, false)?;
         ensure!(path.read_dir()?.next().is_none(), "existing witness");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        check(&tx, f)?;
+        enrollment::active(&tx, epoch)?;
         install(&tx, lock.begin()?)?;
         tx.commit()?;
         lock.publish()
@@ -179,12 +171,12 @@ impl Store {
     fn lock_enrollment<'a>(
         &self,
         path: &'a Path,
-        f: Fence,
+        epoch: &str,
         shared: bool,
     ) -> Result<(Locked<'a>, [u8; 32])> {
         let lock = Locked::open(path, shared)?;
         let old = lock.current()?;
-        check(&self.0, f)?;
+        enrollment::active(&self.0, epoch)?;
         ensure!(
             self.0.query_row(
                 "SELECT EXISTS(SELECT 1 FROM enrollment_witness WHERE id=1 AND stamp=?)",
@@ -209,10 +201,10 @@ impl Store {
     pub fn with_current_sessions<T>(
         &mut self,
         path: &Path,
-        f: Fence,
+        epoch: &str,
         action: impl FnOnce(&mut Store) -> Result<T>,
     ) -> Result<T> {
-        let (_lock, _) = self.lock_enrollment(path, f, true)?;
+        let (_lock, _) = self.lock_enrollment(path, epoch, true)?;
         action(self)
     }
 
@@ -223,16 +215,16 @@ impl Store {
     pub fn witnessed_enrollment<T>(
         &mut self,
         path: &Path,
-        f: Fence,
+        epoch: &str,
         action: impl FnOnce(&mut Store) -> Result<T>,
     ) -> Result<T> {
-        let (lock, old) = self.lock_enrollment(path, f, false)?;
+        let (lock, old) = self.lock_enrollment(path, epoch, false)?;
         let next = lock.begin()?;
         let result = action(self);
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        check(&tx, f)?;
+        enrollment::active(&tx, epoch)?;
         ensure!(
             tx.execute(
                 "UPDATE enrollment_witness SET stamp=? WHERE id=1 AND stamp=?",

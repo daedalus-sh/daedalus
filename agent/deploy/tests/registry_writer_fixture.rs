@@ -1,7 +1,6 @@
 //! Only run from registry-writer.sh. The isolated database starts empty.
 use anyhow::{ensure, Result};
 use daedalus_deploy::ledger::Ledger;
-use daedalus_store::ownership::{Executor, Fence};
 use std::path::PathBuf;
 
 #[test]
@@ -20,12 +19,6 @@ fn create_fixture() -> Result<()> {
     );
     let path = dir.join("test.sqlite");
     ensure!(!path.try_exists()?, "expected a fresh test database");
-    let owner = Fence {
-        family: "deploy",
-        epoch: "fixture",
-        generation: 1,
-        executor: Executor::Rust,
-    };
-    ensure!(Ledger::begin_owned(&path, owner)?, "expected a new owner");
+    ensure!(Ledger::begin_owned(&path)?, "expected a new ledger");
     Ok(())
 }

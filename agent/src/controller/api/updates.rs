@@ -3,19 +3,16 @@
 //! has the protocol, the states and the tests of late workers and fresh
 //! artifacts).
 //!
-//! The controller owns the family: on a fresh host it takes it with an
-//! empty queue (`take_unowned`). Every update the app starts through `root.run` (the four update
-//! verbs) is admitted and begun here before the helper is asked, and
-//! settled from the verb's status file when the helper answers: the store
-//! is the one scheduler. An
+//! The family starts with an empty queue on a store that has none. Every
+//! update started through `root.run` (the four update verbs) is admitted and
+//! begun here before the helper is asked, and settled from the verb's status
+//! file when the helper answers: the store is the one scheduler. An
 //! answer that never came leaves the run uncertain. The queue runs through
 //! `updates.queue.run`, which claims the batch the store holds.
 //!
-//! An explained difference from Node: Node empties the queue when the host
-//! takes the run (the MCP door) or when it ends `done` (the panel), and so
-//! loses the batch with a run that never reports. The store keeps the batch
-//! claimed by its run and removes exactly those items only when the run
-//! lands (`done`, phase `complete` or `no-change`); a run that does not land
+//! The store keeps a batch claimed by its run and removes exactly those
+//! items only when the run lands (`done`, phase `complete` or `no-change`); a
+//! run that does not land
 //! releases them, and a lost run is reconciled from its status file, so the
 //! queue never forgets what was asked. Items added while the run is under
 //! way stay queued.
@@ -23,13 +20,11 @@
 //! The store file is `DAEDALUS_CONTROLLER_STORE`,
 //! opened for each call; nothing here logs a queue or a list.
 use super::*;
-use daedalus_store::ownership::updates::{self, Item, Kind, Owner, QueueWrite, State};
-use daedalus_store::ownership::{Admission, Executor, Fence, Observation};
+use daedalus_store::ownership::updates::{self, Item, Kind, QueueWrite, State};
+use daedalus_store::ownership::{Admission, Observation};
 use daedalus_store::Store;
 use serde_json::Value;
-
-/// The recovery epoch a family is enrolled with on this box.
-const EPOCH: &str = "updates-1";
+use sha2::{Digest, Sha256};
 
 /// This controller's life: a run begun under another one is uncertain.
 fn session() -> &'static str {
@@ -60,7 +55,7 @@ fn open() -> Result<Store, ApiError> {
         )
     })?;
     let path = std::path::Path::new(&file);
-    if store_required() && !path.is_file() {
+    if !path.is_file() {
         return Err(ApiError::new(
             ErrorCode::Unavailable,
             "missing controller store",
@@ -79,29 +74,10 @@ fn refused(e: anyhow::Error) -> ApiError {
     ApiError::new(ErrorCode::BadRequest, format!("`updates`: {e}"))
 }
 
-fn hex(d: &[u8; 32]) -> String {
-    d.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn owner_of(o: Option<&Owner>) -> wire::UpdatesOwner {
-    match o.map(|o| o.executor) {
-        None => wire::UpdatesOwner::None,
-        Some(Executor::Legacy) => wire::UpdatesOwner::Legacy,
-        Some(Executor::Rust) => wire::UpdatesOwner::Rust,
-    }
-}
-
-/// The running Rust owner, or why there is none to act.
-fn rust(store: &Store) -> Result<Option<Owner>, ApiError> {
-    Ok(store
-        .updates_owner()
-        .map_err(refused)?
-        .filter(|o| o.executor == Executor::Rust && !o.paused))
-}
-
 /// The digest `read` reports for a queue, as hex.
 pub(super) fn sha256_of(queue: &[Item]) -> String {
-    hex(&updates::digest(queue))
+    let json = serde_json::to_vec(queue).expect("a queue serializes");
+    hex::encode(Sha256::digest(json))
 }
 
 fn queue_text(queue: &[Item]) -> Result<String, ApiError> {
@@ -109,49 +85,26 @@ fn queue_text(queue: &[Item]) -> Result<String, ApiError> {
 }
 
 pub(super) fn read() -> Result<wire::UpdatesQueue, ApiError> {
-    let store = open()?;
-    let owner = store.updates_owner().map_err(refused)?;
-    let held = if store.updates_installed().map_err(refused)? {
-        Some(store.update_queue().map_err(refused)?)
-    } else {
-        None
-    };
+    let (revision, queue) = open()?.update_queue().map_err(refused)?;
     Ok(wire::UpdatesQueue {
-        owner: owner_of(owner.as_ref()),
-        paused: owner.as_ref().is_some_and(|o| o.paused),
-        generation: owner.as_ref().map_or(0, |o| o.generation),
-        revision: held.as_ref().map(|(r, _)| *r),
-        sha256: held.as_ref().map(|(_, q)| sha256_of(q)),
-        queue: held.map(|(_, q)| queue_text(&q)).transpose()?,
+        revision,
+        sha256: sha256_of(&queue),
+        queue: queue_text(&queue)?,
     })
 }
 
 pub(super) fn write(p: wire::UpdatesQueueWrite) -> Result<wire::UpdatesQueueWritten, ApiError> {
     use wire::UpdatesQueueOutcome as O;
-    let queue = updates::parse_queue(p.queue.as_bytes()).map_err(refused)?;
-    let mut store = open()?;
-    let Some(owner) = rust(&store)? else {
-        let revision = if store.updates_installed().map_err(refused)? {
-            Some(store.update_queue().map_err(refused)?.0)
-        } else {
-            None
-        };
-        return Ok(wire::UpdatesQueueWritten {
-            outcome: O::NotOwner,
-            revision,
-        });
-    };
-    let (outcome, revision) = match store
-        .write_update_queue(owner.fence(), p.expected, &queue, &p.actor)
+    let queue: Vec<Item> = serde_json::from_str(&p.queue)
+        .map_err(|e| refused(anyhow::anyhow!("not an update queue: {e}")))?;
+    let (outcome, revision) = match open()?
+        .write_update_queue(p.expected, &queue, &p.actor)
         .map_err(refused)?
     {
         QueueWrite::Written { revision } => (O::Written, revision),
         QueueWrite::Conflict { revision } => (O::Conflict, revision),
     };
-    Ok(wire::UpdatesQueueWritten {
-        outcome,
-        revision: Some(revision),
-    })
+    Ok(wire::UpdatesQueueWritten { outcome, revision })
 }
 
 /// The last few runs: a tail, never the history, which only grows.
@@ -167,7 +120,6 @@ pub(super) fn runs() -> Result<wire::UpdatesRunList, ApiError> {
         .into_iter()
         .map(|r| wire::UpdatesRun {
             id: r.id,
-            generation: r.generation,
             kind: r.kind.name().into(),
             operation: r.operation,
             principal: r.principal,
@@ -192,12 +144,8 @@ pub(super) fn runs() -> Result<wire::UpdatesRunList, ApiError> {
 pub(super) fn list_write(p: wire::UpdatesListWrite) -> Result<wire::UpdatesListWritten, ApiError> {
     let body: Value = serde_json::from_str(&p.body)
         .map_err(|_| ApiError::new(ErrorCode::BadRequest, "`updates.list.write`: not JSON"))?;
-    let mut store = open()?;
-    let Some(owner) = rust(&store)? else {
-        return Ok(wire::UpdatesListWritten { kept: false });
-    };
-    store
-        .write_update_list(owner.fence(), &p.name, &body, p.checked_at)
+    open()?
+        .write_update_list(&p.name, &body, p.checked_at)
         .map_err(refused)?;
     Ok(wire::UpdatesListWritten { kept: true })
 }
@@ -213,48 +161,22 @@ pub(super) fn kind_of(verb: &str) -> Option<Kind> {
     })
 }
 
-/// A run admitted in the store before the helper is asked: its id, or
-/// none while the app still owns the family (it schedules then).
+/// A run admitted in the store before the helper is asked.
 pub(super) struct Admitted {
     pub id: i64,
     pub claim: Option<Vec<Item>>,
 }
 
-fn store_required() -> bool {
-    std::env::var_os("DAEDALUS_UPDATES_REQUIRE_STORE").is_some()
-}
-
-// While switching in either direction, no caller may fall through to
-// an untracked root verb. Before initial import only settings mode can run.
-fn admission_owner(owner: Option<Owner>, required: bool) -> Result<Option<Owner>, ApiError> {
-    match owner {
-        Some(o) if o.paused => Err(ApiError::new(
-            ErrorCode::Unavailable,
-            "the update family is moving between the app and the controller; try again in a moment",
-        )),
-        Some(o) if o.executor == Executor::Rust => Ok(Some(o)),
-        _ if required => Err(ApiError::new(
-            ErrorCode::Unavailable,
-            "waiting for update queue transfer",
-        )),
-        _ => Ok(None),
-    }
-}
-
 /// Admit one update verb's run. `claims`: the run is the queue's batch.
-/// Refused while the family is moving, or when its kind is held.
+/// Refused when its kind is held.
 pub(super) fn admit(
     verb: &str,
     key: &str,
     payload: Option<&str>,
     claims: bool,
-) -> Result<Option<Admitted>, ApiError> {
+) -> Result<Admitted, ApiError> {
     let kind = kind_of(verb).ok_or_else(|| ApiError::new(ErrorCode::Internal, "not an update"))?;
     let mut store = open()?;
-    let owner = store.updates_owner().map_err(refused)?;
-    let Some(owner) = admission_owner(owner, store_required())? else {
-        return Ok(None);
-    };
     let request: Value = match payload {
         None => Value::Object(Default::default()),
         Some(p) => serde_json::from_str(p)
@@ -267,35 +189,19 @@ pub(super) fn admit(
         .unwrap_or("app")
         .to_owned();
     let (admission, claim) = store
-        .admit_update(
-            owner.fence(),
-            &principal,
-            key,
-            verb,
-            kind,
-            &request,
-            claims,
-            true,
-        )
+        .admit_update(&principal, key, verb, kind, &request, claims, true)
         .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("`{verb}`: {e}")))?;
     let id = match admission {
         Admission::New(id) | Admission::Existing(id) => id,
     };
-    Ok(Some(Admitted { id, claim }))
+    Ok(Admitted { id, claim })
 }
 
 /// The run reached its effect boundary: the helper is asked now, by run
 /// `unit`, in this controller's life.
 pub(super) fn begin(id: i64, unit: &str) -> Result<(), ApiError> {
-    let mut store = open()?;
-    let owner = rust(&store)?.ok_or_else(|| {
-        ApiError::new(
-            ErrorCode::Unavailable,
-            "the update family moved before the run began",
-        )
-    })?;
-    store
-        .begin_update(owner.fence(), id, session(), unit, true)
+    open()?
+        .begin_update(id, session(), unit, true)
         .map_err(refused)
 }
 
@@ -304,13 +210,10 @@ pub(super) fn begin(id: i64, unit: &str) -> Result<(), ApiError> {
 pub(super) fn cancel(id: i64) {
     let release = || -> anyhow::Result<()> {
         let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
-        let o = store
-            .updates_owner()?
-            .ok_or_else(|| anyhow::anyhow!("no owner"))?;
-        store.cancel_pending(o.fence(), id, true)
+        store.cancel_pending(updates::FAMILY, id, true)
     };
     if let Err(e) = release() {
-        tracing::warn!(run = id, error = %e, "updates: a refused claim stays pending until the next pause");
+        tracing::warn!(run = id, error = %e, "updates: a refused claim stays pending");
     }
 }
 
@@ -356,9 +259,7 @@ fn verdict(
     }
 }
 
-/// Settle a begun run when the helper's relay ended. Under the generation
-/// it was begun with: a run whose family moved on is refused here (a late
-/// worker), and the next owner reconciles it.
+/// Settle a begun run when the helper's relay ended.
 pub(super) fn settle(
     id: i64,
     run: &str,
@@ -368,18 +269,6 @@ pub(super) fn settle(
 ) {
     let settle = || -> anyhow::Result<()> {
         let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
-        let (generation, _) = store
-            .update_run_of(id)?
-            .ok_or_else(|| anyhow::anyhow!("no such run"))?;
-        let owner = store
-            .updates_owner()?
-            .ok_or_else(|| anyhow::anyhow!("no owner"))?;
-        let fence = Fence {
-            family: updates::FAMILY,
-            epoch: &owner.epoch,
-            executor: Executor::Rust,
-            generation,
-        };
         // The helper declined before the unit ran: nothing touched the box.
         let verdict = if answer == Some(wire::Outcome::Refused) {
             Some((
@@ -392,9 +281,9 @@ pub(super) fn settle(
         };
         match verdict {
             Some((observed, landed, outcome)) => {
-                store.finish_update(fence, id, run, observed, &outcome, landed, "controller")
+                store.finish_update(id, run, observed, &outcome, landed, "controller")
             }
-            None => store.lose_update(fence, id),
+            None => store.lose_update(id),
         }
     };
     if let Err(e) = settle() {
@@ -407,57 +296,17 @@ pub(super) fn settle(
 /// verb left when it names that run and says how it ended. Never by running
 /// anything again: a status that names another run, or none, leaves the run
 /// uncertain and its kind held.
-/// The family on a host where it is still the app's, or no one's: the
-/// controller takes it with an empty queue: the app holds none. Refused while a run is
-/// outstanding: the next pass tries again.
-fn take_unowned(store: &mut Store) -> anyhow::Result<()> {
-    let fence = match store.updates_owner()? {
-        Some(o) if o.executor == Executor::Rust => return Ok(()),
-        Some(o) => {
-            if !o.paused {
-                store.pause(o.fence())?;
-            }
-            return take(store, o.fence());
-        }
-        None => Fence {
-            family: updates::FAMILY,
-            epoch: EPOCH,
-            executor: Executor::Legacy,
-            generation: 1,
-        },
-    };
-    store.enroll_family(fence)?;
-    store.pause(fence)?;
-    take(store, fence)
-}
-fn take(store: &mut Store, paused: Fence) -> anyhow::Result<()> {
-    let sum = store.import_updates(paused, &[], "controller")?;
-    let next = store.transfer(paused, Executor::Rust, &sum, &sum)?;
-    store.resume(next, &sum)?;
-    tracing::info!("updates: the controller took the update family");
-    Ok(())
-}
-
 fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
     let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
-    if store_required() {
-        take_unowned(&mut store)?;
-    }
     if !store.updates_installed()? {
-        return Ok(false);
+        store.begin_updates()?;
     }
-    let Some(owner) = store
-        .updates_owner()?
-        .filter(|o| o.executor == Executor::Rust && o.epoch == EPOCH)
-    else {
-        return Ok(false);
-    };
-    // Inspect only outstanding attempts, including the paused owner's
-    // drain. Do not reread the entire update history on each retry.
+    // Inspect only outstanding attempts. Do not reread the entire update
+    // history on each retry.
     let mut after = 0;
     let mut waiting = false;
     loop {
-        let page = store.uncertain(owner.fence(), after)?;
+        let page = store.uncertain(updates::FAMILY, after)?;
         let Some(last) = page.last() else {
             return Ok(waiting);
         };
@@ -468,7 +317,6 @@ fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
             };
             // A relay in this process still owns its answer.
             if r.id != id
-                || r.generation != owner.generation
                 || r.state != State::Uncertain
                 || r.operation != operation
                 || kind_of(&operation) != Some(r.kind)
@@ -484,7 +332,7 @@ fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
                 waiting = true;
                 continue;
             };
-            store.reconcile_update(owner.fence(), id, observed, &outcome, landed, "controller")?;
+            store.reconcile_update(id, observed, &outcome, landed, "controller")?;
             tracing::info!(run=%unit,id,"updates: a lost run settled from its status");
         }
     }
@@ -498,7 +346,7 @@ pub(super) fn reconcile(verbs_dir: &std::path::Path) {
 
 /// A replacement controller can start before the switching unit has
 /// finished. Retry observation only, without holding the store open
-/// between attempts. Stop when drained, ownership moves or service stops.
+/// between attempts. Stop when drained or service stops.
 pub(crate) fn recover(verbs_dir: &std::path::Path, mut stopped: impl FnMut(Duration) -> bool) {
     let mut delay = Duration::from_secs(1);
     let mut warned = false;
@@ -562,24 +410,27 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let dir = dir.canonicalize().unwrap();
         TEST_STORE.with(|s| *s.borrow_mut() = Some(dir.join("core.sqlite").into()));
-        assert_eq!(read().unwrap().owner, wire::UpdatesOwner::None);
-        // Before the controller takes the family nothing is admitted.
-        assert!(admission_owner(None, true).is_err());
-        assert!(admit("image-update", "k0", None, false).unwrap().is_none());
-        take_unowned(&mut open().unwrap()).unwrap();
+        // No store, then one whose family has not started: nothing is
+        // read as empty and nothing is admitted.
+        assert!(read().is_err());
+        Store::open(&dir.join("core.sqlite")).unwrap();
+        assert!(read().is_err());
+        assert!(admit("image-update", "k0", None, false).is_err());
+        reconcile(&dir);
+        assert_eq!(read().unwrap().queue, "[]");
         let q1 = r#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#;
         let w = write(wire::UpdatesQueueWrite {
-            expected: read().unwrap().revision.unwrap(),
+            expected: read().unwrap().revision,
             queue: q1.into(),
             actor: "op".into(),
         })
         .unwrap();
         assert_eq!(w.outcome, wire::UpdatesQueueOutcome::Written);
         let now = read().unwrap();
-        assert_eq!(now.queue.as_deref(), Some(q1));
+        assert_eq!(now.queue, q1);
         // A write at a stale revision conflicts.
         let w = write(wire::UpdatesQueueWrite {
-            expected: now.revision.unwrap() - 1,
+            expected: now.revision - 1,
             queue: "[]".into(),
             actor: "op".into(),
         })
@@ -587,7 +438,7 @@ mod tests {
         assert_eq!(w.outcome, wire::UpdatesQueueOutcome::Conflict);
         // The queue as one run: admitted with its batch, begun, its answer
         // lost: uncertain.
-        let a = admit("image-update", "k1", None, true).unwrap().unwrap();
+        let a = admit("image-update", "k1", None, true).unwrap();
         assert_eq!(a.claim.as_ref().map(Vec::len), Some(1));
         assert!(admit("image-update", "k2", None, false).is_err());
         begin(a.id, "00112233445566ff").unwrap();
@@ -617,7 +468,7 @@ mod tests {
         reconcile(&dir);
         let runs = super::runs().unwrap().runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Applied);
-        assert_eq!(read().unwrap().queue.as_deref(), Some("[]"));
+        assert_eq!(read().unwrap().queue, "[]");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -663,41 +514,5 @@ mod tests {
             p,
             r#"{"actor":"op","targets":[{"container":"pg","toTag":"18"}]}"#
         );
-    }
-
-    /// The controller takes the family itself, once, from no one or from a
-    /// handoff an earlier engine left paused.
-    #[test]
-    fn the_controller_takes_a_family_no_one_moved() {
-        for begun in [false, true] {
-            let dir = std::env::temp_dir()
-                .join(format!("api-updates-take-{}-{begun}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir(&dir).unwrap();
-            let dir = dir.canonicalize().unwrap();
-            TEST_STORE.with(|s| *s.borrow_mut() = Some(dir.join("core.sqlite").into()));
-            if begun {
-                let f = Fence {
-                    family: updates::FAMILY,
-                    epoch: EPOCH,
-                    executor: Executor::Legacy,
-                    generation: 1,
-                };
-                let mut store = open().unwrap();
-                store.enroll_family(f).unwrap();
-                store.pause(f).unwrap();
-            }
-            take_unowned(&mut open().unwrap()).unwrap();
-            let held = read().unwrap();
-            assert_eq!(
-                (held.owner, held.paused, held.queue.as_deref()),
-                (wire::UpdatesOwner::Rust, false, Some("[]"))
-            );
-            // Taken once: a second pass changes nothing.
-            take_unowned(&mut open().unwrap()).unwrap();
-            assert_eq!(read().unwrap().generation, held.generation);
-            assert!(admit("image-update", "k1", None, false).unwrap().is_some());
-            let _ = std::fs::remove_dir_all(&dir);
-        }
     }
 }
