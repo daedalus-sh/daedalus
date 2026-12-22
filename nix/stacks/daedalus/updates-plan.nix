@@ -37,9 +37,6 @@ in
       {
         # The maintenance drivers' journals (version, Claude Code, engine).
         systemd.tmpfiles.rules = [ "d ${verbsDir}/maintenance 0700 root root 30d" ];
-        # Every update verb's run is admitted by the store.
-        systemd.services.daedalus-controller.environment.DAEDALUS_UPDATES_REQUIRE_STORE = "1";
-        fleet.export.domains.updates.data.queue = "store";
       }
       # The engine updater waits for the replacement controller's readiness
       # receipt (agent/src/service/controller.rs).

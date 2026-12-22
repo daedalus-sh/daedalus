@@ -336,13 +336,9 @@ rec {
   enrollmentEnv = [
     "DAEDALUS_ENROLLMENT_AUTHORITY=${enrollmentAuthority}"
     "DAEDALUS_ENROLLMENT_WITNESS=${enrollmentWitness}"
-    # Which writer of the family in the store this is. Not a setting: the
-    # store refuses any other.
-    "DAEDALUS_ENROLLMENT_GENERATION=2"
   ];
   mcpWitnessDir = "/var/lib/daedalus-mcp";
   mcpTokenEnv = {
-    DAEDALUS_MCP_TOKEN_EPOCH = config.fleet.daedalus.mcpTokens.epoch;
     DAEDALUS_MCP_TOKEN_WITNESS = "${mcpWitnessDir}/revoked";
   };
 

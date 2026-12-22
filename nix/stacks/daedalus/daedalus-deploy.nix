@@ -1,9 +1,5 @@
-# Deploy ownership. The controller (Rust) is the deploy platform's only
-# writer since Daedalus 1.0 wave 6.8.6: Node's deploy code, its change
-# capture, the passive copy and the transfer tooling are gone, and with them
-# the ownership gate on the shared cluster: the controller's store alone
-# keeps one publication at a time. A site that never ran the 6.8.4 transfer
-# starts under Rust ownership at the default writer.
+# The deploy platform. The controller is its only writer: its store keeps the
+# ledger and allows one publication at a time.
 {
   config,
   lib,
@@ -25,8 +21,6 @@ let
     builderDir
     ;
 
-  cfg = config.fleet.daedalus;
-  inherit (cfg) deployWriter;
   lockGroup = "daedalus-site-read";
   # Match the host editor's sopsStatic (verbs-lib.nix). Only encryption
   # runs here. No identity or decrypted vault is mounted in the controller.
@@ -53,25 +47,6 @@ let
   dashboardEnv = lib.foldl' (env: d: env // d.env) { } (lib.attrValues config.fleet.dashboard);
 in
 {
-  options.fleet.daedalus.deployWriter = {
-    epoch = lib.mkOption {
-      type = lib.types.strMatching "[a-zA-Z0-9._-]{1,256}";
-      default = "initial";
-      description = ''
-        The deploy ownership epoch the controller's ledger holds. A site that
-        ran the 6.8.4 transfer names the epoch it reviewed then; a new site
-        keeps the default, under which the controller's store starts empty.
-      '';
-    };
-    generation = lib.mkOption {
-      type = lib.types.ints.between 1 9007199254740991;
-      default = 1;
-      description = ''
-        The Rust writer's generation, as the controller's ledger holds it.
-      '';
-    };
-  };
-
   config = lib.mkMerge [
     {
       assertions = [
@@ -96,9 +71,6 @@ in
           DAEDALUS_DEPLOY_SOPS = "${sopsStatic}/bin/sops";
           DAEDALUS_DEPLOY_SCHEDULER = "1";
           DAEDALUS_DEPLOY_SITE_LOCK = siteLock;
-          DAEDALUS_DEPLOY_GENERATION = "rust";
-          DAEDALUS_DEPLOY_EPOCH = deployWriter.epoch;
-          DAEDALUS_DEPLOY_WRITER_GENERATION = toString deployWriter.generation;
           # The box's identity, the registry's name from its module's
           # fleet.dashboard.
           DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;

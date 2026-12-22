@@ -52,16 +52,6 @@ in
 
 {
   options.fleet.daedalus.mcpTokens = {
-    epoch = lib.mkOption {
-      type = lib.types.strMatching "[A-Za-z0-9-]{1,256}";
-      default = "initial";
-      description = ''
-        The MCP token family's epoch in the controller's store. A new site
-        keeps the default; one whose tokens moved in from elsewhere names the
-        epoch they were moved under. Another value than the store's refuses
-        every token.
-      '';
-    };
     gatewayTokenFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;

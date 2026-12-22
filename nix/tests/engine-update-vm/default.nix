@@ -191,7 +191,6 @@ pkgs.testers.runNixOSTest {
       environment = {
         DAEDALUS_AGENT_DATA_DIR = "/var/lib/engine-vm";
         DAEDALUS_CONTROLLER_STORE = "/var/lib/engine-vm/core.sqlite";
-        DAEDALUS_UPDATES_REQUIRE_STORE = "1";
         DAEDALUS_ENGINE_READY = "/run/daedalus-controller/engine-ready";
         DAEDALUS_EDGE_UID = toString operator.uid;
         DAEDALUS_WEB_HOST = fleet.webApps.daedalus.hostname;

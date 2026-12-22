@@ -35,7 +35,7 @@ let
       ]
     ++ [
       (must "${name} has no first start as root" (lib.hasPrefix "+/" u.serviceConfig.ExecStartPre))
-      (must "${name} has no MCP token family" (u.environment.DAEDALUS_MCP_TOKEN_EPOCH == "initial"))
+      (must "${name} names no witness of revoked MCP tokens" (u.environment ? DAEDALUS_MCP_TOKEN_WITNESS))
     ];
   commands = [
     "daedalus-access-invite"
