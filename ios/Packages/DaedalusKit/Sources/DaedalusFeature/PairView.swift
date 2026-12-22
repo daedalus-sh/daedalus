@@ -30,6 +30,10 @@ struct PairView: View {
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                Label("Be on your box's Wi-Fi, or connected to its VPN, for this first pairing.", systemImage: "wifi")
+                    .font(.callout)
+                    .multilineTextAlignment(.leading)
+                    .padding(.top, 6)
             }
             if let error = box.pairError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -67,7 +71,7 @@ struct PairView: View {
                 }
                 .disabled(box.isPairing)
             }
-            Text("Pair on the box's own network. Afterwards the app reaches it from anywhere, through a tunnel of its own.")
+            Text("After pairing, the app reaches your box from any network, with no VPN to turn on.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

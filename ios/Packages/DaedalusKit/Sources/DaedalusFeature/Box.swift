@@ -127,7 +127,7 @@ final class Box {
             } catch let error as URLError {
                 if error.code == .cancelled { throw CancellationError() }
                 guard waiting else {
-                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Join the box's network and scan again, with a new code if this one was used.")
+                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Connect this device to your box's Wi-Fi or to its VPN, then scan again. If the code was used, show a new one.")
                 }
             }
             guard Date.now < deadline else { throw BoxError.unreachable("The box stopped answering. Show a new code and scan it.") }

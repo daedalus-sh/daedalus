@@ -187,6 +187,13 @@ function Code({
         </svg>
         <div className={BODY}>
           <p className={NOTE_SHOWN}>
+            <b className="font-medium text-foreground">
+              First put the phone on this box’s Wi-Fi, or turn on its VPN.
+            </b>{' '}
+            The first pairing cannot reach the box from anywhere else. After it, the app works from
+            any network.
+          </p>
+          <p className={NOTE_SHOWN}>
             Open Daedalus on the phone and scan this. It works once. Nothing joins until you approve
             it here.
           </p>
