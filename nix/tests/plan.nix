@@ -1,0 +1,120 @@
+# The plan (nix/lib/plan): the resolver's document is the one the Rust reader
+# is tested on (plan.json, agent/core/src/plan.rs), what a runner does not
+# support is refused by path, and a built host follows its plan alone.
+{ pkgs, host }:
+let
+  inherit (pkgs) lib;
+  reader = import ../lib/manifest { inherit lib; };
+  check = import ../lib/plan/check.nix { inherit lib; };
+  nixos = import ../lib/plan/nixos.nix { inherit lib; };
+  entry =
+    id:
+    let
+      m = reader.load (../modules + "/${id}");
+    in
+    import ../lib/plan/resolve.nix { inherit lib; } m {
+      image =
+        run:
+        "${
+          m.components.${m.runs.${run}.component}.repository
+        }:1.0@sha256:${lib.concatStrings (lib.replicate 64 "0")}";
+      folder = name: "/srv/${id}/${name}";
+      setting = name: m.settings.${name}.default;
+    };
+  document = {
+    version = 1;
+    machine = "box";
+    apps = lib.genAttrs [
+      "grocy"
+      "metube"
+      "myspeed"
+      "stirling-pdf"
+    ] entry;
+  };
+  fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
+  with' = change: lib.recursiveUpdate document { apps.metube = change; };
+  # What no manifest word asks for yet, rendered.
+  rendered =
+    nixos.render
+      {
+        mkRootlessContainer = x: x;
+        mkDotenvSecret = file: file;
+        secretPath = name: "/run/secrets/${name}";
+        vault = "/vault";
+        asset = _: /no/such/icon;
+      }
+      "metube"
+      (
+        lib.recursiveUpdate document.apps.metube {
+          runs.metube = {
+            secrets = [ "metube-env" ];
+            limits = {
+              memoryMb = 512;
+              cpus = 2;
+              pids = 256;
+            };
+          };
+        }
+      );
+  container = rendered.virtualisation.oci-containers.containers.metube;
+  # A plain container runner: no module of its own for an app, no private
+  # bridge. It takes the others and refuses Grocy.
+  plain = {
+    name = "plain";
+    supports = nixos.supports // {
+      native = [ ];
+    };
+  };
+  # A real host, with one entry of its plan changed.
+  changed =
+    change:
+    (host.extendModules {
+      modules = [
+        (
+          { config, ... }:
+          {
+            fleet.planned.metube = lib.mkForce (lib.recursiveUpdate (entry "metube") change);
+          }
+        )
+      ];
+    }).config;
+  image = c: c.virtualisation.oci-containers.containers.metube.image;
+in
+assert
+  document == lib.importJSON ./plan.json
+  || throw "nix/tests/plan.json is not what the resolver writes: ${builtins.toJSON document}";
+assert check nixos document == document;
+assert fails (check nixos (document // { version = 2; }));
+assert fails (check nixos (document // { extra = true; }));
+assert lib.all (c: fails (check nixos (with' c))) [
+  { devices = [ ]; }
+  { runs.metube.devices = [ "/dev/dri" ]; }
+  { runs.metube.limits.gpus = 1; }
+  { addresses.web.udp = true; }
+  { addresses.web.metrics.token = "x"; }
+  { folders.downloads.quota = 1; }
+  { native.unknown = "x"; }
+];
+assert fails (check plain document);
+assert check plain (document // { apps = removeAttrs document.apps [ "grocy" ]; }) != null;
+assert container.environmentFiles == [ "/run/secrets/metube-env" ];
+assert rendered.sops.secrets.metube-env == "/vault/metube/env.sops";
+assert
+  container.extraOptions == [
+    "--memory=512m"
+    "--memory-swap=512m"
+    "--cpus=2"
+    "--pids-limit=256"
+  ];
+# NixOS builds from the document, and stops at one it cannot carry out.
+assert
+  image (changed {
+    runs.metube.image = "example.org/other:1";
+  }) == "example.org/other:1";
+assert fails (
+  image (changed {
+    runs.metube.devices = [ "/dev/dri" ];
+  })
+);
+assert fails (changed { runs.metube.devices = [ "/dev/dri" ]; }).system.build.toplevel.drvPath;
+pkgs.writeText "plan" "ok"

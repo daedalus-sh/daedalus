@@ -1,0 +1,205 @@
+{
+  "apps": {
+    "grocy": {
+      "addresses": {
+        "web": {
+          "health": "/login",
+          "isolated": true,
+          "port": 80,
+          "run": "grocy"
+        }
+      },
+      "folders": {
+        "config": {
+          "owner": 911,
+          "path": "/srv/grocy/config"
+        }
+      },
+      "icon": "icon-grocy.svg",
+      "name": "Grocy",
+      "native": {
+        "identity": "Install reverse proxy middleware and isolate the API header route"
+      },
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "grocy": {
+          "environment": {},
+          "image": "docker.io/linuxserver/grocy:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "config",
+              "target": "/config"
+            }
+          ]
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "description": "Household inventory & chores",
+        "groups": [
+          "admins"
+        ]
+      }
+    },
+    "metube": {
+      "addresses": {
+        "web": {
+          "health": "/favicon.ico",
+          "port": 8081,
+          "run": "metube"
+        }
+      },
+      "folders": {
+        "downloads": {
+          "given": true,
+          "owner": 0,
+          "path": "/srv/metube/downloads"
+        }
+      },
+      "icon": "icon-metube.svg",
+      "name": "MeTube",
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "metube": {
+          "environment": {
+            "LOGLEVEL": "WARNING",
+            "PGID": "0",
+            "PUID": "0"
+          },
+          "image": "ghcr.io/alexta69/metube:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "downloads",
+              "target": "/downloads"
+            }
+          ]
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "description": "yt-dlp web UI",
+        "groups": [
+          "admins"
+        ],
+        "openGet": "/history"
+      }
+    },
+    "myspeed": {
+      "addresses": {
+        "web": {
+          "health": "/favicon.ico",
+          "metrics": {
+            "interval": "60s",
+            "path": "/api/prometheus/metrics"
+          },
+          "port": 5216,
+          "run": "myspeed"
+        }
+      },
+      "folders": {
+        "data": {
+          "owner": 0,
+          "path": "/srv/myspeed/data"
+        }
+      },
+      "icon": "icon-chromium.svg",
+      "name": "MySpeed",
+      "route": {
+        "address": "web",
+        "mayBePublic": true
+      },
+      "runs": {
+        "myspeed": {
+          "environment": {},
+          "image": "docker.io/germannewsmaker/myspeed:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "data",
+              "target": "/myspeed/data"
+            }
+          ]
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "description": "Internet speed tracker",
+        "groups": [
+          "admins"
+        ]
+      }
+    },
+    "stirling-pdf": {
+      "addresses": {
+        "web": {
+          "health": "/api/v1/info/status",
+          "port": 8080,
+          "run": "stirling-pdf"
+        }
+      },
+      "folders": {
+        "custom-files": {
+          "owner": 1000,
+          "path": "/srv/stirling-pdf/custom-files"
+        },
+        "extra-configs": {
+          "owner": 1000,
+          "path": "/srv/stirling-pdf/extra-configs"
+        },
+        "logs": {
+          "owner": 1000,
+          "path": "/srv/stirling-pdf/logs"
+        },
+        "training-data": {
+          "owner": 0,
+          "path": "/srv/stirling-pdf/training-data"
+        }
+      },
+      "icon": "assets/stirling-pdf.png",
+      "name": "Stirling-PDF",
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "stirling-pdf": {
+          "environment": {
+            "SECURITY_ENABLELOGIN": "false",
+            "SPRINGDOC_APIDOCS_ENABLED": "false",
+            "SPRINGDOC_SWAGGERUI_ENABLED": "false"
+          },
+          "image": "docker.io/stirlingtools/stirling-pdf:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "training-data",
+              "target": "/usr/share/tessdata"
+            },
+            {
+              "folder": "extra-configs",
+              "target": "/configs"
+            },
+            {
+              "folder": "custom-files",
+              "target": "/customFiles/"
+            },
+            {
+              "folder": "logs",
+              "target": "/logs/"
+            }
+          ]
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "description": "PDF toolbox (split, merge, OCR)",
+        "groups": [
+          "admins"
+        ]
+      }
+    }
+  },
+  "machine": "box",
+  "version": 1
+}
