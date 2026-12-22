@@ -27,8 +27,39 @@ const PHASES: readonly string[] = [
   'committing',
   'building',
   'switching',
+  'checking',
   'pushing',
 ]
+
+/** How long the bar keeps saying that the last Apply left something not well. */
+const UNWELL_MS = 60 * 60_000
+
+/** What the bar says of a run that failed; its note and reason follow. */
+export function failedTitle({ outcome, phase }: Pick<ApplyStatus, 'outcome' | 'phase'>): string {
+  switch (outcome) {
+    case 'unchanged':
+      return `Apply stopped at ${phase}.`
+    case 'put-back':
+      return `Apply failed at ${phase} and was put back.`
+    case 'not-put-back':
+      return `Apply failed at ${phase} and was not put back.`
+    default:
+      return `Nobody saw how this Apply ended. It was last at ${phase}.`
+  }
+}
+
+/** Whether the last Apply worked and left something not well, not long ago. */
+export function leftUnwell(
+  s: Pick<ApplyStatus, 'state' | 'outcome' | 'finishedAt'>,
+  now: number,
+): boolean {
+  return (
+    s.state === 'done' &&
+    s.outcome === 'unhealthy' &&
+    s.finishedAt !== null &&
+    now - Date.parse(s.finishedAt) < UNWELL_MS
+  )
+}
 
 /**
  * "2 apps changed", "The site changed", "1 app and the site changed", "The
@@ -88,6 +119,7 @@ export function ApplyBar({
     status.state === 'done' &&
     status.phase === REBOOT_REQUIRED &&
     status.rebootPending === true
+  const unwell = !running && leftUnwell(status, Date.now())
 
   // The room the floating bar covers, measured: the bar wraps to two or three
   // lines on a phone, so a fixed spacer either hid the page's end under it or
@@ -102,9 +134,10 @@ export function ApplyBar({
     return () => ro.disconnect()
   })
 
-  if (changed.length === 0 && !running && status.state !== 'failed' && !rebootPending) return null
+  if (changed.length === 0 && !running && status.state !== 'failed' && !rebootPending && !unwell)
+    return null
 
-  // The phase vocabulary lives in nix/stacks/daedalus/host/apply.sh; a phase this list has not
+  // The phase vocabulary is the runner's (apply_run.rs); a phase this list has not
   // heard of must still render as progress, not blank the tracker.
   //
   // Under an engine override (site.json `developer.engineOverride`) the agent
@@ -138,7 +171,7 @@ export function ApplyBar({
           // having ended. The edge carries the state; a glow under it, the urgency.
           'border bg-popover/75 backdrop-blur-2xl backdrop-saturate-150',
           'shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow)]',
-          status.state === 'failed'
+          status.state === 'failed' || unwell
             ? 'border-danger/50 shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow),0_0_40px_-12px_var(--danger)]'
             : 'border-primary/35 shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow),0_0_40px_-14px_var(--primary)]',
         )}
@@ -170,11 +203,16 @@ export function ApplyBar({
             </>
           ) : status.state === 'failed' ? (
             <>
-              <strong>Apply failed at {status.phase}.</strong> The system was rolled back to the
-              previous commit.
+              <strong>{failedTitle(status)}</strong>{' '}
+              <span className="break-words">{status.note}</span>
               <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-[40rem]:max-h-[34vh] whitespace-pre-wrap text-[0.74rem] text-danger">
                 {status.error}
               </pre>
+            </>
+          ) : unwell && changed.length === 0 ? (
+            <>
+              <strong>The last Apply left something not well.</strong>{' '}
+              <span className="break-words">{status.note}</span>
             </>
           ) : rebootPending ? (
             <>

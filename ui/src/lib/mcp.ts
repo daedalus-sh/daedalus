@@ -93,7 +93,7 @@ export const MCP_TOOLS: readonly McpToolSpec[] = [
   {
     name: 'apply.preview',
     scope: 'read',
-    summary: 'What an Apply would carry right now. Commits nothing.',
+    summary: 'What an Apply would carry right now, and how the last one ended (`last`). Commits nothing.',
   },
   { name: 'health', scope: 'read', summary: 'Every gatus probe, and which of them is failing.' },
   { name: 'build.now', scope: 'write', summary: "Build the tip of an app's default branch now." },

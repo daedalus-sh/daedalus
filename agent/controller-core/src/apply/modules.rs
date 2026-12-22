@@ -1,5 +1,4 @@
-//! The module keys in the Apply (wave 6.5.5): with the controller as their
-//! writer (`fleet.daedalus.modulesWriter = "core"`), the switches, rosters,
+//! The module keys in the Apply (wave 6.5.5): the switches, rosters,
 //! hidden lists, labels and reach an edit names are written to `modules.json`
 //! and `network.json`, never to `site.json`, and the ones `site.json` still
 //! holds leave it on the first Apply.

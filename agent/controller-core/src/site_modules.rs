@@ -25,8 +25,7 @@
 //! runs with (`/export/modules.json`), so the plain definition it adds is the
 //! value already built.
 //!
-//! Called by every Apply with the controller as the writer of these keys
-//! (`apply::modules`, `fleet.daedalus.modulesWriter = "core"`), on the
+//! Called by every Apply (`apply::modules`), on the
 //! document the Apply would write: the first one moves what `site.json` still
 //! holds, every later one moves the draft's edits.
 //!

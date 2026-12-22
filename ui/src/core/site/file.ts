@@ -134,8 +134,7 @@ export type SiteDocument = {
    * shown. Nix hands it to the stack as `fleet.site.hiddenProjects.<id>`, with
    * the module settings' list where it is silent, as for a roster.
    *
-   * With the controller as the writer of these keys (wave 6.5.5,
-   * `fleet.daedalus.modulesWriter = "core"`) the member stays in the draft's
+   * The controller writes these keys (wave 6.5.5): the member stays in the draft's
    * document, where the pages write it, and never reaches the file: the
    * controller's Apply moves each key to modules.json (`enabled`, and the
    * settings `players`, `hiddenProjects` and `label`) or network.json (reach),

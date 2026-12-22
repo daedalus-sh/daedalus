@@ -88,8 +88,9 @@ step_put() {
 }
 
 step_restore() {
-  site_restore "$(name_of)" || true
-  reply_ok
+  local rc=0
+  site_put_back "$(name_of)" || rc=$?
+  reply_rc "$rc"
 }
 
 # The document's switch (host/lib.sh site_engine_override), read after the
@@ -175,6 +176,47 @@ step_quiet_begin() {
   reply_ok
 }
 
+# Every unit that is down now: failed, or a container between two deaths
+# (`Restart=always` waits 15 s, platform/lib/fleet-lib.nix).
+units_down() {
+  systemctl list-units --all --plain --no-legend --state=failed,auto-restart,auto-restart-queued |
+    awk '{print $1}' | jq -Rcn '[inputs | select(. != "")]'
+}
+
+# Assigned first: a systemctl that fails must be no answer, never "none down".
+step_health_before() {
+  local down
+  down="$(units_down)"
+  reply_value "$down"
+}
+
+# What is not well after the activation: units down that were not before it,
+# and changed apps traefik gets no answer for (deploy.sh's rule: under 500 is
+# alive). One look after a settle when all is well; else until the deadline,
+# since an app may take a minute to start.
+step_health() {
+  local before down silent name host path code deadline
+  before="$(jq -c '.before' <<<"$EFFECT")"
+  sleep "${HEALTH_SETTLE:-10}"
+  deadline=$((SECONDS + ${HEALTH_WAIT:-60}))
+  while :; do
+    down="$(units_down)"
+    down="$(jq -cn --argjson n "$down" --argjson b "$before" '$n - $b')"
+    silent='[]'
+    while IFS=$'\t' read -r name host path; do
+      code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 \
+        --resolve "$host:443:$LAN_IP" "https://$host$path")" || code=000
+      if [ "$code" = 000 ] || [ "$code" -ge 500 ]; then
+        silent="$(jq -c --arg n "$name" '. + [$n]' <<<"$silent")"
+      fi
+    done < <(jq -r '.apps[] | [.name, .host, .path] | @tsv' <<<"$EFFECT")
+    [ "$down$silent" != '[][]' ] || break
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 3
+  done
+  reply_value "$(jq -cn --argjson d "$down" --argjson s "$silent" '{down: $d, silent: $s}')"
+}
+
 step_push() {
   local rc=0
   log_run "$LOGFILE" git_op "$FLAKE" push || rc=$?
@@ -198,6 +240,8 @@ run_step() {
   commit) step_commit ;;
   reboot-check) step_reboot_check ;;
   quiet-begin) step_quiet_begin ;;
+  health-before) step_health_before ;;
+  health) step_health ;;
   push) step_push ;;
   *) exit 2 ;;
   esac
@@ -206,7 +250,7 @@ run_step() {
 # The adapter's view of the run, in the page's field order.
 run_status() {
   jq -c --arg id "$REQ_ID" --arg s "$STARTED_AT" --arg f "$(date -Is)" '
-    {id: $id, state, phase, error, startedAt: $s, finishedAt: $f, commit, operation}' |
+    {id: $id, state, phase, outcome, note, error, startedAt: $s, finishedAt: $f, commit, operation}' |
     write_json_atomic "$STATUS"
 }
 
@@ -229,7 +273,7 @@ trap 'rm -f "$PAYLOAD"' EXIT
 run_payload >"$PAYLOAD"
 # What the driver reads from its environment (apply_run.rs Env), beside
 # the run's own three.
-export REQ_ID STARTED_AT PAYLOAD LOCKFILE SITE_LOCK OPERATOR_USER SITE_DIR ENGINE_CLONE FLAKE HOSTNAME
+export REQ_ID STARTED_AT PAYLOAD LOCKFILE SITE_LOCK OPERATOR_USER SITE_DIR ENGINE_CLONE FLAKE HOSTNAME BASE_DOMAIN
 
 daedalus-agent apply-run --step "$0" <<EOF
 $(jq -cn --arg id "$REQ_ID" --arg p "$PAYLOAD" --args '{id: $id, payload: $p, appSecrets: $ARGS.positional}' "${VAULT_APP_SECRETS[@]}")

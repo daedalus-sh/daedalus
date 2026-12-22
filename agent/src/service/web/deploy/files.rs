@@ -217,6 +217,10 @@ pub(super) const APPLY: &[(&str, F)] = &[
     ("id", F::Ons),
     ("state", F::OL(STATES, "idle")),
     ("phase", F::OS("")),
+    // apply_run.rs `Outcome` and its sentence; "" while running, and for a
+    // run nobody saw end.
+    ("outcome", F::OS("")),
+    ("note", F::OS("")),
     ("error", F::OS("")),
     ("startedAt", F::Ons),
     ("finishedAt", F::Ons),
@@ -576,7 +580,7 @@ mod tests {
         let v = parse(r#"{"commit":"abc","state":"done","extra":1,"id":null}"#);
         assert_eq!(
             obj(&v, APPLY).unwrap().compact(),
-            r#"{"id":null,"state":"done","phase":"","error":"","startedAt":null,"finishedAt":null,"commit":"abc"}"#
+            r#"{"id":null,"state":"done","phase":"","outcome":"","note":"","error":"","startedAt":null,"finishedAt":null,"commit":"abc"}"#
         );
         // A present field of the wrong kind refuses the whole object.
         assert!(obj(&parse(r#"{"state":"later"}"#), APPLY).is_none());

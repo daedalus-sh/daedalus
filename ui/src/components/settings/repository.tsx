@@ -135,7 +135,7 @@ export function Repository({
               <span className="inline-flex items-center gap-2">
                 <Chip
                   tone={
-                    r.applyStatus.state === 'failed'
+                    r.applyStatus.state === 'failed' || r.applyStatus.outcome === 'unhealthy'
                       ? 'bad'
                       : r.applyStatus.state === 'running'
                         ? 'info'
@@ -146,6 +146,11 @@ export function Repository({
                 </Chip>
                 {r.applyStatus.phase !== '' && (
                   <span className="text-[0.78rem] text-subdued">{r.applyStatus.phase}</span>
+                )}
+                {r.applyStatus.outcome !== '' && (
+                  <span className="text-[0.78rem] text-subdued" title={r.applyStatus.note}>
+                    {r.applyStatus.outcome.replaceAll('-', ' ')}
+                  </span>
                 )}
               </span>
             ),

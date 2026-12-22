@@ -138,6 +138,53 @@ check "the unrelated edit is untouched" '[ "$(cat "$R/other.nix")" = "{ edited =
 check "the engine override is off without the key, and no clone is named" \
   '[ "$(step "{\"step\":\"override\"}")" = "{\"reply\":\"value\",\"value\":{\"on\":false,\"clone\":false}}" ]'
 check "an unknown step is no answer" '! step "{\"step\":\"rm\"}" >/dev/null'
+# What the adapter calls "put back" rests on these three answers.
+step '{"step":"backup","name":"apps.json"}' >/dev/null
+step '{"step":"put","name":"apps.json"}' >/dev/null
+touch "$R/.git/index.lock"
+check "a git add that is refused answers err" \
+  '[ "$(step "{\"step\":\"stage\",\"names\":[\"apps.json\",\"absent.json\"]}" | jq -r .reply)" = err ]'
+check "the bytes come back under a locked index that never moved: ok" \
+  '[ "$(step "{\"step\":\"restore\",\"name\":\"apps.json\"}" | jq -r .reply)" = ok ] && [ "$(cat "$R/site/apps.json")" = "{\"apps\":\"old\"}" ]'
+rm "$R/.git/index.lock"
+step '{"step":"put","name":"apps.json"}' >/dev/null
+step '{"step":"stage","names":["apps.json"]}' >/dev/null
+printf '#!%s\nexit 1\n' "$BASH" >"$R/.git/hooks/pre-commit"
+chmod +x "$R/.git/hooks/pre-commit"
+check "a commit git refuses answers err, never HEAD's hash" \
+  '[ "$(step "{\"step\":\"commit\",\"subject\":\"s\",\"actor\":\"a\",\"names\":[\"apps.json\"],\"trailer\":\"t\"}" | jq -r .reply)" = err ]'
+rm "$R/.git/hooks/pre-commit"
+touch "$R/.git/index.lock"
+check "a restore the index does not follow answers err" \
+  '[ "$(step "{\"step\":\"restore\",\"name\":\"apps.json\"}" | jq -r .reply)" = err ]'
+rm "$R/.git/index.lock"
+step '{"step":"restore","name":"apps.json"}' >/dev/null
+rm -f "$T/prev/apps.json" "$T/prev/apps.json.absent"
+check "a restore with no previous bytes answers err" \
+  '[ "$(step "{\"step\":\"restore\",\"name\":\"apps.json\"}" | jq -r .reply)" = err ]'
+check "apps.json is as it was" 'git -C "$R" diff --quiet HEAD -- site'
+
+# The check after an activation: units down now and not before, and apps
+# that do not answer under 500.
+echo "# apply: the check after the switch"
+stub systemctl <<'EOF'
+printf '%s\n' "old.service loaded failed failed Old" "podman-x.service loaded activating auto-restart X"
+EOF
+stub curl <<'EOF'
+case "$*" in *good.example*) printf 302 ;; *bad.example*) printf 502 ;; *) printf 000; exit 7 ;; esac
+EOF
+check "units down before the switch are listed" \
+  '[ "$(step "{\"step\":\"health-before\"}" | jq -c .value)" = "[\"old.service\",\"podman-x.service\"]" ]'
+health() { LAN_IP=192.0.2.1 HEALTH_SETTLE=0 HEALTH_WAIT="${HEALTH_WAIT:-0}" step "$1" | jq -c .value; }
+check "only what is new is named, and an app that answers is not" \
+  '[ "$(health "{\"step\":\"health\",\"before\":[\"old.service\"],\"apps\":[{\"name\":\"good\",\"host\":\"good.example\",\"path\":\"/\"},{\"name\":\"bad\",\"host\":\"bad.example\",\"path\":\"/h\"},{\"name\":\"gone\",\"host\":\"gone.example\",\"path\":\"/\"}]}")" = "{\"down\":[\"podman-x.service\"],\"silent\":[\"bad\",\"gone\"]}" ]'
+check "all well: nothing is named, at the first look" \
+  '[ "$(HEALTH_WAIT=600 health "{\"step\":\"health\",\"before\":[\"old.service\",\"podman-x.service\"],\"apps\":[]}")" = "{\"down\":[],\"silent\":[]}" ]'
+stub systemctl <<'EOF'
+exit 1
+EOF
+check "a systemctl that fails is no answer" '! step "{\"step\":\"health-before\"}" >/dev/null'
+rm "$T/bin/systemctl" "$T/bin/curl"
 
 # ── 4. as_operator under a unit that already runs as the operator ─────────
 # Not root, so nothing to drop: the command runs as it is, setpriv never
@@ -843,10 +890,10 @@ op_reconcile "$OP2" "$op_head"
 check "a commit and its rollback's reconcile absent" 'grep -qx "done absent" "$LOGGED"'
 op_reconcile "not-an-op" "$op_head"
 check "reconcile refuses a payload with no operation" 'grep -q "^refused the payload names no operation" "$LOGGED"'
-printf '%s' '{"state":"failed","phase":"validating","error":"stale","commit":"","operation":"fedcba9876543210"}' |
+printf '%s' '{"state":"failed","phase":"validating","outcome":"unchanged","note":"Nothing was changed.","error":"stale","commit":"","operation":"fedcba9876543210"}' |
   VERBS_DIR="$T/op" REQ_ID=op2 STARTED_AT=then bash "$T/apply-run.sh" --status
 check "the status is written in the page's shape" \
-  'jq -e "keys_unsorted == [\"id\",\"state\",\"phase\",\"error\",\"startedAt\",\"finishedAt\",\"commit\",\"operation\"] and .id == \"op2\" and .startedAt == \"then\"" "$T/op/apply-status.json" >/dev/null'
+  'jq -e "keys_unsorted == [\"id\",\"state\",\"phase\",\"outcome\",\"note\",\"error\",\"startedAt\",\"finishedAt\",\"commit\",\"operation\"] and .id == \"op2\" and .startedAt == \"then\"" "$T/op/apply-status.json" >/dev/null'
 
 # ── 16. the image labels: two podman calls, whatever the box runs ──────────
 # A label set, a language image's own version, and an image gone from the

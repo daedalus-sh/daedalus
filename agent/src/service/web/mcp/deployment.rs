@@ -44,9 +44,17 @@ pub(super) fn apply_preview(_: &Context, _: J, _: bool) -> Run<'_> {
             .map_err(|_| OpError::Failed)?
             .map_err(|_| OpError::Failed)?;
         let raw = serde_json::to_string(&result).map_err(|_| OpError::Failed)?;
-        Ok(Outcome::value(
-            &reports::parse(&raw).ok_or(OpError::Failed)?,
-        ))
+        let J::Obj(mut plan) = reports::parse(&raw).ok_or(OpError::Failed)? else {
+            return Err(OpError::Failed);
+        };
+        // How the last run ended, or where this one is: the only word an MCP
+        // caller gets of it.
+        let last = deploy::reads::apply_status().await.compact();
+        plan.push((
+            "last".encode_utf16().collect(),
+            reports::parse(&last).ok_or(OpError::Failed)?,
+        ));
+        Ok(Outcome::value(&J::Obj(plan)))
     })
 }
 

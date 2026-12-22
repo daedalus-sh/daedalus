@@ -141,6 +141,7 @@ let
       pkgs.openssh # git push over ssh
       pkgs.curl # host/grafana-lib.sh
       pkgs.gnused
+      pkgs.systemd # systemctl, the check after an activation
     ];
     vars =
       operatorHomeVars
@@ -158,6 +159,9 @@ let
         VAULT_APP_SECRETS = vaultAppSecrets;
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
+        # The check after an activation asks the changed apps through traefik.
+        LAN_IP = config.fleet.lanIp;
+        BASE_DOMAIN = config.fleet.baseDomain;
       };
     files = [
       ./host/lib.sh

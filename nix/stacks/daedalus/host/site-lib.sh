@@ -115,32 +115,45 @@ site_put() {
 # The previous bytes come back out of $PREV_DIR, read as the operator and
 # never through a link. Best-effort per file: this runs inside a rollback, and
 # one file that cannot be restored must not abandon the rest of it, or the
-# rebuild back.
-site_restore() {
-  local name="$1" prev
+# rebuild back. A caller that reports what came of it (host/apply-run.sh) asks
+# site_put_back, which fails when the bytes, or what a flake would read of
+# them, are not back.
+site_restore() { site_put_back "$1" || true; }
+site_put_back() {
+  local name="$1" prev rc=0
   prev="$(site_prev "$name")"
   if [ -L "$PREV_DIR" ] || [ -L "$prev" ] || [ -L "$prev.absent" ]; then
     echo "site: refusing to restore $SITE_DIR/$name — its rollback state under $PREV_DIR is a symlink; restore it by hand" >&2
+    rc=1
   elif [ -f "$prev.absent" ]; then
-    as_operator rm -f -- "$SITE_DIR/$name" "$prev.absent" ||
+    as_operator rm -f -- "$SITE_DIR/$name" "$prev.absent" || {
       echo "site: could not remove $SITE_DIR/$name — remove it by hand" >&2
+      rc=1
+    }
   elif [ -f "$prev" ]; then
-    site_copy "$prev" "$SITE_DIR/$name" ||
+    site_copy "$prev" "$SITE_DIR/$name" || {
       echo "site: could not restore $SITE_DIR/$name from $prev — restore it by hand" >&2
+      rc=1
+    }
   else
     echo "site: no rollback state for $SITE_DIR/$name under $PREV_DIR — check it by hand" >&2
+    rc=1
   fi
   if [ -n "$(site_toplevel)" ]; then
-    git_op "$SITE_DIR" add -A -- "$SITE_DIR/$name" >/dev/null 2>&1 || true
+    # A re-stage that failed matters only when the index holds other bytes.
+    git_op "$SITE_DIR" add -A -- "$SITE_DIR/$name" >/dev/null 2>&1 ||
+      git_op "$SITE_DIR" diff --quiet -- "$SITE_DIR/$name" >/dev/null 2>&1 || rc=1
   fi
+  return "$rc"
 }
 
-# Stage the named files. Mandatory when versioned — see the header.
+# Stage the named files. Mandatory when versioned — see the header. Fails on the
+# first that cannot be: callers run it in a `||`, where errexit is off.
 site_stage() {
   [ -n "$(site_toplevel)" ] || return 0
   local f
   for f in "$@"; do
-    git_op "$SITE_DIR" add -- "$SITE_DIR/$f"
+    git_op "$SITE_DIR" add -- "$SITE_DIR/$f" || return 1
   done
 }
 
@@ -149,7 +162,8 @@ site_stage() {
 # commit of everything under $SITE_DIR swept an uncommitted Apply's
 # apps.json into a secret's commit and pushed it. Of the named files, only
 # those with a staged change are committed; prints the short hash, or
-# nothing when none had one. Push is best-effort and only when an upstream
+# nothing when none had one. A commit git refused fails here, never as
+# HEAD's hash. Push is best-effort and only when an upstream
 # exists.
 site_commit() {
   local summary="$1" actor="$2" top f
@@ -169,8 +183,8 @@ site_commit() {
   local -a trailer=()
   [ -z "${SITE_TRAILER-}" ] || trailer=(-m "$SITE_TRAILER")
   git_op "$top" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-    commit -q -m "$summary" -m "Applied from daedalus by $actor." "${trailer[@]}" -- "${changed[@]}"
-  git_op "$SITE_DIR" rev-parse --short HEAD
+    commit -q -m "$summary" -m "Applied from daedalus by $actor." "${trailer[@]}" -- "${changed[@]}" || return 1
+  git_op "$SITE_DIR" rev-parse --short HEAD || return 1
   if git_op "$SITE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
     git_op "$SITE_DIR" push -q >/dev/null 2>&1 || echo "site: push failed (the commit is local only)" >&2
   fi
