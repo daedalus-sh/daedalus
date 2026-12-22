@@ -7,6 +7,7 @@ let
   pathOK =
     v: builtins.isString v && lib.hasPrefix "/" v && !(builtins.elem ".." (lib.splitString "/" v));
   subnetOK = v: builtins.match "10(\\.[0-9]{1,3}){2}\\.0/24" v != null;
+  headerOK = v: builtins.match "[A-Za-z][A-Za-z0-9-]*" v != null;
   predicates = {
     inherit id;
     literal = builtins.isString;
@@ -121,16 +122,19 @@ let
       p: r:
       require p (
         (r.uid or 0) >= 0
-        && pathOK r.target
-        && !lib.hasInfix ":" r.target
+        # Without a target it is a folder made ready and not mounted itself.
+        && (if r ? target then pathOK r.target && !lib.hasInfix ":" r.target else r ? uid)
         &&
           lib.count (k: r ? ${k}) [
             "state"
             "data"
             "native"
+            "text"
           ] <= 1
+        # A file of the app's own, read-only: these words.
+        && (!(r ? text) || !(r ? uid || r ? mode || r ? option))
         && !(r ? uid && r ? native)
-        && (r ? uid || m ? native && (r ? state || r ? data || r ? native))
+        && (r ? uid || r ? text || m ? native && (r ? state || r ? data || r ? native))
         && builtins.elem (r.mode or "rw") [
           "ro"
           "rw"
@@ -166,9 +170,9 @@ let
       || (
         (m.runs != { } || (m.native.units or [ ]) != [ ])
         && (m ? native || m.services != { })
-        && lib.all (k: lib.any (r: builtins.elem k r.mounts) (lib.attrValues m.runs)) (
-          lib.attrNames m.resources
-        )
+        && lib.all (
+          k: m.resources.${k} ? target == lib.any (r: builtins.elem k r.mounts) (lib.attrValues m.runs)
+        ) (lib.attrNames m.resources)
         && lib.all (k: lib.any (r: r.component == k) (lib.attrValues m.runs)) (lib.attrNames m.components)
       )
     );
@@ -246,12 +250,36 @@ let
         if s.signIn == "box" then
           s ? description && (m.settings.${s.groups or ""}.type or null) == "stringList"
         else
-          !(s ? groups || s ? description || s ? unauthenticatedGet || s ? allowPublic)
+          !(
+            s ? groups
+            || s ? description
+            || s ? unauthenticatedGet
+            || s ? allowPublic
+            || s ? open
+            || s ? signedInAs
+          )
       )
       && require "${p}.subnet" (!(s ? subnet) || (s.isolated or false) && subnetOK s.subnet)
       && require p (
         !(s ? unauthenticatedGet) || builtins.match "/[A-Za-z0-9_-]+" s.unauthenticatedGet != null
       )
+      # What passes the gate without a sign-in: the app checks these itself.
+      && require "${p}.open" (
+        !(s ? open)
+        || (
+          s.open != { }
+          && !(s ? unauthenticatedGet)
+          && lib.all (v: builtins.match "/[A-Za-z0-9._/-]+" v != null) (
+            (s.open.prefixes or [ ]) ++ (s.open.paths or [ ])
+          )
+          && lib.all headerOK (s.open.headers or [ ])
+        )
+      )
+      # The header that tells the app who passed. Only the proxy may reach it.
+      && require "${p}.signedInAs" (
+        !(s ? signedInAs) || ((s.isolated or false) && headerOK s.signedInAs.header && s.signedInAs ? user)
+      )
+      && require "${p}.remote" (!(s ? remote) || (m.settings.${s.remote}.type or null) == "boolean")
       && require p (
         s.reach == "home"
         && builtins.elem s.signIn [

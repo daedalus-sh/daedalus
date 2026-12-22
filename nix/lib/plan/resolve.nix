@@ -19,7 +19,8 @@ let
   when = lib.optionalAttrs;
   # A native resource (a generated file, a socket) comes from the app's own
   # module, which `native` below asks the machine for.
-  folders = lib.filterAttrs (_: r: !(r ? native)) m.resources;
+  folders = lib.filterAttrs (_: r: r ? uid) m.resources;
+  files = lib.filterAttrs (_: r: r ? text) m.resources;
 in
 {
   inherit (m) name icon;
@@ -31,13 +32,16 @@ in
     }
     // when (r ? option) { given = true; }
   ) folders;
+}
+// when (files != { }) { files = lib.mapAttrs (_: r: { inherit (r) text; }) files; }
+// {
   runs = lib.mapAttrs (id: r: {
     image = image id;
     inherit (r) environment;
     mounts = map (name: {
-      folder = name;
-      inherit (folders.${name}) target;
-    }) (lib.filter (name: folders ? ${name}) r.mounts);
+      ${if folders ? ${name} then "folder" else "file"} = name;
+      inherit (m.resources.${name}) target;
+    }) (lib.filter (name: folders ? ${name} || files ? ${name}) r.mounts);
   }) m.runs;
   addresses.web = {
     inherit (web) run port;
@@ -49,7 +53,8 @@ in
   route = {
     address = "web";
   }
-  // when (web.allowPublic or false) { mayBePublic = true; };
+  // when (web.allowPublic or false) { mayBePublic = true; }
+  // when (web ? remote && setting web.remote) { remote = true; };
 }
 // when box {
   signIn = {
@@ -57,7 +62,9 @@ in
     inherit (web) description;
     groups = setting web.groups;
   }
-  // when (web ? unauthenticatedGet) { openGet = web.unauthenticatedGet; };
+  // when (web ? unauthenticatedGet) { openGet = web.unauthenticatedGet; }
+  // when (web ? open) { inherit (web) open; }
+  // when (web ? signedInAs) { as = web.signedInAs; };
 }
 // when (m.clients != { }) {
   clients = lib.mapAttrs (

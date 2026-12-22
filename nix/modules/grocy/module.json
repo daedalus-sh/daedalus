@@ -12,6 +12,12 @@
       "default": [
         "admins"
       ]
+    },
+    "exposeRemotely": {
+      "type": "boolean",
+      "scope": "box",
+      "label": "Reachable from outside through the tunnel, a phone at the shop. The identity provider must be too.",
+      "default": false
     }
   },
   "needs": {
@@ -33,15 +39,15 @@
       "uid": 911,
       "target": "/config"
     },
-    "class": {
+    "data": {"uid": 911, "state": "grocy/config/data"},
+    "overrides": {"uid": 911, "state": "grocy/config/data/settingoverrides"},
+    "auth-class": {
       "target": "/config/data/settingoverrides/AUTH_CLASS.txt",
-      "mode": "ro",
-      "native": "generated"
+      "text": "Grocy\\Middleware\\Auth\\ReverseProxyAuthMiddleware"
     },
-    "header": {
+    "auth-header": {
       "target": "/config/data/settingoverrides/REVERSE_PROXY_AUTH_HEADER.txt",
-      "mode": "ro",
-      "native": "generated"
+      "text": "Remote-User"
     }
   },
   "components": {
@@ -56,8 +62,8 @@
       "component": "server",
       "mounts": [
         "config",
-        "class",
-        "header"
+        "auth-class",
+        "auth-header"
       ],
       "environment": {}
     }
@@ -71,27 +77,12 @@
       "signIn": "box",
       "groups": "authGroups",
       "description": "Household inventory & chores",
-      "isolated": true
+      "isolated": true,
+      "subnet": "10.89.252.0/24",
+      "open": {"headers": ["GROCY-API-KEY"]},
+      "signedInAs": {"header": "Remote-User", "user": "admin"},
+      "remote": "exposeRemotely"
     }
-  },
-  "native": {
-    "requires": {
-      "identity": "Install reverse proxy middleware and isolate the API header route"
-    },
-    "state": [
-      "grocy/config",
-      "grocy/config/data",
-      "grocy/config/data/settingoverrides"
-    ],
-    "databases": [],
-    "slots": [],
-    "registrations": [
-      "grocy"
-    ],
-    "units": [],
-    "timers": [],
-    "routes": {},
-    "listeners": {}
   },
   "reads": {
     "volatile": {"operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/stock/volatile?days=3", "slot": "GROCY_API_KEY", "fields": ["missing", "due", "overdue", "expired"]},

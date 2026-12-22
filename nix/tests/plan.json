@@ -58,20 +58,34 @@
           "health": "/login",
           "isolated": true,
           "port": 80,
-          "run": "grocy"
+          "run": "grocy",
+          "subnet": "10.89.252.0/24"
+        }
+      },
+      "files": {
+        "auth-class": {
+          "text": "Grocy\\Middleware\\Auth\\ReverseProxyAuthMiddleware"
+        },
+        "auth-header": {
+          "text": "Remote-User"
         }
       },
       "folders": {
         "config": {
           "owner": 911,
           "path": "/srv/grocy/config"
+        },
+        "data": {
+          "owner": 911,
+          "path": "/srv/grocy/data"
+        },
+        "overrides": {
+          "owner": 911,
+          "path": "/srv/grocy/overrides"
         }
       },
       "icon": "icon-grocy.svg",
       "name": "Grocy",
-      "native": {
-        "identity": "Install reverse proxy middleware and isolate the API header route"
-      },
       "route": {
         "address": "web"
       },
@@ -83,16 +97,33 @@
             {
               "folder": "config",
               "target": "/config"
+            },
+            {
+              "file": "auth-class",
+              "target": "/config/data/settingoverrides/AUTH_CLASS.txt"
+            },
+            {
+              "file": "auth-header",
+              "target": "/config/data/settingoverrides/REVERSE_PROXY_AUTH_HEADER.txt"
             }
           ]
         }
       },
       "signIn": {
         "address": "web",
+        "as": {
+          "header": "Remote-User",
+          "user": "admin"
+        },
         "description": "Household inventory & chores",
         "groups": [
           "admins"
-        ]
+        ],
+        "open": {
+          "headers": [
+            "GROCY-API-KEY"
+          ]
+        }
       }
     },
     "metube": {

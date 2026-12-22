@@ -31,6 +31,8 @@ pub struct App {
     pub name: String,
     pub icon: String,
     pub folders: BTreeMap<String, Folder>,
+    #[serde(default)]
+    pub files: BTreeMap<String, File>,
     pub runs: BTreeMap<String, Run>,
     pub addresses: BTreeMap<String, Address>,
     /// The box's gate in front of it. Absent: the app signs people in.
@@ -67,10 +69,19 @@ pub struct Run {
     pub limits: Option<Limits>,
 }
 
+/// A file of the app's own, read-only in the container.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct File {
+    pub text: String,
+}
+
+/// A folder or a file, never both.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
-    pub folder: String,
+    pub folder: Option<String>,
+    pub file: Option<String>,
     pub target: String,
 }
 
@@ -112,6 +123,29 @@ pub struct SignIn {
     pub groups: Vec<String>,
     /// One path anyone may GET.
     pub open_get: Option<String>,
+    pub open: Option<Open>,
+    #[serde(rename = "as")]
+    pub signed_in_as: Option<SignedInAs>,
+}
+
+/// What passes the gate without a sign-in; the app checks it itself.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Open {
+    #[serde(default)]
+    pub prefixes: Vec<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub headers: Vec<String>,
+}
+
+/// The header that tells the app who passed the gate.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignedInAs {
+    pub header: String,
+    pub user: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -132,19 +166,26 @@ pub struct Route {
     pub address: String,
     #[serde(default)]
     pub may_be_public: bool,
+    /// Reachable from outside the house.
+    #[serde(default)]
+    pub remote: bool,
 }
 
 /// What an optional field asks of a runner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Need<'a> {
     GivenFolder,
+    Files,
     Secrets,
     Limits,
     Isolated,
     Metrics,
     OpenGet,
+    Open,
+    SignedInAs,
     Clients,
     MayBePublic,
+    Remote,
     Native(&'a str),
 }
 
@@ -167,15 +208,21 @@ impl Plan {
                 })
             };
             let mounts = app.runs.iter().flat_map(|(run, r)| {
-                r.mounts
-                    .iter()
-                    .filter(|m| !app.folders.contains_key(&m.folder))
-                    .map(move |m| {
-                        format!(
-                            "apps.{id}.runs.{run} mounts the folder {}, which is not there",
-                            m.folder
-                        )
+                r.mounts.iter().filter_map(move |m| {
+                    let (kind, name, there) = match (&m.folder, &m.file) {
+                        (Some(f), None) => ("folder", f, app.folders.contains_key(f)),
+                        (None, Some(f)) => ("file", f, app.files.contains_key(f)),
+                        _ => {
+                            return Some(format!(
+                                "apps.{id}.runs.{run} mounts neither one folder nor one file at {}",
+                                m.target
+                            ))
+                        }
+                    };
+                    (!there).then(|| {
+                        format!("apps.{id}.runs.{run} mounts the {kind} {name}, which is not there")
                     })
+                })
             });
             let runs = app
                 .addresses
@@ -214,6 +261,7 @@ impl Plan {
             for (name, f) in &app.folders {
                 need(f.given, format!("folders.{name}.given"), Need::GivenFolder);
             }
+            need(!app.files.is_empty(), "files".into(), Need::Files);
             for (name, r) in &app.runs {
                 need(
                     !r.secrets.is_empty(),
@@ -243,12 +291,24 @@ impl Plan {
                 "signIn.openGet".into(),
                 Need::OpenGet,
             );
+            let gate = app.sign_in.as_ref();
+            need(
+                gate.is_some_and(|s| s.open.is_some()),
+                "signIn.open".into(),
+                Need::Open,
+            );
+            need(
+                gate.is_some_and(|s| s.signed_in_as.is_some()),
+                "signIn.as".into(),
+                Need::SignedInAs,
+            );
             need(!app.clients.is_empty(), "clients".into(), Need::Clients);
             need(
                 app.route.may_be_public,
                 "route.mayBePublic".into(),
                 Need::MayBePublic,
             );
+            need(app.route.remote, "route.remote".into(), Need::Remote);
             for effect in app.native.keys() {
                 need(true, format!("native.{effect}"), Need::Native(effect));
             }
@@ -346,7 +406,10 @@ mod tests {
             "plain"
         }
         fn supports(&self, need: Need) -> bool {
-            !matches!(need, Need::Native(_) | Need::Limits | Need::Secrets)
+            !matches!(
+                need,
+                Need::Native(_) | Need::Limits | Need::Secrets | Need::SignedInAs
+            )
         }
         fn prepare(&mut self, _: &Plan) -> Result<Checked, String> {
             self.prepared += 1;
@@ -383,8 +446,10 @@ mod tests {
             [
                 "apps.cleanuparr.addresses.web.isolated",
                 "apps.cleanuparr.clients",
+                "apps.grocy.files",
                 "apps.grocy.addresses.web.isolated",
-                "apps.grocy.native.identity",
+                "apps.grocy.signIn.open",
+                "apps.grocy.signIn.as",
                 "apps.metube.folders.downloads.given",
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",
@@ -400,9 +465,15 @@ mod tests {
         d["apps"]["metube"]["runs"]["metube"]["limits"] = json!({"memoryMb": 512});
         assert_eq!(
             runner.check(&Plan::read(&d).unwrap()).unwrap_err(),
-            "plan for box: its runner (plain) cannot carry out apps.grocy.native.identity, apps.metube.runs.metube.limits. Nothing was started."
+            "plan for box: its runner (plain) cannot carry out apps.grocy.signIn.as, apps.metube.runs.metube.limits. Nothing was started."
         );
         assert_eq!(runner.prepared, 0);
+        let mut d = document();
+        d["apps"]["metube"]["native"] = json!({"devices": "a disc drive"});
+        assert!(runner
+            .check(&Plan::read(&d).unwrap())
+            .unwrap_err()
+            .contains("apps.metube.native.devices"));
         let mut d = document();
         d["apps"].as_object_mut().unwrap().remove("grocy");
         assert!(runner.check(&Plan::read(&d).unwrap()).is_ok());
@@ -430,6 +501,8 @@ mod tests {
             .contains("apps.metube.route names the address api"));
         assert!(refused("/apps/metube/folders", json!({}))
             .contains("apps.metube.runs.metube mounts the folder downloads"));
+        assert!(refused("/apps/grocy/files", json!({}))
+            .contains("apps.grocy.runs.grocy mounts the file auth-class"));
         assert!(refused("/apps/metube/addresses/web/run", json!("x"))
             .contains("apps.metube.addresses.web names the run x"));
     }

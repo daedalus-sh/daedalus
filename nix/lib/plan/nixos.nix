@@ -12,6 +12,7 @@
       "name"
       "icon"
       "folders"
+      "files"
       "runs"
       "addresses"
       "signIn"
@@ -24,6 +25,7 @@
       "owner"
       "given"
     ];
+    file = [ "text" ];
     run = [
       "image"
       "environment"
@@ -33,6 +35,7 @@
     ];
     mount = [
       "folder"
+      "file"
       "target"
     ];
     limits = [
@@ -57,6 +60,17 @@
       "description"
       "groups"
       "openGet"
+      "open"
+      "as"
+    ];
+    open = [
+      "prefixes"
+      "paths"
+      "headers"
+    ];
+    as = [
+      "header"
+      "user"
     ];
     client = [
       "name"
@@ -68,6 +82,7 @@
     route = [
       "address"
       "mayBePublic"
+      "remote"
     ];
     native = (lib.importJSON ../manifest/schema.json).effects;
   };
@@ -76,6 +91,7 @@
     {
       mkRootlessContainer,
       mkDotenvSecret,
+      writeText,
       # secret name -> its path once decrypted
       secretPath,
       # the site's sealed files, one folder per app
@@ -91,6 +107,23 @@
       isolated = web.isolated or false;
       gate = app ? signIn;
       logo = asset app.icon;
+      quoted = matcher: map (v: "${matcher}(`${v}`)");
+      opened =
+        let
+          open = app.signIn.open or { };
+        in
+        lib.concatStringsSep " || " (
+          lib.optional (app.signIn.openGet or null != null) "Method(`GET`) && Path(`${app.signIn.openGet}`)"
+          ++ quoted "PathPrefix" (open.prefixes or [ ])
+          ++ quoted "Path" (open.paths or [ ])
+          ++ map (h: "HeaderRegexp(`${h}`, `.+`)") (open.headers or [ ])
+        );
+      mount =
+        m:
+        if m ? file then
+          "${writeText "${id}-${m.file}" app.files.${m.file}.text}:${m.target}:ro"
+        else
+          "${app.folders.${m.folder}.path}:${m.target}";
       limitFlags =
         limits:
         lib.optionals (limits ? memoryMb) [
@@ -124,9 +157,11 @@
           boxLogin = true;
           allowPublic = true;
         };
-        authBypassRule = lib.mkIf (
-          app.signIn.openGet or null != null
-        ) "Method(`GET`) && Path(`${app.signIn.openGet}`)";
+        exposeRemotely = lib.mkIf (app.route.remote or false) true;
+        authBypassRule = lib.mkIf (opened != "") opened;
+        authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
+          ${app.signIn.as.header} = app.signIn.as.user;
+        };
         serviceName = web.run;
         inherit (web) port;
         healthPath = web.health;
@@ -157,7 +192,7 @@
         _: run:
         mkRootlessContainer {
           inherit (run) image environment;
-          volumes = map (m: "${app.folders.${m.folder}.path}:${m.target}") run.mounts;
+          volumes = map mount run.mounts;
           environmentFiles = map secretPath (run.secrets or [ ]);
           extraOptions = limitFlags (run.limits or { });
         }

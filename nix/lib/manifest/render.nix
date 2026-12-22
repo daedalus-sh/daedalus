@@ -10,6 +10,7 @@ dir:
   mkDotenvSecret,
   mkRootlessContainer,
   pinnedImage,
+  pkgs,
   ...
 }:
 let
@@ -18,7 +19,6 @@ let
   inherit (m) id;
   inherit (config) fleet;
   cfg = fleet.modules.${id};
-  managed = lib.filterAttrs (_: r: !(r ? native)) m.resources;
   runner = import ../plan/nixos.nix { inherit lib; };
   # `<root>/<path>` under one of the machine's named data roots.
   data =
@@ -34,7 +34,7 @@ let
   };
 in
 assert lib.assertMsg (
-  (!(m ? native) || builtins.attrNames m.native.requires == [ "identity" ])
+  !(m ? native)
   && lib.all (
     r:
     !(r ? ports || r ? dependsOn || r ? externalRoots)
@@ -42,7 +42,7 @@ assert lib.assertMsg (
     && m.components.${r.component} ? pin
   ) (lib.attrValues m.runs)
   && !m.multiple
-  && lib.all (r: !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues managed)
+  && lib.all (r: !(r ? mode) && (!(r ? option) || r.uid == 0)) (lib.attrValues m.resources)
   && builtins.attrNames m.services == [ "web" ]
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
@@ -104,6 +104,7 @@ assert lib.assertMsg (
       (runner.render {
         inherit mkRootlessContainer mkDotenvSecret;
         inherit (fleet.allocations) subnet;
+        inherit (pkgs) writeText;
         secretPath = name: config.sops.secrets.${name}.path;
         vault = fleet.site.moduleVault;
         asset = file: dir + "/${file}";

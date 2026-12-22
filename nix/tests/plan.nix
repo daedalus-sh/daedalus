@@ -41,6 +41,7 @@ let
       {
         mkRootlessContainer = x: x;
         mkDotenvSecret = file: file;
+        writeText = name: _: "/store/${name}";
         secretPath = name: "/run/secrets/${name}";
         vault = "/vault";
         asset = _: /no/such/icon;
@@ -60,12 +61,12 @@ let
         }
       );
   container = rendered.virtualisation.oci-containers.containers.metube;
-  # A plain container runner: no module of its own for an app, no private
-  # bridge. It takes the others and refuses Grocy.
+  # A runner that cannot tell an app who passed the gate: it refuses Grocy
+  # and takes the others.
   plain = {
     name = "plain";
     supports = nixos.supports // {
-      native = [ ];
+      signIn = lib.remove "as" nixos.supports.signIn;
     };
   };
   # A real host, with one entry of its plan changed.

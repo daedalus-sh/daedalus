@@ -10,6 +10,7 @@ let
     document.apps = "map:app";
     app = {
       folders = "map:folder";
+      files = "map:file";
       runs = "map:run";
       addresses = "map:address";
       signIn = "signIn";
@@ -22,6 +23,10 @@ let
       limits = "limits";
     };
     address.metrics = "metrics";
+    signIn = {
+      open = "open";
+      as = "as";
+    };
   };
   supports = runner.supports // {
     document = [

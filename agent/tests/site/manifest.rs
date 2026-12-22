@@ -154,14 +154,19 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     }
     for (key, r) in m["resources"].as_object().unwrap() {
         ensure!(
-            ["native", "state", "data"]
+            ["native", "state", "data", "text"]
                 .iter()
                 .filter(|k| r.get(**k).is_some())
                 .count()
                 <= 1
+                && (r.get("text").is_none()
+                    || ["uid", "mode", "option"]
+                        .iter()
+                        .all(|k| r.get(*k).is_none()))
                 && r.get("uid")
                     .is_none_or(|v| v.as_u64().is_some() && r.get("native").is_none())
                 && (r["uid"].is_number()
+                    || r.get("text").is_some()
                     || m.get("native").is_some()
                         && ["native", "state", "data"]
                             .iter()
@@ -175,8 +180,11 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                     .unwrap()
                     .split('/')
                     .all(|x| !matches!(x, "" | "." | "..") && !x.contains(':'))))
-                && !r["target"].as_str().unwrap().contains(':')
-                && accepts(&json!({"type":"path"}), &r["target"]),
+                && match r.get("target") {
+                    Some(t) =>
+                        !t.as_str().unwrap().contains(':') && accepts(&json!({"type":"path"}), t),
+                    None => r["uid"].is_number(),
+                },
             "root.resources.{key}"
         );
     }
@@ -191,10 +199,12 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                 && (native || !m["services"].as_object().unwrap().is_empty()),
             "root.workload"
         );
-        for k in m["resources"].as_object().unwrap().keys() {
+        for (k, r) in m["resources"].as_object().unwrap() {
             ensure!(
-                runs.values()
-                    .any(|r| r["mounts"].as_array().unwrap().contains(&json!(k))),
+                r.get("target").is_some()
+                    == runs
+                        .values()
+                        .any(|r| r["mounts"].as_array().unwrap().contains(&json!(k))),
                 "root.workload"
             );
         }
@@ -274,9 +284,16 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                 w["description"].is_string()
                     && m["settings"][w["groups"].as_str().unwrap_or("")]["type"] == "stringList"
             } else {
-                ["groups", "description", "unauthenticatedGet", "allowPublic"]
-                    .iter()
-                    .all(|k| w.get(*k).is_none())
+                [
+                    "groups",
+                    "description",
+                    "unauthenticatedGet",
+                    "allowPublic",
+                    "open",
+                    "signedInAs",
+                ]
+                .iter()
+                .all(|k| w.get(*k).is_none())
             },
             "root.services.{key}.groups"
         );
@@ -284,6 +301,40 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             w.get("subnet")
                 .is_none_or(|v| w["isolated"] == true && subnet(v.as_str().unwrap())),
             "root.services.{key}.subnet"
+        );
+        let header = |v: &Value| {
+            v.as_str().is_some_and(|v| {
+                v.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                    && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+        };
+        if let Some(open) = w.get("open") {
+            let each = |k: &str| open[k].as_array().into_iter().flatten();
+            ensure!(
+                !open.as_object().unwrap().is_empty()
+                    && w.get("unauthenticatedGet").is_none()
+                    && each("prefixes").chain(each("paths")).all(|v| {
+                        let v = v.as_str().unwrap();
+                        v.len() > 1
+                            && v.starts_with('/')
+                            && v.bytes().all(|b| {
+                                b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'/' | b'-')
+                            })
+                    })
+                    && each("headers").all(header),
+                "root.services.{key}.open"
+            );
+        }
+        ensure!(
+            w.get("signedInAs").is_none_or(|a| w["isolated"] == true
+                && header(&a["header"])
+                && a.get("user").is_some()),
+            "root.services.{key}.signedInAs"
+        );
+        ensure!(
+            w.get("remote")
+                .is_none_or(|s| m["settings"][s.as_str().unwrap()]["type"] == "boolean"),
+            "root.services.{key}.remote"
         );
         ensure!(
             w.get("unauthenticatedGet").is_none_or(|p| p

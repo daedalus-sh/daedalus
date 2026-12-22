@@ -73,7 +73,7 @@ let
           expected =
             map (k: {
               inherit (m.resources.${k}) target;
-              mode = m.resources.${k}.mode or "";
+              mode = m.resources.${k}.mode or (if m.resources.${k} ? text then "ro" else "");
             }) run.mounts
             ++ lib.optionals (run.externalRoots or false) (
               map (target: {
@@ -106,7 +106,7 @@ let
         same actual.state (
           map state (
             n.state or (lib.mapAttrsToList (k: r: r.state or "${id}/${k}") (
-              lib.filterAttrs (_: r: !(r ? option)) m.resources
+              lib.filterAttrs (_: r: r ? uid && !(r ? option)) m.resources
             ))
           )
         )
