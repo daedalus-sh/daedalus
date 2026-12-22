@@ -634,7 +634,7 @@ pub(super) const DOCS: [(&str, &str); 2] = [
     ("daedalus://docs/architecture", "ARCHITECTURE.md"),
     ("daedalus://docs/builds", "BUILDS.md"),
 ];
-/// `resources/list`, as the app listed them.
+/// `resources/list`.
 pub(super) const RESOURCES: &str = r#"{"resources":[{"uri":"daedalus://docs/architecture","name":"ARCHITECTURE.md","title":"Daedalus architecture","description":"The engine as built: the root helper, the apply flow, the server-function seam, and what writes where.","mimeType":"text/markdown"},{"uri":"daedalus://docs/builds","name":"BUILDS.md","title":"How the box builds an app","description":"The push → GitHub App webhook → Railpack build → zot → deploy loop the write tools drive.","mimeType":"text/markdown"}]}"#;
 /// The directory the host gives the controller with both documents, from
 /// the engine revision it was built from (`stacks/daedalus/mcp-tokens.nix`).
