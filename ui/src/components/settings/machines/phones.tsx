@@ -11,6 +11,7 @@ import {
   type Phones as PhoneList,
   phones,
 } from '../../../lib/phones'
+import { Ago } from '../../ago'
 import { ArmedConfirm } from '../../armed-confirm'
 import { HAS_SESSION, InBrowser } from '../../in-browser'
 import { usePoll } from '../../poll'
@@ -129,9 +130,16 @@ export function Phones({
                     <span className={CELL_NAME}>{p.name}</span>
                     <span className={CELL_SUB}>
                       {p.username}
-                      {p.leaving
-                        ? ' · revoked, its tunnel is still being removed'
-                        : ' · it has not reported yet'}
+                      {p.leaving ? (
+                        ' · revoked, its tunnel is still being removed'
+                      ) : p.seenAt === null ? (
+                        ' · not used yet'
+                      ) : (
+                        <>
+                          {' · last seen '}
+                          <Ago at={p.seenAt * 1000} />
+                        </>
+                      )}
                     </span>
                   </span>
                   {!p.leaving && <Access p={p} onChanged={load} />}
