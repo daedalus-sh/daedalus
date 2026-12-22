@@ -61,46 +61,6 @@ export function secretKeyError(key: unknown): string | null {
   return null
 }
 
-/** `secretKeyError` as a predicate, for the places that only branch. */
-export function isSecretKey(key: unknown): key is string {
-  return secretKeyError(key) === null
-}
-
-/**
- * The key names a sops dotenv file holds, in file order.
- *
- * Reads the CIPHERTEXT. A sops dotenv is `NAME=ENC[…]` one per line, so the
- * names are plain and the values are not — which is exactly the asymmetry this
- * feature needs. sops's own rows are dropped, and so is any line whose name
- * would not pass `secretKeyError`: this list is rendered as the set of keys an
- * editor may Replace or Remove, and a name it could not send is not one.
- */
-export function appSecretKeys(ciphertext: string): string[] {
-  const keys: string[] = []
-  for (const line of ciphertext.split('\n')) {
-    const eq = line.indexOf('=')
-    if (eq <= 0) continue
-    const key = line.slice(0, eq)
-    if (!isSecretKey(key)) continue
-    keys.push(key)
-  }
-  return keys
-}
-
-/**
- * Where an app's operator secrets live, relative to the site directory.
- *
- * Spelled out here because three places need the same string and none of them
- * may invent it: the container's `--filename-override` (so site/.sops.yaml's
- * `^vault/(apps/)?[a-z0-9-]+\.sops$` creation rule matches and the file is
- * sealed to the right recipients), the host agent's target, and the UI's
- * caption. The host still derives its own copy from nix rather than trusting
- * this one — see VAULT_APP_SECRETS in nix/stacks/daedalus/verbs-lib.nix.
- */
-export function appSecretFile(app: string): `vault/apps/${string}-env.sops` {
-  return `vault/apps/${app}-env.sops`
-}
-
 /** When a key was last written, and by whom, from the git history of the file. */
 export type SecretKeyHistory = {
   /** ISO commit date of the newest commit whose diff added this key's line. */

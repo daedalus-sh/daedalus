@@ -97,7 +97,6 @@
         "build-agent.nix"
         "builder.nix"
         "claude-logs.nix"
-        "container.nix"
         "controller-facts.nix"
         "controller.nix"
         "daedalus-github.nix"
@@ -108,7 +107,7 @@
         "daedalus-snapshots.nix"
         "daedalus-verbs.nix"
         "daedalus.nix"
-        "dashboard-keys.nix"
+        "service-keys.nix"
         "deploy-reader.nix"
         "engine-update.nix"
         "mcp-tokens.nix"
@@ -276,18 +275,7 @@
         daedalus-minimal =
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;
-            # The private UI on a machine without monitoring.
-            unmonitored =
-              (host.extendModules {
-                modules = [
-                  {
-                    fleet.daedalus = {
-                      source = "local";
-                      privateWeb = true;
-                    };
-                  }
-                ];
-              }).config;
+            unmonitored = host.config;
             env = unmonitored.systemd.services.daedalus-controller.serviceConfig.Environment;
             reader = unmonitored.virtualisation.oci-containers.containers.daedalus-feeds;
           in

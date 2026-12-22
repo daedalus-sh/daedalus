@@ -23,8 +23,8 @@ machine.succeed(operator + "vm-setup")
 # The store's first writer. The controller waits for the file, then takes the
 # update family by itself, as on a fresh host.
 machine.succeed(operator + "engine-vm-session seed")
-machine.wait_until_succeeds(operator + "vm-call owner | grep -Fx rust", timeout=60)
-machine.succeed(operator + "vm-call runs | grep -Fx '[]'")
+machine.wait_until_succeeds(operator + "engine-vm-session owner | grep -Fx rust", timeout=60)
+machine.succeed(operator + "engine-vm-session runs | grep -Fx '[]'")
 old = machine.succeed(current)
 new = machine.succeed("readlink -f /run/booted-system/specialisation/candidate")
 assert old != new
@@ -64,7 +64,7 @@ for case, name in enumerate(cases, 1):
             machine.succeed(f"test $(systemctl show --value -p ActiveState {unit}) = activating")
             assert before != machine.succeed(receipt)
             assert machine.succeed("cat " + ready) == before
-            machine.succeed(operator + "vm-call runs | " + pending)
+            machine.succeed(operator + "engine-vm-session runs | " + pending)
         machine.wait_until_succeeds(terminal, timeout=160)
         if case in (1, 3):
             machine.succeed(f"journalctl -u {ctl} -b -o cat | grep -F 'candidate failure {case}'")
@@ -100,19 +100,18 @@ for case, name in enumerate(cases, 1):
         machine.succeed(receipt + " | cmp - " + ready)
         machine.succeed(operator + f"engine-vm-session check {case}")
         state = "applied" if case == 7 else "cancelled"
-        # A status read can settle an uncertain run. It must not be needed.
+        # The controller settles an uncertain run by itself.
         machine.wait_until_succeeds(
             operator + f"vm-call observe {run} | grep -Fx {state}",
             timeout=45,
         )
         machine.wait_until_succeeds(
-            operator + f"vm-call runs | jq -e 'length == {case} and .[-1].state==\"{state}\"'",
+            operator + f"engine-vm-session runs | jq -e 'length == {case} and .[-1].state==\"{state}\"'",
             timeout=10,
         )
-        rows = json.loads(machine.succeed(operator + "vm-call runs"))
+        rows = json.loads(machine.succeed(operator + "engine-vm-session runs"))
         assert len(rows) == case and rows[:-1] == seen, rows
         assert rows[-1]["operation"] == "engine-update"
         assert rows[-1]["state"] == state, rows
         seen = rows
-        assert rows == json.loads(machine.succeed(operator + "vm-call runs"))
         machine.succeed(f"test $(ls {verbs}/maintenance/engine/maintenance-*.jsonl | wc -l) = {case}")

@@ -15,10 +15,6 @@ const rows = (source, re) => Array.from(source.matchAll(re), (m) => m.slice(1))
 const compare = (actual, expected) => assert.deepEqual(actual.sort(), expected.sort())
 
 compare(
-  rows(app('host/api/v1/handle.ts'), /route\(\s*'(GET|POST)',\s*'([^']+)'/g),
-  phone.map(([method, path]) => [method, path.slice('/api/v1'.length)]),
-)
-compare(
   rows(app('lib/mcp.ts'), /name: '([^']+)',\s+scope: '(read|write)'/g),
   tools
     .filter(([path]) => path === '/mcp')

@@ -33,7 +33,7 @@ let
     accessVars
     ;
   cfg = config.fleet.daedalus;
-  on = config.fleet.modules.daedalus.enable && cfg.privateWeb;
+  on = config.fleet.modules.daedalus.enable;
   tty = cfg.recovery.consoleTty;
   request = "${controllerDataDir}/console-request";
   inputs = [

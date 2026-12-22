@@ -5,8 +5,10 @@ path-scoped rules load as you touch files.
 
 ## What this repo is
 
-- **The app** (`app/`, TanStack Start + React 19 + Vite 8, drizzle-orm,
-  Tailwind v4 + shadcn) and its public landing site (`website/`, a
+- **The control plane** (`agent/`, Rust: the controller serves the pages and
+  answers every operation), its browser UI (`app/`, React 19 + TanStack
+  Router + Tailwind v4 + shadcn, built to static files by `controller-web/`)
+  and its public landing site (`website/`, a
   standalone pnpm project deployed to GitHub Pages by
   `.github/workflows/website.yml`; its docs page inventories the
   operator's external setup — keep it honest about what this repo
@@ -21,9 +23,7 @@ path-scoped rules load as you touch files.
   site build fails if a `nix/modules/<id>` has no entry (give a module with no
   mark of its own `hidden: true`) or an entry has no icon file.
 - **The app builder.** The box's GitHub App takes the push webhook; the
-  queue and the build verb's app half are `app/src/lib/` (`builds.ts`,
-  `build-queue.ts`), `app/src/host/build-verb.ts` and
-  `app/src/core/builds/` (`scheduler.ts`, `report.ts`). App repos carry no
+  queue, the scheduler and the reporting are `agent/deploy/`. App repos carry no
   workflow files — [BUILDS.md](BUILDS.md).
 - **The NixOS side** (`nix/`): `platform/`, `stacks/daedalus/` (the control
   plane, the builder, the controller and root helper, the root verbs'
@@ -40,8 +40,8 @@ This repo has exactly ONE branch, `main`, always. Never create another.
 
 ## The dev loop
 
-The operator's box runs the production image, built on the box from the
-engine rev its configuration locks (`fleet.daedalus.source = "local"`).
+The operator's box builds the controller and the UI's files from the engine
+rev its configuration locks. No Node process runs and there is no image.
 Nothing in this checkout is live: `app/` and `nix/` alike reach the box
 only through a commit.
 
@@ -49,25 +49,19 @@ only through a commit.
    path), `git push origin main` — pushing is the normal step, because a
    host's lock must only ever name a rev a fresh clone contains.
 2. In the configuration (`/etc/nixos`): `nix flake update daedalus`, then
-   its rebuild loop. The image is built as a pre-switch check: a failed
-   build refuses the switch and the running image stays. System › Updates
+   its rebuild loop. A failed build refuses the switch. System › Updates
    › Engine is step 2 as one button, reverting if the control plane does
    not come back.
 
 What a change also needs:
 
-- `app/package.json` → `dependencies` holds only what the built server
-  resolves at run time; everything the build bundles, React included, is a
-  `devDependency` — CONTRIBUTING.md "Building and running the built
-  server" says why, and `check-build` enforces it.
+- `app/package.json` → every package is a `devDependency`; a lockfile change
+  also moves the `pnpmDeps` hash in `nix/pkgs/controller-assets.nix`.
+- a page's operation → its entry in `agent/controller-core/catalog`, then
+  `node controller-web/catalog.mjs --write`.
 - routes added/renamed → `tsr generate` (the typecheck gate runs it).
   `app/src/routeTree.gen.ts` is generated and gitignored.
-- schema changes → `pnpm db:generate`; migrations apply at server start.
-- `nix/`, `Dockerfile`, `docker-entrypoint.sh` → `nix fmt` + `nix flake
-  check`; `.claude/rules/nix-engine.md` loads on `nix/**`.
-
-`fleet.daedalus.source = "dev"` (a bind-mounted `app/` under `vite dev`)
-exists for a host that wants one; this box does not use it.
+- `nix/` → `nix fmt` + `nix flake check`; `.claude/rules/nix-engine.md` loads on `nix/**`.
 
 ## Verify before calling it done
 
@@ -84,9 +78,8 @@ podman run --rm -v <clone>:/w -v <clone>/app/node_modules:/w/app/node_modules:O 
 `agent/gate.sh` and `session-host/gate.sh` are the Rust gates.
 
 Pages under the SSO gate: `shot daedalus`, which drives the shotter image
-against `app-daedalus` with the reader token (the request gate,
-`app/src/core/request-gate.ts`, lets a GET carrying it read with no
-identity). Reads only: a driver that presses a button is refused.
+against the controller's web socket with the reader token (a GET carrying it
+reads with no identity). Reads only: a driver that presses a button is refused.
 
 ```
 shot daedalus quick /<page> [label]

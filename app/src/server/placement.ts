@@ -1,4 +1,5 @@
 import { asValidator, int, obj, str, withMessage } from '../lib/contract/decode'
+import { controllerOwned } from '../lib/controller-owned'
 import type { NodesBinding } from '../lib/nodes-file'
 import { adminFn, readFn } from './fn'
 
@@ -111,12 +112,9 @@ export type PlacementAnswer =
   | { ok: true; already?: boolean }
   | { ok: false; reason: string; incomplete?: boolean }
 
-const NOT_HERE: PlacementAnswer = {
-  ok: false,
-  reason: 'Placement runs on the controller, which does not serve it yet.',
-}
-
-export const fetchPlacement = readFn.handler(async (): Promise<Placement | null> => null)
+export const fetchPlacement = readFn.handler(
+  async (): Promise<Placement | null> => controllerOwned('placement.get'),
+)
 
 /** Serve `alias` from one machine's model: the only way an alias moves. */
 export const assignPlacementFn = adminFn
@@ -128,11 +126,11 @@ export const assignPlacementFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<PlacementAnswer> => NOT_HERE)
+  .handler(async (): Promise<PlacementAnswer> => controllerOwned('placement.assign'))
 
 /** Stop serving `alias` from every machine that offers it. */
 export const withdrawPlacementFn = adminFn
   .validator(
     asValidator(withMessage(obj({ alias: str, revision: int }), 'expected { alias, revision }')),
   )
-  .handler(async (): Promise<PlacementAnswer> => NOT_HERE)
+  .handler(async (): Promise<PlacementAnswer> => controllerOwned('placement.withdraw'))

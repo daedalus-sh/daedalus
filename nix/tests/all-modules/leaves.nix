@@ -14,20 +14,21 @@ let
   # wires them: the exit module declares its side, the host the readers.
   readers = {
     proxy = "traefik";
-    control = "app-daedalus";
     metrics = "prometheus";
   };
-  links = map (role: "gluetun-${role}") (lib.attrNames readers ++ [ "pg" ]);
+  links = map (role: "gluetun-${role}") (
+    lib.attrNames readers
+    ++ [
+      "control"
+      "pg"
+    ]
+  );
 in
 {
   fleet = {
     # Not a catalog module but the control plane's opt-in part: evaluated here
     # beside wg-easy, whose tunnel it joins.
     daedalus.sessionHost.enable = true;
-    # The control plane built on the box, through the npm mirror switched on
-    # below: the source that adds a build, a pre-switch check and build flags.
-    daedalus.source = "local";
-    daedalus.privateWeb = true;
     # The deploy reader: its sealed container, grants and Vercel render.
     daedalus.deployReader.enable = true;
     # The MCP token handoff, armed: the controller checks /mcp tokens against
@@ -88,7 +89,6 @@ in
         ) readers)
         {
           pg.attachments = [ "gluetun-pg:ip=${allocations.peer "gluetun-pg" "pg"}" ];
-          app-daedalus.priority = [ "gluetun-control" ];
         };
     # Bulk-data roots the media and photo modules read.
     data = {

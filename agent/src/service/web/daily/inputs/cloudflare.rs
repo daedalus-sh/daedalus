@@ -51,7 +51,7 @@ fn cf_error(reply: &Value, needs: &str) -> Value {
         return Value::Null;
     }
     if reply["error"] == "token" {
-        return json!("No Cloudflare API token in this container. See daedalus-dashboard-keys.");
+        return json!("No Cloudflare API token on this box. Settings › Accounts sets it.");
     }
     match reply["status"].as_u64() {
         Some(401 | 403) => json!(format!("Cloudflare refused the token: it needs {needs}")),
@@ -265,8 +265,7 @@ mod tests {
         for (reply, said) in [
             (
                 json!({"status": null, "error": "token", "value": null}),
-                "No Cloudflare API token in this container. See daedalus-dashboard-keys."
-                    .to_owned(),
+                "No Cloudflare API token on this box. Settings › Accounts sets it.".to_owned(),
             ),
             (
                 json!({"status": 403, "error": null, "value": null}),

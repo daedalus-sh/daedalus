@@ -55,7 +55,7 @@ the one table of what runs for each. A **node** — every machine that joins
 the network — runs all of the above. The **controller** is the box itself:
 NixOS, the same Linux code built with the `controller` feature (no node's
 release carries it) and configured by nix. It runs the local socket,
-telemetry, the session (inside the service), the app's API socket, the
+telemetry, the session (inside the service), the control plane's web front, the
 listener for the machines' links and the metrics page — and no link of its
 own, self-update, keep-awake, tray or installer (`install` and `uninstall`
 refuse there). A node's build refuses `mode = "controller"`.
@@ -66,13 +66,11 @@ refuse there). A node's build refuses `mode = "controller"`.
 (`daedalus-agent run` under systemd; `serve` is the same in a terminal),
 with
 
-- **the app's API socket** (`src/controller/api/`): a unix socket the
-  app's container mounts, served to the agent's own uid and the host uids
-  `api_allowed_uids` lists, newline-delimited JSON, versioned by `hello`,
-  fixed verbs only. The method table, the limits, the capabilities and the
-  events are the header of `src/controller/api/mod.rs`; every type, with
-  golden tests pinning its JSON, is `src/api/wire.rs`, from which the app's
-  TypeScript is generated (see "The app's wire types");
+- **the control plane's web front** (`src/service/web/`): the pages, their
+  operations, `/mcp` and `/api/v1` on a unix socket. It calls the methods of
+  `src/controller/api/mod.rs` in process; every type is `src/api/wire.rs`,
+  from which the pages' TypeScript is generated (see "The app's wire
+  types");
 - **its own identity key** (`identity.key`, 0600, made on first start):
   what every machine pins. `controller.rotate` hands its trust to a new
   one (see "Rotating the controller's key");
@@ -111,8 +109,6 @@ telemetry = "minimal"                    # full | minimal | off
 claude_remote_control = true             # default false: the box never starts a second Claude by surprise
 claude_workdir = "/home/op/projects/x"   # absent: the most recent trusted project
 claude_unit = "daedalus-claude-rc"       # its user unit; absent: daedalus-claude-rc
-api_socket = "/run/daedalus-controller/api.sock"  # absent: $XDG_RUNTIME_DIR/daedalus-agent/api.sock
-api_allowed_uids = [100999]              # host uids served besides the agent's own
 root_socket = "/run/daedalus-root/root.sock"  # the root helper; absent: no root.*
 listen = "0.0.0.0:7788"                  # the machines' links; absent: no listener
 metrics_listen = "192.168.0.2:7787"      # the metrics page; absent: none
@@ -133,8 +129,8 @@ mode: a typo in what nix writes fails loudly. The header of
 
 What the unit nix writes carries (`nix/stacks/daedalus/controller.nix`):
 `Restart=always` (the agent is built with `panic = "abort"`, and the Claude
-unit, which outlives it, is re-attached); a `LimitNOFILE` with room for 16
-API connections and 64 links; the link's port open to the LAN alone, the
+unit, which outlives it, is re-attached); a `LimitNOFILE` with room for 64
+links; the link's port open to the LAN alone, the
 metrics page's to none; a `claude_unit` no other unit uses, and
 `nix-store` on its PATH (see "The claude a job runs, pinned").
 
@@ -873,14 +869,12 @@ source. Commands whose output is captured under a deadline go through
 
 ### The app's wire types
 
-The app's TypeScript types for everything the controller's API answers,
-takes and pushes are generated from the Rust types by
+The pages' TypeScript types for what the controller answers are generated from the Rust types by
 [ts-rs](https://github.com/Aleph-Alpha/ts-rs) into
 `app/src/host/controller/generated/` (`src/ts.rs`, a test of the
 controller's build, so no release binary carries it). The test fails when
 the files there are not what the Rust generates now, and `agent/gate.sh gen`
-writes them. The app's runtime decoders are held to the generated types at
-compile time (`app/src/lib/contract/decode.ts`), so a change to a wire type
+writes them. A change to a wire type
 is the Rust, `gate.sh gen` and the app's typecheck, in one commit.
 
 ## Controller workspace
@@ -963,12 +957,12 @@ file, or none bound, is the app's `{"status":null,"reporting":false,
 decodes the file with the same rules as the app's `readSnapshot` and its
 decoders: key order, duplicate keys, number formatting, escapes and error
 text. Its parity test replays `fixtures/reports/{bridge,matrix}/*` against
-`fixtures/reports.json`, which `fixtures/reports.sh` writes by running the
-app's `readBridge` and `readMatrix` with a fixed clock.
+`fixtures/reports.json`, recorded from the app's `readBridge` and `readMatrix`
+with a fixed clock.
 
 Monitoring › Metrics has a second input, `monitoring.metrics.targets`
 (`DAEDALUS_MONITOR_TARGETS_SOCKET`). The
 metrics reader asks Prometheus for `/api/v1/targets?state=active` with the
 fixed frame `PROMTARGETS`. `daedalus_queries::targets::project` keeps the
 app's `loadTargets` shape, `{up, down, list}`, with each `lastError` redacted
-and cut to 2048 characters. `fixtures/targets.sh` records the app's answers.
+and cut to 2048 characters. `fixtures/targets.json` holds the app's answers.

@@ -1,24 +1,24 @@
 import type { GameDetail, GameList, LeagueBody, LeagueLive } from '../core/league/read'
-import { servedByController } from '../host/controller-served'
 import { asValidator, int, nstr, obj, oneOf, str, withMessage } from '../lib/contract/decode'
 import { nodeIdField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { readFn } from './fn'
 
 // The League tab's reads: the live picture, the kept games, one game
 // rebuilt, one key's whole body and a machine's newest picture of the game.
-// Served by the controller since wave 6.3.6 (./controller-served.ts).
+// Served by the controller since wave 6.3.6 (lib/controller-owned.ts).
 
 export const fetchLeagueLiveFn = readFn.handler(
-  async (): Promise<LeagueLive> => servedByController('league.now'),
+  async (): Promise<LeagueLive> => controllerOwned('league.now'),
 )
 
 export const fetchLeagueGamesFn = readFn.handler(
-  async (): Promise<GameList> => servedByController('league.history'),
+  async (): Promise<GameList> => controllerOwned('league.history'),
 )
 
 export const fetchLeagueGameFn = readFn
   .validator(asValidator(withMessage(obj({ gameId: int }), 'expected { gameId }')))
-  .handler(async (): Promise<GameDetail | null> => servedByController('league.match'))
+  .handler(async (): Promise<GameDetail | null> => controllerOwned('league.match'))
 
 export const fetchLeagueKeyFn = readFn
   .validator(
@@ -29,7 +29,7 @@ export const fetchLeagueKeyFn = readFn
       ),
     ),
   )
-  .handler(async (): Promise<LeagueBody | null> => servedByController('league.league_key'))
+  .handler(async (): Promise<LeagueBody | null> => controllerOwned('league.league_key'))
 
 /**
  * A machine's newest picture of the game, as a data URL — or null when it is
@@ -46,5 +46,5 @@ export const fetchLeagueScreenFn = readFn
   )
   .handler(
     async (): Promise<{ at: string; width: number; height: number; src: string } | null> =>
-      servedByController('league.screen'),
+      controllerOwned('league.screen'),
   )

@@ -51,23 +51,3 @@ export type AppAccess = {
   byAgent: CountRow[]
   recentRejects: RejectRow[]
 }
-
-export function noAccess(window: AccessWindow): AppAccess {
-  return {
-    available: false,
-    window,
-    total: 0,
-    rejected: 0,
-    clients: 0,
-    countries: 0,
-    truncated: false,
-    sampled: 0,
-    series: [],
-    byCountry: [],
-    geo: [],
-    byClient: [],
-    byPath: [],
-    byAgent: [],
-    recentRejects: [],
-  }
-}

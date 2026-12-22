@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  appRepo,
-  defaultImage,
-  registryHostPattern,
-  type Site,
-  siteFrom,
-  stripBaseDomain,
-  UNBOUND_SITE,
-} from './site'
+import { appRepo, defaultImage, type Site, siteFrom, stripBaseDomain, UNBOUND_SITE } from './site'
 
 const SITE: Site = {
   baseDomain: 'box.test',
@@ -56,12 +48,6 @@ describe('the helpers', () => {
 
   it('spells a registry app’s repository from the owner', () => {
     expect(appRepo(SITE, 'iris')).toBe('octo/iris')
-  })
-
-  it('escapes the registry host for a RegExp, so a dot matches a dot', () => {
-    const re = new RegExp(`^${registryHostPattern(SITE)}/`)
-    expect(re.test('registry.box.test/iris')).toBe(true)
-    expect(re.test('registryXboxXtest/iris')).toBe(false)
   })
 
   it('strips the base domain and only the base domain', () => {

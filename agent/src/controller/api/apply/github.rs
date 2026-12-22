@@ -1,8 +1,10 @@
 //! GitHub settings use two distinct doors. Trust edits only replace the
 //! draft by revision. A new key gets a standalone, reconciled secret Apply
 //! and can carry only the public App metadata beside the sealed document.
+use super::site_edit::draft_revision;
 use super::*;
 use daedalus_deploy::github_app::{self, SiteGithub, TrustedAccount};
+use daedalus_store::draft::Write;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -106,13 +108,10 @@ impl Api {
     /// just a stale replacement list, after a conflicting edit.
     pub(crate) fn github_trust(&self) -> Result<(i64, SiteGithub), ApiError> {
         self.has(Capability::SiteDraft)?;
-        let state = crate::controller::api::draft::read()?;
-        if state.owner != wire::SiteDraftOwner::Store {
-            return Err(refused());
-        }
+        let (_, revision) = draft_revision(&open_store()?)?;
         let site: Value =
             serde_json::from_str(&self.apply_site()?.desired).map_err(|_| refused())?;
-        Ok((state.revision, github(&site).ok_or_else(refused)?))
+        Ok((revision, github(&site).ok_or_else(refused)?))
     }
 
     pub(crate) fn github_save_trust(
@@ -124,19 +123,11 @@ impl Api {
     ) -> Result<bool, ApiError> {
         self.has(Capability::SiteDraft)?;
         let _guard = publication::lock()?;
-        let state = crate::controller::api::draft::read()?;
-        if state.owner != wire::SiteDraftOwner::Store {
-            return Err(refused());
-        }
-        if state.revision != revision {
+        let mut store = open_store()?;
+        let (current, now) = draft_revision(&store)?;
+        if now != revision {
             return Ok(false);
         }
-        let current = state
-            .document
-            .as_deref()
-            .map(serde_json::from_str::<Value>)
-            .transpose()
-            .map_err(|_| refused())?;
         let read = read_site(self.site_dir()?, self.modules_writer)?;
         let committed = read.committed.as_ref().ok_or_else(refused)?;
         let desired = executor::desired(committed, current.as_ref()).ok_or_else(refused)?;
@@ -144,17 +135,10 @@ impl Api {
             return Ok(false);
         }
         let document = trust_document(&read, self.modules_writer, current.as_ref(), list)?;
-        match crate::controller::api::draft::write(wire::SiteDraftWrite {
-            expected: revision,
-            actor: actor.into(),
-            document,
-        })?
-        .outcome
-        {
-            wire::SiteDraftOutcome::Written => Ok(true),
-            wire::SiteDraftOutcome::Conflict => Ok(false),
-            wire::SiteDraftOutcome::NotOwner => Err(refused()),
-        }
+        let written = store
+            .draft_write(revision, document.as_deref().map(str::as_bytes), actor)
+            .map_err(|_| refused())?;
+        Ok(matches!(written, Write::Written { .. }))
     }
 
     pub(crate) fn github_blocker(&self) -> Result<Option<String>, ApiError> {

@@ -14,14 +14,3 @@ export function gigabyteRevision(biosVersion: string | null): GigabyteRevision |
   if (/^F\d/i.test(biosVersion)) return { rev: '1.0/1.1', pageSuffix: '-rev-10-11' }
   return null
 }
-
-/** "B650 AORUS ELITE AX" + rev 1.2 → the support page's path segment. */
-export function gigabytePageSlug(product: string, biosVersion: string | null): string {
-  const base = product.trim().replace(/\s+/g, '-').toUpperCase()
-  const suffix = /\bV\d\b/i.test(product) ? '' : (gigabyteRevision(biosVersion)?.pageSuffix ?? '')
-  return `${base}${suffix}`
-}
-
-export function gigabytePageUrl(product: string, biosVersion: string | null): string {
-  return `https://www.gigabyte.com/Motherboard/${gigabytePageSlug(product, biosVersion)}/support`
-}

@@ -69,9 +69,6 @@ impl Api {
         let _site = crate::service::deploy_site_lock().map_err(|_| stopped())?;
         // Read before the preview, so even a change racing its inputs is kept.
         let prior = store.draft_read().map_err(|_| stopped())?;
-        if prior.owner != Owner::Store {
-            return Err(stopped());
-        }
         let g = self.gather(&store)?;
         if let Some(reason) = self.reconcile(&mut store, &g.fetched.status)? {
             return Ok(refusal(reason));

@@ -23,7 +23,7 @@
 #                     read that key; an Apply that sets it is already governed
 #                     by it — agent controller/apply_run.rs).
 #   CONTROL_PLANE_HOST, HEALTH_PATH
-#                     fleet.apps.daedalus — the address and health path the
+#                     fleet.webApps.daedalus — the address and health path the
 #                     control plane publishes, which is what "came back" is
 #                     checked against, through the proxy on fleet.lanIp.
 
@@ -134,8 +134,8 @@ let
         SITE_DIR = config.fleet.site.path;
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
-        CONTROL_PLANE_HOST = config.fleet.apps.daedalus.hostname;
-        HEALTH_PATH = config.fleet.apps.daedalus.auth.healthPath;
+        CONTROL_PLANE_HOST = config.fleet.webApps.daedalus.hostname;
+        HEALTH_PATH = config.fleet.webApps.daedalus.healthPath;
         LAN_IP = config.fleet.lanIp;
         # The workspace lock the clone is mutated under (host/lib.sh).
         # The pin, for a `claude-code-update` run (host/engine-run.sh).
@@ -173,10 +173,9 @@ in
   # the box may have been rolled back without anyone watching the page that
   # started it — the page it restarts, no less — so it mails.
   #
-  # Only with `privateWeb`: the run waits for the replacement controller's
-  # readiness receipt, which only the private controller writes
+  # The run waits for the replacement controller's readiness receipt
   # (updates-plan.nix). Since 6.7.7 there is no other engine driver.
-  config = lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb) (
+  config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
       (mkRootVerb {
         verb = "engine-update";

@@ -38,16 +38,13 @@ let
     address = ledger.peer (bridge role) "reader";
     inherit port;
   };
-  # A second named reader of the control server (`fleet.vpnControlReader`),
-  # on the same link at its own ledger address.
+  # The one reader of the control server (`fleet.vpnControlReader`), at its
+  # own ledger address on the control link.
   controlReader = cfg.vpnControlReader;
   controlReaderAddress = ledger.peer (bridge "control") "controllerReader";
   inbound =
     map (reader "proxy") proxyPorts
-    ++ [
-      (reader "control" 8000)
-      (reader "metrics" 8001)
-    ]
+    ++ [ (reader "metrics" 8001) ]
     ++ lib.optional (controlReader != null) {
       address = controlReaderAddress;
       port = 8000;
@@ -61,7 +58,6 @@ let
         ) cfg.networkPlan
       )
     );
-  extra = lib.filterAttrs (_: r: r.bridge != bridge "control") readers;
   grants = lib.concatLists (
     lib.mapAttrsToList (
       id: r:
@@ -80,7 +76,7 @@ let
   }) storage;
   networks =
     lib.listToAttrs (map (role: lib.nameValuePair "${bridge role}-net" (address role)) roles)
-    // lib.mapAttrs' (_: r: lib.nameValuePair "${r.bridge}-net" (ledger.peer r.bridge "exit")) extra;
+    // lib.mapAttrs' (_: r: lib.nameValuePair "${r.bridge}-net" (ledger.peer r.bridge "exit")) readers;
   inherit (cfg.networkGroups.${name}) tenants;
   policy = import ./exit-policy.nix { inherit pkgs; } {
     runtimeDrain = cfg.vpnEgress.${name}.runtimeDrain;
@@ -105,27 +101,22 @@ in
   assertions =
     lib.optional (proxyPorts != [ ]) (checkReader "proxy" "traefik")
     ++ [
-      (checkReader "control" "app-daedalus")
       (checkReader "metrics" "prometheus")
       {
-        # The control link holds a fixed, named list: the owner, the app and
-        # (when one is named) the control plane's second reader at its own
-        # address.
+        # The control link holds the owner and (when one is named) the
+        # control plane's reader at its own address.
         assertion =
-          members (bridge "control") == lib.sort builtins.lessThan (
-            [
-              name
-              "app-daedalus"
-            ]
-            ++ lib.optional (controlReader != null) controlReader
-          )
+          builtins.elem (bridge "control") cfg.internalBridges
+          &&
+            members (bridge "control")
+            == lib.sort builtins.lessThan ([ name ] ++ lib.optional (controlReader != null) controlReader)
           && (
             controlReader != null
             -> builtins.elem "${bridge "control"}:ip=${controlReaderAddress}" (
               cfg.networkPlan.${controlReader}.attachments or [ ]
             )
           );
-        message = "VPN ${name}: its control link holds ${name}, app-daedalus and fleet.vpnControlReader (at its controllerReader address) alone";
+        message = "VPN ${name}: its control link is internal and holds ${name} and fleet.vpnControlReader (at its controllerReader address) alone";
       }
       {
         assertion = !(builtins.elem (bridge "uplink") cfg.internalBridges);
@@ -152,14 +143,14 @@ in
       reader = id;
       owner = name;
     }
-  ) extra;
+  ) readers;
   fleet.bridgeSubnets.${bridge "uplink"} = ledger.subnets.${bridge "uplink"};
   fleet.networkRuns = lib.mkMerge (
     [
       {
         ${name}.attachments =
           map (role: "${bridge role}:ip=${address role}") roles
-          ++ map (r: "${r.bridge}:ip=${ledger.peer r.bridge "exit"}") (lib.attrValues extra);
+          ++ map (r: "${r.bridge}:ip=${ledger.peer r.bridge "exit"}") (lib.attrValues readers);
       }
     ]
     ++ map (g: {

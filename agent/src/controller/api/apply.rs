@@ -29,7 +29,6 @@ use daedalus_controller_core::nodes_file::sha256_hex;
 use daedalus_controller_core::render::{self, preview};
 use daedalus_controller_core::site_modules::Facts;
 use daedalus_store::apply_ops::State;
-use daedalus_store::draft::Owner;
 use daedalus_store::Store;
 use serde::Deserialize;
 use serde_json::Value;
@@ -223,16 +222,11 @@ fn open_store() -> Result<Store, ApiError> {
         .map_err(|_| unavailable("the controller's store cannot be opened"))
 }
 
-/// The draft the store owns, as a document, and its epoch.
+/// The site draft, as a document, and its epoch.
 fn draft(store: &Store) -> Result<(Option<Value>, String), ApiError> {
     let d = store
         .draft_read()
         .map_err(|_| unavailable("the site draft cannot be read"))?;
-    if d.owner != Owner::Store {
-        return Err(unavailable(
-            "the site draft is not the controller's yet (site.draft.handoff)",
-        ));
-    }
     let doc = d
         .document
         .map(|b| serde_json::from_slice::<Value>(&b))

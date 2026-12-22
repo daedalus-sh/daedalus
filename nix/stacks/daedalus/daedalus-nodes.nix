@@ -71,7 +71,7 @@ let
   # (modules/pihole).
   runDir = "/run/daedalus-nodes";
 
-  # Root, and writing what the container chose: host/nodes-dhcp.sh validates
+  # Root, and writing what the control plane chose: host/nodes-dhcp.sh validates
   # every line before root writes a byte.
   agent = mkAgent {
     name = "daedalus-nodes-dhcp";
@@ -123,12 +123,9 @@ in
     default = null;
     example = "/run/litellm-daedalus/env";
     description = ''
-      The file the controller reads the gateway's key from for that sync: the
-      same file the app's own sync reads (a bare key, or a `LITELLM_API_KEY=`
+      The file the controller reads the gateway's key from for that sync (a bare key, or a `LITELLM_API_KEY=`
       line), rendered by the module that runs the gateway from the key's one
-      source and readable by the operator, whom the controller runs as. Never
-      a copy of its own: the power moves from the app to the controller, it
-      is not added. Unset: the controller's sync says it has no key.
+      source and readable by the operator, whom the controller runs as. Unset: the controller's sync says it has no key.
     '';
   };
 

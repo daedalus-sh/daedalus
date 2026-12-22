@@ -32,7 +32,7 @@ let
     "actions.workflows.github" = "ACTIONS_WORKFLOWS";
     "actions.minutes.github" = "ACTIONS_MINUTES";
   };
-  grant = config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb && haveGithubApp;
+  grant = config.fleet.modules.daedalus.enable && haveGithubApp;
   # controller.nix's `feedGrantDir`: an active Actions input reads the feed,
   # so the reader runs and the directory exists, mounted at /run/grant.
   dir = "/run/daedalus-feeds-grant";

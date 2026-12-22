@@ -1,33 +1,24 @@
 # The ONE mapper from a registry entry to a `fleet.apps.<name>` value.
 #
-# Two readers consume the registry schema: modules/apps/declarations.nix
-# (every app in site/apps.json, via fleet.registry.file) and
-# stacks/daedalus/daedalus.nix (its own entry, from ./self.json —
-# hand-tracked, so an Apply that broke it can't take down the UI you'd use
-# to undo it); checks.example-host in flake.nix maps every entry of the
-# example host's site/apps.json through it too. As two copies of the field
-# mapping they would drift the first time the schema grows a field — one reader learns it, the
-# other silently drops it. So the mapping lives here, once, next to the list
-# of schema versions it understands.
+# modules/apps/declarations.nix reads every app in site/apps.json through it
+# (fleet.registry.file); checks.example-host in flake.nix maps every entry of the
+# example host's site/apps.json through it too. The mapping lives here, once, next to the list of
+# schema versions it understands.
 #
 # A `*-lib.nix` file: never listed in a module import list (same
-# convention as its neighbour gluetun-lib.nix), imported by path from the two
-# readers. It is pure JSON→attrset — no config reads, which is what lets
-# daedalus.nix use it without the fleet.apps self-reference loop its header
-# warns about.
+# convention as its neighbour gluetun-lib.nix), imported by path. It is pure
+# JSON→attrset: no config reads.
 #
 # NOT in here: `environmentFiles`. Operator secrets are keyed by the presence
 # of a tracked `site/vault/apps/<name>-env.sops` and resolve through
-# `config.sops.secrets` — a config read, and specific to registry apps.
-# declarations.nix layers that on; daedalus binds its own rendered env files.
+# `config.sops.secrets` — a config read. declarations.nix layers that on.
 
 { lib }:
 
 {
-  # Kept in lockstep with the writer (REGISTRY_SCHEMA_VERSION in
-  # app/src/lib/contract/version.ts, this same repository): ONE version, not a
-  # range. Writer and reader ship in one engine rev — the published image's
-  # default tag is the rev's own app version — so a version flip is one
+  # Kept in lockstep with the writer (agent/controller-core/src/render/
+  # registry.rs, this same repository): ONE version, not a
+  # range. Writer and reader ship in one engine rev, so a version flip is one
   # commit (writer + reader + example-host/site/apps.json), never a
   # migration window. The day a writer can run ahead of its reader this
   # becomes a RANGE. A list only so the assertion message can print it.
@@ -99,11 +90,6 @@
       # value; nix only needs the pair.
       env = lib.listToAttrs (map (e: lib.nameValuePair e.key e.value) a.env);
     }
-    # Emitted ONLY when the entry carries it: the option's default is
-    # `!source.dev`, so writing `true` unconditionally would turn the deploy
-    # machinery on for daedalus's own entry (self.json carries no `deploy`
-    # key) even in dev mode, where a new image would only restart the dev
-    # server.
     // lib.optionalAttrs (a ? deploy) {
       deploy.enable = a.deploy.enable or true;
     }

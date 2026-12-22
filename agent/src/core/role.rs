@@ -6,7 +6,6 @@
 //! |-------------------------------------|-------------------------------|---------------------------------|
 //! | the local socket (ipc/local/), telemetry | yes                        | yes                             |
 //! | metrics page (`/healthz`, `/nodes/metrics`) | no — a node listens on nothing | yes, on `metrics_listen` |
-//! | the local API socket (controller/api/)         | no                            | yes — the app's one door        |
 //! | link to the controller (node/link.rs) | yes                         | no — it is the controller       |
 //! | listener for the machines' links    | no                            | yes, where `listen` names one   |
 //! | self-update (`updates`)             | yes                           | no — nix moves it with the lock |
@@ -21,10 +20,10 @@
 //! on an x86_64 desktop the tray). The controller is the box itself —
 //! NixOS by definition — running the same Linux code as its own user,
 //! built, configured and moved by nix: ONE process (`run`, or `serve` in a
-//! terminal) holding the metrics page, telemetry, the session and the
-//! socket the app talks to, and the listener the machines' links reach
-//! (link/). What it offers the app is derived from this table
-//! and the config (`api::capabilities`), never from the OS.
+//! terminal) holding the metrics page, telemetry, the session and the web
+//! UI, and the listener the machines' links reach (link/). What it offers
+//! is derived from this table and the config (`api::capabilities`), never
+//! from the OS.
 
 use anyhow::{bail, Result};
 use serde::Serialize;
@@ -58,8 +57,6 @@ pub struct Role {
     /// Prometheus. A node has no page: it listens on nothing, loopback
     /// included.
     pub metrics_page: bool,
-    /// The local API socket is served (controller/api/).
-    pub api_socket: bool,
     /// The machines' links are accepted (controller/link/), where
     /// `[controller] listen` names an address.
     pub node_listener: bool,
@@ -79,7 +76,6 @@ impl Role {
                 claude_update: true,
                 tray: true,
                 metrics_page: false,
-                api_socket: false,
                 node_listener: false,
             },
             Mode::Controller => Self {
@@ -93,7 +89,6 @@ impl Role {
                 claude_update: false,
                 tray: false,
                 metrics_page: true,
-                api_socket: true,
                 node_listener: true,
             },
         }
@@ -119,14 +114,14 @@ mod tests {
         let node = Role::of(Mode::Node);
         assert!(node.link && node.self_update && node.keep_awake && node.installer);
         assert!(node.session && node.tray && node.claude_update);
-        assert!(!node.session_in_service && !node.api_socket && !node.node_listener);
+        assert!(!node.session_in_service && !node.node_listener);
         assert!(!node.metrics_page);
         assert!(node.allow_install("install").is_ok());
 
         let c = Role::of(Mode::Controller);
         assert!(!c.link && !c.self_update && !c.keep_awake && !c.installer && !c.tray);
         assert!(!c.claude_update && c.metrics_page);
-        assert!(c.session && c.session_in_service && c.api_socket && c.node_listener);
+        assert!(c.session && c.session_in_service && c.node_listener);
         let e = c.allow_install("uninstall").unwrap_err().to_string();
         assert!(e.contains("controller mode") && e.contains("nix"), "{e}");
     }

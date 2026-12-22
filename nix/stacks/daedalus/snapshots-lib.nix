@@ -1,5 +1,5 @@
 # snapshots-lib — the scripts that publish what only the host can see into
-# /run directories the container mounts read-only: app environments, image
+# /run directories the controller reads: app environments, image
 # labels and their freshness, SMART/ZFS/generation facts, the
 # builder's machinery, the repositories, the project workspaces,
 # the committed registry.
@@ -63,7 +63,7 @@ let
       # in the UI. Derived from apps.json, so an Apply keeps it current. ALL
       # registry apps, not just the deployable ones: a frozen app still has a
       # page, and that page still shows its environment.
-      APPS = lib.concatStringsSep " " (lib.attrNames registryApps ++ [ "daedalus" ]);
+      APPS = lib.concatStringsSep " " (lib.attrNames registryApps);
       PODMAN = "${pkgs.podman}/bin/podman";
     };
     files = [

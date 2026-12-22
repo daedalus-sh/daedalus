@@ -173,10 +173,9 @@ export const saveTheme = adminFn
 // types. The VALUE of a minted token is returned exactly once, by the
 // controller, and the panel shows it once and then forgets it too.
 
-const NO_TOKENS =
-  'MCP tokens live in the controller (6.9.5): this host does not route Settings › MCP tokens to it.'
-
-export const fetchMcpTokens = readFn.handler(async (): Promise<McpTokenRow[]> => [])
+export const fetchMcpTokens = readFn.handler(
+  async (): Promise<McpTokenRow[]> => controllerOwned('settings.mcp_tokens'),
+)
 
 const mcpTokenRequest = withMessage(
   obj({
@@ -187,24 +186,24 @@ const mcpTokenRequest = withMessage(
 )
 
 /** Mint a token. The one call in this app whose response is a secret. */
-export const mintMcpTokenFn = adminFn.validator(asValidator(mcpTokenRequest)).handler(
-  async (): Promise<Result<{ row: McpTokenRow; token: string }>> => ({
-    ok: false,
-    reason: NO_TOKENS,
-  }),
-)
+export const mintMcpTokenFn = adminFn
+  .validator(asValidator(mcpTokenRequest))
+  .handler(
+    async (): Promise<Result<{ row: McpTokenRow; token: string }>> =>
+      controllerOwned('settings.mint_mcp_token'),
+  )
 
 /** Revoke a token. The row stays, so its label still explains what it wrote. */
 export const revokeMcpTokenFn = adminFn
   .validator(asValidator(withMessage(obj({ id: str }), 'expected a token id')))
-  .handler(async (): Promise<Result<null>> => ({ ok: false, reason: NO_TOKENS }))
+  .handler(async (): Promise<Result<null>> => controllerOwned('settings.revoke_mcp_token'))
 
 const issuerForm = withMessage(obj({ issuer: strMax(512) }), 'expected an issuer')
 
 /** Settings › Sign-in's Test: asks the issuer's discovery document, and saves nothing. */
 export const testOidcIssuerFn = adminFn
   .validator(asValidator(issuerForm))
-  .handler(async ({ data, context }) => {
-    const { testIssuer } = await import('../core/settings/sign-in')
-    return testIssuer(await context.ctx(), data.issuer)
-  })
+  .handler(
+    async (): Promise<Result<{ authorizationEndpoint: string }>> =>
+      controllerOwned('settings.test_oidc_issuer'),
+  )

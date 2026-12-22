@@ -378,7 +378,7 @@ mod tests {
     }
 
     /// Node's own answers before the delivery reaches its plan, recorded from
-    /// the route (deploy/fixtures/record.sh): edge gives each of them, and
+    /// the route (deploy/fixtures/exchanges.json): edge gives each of them, and
     /// lets through exactly the requests Node went on to plan.
     #[test]
     fn the_recorded_refusals_replay() {

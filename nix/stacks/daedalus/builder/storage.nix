@@ -12,8 +12,7 @@
 # hourly, monitoredJobs) is for.
 #
 # The build logs are NOT on the dataset: /var/log/daedalus-builds is on the
-# root filesystem, so the log dir (and app-daedalus's read-only mount of it)
-# never depends on the dataset.
+# root filesystem, so the log dir never depends on the dataset.
 {
   config,
   lib,

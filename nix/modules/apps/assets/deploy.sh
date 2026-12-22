@@ -47,7 +47,7 @@ send_alert() {  # $1 = subject; body on stdin
 # $STATE and $STATE.pull below are this script's own memory, shaped for shell
 # reads and deliberately jq-free. THIS is the publication: one enveloped JSON
 # per app under the same directory, the shape daedalus decodes
-# (the engine repo, app/src/host/deploy.ts). Pull health is NOT in it — the two
+# (the engine repo, agent/deploy/src/deployments.rs). Pull health is NOT in it — the two
 # axes are independent (see the $STATE comment below), and folding the counter
 # in would overwrite a deploy record with nulls on every pull blip.
 #

@@ -37,9 +37,9 @@ static SOURCES: OnceLock<Sources> = OnceLock::new();
 
 /// Called once by the controller (`service/controller.rs`), before the web
 /// front serves: without it every handler here fails, as a 500.
-pub(in crate::service) fn provide(api: Option<Arc<Api>>) {
+pub(in crate::service) fn provide(api: Arc<Api>) {
     let _ = SOURCES.set(Sources {
-        api,
+        api: Some(api),
         store: std::env::var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from),
         reader: Mutex::new(None),
     });

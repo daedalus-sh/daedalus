@@ -101,7 +101,7 @@
 # minutes and after each sync through Bridge's own IMAP listener on loopback,
 # always read-only (EXAMINE). Subjects and senders make the file the
 # operator's alone (0640 in a setgid 2750 directory); never a password.
-# Daedalus mounts the directory read-only (fleet.dashboard), so nothing
+# Daedalus reads the file alone (fleet.dashboard), so nothing
 # outside this container can ask Bridge anything. The gRPC token, which
 # amounts to code execution as Bridge's user, never leaves the supervisor;
 # the Bridge password it is handed for the IMAP read is written nowhere.
@@ -479,7 +479,7 @@ in
         mode = "0700";
       };
       # The status names subjects and senders, so only the operator reads it
-      # (the control plane's container runs as the operator): group = the
+      # (the controller runs as the operator): group = the
       # operator's (container gid 0), setgid so the supervisor's files take
       # that group, and the supervisor writes them 0640. Never a password.
       ${statusDir} = {
@@ -489,15 +489,11 @@ in
       };
     };
 
-    # The Communications page (its Proton Mail tab). The directory, read-only (a single-file bind would pin
-    # the inode the supervisor's rename replaces); the version for its gap to
-    # upstream.
-    fleet.dashboard.proton-bridge = {
-      volumes = [ "${statusDir}:/proton-bridge:ro" ];
-      env = {
-        PROTON_BRIDGE_STATUS_FILE = "/proton-bridge/status.json";
-        PROTON_BRIDGE_VERSION = bridgeVersion;
-      };
+    # The Communications page (its Proton Mail tab): the status file, and the
+    # version for its gap to upstream.
+    fleet.dashboard.proton-bridge.env = {
+      PROTON_BRIDGE_STATUS_FILE = "${statusDir}/status.json";
+      PROTON_BRIDGE_VERSION = bridgeVersion;
     };
 
     fleet.logStacks.proton-bridge = [

@@ -1,4 +1,5 @@
 import type { RebootAnswer } from '../host/update-status'
+import { controllerOwned } from '../lib/controller-owned'
 import { adminFn } from './fn'
 
 // Server functions that act on the MACHINE rather than on an app.
@@ -15,6 +16,6 @@ import { adminFn } from './fn'
  * reboot queued, after which the caller watches /api/healthz for the box
  * going down and coming back. The app authorizes the call and keeps the type.
  */
-export const requestRebootFn = adminFn.handler(async (): Promise<RebootAnswer> => {
-  throw new Error('a restart is served by the controller only')
-})
+export const requestRebootFn = adminFn.handler(
+  async (): Promise<RebootAnswer> => controllerOwned('host.request_reboot'),
+)

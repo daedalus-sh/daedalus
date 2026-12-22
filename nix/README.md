@@ -9,7 +9,7 @@ drives.
 | `profiles/server.nix` | Optional server defaults. Provision the operator's SSH key before importing `(enginePath + "/profiles/server.nix")`. Enables operator-only key login, fail2ban, compressed swap, journal limits, flakes and weekly store maintenance. Override individual NixOS options in the host. |
 | `platform/` | The base every stack rides on, with no enable switches: the rootless-podman runtime and its helpers (`mkRootlessContainer`, `mkDotenvSecret`, `mkSecretRender`, `mkLocalImage`, `pinnedImage`), the publish layer (`fleet.webApps` → reverse-proxy routes, LAN DNS, tunnel routes, health probes; the observability registries), the single-sign-on interface (`identity.nix`: `fleet.sso.*`, `fleet.ssoClients`), the apps registry (`apps-options.nix`: `fleet.apps`), the site constants read from the host's `site/` directory, sops wiring, ZFS and replication mechanisms, mail, git identity, dead-man pings, the nodes (`nodes.nix`: `fleet.nodes`, `fleet.lanDomain`), the weekly lock upgrade, and the export domains the app reads its facts from. |
 | `platform/lib/` | Plain libraries imported **by path**, never as modules: `gluetun-lib.nix` (`mkGluetunInstance`), `fleet-lib.nix`, `registry-lib.nix`, `operator-secrets-lib.nix`, `hardening-lib.nix` (the shared systemd sandbox), and the bodies of `mkLocalImage` and `mkSecretRender` (`local-image-lib.nix`, `secret-render-lib.nix`), which `podman.nix` binds. |
-| `stacks/daedalus/` | The control plane's own module behind `fleet.modules.daedalus.enable`: `daedalus.nix` (the switch, the entry, the image), `container.nix` (its env and mounts), `dashboard-keys.nix`, the controller (`controller.nix`, `root-helper.nix`, `claude-logs.nix`), the image builder (`builder.nix`, `build-agent.nix`, `railpack.nix`), the engine's own updater (`engine-update.nix`), the mover for versions a stack pins as plain strings (`version-update.nix`, fed by `fleet.versionPins`), `self.json`, and the root verbs' scripts (`host/*.sh` — among them apply, build, the image, engine and version updates, secret writes, the nodes' DHCP lines, snapshots, workspaces, power). |
+| `stacks/daedalus/` | The control plane's own module behind `fleet.modules.daedalus.enable`: `daedalus.nix` (the switch and the published address), `service-keys.nix`, the controller (`controller.nix`, `root-helper.nix`, `claude-logs.nix`), the image builder (`builder.nix`, `build-agent.nix`, `railpack.nix`), the engine's own updater (`engine-update.nix`), the mover for versions a stack pins as plain strings (`version-update.nix`, fed by `fleet.versionPins`), `self.json`, and the root verbs' scripts (`host/*.sh` — among them apply, build, the image, engine and version updates, secret writes, the nodes' DHCP lines, snapshots, workspaces, power). |
 | `modules/<id>/` | The catalog: stacks that have migrated here, each behind `fleet.modules.<id>.enable`, **off by default**. A module brings the mechanism; the host brings the image pin (`fleet.images.<container>`), the secrets (`site/vault/modules/<id>/`) and the policy (who may log in, under what name, reachable off-LAN or not). |
 | `tests/` | `example-host/` evaluates the example host (below) as a whole system; `all-modules/` the same host with every leaf switched on; `daedalus-minimal/` with the catalog off but for what the control plane needs. All run in `nix flake check`; nothing is built — `tests/README.md` has the table. |
 
@@ -91,7 +91,7 @@ See the [template](../example-host/site/vault/modules/README.md) for platform fi
 | `hermes-agent` | A chat agent on the gateway, fenced to the gateway and web search. | `soul` (the persona file), `mcpServers` and `mcpTools` (optional), `env.sops` (optional), `fleet.images.hermes-agent`; reservations in `site/network.json` |
 | `proton-bridge` | Proton Mail Bridge in a fenced namespace, its IMAP and SMTP on loopback only, and room for one client beside it. | `release` (version and hashes), `client` (optional), its `fleet.manualPins` row, `env.sops`; reservations in `site/network.json` |
 | `traefik` | The reverse proxy: every published hostname, the forward-auth middlewares, the wildcard certificate. | `env.sops`, `fleet.images.traefik` |
-| `verdaccio` | A private npm mirror; the box's app builds and the control plane's image install through it. | `fleet.images.{verdaccio-openid,verdaccio-openid-builder}` — the two bases its image is built on |
+| `verdaccio` | A private npm mirror; the box's app builds install through it. | `fleet.images.{verdaccio-openid,verdaccio-openid-builder}` — the two bases its image is built on |
 | `wg-easy` | A WireGuard server and its admin UI; the tunnel port is forwarded by the router, and a peer reaches the forwarded ports and `tunnelHostPorts` at the LAN address. | `env.sops`, `fleet.images.wg-easy`; `tunnelHostPorts` (optional) |
 
 The spine — everything above but the leaves (factorio, garage, grocy,
@@ -188,8 +188,8 @@ Optional, null or empty by default: `site/vault/modules/hc-ping/ping-key.sops`,
 at all), `fleet.zfs.arcMaxBytes`, `fleet.ddns.enable` (ddclient for
 `fleet.wanHost`), `fleet.backup.replications`, `fleet.autoupgrade.inputs`,
 `fleet.daedalus.routerProduct`, `fleet.daedalus.routerAdminUrl` (default
-`https://<gateway>/`), `fleet.builder.npmMirrorHost`, `fleet.daedalus.source`,
-`fleet.daedalus.image`, `fleet.upgradeGuard.*`, `site/vault/modules/daedalus/service-keys.sops`
+`https://<gateway>/`), `fleet.builder.npmMirrorHost`,
+`fleet.upgradeGuard.*`, `site/vault/modules/daedalus/service-keys.sops`
 (the encrypted dotenv of read-only API keys the stacks name in
 `fleet.dashboard.<id>.serviceKeys`), `fleet.reservedLabels` (labels under
 the domain no app may take: the engine reserves `hooks`; add any you publish
@@ -228,9 +228,7 @@ of rebooting; a host check (someone is playing) puts it off a night.
 **System › Updates › Engine** fast-forwards the local engine clone when
 needed and updates the host's pinned input. The Rust driver in
 [agent/updates](../agent/updates/src/engine.rs) decides every step. It
-needs `fleet.daedalus.privateWeb = true`: without it the host has no engine
-update, because only the private controller writes the readiness receipt the
-run waits for. Keep the host repository clean and disable any
+waits for the readiness receipt the new controller writes. Keep the host repository clean and disable any
 engine override. A local engine branch ahead of the remote, or uncommitted
 work that would require moving the checkout, stops the update.
 
@@ -278,24 +276,17 @@ commit can reproduce. A flake sees only git-**tracked** files — in your
 configuration and in the engine alike — except through `path:`, which
 copies the directory as it stands.
 
-### The control plane's image
+### The control plane's files
 
-One Dockerfile at the repository root builds one image, and
-`fleet.daedalus.source` says where a host gets it. `"published"` (the
-default) runs `fleet.daedalus.image`, by default the engine's published image
-at the version this rev's `app/package.json` declares. `"local"` builds the
-whole Dockerfile on the box from the engine source the configuration locks,
-through the box's npm mirror when it publishes one, as a pre-switch check: a
-failed build refuses the switch and the old image keeps running. Either way
-pinning the engine pins the control plane. `"dev"` builds the image's
-`runtime` stage on the box and mounts an engine checkout's `app/` into it
-under `vite dev`, so saving a file is the deploy. What dev mode costs: no
-production build (dev-server performance, for a single-operator admin UI);
-`pnpm install --frozen-lockfile` at every container start, so the npm
-registry (the box's mirror when it publishes one) is a hard startup
-dependency and a first boot after a restore takes minutes, the unit green
-while Vite is still starting; and a restore needs the checkout before the
-container will start. `CONTRIBUTING.md` has the image's own story.
+There is no image. The agent and the browser's files are two packages of the
+engine source the configuration locks: `nix/pkgs/daedalus-agent.nix` (Rust) and
+`nix/pkgs/controller-assets.nix` (the React build, with the page folders of the
+modules this host enables, its dependencies fetched by the hash the file
+names). The controller serves the second from the store, each asset under its
+content hash. A rebuild builds both before it activates anything, so a failed
+build refuses the switch and the running control plane stays; pinning the
+engine pins the control plane, and the previous generation holds the previous
+one. `CONTRIBUTING.md` has the development loop.
 
 ### The controller
 
@@ -306,18 +297,13 @@ operator. Its config.toml is generated and linked at
 `/var/lib/daedalus-agent/config.toml`, the agent's fixed Linux path, from a
 root-owned directory, so the operator's process cannot rewrite its own
 policy; the unit restarts when that file changes. State and logs live under
-`<stateRoot>/apps/daedalus/controller`, the one place it writes besides its
-API socket's directory (`ProtectSystem=strict`, home read-only, no setuid:
+`<stateRoot>/apps/daedalus/controller`, the one place it writes besides
+`/run/daedalus-controller` (`ProtectSystem=strict`, home read-only, no setuid:
 the root helper is its only way to root). Everything it asks of systemd,
 logind or the nix daemon goes over a socket, so none of that is blocked; no
 `MemoryDenyWriteExecute`, because `claude` runs under it. A switch that moves
-it restarts it, which ends nothing: the app reconnects, and the Claude units
+it restarts it, which ends nothing: browsers reconnect, and the Claude units
 it started are transient user units that outlive it.
-
-Its local API socket is `/run/daedalus-controller/api.sock`, and that
-directory is mounted into the control plane's container at `/controller`
-(`CONTROLLER_SOCKET`). The container runs as the operator whatever its
-source, so the socket serves no other uid.
 
 The metrics page (`/healthz`, `/nodes/metrics`) binds the LAN address only,
 `fleet.lanIp:fleet.daedalus.statusPort` (default 7787), and is opened on none: the
@@ -337,10 +323,8 @@ machine fails closed. The resolver publishes the same as
 `_daedalus-controller._tcp.<lanDomain>` (`fleet.dnsSrv`; a change to that list
 restarts pi-hole at the switch). Its `identity.key`, what every machine pins,
 is made on first start in the data directory above, on the state tree the
-host snapshots and replicates, so a restore brings the same key back. The app
-puts `controller.{advertise,public_key}` from `system.info` in its install
-lines and pushes its decided keys with `nodes.set_desired`; the controller
-keeps nothing across a restart.
+host snapshots and replicates, so a restore brings the same key back. The
+install lines carry `controller.{advertise,public_key}`.
 
 **Claude remote control.** The controller runs the box's one `claude
 remote-control`, in the configuration checkout, as the transient user unit

@@ -1,21 +1,13 @@
-//! The browser's enrollment doors (stream G, 2026-12-21), as the app answers
-//! them once enrollment is no longer its own:
+//! The browser's enrollment doors (stream G, 2026-12-21). New joins go through
+//! `/api/agent/enroll/{challenge,redeem}`; these three answer the way the app
+//! did once enrollment was no longer its own:
 //!
-//! - `enroll.enroll_page` (server/enroll.ts `fetchEnrollPageFn` →
-//!   host/enroll.ts `enrollPage`): the page answers only the document load of
-//!   `/agent/enroll`. Every request the operation route sees is a fetch,
-//!   refused as `invalid` before anything is read.
-//! - `enroll.confirm_enroll` (`confirmEnrollFn`) and `nodes.add_phone`
-//!   (server/nodes.ts `addPhoneFn`): with no wg-easy bound (`WG_EASY_URL` or
-//!   `WG_EASY_CREDENTIALS` unset in the app), the box cannot make tunnels;
-//!   with it bound, the app's flows run behind the enrollment handoff
-//!   (lib/repo/enrollment-handoff.ts `legacy`), which answers `paused` for
-//!   any owner but `legacy` (host/legacy-enrollment.ts `enrollmentOwner`).
-//!   The controller is handed the app's three settings
-//!   (`DAEDALUS_CONTROLLER_WG_EASY_URL`, `…_WG_EASY_CREDENTIALS`,
-//!   `…_ENROLLMENT_OWNER`, controller-facts.nix). Under the legacy owner the
-//!   app's flow writes its own tables: the controller cannot serve that and
-//!   refuses (the empty 500).
+//! - `enroll.enroll_page` answers only the document load of `/agent/enroll`.
+//!   Every request the operation route sees is a fetch, refused as `invalid`
+//!   before anything is read.
+//! - `enroll.confirm_enroll` and `nodes.add_phone`: where no phone's tunnel can
+//!   be made (`DAEDALUS_CONTROLLER_CAN_PAIR`, which wg-easy.nix sets) the box
+//!   cannot make tunnels; elsewhere enrollment is paused.
 use super::super::operations::{ignored, Context, OpError};
 use super::{raw_text, Boxed};
 use serde_json::Value;
@@ -34,43 +26,16 @@ const PAGE_ELSEWHERE: &str =
 
 // ── enroll.confirm_enroll, nodes.add_phone ──────────────────────────────────
 
-/// The app's view of its enrollment settings.
-#[derive(Debug, PartialEq)]
-enum Enrollment {
-    /// `wgEasy()` is null: no tunnel to make.
-    NoTunnels,
-    /// A writer other than the app: the handoff answers `paused`.
-    Paused,
-    /// The app's own flow would run.
-    Legacy,
+/// Whether a tunnel can be made on this box.
+fn tunnels(can_pair: Option<&str>) -> bool {
+    can_pair == Some("1")
 }
-/// `env.get` of the app's settings, as the controller was handed them.
-fn enrollment(env: impl Fn(&str) -> Option<String>) -> Enrollment {
-    // Empty is absent (host/env.ts `inspect`), and a value of the wrong kind
-    // reads as unset.
-    let bound = |name: &str| env(name).filter(|v| !v.is_empty());
-    let url = bound("DAEDALUS_CONTROLLER_WG_EASY_URL").filter(|u| http_url(u));
-    let credentials =
-        bound("DAEDALUS_CONTROLLER_WG_EASY_CREDENTIALS").filter(|p| p.starts_with('/'));
-    if url.is_none() || credentials.is_none() {
-        return Enrollment::NoTunnels;
-    }
-    match bound("DAEDALUS_CONTROLLER_ENROLLMENT_OWNER").as_deref() {
-        None | Some("legacy" | "legacy-returned") => Enrollment::Legacy,
-        Some(_) => Enrollment::Paused,
-    }
-}
-/// The `url` kind (host/env.ts `urlWith`): an http(s) URL with a host.
-fn http_url(raw: &str) -> bool {
-    let lower = raw.to_ascii_lowercase();
-    let rest = lower
-        .strip_prefix("http://")
-        .or_else(|| lower.strip_prefix("https://"));
-    rest.and_then(|r| r.split(['/', '?', '#']).next())
-        .is_some_and(|authority| !authority.is_empty() && !authority.contains(' '))
-}
-fn configured() -> Enrollment {
-    enrollment(|name| std::env::var(name).ok())
+fn configured() -> bool {
+    tunnels(
+        std::env::var("DAEDALUS_CONTROLLER_CAN_PAIR")
+            .ok()
+            .as_deref(),
+    )
 }
 
 /// `confirmEnrollFn`: `{ token }` of at most 64 UTF-16 units (an object,
@@ -81,31 +46,30 @@ pub(in crate::service::web) fn confirm_enroll_entry(_: &Context, input: Value) -
             Some(Value::String(s)) if s.encode_utf16().count() <= 64 => {}
             _ => return Err(OpError::Invalid),
         }
-        raw_text(confirm_answer(configured())?.into())
+        raw_text(confirm_answer(configured()).into())
     })
 }
-fn confirm_answer(e: Enrollment) -> Result<&'static str, OpError> {
-    match e {
-        Enrollment::NoTunnels => {
-            Ok(r#"{"ok":false,"reason":"This box cannot make tunnels yet.","retry":true}"#)
-        }
-        Enrollment::Paused => Ok(r#"{"ok":false,"reason":"Enrollment is paused"}"#),
-        Enrollment::Legacy => Err(OpError::Failed),
+fn confirm_answer(tunnels: bool) -> &'static str {
+    if tunnels {
+        PAUSED
+    } else {
+        r#"{"ok":false,"reason":"This box cannot make tunnels yet.","retry":true}"#
     }
 }
+const PAUSED: &str = r#"{"ok":false,"reason":"Enrollment is paused"}"#;
 
 /// `addPhoneFn`: no input read.
 pub(in crate::service::web) fn add_phone_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);
-        raw_text(add_phone_answer(configured())?.into())
+        raw_text(add_phone_answer(configured()).into())
     })
 }
-fn add_phone_answer(e: Enrollment) -> Result<&'static str, OpError> {
-    match e {
-        Enrollment::NoTunnels => Ok(r#"{"ok":false,"reason":"This box cannot make tunnels yet."}"#),
-        Enrollment::Paused => Ok(r#"{"ok":false,"reason":"Enrollment is paused"}"#),
-        Enrollment::Legacy => Err(OpError::Failed),
+fn add_phone_answer(tunnels: bool) -> &'static str {
+    if tunnels {
+        PAUSED
+    } else {
+        r#"{"ok":false,"reason":"This box cannot make tunnels yet."}"#
     }
 }
 
@@ -124,20 +88,6 @@ mod tests {
             matrix_status: None,
         }
     }
-    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |name| {
-            pairs
-                .iter()
-                .find(|(k, _)| *k == name)
-                .map(|(_, v)| (*v).to_owned())
-        }
-    }
-    const URL: (&str, &str) = ("DAEDALUS_CONTROLLER_WG_EASY_URL", "http://wg-easy:51821");
-    const CREDS: (&str, &str) = (
-        "DAEDALUS_CONTROLLER_WG_EASY_CREDENTIALS",
-        "/wg-easy/credentials",
-    );
-    const OWNER: &str = "DAEDALUS_CONTROLLER_ENROLLMENT_OWNER";
 
     #[tokio::test]
     async fn the_page_is_refused_to_a_fetch() {
@@ -150,64 +100,20 @@ mod tests {
     }
 
     #[test]
-    fn the_apps_settings_decide_the_answer() {
-        assert_eq!(enrollment(env(&[])), Enrollment::NoTunnels);
-        assert_eq!(enrollment(env(&[URL])), Enrollment::NoTunnels);
-        assert_eq!(
-            enrollment(env(&[CREDS, ("DAEDALUS_CONTROLLER_WG_EASY_URL", "")])),
-            Enrollment::NoTunnels
-        );
-        // A value of the wrong kind is unset to the app.
-        assert_eq!(
-            enrollment(env(&[
-                CREDS,
-                ("DAEDALUS_CONTROLLER_WG_EASY_URL", "ftp://x")
-            ])),
-            Enrollment::NoTunnels
-        );
-        assert_eq!(
-            enrollment(env(&[
-                URL,
-                ("DAEDALUS_CONTROLLER_WG_EASY_CREDENTIALS", "rel/path")
-            ])),
-            Enrollment::NoTunnels
-        );
-        assert_eq!(enrollment(env(&[URL, CREDS])), Enrollment::Legacy);
-        for owner in ["", "legacy", "legacy-returned"] {
-            assert_eq!(
-                enrollment(env(&[URL, CREDS, (OWNER, owner)])),
-                Enrollment::Legacy
-            );
+    fn a_box_with_tunnels_says_paused_and_one_without_says_so() {
+        assert!(tunnels(Some("1")));
+        assert!(!tunnels(Some("0")) && !tunnels(None));
+        for answer in [confirm_answer(true), add_phone_answer(true)] {
+            assert_eq!(answer, r#"{"ok":false,"reason":"Enrollment is paused"}"#);
         }
-        for owner in ["rust", "paused", "anything"] {
-            assert_eq!(
-                enrollment(env(&[URL, CREDS, (OWNER, owner)])),
-                Enrollment::Paused
-            );
-        }
-    }
-
-    #[test]
-    fn confirm_and_add_phone_answer_in_the_apps_words() {
         assert_eq!(
-            confirm_answer(Enrollment::NoTunnels).unwrap(),
+            confirm_answer(false),
             r#"{"ok":false,"reason":"This box cannot make tunnels yet.","retry":true}"#
         );
         assert_eq!(
-            confirm_answer(Enrollment::Paused).unwrap(),
-            r#"{"ok":false,"reason":"Enrollment is paused"}"#
-        );
-        assert_eq!(
-            add_phone_answer(Enrollment::NoTunnels).unwrap(),
+            add_phone_answer(false),
             r#"{"ok":false,"reason":"This box cannot make tunnels yet."}"#
         );
-        assert_eq!(
-            add_phone_answer(Enrollment::Paused).unwrap(),
-            r#"{"ok":false,"reason":"Enrollment is paused"}"#
-        );
-        // The app's own flow is not the controller's to run.
-        assert_eq!(confirm_answer(Enrollment::Legacy), Err(OpError::Failed));
-        assert_eq!(add_phone_answer(Enrollment::Legacy), Err(OpError::Failed));
     }
 
     #[tokio::test]

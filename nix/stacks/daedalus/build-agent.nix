@@ -282,9 +282,7 @@ in
   config = lib.mkIf (config.fleet.modules.daedalus.enable && builder.enable) (
     lib.mkMerge [
       {
-        # The checks target's base, listed on System › Updates. Not the control
-        # plane's own node (NODE_IMAGE in the engine's Dockerfile): the two are
-        # bumped apart, on purpose.
+        # The checks target's base, listed on System › Updates.
         fleet.manualPins.build-checks-node = {
           image = nodeImage;
           upstream = "nodejs/node";

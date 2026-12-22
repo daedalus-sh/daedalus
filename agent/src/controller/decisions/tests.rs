@@ -1,5 +1,5 @@
 //! The decoders against Node's own validators: `recorded.json` holds what
-//! `record.sh` got from Node for each input (`ok` false: Node refused it),
+//! was recorded from Node for each input (`ok` false: Node refused it),
 //! and each case here must decode to the same value or be refused too.
 use super::*;
 use serde_json::{json, Value};
@@ -8,7 +8,7 @@ fn recorded() -> Value {
     serde_json::from_str(include_str!("recorded.json")).expect("recorded.json parses")
 }
 
-/// A decoded input in the shape `record.sh` writes Node's.
+/// A decoded input in the shape Node's were recorded in.
 fn shape(op: &str, input: &Value, d: &Decoded) -> Value {
     match d {
         Decoded::Approve { id } | Decoded::Revoke { id } | Decoded::Forget { id } => {

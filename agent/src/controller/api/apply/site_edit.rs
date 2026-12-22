@@ -246,12 +246,6 @@ impl Api {
             {
                 Write::Written { .. } => return Ok(self.site_edit()?),
                 Write::Conflict { .. } => continue,
-                Write::NotOwner { .. } => {
-                    return Err(unavailable(
-                        "the site draft is not the controller's (site.draft.handoff)",
-                    )
-                    .into())
-                }
             }
         }
         Err(refuse(
@@ -289,16 +283,11 @@ pub(crate) fn commit_switch() -> Result<bool, ApiError> {
     super::preferences::commit_switch()
 }
 
-/// The draft document and its revision, the store owning it.
-fn draft_revision(store: &Store) -> Result<(Option<Value>, i64), ApiError> {
+/// The draft document and its revision.
+pub(super) fn draft_revision(store: &Store) -> Result<(Option<Value>, i64), ApiError> {
     let d = store
         .draft_read()
         .map_err(|_| unavailable("the site draft cannot be read"))?;
-    if d.owner != Owner::Store {
-        return Err(unavailable(
-            "the site draft is not the controller's yet (site.draft.handoff)",
-        ));
-    }
     let doc = d
         .document
         .map(|b| serde_json::from_slice::<Value>(&b))

@@ -1,6 +1,6 @@
 //! The controller's parts and doors (the `controller` feature): its keys,
 //! the registry of machines and the session host, built before the shared
-//! state; then the app's API, the machines' listener and the metrics page.
+//! state; then the machines' listener, the metrics page and the web UI.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use crate::core::shared::{ControllerParts, Shared};
 use crate::util::Shutdown;
 
 /// `start_controller`'s outcome: the parts the shared state holds, and the
-/// address the machines' listener takes once the API is up.
+/// address the machines' listener takes.
 pub struct ControllerStart {
     pub parts: ControllerParts,
     pub listen: Option<SocketAddr>,
@@ -101,10 +101,9 @@ fn listen_for_machines(
 }
 
 /// The controller's doors, open while held, closed in this order: the
-/// machines' listener, the API, the metrics page.
+/// machines' listener, the metrics page, the edge's socket, the web UI.
 pub struct ControllerDoors {
     _listener: Option<link::Listener>,
-    _api: Option<crate::os::LocalSocket>,
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
     // Held open for as long as the controller runs.
@@ -117,13 +116,12 @@ pub struct ControllerDoors {
 }
 
 impl ControllerDoors {
-    /// The app's door (controller/api/) — opened before the sampler and
-    /// the session start, so a second instance that got past the local
-    /// socket (another data directory) stops here without having started
-    /// either, above all without touching the Claude unit — then the
-    /// machines' listener on `listen`, and the metrics page Prometheus
-    /// scrapes, which, like the local socket, is tried again in the
-    /// background when it cannot be bound.
+    /// The machines' listener on `listen` first, before the sampler and the
+    /// session start: a second instance that got past the local socket
+    /// (another data directory) cannot bind it and stops here without having
+    /// started either, above all without touching the Claude unit. Then the
+    /// metrics page Prometheus scrapes, which, like the local socket, is
+    /// tried again in the background when it cannot be bound, and the rest.
     pub fn open(
         cfg: &Config,
         shared: &Arc<Shared>,
@@ -131,11 +129,7 @@ impl ControllerDoors {
         workers: &mut super::Workers,
     ) -> Result<Self> {
         let role = shared.role;
-        let api = if role.api_socket {
-            Some(crate::controller::api::serve(cfg, Arc::clone(shared))?)
-        } else {
-            None
-        };
+        let listener = listen_for_machines(listen, shared)?;
         let edge =
             std::env::var_os("DAEDALUS_EDGE_SOCKET").and_then(|path| {
                 match super::edge::open(std::path::Path::new(&path)) {
@@ -146,7 +140,6 @@ impl ControllerDoors {
                     }
                 }
             });
-        let listener = listen_for_machines(listen, shared)?;
         let metrics = match cfg.metrics_listen() {
             Some(addr) if role.metrics_page => {
                 Some(metrics_page::Page::start(addr, Arc::clone(shared)))
@@ -161,7 +154,7 @@ impl ControllerDoors {
         // One worker per controller lifetime, not per API instance.
         // The root unit may need our readiness receipt before it can
         // publish its terminal status. Never wait here for that unit.
-        if ready && api.is_some() {
+        if ready {
             if let Some(updates) = &cfg.controller.updates {
                 let dir = updates.verbs_dir.to_path_buf();
                 workers
@@ -176,22 +169,17 @@ impl ControllerDoors {
         let deploy = super::deploy::start(ready);
         // Who owns the machines, converged to the switch (wave 6.3.4).
         let machines = super::machines_owner::start();
-        // What the web front's own handlers read (web/machines.rs): the
-        // same API methods the app calls, in-process.
-        let own = role
-            .api_socket
-            .then(|| Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg)));
+        // What the web front's own handlers read (web/machines.rs).
+        let own = Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg));
         // A registration the last controller did not see end: its store row
         // blocks every later publication until it settles.
-        if let Some(api) = own.clone() {
-            std::thread::Builder::new()
-                .name("registration".into())
-                .spawn(move || api.settle_registration_until_done())
-                .context("the registration thread")?;
-        }
+        let api = Arc::clone(&own);
+        std::thread::Builder::new()
+            .name("registration".into())
+            .spawn(move || api.settle_registration_until_done())
+            .context("the registration thread")?;
         super::web::machines::provide(own);
-        // The machines' newest game frames, off the same bus the app reads
-        // (web/frames.rs).
+        // The machines' newest game frames (web/frames.rs).
         super::web::frames::start(&shared.events);
         super::web::games::start(&shared.events);
         // A machine's own settings request and its log-out (6.3.6).
@@ -226,7 +214,7 @@ impl ControllerDoors {
         };
         // A healthy page alone cannot acknowledge a new controller.
         // Invocation identity prevents reusing an earlier process's receipt.
-        if ready && web.is_some() && api.is_some() {
+        if ready && web.is_some() {
             if let Some(path) = std::env::var_os("DAEDALUS_ENGINE_READY") {
                 let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
                 let invocation = std::env::var("INVOCATION_ID")?;
@@ -244,7 +232,6 @@ impl ControllerDoors {
         }
         Ok(Self {
             _listener: listener,
-            _api: api,
             _metrics: metrics,
             _edge: edge,
             _store: store,

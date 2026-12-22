@@ -1,3 +1,4 @@
+import { controllerOwned } from '../lib/controller-owned'
 import { readFn } from './fn'
 
 // Settings › Infrastructure and Settings › Accounts (wave 6.6.4).
@@ -53,6 +54,10 @@ export type Account = {
 
 export type Accounts = { accounts: Record<string, Account> }
 
-export const fetchRoles = readFn.handler(async (): Promise<Roles | null> => null)
+export const fetchRoles = readFn.handler(
+  async (): Promise<Roles | null> => controllerOwned('roles.list'),
+)
 
-export const fetchAccounts = readFn.handler(async (): Promise<Accounts | null> => null)
+export const fetchAccounts = readFn.handler(
+  async (): Promise<Accounts | null> => controllerOwned('accounts.list'),
+)

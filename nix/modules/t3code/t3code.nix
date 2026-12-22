@@ -720,15 +720,12 @@ in
         };
       }
 
-      # The page: the status file through a read-only mount, and the installed
-      # version. No T3 credential goes to the container.
+      # The page: the status file and the installed version. No T3 credential
+      # goes to the controller.
       (lib.mkIf config.fleet.modules.daedalus.enable {
-        fleet.dashboard.t3code = {
-          volumes = [ "${runDir}:/t3code:ro" ];
-          env = {
-            T3CODE_STATUS_FILE = "/t3code/status.json";
-            T3CODE_VERSION = package.version;
-          };
+        fleet.dashboard.t3code.env = {
+          T3CODE_STATUS_FILE = "${runDir}/status.json";
+          T3CODE_VERSION = package.version;
         };
 
         # The pin above, movable from the page. The agent rewrites the seven

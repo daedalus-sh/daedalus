@@ -1,5 +1,3 @@
-import type { Ctx } from '../../core/ctx'
-import type { ControllerClient } from '../../host/controller/client'
 import type {
   MachineUnknownRun,
   NodeSummary,
@@ -7,10 +5,8 @@ import type {
   StatusDocument,
 } from '../../host/controller/generated'
 import type { DesiredSync } from '../../host/controller/nodes'
-import { lanDomain } from '../../host/providers/fleet'
-import { readSessionHost, type SessionHostLine } from '../../host/session-host'
-import { wgEasy } from '../../host/wg-easy'
-import { listNodes, type NodeRow } from '../repo/nodes'
+import type { SessionHostLine } from '../../host/session-host'
+import type { NodeRow } from '../repo/nodes'
 
 // The other machines, as Settings › Machines lists them — here rather than
 // in a module's data tree because Settings is a route, not a dashboard
@@ -76,92 +72,4 @@ export type MachinesData = {
    * if needed. Empty unless the controller owns the machines.
    */
   unknownRuns: MachineUnknownRun[]
-}
-
-/** The order the page reads in: what needs a decision, then what is trusted, then the rest. */
-const RANK: Record<string, number> = { pending: 0, approved: 1, revoked: 2 }
-
-/**
- * The decided rows, each with nothing yet, and after them every key the
- * controller holds pending that has no row — the join, before any machine
- * is read. A key the controller lists in any other state without a row (one
- * forgotten while it was connected) is not offered: it is pending again at
- * its next connection.
- */
-export function joinMachines(rows: readonly NodeRow[], seen: readonly NodeSummary[]): Machine[] {
-  const decided = new Set(rows.map((n) => n.id))
-  const out: Machine[] = [
-    ...rows.map((node) => ({ node, pending: null, status: null, shape: null })),
-    ...seen
-      .filter((s) => s.state === 'pending' && !decided.has(s.id))
-      .map((pending) => ({ node: null, pending, status: null, shape: null })),
-  ]
-  const label = (m: Machine) => m.node?.name ?? m.pending?.hostname ?? m.pending?.id ?? ''
-  const rank = (m: Machine) => RANK[m.node?.state ?? 'pending'] ?? 9
-  return out.sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b)))
-}
-
-async function controllerView(client: ControllerClient): Promise<ControllerView> {
-  try {
-    const info = await client.call('system.info')
-    if (info.controller === null) {
-      return { reachable: false, error: `the agent on the box runs as ${info.mode}` }
-    }
-    return {
-      reachable: true,
-      version: info.version,
-      address: info.controller.advertise[0] ?? null,
-      fingerprint: info.controller.fingerprint,
-      rotation: info.controller.rotation,
-    }
-  } catch (e) {
-    return { reachable: false, error: e instanceof Error ? e.message : String(e) }
-  }
-}
-
-export async function loadMachines(ctx: Ctx): Promise<MachinesData> {
-  const client = ctx.controller
-  // Asked once: the rows join it in, and so do the cards.
-  const listed = client.call('nodes.list').then(
-    ({ nodes }) => ({ list: nodes, error: null }),
-    (e: unknown) => ({
-      list: [] as NodeSummary[],
-      error: e instanceof Error ? e.message : String(e),
-    }),
-  )
-  // Asked of the controller, which answers none unless it owns the machines.
-  const unknown = client.call('machines.unknown').then(
-    ({ runs }) => runs,
-    () => [] as MachineUnknownRun[],
-  )
-  const [rows, domain, view, sessionHost, seen] = await Promise.all([
-    listed.then((s) => listNodes(ctx, s.error === null ? s.list : null)),
-    lanDomain(),
-    controllerView(client),
-    readSessionHost(ctx),
-    listed,
-  ])
-  // The list carries what a card shows; only a machine the box acts on
-  // shows it — a waiting key has no status until it is approved.
-  const byId = new Map(seen.list.map((s) => [s.id, s]))
-  const machines = joinMachines(rows, seen.list).map((m) => {
-    const s = m.node === null ? undefined : byId.get(m.node.id)
-    if (m.node?.state !== 'approved' || !m.node.connected || s === undefined) return m
-    return {
-      ...m,
-      status: s.status,
-      shape: s.form === null && s.model === null ? null : { form: s.form, model: s.model },
-    }
-  })
-  return {
-    lanDomain: domain.domain,
-    controller: view,
-    // The controller sends the set and reports its last one (machine.list is rust, 6.3.6).
-    sync: null,
-    sessionHost,
-    machines,
-    listError: seen.error,
-    canPair: wgEasy() !== null && (ctx.env('WG_EASY_HOST_ALIAS') ?? '') !== '',
-    unknownRuns: await unknown,
-  }
 }

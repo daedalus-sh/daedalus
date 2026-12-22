@@ -24,8 +24,6 @@
 //! claude_remote_control = false   # run Claude remote control on the box
 //! claude_workdir = "…"        # where; absent = the most recent trusted project
 //! claude_unit = "…"           # its transient user unit; absent = daedalus-claude-rc
-//! api_socket = "…"            # the local API socket; absent = see below
-//! api_allowed_uids = []       # host uids served besides the agent's own
 //! listen = "0.0.0.0:7788"     # where machines' links are accepted; absent = none are
 //! metrics_listen = "192.168.0.2:7787"  # the metrics page (metrics_page.rs); absent = none
 //! advertise = ["box.lan:7788"]  # what machines should dial (one or a list), for the app
@@ -75,21 +73,6 @@
 //! (role.rs). `claude_unit` names Claude's transient user unit, so nix can
 //! pick one that cannot collide with a unit the box already runs; without
 //! it the controller uses the node's name (`claude_unit_name`).
-//! `api_socket` is where the local API listens (controller/api/); absent, it is
-//! `$XDG_RUNTIME_DIR/daedalus-agent/api.sock`, or `<data_dir>/run/api.sock`
-//! where no runtime directory is set. The directory it sits in is made
-//! 0700 when the agent creates it (0711 with uids listed, below; one that
-//! exists is never changed, and is refused if it is a symlink, not the
-//! agent's user's, or writable by group or others), and is meant to hold
-//! the socket alone, so it can be mounted into the app's container as it
-//! is.
-//! `api_allowed_uids` names the HOST uids the socket serves besides the
-//! agent's own, which is always served: the published app image runs as
-//! `node` (container uid 1000, host uid 100999 under rootless podman), so
-//! nix either lists that uid here or runs the container with
-//! `--userns=keep-id` so it arrives as the operator (controller/api/mod.rs). With uids
-//! listed the socket is 0666 — the peer check, not the file mode, is then
-//! the gate. Root (uid 0) cannot be listed.
 //!
 //! On a node the table is ignored, except that it must parse: a key it
 //! does not know, or a value that is not what its key takes — a path that
@@ -122,7 +105,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::core::paths::{
-    claude_unit_name, config_path, data_dir, env_data_dir, last_policy, non_empty, DATA_DIR_ENV,
+    claude_unit_name, config_path, env_data_dir, last_policy, non_empty, DATA_DIR_ENV,
 };
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -195,12 +178,6 @@ pub struct ControllerConfig {
     /// Its job's name: the transient systemd user unit, without `.service`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude_unit: Option<String>,
-    /// Where the local API socket is made.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub api_socket: Option<AbsPath>,
-    /// Host uids the socket serves besides the agent's own (module doc).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub api_allowed_uids: Vec<u32>,
     /// The root helper's socket (root/): `root.run` is offered while this
     /// names one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -231,12 +208,12 @@ pub struct ControllerConfig {
     /// nix says so: an Apply writes it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub nodes_file: bool,
-    /// Keep the site draft in the controller's store (`site.draft.*`, wave
-    /// 6.5.3). Off unless nix says so: the app's setting holds it then.
+    /// Keep the site draft in the controller's store (wave 6.5.3).
+    /// Off unless nix says so: nothing keeps it then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub site_draft: bool,
     /// Run Apply here (`apply.run`, wave 6.5.4): plan, approve and start the
-    /// root helper's `apply` verb. Off unless nix says so: the app runs it then.
+    /// root helper's `apply` verb. Off unless nix says so: no Apply runs then.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub apply_runner: bool,
     /// Write the module keys (switches, rosters, hidden lists, labels,
@@ -247,7 +224,7 @@ pub struct ControllerConfig {
     pub modules_writer: bool,
     /// Keep the update queue, the update runs and the update lists in the
     /// controller's store (`updates.*`, wave 6.7.3). Absent unless nix says
-    /// so: the app's setting holds the queue then.
+    /// so: there is no update family then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updates: Option<UpdatesConfig>,
 }
@@ -484,15 +461,6 @@ impl Config {
         }
     }
 
-    /// Where the local API socket is made (module doc).
-    pub fn api_socket(&self) -> PathBuf {
-        resolve_api_socket(
-            self.controller.api_socket.clone().map(PathBuf::from),
-            std::env::var_os("XDG_RUNTIME_DIR"),
-            data_dir,
-        )
-    }
-
     /// Where the controller accepts the machines' link; None when
     /// `[controller] listen` names nothing (or this is not the controller).
     pub fn controller_listen(&self) -> Option<std::net::SocketAddr> {
@@ -541,18 +509,6 @@ impl Config {
         // `[controller]` is read only in controller mode, so only there can
         // it stop the agent.
         if self.mode == Mode::Controller {
-            let uids = &self.controller.api_allowed_uids;
-            if uids.contains(&0) {
-                bail!("controller.api_allowed_uids may not name root (uid 0)");
-            }
-            if uids.contains(&u32::MAX) {
-                bail!("controller.api_allowed_uids may not name uid 4294967295 (no user)");
-            }
-            // The kernel reports an unmapped user namespace's peer as the
-            // overflow uid: listing it would admit every such peer.
-            if uids.contains(&65534) {
-                bail!("controller.api_allowed_uids may not name uid 65534 (the overflow uid unmapped peers get)");
-            }
             if let Some(u) = non_empty_str(self.controller.claude_unit.as_deref()) {
                 if !valid_unit_name(u) {
                     bail!(
@@ -603,22 +559,6 @@ fn non_empty_str(s: Option<&str>) -> Option<&str> {
     s.map(str::trim).filter(|s| !s.is_empty())
 }
 
-/// The pure half of `Config::api_socket`: the configured path; else
-/// `$XDG_RUNTIME_DIR/daedalus-agent/api.sock` when the runtime directory is
-/// an absolute path; else `<data_dir>/run/api.sock`.
-fn resolve_api_socket(
-    configured: Option<PathBuf>,
-    runtime_dir: Option<OsString>,
-    data_dir: impl FnOnce() -> PathBuf,
-) -> PathBuf {
-    if let Some(p) = configured {
-        return p;
-    }
-    match non_empty(runtime_dir.map(PathBuf::from)).filter(|p| p.is_absolute()) {
-        Some(run) => run.join(crate::SERVICE_NAME).join("api.sock"),
-        None => data_dir().join("run").join("api.sock"),
-    }
-}
 pub fn load_or_default() -> Result<Config> {
     load(false)
 }
@@ -914,8 +854,7 @@ mod tests {
     #[test]
     fn the_controller_table_is_the_boxs_policy_and_a_node_ignores_it() {
         let text = "mode = \"controller\"\n[controller]\nclaude_remote_control = true\n\
-                    claude_workdir = \"/srv/work\"\nclaude_unit = \"daedalus-claude\"\n\
-                    api_socket = \"/run/daedalus-api/api.sock\"\n";
+                    claude_workdir = \"/srv/work\"\nclaude_unit = \"daedalus-claude\"\n";
         let cfg: Config = toml::from_str(text).unwrap();
         assert!(cfg.validate().is_ok());
         let p = cfg.initial_policy();
@@ -923,10 +862,6 @@ mod tests {
         assert!(p.claude_remote_control);
         assert_eq!(p.claude_workdir.as_deref(), Some("/srv/work"));
         assert_eq!(cfg.claude_unit(), "daedalus-claude");
-        assert_eq!(
-            cfg.api_socket(),
-            PathBuf::from("/run/daedalus-api/api.sock")
-        );
         // Written back, the table keeps its keys.
         let back = toml::to_string_pretty(&cfg).unwrap();
         assert!(
@@ -946,7 +881,7 @@ mod tests {
         let node: Config =
             toml::from_str("[controller]\nclaude_remote_control = false\nclaude_unit = \"-x\"\n")
                 .unwrap();
-        assert!(toml::from_str::<Config>("[controller]\napi_socket = \"rel\"\n").is_err());
+        assert!(toml::from_str::<Config>("[controller]\nclaude_workdir = \"rel\"\n").is_err());
         assert!(node.validate().is_ok());
         assert_eq!(
             node.initial_policy(),
@@ -965,7 +900,6 @@ mod tests {
                 .map_err(anyhow::Error::from)
                 .and_then(|c| c.validate())
         };
-        assert!(check("api_socket = \"rel/api.sock\"").is_err());
         assert!(check("claude_unit = \"-rf\"").is_err());
         assert!(check("claude_unit = \"x.service\"").is_err());
         assert!(check("claude_unit = \"a b\"").is_err());
@@ -974,11 +908,6 @@ mod tests {
         assert!(check("claude_unit = \"\"").is_ok());
         assert!(check("claude_workdir = \"projects/x\"").is_err());
         assert!(check("claude_workdir = \"/home/op/projects/x\"").is_ok());
-        assert!(check("api_allowed_uids = [100999]").is_ok());
-        assert!(check("api_allowed_uids = [0]").is_err());
-        assert!(check("api_allowed_uids = [4294967295]").is_err());
-        assert!(check("api_allowed_uids = [65534]").is_err());
-        assert!(toml::from_str::<Config>("[controller]\napi_allowed_uids = [-1]").is_err());
         // The session host's table: all five keys, the address host:port, the
         // paths absolute.
         let host = |address: &str, allow: &str| {
@@ -1016,27 +945,6 @@ mod tests {
             let typo = format!("mode = \"{mode}\"\n[controller]\nclaude_remote_contrl = true\n");
             assert!(toml::from_str::<Config>(&typo).is_err(), "{mode}");
         }
-    }
-
-    #[test]
-    fn the_api_socket_prefers_the_runtime_directory() {
-        let data = || abs("data");
-        assert_eq!(
-            resolve_api_socket(Some(abs("s.sock")), Some(abs("run").into()), data),
-            abs("s.sock")
-        );
-        assert_eq!(
-            resolve_api_socket(None, Some(abs("run").into()), data),
-            abs("run").join("daedalus-agent").join("api.sock")
-        );
-        assert_eq!(
-            resolve_api_socket(None, Some("relative".into()), data),
-            abs("data").join("run").join("api.sock")
-        );
-        assert_eq!(
-            resolve_api_socket(None, None, data),
-            abs("data").join("run").join("api.sock")
-        );
     }
 
     /// An absolute path on the OS the tests run on ("/x" is not absolute on

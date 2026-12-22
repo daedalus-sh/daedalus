@@ -104,11 +104,7 @@ in
       {
         name = "shelfmark";
         port = config.fleet.allocations.tcp "shelfmark";
-        readers = [
-          "app-daedalus"
-        ]
-        ++ config.fleet.modules.shelfmark.listenerReaders
-        ++ [ "daedalus-modules" ];
+        readers = config.fleet.modules.shelfmark.listenerReaders ++ [ "daedalus-modules" ];
         healthPath = config.fleet.moduleDefinitions.shelfmark.native.listeners.shelfmark.probe;
         inherit (config.fleet.modules.shelfmark) authGroups;
       }

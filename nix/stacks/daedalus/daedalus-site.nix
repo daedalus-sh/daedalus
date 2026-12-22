@@ -1,12 +1,8 @@
 # daedalus-site — the site's pending edits and the Apply (Daedalus 1.0 area
 # 6.5). Part of the daedalus stack (daedalus.nix holds the switch); never
-# imports its siblings. Since wave 6.5.6 the controller alone holds the draft
-# (`site.draft.*`), plans, approves and starts every Apply (`apply.*`, over
-# host/apply-run.sh) and writes the module keys to modules.json and
-# network.json, never site.json; controller.nix turns all three on. The app
-# reads /export/apply.json (app host/contract/domains/apply.ts) and serves
-# none of it: the browser reaches it through the controller's private web
-# door, so that door is required.
+# imports its siblings. The controller alone holds the draft, plans,
+# approves and starts every Apply (over host/apply-run.sh) and writes the module keys to modules.json and
+# network.json, never site.json; controller.nix turns all three on.
 {
   config,
   lib,
@@ -66,12 +62,6 @@ in
             http = builtins.attrNames (lib.filterAttrs (_: w: w.sitePolicy != null) config.fleet.webApps);
           };
         };
-        assertions = [
-          {
-            assertion = config.fleet.daedalus.privateWeb;
-            message = "fleet.daedalus.privateWeb is required: since Daedalus 1.0 wave 6.5.6 the controller alone serves the site, the settings and the Apply, through its private web door.";
-          }
-        ];
       }
 
       # Asked only by the controller's `apply.run`, before it plans an Apply

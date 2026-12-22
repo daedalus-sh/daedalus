@@ -6,7 +6,8 @@
 #
 # What each job proves:
 #   app        frozen install, route generation + tsc, biome, vitest, the
-#              production build, and that src/host/schema.ts and drizzle/ agree
+#              controller's browser build, and that src/host/schema.ts and
+#              drizzle/ agree
 #   nix        `nix flake check` — formatting and lint over every .nix file,
 #              the test hosts under nix/tests evaluated as whole systems, and
 #              the host agents' scripts built, which shellchecks them
@@ -101,10 +102,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node ../controller-web/catalog.mjs
 
-      - name: Check the standalone controller client and build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: node ../controller-web/build.mjs
-
       # drizzle.config.ts refuses to load without a DATABASE_URL; `check` and
       # `generate` never connect, so an address nothing listens on is enough.
       # A schema edit without its migration makes `generate` write a new file,
@@ -118,7 +115,7 @@ jobs:
           pnpm exec drizzle-kit generate </dev/null
           if [ -n "$(git status --porcelain -- drizzle)" ]; then
             git status --short -- drizzle
-            echo "::error file=app/src/host/schema.ts::schema.ts changed without a migration. Run pnpm db:generate inside the app-daedalus container and commit app/drizzle/."
+            echo "::error file=app/src/host/schema.ts::schema.ts changed without a migration. Run pnpm exec drizzle-kit generate in app/ and commit app/drizzle/."
             exit 1
           fi
 
@@ -155,12 +152,10 @@ jobs:
         uses: docker://mirror.gcr.io/koalaman/shellcheck@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d # v0.11.0
         with:
           args: >-
-            docker-entrypoint.sh
             agent/install.sh agent/e2e-tunnel.sh agent/gate.sh
             agent/macos/package.sh agent/macos/icons/render.sh
             session-host/gate.sh
             ios/core/gate.sh ios/scripts/build-core.sh
-            release/image-walk.sh
 
   workflows:
     name: Workflows (actionlint, zizmor)

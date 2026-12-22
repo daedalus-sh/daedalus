@@ -1,50 +1,7 @@
-//! The local API: the one door the Daedalus app uses to reach the
-//! controller — a unix socket on the box, mounted into the app's container
-//! (PLAN, feature 13). Served only where the role says so (role.rs
-//! `api_socket`: the controller); a node never listens on one.
-//!
-//! **Who may connect.** Every connection is checked by its peer's
-//! credentials (`SO_PEERCRED`): the agent's own uid is always served, and
-//! so are the HOST uids config.toml lists in `[controller]
-//! api_allowed_uids` (`peer_allowed`); anyone else gets a `forbidden` line
-//! and a closed connection. Under rootless podman a container's uid 0 is
-//! the operator's uid on the host — the controller's own — but the
-//! published app image runs as `node` (container uid 1000, host uid
-//! 100999), so the app's container passes only if nix lists that uid or
-//! runs the container with `--userns=keep-id` (which maps the operator in
-//! as itself); the agent supports both and chooses neither. The socket is
-//! 0600 in a directory made 0700 (os `serve_local_socket`); with uids
-//! listed, 0666 in one made 0711 — the kernel would refuse their connect
-//! to a 0600 socket before the peer check ran, so the check is the gate.
-//!
-//! **Limits.** At most `MAX_CONNECTIONS` connections at once (one more gets
-//! `busy` and is closed); `hello` must arrive within `HELLO_DEADLINE` or
-//! the connection is closed; a write that cannot complete within
-//! `WRITE_TIMEOUT` — a peer that stopped reading — breaks the connection
-//! and tears it down, so no peer can pin a thread. Each connection is a
-//! few threads and two descriptors: the unit nix writes should give the
-//! process room (`LimitNOFILE`).
-//!
-//! **Framing.** Newline-delimited JSON, one object per line, a line at most
-//! `MAX_LINE` bytes. A request is `{"id":<u64>,"m":"<method>","p":{…}}`,
-//! answered by `{"id":…,"ok":…}` or `{"id":…,"err":{"code","msg"}}`; an
-//! event is `{"e":"<name>","p":{…}}`. Requests are handled concurrently
-//! (up to `MAX_IN_FLIGHT` per connection), so answers can come back in
-//! another order than asked — match them by `id`. wire.rs has every type
-//! and pins each one's JSON.
-//!
-//! **Versioned.** The first request on a connection must be
-//! `hello` `{"api":1,"client":"<name/version>"}`; its answer says the
-//! agent's version, mode, hostname and capabilities. A client asking for
-//! another API version gets a `version` error carrying the one this agent
-//! speaks (`API_VERSION`) — the version is read before anything else in
-//! `hello`, and unknown fields there and in the envelope are ignored, so a
-//! newer client always gets that answer (wire.rs); anything before a
-//! `hello` gets `bad_request`.
-//! The app and the controller ship from one engine rev, but the app moves
-//! on save (dev mode) and the controller with a lock bump: the app compares
-//! `hello`'s version with the release its engine builds and says so when
-//! they differ, rather than reading a contract it does not share.
+//! What the controller can be asked: its methods, called in its own process
+//! by the web front (service/web/), the runner pass and the machines' owner.
+//! No socket serves them: the one the Node app used went with it (wave
+//! 6.10.2).
 //!
 //! **Fixed verbs.** The "no shell" rule: each method is a fixed verb with
 //! typed parameters (wire.rs `ApiRequest`, one list with each method's
@@ -53,8 +10,6 @@
 //!
 //! | method             | answers                                               | needs                   |
 //! |--------------------|-------------------------------------------------------|-------------------------|
-//! | `hello`            | `HelloOk`                                              | first on the connection |
-//! | `events.subscribe` | `{}`, then the events below                           | —                       |
 //! | `system.info`      | `SystemInfo`: version, mode, OS, uptime, role, capabilities | —                  |
 //! | `claude.status`    | `ClaudeStatus`: the session's last report              | `claude.remote_control` |
 //! | `claude.restart`   | `Queued`; the session restarts the server (`unavailable` while off or no session reports) | `claude.remote_control` |
@@ -77,36 +32,24 @@
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock, with one model binding changed when `bind` names it: `committed`, `unchanged`, `stale` (the file is not `base`), `binding_stale` (the binding is not at `bind.expected`) or `refused` | `nodes.file` |
-//! | `enrollment.device` | `DeviceDecision`: current grant for one authenticated phone operation | `controller` |
-//! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
-//! | `machines.write` | `MachinesWritten`: one of Node's own writes to a machine's row `{kind, input}` (`observed`, `policy_request`, `device`, `approve`, `restore`, `pair_facts`; decisions/exec/door.rs), on the registry while Rust owns the machines (wave 6.3.4), `unavailable` otherwise; `value` is what the repository function answers | `controller` |
 //! | `machines.unknown` | `MachinesUnknownRuns`: the machines' runs that ended `unknown` (sent without an answer, nothing to inspect: neither applied nor cancelled, never sent again), newest first; empty unless Rust owns the machines | `controller` |
-//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`, and the game loop's `league_latest`, `league_games`, `league_frames`, `aoe_clients`, `aoe_games`, `aoe_ops`, `aoe_names`) the controller holds, each the image its passive copy is fed, so the app reads them here while Rust owns the machines (wave 6.3.5); a game table takes `{only: {column, value}}`, `{omit: [column]}` (each answered `true` or `null`) and `{sizeOnly}`, and answers its `size`; `unavailable` otherwise | `controller` |
-//! | `gateway.sync` | `GatewaySynced`: the gateway sync while Rust owns the machines (wave 6.3.4, decisions/exec/gateway.rs) `{mode}`: `last` (the last run's summary), `request` (a run soon), `now` (the next run's summary, waiting up to five minutes); `unavailable` otherwise | `controller` |
-//! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
-//! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
-//! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
-//! | `preferences.theme` | `ThemePreference`: the stored theme `{presetId, scheme}` or null, for the app's sign-in page (wave 6.5.6, apply/preferences.rs) | `site.draft` |
+//! | `machines.rows` | `MachineRows`: every row of `{table}` (`nodes`, `runners`, `runner_jobs`) the controller holds (wave 6.3.5); `unavailable` unless Rust owns the machines | `controller` |
 //! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): `{changed, site, blocked, digest}`, the digest naming this plan | `site.draft` |
-//! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
-//! | `apply.discard` | `ApplyDiscarded`: discard pending edits as `{actor}`, only with the Rust registry writer | `apply.runner` and `site.draft` |
 //! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor, digest}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy`, `unavailable`, or `changed` when the digest is not this plan's (nothing written, the plan to review now in the answer) | `apply.runner` |
 //! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
 //! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
 //! | `updates.queue.run` | `RootRunOk`: the queue as one detached `image-update` run `{actor, sha256}`, its batch claimed in the store if it is the queue the caller read | `updates.store` |
 //! | `updates.runs` | `UpdatesRunList`: the update runs after `{after?}`: pending, running, uncertain, applied or cancelled | `updates.store` |
-//! | `updates.list.read` / `.write` | `UpdatesList` / `UpdatesListWritten`: a list as last computed `{name}` / kept `{name, body, checked_at}` | `updates.store` |
+//! | `updates.list.write` | `UpdatesListWritten`: a list as last computed, kept `{name, body, checked_at}` | `updates.store` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
-//! | `modules.call`     | `ModuleCalled`: one call a module declares `{module, call, inputs}` (D19), made by the modules reader and cut to its declared fields; `null` when unanswered; `bad_request` for one not declared (calls.rs) | `controller` |
 //! | `santree.status`   | `SantreeStatus`: the session host from its status file — `running`, `stale`, `stopped` or `missing`, its version, whether a restart would apply a newer build, its live PTYs and connections by machine, and why the controller cannot read it or write its allow-list (session_host.rs) | `santree` |
 //!
 //! `root.run` answers when the verb's unit has finished, which can be
-//! minutes: a client gives it a timeout of its own, or asks `detach` and
-//! reads the rest with `root.follow`, so a long verb holds neither a
-//! request slot nor a client's wait. Every run's lines and outcome are kept
-//! for an hour after it ends, whoever asked (root/runs.rs). It is the only
-//! door to the root helper — the app never connects to that socket.
+//! minutes: a caller asks `detach` and reads the rest with `root.follow`,
+//! so a long verb holds nobody's wait. Every run's lines and outcome are
+//! kept for an hour after it ends, whoever asked (root/runs.rs). It is the
+//! only door to the root helper.
 //!
 //! The `nodes.*` methods read and steer the machines connected to the
 //! controller (controller/link/). Their selector is a node id — sixteen
@@ -142,22 +85,20 @@
 //! follows a session host; `controller` where it holds its link key. A
 //! method whose capability is absent answers `unsupported`.
 //!
-//! **Events** (wire.rs `ApiEvent`) are what the app must act on: `nodes.left`
-//! `{id}` when an approved machine logs out (the link's `leave`: the app
-//! forgets it and deletes its wg-easy client); `nodes.policy_request` `{id,
-//! changes}` when an approved machine's user asks for one of its settings
-//! (the link's `policy_request`: the app writes the keys `changes` names and
-//! sends the set again; never santree on). The machine that asked is
-//! answered only once a subscriber took the event. A subscriber that does
-//! not read fills its queue (`EVENT_QUEUE`) and loses the events after
-//! that, never the connection. Everything else is read when it is wanted.
+//! **Events** (wire.rs `ApiEvent`), for whoever in the controller
+//! subscribed: `nodes.left` `{id}` when an approved machine logs out (the
+//! link's `leave`); `nodes.policy_request` `{id, changes}` when an approved
+//! machine's user asks for one of its settings (the link's
+//! `policy_request`; never santree on), and the games' readings
+//! (service/machines_owner/tail.rs, service/web/{frames,games}.rs). The
+//! machine that asked is answered only once a subscriber took the event. A
+//! subscriber that does not read fills its queue (`EVENT_QUEUE`) and loses
+//! the events after that.
 
 pub(crate) mod apply;
 mod builds;
 mod calls;
-pub mod conn;
 mod deploy_effect;
-mod draft;
 pub(crate) mod phone;
 mod updates;
 pub(crate) use calls::declared as declared_call;
@@ -175,17 +116,9 @@ use crate::api::{capabilities, Serves, API_VERSION};
 use crate::core::config::{Config, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::shared::{ControllerParts, Shared};
-use crate::ipc::rpc::{ApiError, ErrorCode, Events};
+use crate::ipc::rpc::{ApiError, ErrorCode};
 use crate::link::wire::Policy;
 
-/// Requests one connection may have in flight before `busy`.
-pub const MAX_IN_FLIGHT: usize = 32;
-/// Connections served at once.
-pub const MAX_CONNECTIONS: usize = 16;
-/// How long a new connection has to send `hello`.
-pub const HELLO_DEADLINE: Duration = Duration::from_secs(10);
-/// How long one write may block before the peer is taken for gone.
-pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest `root.run` waits for any one line from the root helper: a
 /// backstop only — the helper answers within its verb's own timeout.
 pub const ROOT_SILENCE: Duration = Duration::from_secs(2 * 60 * 60);
@@ -198,68 +131,9 @@ pub const ROOT_DETACH_WAIT: Duration = Duration::from_secs(30);
 /// refused to `root.run`.
 pub const NODES_FILE_VERB: &str = "nodes-file";
 
-/// `machines.write` (wave 6.3.4): one of Node's own writes to a
-/// machine's row, on the controller's registry (decisions/exec/door.rs),
-/// then the journal into the `nodes` copy Node reads back. `unavailable`
-/// while the machines are not Rust's, or paused in a handoff: Node writes
-/// nothing then. Two kinds are the runner pass's (wave 6.3.4): `runner_job`,
-/// one job GitHub delivered (Node's webhook, `recordJob`), into the
-/// controller's `runner_jobs` and a pass woken; `runner_notes`, what the last
-/// pass said, for the Runners tab.
-fn machines_write(p: wire::MachinesWrite) -> Result<wire::MachinesWritten, ApiError> {
-    use crate::controller::decisions::exec::door;
-    use daedalus_store::{ownership::Executor, Store};
-    use rand_core::{OsRng, RngCore};
-    const RUNNERS: [&str; 2] = ["runner_job", "runner_notes"];
-    if !door::KINDS.contains(&p.kind.as_str()) && !RUNNERS.contains(&p.kind.as_str()) {
-        return Err(ApiError::new(
-            ErrorCode::BadRequest,
-            format!("`machines.write`: no kind `{}`", p.kind),
-        ));
-    }
-    let unavailable = |m: &str| ApiError::new(ErrorCode::Unavailable, m.to_owned());
-    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
-        .ok_or_else(|| unavailable("the controller keeps no store"))?;
-    let failed = |e: anyhow::Error| {
-        tracing::warn!(error = %format!("{e:#}"), "a machine row not written");
-        ApiError::new(ErrorCode::Internal, format!("`machines.write`: {e:#}"))
-    };
-    let mut store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
-    let owner = store.machines_owner().map_err(failed)?;
-    let Some(owner) = owner.filter(|o| o.executor == Executor::Rust && !o.paused) else {
-        return Err(unavailable("Rust does not own the machines now"));
-    };
-    if p.kind == "runner_notes" {
-        let value = crate::service::runners::last_pass();
-        return Ok(wire::MachinesWritten { value });
-    }
-    let mut key = [0u8; 16];
-    OsRng.fill_bytes(&mut key);
-    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
-    let call = door::Call {
-        fence: owner.fence(),
-        principal: "node",
-        key: &hex::encode(key),
-        now: &now,
-    };
-    let value = if p.kind == "runner_job" {
-        crate::service::runners::record_job(&mut store, owner.fence(), &p.input).map_err(failed)?;
-        serde_json::Value::Null
-    } else {
-        door::write(&mut store, &call, &p.kind, &p.input).map_err(failed)?
-    };
-    Ok(wire::MachinesWritten { value })
-}
-
 /// `machines.rows` (wave 6.3.5): one table's rows as the registry holds
-/// them, the images the passive copy is fed, so the app's reads come here
-/// instead of the copy once replication stops. The game tables (6.3.5,
-/// continued) are the Gaming tab's first paint: a game's rows by its id
-/// or key, the large bodies left out of a list, and each table's size as
-/// `league.history` and `aoe.history` report it. Answered while Rust owns the
-/// machines, paused or not (nothing writes them in a pause); `unavailable`
-/// otherwise, and Node, whose switch says the controller owns them, then
-/// reads nothing rather than a copy of unknown age.
+/// them. Answered while Rust owns the machines, paused or not (nothing
+/// writes them in a pause); `unavailable` otherwise.
 fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError> {
     use daedalus_store::{history::Table, ownership::Executor, Store};
     use wire::MachineRowsTable as T;
@@ -278,109 +152,21 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
     }
     let raw =
         |text: String| serde_json::value::RawValue::from_string(text).map_err(|e| failed(e.into()));
-    let game = match p.table {
-        T::Nodes | T::Runners | T::RunnerJobs => None,
-        T::LeagueLatest => Some(Table::LeagueLatest),
-        T::LeagueGames => Some(Table::LeagueGames),
-        T::LeagueFrames => Some(Table::LeagueFrames),
-        T::AoeClients => Some(Table::AoeClients),
-        T::AoeGames => Some(Table::AoeGames),
-        T::AoeOps => Some(Table::AoeOps),
-        T::AoeNames => Some(Table::AoeNames),
+    let images = |table| -> Result<Vec<_>, ApiError> {
+        let images = store.game_images(table).map_err(failed)?;
+        images.into_iter().map(raw).collect()
     };
-    let Some(table) = game else {
-        if p.only.is_some() || p.omit.is_some() || p.size_only.is_some() {
-            return Err(ApiError::new(
-                ErrorCode::BadRequest,
-                "`machines.rows`: only a game table is picked from, cut or sized".to_owned(),
-            ));
-        }
-        let rows = match p.table {
-            T::Nodes => store
-                .machines()
-                .map_err(failed)?
-                .into_iter()
-                .map(|row| raw(serde_json::Value::Object(row).to_string()))
-                .collect::<Result<_, _>>()?,
-            T::Runners => store
-                .game_images(Table::Runners)
-                .map_err(failed)?
-                .into_iter()
-                .map(raw)
-                .collect::<Result<_, _>>()?,
-            _ => store
-                .game_images(Table::RunnerJobs)
-                .map_err(failed)?
-                .into_iter()
-                .map(raw)
-                .collect::<Result<_, _>>()?,
-        };
-        return Ok(wire::MachineRows { rows, size: None });
+    let rows = match p.table {
+        T::Nodes => store
+            .machines()
+            .map_err(failed)?
+            .into_iter()
+            .map(|row| raw(serde_json::Value::Object(row).to_string()))
+            .collect::<Result<_, _>>()?,
+        T::Runners => images(Table::Runners)?,
+        T::RunnerJobs => images(Table::RunnerJobs)?,
     };
-    let (count, bytes) = store.game_size(table).map_err(failed)?;
-    let size = Some(wire::MachineRowsSize { rows: count, bytes });
-    if p.size_only == Some(true) {
-        return Ok(wire::MachineRows { rows: vec![], size });
-    }
-    let omit: Vec<&str> = p.omit.iter().flatten().map(String::as_str).collect();
-    let only = p.only.as_ref().map(|o| (o.column.as_str(), &o.value));
-    let rows = store
-        .game_rows(table, only, &omit)
-        .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("`machines.rows`: {e:#}")))?
-        .into_iter()
-        .map(raw)
-        .collect::<Result<_, _>>()?;
-    Ok(wire::MachineRows { rows, size })
-}
-
-/// `gateway.sync` (wave 6.3.4): the app's gateway sync, forwarded here
-/// while Rust owns the machines; refused otherwise, so two writers never
-/// share the gateway's model list.
-pub(crate) fn gateway_sync(p: wire::GatewaySyncAsk) -> Result<wire::GatewaySynced, ApiError> {
-    use crate::controller::decisions::exec::gateway as slot;
-    use daedalus_store::{ownership::Executor, Store};
-    let unavailable =
-        || ApiError::new(ErrorCode::Unavailable, "Rust does not own the machines now");
-    let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {
-        return Err(unavailable());
-    };
-    let failed =
-        |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`gateway.sync`: {e:#}"));
-    let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
-    let rust = store
-        .machines_owner()
-        .map_err(failed)?
-        .is_some_and(|o| o.executor == Executor::Rust && !o.paused);
-    drop(store);
-    if !rust {
-        return Err(unavailable());
-    }
-    let summary = match p.mode {
-        wire::GatewaySyncMode::Last => slot::last(),
-        wire::GatewaySyncMode::Request => {
-            slot::request();
-            None
-        }
-        wire::GatewaySyncMode::Now => slot::sync_now(),
-    };
-    Ok(wire::GatewaySynced {
-        summary: summary.map(|s| wire::GatewaySyncSummary {
-            at: s.at as f64,
-            created: s.created,
-            updated: s.updated,
-            deleted: s.deleted,
-            kept: s.kept,
-            skipped: s
-                .skipped
-                .into_iter()
-                .map(|k| wire::GatewaySkipped {
-                    alias: k.alias,
-                    why: k.why,
-                })
-                .collect(),
-            error: s.error,
-        }),
-    })
+    Ok(wire::MachineRows { rows })
 }
 
 /// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
@@ -439,38 +225,6 @@ fn nodes_file_outcome(
     }
 }
 
-/// The door's policy (door.rs), what the socket enforces before a
-/// connection reaches `conn`: the peer's uid, as the kernel states it, is
-/// this agent's own or one config.toml lists (`peer_allowed`, a peer whose
-/// credentials could not be read refused); `hello` within its deadline;
-/// the file modes opened to others when uids are listed.
-/// Whom the API serves: this agent's own uid and the listed ones — root
-/// only when it is the agent's own.
-fn allowed(own_uid: u32, listed: &[u32]) -> crate::ipc::door::Allowed {
-    crate::ipc::door::Allowed {
-        peers: std::iter::once(own_uid)
-            .chain(listed.iter().copied())
-            .map(crate::ipc::door::Peer::Uid)
-            .collect(),
-    }
-}
-
-pub fn policy(cfg: &Config) -> crate::ipc::door::Policy {
-    let listed = &cfg.controller.api_allowed_uids;
-    let allowed = allowed(crate::os::own_uid().unwrap_or(u32::MAX), listed);
-    crate::ipc::door::Policy {
-        what: "api",
-        allow: Arc::new(move |p| crate::ipc::door::peer_allowed(p, &allowed)),
-        refusal: Arc::new(refusal),
-        busy: crate::ipc::door::busy(MAX_CONNECTIONS),
-        max_connections: MAX_CONNECTIONS,
-        first_line: HELLO_DEADLINE,
-        write_timeout: WRITE_TIMEOUT,
-        whole: None,
-        open_to_others: !listed.is_empty(),
-    }
-}
-
 /// What the methods read: the service's shared state and what this agent
 /// is.
 #[derive(Clone)]
@@ -491,8 +245,6 @@ pub struct Api {
     updates_verbs: Option<std::path::PathBuf>,
     /// The module keys go to their own files in the Apply (wave 6.5.5).
     modules_writer: bool,
-    /// `MAX_IN_FLIGHT`, except in the tests of the `busy` answer.
-    max_in_flight: usize,
 }
 
 impl Api {
@@ -522,32 +274,7 @@ impl Api {
                 .as_ref()
                 .map(|u| u.verbs_dir.to_path_buf()),
             modules_writer: cfg.controller.modules_writer,
-            max_in_flight: MAX_IN_FLIGHT,
         }
-    }
-
-    pub fn max_in_flight(&self) -> usize {
-        self.max_in_flight
-    }
-
-    #[cfg(test)]
-    pub fn with_max_in_flight(mut self, n: usize) -> Self {
-        self.max_in_flight = n;
-        self
-    }
-
-    pub fn hello(&self) -> wire::HelloOk {
-        wire::HelloOk {
-            api: API_VERSION,
-            version: crate::VERSION.into(),
-            mode: self.role.mode,
-            hostname: crate::core::facts::hostname(),
-            capabilities: self.capabilities.clone(),
-        }
-    }
-
-    pub fn events(&self) -> &Events {
-        &self.shared.events
     }
 
     fn has(&self, capability: Capability) -> Result<(), ApiError> {
@@ -561,15 +288,10 @@ impl Api {
         }
     }
 
-    /// One method, after `hello` (conn.rs answers `hello` and
-    /// `events.subscribe`, which belong to the connection).
+    /// One method.
     pub fn call(&self, req: ApiRequest) -> Result<Box<RawValue>, ApiError> {
         use ApiRequest as R;
         match req {
-            R::Hello(_) | R::EventsSubscribe => Err(ApiError::new(
-                ErrorCode::BadRequest,
-                "`hello` and `events.subscribe` belong to the connection",
-            )),
             R::SystemInfo => to_value(&self.system_info()),
             R::ClaudeStatus => {
                 self.has(Capability::ClaudeRemoteControl)?;
@@ -681,10 +403,6 @@ impl Api {
                     .map_err(|e| ApiError::new(ErrorCode::Unavailable, e))?;
                 to_value(&c.info())
             }
-            R::ModulesCall(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&calls::call(p)?)
-            }
             R::SantreeStatus => {
                 self.has(Capability::Santree)?;
                 let host = self
@@ -701,22 +419,6 @@ impl Api {
                 self.has(Capability::NodesFile)?;
                 to_value(&self.nodes_write_file(p)?)
             }
-            R::EnrollmentDevice(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&wire::DeviceDecision {
-                    id: phone::device(&p).ok(),
-                })
-            }
-            R::EnrollmentPhone(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&wire::PhoneDecision {
-                    allowed: phone::allowed(&p).unwrap_or(false),
-                })
-            }
-            R::MachinesWrite(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&machines_write(p)?)
-            }
             R::MachinesUnknown => {
                 self.has(Capability::Controller)?;
                 to_value(&machines_unknown()?)
@@ -725,38 +427,10 @@ impl Api {
                 self.has(Capability::Controller)?;
                 to_value(&machines_rows(p)?)
             }
-            R::GatewaySync(p) => {
-                self.has(Capability::Controller)?;
-                to_value(&gateway_sync(p)?)
-            }
-            R::SiteDraftRead => {
-                self.has(Capability::SiteDraft)?;
-                to_value(&draft::read()?)
-            }
-            R::SiteDraftWrite(p) => {
-                self.has(Capability::SiteDraft)?;
-                to_value(&draft::write(p)?)
-            }
-            R::SiteDraftHandoff(p) => {
-                self.has(Capability::SiteDraft)?;
-                to_value(&draft::handoff(p)?)
-            }
-            // Not sensitive: the sign-in page draws with it.
-            R::PreferencesTheme => {
-                self.has(Capability::SiteDraft)?;
-                to_value(&apply::theme_preference()?)
-            }
-            // Reads, beside the app's own Apply too: only the draft must be
-            // the store's, since they plan from it.
             R::ApplyPreview => {
                 self.has(Capability::SiteDraft)?;
                 to_value(&self.apply_preview()?)
             }
-            R::ApplySite => {
-                self.has(Capability::SiteDraft)?;
-                to_value(&self.apply_site()?)
-            }
-            R::ApplyDiscard(p) => to_value(&self.apply_discard(&p.actor, &crate::util::mint_id())?),
             R::ApplyRun(p) => {
                 self.has(Capability::ApplyRunner)?;
                 to_value(&self.apply_run(p)?)
@@ -778,10 +452,6 @@ impl Api {
                 self.has(Capability::UpdatesStore)?;
                 self.updates_reconcile();
                 to_value(&updates::runs(p)?)
-            }
-            R::UpdatesListRead(p) => {
-                self.has(Capability::UpdatesStore)?;
-                to_value(&updates::list_read(p)?)
             }
             R::UpdatesListWrite(p) => {
                 self.has(Capability::UpdatesStore)?;
@@ -1439,77 +1109,10 @@ pub(super) fn desired_entries(
         .collect()
 }
 
-/// Serve the API on the socket config.toml names (`Config::api_socket`)
-/// until the returned handle is dropped, which removes the socket.
-pub fn serve(cfg: &Config, shared: Arc<Shared>) -> Result<crate::os::LocalSocket> {
-    let path = cfg.api_socket();
-    let api = Arc::new(Api::new(shared, cfg));
-    let socket = crate::os::serve_local(&path, &policy(cfg), move |c| {
-        conn::serve_connection(Arc::clone(&api), c);
-    })?;
-    tracing::info!(
-        socket = %path.display(),
-        api = API_VERSION,
-        allowed_uids = ?cfg.controller.api_allowed_uids,
-        "local API answering"
-    );
-    Ok(socket)
-}
-
-/// The line a refused peer gets before its connection is closed.
-pub fn refusal(peer: Option<&crate::ipc::door::Peer>) -> String {
-    crate::ipc::door::refusal(
-        "this socket",
-        peer,
-        "the agent's own uid and controller.api_allowed_uids",
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::Value;
-
-    #[test]
-    fn the_agents_own_uid_and_the_listed_ones_are_served() {
-        use crate::ipc::door::{peer_allowed, Peer};
-        let served = |peer: Option<u32>, own: u32, listed: &[u32]| {
-            peer_allowed(peer.map(Peer::Uid).as_ref(), &allowed(own, listed))
-        };
-        assert!(served(Some(1000), 1000, &[]));
-        // Another user on the machine, root included.
-        assert!(!served(Some(1001), 1000, &[]));
-        assert!(!served(Some(0), 1000, &[]));
-        // Credentials that could not be read are no credentials.
-        assert!(!served(None, 1000, &[]));
-        assert!(!served(None, 1000, &[100999]));
-        // An agent run as root serves root and nobody else.
-        assert!(served(Some(0), 0, &[]));
-        assert!(!served(Some(1000), 0, &[]));
-        // The published app image's `node` user, when nix lists it; the
-        // agent's own uid stays served whatever the list says.
-        assert!(served(Some(100999), 1000, &[100999]));
-        assert!(served(Some(1000), 1000, &[100999]));
-        assert!(!served(Some(100998), 1000, &[100999]));
-        // A SID is never a uid.
-        assert!(!peer_allowed(
-            Some(&Peer::Sid("S-1-5-18".into())),
-            &allowed(1000, &[])
-        ));
-    }
-
-    #[test]
-    fn the_lines_a_closed_connection_gets() {
-        assert_eq!(
-            refusal(Some(&crate::ipc::door::Peer::Uid(1001))),
-            "{\"id\":null,\"err\":{\"code\":\"forbidden\",\"msg\":\"uid 1001 may not use this socket \
-             (the agent's own uid and controller.api_allowed_uids may)\"}}\n"
-        );
-        assert_eq!(
-            crate::ipc::door::busy(16),
-            "{\"id\":null,\"err\":{\"code\":\"busy\",\"msg\":\"at most 16 connections at once\"}}\n"
-        );
-    }
 
     /// The app's set: the policy the machine is sent and the offer the
     /// controller keeps; the session host is the controller's to name.
@@ -1549,8 +1152,156 @@ mod tests {
         assert_eq!(named.unwrap_err().code, ErrorCode::BadRequest);
     }
 
-    /// A request as the app writes it, through the typed door.
-    #[cfg(unix)]
+    fn controller(extra: &str) -> (Arc<Shared>, Api) {
+        let cfg: Config = toml::from_str(&format!("mode = \"controller\"\n{extra}")).unwrap();
+        let shared = Arc::new(Shared::new(
+            cfg.role(),
+            crate::core::facts::Facts::default(),
+            crate::core::state::State::default(),
+            cfg.initial_policy(),
+            crate::util::Shutdown::new(),
+        ));
+        let api = Api::new(Arc::clone(&shared), &cfg);
+        (shared, api)
+    }
+
+    /// `ask_api`, its answer or error as JSON.
+    fn ask(api: &Api, m: &str, p: Value) -> Value {
+        match ask_api(api, m, p) {
+            Ok(raw) => {
+                serde_json::json!({ "ok": serde_json::from_str::<Value>(raw.get()).unwrap() })
+            }
+            Err(e) => serde_json::json!({ "err": e }),
+        }
+    }
+
+    #[test]
+    fn claude_status_and_restart() {
+        let (shared, api) = controller("[controller]\nclaude_remote_control = true\n");
+        // Nothing reported yet: nothing to restart.
+        assert_eq!(
+            ask(&api, "claude.status", Value::Null)["ok"],
+            serde_json::json!({"reporting":false,"wanted":true,"report":null})
+        );
+        let early = ask(&api, "claude.restart", Value::Null);
+        assert_eq!(early["err"]["code"], "unavailable");
+        assert!(early["err"]["msg"].as_str().unwrap().contains("no session"));
+        assert!(!shared.claude.instruction_waiting());
+
+        let report = |pid| crate::claude::Report {
+            state: crate::claude::ClaudeState::Running,
+            pid: Some(pid),
+            ..Default::default()
+        };
+        let policy = shared.settings.policy();
+        assert!(!shared.claude.take_report(report(10), &policy).restart);
+        assert_eq!(
+            ask(&api, "claude.restart", Value::Null)["ok"],
+            serde_json::json!({"queued":true})
+        );
+        assert!(shared.claude.instruction_waiting());
+        assert!(
+            shared.claude.take_report(report(11), &policy).restart,
+            "the restart rides the next report, once"
+        );
+        assert!(!shared.claude.instruction_waiting());
+        let status = ask(&api, "claude.status", Value::Null);
+        assert_eq!(status["ok"]["report"]["pid"], 11);
+        assert_eq!(status["ok"]["reporting"], true);
+
+        // Off in the config: not offered.
+        let (shared, off) = controller("");
+        assert_eq!(
+            ask(&off, "claude.restart", Value::Null)["err"]["code"],
+            "unsupported"
+        );
+        assert!(!shared.claude.instruction_waiting());
+    }
+
+    #[test]
+    fn the_roster_and_the_session_verbs() {
+        const ID: &str = "abdda3a9-0cb2-43f1-b13e-37f25a755fce";
+        let verb = |action: &str, id: &str| serde_json::json!({"action": action, "id": id});
+        // Off in the config: neither is offered.
+        let (_, off) = controller("");
+        for (m, p) in [
+            ("claude.roster", Value::Null),
+            ("claude.session", verb("resume", ID)),
+        ] {
+            assert_eq!(ask(&off, m, p)["err"]["code"], "unsupported");
+        }
+
+        let (shared, api) = controller("[controller]\nclaude_remote_control = true\n");
+        assert_eq!(
+            ask(&api, "claude.roster", Value::Null)["ok"],
+            serde_json::json!({"reporting":false,"roster":null})
+        );
+        // No session reports yet: nobody to run it.
+        assert_eq!(
+            ask(&api, "claude.session", verb("resume", ID))["err"]["code"],
+            "unavailable"
+        );
+        // Selectors and parameters are checked before anything.
+        for (m, p) in [
+            ("claude.session", verb("resume", "0a1b2c3d")),
+            ("claude.session", verb("remove", "../x")),
+            (
+                "claude.session",
+                serde_json::json!({"action":"resume","id":ID,"cwd":"/"}),
+            ),
+            ("claude.roster", serde_json::json!({"x":1})),
+        ] {
+            let bad = ask(&api, m, p);
+            assert_eq!(bad["err"]["code"], "bad_request", "{bad}");
+        }
+
+        let policy = shared.settings.policy();
+        shared.claude.take_report(
+            crate::claude::Report {
+                state: crate::claude::ClaudeState::Running,
+                ..Default::default()
+            },
+            &policy,
+        );
+        shared.claude.set_roster(crate::claude::Roster {
+            reported_at: "t".into(),
+            transcript_total: 4,
+            ..Default::default()
+        });
+        let roster = ask(&api, "claude.roster", Value::Null);
+        assert_eq!(roster["ok"]["reporting"], true);
+        assert_eq!(roster["ok"]["roster"]["transcript_total"], 4);
+        let resume = ask(&api, "claude.session", verb("resume", ID));
+        assert_eq!(resume["ok"]["queued"], true);
+        let request = resume["ok"]["request"].as_str().unwrap();
+        assert_eq!(request.len(), 16);
+        ask(&api, "claude.session", verb("stop", "0a1b2c3d"));
+        assert!(shared.claude.instruction_waiting());
+        // Handed to the session once, with the next report.
+        let answer = shared.claude.take_report(Default::default(), &policy);
+        assert_eq!(answer.sessions.len(), 2);
+        assert_eq!(answer.sessions[0].id, ID);
+        assert_eq!(answer.sessions[0].request, request);
+        assert_eq!(answer.sessions[1].id, "0a1b2c3d");
+        assert!(shared
+            .claude
+            .take_report(Default::default(), &policy)
+            .sessions
+            .is_empty());
+        // A session that is not taking them is not piled on.
+        for _ in 0..crate::core::shared::MAX_QUEUED_SESSIONS {
+            assert!(shared
+                .claude
+                .queue_session(crate::claude::SessionAction::Stop, "0a1b2c3d".into())
+                .is_some());
+        }
+        assert_eq!(
+            ask(&api, "claude.session", verb("stop", "0a1b2c3d"))["err"]["code"],
+            "busy"
+        );
+    }
+
+    /// A request by its method's name, through the typed parse.
     fn ask_api(api: &Api, m: &str, p: Value) -> Result<Box<RawValue>, ApiError> {
         crate::ipc::rpc::Request {
             id: 1,

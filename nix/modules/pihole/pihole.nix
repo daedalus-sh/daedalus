@@ -142,7 +142,7 @@ in
           # No `hosts` here: the reservations are the encrypted
           # dhcp-hostsfile, which nix cannot read at eval (sops decrypts at
           # activation). daedalus reads the decrypted file at runtime
-          # instead (fleet.dashboard.pihole below).
+          # instead (pihole-daedalus-dhcp below).
         };
       };
 
@@ -152,7 +152,7 @@ in
     # restart below makes the new lines land (dnsmasq reads hostsfiles at
     # startup). daedalus's network page reads the same source through the
     # render below — one encrypted file, two readers — and a rotation
-    # re-renders that copy too; the container reads new bytes on its next
+    # re-renders that copy too; the controller reads new bytes on its next
     # request.
     sops.secrets."pihole-dhcp-hosts" = lib.mkIf haveReservations {
       sopsFile = config.fleet.site.moduleVault + "/pihole/dhcp-hosts.sops";
@@ -171,33 +171,21 @@ in
     #     /api/info/version reads /etc/pihole/versions, a file the Docker image
     #     writes and this installation has never had (it answers
     #     `internal_error`).
-    #   - the DHCP reservations, copied out of the encrypted hostsfile above.
-    #     A render rather than a bind of /run/secrets: the secret is
-    #     pihole-owned, and the copy is the operator's so rootless podman can
-    #     mount it. The DIRECTORY, not the file: /run/secrets entries are
-    #     symlinks that move on rotation, and a single-file bind would pin the
-    #     old inode. Not /run/app-daedalus: that is the container unit's
-    #     RuntimeDirectory, wiped when the container stops.
-    fleet.dashboard.pihole = {
-      env = {
-        PIHOLE_VERSION = config.services.pihole-ftl.package.version;
-      }
-      // lib.optionalAttrs haveReservations { DHCP_HOSTS_PATH = "/dhcp/hosts"; };
-      volumes = lib.optional haveReservations "/run/pihole-daedalus:/dhcp:ro";
-    };
+    fleet.dashboard.pihole.env.PIHOLE_VERSION = config.services.pihole-ftl.package.version;
+    # The DHCP reservations, copied out of the encrypted hostsfile above: the
+    # secret is pihole-owned, and the copy is the operator's, whom the
+    # controller runs as.
     systemd.services.pihole-daedalus-dhcp =
       lib.mkIf (config.fleet.modules.daedalus.enable && haveReservations)
         (mkSecretRender {
           description = "Render the DHCP reservations for daedalus's network page";
-          gates = [ "podman-app-daedalus.service" ];
+          gates = [ "daedalus-controller.service" ];
           dir = "/run/pihole-daedalus";
           file = "/run/pihole-daedalus/hosts";
           prep = "DHCP_HOSTS=$(cat ${config.sops.secrets."pihole-dhcp-hosts".path})";
           content = "$DHCP_HOSTS";
         });
-    # The controller answers the machine reads beside Node (wave 6.3.2) and
-    # names a household machine from the same render; it runs as the
-    # operator, the render's owner.
+    # The controller names a household machine from the render.
     systemd.services.daedalus-controller.environment =
       lib.mkIf (config.fleet.modules.daedalus.enable && haveReservations)
         {

@@ -15,13 +15,13 @@
 //!
 //! `here` is the controller's own: its registry and runner tables
 //! (`machines.rows`, as Node's repositories read them), each machine's
-//! runner report (`nodes.runners`) and the last pass (`runner_notes`).
+//! runner report (`nodes.runners`) and the runner pass's last notes.
 use super::super::feeds;
 use super::super::machines::call;
 use super::super::nodes;
 use super::super::reports::{self, date_parse, decode, J, S};
 use super::{arr, b, field, items, n, o, s, text, Facts, Load, NULL};
-use crate::api::wire::{ApiRequest, MachineRowsTable, MachinesRowsAsk, MachinesWrite, NodeId};
+use crate::api::wire::{ApiRequest, MachineRowsTable, MachinesRowsAsk, NodeId};
 use daedalus_queries::actions::tabs::{
     self, Collection, RepoActions, RepoRunners, RunnersCollection,
 };
@@ -197,13 +197,7 @@ fn demand_of(repos: &[RepoActions], now: f64) -> [(f64, f64); 4] {
 /// `controllerRows(table)`: the controller's images, in its order. A refusal
 /// is the `.catch(() => [])` every caller puts on it.
 async fn rows(table: MachineRowsTable) -> Vec<J> {
-    let asked = call(ApiRequest::MachinesRows(MachinesRowsAsk {
-        table,
-        only: None,
-        omit: None,
-        size_only: None,
-    }))
-    .await;
+    let asked = call(ApiRequest::MachinesRows(MachinesRowsAsk { table })).await;
     let Ok(Ok(raw)) = asked else { return vec![] };
     reports::parse(raw.get())
         .map(|v| items(field(&v, "rows")).to_vec())
@@ -226,20 +220,9 @@ async fn runners_of(id: &str) -> (J, J) {
 }
 
 /// `passHere()`: the last pass's time and notes.
-async fn pass_here() -> J {
-    let asked = call(ApiRequest::MachinesWrite(MachinesWrite {
-        kind: "runner_notes".to_owned(),
-        input: serde_json::json!({}),
-    }))
-    .await;
-    let value = match asked {
-        Ok(Ok(raw)) => reports::parse(raw.get()).and_then(|v| field(&v, "value").cloned()),
-        _ => None,
-    };
-    let r = match value {
-        Some(v @ J::Obj(_)) => v,
-        _ => J::Obj(vec![]),
-    };
+fn pass_here() -> J {
+    let last = super::super::runners::live::last_pass();
+    let r = reports::parse(&last.to_string()).unwrap_or(J::Obj(vec![]));
     let notes = match field(&r, "notes") {
         Some(J::Arr(list)) => list
             .iter()
@@ -477,7 +460,7 @@ async fn load_here(f: &Facts, now: f64) -> J {
                 ),
             ]),
         ),
-        ("pass", pass_here().await),
+        ("pass", pass_here()),
     ])
 }
 

@@ -34,7 +34,6 @@ let
     data_dir = "/var/lib/engine-vm";
     telemetry = "minimal";
     controller = {
-      api_socket = "/run/daedalus-controller/api.sock";
       root_socket = "/run/daedalus-root/root.sock";
       listen = "127.0.0.1:43991";
       updates.verbs_dir = "/var/lib/daedalus-verbs";
@@ -50,14 +49,13 @@ let
     modules.monitoring.enable = false;
     daedalus = {
       claudeCheckOnly = false;
-      privateWeb = true;
     };
     config.repo = "/srv/fixture";
     site.path = "/srv/fixture/site";
     mail.sender = operator.gitEmail;
-    apps.daedalus = {
+    webApps.daedalus = {
       hostname = "controller.example.org";
-      auth.healthPath = "/health";
+      healthPath = "/health";
     };
     lanIp = "127.0.0.1";
     rebuildLock = "/run/lock/fixture.lock";
@@ -86,6 +84,7 @@ let
     exec ${lib.getExe agent} run
   '';
   command = pkgs.writeShellScriptBin "vm-call" ''
+    export VM_WEB_REVISION=${builtins.baseNameOf assets}
     exec ${pkgs.python3}/bin/python3 ${./call.py} "$@"
   '';
 in
@@ -127,8 +126,6 @@ pkgs.testers.runNixOSTest {
       )
       (_: {
         options.fleet = {
-          # One option each: `rootVerbs`, which root-helper.nix declares, is
-          # defined where `privateWeb` says.
           daedalus = lib.genAttrs (builtins.attrNames fleet.daedalus) (
             _: lib.mkOption { type = lib.types.raw; }
           );
@@ -197,10 +194,11 @@ pkgs.testers.runNixOSTest {
         DAEDALUS_UPDATES_REQUIRE_STORE = "1";
         DAEDALUS_ENGINE_READY = "/run/daedalus-controller/engine-ready";
         DAEDALUS_EDGE_UID = toString operator.uid;
-        DAEDALUS_WEB_HOST = fleet.apps.daedalus.hostname;
+        DAEDALUS_WEB_HOST = fleet.webApps.daedalus.hostname;
         DAEDALUS_WEB_CSP = "default-src 'self'";
         DAEDALUS_WEB_SOCKET = "/run/daedalus-controller/web.sock";
         DAEDALUS_WEB_ASSETS = assets;
+        DAEDALUS_MCP_VERBS = "/var/lib/daedalus-verbs";
       };
       serviceConfig = {
         User = operator.user;

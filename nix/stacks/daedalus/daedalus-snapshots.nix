@@ -1,8 +1,8 @@
-# daedalus-snapshots — the services and timers that keep the container's
-# read-only /run mounts current, each snapshot's service, timer and
-# monitoredJobs entry together. Most are ordered before the container so a
-# cold boot renders real facts; the ones that touch the network are not. The
-# scripts are snapshots-lib.nix. Part of the daedalus stack (daedalus.nix
+# daedalus-snapshots — the services and timers that keep the /run files the
+# controller reads current, each snapshot's service, timer and monitoredJobs
+# entry together. Most start with the controller, beside it and never ahead of
+# it: a page reads an absent file as "not yet". The ones that touch the
+# network wait for their timers. The scripts are snapshots-lib.nix. Part of the daedalus stack (daedalus.nix
 # holds the switch); never imports its siblings.
 {
   config,
@@ -89,7 +89,7 @@ in
       };
 
     # Refresh the published environments. A timer rather than an on-demand
-    # request/response through the bind mount: a container's env only changes
+    # request: a container's env only changes
     # when it restarts, so a page render should read a recent snapshot rather
     # than wait on a round trip through systemd.
     systemd.services.daedalus-env-snapshot = {
@@ -104,8 +104,7 @@ in
         "podman-rootless-ready.service"
         "linger-users.service"
       ];
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = asOperator // {
         Type = "oneshot";
         ExecStart = "${envSnapshotScript}/bin/daedalus-env-snapshot";
@@ -138,8 +137,7 @@ in
         "podman-rootless-ready.service"
         "linger-users.service"
       ];
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = asOperator // {
         Type = "oneshot";
         ExecStart = "${imageSnapshotScript}/bin/daedalus-image-snapshot";
@@ -170,9 +168,8 @@ in
     # what is wanted.
     fleet.monitoredJobs.daedalus-image-snapshot = { };
 
-    # Digest-vs-tag freshness. NOT ordered before the container, unlike the two
-    # snapshots above: this dials fifty registries, and a network probe must
-    # never gate the app's start — the reader treats an absent file as "not
+    # Digest-vs-tag freshness. NOT ordered before the controller: this dials fifty registries, and a network probe must
+    # never gate its start — the reader treats an absent file as "not
     # checked yet" and the pages simply show no freshness verdict.
     systemd.services.daedalus-image-freshness = {
       description = "Check digest-pinned images against where their tags point now";
@@ -239,16 +236,14 @@ in
     # drops to the operator only to publish (host/lib.sh).
     systemd.services.daedalus-system-snapshot = {
       description = "Publish SMART, ZFS and generation facts for daedalus";
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${systemSnapshotScript}/bin/daedalus-system-snapshot";
       };
     };
-    # The controller answers `machines.box_head` beside the app from the same
-    # file (the app reads it as HOST_FACTS_PATH); it runs as the operator, who
-    # owns the file.
+    # The controller answers `machines.box_head` from it; it runs as the
+    # operator, who owns the file.
     systemd.services.daedalus-controller.environment.DAEDALUS_CONTROLLER_HOST_FACTS =
       "${systemDir}/system.json";
 
@@ -271,16 +266,13 @@ in
     };
 
     # The builder's machinery, for Apps › Builder — only while the builder
-    # exists (builder.nix), like the /builder mount in container.nix. Root:
+    # exists (builder.nix). Root:
     # buildctl's socket, `zfs get`, the fence check's iptables and the push
-    # credential's root-0600 file all want it. Ordered before the container
-    # because the mount source must exist (rootless podman cannot create a
-    # root-owned /run dir). Its BuildKit read is bounded (host/builder-snapshot.sh),
-    # so a wedged daemon cannot hold the container's start.
+    # credential's root-0600 file all want it. Its BuildKit read is bounded
+    # (host/builder-snapshot.sh).
     systemd.services.daedalus-builder-snapshot = lib.mkIf builderOn {
       description = "Publish the builder's machinery for daedalus";
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${builderSnapshotScript}/bin/daedalus-builder-snapshot";
@@ -303,12 +295,9 @@ in
     # reads as "unknown" on the page, never as healthy, and this mail says why.
     fleet.monitoredJobs.daedalus-builder-snapshot = lib.mkIf builderOn { };
 
-    # Ordered before the container like the other snapshots, so a fresh boot
-    # has a repo.json before the first render of the settings page.
     systemd.services.daedalus-repo-snapshot = {
       description = "Publish the configuration and site repositories' state for daedalus";
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = sandboxedOperator [ repoDir ] // {
         Type = "oneshot";
         ExecStart = "${repoSnapshotScript}/bin/daedalus-repo-snapshot";
@@ -379,32 +368,25 @@ in
     # this project" — the exact opposite of what happened.
     fleet.monitoredJobs.daedalus-workspace-sync = { };
 
-    # Publish-only variant, ordered before the container for the same two
-    # reasons as the system snapshot: the mount source must exist (rootless
-    # podman cannot create a root-owned /run dir) and the page should have
-    # facts on a cold boot. No network in it — a GitHub outage must never gate
-    # the app's start (the image-freshness rule).
+    # Publish-only variant, so the page has facts on a cold boot. No network in
+    # it (the image-freshness rule).
     systemd.services.daedalus-workspace-publish = {
       description = "Publish the project workspace facts for daedalus";
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
       serviceConfig = sandboxedOperator workspaceDirs // {
         Type = "oneshot";
         ExecStart = "${mkWorkspaceSyncScript false}/bin/daedalus-workspace-publish";
       };
     };
 
-    # Refreshes /run/daedalus-export/applied.json (the read-only /export mount)
-    # from the committed registry. Ordered before
-    # the container so the file exists on a cold boot; re-runs on any rebuild
-    # that changed apps.json, because its ExecStart embeds that file's store path.
+    # Refreshes /run/daedalus-export/applied.json from the committed registry.
+    # Ordered before the controller so the file exists on a cold boot; re-runs
+    # on any rebuild that changed apps.json, because its ExecStart embeds that
+    # file's store path.
     systemd.services.daedalus-registry-snapshot = {
       description = "Publish the committed app registry for daedalus to read";
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [
-        "podman-app-daedalus.service"
-        "multi-user.target"
-      ];
+      before = [ "daedalus-controller.service" ];
+      wantedBy = [ "multi-user.target" ];
       after = [ "local-fs.target" ];
       serviceConfig = {
         Type = "oneshot";
@@ -413,14 +395,12 @@ in
       };
     };
 
-    # The export publisher must have populated /run/daedalus-export before the
-    # container mounts it: rootless podman cannot create a root-owned /run dir,
-    # and a bind mount of a missing source fails the whole container start.
-    # (The publisher itself lives in platform/export.nix; only the ordering is
+    # The export domains are there before the controller reads them. (The
+    # publisher itself lives in platform/export.nix; only the ordering is
     # daedalus's concern.)
     systemd.services.daedalus-export-publish = {
-      before = [ "podman-app-daedalus.service" ];
-      wantedBy = [ "podman-app-daedalus.service" ];
+      before = [ "daedalus-controller.service" ];
+      wantedBy = [ "daedalus-controller.service" ];
     };
   };
 }

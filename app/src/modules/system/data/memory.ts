@@ -1,5 +1,4 @@
-import type { Ctx } from '../../../core/ctx'
-import { type Hardware, hostFacts } from '../../../lib/dashboard/host-facts'
+import type { Hardware } from '../../../lib/dashboard/host-facts'
 
 /* ── Memory ───────────────────────────────────────────────────────────── */
 
@@ -51,63 +50,4 @@ export type MemoryData = {
    * which is the fact an upgrade decision turns on.
    */
   modules: Hardware['memory']
-}
-
-export async function loadMemory(ctx: Ctx): Promise<MemoryData> {
-  const [mem, arc, arcHits, topMemory, limits, usage, oom, oomKilled, containers, facts] =
-    await Promise.all([
-      ctx.prom.scalars({
-        total: 'node_memory_MemTotal_bytes',
-        available: 'node_memory_MemAvailable_bytes',
-        cached: 'node_memory_Cached_bytes',
-        dirty: 'node_memory_Dirty_bytes',
-        swapTotal: 'node_memory_SwapTotal_bytes',
-        swapFree: 'node_memory_SwapFree_bytes',
-      }),
-      ctx.prom.scalars({
-        size: 'node_zfs_arc_size',
-        max: 'node_zfs_arc_c_max',
-        min: 'node_zfs_arc_c_min',
-      }),
-      ctx.prom.scalar(
-        '100 * rate(node_zfs_arc_hits[30m]) / (rate(node_zfs_arc_hits[30m]) + rate(node_zfs_arc_misses[30m]))',
-      ),
-      ctx.prom.bars('topk(10, container_memory_usage_bytes)', 'name'),
-      ctx.prom.vector('container_memory_limit_bytes'),
-      ctx.prom.vector('container_memory_usage_bytes'),
-      ctx.prom.scalar('sum(container_oom_kills_total)'),
-      // `> 0` so the list is only ever the killed, never the fleet.
-      ctx.prom.bars('topk(10, container_oom_kills_total > 0)', 'name'),
-      ctx.prom.scalar('count(container_up)'),
-      hostFacts(),
-    ])
-
-  const usageBy = new Map(usage.map((u) => [u.metric.name ?? '', Number(u.value[1])]))
-
-  return {
-    total: mem.total,
-    used: mem.total !== null && mem.available !== null ? mem.total - mem.available : null,
-    available: mem.available,
-    cached: mem.cached,
-    dirty: mem.dirty,
-    arc: { size: arc.size, max: arc.max, min: arc.min, hitRate: arcHits },
-    zram: {
-      used: mem.swapTotal !== null && mem.swapFree !== null ? mem.swapTotal - mem.swapFree : null,
-      total: mem.swapTotal,
-    },
-    topMemory,
-    // The series is OMITTED for an uncapped container rather than reported as
-    // infinity, so the length of this list IS the count of capped ones.
-    capped: limits
-      .map((l) => ({
-        name: l.metric.name ?? '?',
-        limitBytes: Number(l.value[1]),
-        usageBytes: usageBy.get(l.metric.name ?? '') ?? null,
-      }))
-      .sort((a, b) => a.limitBytes - b.limitBytes),
-    uncapped: containers === null ? null : containers - limits.length,
-    oomKills: oom,
-    oomKilled,
-    modules: facts.hardware.memory,
-  }
 }

@@ -19,10 +19,10 @@
 # Why this shape:
 #
 #   Stable-path delivery, store-path change detection. A store path bound
-#   straight into the container would restart the app on ANY change — during
+#   straight into the reader would restart the control plane on ANY change — during
 #   an Apply, killing the page showing the progress bar. Here
 #   the publisher's ExecStart embeds the rendered store paths, so systemd
-#   re-runs it exactly when a domain changed, and the container just sees new
+#   re-runs it exactly when a domain changed, and the reader just sees new
 #   bytes at a fixed path on its next read.
 #
 #   generatedAt is stamped by the publisher, not the derivation: nix eval is
@@ -463,8 +463,7 @@ in
       default = { };
       description = ''
         Versioned JSON export domains published to daedalus at
-        /run/daedalus-export/<domain>.json (mounted read-only at /export in
-        the container). The fact-vs-config rule: env vars carry what daedalus
+        /run/daedalus-export/<domain>.json. The fact-vs-config rule: env vars carry what daedalus
         needs to BE itself (endpoints, paths, credentials); these domains
         carry fleet facts its pages RENDER. A JSON blob in an env var is a
         rule violation by definition.
@@ -479,49 +478,13 @@ in
               type = lib.types.attrsOf lib.types.str;
               default = { };
               description = ''
-                Environment the control plane's container carries on this
-                stack's behalf, read by the engine BY NAME
-                (`ctx.env('CF_TUNNEL_ID')`). Two kinds live
-                here. Config — an endpoint or an id the app needs to reach
-                the stack — belongs here for good. A pinned version
+                Settings the control plane reads by name on this stack's
+                behalf (`CF_TUNNEL_ID`). Two kinds live here. Config — an
+                endpoint, an id or a path it needs to reach the stack — belongs here for good. A pinned version
                 (`*_VERSION`) belongs here only where the image tag is not
                 the version: a tag that IS the version the engine reads from
-                `/export/images.json` (`imageTag()` in
-                app/src/lib/dashboard/images.ts). A key two stacks both set
+                the `images` export domain. A key two stacks both set
                 is a conflicting definition, not a silent override.
-              '';
-            };
-            envFiles = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-              description = ''
-                `--env-file`s the stack renders for the control plane — the
-                one secret it hands over (an API key, a shared token) copied
-                out of its own decrypted secret by a `mkSecretRender` unit
-                the stack owns, under a name the engine reads. The control
-                plane never greps another stack's secret file: the owner
-                decides what leaves it, and the render is gated by the
-                owner's switch like everything else here.
-              '';
-            };
-            volumes = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-              description = ''
-                Bind mounts the stack contributes to the control plane's
-                container (`<host>:<container>:ro`). The DIRECTORY, never a
-                file: every source here is replaced by rename or re-render,
-                and a single-file bind would pin the old inode.
-              '';
-            };
-            bridges = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-              description = ''
-                Bridges the control plane's container joins to reach this
-                stack (`fleet.networkRuns.<id>.attachments` names: `monitoring`, not
-                `monitoring-net`). Two stacks on one bridge both name it; it
-                is joined once.
               '';
             };
           };
@@ -537,8 +500,7 @@ in
         `fleet.logStacks`.
 
         Facts a PAGE renders still go through `fleet.export.domains`; this is
-        the config half — how the container is wired to a stack (env by
-        name, a rendered secret, a mount).
+        the config half — how the control plane reaches a stack.
       '';
     };
   };
@@ -682,8 +644,8 @@ in
 
       # Which stacks this box runs: `fleet.modules.<id>.enable`, one boolean
       # per switch. The control plane's rail is derived from it — each tab
-      # names the nix modules it fronts (app/src/core/ctx.ts reads this,
-      # app/src/lib/modules/active.ts decides): a tab with one module on is
+      # names the nix modules it fronts (agent/src/service/web/tabs.rs
+      # decides): a tab with one module on is
       # shown, one whose modules are all off is shown marked off, and one
       # whose ids this map does not mention at all (absent) is not offered.
       # A flat id → bool map on purpose.

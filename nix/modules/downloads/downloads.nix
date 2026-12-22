@@ -52,12 +52,12 @@ let
   # gluetun and bounce every tenant.
   tenants = config.fleet.services.exitListeners.gluetun or [ ];
   sortedTenants = lib.sort (a: b: a.port < b.port) tenants;
-  # The control link already exists. Each other client has an independent
-  # source address so granting one service never grants the entire group.
+  # Each client has a link and a source address of its own, so granting one
+  # service never grants the entire group.
   readers =
     lib.mapAttrs
       (id: ts: {
-        bridge = if id == "app-daedalus" then "gluetun-control" else "gluetun-${id}";
+        bridge = "gluetun-${id}";
         services = lib.listToAttrs (map (t: lib.nameValuePair t.name t.port) ts);
       })
       (
@@ -68,7 +68,6 @@ let
               config.fleet.modules.${
                 (
                   {
-                    app-daedalus = "daedalus";
                     daedalus-modules = "daedalus";
                   }
                   // config.fleet.modules.downloads.readerModules
@@ -78,7 +77,6 @@ let
             (id: lib.filter (t: builtins.elem id t.readers) tenants)
         )
       );
-  privateReaders = removeAttrs readers [ "app-daedalus" ];
 
   # UI tenants become Pocket-ID-gated webApps (serviceUrl uses the
   # dedicated proxy link). A non-UI service may be namespace-local.
@@ -148,10 +146,10 @@ in
             database = true;
           };
           contributions = {
-            fleet.internalBridges = map (r: r.bridge) (lib.attrValues privateReaders);
+            fleet.internalBridges = map (r: r.bridge) (lib.attrValues readers);
             fleet.bridgeSubnets = lib.mapAttrs' (
               _: r: lib.nameValuePair r.bridge config.fleet.allocations.subnets.${r.bridge}
-            ) privateReaders;
+            ) readers;
             fleet.networkRuns = lib.mapAttrs (id: r: {
               attachments = lib.mkOrder 1700 [
                 "${r.bridge}:ip=${config.fleet.allocations.peer r.bridge "reader"}"
@@ -159,7 +157,7 @@ in
               priority = lib.mkIf (builtins.elem id (
                 [ "seerr" ] ++ config.fleet.modules.downloads.priorityReaders
               )) (lib.mkOrder 1700 [ r.bridge ]);
-            }) privateReaders;
+            }) readers;
             # Preserve saved URLs in these apps without publishing a host port.
             virtualisation.oci-containers.containers =
               lib.mapAttrs

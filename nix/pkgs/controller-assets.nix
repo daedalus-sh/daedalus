@@ -29,7 +29,7 @@ let
       files
     else
       pkgs.runCommand "daedalus-controller-assets-src" { } ''
-        ${pkgs.bash}/bin/bash ${root + "/nix/stacks/daedalus/host/image-context.sh"} ${files} "$out" ${
+        ${pkgs.bash}/bin/bash ${root + "/nix/stacks/daedalus/host/page-context.sh"} ${files} "$out" ${
           lib.escapeShellArgs (
             lib.mapAttrsToList (
               id: dir:
@@ -54,7 +54,7 @@ pkgs.stdenvNoCC.mkDerivation (final: {
     inherit (final) pname version;
     src = final.src + "/app";
     fetcherVersion = 4;
-    hash = "sha256-nMPtxLMheAcWPb9FNom7y30FNptFTVQ0GbECcjAsfQM=";
+    hash = "sha256-nXccNMCKQlQ3wjOE4zoQRBqKsfbkl++0FiO6KSVJKX4=";
   };
   nativeBuildInputs = [
     nodejs_24

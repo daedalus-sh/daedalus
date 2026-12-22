@@ -1,17 +1,6 @@
-import {
-  imagePins,
-  type ManualPin,
-  manualPins,
-  type PinnedIn,
-} from '../../host/contract/domains/images'
+import type { PinnedIn } from '../../host/contract/domains/images'
 import type { CommitGap, VersionGap } from './github'
-import {
-  curatedReleaseSource,
-  type ReleaseSource,
-  releaseSourceFor,
-  upstreamSource,
-} from './image-repos'
-import { type ImageFreshness, imageFreshness, imageVersion, type RunningVersion } from './images'
+import type { ImageFreshness, RunningVersion } from './images'
 
 // One pin as an update decision: what runs, what the registry has, and — for
 // a container's digest pin — what the button would move it to.
@@ -100,155 +89,7 @@ export type ManualRow = RowBase &
 
 export type UpdateRow = ContainerRow | ManualRow
 
-/**
- * Where the button goes by default. A moved channel updates to the SAME tag —
- * there is no other name for where it is going, and the digest is the whole
- * change. A frozen tag updates to the highest of its shape, when there is one.
- */
-function targetOf(verdict: UpdateVerdict, tag: string, f: ImageFreshness | null): string | null {
-  return verdict === 'tag-moved' ? tag : (f?.newerTag ?? null)
-}
-
-function verdictOf(f: ImageFreshness | null): UpdateVerdict {
-  // `unplaced`: the pin moved to a tag the last run never listed — no claim.
-  if (f === null || f.error !== null || f.unplaced) return 'unknown'
-  if (f.moved) return 'tag-moved'
-  if (f.newerTag !== null) return 'newer-tag'
-  return 'current'
-}
-
-/**
- * Behind first, then by name.
- *
- * A verdict order rather than an alphabet, because the question a list of pins
- * answers is "what needs attention". `tag-moved` outranks `newer-tag` because
- * a moved channel is a pin that has silently stopped matching what its own
- * tag means, which is the sharper of the two.
- */
-const ORDER: Record<UpdateVerdict, number> = {
-  'tag-moved': 0,
-  'newer-tag': 1,
-  unknown: 2,
-  current: 3,
-}
-
-function byVerdict(a: RowBase, b: RowBase): number {
-  return ORDER[a.verdict] - ORDER[b.verdict] || a.container.localeCompare(b.container)
-}
-
-/**
- * The rows for every pin, or only for `containers` when given — in that case
- * a name with no digest pin is simply absent, never an error.
- */
-export async function updateRows(containers?: readonly string[]): Promise<ContainerRow[]> {
-  const pins = await imagePins()
-  const wanted =
-    containers === undefined
-      ? Object.entries(pins)
-      : Object.entries(pins).filter(([c]) => containers.includes(c))
-
-  const rows = await Promise.all(
-    wanted.map(async ([container, pin]): Promise<ContainerRow> => {
-      const [running, freshness, source] = await Promise.all([
-        imageVersion(container),
-        imageFreshness(container),
-        releaseSourceFor(container),
-      ])
-
-      const verdict = verdictOf(freshness)
-
-      return {
-        kind: 'container',
-        container,
-        image: pin.image,
-        repo: pin.repo,
-        tag: pin.tag,
-        digest: pin.digest,
-        running,
-        freshness,
-        verdict,
-        target: targetOf(verdict, pin.tag, freshness),
-        candidates: freshness?.candidates ?? [],
-        updatable: pin.updatable,
-        lockstep: pin.lockstep,
-        ceremony: pin.ceremony,
-        majorCeremony: pin.majorCeremony,
-        hasNotes: source !== null,
-      }
-    }),
-  )
-
-  return rows.sort(byVerdict)
-}
-
 // ── the pins moved by hand ────────────────────────────────────────────────
-
-/**
- * Where a manual pin's notes live: its own `upstream`, else whatever the
- * first container it builds has explicitly registered. A pin with neither has no notes.
- */
-async function manualSource(pin: ManualPin): Promise<ReleaseSource | null> {
-  if (pin.upstream !== null) return upstreamSource(pin.upstream, pin.branch)
-  const first = pin.containers[0]
-  return first === undefined ? null : curatedReleaseSource(first)
-}
-
-/** A commit is shown short; the full one is what the notes compare from. */
-function shownVersion(pin: ManualPin): string {
-  return pin.branch === null ? pin.version : pin.version.slice(0, 7)
-}
-
-/**
- * Every hand-moved pin on the box, behind first.
- *
- * The verdict is the registry probe's where the pin is an image (it asks
- * about those under the pin's id); a commit or a release number has no
- * registry, so its verdict is `unknown` and its notes say how far behind it is.
- */
-export async function manualRows(): Promise<ManualRow[]> {
-  const pins = await manualPins()
-
-  const rows = await Promise.all(
-    Object.entries(pins).map(async ([id, pin]): Promise<ManualRow> => {
-      const [freshness, source] = await Promise.all([
-        pin.digest === null ? Promise.resolve(null) : imageFreshness(id),
-        manualSource(pin),
-      ])
-      const version = shownVersion(pin)
-      const verdict = verdictOf(freshness)
-      // Only a base the configuration pins is moved from here; the host agent
-      // decides that again against its own registry before touching anything.
-      const updatable = pin.updatable && pin.tag !== null
-      return {
-        kind: 'manual',
-        container: id,
-        image: pin.image,
-        tag: pin.tag,
-        digest: pin.digest,
-        running: {
-          version,
-          source: 'pin',
-          revision: pin.branch === null ? null : version,
-        },
-        freshness,
-        verdict,
-        hasNotes: isLocal(pin) || source !== null,
-        target: updatable && pin.tag !== null ? targetOf(verdict, pin.tag, freshness) : null,
-        candidates: updatable ? (freshness?.candidates ?? []) : [],
-        updatable,
-        lockstep: [],
-        ceremony: pin.ceremony,
-        majorCeremony: pin.majorCeremony,
-        pinnedIn: pin.pinnedIn,
-        parts: pin.parts,
-        containers: pin.containers,
-        note: pin.note,
-      }
-    }),
-  )
-
-  return rows.sort(byVerdict)
-}
 
 // ── the expanded row ──────────────────────────────────────────────────────
 
@@ -272,9 +113,4 @@ export type UpdateNotes = {
    * without its read-only grant (agent/edge/src/feed/live/grant.rs).
    */
   anonymous?: string
-}
-
-/** A number kept by hand, whose notes are the configuration's own history. */
-function isLocal(pin: ManualPin): boolean {
-  return pin.local && pin.pinnedIn.repo === 'config'
 }

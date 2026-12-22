@@ -1,9 +1,8 @@
 import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
 import type { McpTokenRow } from '../../lib/mcp'
-import { Chip } from '../viz'
 import { McpTokens } from './mcp-tokens'
-import { ASIDE, Line, Mono, NOTE, SECTIONS, Section, Value } from './shared'
+import { Mono, NOTE, SECTIONS, Section, Value } from './shared'
 import { SiteSwitch, SiteUnwritten } from './site-fields'
 
 // How this instance runs, and the credentials that let a machine drive it.
@@ -32,34 +31,13 @@ export function Developer({
       <Section
         title="This instance"
         icon="/icon.svg"
-        description="How the control plane itself is run. Declared in the flake, not here."
-        rows={[
-          {
-            k: 'Mode',
-            v: d.devServer ? (
-              <Line>
-                <Chip tone="info">dev mode</Chip>
-                <span className={ASIDE}>
-                  fleet.daedalus.source = "dev" — Vite over the bind-mounted checkout; saving a file
-                  is the deploy
-                </span>
-              </Line>
-            ) : (
-              <Line>
-                <span>image</span>
-                <span className={ASIDE}>
-                  the built bundle (fleet.daedalus.source: published, or built on this box)
-                </span>
-              </Line>
-            ),
-          },
-          { k: 'Node', v: <Value v={d.node} /> },
-        ]}
+        description="The controller that serves this page, built from the engine this box pins."
+        rows={[{ k: 'Version', v: <Value v={d.version} /> }]}
       />
 
       <Section
-        title="Paths inside the container"
-        description="Where the host publishes what this app reads."
+        title="Paths on the box"
+        description="Where the box publishes what the control plane reads."
         rows={[
           { k: 'Exports', v: <Value v={d.exportDir} /> },
           { k: 'Root verbs’ status', v: <Value v={d.verbsDir} /> },

@@ -1,4 +1,4 @@
-//! `modules.call` (D19): a call a module declares for its own page, made by
+//! A declared call (D19): a call a module declares for its own page, made by
 //! the modules reader (`agent/edge/src/modules.rs`), which holds the keys
 //! and answers with the call's declared fields alone. The table nix renders
 //! from every module's declaration (`DAEDALUS_MODULES_CALLS`) says which
@@ -8,7 +8,6 @@
 //! user: the container's adapter uid (`DAEDALUS_MODULES_UID`), the host
 //! instance's dynamic user (the owner of its socket's directory, neither
 //! root nor the controller's own).
-use super::{wire, ApiError, ErrorCode};
 use daedalus_queries::service::calls::{CallRequest, Table};
 use std::sync::OnceLock;
 
@@ -25,32 +24,9 @@ fn table() -> Option<&'static Table> {
         .as_ref()
 }
 
-pub(super) fn call(p: wire::ModulesCall) -> Result<wire::ModuleCalled, ApiError> {
-    let request = CallRequest {
-        module: p.module,
-        call: p.call,
-        inputs: p.inputs,
-    };
-    let table = table()
-        .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "no declared calls on this box"))?;
-    let Some((_, service, _, _)) = table.resolve(&request) else {
-        return Err(ApiError::new(
-            ErrorCode::BadRequest,
-            format!(
-                "`modules.call`: `{}.{}` with these inputs is not declared",
-                request.module, request.call
-            ),
-        ));
-    };
-    Ok(wire::ModuleCalled {
-        value: ask(&request, service.on_host).unwrap_or(serde_json::Value::Null),
-    })
-}
-
 /// One declared call the controller makes for itself: a host module's
 /// declared page data (`tab.read`, service/web/boards/declared.rs), asked
-/// of the same reader, under the same table, fence and timeouts as
-/// `modules.call`. None where it is not declared or not answered.
+/// of the reader. None where it is not declared or not answered.
 pub(crate) fn declared(
     module: String,
     call: String,

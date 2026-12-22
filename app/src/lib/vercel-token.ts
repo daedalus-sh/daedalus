@@ -4,12 +4,6 @@
 //
 // Client-safe: no node imports. The server half is the controller's (agent service/web/site/tokens.rs).
 
-import type { VaultFile } from './vault'
-
-/** The vault entry, as apply.sh allowlists it (nix/stacks/daedalus/host/apply.sh). */
-export const VERCEL_TOKEN_FILE = 'vault/vercel-api-token.sops' as const satisfies VaultFile
-export const VERCEL_TOKEN_SECRET = 'vercel-api-token' as const
-
 /** A token as pasted: one run of token characters, nothing else. */
 export function vercelTokenShapeError(value: string): string | null {
   const v = value.trim()

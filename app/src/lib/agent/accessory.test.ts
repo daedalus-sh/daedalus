@@ -13,7 +13,6 @@ import {
   watchOf,
 } from './accessory'
 import type { DeviceAccessory } from './light'
-import { lightPolicy, wirePolicy } from './policy'
 import { nodePolicyPatch } from './policy-patch'
 
 // A phone's watch as a machine: its id, its name, and when there is one. And
@@ -153,24 +152,11 @@ describe('a watch’s display name', () => {
   })
 })
 
-describe('what the controller hears', () => {
-  const names = { netName: 'iphone', lanIp: null, lanDomain: 'lan', baseDomain: 'example.org' }
-
-  it('never carries a watch’s name', () => {
-    const policy: NodePolicy = { displayName: 'Santi’s iPhone', watchName: 'Wrist' }
-    expect(JSON.stringify(wirePolicy(lightPolicy(policy), names))).not.toContain('Wrist')
-    expect(JSON.stringify(wirePolicy(policy, names))).not.toContain('atch')
-  })
-})
-
 describe('who can come by a watch', () => {
   // The watch is derived from its phone's row by this one module, so the files
-  // that import it are every place a watch can appear. A reader of the nodes
-  // table that is not on this list cannot return one: lib/repo/nodes.ts (the
-  // rows, site/nodes.json), host/providers/** (the fleet, the gateway),
-  // host/dhcp-hosts.ts (the household's MACs), the runners, the metrics
-  // targets, santree. The controller's desired set is built in Rust
-  // (agent/src/controller/roster/desired.rs), which drops the watch.
+  // that import it are every place a watch can appear on a page. The
+  // controller's desired set (agent/src/controller/roster/desired.rs) drops
+  // the watch.
   const SRC = join(import.meta.dirname, '..', '..')
   const walk = (dir: string, out: string[] = []): string[] => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -185,20 +171,16 @@ describe('who can come by a watch', () => {
     .map((f) => relative(SRC, f))
     .sort()
 
-  it('is the pages that draw one, /api/v1’s views, and the name’s one writer', () => {
+  it('is the pages that draw one, and the name’s one writer', () => {
     expect(importers).toEqual([
       // The Machines table and the System picker and page.
       'components/machine-picker.tsx',
       'components/settings/machines/index.tsx',
       'components/settings/machines/light.tsx',
       'components/settings/machines/watch.tsx',
-      // /api/v1: the path's id, the list and the detail.
-      'host/api/v1/handle.ts',
-      'host/api/v1/views.ts',
       // An id's decoder.
       'lib/contract/fields.ts',
       // The watch's own page.
-      'lib/dashboard/accessory-system.ts',
       'modules/system/view/node/device.tsx',
       'routes/c.$category.tsx',
       'server/nodes.ts',

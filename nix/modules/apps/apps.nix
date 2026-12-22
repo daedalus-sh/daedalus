@@ -30,14 +30,6 @@
 # image on this host (daedalus-build, stacks/daedalus). Override for
 # forks or pinned digests.
 #
-# Dev mode — `source.dev`: the image is the same, but it runs as a dev
-# server over a checkout on THIS HOST (`source.path`, bind-mounted at /app):
-# editing a file is the whole deploy. The container gets `DAEDALUS_DEV=1`
-# and runs as container uid 0 — the operator, who owns the checkout. Used
-# by the control plane on the reference host (stacks/daedalus). Suppresses
-# the deploy timer by default (a new image would only restart the dev
-# server).
-#
 # Database: `postgres.enable = true` materializes a role + database
 # on the shared `pg` cluster via modules/app-db. App reads
 # `DATABASE_URL` from the bootstrap-generated env file
@@ -192,11 +184,6 @@ let
       # an app that only ever talks to the database is off, not gone.
       exposed = app.stage != "off";
 
-      # Dev mode (the control plane on the reference host): the same image,
-      # run as a dev server over a checkout on this host. See the `source`
-      # option's description.
-      inherit (app.source) dev;
-
       # cgroup v2 caps — see the `resources` option descriptions for what each
       # one actually enforces. Each flag is omitted entirely when null.
       #
@@ -331,7 +318,6 @@ let
         mailEnvDir
         mailEnvFile
         exposed
-        dev
         resourceFlags
         egressEnabled
         taskUnits
@@ -357,7 +343,6 @@ let
       objectStorageEnabled,
       proxyAuth,
       nativeAuth,
-      dev,
       exposed,
       ...
     }:
@@ -423,18 +408,6 @@ let
         {
           assertion = app.auth.headers != { } -> proxyAuth;
           message = "fleet.apps.${name}: `auth.headers` are set by the forward-auth middleware — they only exist under `auth.mode = \"proxy\"`.";
-        }
-        {
-          assertion = dev -> app.source.path != null;
-          message = "fleet.apps.${name}: `source.dev` needs `source.path` — the host directory bind-mounted at /app for the dev server to run against.";
-        }
-        {
-          assertion = !dev -> app.source.path == null;
-          message = "fleet.apps.${name}: `source.path` only applies to `source.dev` — an app runs from its bundle and mounts no source otherwise.";
-        }
-        {
-          assertion = dev -> !egressEnabled;
-          message = "fleet.apps.${name}: `source.dev` cannot combine with `egress` — the dev server's install step needs the npm registry, which a VPN-only netns doesn't route to.";
         }
         {
           assertion = proxyAuth -> exposed;
@@ -902,7 +875,6 @@ let
       cName,
       hostname,
       publicUrl,
-      dev,
       appSecretsFile,
       postgresEnabled,
       appDbEnvFile,
@@ -922,12 +894,6 @@ let
       virtualisation.oci-containers.containers = {
         "${cName}" = mkRootlessContainer {
           inherit (app) image;
-
-          # The dev-mode mount goes at /app, where the image's entrypoint looks
-          # for a tree: the live checkout, not a copy, which is what lets
-          # the dev server watch files edited on the host. Nothing else is
-          # mounted: an app keeps no host directory (convention #2).
-          volumes = lib.optional dev "${app.source.path}:/app";
 
           environmentFiles = [
             appSecretsFile
@@ -982,17 +948,6 @@ let
             # out of the ID token.
             OIDC_SCOPES = "openid profile email groups";
           })
-          # Dev mode: the entrypoint's switch, and — when the box publishes an
-          # npm mirror — where the install at start goes. The image reads the
-          # registry out of the mounted tree's own declaration otherwise.
-          // (lib.optionalAttrs dev (
-            {
-              DAEDALUS_DEV = "1";
-            }
-            // lib.optionalAttrs (config.fleet.builder.npmMirrorHost != null) {
-              NPM_REGISTRY = "https://${config.fleet.builder.npmMirrorHost}/";
-            }
-          ))
           // app.env;
 
           # Every app image lives on the box's own zot, which serves
@@ -1007,12 +962,7 @@ let
           # app, which podman forwards through it. Platform-wide rather than per
           # app because we build these images and the rule is ours, like port 3000.
           join = app.egress.container;
-          beforeJoin = [
-            "--init"
-          ]
-          # Dev mode runs as container uid 0 — the operator on the host, who
-          # owns the checkout; the image's own user owns nothing there.
-          ++ lib.optional dev "--user=0:0";
+          beforeJoin = [ "--init" ];
           extraOptions = resourceFlags;
         };
       };
@@ -1046,7 +996,7 @@ in
 {
   # `fleet.modules.apps.enable` and the whole `fleet.apps` option tree are
   # DECLARED by the platform (platform/apps-options.nix): the control
-  # plane writes `fleet.apps.daedalus` and must evaluate without this file.
+  # plane reads the registry and must evaluate without this file.
   # This module is the implementation — what an entry materializes into.
 
   # Per-path assembly, NOT `config = lib.mkMerge fragments`: the

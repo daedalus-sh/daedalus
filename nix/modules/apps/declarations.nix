@@ -16,10 +16,9 @@
 # Editing apps.json directly works for one rebuild but daedalus will report the
 # app as drifted, and the next Apply overwrites it.
 #
-# NOT in here: the control plane's own entry. stacks/daedalus/daedalus.nix
-# builds it from its hand-written self.json through the same registry-lib —
-# deliberately outside this file, so a bad edit to daedalus's own entry can't
-# take down the app you'd use to fix it.
+# NOT in here: the control plane itself, which is no app: stacks/daedalus
+# declares its address, so a bad edit here cannot take down the interface
+# you'd use to fix it.
 #
 # Defaults still inferred from the app's key by modules/apps/apps.nix:
 #   image     = <registry hostname>/<name>:latest (the box's own zot)

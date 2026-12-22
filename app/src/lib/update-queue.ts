@@ -1,5 +1,3 @@
-import { isRecord } from './is-record'
-
 // The update queue, as data: the pins someone chose to move together, kept in
 // the controller's store so every door is looking at one list.
 //
@@ -17,18 +15,6 @@ export type QueueItem = {
   /** The ceremony's typed confirmation, which the batch is run with. */
   typed: string
 }
-
-const isItem = (v: unknown): v is QueueItem =>
-  isRecord(v) &&
-  typeof v.container === 'string' &&
-  (v.toTag === null || typeof v.toTag === 'string') &&
-  typeof v.tag === 'string' &&
-  Array.isArray(v.lockstep) &&
-  v.lockstep.every((m) => typeof m === 'string') &&
-  (v.ceremony === null || typeof v.ceremony === 'string') &&
-  typeof v.typed === 'string'
-
-export const isQueue = (v: unknown): v is QueueItem[] => Array.isArray(v) && v.every(isItem)
 
 /** The queue with this pin in it, replacing any earlier entry for the same pin. */
 export const withItem = (queue: readonly QueueItem[], item: QueueItem): QueueItem[] => [

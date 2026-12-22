@@ -1,10 +1,10 @@
 # The controller — the daedalus agent (agent/) on the box itself, in
-# `mode = "controller"`: one process as the operator, the door the app talks
-# to over a unix socket. It serves that socket, its local socket, the box's
+# `mode = "controller"`: one process as the operator. It serves the browser
+# (through the ingress adapter, `daedalus-edge`), its local socket, the box's
 # facts at the `minimal` telemetry level, the metrics page every machine's
 # telemetry is scraped from, the listener the other machines' links reach,
 # the box's Claude remote control in the configuration checkout, and the
-# Claude sessions the app asks it to resume.
+# Claude sessions a page asks it to resume.
 #
 # agent/README.md "Controller mode" is what the agent does with each of
 # these; nix/README.md "The controller" is how this box wires them — ports
@@ -41,17 +41,15 @@ let
     ;
 
   # The adapter cannot inherit any controller or root code. Keep its
-  # closure independent of the app and the platform agent.
-  inherit (config.fleet.daedalus) privateWeb metricInputs viewer;
-  # The inputs the controller fills behind the private UI: every one an enabled
+  # closure independent of the platform agent.
+  inherit (config.fleet.daedalus) metricInputs viewer;
+  # The inputs the controller fills: every one an enabled
   # module provides. One that reads a version from metrics
   # and its release gap from the feed is wired that way only where its metrics
   # upstream runs: without it there is no version to compare, and wiring it
   # would start the feed reader for nothing.
-  selectedMetrics = lib.optionals privateWeb (
-    builtins.filter (input: sourceOf input != "metrics+feed" || reachable input) (
-      builtins.attrNames metricInputs
-    )
+  selectedMetrics = builtins.filter (input: sourceOf input != "metrics+feed" || reachable input) (
+    builtins.attrNames metricInputs
   );
   # What each input reads through (agent/controller-core/catalog/
   # input-sources.json; an input it does not name reads the metrics reader):
@@ -248,46 +246,26 @@ let
   # with its own uid, the token its one bound file and nothing else of the
   # box mounted, never beside the feed parser. The paths are fixed in code
   # and built from the ids bound here. The tunnel's reads need cloudflared,
-  # whose ids the app reads too.
+  # whose ids Settings shows.
   cloudflareDir = "/run/daedalus-cloudflare-ipc";
   cloudflareBinding = "/run/daedalus-cloudflare-binding";
   cloudflareUser = adapter "cloudflare";
   cf = config.fleet.cloudflare;
   # Settings › Box (`settings.box_settings`, agent/src/service/web/deploy/
-  # site_state/box_settings.rs): the facts nix gives the app's own process,
-  # from the same definitions (container.nix, modules/apps, modules/
-  # cloudflared), as DAEDALUS_SETTINGS_<the app's name>. Blank ones are left
-  # out, as the app reads a blank value as unset. OIDC_BOX_SECRET says only
-  # that the box's own native client exists, whose secret the app is handed;
-  # no secret reaches the controller.
+  # site_state/box_settings.rs): the box's facts as DAEDALUS_SETTINGS_<name>.
+  # Blank ones are left out: the controller reads a blank value as unset.
   settingsFacts =
     let
-      app = config.fleet.apps.daedalus;
-      host = if app.hostname != null then app.hostname else "daedalus.${config.fleet.baseDomain}";
-      publicUrl = "https://${host}";
       dashboardEnv = lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard);
     in
-    lib.filterAttrs (_: v: v != "") (
-      {
-        PUBLIC_URL = publicUrl;
-        DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
-        DDNS_INTERVAL = config.services.ddclient.interval;
-        CF_ZONE_ID = cf.zoneId;
-        CF_ACCOUNT_ID = dashboardEnv.CF_ACCOUNT_ID or "";
-        CF_TUNNEL_ID = dashboardEnv.CF_TUNNEL_ID or "";
-        AUTH_OIDC_ISSUER = config.fleet.oidc.issuer;
-        AUTH_OIDC_CLIENT_ID = config.fleet.oidc.clientId;
-        AUTH_OIDC_NAME = config.fleet.oidc.name;
-      }
-      // lib.optionalAttrs (app.auth.mode == "native") {
-        OIDC_ISSUER_URL = config.fleet.sso.issuerUrl;
-        OIDC_CLIENT_ID = "daedalus";
-        OIDC_REDIRECT_URI = "${publicUrl}/api/auth/callback/pocket-id";
-        OIDC_PROVIDER_NAME = "Pocket ID";
-        OIDC_BOX_SECRET = "1";
-      }
-      // lib.optionalAttrs (config.fleet.daedalus.source == "dev") { DEV = "1"; }
-    );
+    lib.filterAttrs (_: v: v != "") {
+      PUBLIC_URL = "https://${currentWeb.hostname}";
+      DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
+      DDNS_INTERVAL = config.services.ddclient.interval;
+      CF_ZONE_ID = cf.zoneId;
+      CF_ACCOUNT_ID = dashboardEnv.CF_ACCOUNT_ID or "";
+      CF_TUNNEL_ID = dashboardEnv.CF_TUNNEL_ID or "";
+    };
   readsCloudflare =
     input:
     builtins.elem (sourceOf input) [
@@ -309,7 +287,7 @@ let
   # (6.5.6): its token verify, zone and tunnel reads, and the candidate
   # check, which verifies a pasted token and lists, creates and deletes one
   # TXT record with it (agent/queries/src/cloudflare/candidate.rs).
-  cloudflareOps = privateWeb && cf.zoneId != "";
+  cloudflareOps = cf.zoneId != "";
   cloudflareReader = lib.any cloudflareReachable selectedMetrics || cloudflareOps;
   # The run reader (agent/edge/src/runners.rs), for the controller's runner
   # pass while Rust owns the machines (wave 6.3.4): what started a workflow
@@ -400,7 +378,6 @@ let
   # The live feed reader (agent/edge/src/feed/live.rs), for the Updates pages,
   # the tabs' release feeds and the MCP reads the controller serves. Its own
   # container: the only edge role with a route out, and nothing of the box in it.
-  feedReader = privateWeb;
   feedsDir = "/run/daedalus-feeds-ipc";
   moduleReleases = pkgs.writeText "module-releases.json" (
     builtins.toJSON (config.fleet.export.domains.updates.data.releases or { })
@@ -408,7 +385,7 @@ let
   # The reader's GitHub grant (host/feeds-grant.sh): read-only, one public
   # repository, its own directory, mounted into daedalus-feeds alone. Only
   # where the App's key is on the box; elsewhere the reader is anonymous.
-  feedGrant = feedReader && haveGithubApp;
+  feedGrant = haveGithubApp;
   feedGrantDir = "/run/daedalus-feeds-grant";
   feedGrantScript = mkAgent {
     name = "daedalus-feeds-grant";
@@ -436,7 +413,7 @@ let
     "daedalus-edge"
   ]
   ++ lib.optional metricsReader "daedalus-metrics"
-  ++ lib.optional feedReader "daedalus-feeds"
+  ++ [ "daedalus-feeds" ]
   ++ lib.optional servicesReader "daedalus-services"
   ++ lib.optional cloudflareReader "daedalus-cloudflare"
   ++ lib.optional runnersReader "daedalus-runners"
@@ -563,10 +540,6 @@ let
     # machine and how it is doing, no drives, services or package lists.
     telemetry = "minimal";
     controller = {
-      api_socket = "${controllerDir}/api.sock";
-      # The app's container runs as the operator (`--user=0:0`, container.nix),
-      # whom the socket always serves.
-      api_allowed_uids = [ ];
       claude_remote_control = true;
       claude_workdir = config.fleet.config.repo;
       claude_unit = claudeUnit;
@@ -582,7 +555,7 @@ let
       # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
       nodes_file = true;
       # The site draft, the Apply and the module keys' writer (daedalus-site.nix,
-      # wave 6.5.6): the controller holds the draft (`site.draft.*`), plans
+      # wave 6.5.6): the controller holds the draft, plans
       # and starts every Apply (`apply.*`) and writes the module keys to their
       # own files, never site.json.
       site_draft = true;
@@ -731,14 +704,13 @@ in
           '';
         }
       );
-  options.fleet.daedalus.privateWeb = lib.mkEnableOption "the private Rust controller UI with a matching local API-only image";
   options.fleet.daedalus.controllerPort = lib.mkOption {
     type = lib.types.port;
     default = 7788;
     description = ''
       The TCP port the controller accepts the other machines' links on
       (TLS, key-pinned). Opened on the LAN interface only, published to the
-      LAN as the `_daedalus-controller._tcp` SRV record, and what the app
+      LAN as the `_daedalus-controller._tcp` SRV record, and what the controller
       tells machines to dial.
     '';
   };
@@ -891,10 +863,11 @@ in
       "d ${configDir} 0755 root root -"
       "L+ ${configDir}/config.toml - - - - ${configFile}"
       (clientDir edgeDir)
+      (clientDir webDir)
+      (serverDir feedsUser feedsDir)
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ]
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
-    ++ lib.optional feedReader (serverDir feedsUser feedsDir)
     ++ lib.optional servicesReader (serverDir servicesUser servicesDir)
     ++ lib.optional cloudflareReader (serverDir cloudflareUser cloudflareDir)
     ++ lib.optional runnersReader (serverDir runnersUser runnersDir)
@@ -903,8 +876,7 @@ in
     ++ lib.optional deployReporter (serverDir reportUser reportDir)
     ++ lib.optional directHook "d ${hookDir} 0710 ${config.fleet.operator.user} ${toString hookUser.host} -"
     # Root's alone to write; the reader traverses it to its one file.
-    ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -"
-    ++ lib.optional privateWeb (clientDir webDir);
+    ++ lib.optional feedGrant "d ${feedGrantDir} 0711 root root -";
 
     assertions = [
       {
@@ -933,11 +905,7 @@ in
         message = "fleet.daedalus.adapterUids: each adapter needs a uid of its own.";
       }
       {
-        assertion = !privateWeb || config.fleet.daedalus.source == "local";
-        message = "The private controller needs the matching local image.";
-      }
-      {
-        assertion = !privateWeb || (!currentWeb.exposeRemotely && currentWeb.aliases == [ ]);
+        assertion = !currentWeb.exposeRemotely && currentWeb.aliases == [ ];
         message = "The controller needs a single private browser hostname.";
       }
     ];
@@ -950,23 +918,20 @@ in
     fleet.bridgeSubnets.iso-daedalus-webhook = lib.mkIf directHook (
       config.fleet.allocations.subnet "iso-daedalus-webhook" "10.89.248.0/24"
     );
-    fleet.isolatedBackends.daedalus-compare = lib.mkIf privateWeb {
+    fleet.isolatedBackends.daedalus-compare = {
       serviceName = "daedalus-edge";
       port = 8080;
     };
-    fleet.traefikRoutes.daedalus.serviceUrl = lib.mkIf privateWeb (
-      lib.mkForce "http://${edgeAddress.host}:${toString edgeAddress.port}"
-    );
-    fleet.bridgeSubnets.iso-daedalus-compare = lib.mkIf privateWeb (
-      config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24"
-    );
-    fleet.internalBridges =
-      lib.optional privateWeb "iso-daedalus-compare"
-      ++ lib.optional directHook "iso-daedalus-webhook"
-      ++ lib.optional metricsReader "daedalus-metrics"
-      ++ servicesBridges
-      # Named, it is internal whether or not the read is on.
-      ++ lib.optional (interceptReader != null) interceptReader.bridge;
+    fleet.traefikRoutes.daedalus.serviceUrl = lib.mkForce "http://${edgeAddress.host}:${toString edgeAddress.port}";
+    fleet.bridgeSubnets.iso-daedalus-compare = config.fleet.allocations.subnet "iso-daedalus-compare" "10.89.251.0/24";
+    fleet.internalBridges = [
+      "iso-daedalus-compare"
+    ]
+    ++ lib.optional directHook "iso-daedalus-webhook"
+    ++ lib.optional metricsReader "daedalus-metrics"
+    ++ servicesBridges
+    # Named, it is internal whether or not the read is on.
+    ++ lib.optional (interceptReader != null) interceptReader.bridge;
     # The healthchecks pair bridge's pin: its subnet is guarded, so it is
     # named (site/network.json, allocations.daedalus-services-hc).
     fleet.bridgeSubnets.daedalus-services-hc = lib.mkIf (readsService "healthchecks") (
@@ -1026,12 +991,12 @@ in
       (lib.mkIf promReader {
         prometheus.attachments = lib.mkAfter [ "daedalus-metrics" ];
       })
-      (lib.mkIf feedReader { daedalus-feeds = { }; })
+      { daedalus-feeds = { }; }
       # Its one route out, to api.cloudflare.com; no bridge to the box.
       (lib.mkIf cloudflareReader { daedalus-cloudflare = { }; })
       # Its one route out, to api.github.com.
       (lib.mkIf runnersReader { daedalus-runners = { }; })
-      # traefik-net, as the app is: the apps' icons at app-<name>:3000 and
+      # traefik-net: the apps' icons at app-<name>:3000 and
       # the registry through traefik. Nothing listens on it.
       (lib.mkIf deployReporter { daedalus-deploy-reporter = { }; })
       (lib.mkIf deployReader { daedalus-deploy-reader.attachments = [ "traefik" ]; })
@@ -1069,9 +1034,12 @@ in
           inherit (edgeUser) user;
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
-          networkVariant = if privateWeb then "ordinary" else "offline";
-          environment = lib.optionalAttrs privateWeb { DAEDALUS_INGRESS = "1"; };
-          volumes = [ "${edgeDir}:/run/edge:ro" ] ++ lib.optional privateWeb "${webDir}:/run/web:ro";
+          networkVariant = "ordinary";
+          environment.DAEDALUS_INGRESS = "1";
+          volumes = [
+            "${edgeDir}:/run/edge:ro"
+            "${webDir}:/run/web:ro"
+          ];
           extraOptions = edgeOptions "--check";
         };
 
@@ -1258,7 +1226,7 @@ in
       # so no neighbour container to reach; outbound by name, because CDN
       # addresses move and the address fence (workload-policy) cannot hold a
       # host name. The hosts are the code's to keep.
-      (lib.mkIf feedReader {
+      {
         daedalus-feeds = mkRootlessContainer {
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
@@ -1276,7 +1244,7 @@ in
           ++ lib.optional feedGrant "${feedGrantDir}:/run/grant:ro";
           extraOptions = edgeOptions "--check-feeds";
         };
-      })
+      }
     ];
 
     fleet.monitoredJobs.daedalus-controller = { };
@@ -1487,7 +1455,7 @@ in
     };
 
     systemd.services.daedalus-controller = {
-      description = "Daedalus controller: the agent on the box, the app's local API";
+      description = "Daedalus controller: the agent on the box, the control plane";
       wantedBy = [ "multi-user.target" ];
       after = [
         "network-online.target"
@@ -1542,7 +1510,7 @@ in
         # The metrics reader itself, for what the controller asks it outside
         # a tab input: the MCP monitoring tools (agent/src/service/web/mcp/ops.rs).
         ++ lib.optional metricsReader "DAEDALUS_METRICS_SOCKET=${metricsDir}/metrics.sock"
-        # The pinned versions the stacks hand the app by name
+        # The pinned versions the stacks hand over by name
         # (fleet.dashboard.<id>.env, `*_VERSION`), each as DAEDALUS_<name>:
         # what a whole-tab composer reports as running
         # (agent/src/service/web/compose.rs).
@@ -1551,11 +1519,10 @@ in
             lib.foldl' (all: d: all // d.env) { } (lib.attrValues config.fleet.dashboard)
           )
         )
-        # What else the module boards' tab reads take from the app's
-        # environment (`tab.read`, agent/src/service/web/boards/facts.rs
-        # `Facts::env`), each as DAEDALUS_<name>, quoted as below: the box's
-        # identity, the router and the ddns job as the app's container sets
-        # them, and the stacks' non-version values the boards draw.
+        # What else the module boards' tab reads take (`tab.read`,
+        # agent/src/service/web/boards/facts.rs `Facts::env`), each as
+        # DAEDALUS_<name>, quoted as below: the box's identity, the router and
+        # the ddns job, and the stacks' non-version values the boards draw.
         ++ lib.mapAttrsToList (name: value: builtins.toJSON "DAEDALUS_${name}=${value}") (
           lib.filterAttrs (_: value: value != null && value != "") (
             {
@@ -1565,8 +1532,7 @@ in
               DDNS_HOST = lib.head (config.services.ddclient.domains ++ [ "" ]);
               DDNS_INTERVAL = config.services.ddclient.interval;
               DDCLIENT_VERSION = config.services.ddclient.package.version;
-              # `runnersConfigured`: the app container sets RUNNER_JIT_DIR once
-              # the GitHub App exists (container.nix); Actions › Runners reads it.
+              # Actions › Runners: runners exist once the GitHub App does.
               RUNNERS_CONFIGURED = if haveGithubApp then "1" else null;
             }
             // lib.getAttrs (lib.filter (name: boardEnv ? ${name}) [
@@ -1596,11 +1562,6 @@ in
           # (settings.zones, agent/src/service/web/site.rs).
           "DAEDALUS_CLOUDFLARE_SOCKET=${cloudflareDir}/cloudflare.sock"
         ]
-        # The shotter's reader token, which the controller checks itself
-        # (agent/src/service/web/sole.rs).
-        ++ lib.optionals (privateWeb && config.fleet.dashboard ? shotter) (
-          map (file: "DAEDALUS_READER_TOKEN_FILE=${file}") config.fleet.dashboard.shotter.envFiles
-        )
         # Where site.get's Grafana link points (fleet.dashboard.monitoring).
         ++ lib.optional (
           config.fleet.dashboard ? monitoring
@@ -1626,12 +1587,12 @@ in
         ]
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
-        ++ lib.optionals feedReader [
+        ++ [
           "DAEDALUS_FEED_SOCKET=${feedsDir}/feed.sock"
           "DAEDALUS_FEEDS_UID=${toString feedsUser.host}"
           "DAEDALUS_CONTROLLER_IMAGE_LABELS=${imageDir}/labels.json"
         ]
-        ++ lib.optionals privateWeb [
+        ++ [
           "DAEDALUS_WEB_SOCKET=${webDir}/web.sock"
           "DAEDALUS_MCP_VERBS=${verbsDir}"
           "DAEDALUS_WEB_ASSETS=${assets}"
@@ -1641,8 +1602,7 @@ in
         ExecStart = "${lib.getExe agent} run";
         Restart = "always";
         RestartSec = "5s";
-        # Each API connection is a few threads and two descriptors, up to 16 at
-        # once; each machine's link a thread and a descriptor, up to 64 admitted
+        # Each machine's link a thread and a descriptor, up to 64 admitted
         # and 32 in the handshake; beside telemetry and the session's tools.
         LimitNOFILE = 4096;
 
@@ -1663,10 +1623,10 @@ in
           dataDir
           controllerDir
           edgeDir
+          webDir
           storeDir
         ]
-        ++ lib.optional directHook hookDir
-        ++ lib.optional privateWeb webDir;
+        ++ lib.optional directHook hookDir;
         RestrictAddressFamilies = [
           "AF_UNIX"
           "AF_INET"

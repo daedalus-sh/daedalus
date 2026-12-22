@@ -1,10 +1,6 @@
 # pnpm 11 reads project settings from this file, not .npmrc.
 
-# Every dependency resolves from npmjs unless the environment says otherwise:
-# CI passes `--registry`, the image build takes NPM_REGISTRY, and a box that
-# publishes its own mirror hands the dev container NPM_REGISTRY as well
-# (docker-entrypoint.sh reads this line only when it is not told). One
-# declaration, and a checkout anywhere installs.
+# Every dependency resolves from npmjs unless a command passes `--registry`.
 #
 # A mirror vets nothing; a malicious package passes straight through. The real
 # defence is the lockfile — pnpm checks every tarball against the integrity
@@ -20,7 +16,7 @@ registry: https://registry.npmjs.org/
 #   1. at resolution — `pnpm add` / `pnpm update` refuse a young version;
 #   2. at EVERY install, including --frozen-lockfile, which re-verifies all
 #      lockfile entries against the policy. So a lockfile written with the
-#      cooldown commented out breaks the container's install step even though
+#      cooldown commented out breaks the next clean install even though
 #      nothing is being resolved.
 #
 # ADDING A DEPENDENCY: comment the line out, `pnpm add`, restore it, then

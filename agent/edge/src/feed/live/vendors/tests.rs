@@ -1,6 +1,6 @@
 //! The vendor feeds against Node, on the same recorded upstream replies.
 //!
-//! `fixtures/vendors.json` is written by `fixtures/vendors.sh`: for each
+//! `fixtures/vendors.json` was recorded from Node: for each
 //! case, the replies every upstream gave (recorded from the real hosts on
 //! 2026-12-17, some trimmed), the facts the tab reads locally, the URLs
 //! Node asked and Node's value. The reader must answer the same value, but
@@ -153,7 +153,7 @@ fn request(case: &Case) -> Request {
     let mut q = case.args.clone();
     q["feed"] = json!(case.feed);
     if case.feed == "registration" {
-        // vendors.sh runs Node with TZ=UTC.
+        // Node was recorded with TZ=UTC.
         q["offset_minutes"] = json!(0);
     }
     Request::Vendor(serde_json::from_value::<VendorQuery>(q).unwrap())

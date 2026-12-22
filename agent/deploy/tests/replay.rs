@@ -1,4 +1,4 @@
-//! Replays every exchange fixtures/record.sh recorded from Node's real
+//! Replays every exchange (fixtures/exchanges.json) recorded from Node's real
 //! TypeScript against the Rust, and compares. Numbers are compared as f64
 //! (JSON has one number type) and object keys without order.
 //!

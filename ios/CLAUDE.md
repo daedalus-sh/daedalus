@@ -1,7 +1,7 @@
 # Daedalus (iPhone and iPad app): agent notes
 
-- This folder is the native app for the control plane in `app/`. Its server side is `/api/v1`
-  (`app/src/host/api/v1/`) and pairing (`app/src/host/pair.ts`); the contract is `docs/api.md`, and a
+- This folder is the native app for the control plane. Its server side is `/api/v1`
+  (`agent/src/service/web/phone.rs`) and pairing (`agent/src/service/web/access/enrollment.rs`); the contract is `docs/api.md`, and a
   change to either side is a change there in the same commit. The app never uses MCP or server functions.
 - The app is a light node: `core/` (Rust) runs its WireGuard tunnel, its link to the controller and a
   loopback proxy in-process, over `agent/core`. `NodeCore.swift` is the only file that calls it;

@@ -343,17 +343,9 @@ in
           volumes = [ "/run/registry-prom:/run/secrets/registry-prom:ro" ];
         };
 
-    # What this stack hands the control plane (fleet.dashboard). The hostname
-    # twice under the names the engine reads: REGISTRY_HOST for the
-    # site identity (src/host/site.ts), REGISTRY_URL for host/registry.ts —
-    # zot over traefik, since daedalus is `isolated` and deliberately not on
-    # a bridge with it.
-    fleet.dashboard.registry = {
-      env = {
-        REGISTRY_HOST = config.fleet.webApps.registry.hostname;
-        REGISTRY_URL = "https://${config.fleet.webApps.registry.hostname}";
-      };
-    };
+    # What this stack hands the control plane: the registry's name, for the
+    # site identity and the pages' image links.
+    fleet.dashboard.registry.env.REGISTRY_HOST = config.fleet.webApps.registry.hostname;
     # Prometheus on traefik-net scrapes zot by container DNS, as the
     # htpasswd `prometheus` user (any authenticated identity may read
     # /metrics).

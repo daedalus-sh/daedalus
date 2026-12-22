@@ -33,8 +33,6 @@ pub(crate) use web::deploy::writes::registry_live::{
 };
 #[cfg(feature = "controller")]
 pub(crate) use web::deploy::{apply_inputs, register_status};
-#[cfg(feature = "controller")]
-pub(crate) use web::runners::live as runners;
 mod workers;
 
 use std::path::PathBuf;

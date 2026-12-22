@@ -1,5 +1,4 @@
-import type { Ctx } from '../core/ctx'
-import { type ApplyStatus, readApplyStatus } from './apply'
+import type { ApplyStatus } from './apply'
 
 // Everything the next Apply would do, in the Apply bar's vocabulary — for the
 // bar in the root layout, which every page without its own shows.
@@ -17,11 +16,3 @@ export type ApplyPlan = {
   digest: string | null
 }
 export type PendingApply = ApplyPlan & { status: ApplyStatus }
-
-export async function pendingApply(ctx: Pick<Ctx, 'controller'>): Promise<PendingApply> {
-  const [preview, status] = await Promise.all([
-    ctx.controller.call('apply.preview'),
-    readApplyStatus(ctx),
-  ])
-  return { changed: preview.changed, digest: preview.digest, status }
-}

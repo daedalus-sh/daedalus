@@ -115,7 +115,6 @@ const FOLD: &[(&str, &str)] = &[
     ("recyclarr", "tv"),
     ("cleanuparr", "tv"),
     ("janitorr", "tv"),
-    ("app-daedalus", "daedalus"),
 ];
 const LABELS: &[(&str, &str)] = &[
     ("avahi", "Avahi"),

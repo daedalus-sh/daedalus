@@ -323,13 +323,11 @@ fn a_job_rolls_back_with_delivery_and_obey_both_owners() -> Result<()> {
 #[test]
 fn discard_restores_manifest_and_draft_atomically_and_checks_ownership() -> Result<()> {
     use crate::desired::{export_with_policy, PublicClientSettings};
-    use daedalus_store::draft::{self, Owner};
     let (_dir, path, mut store) = setup("discard")?;
     let mut ledger = Ledger::open_owned(&path, rust("deploy"))?;
-    let (_, generation) = store.draft_begin(Owner::Store)?;
     let document = Some(br#"{"schemaVersion":1}"#.as_slice());
-    let revision =
-        store.draft_import(generation, document, &draft::digest(document), "operator")?;
+    store.draft_write(0, document, "operator")?;
+    let revision = store.draft_read()?.revision;
     let policy = PublicClientSettings::default();
     let snapshot =
         |db: &Ledger| export_with_policy(&db.owned_apps()?, &policy).map_err(anyhow::Error::msg);

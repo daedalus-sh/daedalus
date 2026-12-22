@@ -57,8 +57,8 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 // System › Updates beside the engine's pin, with the other things that move.
 //
 // The tabs are the ten subjects a box has, in the order a first visit
-// reads them: what it is called, how it is reached, who may sign in, where
-// its configuration lives, which other machines it trusts and what it asks
+// reads them: what it is called, how it is reached,
+// where its configuration lives, which other machines it trusts and what it asks
 // of them, what each may offer and which serves each model (Features, wave
 // 6.6.6), which roles it fills and who fills them (Infrastructure), which
 // third-party accounts it holds and what uses each (Accounts), how it looks,
@@ -73,7 +73,6 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 const TABS = [
   { id: 'general', label: 'General' },
   { id: 'network', label: 'Network' },
-  { id: 'sign-in', label: 'Sign-in' },
   { id: 'repository', label: 'Site' },
   { id: 'machines', label: 'Machines' },
   { id: 'features', label: 'Features' },

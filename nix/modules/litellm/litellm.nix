@@ -164,26 +164,19 @@ in
           volumes = [ "/run/litellm-prom-token:/run/secrets/litellm-prom-token:ro" ];
         };
 
-    # The same key, for the control plane's AI page — rendered HERE, by the
-    # stack that owns it, as the one variable the engine reads
-    # (LITELLM_API_KEY). Adding env.sops itself to daedalus's env files would
-    # work, but that file is a full dotenv — UI credentials, the SSO client
-    # id/secret — and none of it belongs in that container. Rotation still
-    # touches only site/vault/modules/litellm/env.sops. Not /run/app-daedalus: that is the
-    # container unit's RuntimeDirectory, wiped when the container stops.
-    fleet.dashboard.litellm.envFiles = [ "/run/litellm-daedalus/env" ];
-    # The controller's gateway sync (6.3.4) reads the same file: one source,
-    # the power Node's sync already holds, moved rather than widened.
+    # The same key, for the control plane — rendered HERE, by the stack that
+    # owns it, as one variable (LITELLM_API_KEY). env.sops itself is a full
+    # dotenv — UI credentials, the SSO client id/secret — and none of it is the
+    # controller's. Rotation still touches only
+    # site/vault/modules/litellm/env.sops.
+    # The controller's gateway sync (6.3.4) reads it.
     fleet.daedalus.gatewayUrl = "https://${config.fleet.webApps.litellm.hostname}";
     fleet.daedalus.gatewayKeyFile = lib.mkIf config.fleet.modules.daedalus.enable "/run/litellm-daedalus/env";
     systemd.services.litellm-daedalus-key =
       lib.mkIf config.fleet.modules.daedalus.enable
         (mkSecretRender {
           description = "Render the litellm master key as daedalus's LITELLM_API_KEY";
-          gates = [
-            "podman-app-daedalus.service"
-            "daedalus-controller.service"
-          ];
+          gates = [ "daedalus-controller.service" ];
           dir = "/run/litellm-daedalus";
           file = "/run/litellm-daedalus/env";
           prep = "KEY=$(grep '^LITELLM_MASTER_KEY=' ${

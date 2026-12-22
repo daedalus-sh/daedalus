@@ -3,6 +3,9 @@
 use super::{count, entries, rows, Daily, DAY};
 use serde::{Deserialize, Serialize};
 pub const LIMIT: usize = 128 * 1024;
+/// What `daedalus-webhook` logs for a delivery whose signature is wrong.
+pub const BAD_SIGNATURE: &str = "[github-webhook] bad signature";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     Webhook,
@@ -75,9 +78,9 @@ impl Query {
         let t = self.1.as_of();
         let (selector, days, limit) = match self.0 {
             Webhook => {
-                let q = crate::encode(
-                    r#"sum(count_over_time({container="app-daedalus"} |= "[github-webhook] bad signature" [24h]))"#,
-                );
+                let q = crate::encode(&format!(
+                    r#"sum(count_over_time({{container="daedalus-webhook"}} |= "{BAD_SIGNATURE}" [24h]))"#
+                ));
                 return format!("/loki/api/v1/query?query={q}&time={t}000000000");
             }
             LastSend => (
@@ -182,5 +185,9 @@ mod tests {
         assert!(!std::str::from_utf8(&bytes).unwrap().contains("hidden"));
         assert!(Remote.query(t).parse(&bytes).is_none());
         assert!(Webhook.query(t).project(b"{}").is_none());
+        assert!(Webhook
+            .query(t)
+            .path()
+            .contains(&crate::encode(r#"{container="daedalus-webhook"}"#)));
     }
 }

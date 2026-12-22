@@ -51,20 +51,12 @@
   pkgs,
   mkRootlessContainer,
   mkDotenvSecret,
-  mkSecretRender,
   pinnedImage,
   ...
 }:
 
 let
   cfg = config.fleet.modules.pocket-id;
-
-  # What this stack hands the control plane (fleet.dashboard, platform/
-  # export.nix): the API key daedalus's IdP and Profile pages use, copied
-  # out of the host's env file by a render THIS stack owns — the control plane
-  # never greps another stack's secret. Not /run/app-daedalus: that is the
-  # container unit's RuntimeDirectory, wiped when the container stops.
-  dashboardDir = "/run/pocket-id-daedalus";
 
   # Apps published off-LAN that log in here. If any exists the provider has
   # to be reachable the same way, or their login redirect dead-ends.
@@ -124,30 +116,6 @@ in
         sops.secrets."pocket-id-env" = mkDotenvSecret (
           config.fleet.site.moduleVault + "/pocket-id/env.sops"
         );
-
-        # For the control plane's IdP page. The version it shows is the image tag
-        # from /export/images.json (Pocket ID has no /api/version). STATIC_API_KEY is
-        # the full-admin key minted for daedalus; it stays in THIS stack's
-        # env.sops (nothing in the secret tree exists twice) and reaches the
-        # app as DASH_POCKETID_KEY through the render below, `grep -m1` so a
-        # missing key renders empty and the panel says "no data" instead of
-        # taking the page down.
-        fleet.dashboard.pocket-id = {
-          envFiles = [ "${dashboardDir}/env" ];
-        };
-        systemd.services.pocket-id-daedalus-key =
-          lib.mkIf config.fleet.modules.daedalus.enable
-            (mkSecretRender {
-              description = "Render Pocket ID's API key for daedalus";
-              gates = [ "podman-app-daedalus.service" ];
-              dir = dashboardDir;
-              file = "${dashboardDir}/env";
-              prep = "KEY=$(grep -m1 '^STATIC_API_KEY=' ${
-                config.sops.secrets."pocket-id-env".path
-              } | cut -d= -f2- || true)";
-              content = "DASH_POCKETID_KEY=$KEY";
-              optional = [ "KEY" ];
-            });
 
         # Readiness gate, mirroring podman-pg's (assets/wait-ready.sh): the
         # unit is started as soon as the container runs, and the IdP answers

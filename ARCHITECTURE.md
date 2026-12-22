@@ -1,12 +1,12 @@
 # How daedalus works
 
 daedalus is a control plane for one machine. It runs *on* the machine it
-manages, as an ordinary unprivileged container, and it has no privilege over
-that machine at all — no docker socket, no sudo, no root, no ssh key. What it
-has instead is one door: a socket to the controller, the agent on the box,
-which runs as the operator and can ask a root helper to start one of a fixed
-list of verbs. A verb is an existing systemd unit; what the app may say about
-it is a value from a list nix wrote, or a payload the unit validates.
+manages, as one process: the controller, the agent on the box, a sandboxed
+service of the operator's. It serves the browser its pages and answers them,
+and it holds no root. What it has instead is one door: a root helper that
+starts one of a fixed list of verbs. A verb is an existing systemd unit; what
+the controller may say about it is a value from a list nix wrote, or a payload
+the unit validates.
 
 That constraint is the whole design. Everything below is a consequence of it:
 the engine decides, the host executes, and the boundary between them is a
@@ -18,8 +18,11 @@ repository, commit it, and run `nixos-rebuild switch`. The system's real source
 of truth is that repository, not daedalus's database. daedalus is an editor for
 it that happens to have a dashboard attached.
 
+No Node process runs. The pages are static files built from `app/` with the
+engine, and the control plane has no image.
+
 - **[BUILDS.md](BUILDS.md)** — how a `git push` becomes a running container.
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** — running it on your own machine.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — checking a change with no box.
 - **[nix/README.md](nix/README.md)** — the NixOS side: how a host imports the engine.
 - **[PLAN.md](PLAN.md)** — what is still missing; what landed is in git history.
 
@@ -35,18 +38,18 @@ flowchart LR
   GH["GitHub<br/>daedalus-server App"]
   CF["Cloudflare Tunnel"]
   Traefik["traefik<br/>websecure :443, cfweb :8888"]
-  PID["pocket-id<br/>forward-auth"]
+  PID["pocket-id<br/>OIDC"]
 
   subgraph pod["rootless podman — uid 1000"]
-    App["app-daedalus<br/>TanStack Start :3000"]
-    PG[("pg, database daedalus")]
+    Edge["daedalus-edge<br/>the ingress adapter :8080"]
+    Hook["daedalus-webhook"]
     Zot["zot<br/>the box's own registry"]
     Apps["the managed apps"]
   end
 
-  Ctl["the controller<br/>the agent, as the operator"]
-  Verbs[/"/verbs: each verb's status, root's<br/>read-only in the container"/]
-  Snaps[/"read-only snapshot mounts<br/>(listed under The root helper)"/]
+  Ctl["the controller, as the operator:<br/>the pages, their operations, sign-in,<br/>its SQLite store, the build scheduler"]
+  Verbs[/"each verb's status file, root's"/]
+  Snaps[/"snapshots of host state, read-only"/]
 
   subgraph root["systemd — root"]
     Helper["daedalus-root@: one helper per request"]
@@ -60,24 +63,24 @@ flowchart LR
 
   Browser --> Traefik
   GH -- "push via the hooks hostname" --> CF --> Traefik
-  Traefik -- "forward-auth" --> PID
-  Traefik --> App
-  App --- PG
-  App -- "root.run" --> Ctl --> Helper -- "systemctl start" --> Units
-  Units --> Verbs --> App
+  Traefik --> Edge -- "a unix socket" --> Ctl
+  Traefik --> Hook -- "a signed push" --> Ctl
+  Ctl -- "Home › Sign-in reads" --> PID
+  Ctl -- "root.run" --> Helper -- "systemctl start" --> Units
+  Units --> Verbs --> Ctl
   Units --> Nix
   Units --> BK -- "push sha-SHA + latest" --> Zot
   Units -- "systemctl start" --> DeployU
   DeployU -- "pull, restart only if the digest moved" --> Apps
-  SnapJobs --> Snaps --> App
-  App -- "check run + Deployment" --> GH
+  SnapJobs --> Snaps --> Ctl
+  Ctl -- "check run + Deployment" --> GH
 ```
 
-Two things worth noticing. The engine never reaches out and *takes* host state:
-timers push snapshots of it into read-only mounts, so a hung snapshot job makes
-a page stale rather than making the engine hang. And the scheduler that drives
-every build on the box is one `setInterval` tick loop in one process,
-restartable at any moment.
+Two things worth noticing. The controller does not reach out and *take* host
+state: timers write snapshots of it to files it reads, so a hung snapshot job
+makes a page stale rather than making the controller hang. And the scheduler
+that drives every build on the box is one loop in that process, restartable at
+any moment.
 
 ---
 
@@ -88,15 +91,11 @@ does goes through it.
 
 ```mermaid
 flowchart TB
-  subgraph unpriv["app-daedalus: rootless podman, container root maps to an unprivileged host user"]
-    Engine["the engine<br/>TanStack Start + drizzle"]
-    Rd[/"reads, all ro: /export /repo /site /system /images /verbs<br/>/workspaces /deploy-state /env-snapshot<br/>/builds /builder /github-token<br/>(dev mode: /engine)<br/>and what stacks contribute: /dhcp /wg-easy /shotter"/]
-    Wr[/"writes, for the operator's readers only:<br/>/boards"/]
-    Sops["/usr/local/bin/sops: static, holds no age identity<br/>so it can encrypt and never decrypt"]
-  end
-
-  subgraph op["the operator"]
-    Ctl["the controller: root.run, root.follow<br/>keeps every run's lines and outcome for an hour"]
+  subgraph op["the controller: the operator's service, sandboxed"]
+    Engine["pages, operations, Apply, builds"]
+    Rd[/"reads: the nix exports, the snapshots,<br/>each verb's status, the build logs"/]
+    Sops["sops, with no age identity<br/>so it can encrypt and never decrypt"]
+    Ctl["root.run, root.follow<br/>keeps every run's lines and outcome for an hour"]
   end
 
   subgraph priv["systemd — root"]
@@ -113,7 +112,7 @@ flowchart TB
 
   Rd --> Engine
   Engine --> Sops
-  Engine -- "the API socket" --> Ctl
+  Engine --> Ctl
   Ctl -- "daedalus-root.socket, the operator's, 0600" --> H
   H -- "systemctl start" --> U --> Caps
   U -- "setpriv, env rebuilt from nothing" --> BU
@@ -122,10 +121,8 @@ flowchart TB
   BKU --- Fence
 ```
 
-**The path.** The app asks the controller — the agent on the box, running as
-the operator — for `root.run {verb, selectors, payload?, detach?}` over its API
-socket; the app never reaches anything else of the host's. The controller
-connects to `daedalus-root.socket`, a systemd socket the operator owns (0600,
+**The path.** A page's button or a tool calls `root.run {verb, selectors,
+payload?, detach?}` inside the controller, which connects to `daedalus-root.socket`, a systemd socket the operator owns (0600,
 `Accept=yes`, outside every container's mounts); systemd starts a fresh root
 process for that one connection, `daedalus-agent root-helper`, with no
 capabilities and a strict sandbox. The helper checks the peer's uid is the
@@ -143,7 +140,7 @@ verb names a template, `x@.service`, and the helper writes the selectors and
 the payload to `/run/daedalus-root-runs/<run id>.json` (root's, 0600, created
 exclusively without following a link) and starts `x@<run id>`, which gets the
 file as a systemd credential and validates every field as if it were hostile —
-it was the container's to choose. The file goes when the unit stops.
+it came from outside root. The file goes when the unit stops.
 
 **The answer.** The unit's journal lines stream back as `root.progress`
 events, and the journal carries the outcome too: a start job that failed is
@@ -167,20 +164,19 @@ its unit has started, and no request is held for the run.
    template's) from before its busy check until its answer, so two requests
    cannot both start it.
 3. **The work outlives its caller.** It is the unit's: a switch that restarts
-   the controller, the helper or the app leaves it running, and a unit that
+   the controller or the helper leaves it running, and a unit that
    rebuilds the system is never restarted by that rebuild
    (`restartIfChanged = false`).
-4. **Root reads nothing the container wrote.** The request is a run file only
-   root can write; the status a verb reports goes into `/verbs`, a directory
-   only root can write and the container mounts read-only. The one directory
-   the container does write (`/boards`) has readers that run as the
+4. **Root reads nothing the controller wrote.** The request is a run file only
+   root can write, and the status a verb reports goes into a directory only
+   root can write. What the controller does write has readers that run as the
    operator, never root.
 5. **The host decides what is real.** A verb's status is the unit's word; a
    `running` status whose run the controller says has ended (or whose unit
    systemd says is not running) is reported as failed, never guessed from a
    clock.
 
-**What the container can and cannot reach.** It can *encrypt* a secret — it has
+**What the controller can and cannot reach.** It can *encrypt* a secret — it has
 a sops binary with no age identity — and it can never read one back. It can ask
 for a commit of a fixed set of filenames and nothing else: the Apply's
 allowlist is `apps.json`, `nodes.json`, `site.json`, the two vault files, one
@@ -203,10 +199,10 @@ command, name a path, or choose a unit to start.
 | `session-host-restart` | `daedalus-session-host-restart` | restart the session host: how a new build takes over, ending every live terminal |
 | `build-cancel {app}` | `daedalus-build-cancel@<run>` | stop the build in flight, only when it is that app's; the app is a pattern, since a new app's first build runs before any rebuild could list it |
 | `workspace-clone {repo, actor}` | `daedalus-workspace-clone@<run>` | clone, or fast-forward an existing clone, over the operator's SSH identity |
-| `secret-set {app, action, key, actor}` + payload | `daedalus-secret-set@<run>` | merge or drop one key in `vault/apps/<app>-env.sops` and commit; the payload is the value sealed by the container |
-| `nodes-dhcp` + payload | `daedalus-nodes-dhcp@<run>` | the approved nodes' `dhcp-host` lines: kept in `/verbs`, handed to pi-hole, FTL reloaded (daedalus-nodes.nix) |
-| `runner-github` + payload | `daedalus-runner-github@<run>` | as the GitHub App: register one one-job runner on a repository and leave its config where only the container reads it, or remove a registration; the token is narrowed to that repository and revoked in the same run |
-| `build` + payload, detached | `daedalus-build@<run>` | build an app's image and start its deploy; status `/verbs/build-status.json`, followed by the scheduler (BUILDS.md) |
+| `secret-set {app, action, key, actor}` + payload | `daedalus-secret-set@<run>` | merge or drop one key in `vault/apps/<app>-env.sops` and commit; the payload is the value sealed by the controller |
+| `nodes-dhcp` + payload | `daedalus-nodes-dhcp@<run>` | the approved nodes' `dhcp-host` lines: kept beside the verbs' status, handed to pi-hole, FTL reloaded (daedalus-nodes.nix) |
+| `runner-github` + payload | `daedalus-runner-github@<run>` | as the GitHub App: register one one-job runner on a repository and leave its config where only the controller reads it, or remove a registration; the token is narrowed to that repository and revoked in the same run |
+| `build` + payload, detached | `daedalus-build@<run>` | build an app's image and start its deploy; status `build-status.json`, followed by the scheduler (BUILDS.md) |
 | `apply` + payload, detached | `daedalus-apply@<run>` | write the managed files, commit, build, switch (or `test` under an engine override), roll back keeping the first error; the Apply loop, below |
 | `register` + payload, detached | `daedalus-register@<run>` | commit apps.json entries that await their first image, and nothing else (every other entry must stay as it is); no rebuild |
 | `nodes-file` + payload | `daedalus-nodes-file@<run>` | asked only by the controller's `nodes.write_file` (refused to `root.run`): commit the site/nodes.json the controller rendered from the nodes table, under the rebuild lock, if HEAD's file is still the base the rows were read after; that one path, nothing else; no rebuild |
@@ -215,7 +211,7 @@ command, name a path, or choose a unit to start.
 | `engine-update` + payload, detached | `daedalus-engine-update@<run>` | fast-forward the engine clone, move the lock onto it, build, switch, verify the control plane answers, revert if not, push |
 | `claude-code-update` + payload, detached | `daedalus-engine-update@<run>` | pin upstream's latest Claude Code in the engine and push, then the engine update in the same run: one unit, so one lock and one busy check cover both verbs |
 
-Every detached verb reports in `/verbs/<verb>-status.json` under its run's id,
+Every detached verb reports in `<verb>-status.json` under its run's id,
 which the page that started it waits for.
 
 ---
@@ -224,7 +220,7 @@ which the page that started it waits for.
 
 Everything daedalus does is one of two shapes.
 
-**Apply** turns an edit into a machine: database → rendered file → commit →
+**Apply** turns an edit into a machine: store → rendered file → commit →
 rebuild. It is how apps, settings, DNS, secrets and image pins all reach the
 system.
 
@@ -236,7 +232,7 @@ registry → deploy. It is the subject of [BUILDS.md](BUILDS.md).
 ```mermaid
 flowchart TB
   UI["Apps or Settings: the operator edits"]
-  DBT[("apps table, settings, site fields")]
+  DBT[("the controller's store: apps, site draft")]
   Render["render the EXACT bytes"]
   Req[/"root.run apply, detached: the payload is<br/>{actor, summary, commit, files}"/]
   PathU["the controller, then the root helper"]
@@ -267,7 +263,7 @@ The controller's store holds one unsettled publication at a time, an Apply or a
 registration.
 
 The agent is deliberately dumb. It does not generate, transform or validate the
-registry; every decision about shape is TypeScript, where it is typed and
+registry; every decision about shape is the controller's, where it is typed and
 tested. What is left on the host is the part that genuinely needs the host: a
 privileged rebuild, and git.
 
@@ -283,11 +279,11 @@ One switch changes the last step: while site.json names an engine override
 activates with `nixos-rebuild test`, never `switch` — the lock is left alone and
 a reboot undoes it.
 
-**Database versus repository.** The database is the editing surface; the
-committed file is the contract. Nix evaluation is pure and can never query
-Postgres, and the repository has to stay sufficient to rebuild the machine from
-nothing. So daedalus's tables are a convenience: lose them and you lose history
-and preferences, not the system.
+**Store versus repository.** The store is the editing surface; the committed
+file is the contract. Nix evaluation is pure and can never query a database, and
+the repository has to stay sufficient to rebuild the machine from nothing. So
+the store is a convenience: lose it and you lose history and preferences, not
+the system.
 
 ---
 
@@ -295,98 +291,36 @@ and preferences, not the system.
 
 ```mermaid
 flowchart TB
-  subgraph client["runs in the browser"]
-    Routes["src/routes/**<br/>/, /apps, /apps/NAME, /apps/NAME/builds/ID<br/>/c/CATEGORY, /settings, /claude, /profile"]
-    Comps["src/components/**"]
-    Views["src/modules/ID/view/**"]
+  subgraph client["the browser: static files from app/, built by controller-web/"]
+    Routes["src/routes, src/components<br/>src/modules/ID/view"]
+    Srv["src/server: each operation's types<br/>the build turns each into a call"]
   end
 
-  subgraph edge["server only — the doors"]
-    Srv["src/server/**  createServerFn via fn.ts<br/>readFn, adminFn, publicFn<br/>registry, builds, settings, site, modules, updates, ..."]
-    Api["src/routes/api.*.ts<br/>/api/healthz, /api/github/webhook, /api/agent/enroll<br/>and the image servers (icons, shots)"]
-    Mcp["the controller: agent/src/service/web/mcp/**<br/>/mcp, /mcp/league, /mcp/aoe — read and write tools, the docs resources<br/>a scoped token, not a session"]
+  subgraph ctl["the controller: agent/"]
+    Web["src/service/web: sessions, roles, every operation<br/>/mcp, /api/v1, /api/healthz, icons and shots"]
+    Core["controller-core: the operation catalog<br/>deploy: the builder's queue and sweep"]
+    Store[("store: SQLite")]
+    Root["src/controller/root: root.run"]
   end
 
-  subgraph core["src/core/ — server-only decisions"]
-    Ctx["ctx.ts: the capability set every loader is handed<br/>env, secret, snapshot, store, http, prom, loki, github, site, ..."]
-    Bld["builds/: scheduler, dispatch, sweep, report"]
-    Ghc["github-app.ts, github-checks.ts"]
-    Set["auth, authz, settings/**, site/**, vault.ts"]
-  end
+  Files[/"nix exports and snapshots"/]
+  Net["Prometheus, Loki, GitHub, Cloudflare<br/>the services a page fronts"]
 
-  subgraph lib["src/lib/ — pure, client-safe, unit-tested"]
-    BuildLib["builds, build-queue, build-detect<br/>build-facts, build-settings, build-display"]
-    Decode["contract/decode, contract/version<br/>the pure half of the host contract"]
-    Shared["http, cache, format, hostname<br/>site-fields, env-groups, cn, ..."]
-  end
-
-  subgraph named["server-only outside src/host/, and the path says so"]
-    Repo["lib/repo/**: the only path to the database"]
-    Dash["lib/dashboard/**, lib/apps/**<br/>modules/ID/data/**: each category page's loaders"]
-  end
-
-  subgraph host["src/host/: needs the machine, node builtins, the database, process.env"]
-    Verbs["root.ts, root-verb.ts + one module per verb"]
-    Contract["contract/**: one reader per host file"]
-    Dbm["db, schema"]
-    Clients["env, keys, prom, loki, registry<br/>nix-manifest, env-snapshot, workspaces<br/>github-token, github-repos, app-icon"]
-  end
-
-  DB[("Postgres: apps, builds, deployments, nodes, settings, ...<br/>(The data model, below)")]
-  Snap[/"read-only mounts"/]
-  Ctl["the controller: root.run"]
-
-  Routes --> Comps
-  Routes --> Views
-  Routes -- "loaders" --> Srv
-  Srv --> Ctx
-  Api --> Ctx
-  Srv --> Verbs
-  Srv --> Set
-  Srv --> Dash
-  Api --> Bld
-  Mcp -- "the same loaders and flows" --> Dash
-  Mcp --> Verbs
-  Mcp --> Bld
-  Bld --> BuildLib
-  Bld --> Ghc
-  Bld --> Verbs
-  Bld --> Repo
-  Set --> Contract
-  Dash --> Contract
-  Dash --> Clients
-  Repo --> Dbm --> DB
-  Contract --> Decode
-  Contract --> Snap
-  Clients --> Snap
-  Verbs --> Ctl
-  Ctx -.-> Snap
+  Routes --> Srv -- "POST /operations/ID" --> Web
+  Web --> Core
+  Web --> Store
+  Web --> Root
+  Web --> Files
+  Web --> Net
 ```
 
-The invariants the picture states: nothing in `client` imports a *value* from
-`host`, or from `core` beyond its two pure files (`auth-names.ts`,
-`settings/types.ts`); `lib/repo` is the only path to the database; and the
-server functions import `core` dynamically so it never reaches a client bundle.
-
-The `lib` / `host` line is the one a reader uses first, so it is drawn to be
-answerable from the path alone: **a module lives in `src/host/` if it needs the
-machine** — a `node:` builtin, the database, or `process.env` — or if it
-statically imports something that does. `lib/repo/**`, `lib/dashboard/**`,
-`lib/apps/**` and each module's `data/**` are server-only as well and stay
-where they are, because *their* paths already carry the same information.
-
-None of that holds by discipline. `src/host/boundary.test.ts` builds the real
-import graph — static value imports only, since `import type` is erased by
-`verbatimModuleSyntax` and a `createServerFn` handler is erased from the client
-build — and fails if a component or a page route can reach a module that needs
-the machine, or if such a module appears outside the server regions. A
-component may still name a host module's *type*; deleting the `type` keyword
-from that import is the mistake the test is there to catch.
-
-`Ctx` is the seam that makes the server half testable — a loader is handed its
-capabilities (environment, secrets, snapshots, the settings store, HTTP,
-metrics, logs, GitHub, the box's identity) rather than reaching for them
-directly.
+An operation exists once, in `agent/controller-core/catalog`: its name, who may
+call it, and whether it reads or writes. The browser build refuses a page that
+calls anything else, and the controller refuses a caller the catalog does not
+let through. The pages decide nothing: `app/src/host/boundary.test.ts` fails if
+one reaches a Node module, a database or an environment variable. Nothing about
+the box is in the built files; a page asks for it
+([controller-web/README.md](controller-web/README.md)).
 
 ---
 
@@ -394,9 +328,8 @@ directly.
 
 The third door, beside the pages and the `api.*` routes: `POST /mcp` (and the
 game servers at `/mcp/league` and `/mcp/aoe`), Streamable HTTP, answered by the
-controller's web front (`agent/src/service/web/mcp/`) since wave 6.9.5 — the
-app no longer serves it — so an agent acts through the control plane rather
-than around it.
+controller's web front (`agent/src/service/web/mcp/`), so an agent acts
+through the control plane rather than around it.
 
 **It is an adapter, not a second implementation.** Every read tool answers
 with the read the corresponding page makes; every write tool goes through the
@@ -409,17 +342,15 @@ cannot disagree with the page that mirrors it. The tools (`app/src/lib/mcp.ts` i
 | writes | `build.now`, `build.cancel`, `deploy.trigger`, `image.update`, `apply`, `apply.discard`, `provider.install`, `provider.power`, `provider.always_on`, `version.update` |
 
 `apply.preview` is the diff an Apply would carry, computed by the very function
-`runApply` computes it with, and committing nothing. `apply.discard` is the Apply bar's Discard: the site draft dropped, each app's registry edit undone, nothing rebuilt. Two resources —
+Apply computes it with, and committing nothing. `apply.discard` is the Apply bar's Discard: the site draft dropped, each app's registry edit undone, nothing rebuilt. Two resources —
 `ARCHITECTURE.md` (this file) and `BUILDS.md` — are served so an agent can read
 the design before acting (the controller reads them from the store path in
 `DAEDALUS_MCP_DOCS`).
 
-**Authentication is a scoped token, and nothing else.** `/mcp` is in daedalus's
-`authBypassRule`, so the request never sees Pocket ID: an agent cannot complete
-a passkey redirect. Instead the request
+**Authentication is a scoped token, and nothing else.** An agent cannot complete
+a passkey redirect, so `/mcp` takes no session. Instead the request
 carries `Authorization: Bearer dmcp_…`, which is hashed and matched against a
-SHA-256 digest in the controller's store (the `mcp_tokens` family, held there
-since wave 6.9.4) **before any work** — no body parse and no tool dispatch. Fail-closed
+SHA-256 digest in the controller's store **before any work** — no body parse and no tool dispatch. Fail-closed
 in every direction: absent, unknown, malformed and revoked tokens all answer the
 same 401, and with no token minted the endpoint refuses everything rather than
 becoming open. The token value exists once, at mint, in Settings › Developer;
@@ -444,12 +375,12 @@ holder at mint time is what makes that trail worth having.
 update takes down (`majorCeremony`: what a move to a new major takes), and the
 Updates panel arms its button only when the operator types the pin's name.
 `image.update` enforces the same predicate
-(`lib/image-ceremony.ts`, shared with the panel) on a `confirm` argument — an
+(the panel's is `lib/image-ceremony.ts`) on a `confirm` argument — an
 agent is precisely the caller that gate exists for. `version.update` asks the same of a game server: its `confirm` is the game's name, because the move restarts a server players are on and a newer version converts its world for good.
 
 **Two ways in.** `/mcp` itself is LAN-only: daedalus is `stage = "lab"`, with no
 Cloudflare tunnel route and no public name, and the token is checked before
-any work whoever dials the container. A host may also put the tools on its LLM
+any work whoever dials it. A host may also put the tools on its LLM
 gateway, behind a sign-in, which presents one write-scoped token the box
 generates (`MCP_GATEWAY_TOKEN`, recorded as `mcp:gateway`). A virtual key
 reaches a gateway server only when granted, so that is the host's decision per
@@ -460,25 +391,20 @@ key, and it never hands a client this token.
 ## The other machines
 
 One Rust agent (`agent/`) runs on every machine. On the box it is the
-controller (`daedalus-controller.service`, as the operator): the app's one
-socket to the host — `root.run`, above — and the end every other
-machine's agent links to: one outbound TLS 1.3 connection per machine,
+controller (`daedalus-controller.service`, as the operator): the control
+plane itself, and the end every other machine's agent links to: one outbound TLS 1.3 connection per machine,
 each side pinning the other's ed25519 key (the trust boundaries below). A
-machine reports its status document and telemetry up that link; the app
-hands the controller the desired set — every approved or revoked key, with
-its policy — and reads the machines through `nodes.*` calls. It never dials
-a machine. A provider a machine offers (a Lemonade model server) is read by
+machine reports its status document and telemetry up that link; the
+controller keeps the desired set — every approved or revoked key, with
+its policy — in its store. It never dials a machine. A provider a machine offers (a Lemonade model server) is read by
 that machine's agent and reported the same way, and installed, updated,
 started and stopped by it on the controller's verbs (`nodes.provider_install`,
-`nodes.provider_power`); the app keeps LiteLLM's routes in step with it
+`nodes.provider_power`); the controller keeps LiteLLM's routes in step with it
 through LiteLLM's own API, and an unread catalog keeps them as they are.
 
-The app↔controller contract is defined once, in Rust: `agent/gate.sh gen`
-generates the TypeScript types, the `Methods` map, the constants and golden
-fixtures into `app/src/host/controller/generated/`, and the app's decoders
-are held to those types both ways (its tests decode every fixture). A
-controller running another agent release than the engine builds is said
-above every page. [agent/README.md](agent/README.md) is the agent's own
+The wire types are defined once, in Rust: `agent/gate.sh gen` generates the
+TypeScript the pages read into `app/src/host/controller/generated/`.
+[agent/README.md](agent/README.md) is the agent's own
 mechanics; [session-host/README.md](session-host/README.md) is santree's
 remote projects, which ride the same keys.
 
@@ -487,7 +413,7 @@ remote projects, which ride the same keys.
 ## Phones and tablets
 
 A phone or tablet running the native app (`ios/`) is a node like the others:
-its own ed25519 key, a row in `nodes`, one link to the controller, a card on
+its own ed25519 key, a row among the nodes, one link to the controller, a card on
 Settings › Machines and a place in the System picker. It is a *light* one
 (`app/src/lib/agent/light.ts`; what makes it so is its OS, `ios` or `ipados`).
 It runs no Claude, no provider and no session host, the box holds it to a
@@ -515,7 +441,7 @@ three places a machine is shown derive it from the phone's row they already
 hold: Settings › Machines gives it a row under its phone (what it is, "via
 <phone> · reported N ago", and its display name, the one thing the box holds
 about it: `watchName` in the phone's `policy`, written by
-`setAccessoryName` with no sync after it), the System picker gives it an
+its own operation, with no sync after it), the System picker gives it an
 entry and a page (Watch and watchOS, `lib/dashboard/accessory-system.ts`),
 and `/api/v1` lists it after its phone (`kind: 'accessory'`, `via`) and
 answers `/machines/<phone id>.watch`. Nothing that acts on machines can come
@@ -525,7 +451,7 @@ targets, santree) return rows, and a watch has none; a test pins the files
 that import `accessory.ts`. It takes no command, has no policy and no
 Revoke: it leaves with its phone.
 
-**It joins by scanning a code** (`app/src/host/pair.ts`). "Add a phone or
+**It joins by scanning a code** (`agent/src/service/web/access/enrollment.rs`). "Add a phone or
 tablet" makes a wg-easy client confined to two ports and a single-use ticket,
 and shows both once as a QR code. The app brings that tunnel up inside
 itself and redeems the ticket at `POST /api/node/pair` with its public key:
@@ -533,9 +459,9 @@ the node is approved under the admin who made the ticket, handed to the
 controller, bound to the tunnel, and given an API token. Pairing the same
 key again replaces the tunnel and the token.
 
-**Its data path is `/api/v1`** (`app/src/host/api/v1/`), JSON over HTTPS
-through that tunnel: the third door onto the flows, beside the pages' server
-functions and the agents' MCP tools, and an adapter like the MCP server —
+**Its data path is `/api/v1`** (`agent/src/service/web/phone.rs`), JSON over HTTPS
+through that tunnel: the third door onto the flows, beside the pages'
+operations and the agents' MCP tools, and an adapter like the MCP server —
 every route calls the loader or flow the matching page calls, so a ceremony
 refuses there in the same words. [ios/docs/api.md](ios/docs/api.md) is the
 contract the app is written from.
@@ -544,99 +470,24 @@ contract the app is written from.
 
 ## The data model
 
-Tables and columns are trimmed to the load-bearing ones; the schema
-(`app/src/host/schema.ts`) is the complete answer. Not drawn: `app_tasks` (an
-app's scheduled commands) and `nodes` (the machines an admin approved
-or revoked, keyed by the agent's public key; the controller holds the rest).
+The control plane's data is one SQLite file, the controller's store
+(`agent/store`, and `agent/deploy/src/ledger.rs` for the apps, their builds,
+deploys and webhook deliveries). One process opens it. The machines, the people
+and their sessions, the MCP tokens, the site draft, the Apply and update runs
+are there too; the site itself is `site/` in the configuration's git.
 
-```mermaid
-erDiagram
-  apps ||--o{ app_env_vars : "env vars"
-  apps ||--o{ deployments : "deploy history"
-  apps ||--o{ builds : "build history"
+Two rules carry the load. At most one build per app and lane is queued, which is
+what makes "a newer push supersedes an older queued build" true. And a webhook
+delivery's id is kept in the same transaction that queues its build, so a
+redelivered push is ignored.
 
-  apps {
-    uuid id PK
-    text name UK "drives hostname, container, pg role, repo"
-    text stage "off, lab or live"
-    boolean awaiting_image "a new app before its first image"
-    text source_mode "registry or local"
-    boolean managed_in_nix "true only for daedalus itself"
-    text auth_mode "none, proxy or native"
-    bigint github_repo_id "how a webhook finds the app"
-    boolean build_on_box
-    text build_strategy "auto, railpack or dockerfile"
-    text build_publish "live or candidate"
-    jsonb railpack_env
-    jsonb notes "the why behind each setting"
-  }
+The store is bounded by the scheduler's hourly sweep
+(`agent/deploy/src/scheduler.rs`): deliveries go after 7 days, a finished
+build's detail after 30 (the row stays), deploys after a year.
 
-  app_env_vars {
-    uuid id PK
-    uuid app_id FK
-    text key UK "unique per app"
-    text value
-    integer position
-  }
-
-  deployments {
-    uuid id PK
-    uuid app_id FK
-    text digest UK "unique with app and started_at"
-    text previous_digest
-    text result "ok or failed"
-    timestamptz started_at
-    integer duration_ms
-  }
-
-  builds {
-    uuid id PK
-    uuid app_id FK
-    text lane "one queued row per app and lane"
-    text sha
-    text state
-    text phase
-    text error
-    text requested_by "webhook, sweep or operator"
-    text delivery_id
-    bigint check_run_id
-    bigint deployment_id
-    boolean reported
-    text digest
-    text image_ref
-    jsonb facts "what Railpack and BuildKit reported"
-  }
-
-  github_deliveries {
-    text id PK "the delivery id — the primary key IS the replay guard"
-    text event
-    text action
-    text outcome
-    timestamptz received_at "pruned after 7 days"
-  }
-
-  settings {
-    text key PK
-    jsonb value
-    timestamptz updated_at
-  }
-
-```
-
-Two of these carry load-bearing constraints rather than just data. A **partial
-unique index** on `builds` allows exactly one `queued` row per app and lane —
-that index, not application logic, is what makes "a newer push supersedes an
-older queued build" correct under concurrency. And `github_deliveries`' primary
-key *is* the replay guard: inserting the delivery id and enqueueing the build
-happen in one transaction, so a redelivered webhook collides and is ignored.
-
-Every text column with a fixed vocabulary — a stage, a mode, a build state, a
-scope — carries a CHECK built from the tuple in `lib/` that the decoders and
-validators read too, so a value no reader understands cannot be stored. And the
-tables are bounded by the scheduler's hourly sweep (`core/builds/sweep.ts`):
-deliveries go after 7 days, a finished build's detection, checks, timings,
-warnings and facts after 30 (the row stays), deploys after a year, and enroll
-codes once expired.
+A Postgres database named `daedalus` still exists on a box that ran the older
+control plane. Nothing in the pages reads it; `app/src/host/schema.ts` and
+`app/drizzle/` are its record.
 
 ---
 
@@ -645,20 +496,20 @@ codes once expired.
 | Boundary | What crosses it | What holds |
 |---|---|---|
 | Internet → engine | GitHub webhooks only, over the tunnel, on one hostname and one path | HMAC over the raw body, verified before anything is believed; a body cap enforced while streaming; the delivery id inserted before any work |
-| Operator → engine | Every page and action | The controller's own sign-in (`agent/src/service/web/access.rs`, the only one since wave 6.4.5), which decides each operation by the person's role and names them to the app on its socket (`core/controller-person.ts`), bar the self-authenticating paths in the rows below; the app answers nothing without traefik's proxy proof (`X-Proxy-Proof`, a per-app secret it compares in constant time — the container shares bridges, so being dialled proves nothing): one request gate refuses everything else bar those same self-authenticating paths and a GET carrying the reader token, a machine-minted secret the headless browser holds, which reads with no identity; the engine trusts the person headers only on the controller's socket; mutations are `adminFn`, which requires an owner |
+| Operator → engine | Every page and action | The controller's own sign-in (`agent/src/service/web/access.rs`), which decides each operation by the person's role, bar the self-authenticating paths in the rows below. The controller listens for the pages on a unix socket only the ingress adapter and the headless browser are given. A GET carrying the reader token, a machine-minted secret, reads with no identity, and only when traefik's proof (`X-Proxy-Proof`) is absent, so no request from outside can use it |
 | Agent → engine | The MCP tools at `/mcp`, on the LAN or through the host's LLM gateway behind a sign-in | A scoped bearer token, matched by the controller against a SHA-256 digest in its store before any work; fail-closed with none minted; writes are recorded under the token's label |
-| Machine → controller → engine | Each machine's one link to the controller — the agent on the box, TCP 7788 on the LAN — and the controller's unix socket in the app's container | TLS 1.3 with each side pinning the other's ed25519 key (the machine's pin from its install line or a later `pair`, which only an administrator can run — a Mac's from its log-in, whose last step runs as root behind the administrator prompt — the tray runs it elevated behind the OS's own prompt, and the agent's local socket has no pairing method, so a local non-admin cannot hand a machine's service to a controller of their own; nothing is trusted on first use, and a machine without a pin stays unpaired and dials nobody); an unknown key waits `pending` at the controller with nothing pushed to it until an admin approves it, which creates its `nodes` row and hands the controller the whole desired set. An approved machine may ask for its own keep-awake, Claude Remote Control and santree OFF (`policy_request`: absolute values, at most ten a minute) — never santree on, which the controller refuses and the app refuses again; santree on is an admin's, on Settings › Machines, through a consent dialog that shows the machine and its full key, the app re-checking the key shown, the row's approval and the session host. The app writes only the keys asked for and sends the set again: the machine changes nothing itself. The socket serves only the uids the controller lists, and takes fixed verbs with a node id |
-| Machine → session host | santree's protocol v1 — terminals, argv exec, file writes — from santree on a machine through the agent's local santree socket, piped by the agent over its own TLS connection to the box's session host, TCP 7789 on the LAN and the system VPN | **santree.sock: the installing user's processes (any of them) → node key → root on the box**: an admitted node key is a login as the operator, who has NOPASSWD sudo. The socket serves root and the user who installed the agent (recorded from `sudo` at install), never whoever holds the console; the agent pins the host's key, which the controller hands it from the host's status file. TLS 1.3 with each side pinning the other's ed25519 key; the host admits only the keys in the allow-list file the controller writes in its own directory (approved nodes whose policy turns santree on; missing or untrustworthy = nobody), re-read every second, and a node that leaves it loses its connections and the PTYs it opened. Revocation rides the controller: a revoke or santree turned off while the controller is down, or while it refuses the app's set, reaches the host with the next set it takes. Confining working directories and writes to the projects root catches client bugs; it is not a boundary |
-| Machine → engine (a Mac's log-in) | `POST /api/agent/enroll`, the one path of the app a machine's service calls, outside the sign-in, on the LAN | A single-use code with a short life, minted by an admin's Confirm on the gated enroll page (a consent page showing the machine and its full key, its one-time form token bound to that admin and that key), bound to the PKCE challenge the agent sent there and redeemed only with its verifier (S256), which never leaves the agent's service. The answer — the machine's wg-easy client config, the controller's pin and in-tunnel address — goes to that service alone; the loopback callback in between carries only the code |
+| Machine → controller → engine | Each machine's one link to the controller — the agent on the box, TCP 7788 on the LAN | TLS 1.3 with each side pinning the other's ed25519 key (the machine's pin from its install line or a later `pair`, which only an administrator can run — a Mac's from its log-in, whose last step runs as root behind the administrator prompt — the tray runs it elevated behind the OS's own prompt, and the agent's local socket has no pairing method, so a local non-admin cannot hand a machine's service to a controller of their own; nothing is trusted on first use, and a machine without a pin stays unpaired and dials nobody); an unknown key waits `pending` at the controller with nothing pushed to it until an admin approves it, which creates its row. An approved machine may ask for its own keep-awake, Claude Remote Control and santree OFF (`policy_request`: absolute values, at most ten a minute) — never santree on, which the controller refuses; santree on is an admin's, on Settings › Machines, through a consent dialog that shows the machine and its full key, the controller re-checking the key shown, the row's approval and the session host. The controller writes only the keys asked for and sends the policy again: the machine changes nothing itself |
+| Machine → session host | santree's protocol v1 — terminals, argv exec, file writes — from santree on a machine through the agent's local santree socket, piped by the agent over its own TLS connection to the box's session host, TCP 7789 on the LAN and the system VPN | **santree.sock: the installing user's processes (any of them) → node key → root on the box**: an admitted node key is a login as the operator, who has NOPASSWD sudo. The socket serves root and the user who installed the agent (recorded from `sudo` at install), never whoever holds the console; the agent pins the host's key, which the controller hands it from the host's status file. TLS 1.3 with each side pinning the other's ed25519 key; the host admits only the keys in the allow-list file the controller writes in its own directory (approved nodes whose policy turns santree on; missing or untrustworthy = nobody), re-read every second, and a node that leaves it loses its connections and the PTYs it opened. Revocation rides the controller: a revoke or santree turned off while the controller is down, reaches the host with the next set it takes. Confining working directories and writes to the projects root catches client bugs; it is not a boundary |
+| Machine → engine (a Mac's log-in) | `POST /api/agent/enroll`, the one path of the web front a machine's service calls, outside the sign-in, on the LAN | A single-use code with a short life, minted by an admin's Confirm on the gated enroll page (a consent page showing the machine and its full key, its one-time form token bound to that admin and that key), bound to the PKCE challenge the agent sent there and redeemed only with its verifier (S256), which never leaves the agent's service. The answer — the machine's wg-easy client config, the controller's pin and in-tunnel address — goes to that service alone; the loopback callback in between carries only the code |
 | Machine's tunnel → box | A Mac's own WireGuard client of the box's wg-easy (UDP 51820, the forwarded port), ended inside the agent's service (boringtun + smoltcp, no utun): AllowedIPs the box's LAN address alone, and the agent dials only the link's and the session host's ports through it | WireGuard's keys; the client's private key reaches the machine once, in the redeem answer, and is kept 0600 by root. **A stolen tunnel key is a LAN presence at the box's address**, so the client carries a per-client firewall (wg-easy's, on with `firewallEnabled`) of those two ports alone. wg-easy filters in its container's FORWARD chain, so that covers everything one hop on, traefik's 80/443 included; only what the container itself serves (the wg-easy UI at the tunnel's own address) stays reachable, as for every peer. Past the tunnel the node key still gates the controller and the session host. Revoke and log-out delete the client |
 | Phone → engine (pairing) | `POST /api/node/pair`, outside the sign-in, through the tunnel the ticket came with | A single-use ticket, 256 bits, stored by digest, alive five minutes, minted by an admin's "Add a phone or tablet" and shown once as a QR code beside the tunnel's config. Whoever photographs that code within five minutes pairs a device: the code is the admin's consent, so it is shown on a page only an admin reaches and kept nowhere. The first redeem spends it, right or wrong; the node is approved under that admin's name and appears on Settings › Machines; a ticket nobody redeemed is swept with its tunnel. The body states a public key without proving it, so a key that belongs to a machine that is not a phone is refused |
 | Phone → engine (`/api/v1`) | The native app's reads and writes, through its tunnel, at traefik's 443 | A per-node bearer token (`dnode_…`), matched against a stored SHA-256 digest in constant time before any work, good only while its node is `approved`, replaced by a new pairing and deleted by revoke, forget and the node's own leave. Writes additionally pass `assertMachineActor`'s node-token door and are recorded as `node:<name>`; each runs the button's own flow, ceremonies included. No scopes: the operator's phone stands in for the operator |
 | Phone's tunnel → box | A wg-easy client ended inside the app: AllowedIPs the box's LAN address alone, a per-client firewall of the controller's link port and traefik's 443 | As a Mac's tunnel, without the session host's port. Traefik's 443 is every hostname the box serves on the LAN, each behind its own sign-in — what any LAN client reaches. The private key exists in the QR code and in wg-easy. Revoke, forget and leave delete the client |
 | A Mac's user → its root service | Daedalus Agent.app, which launchd runs as root from `/Library/Application Support/daedalus-agent/` — a folder chain only root can write — never from the user's copy in `/Applications`, where any admin can rename entries | Install and update are one path: a copy (the app's own, or the release's) into a staging folder root alone can reach, made root's and link-free there, checked — its identifier, its version, its service answering with that version — and only then exchanged into place in one rename; nothing is chowned where a user could still change it. The updater also requires Apple's Developer ID signature of the team with the fixed identifiers. The app's first open installs behind one administrator prompt that names the account it serves, which must be the console user's; a recorded operator changes only with `--replace-operator` |
-| Engine → wg-easy | The API on an `--internal` bridge of the two containers, never through traefik | HTTP Basic as wg-easy's one password account (its INIT admin; the credential rendered from the host's sops file into a file the app reads). Password auth is on for this; the UI's browser path is still OIDC-first. Not an escalation: the engine already runs containers as the operator |
+| Engine → wg-easy | The API on an `--internal` bridge of the two containers, never through traefik | HTTP Basic as wg-easy's one password account (its INIT admin; the credential rendered from the host's sops file into a file the controller reads). Password auth is on for this; the UI's browser path is still OIDC-first. Not an escalation: the controller already runs as the operator |
 | Engine → host | The controller's `root.run`, and the verbs of its table | The rules in [The root helper](#the-root-helper) |
 | Controller → root | One request line per connection to the root helper's socket | The socket is the operator's and 0600, outside every container; the helper checks the peer is the operator's uid (root refused), takes only a verb nix listed with selector values from nix's lists, and starts that verb's existing unit — [The root helper](#the-root-helper) |
-| Engine → GitHub | An installation token, minted by the host, never the private key | The key is root-only on the host and never enters the container; the token carries contents, metadata and actions read, checks and deployments write |
+| Engine → GitHub | An installation token, minted by the host, never the private key | The key is root-only on the host and never reaches the controller; the token carries contents, metadata and actions read, checks and deployments write |
 | Host → repository code | A clone and a build | Repository content only ever runs as an unprivileged user inside an egress fence; the registry push credential exists for the duration of the one publishing call and is deleted after it |
 | Build step → the box | Nothing by design | Rootless BuildKit in its own subuid range; a step that escapes lands as a user that owns nothing of the operator's |
 
@@ -678,10 +529,10 @@ Machines, which ends both.
 
 Most of this vocabulary is invented here, so it is worth stating plainly.
 
-- **Apply** — the act of turning the database's current state into committed
+- **Apply** — the act of turning the store's current state into committed
   files and a rebuilt system. The bar at the top of the UI counts what is
   pending.
-- **Root helper** — the one door from the container to root: the controller
+- **Root helper** — the one door from the controller to root: it
   asks it, it starts a verb's unit.
 - **Verb** — one thing the host knows how to do on the engine's behalf; one
   entry in `fleet.daedalus.rootVerbs`, one unit, one script.
@@ -690,7 +541,7 @@ Most of this vocabulary is invented here, so it is worth stating plainly.
 - **The site directory** — the git directory daedalus writes: `site.json`,
   `apps.json`, `nodes.json`, the `daedalus.json` stamp and the sops vault. The
   one directory the engine owns.
-- **Drift** — the database and the committed file disagree; an Apply is owed.
+- **Drift** — the store and the committed file disagree; an Apply is owed.
 - **Stage** — how much of an app exists once it runs, as three rungs: `off`
   (the container runs, nothing can reach it), `lab` (LAN only, shown as Lab),
   `live` (published through the tunnel, shown as Public).
@@ -699,13 +550,13 @@ Most of this vocabulary is invented here, so it is worth stating plainly.
   and the builder builds it, because the build authorizes an app from the
   committed registry at run time. The order is create (the `register` verb, no
   rebuild) → first build → ONE Apply, which creates the app and starts it
-  (app `lib/apps/setup.ts`).
+  (`agent/deploy/src/create.rs`).
 - **Publish mode** — what a build does with its image: `live` deploys it,
   `candidate` only publishes it ([BUILDS.md](BUILDS.md#publish-modes)).
 - **Lane** — which stream of commits a build belongs to. One queued build per
   app per lane.
 - **Sweep** — the hourly pass that re-queues a commit whose webhook was lost.
 - **The fence** — the firewall chain that confines the build users' egress.
-- **Managed in nix** — an app declared by hand in the config rather than
-  exported from the database. Exactly one app is: daedalus itself, because an
-  Apply that broke its entry would take down the UI you would use to undo it.
+- **Managed in nix** — published by hand in the config rather than exported from
+  the store. The control plane is: an Apply that broke its entry would take
+  down the UI you would use to undo it.

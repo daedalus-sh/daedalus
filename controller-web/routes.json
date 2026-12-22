@@ -1,7 +1,0 @@
-{
-  "/api/agent/enroll": ["POST", "agent", "enrollment"],
-  "/api/healthz": ["GET", "probe", "health"],
-  "/api/node/pair": ["POST", "node", "pairing"],
-  "/api/profile-picture": ["GET", "browser", "image"],
-  "/api/v1/$": ["GET POST", "phone", "phone API"]
-}

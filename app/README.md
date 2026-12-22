@@ -1,26 +1,18 @@
-# daedalus — the app
+# daedalus — the browser UI
 
-The control plane itself: TanStack Start + React 19, drizzle-orm on the
-shared app-db Postgres cluster, Tailwind v4 + shadcn. A host runs it as
-the one image built from the repository root's `Dockerfile`
-(`fleet.daedalus.source`: the published image, one built on the box, or a
-dev server over a mounted checkout — `nix/README.md` "The control plane's
-image").
+React 19, TanStack Router, Tailwind v4 + shadcn. `pnpm build` makes static
+files (`../controller-web/`), which the controller serves; nothing here runs
+on a server.
 
-Everything else is one level up, and this file does not restate it:
+- `src/server/**` declares the operations a page calls. The controller
+  answers them (`../agent/src/service/web/`); the declarations are their
+  types.
+- `src/host/**`, `src/core/**` and `src/lib/**` hold the types and the pure
+  helpers the pages share.
+- `src/host/schema.ts` and `drizzle/` describe the old Postgres database,
+  which nothing here opens.
 
-- [`../AGENTS.md`](../AGENTS.md): the dev loop and the verification
-  commands.
-- [`../CONTRIBUTING.md`](../CONTRIBUTING.md): running and checking it
-  with no host, and the image.
-- [`../.claude/rules/`](../.claude/rules/): the architecture map, the
-  data-flow rules and the UI rules.
-- [`../PLAN.md`](../PLAN.md): what is still missing.
-- `pnpm-workspace.yaml`: how to add a dependency under the registry policy and
-  the 7-day release cooldown, in its comments.
-
-`/api/healthz` is load-bearing — the gatus probe, the request gate's
-exemption, and the deploy unit's health check; its route
-file says how. Keep it unauthenticated, keep it meaning "can actually
-serve", and keep it starting nothing: the process's own work starts once at
-process start (`src/host/background.ts`).
+Elsewhere: [`../AGENTS.md`](../AGENTS.md) for the dev loop,
+[`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the checks,
+[`../.claude/rules/`](../.claude/rules/) for the architecture map and the UI
+rules, and `pnpm-workspace.yaml` for adding a dependency.

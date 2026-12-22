@@ -83,28 +83,14 @@
 #
 # ── the control plane's API path ────────────────────────────────────────
 #
-# daedalus signs a machine in (the agent's "Log in", enroll.rs in the
-# agent) by creating it as an ordinary wg-easy client, and removes the
-# client when the machine logs out or is revoked. It calls wg-easy's API
-# directly on a bridge of its own — `wg-easy-api`, just these two
-# containers, never traefik — as the INIT admin, with Basic auth. The
-# bridge is `--internal` (fleet.internalBridges): no default route on
-# wg-easy's side of it, so the tunnel's egress and its MASQUERADE stay on
-# eth0, the traefik bridge (listed first: podman numbers the interfaces in
-# the order of its --network flags). Handed to the control plane
-# (fleet.dashboard.wg-easy):
-#   WG_EASY_URL          http://wg-easy:51821 on that bridge
-#   WG_EASY_CREDENTIALS  a file holding `username:password` (the Basic
-#                        userinfo), rendered from the host's env file —
-#                        the one copy of the secret, read per call so a
-#                        rotation needs no restart of the app
-#   WG_EASY_HOST_ALIAS   where the tunnel's host ports land after the DNAT
-#                        below: an agent client's per-client firewall
-#                        names this address (`<alias>:7788/tcp`), not the
-#                        LAN address, because wg-easy filters in FORWARD,
-#                        after PREROUTING rewrote the destination.
-# Holding this admin is no escalation for the control plane: it already
-# builds and runs arbitrary containers as the operator.
+# A machine's tunnel is an ordinary wg-easy client the control plane makes
+# through wg-easy's API, on a bridge of its own: `wg-easy-api`, wg-easy and
+# whichever broker the host attaches, never traefik. The bridge is
+# `--internal` (fleet.internalBridges): no default route on wg-easy's side
+# of it, so the tunnel's egress and its MASQUERADE stay on eth0, the traefik
+# bridge (listed first: podman numbers the interfaces in the order of its
+# --network flags). The broker renders its own copy of the INIT admin from
+# the host's env file; the controller holds no credential.
 #
 # The IdP side has one per-user requirement: wg-easy 401s
 # "Email is not verified" unless userinfo carries email_verified=true,
@@ -125,7 +111,6 @@
   pkgs,
   mkRootlessContainer,
   mkDotenvSecret,
-  mkSecretRender,
   pinnedImage,
   ...
 }:
@@ -136,7 +121,6 @@ let
   # The control plane is on this box (its container exists): it gets the API
   # path (the header).
   controlPlane = config.fleet.modules.daedalus.enable && config.fleet.modules.apps.enable;
-  credentialsDir = "/run/wg-easy-daedalus";
   inherit (config.fleet.webApps.wg-easy) hostname;
 
   # The container's /etc/alternatives (see the header): each iptables name
@@ -224,35 +208,12 @@ in
 
     # `traefik` first and eth0: the tunnel's egress (the header).
     fleet.networkRuns.wg-easy.attachments = [ "traefik" ] ++ lib.optional controlPlane "wg-easy-api";
-    fleet.networkRuns.app-daedalus.attachments = lib.mkIf controlPlane [ "wg-easy-api" ];
     fleet.internalBridges = lib.optional controlPlane "wg-easy-api";
-    # Whether the app can make a phone's tunnel (lib/dashboard/machines.ts
-    # `canPair`), for the controller's answer beside the app's.
+    # Whether a phone's tunnel can be made here, for the controller's answer.
     systemd.services.daedalus-controller.environment = lib.mkIf controlPlane {
       DAEDALUS_CONTROLLER_CAN_PAIR = if config.fleet.podman.hostAlias != "" then "1" else "0";
     };
 
-    # What the control plane reads (the header): where the API is, the file
-    # with the Basic credentials, and where the tunnel's host ports land.
-    fleet.dashboard.wg-easy = lib.mkIf controlPlane {
-      env = {
-        WG_EASY_URL = "http://wg-easy:51821";
-        WG_EASY_CREDENTIALS = "/wg-easy/credentials";
-        WG_EASY_HOST_ALIAS = config.fleet.podman.hostAlias;
-      };
-      volumes = [ "${credentialsDir}:/wg-easy:ro" ];
-    };
-    systemd.services.wg-easy-daedalus-credentials = lib.mkIf controlPlane (mkSecretRender {
-      description = "Render wg-easy's API credentials for daedalus";
-      gates = [ "podman-app-daedalus.service" ];
-      dir = credentialsDir;
-      file = "${credentialsDir}/credentials";
-      prep = ''
-        USERNAME=$(grep -m1 '^INIT_USERNAME=' ${config.sops.secrets."wg-easy-env".path} | cut -d= -f2-)
-        PASSWORD=$(grep -m1 '^INIT_PASSWORD=' ${config.sops.secrets."wg-easy-env".path} | cut -d= -f2-)
-      '';
-      content = "$USERNAME:$PASSWORD";
-    });
     fleet.webApps.wg-easy = {
       serviceName = "wg-easy";
       port = 51821;

@@ -1,6 +1,7 @@
 import type { ApplyStatus } from '../host/apply'
 import type { ApplyPlan, PendingApply } from '../host/pending-apply'
 import { isAccessWindow } from '../lib/access-window'
+import type { ImagesData, PackagesData } from '../lib/apps/registries'
 import type {
   AppDetailData,
   AppListData,
@@ -70,24 +71,15 @@ export const fetchApps = readFn.handler(
   async (): Promise<AppListData> => controllerOwned('apps.list'),
 )
 
-/**
- * The container registry tab.
- *
- * Its own entry point, and separate from the npm one, because each is a tab
- * that should render as soon as ITS upstream answers. Hostnames come from the
- * nix manifest rather than being derived from the service name — daedalus
- * sits on a private bridge (auth.isolated) and reaches both through traefik.
- */
-export const fetchImagesTab = readFn.handler(async ({ context }) => {
-  const { loadImages } = await import('../lib/apps/registries')
-  return loadImages(await context.ctx())
-})
+/** The container registry tab: its own entry point, so it renders as soon as its upstream answers. */
+export const fetchImagesTab = readFn.handler(
+  async (): Promise<ImagesData> => controllerOwned('registry.images_tab'),
+)
 
-/** The npm registry tab. See above for why it is not folded into that one. */
-export const fetchPackagesTab = readFn.handler(async ({ context }) => {
-  const { loadPackages } = await import('../lib/apps/registries')
-  return loadPackages(await context.ctx())
-})
+/** The npm registry tab. */
+export const fetchPackagesTab = readFn.handler(
+  async (): Promise<PackagesData> => controllerOwned('registry.packages_tab'),
+)
 
 export const fetchApp = readFn
   .validator(asValidator(withMessage(obj({ name: appNameField }), 'expected an app name')))

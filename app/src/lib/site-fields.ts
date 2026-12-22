@@ -112,14 +112,6 @@ export function parseUpstreams(text: string): string[] {
     .filter((l) => l !== '')
 }
 
-/** Why a value cannot be an OIDC issuer, or null. Blank keeps the box's own. */
-export function oidcIssuerError(value: string): string | null {
-  const v = value.trim()
-  if (v === '') return null
-  if (!URL.canParse(v)) return 'That is not a URL.'
-  return new URL(v).protocol === 'https:' ? null : 'An issuer has to be https.'
-}
-
 /** Why a value cannot be the nightly restart's time, or null. Blank means there is none. */
 export function dailyResetError(value: string): string | null {
   const v = value.trim()

@@ -73,7 +73,7 @@ const NOT_LINKED: &str =
     "No Pocket ID account is linked to you. An owner can link one on the Access page (/access).";
 const NO_ACCOUNT: &str = "No Pocket ID account matches the signed-in identity.";
 const NOT_PUBLISHED: &str = "Pocket ID is not published on this box.";
-const NO_KEY: &str = "No Pocket ID API key in this container. See daedalus-dashboard-keys.";
+const NO_KEY: &str = "No Pocket ID API key on this box. See daedalus-services-pocket-id-key.";
 const SILENT: &str = "Pocket ID did not answer.";
 const UNCERTAIN: &str =
     "Could not confirm the change. Check your Pocket ID profile before retrying.";

@@ -323,10 +323,7 @@ fn non_empty(v: Option<&J>) -> Value {
 /// HEAD and the NixOS version, each null where its snapshot is missing or
 /// stale. The engine's version is `engineVersion()`'s (`engine_version`).
 fn stamp_facts() -> Value {
-    let version = engine_version(
-        files::path("DAEDALUS_ENGINE_PACKAGE_JSON").as_deref(),
-        std::env::var("DAEDALUS_ENGINE_VERSION").ok(),
-    );
+    let version = engine_version(std::env::var("DAEDALUS_ENGINE_VERSION").ok());
     let workspaces = timed_snapshot(
         files::path("DAEDALUS_DEPLOY_WORKSPACES").as_deref(),
         &[1.0],
@@ -381,22 +378,10 @@ fn stamp_facts() -> Value {
     })
 }
 
-/// `engineVersion()`: the `version` of the package the app runs out of,
-/// null where it is missing, empty or not a string, or the file cannot be
-/// read. Under `fleet.daedalus.source = "dev"` that is the checkout's
-/// app/package.json, read when the Apply asks, as the app read its mount
-/// (`DAEDALUS_ENGINE_PACKAGE_JSON`); otherwise the image's, which is the
-/// locked engine's app/package.json, evaluated by nix
-/// (`DAEDALUS_ENGINE_VERSION`).
-fn engine_version(package: Option<&Path>, built: Option<String>) -> Option<String> {
-    let version = match package {
-        Some(file) => std::fs::read(file)
-            .ok()
-            .and_then(|b| serde_json::from_str::<Value>(&String::from_utf8_lossy(&b)).ok())
-            .and_then(|p| p.get("version")?.as_str().map(str::to_owned)),
-        None => built,
-    };
-    version.filter(|v| !v.is_empty())
+/// The engine's version: the locked engine's app/package.json, evaluated by
+/// nix; null where it is missing or empty.
+fn engine_version(built: Option<String>) -> Option<String> {
+    built.filter(|v| !v.is_empty())
 }
 
 #[cfg(test)]

@@ -603,10 +603,10 @@ mod tests {
         }
     }
 
-    /// Expected values are Node's own: `fixtures/timezones.json` is written by
+    /// Expected values are Node's own: `fixtures/timezones.json` was written by
     /// running the real `parseZoneTab` over each fixture, decoded as
     /// `readTimezones` decodes it, and `JSON.stringify` of the reply `invoke`
-    /// sends: `fixtures/timezones.sh` writes it.
+    /// sends.
     #[tokio::test]
     async fn timezones_match_node() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");

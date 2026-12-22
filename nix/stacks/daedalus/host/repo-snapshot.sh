@@ -269,9 +269,7 @@ engine_lock() {
 # `local` (an image built from the configuration itself, its version a number
 # kept by hand), the configuration's own history of the file that holds it.
 # The controller reads the same with the same two git commands
-# (agent/src/service/web/feeds/local.rs, which states the rule) and Node
-# builds the same notes from these facts (app/src/lib/dashboard/local-pins.ts),
-# so the two answers compare at `both`.
+# (agent/src/service/web/feeds/local.rs, which states the rule).
 #
 #   1. since: the newest commit, following renames, that changed how many
 #      times `version = "<v>";` occurs in the file;

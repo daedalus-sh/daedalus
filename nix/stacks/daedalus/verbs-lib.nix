@@ -33,7 +33,7 @@ let
   # one per app in the committed registry. This is the Apply adapter's list (agent controller/apply_run.rs `managed`) for
   # `vault/apps/`, and it is a LIST rather than a pattern on purpose — the
   # names an Apply may write are fixed host-side, because a name that came
-  # from the container is a path traversal with extra steps. Nix spells them out
+  # from a request is a path traversal with extra steps. Nix spells them out
   # from the same apps.json declarations.nix reads, so an app that does not
   # exist has no writable path at all.
   #
@@ -54,9 +54,7 @@ let
   # This is the security control on that verb (host/secret-set.sh), exactly as
   # `runnableTasks` is on the `task-run` verb: an app the box has not applied has no
   # writable file at all, and nothing from the request ever becomes a path.
-  # The control plane is not in the registry and has a file too: the client
-  # secret on Settings › Sign-in.
-  secretApps = lib.attrNames registryApps ++ [ "daedalus" ];
+  secretApps = lib.attrNames registryApps;
 
   # Container → `{ members, probes }`, for the image updater's health check.
   # `members` is the container's stack as the log-stack registry names it
@@ -112,9 +110,7 @@ let
         HOSTKEY = if config.sops.age.sshKeyPaths != [ ] then lib.head config.sops.age.sshKeyPaths else "";
         SITE_DIR = config.fleet.site.path;
         SECRET_APPS = lib.concatStringsSep " " secretApps;
-        # sopsStatic, the same binary the container bind-mounts. Nothing here
-        # runs in a container, but `pkgs.sops` would be a SECOND 49 MB sops in
-        # the system closure for no difference in behaviour.
+        # The one sops in the system closure (sopsStatic below).
         SOPS = "${sopsStatic}/bin/sops";
         # For a host on its SSH key: the same derivation sops-nix uses at
         # activation, so the identity matches that recipient in site/.sops.yaml.
@@ -232,7 +228,7 @@ let
   };
 
   # The clone agent. See host/workspace-clone.sh
-  # for why the ssh key never enters the container and what shape the slug
+  # for whose ssh key it uses and what shape the slug
   # is held to.
   workspaceCloneScript = mkAgent {
     name = "daedalus-workspace-clone";
@@ -353,9 +349,7 @@ let
 
   # sops for the host-side secrets editor (host/secret-set.sh): a value the
   # operator typed is sealed before it is committed. Static, so the script
-  # carries one binary and no libc. The container has its own — the image
-  # ships one (Dockerfile, the sops stage) for Settings › Integrations ›
-  # Cloudflare › Replace token.
+  # carries one binary and no libc.
   sopsStatic = pkgs.sops.overrideAttrs (old: {
     env = (old.env or { }) // {
       CGO_ENABLED = "0";

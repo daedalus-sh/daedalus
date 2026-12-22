@@ -1,5 +1,4 @@
-import { activeModules, type ModuleState } from './active'
-import { type ModuleManifest, nixModulesOf, type TabSpec } from './manifest'
+import type { ModuleManifest, TabSpec } from './manifest'
 
 // The rail from the modules' own manifests (Daedalus 1.0, wave 6.6.1).
 //
@@ -64,24 +63,6 @@ function genericTab(page: ModuleTab): TabSpec {
 
 /** The `modules.tabs` answer: category id → its offered pages. Keys sorted. */
 export type ModuleTabs = { categories: Record<string, ModuleTab[]> }
-
-/** The answer from the UI's own tab lists — what the rail offers today. */
-export function legacyTabs(
-  modules: readonly ModuleManifest[],
-  state: (nixModule: string) => ModuleState,
-): ModuleTabs {
-  const active = activeModules(modules, state)
-  const categories: Record<string, ModuleTab[]> = {}
-  for (const m of [...active].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    categories[m.id] = m.tabs.map((t) => ({
-      id: t.id,
-      state: t.off === true ? 'off' : 'on',
-      owners: [...nixModulesOf(t)].sort(),
-      probes: t.probe !== undefined ? [t.probe] : [...(t.probes ?? [])],
-    }))
-  }
-  return { categories }
-}
 
 /** A trusted view's look, with what the manifests decide taken out. */
 function lookOf(view: TabSpec): TabSpec {
@@ -160,90 +141,4 @@ function brandOf(
   return t === undefined
     ? undefined
     : { label: t.label, ...(t.logo === undefined ? {} : { logo: t.logo }) }
-}
-
-/**
- * The rail from the host's `faces.json` export, resolved as the controller
- * resolves it (agent/src/service/web/tabs.rs `resolve`): a page each owning
- * module declares, the modules that join it, ordered by category, then
- * order, then id. Node answers `modules.tabs` with it too, because the first
- * render of a page runs here and the browser keeps the rail that render
- * drew: the two must agree on the pages a module brings (6.6.2's generic
- * ones, 6.6.3's drawn ones). Anything but the table this version knows is a
- * failure, never a partial rail.
- */
-export function facesTabs(exported: unknown): ModuleTabs {
-  const fail = (why: string): never => {
-    throw new Error(`faces.json: ${why}`)
-  }
-  const e = exported as { domain?: unknown; schemaVersion?: unknown; data?: unknown }
-  if (typeof e !== 'object' || e === null || e.domain !== 'faces' || e.schemaVersion !== 1)
-    fail('not the faces table, version 1')
-  const modules = (e.data as { modules?: unknown } | undefined)?.modules
-  if (typeof modules !== 'object' || modules === null) fail('no modules')
-  type Page = {
-    category: string
-    order?: number
-    probes?: string[]
-    join?: boolean
-    view?: string
-    label?: string
-    logo?: string
-    divider?: boolean
-    subject?: { name?: unknown; icon?: unknown }
-  }
-  type Mod = { kind: string; enabled: boolean; pages: Record<string, Page> }
-  const defs = Object.entries(modules as Record<string, Mod>).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )
-  const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
-  type Owned = Omit<ModuleTab, 'id' | 'state'> & { order: number; on: boolean }
-  const pages = new Map<string, Owned>()
-  for (const [id, m] of defs) {
-    if (typeof m !== 'object' || m === null || typeof m.pages !== 'object')
-      fail(`module ${id} is malformed`)
-    const core = m.kind === 'core'
-    for (const [key, p] of Object.entries(m.pages)) {
-      if (p.join === true) continue
-      if (typeof p.order !== 'number' || p.order < 0) fail(`${id}.${key} has no order`)
-      const at = `${p.category}/${key}`
-      if (pages.has(at)) fail(`${at} has two owners`)
-      const label = p.label ?? text(p.subject?.name)
-      const logo = p.logo ?? text(p.subject?.icon)
-      pages.set(at, {
-        order: p.order as number,
-        owners: core ? [] : [id],
-        probes: [...(p.probes ?? [])],
-        on: core || m.enabled === true,
-        ...(p.view !== undefined ? { view: p.view } : {}),
-        ...(label !== undefined ? { label } : {}),
-        ...(logo !== undefined ? { logo } : {}),
-        ...(p.divider === true ? { divider: true } : {}),
-      })
-    }
-  }
-  for (const [id, m] of defs)
-    for (const [key, p] of Object.entries(m.pages)) {
-      if (p.join !== true) continue
-      const owned = pages.get(`${p.category}/${key}`)
-      if (owned === undefined) continue
-      if (m.kind !== 'core') owned.owners.push(id)
-      owned.on ||= m.kind === 'core' || m.enabled === true
-    }
-  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-  const ordered = [...pages.entries()]
-    .map(([at, v]) => {
-      const slash = at.indexOf('/')
-      return { category: at.slice(0, slash), id: at.slice(slash + 1), v }
-    })
-    .sort((a, b) => cmp(a.category, b.category) || a.v.order - b.v.order || cmp(a.id, b.id))
-  const categories: Record<string, ModuleTab[]> = {}
-  for (const { category, id, v } of ordered) {
-    if (!v.on) continue
-    const { order: _order, on: _on, owners, probes, ...look } = v
-    const list = categories[category] ?? []
-    categories[category] = list
-    list.push({ id, state: 'on', owners: owners.sort(), probes, ...look })
-  }
-  return { categories }
 }

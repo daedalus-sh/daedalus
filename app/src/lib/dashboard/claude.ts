@@ -25,12 +25,8 @@
 //   GitHub          Whether the version running is the current one, and what
 //                   is in the releases between.
 
-import type { Ctx } from '../../core/ctx'
-import type { ControllerClient } from '../../host/controller/client'
 import type { Banner, Report, Roster, Settings } from '../../host/controller/generated'
-import { ControllerError } from '../../host/controller/wire'
-import { type ClaudeSession, withStats } from '../agent/roster'
-import { pendingGap } from './feed-gap'
+import type { ClaudeSession } from '../agent/roster'
 import type { VersionGap } from './github'
 
 /* ── the facts the page draws ──────────────────────────────────────────── */
@@ -89,142 +85,6 @@ export type ClaudeData = {
   /** Drops in the window, which is the honest measure of "is it reachable". */
   drops: number
   gap: VersionGap
-}
-
-type ControllerRead =
-  | { report: Report; state: null; detail: null }
-  | { report: null; state: 'not-run' | 'no-report' | 'unreachable'; detail: string }
-
-/** Exported for its test. */
-export async function readControllerClaude(client: ControllerClient): Promise<ControllerRead> {
-  try {
-    const s = await client.call('claude.status')
-    if (s.report !== null) return { report: s.report, state: null, detail: null }
-    return {
-      report: null,
-      state: s.wanted ? 'no-report' : 'not-run',
-      detail: s.wanted
-        ? 'the controller runs Remote Control, and no report from it is fresh'
-        : 'Remote Control is off in the controller’s policy',
-    }
-  } catch (e) {
-    if (e instanceof ControllerError && e.code === 'unsupported') {
-      return {
-        report: null,
-        state: 'not-run',
-        detail: 'Remote Control not run by the controller',
-      }
-    }
-    return {
-      report: null,
-      state: 'unreachable',
-      detail: `the controller did not answer: ${e instanceof Error ? e.message : String(e)}`,
-    }
-  }
-}
-
-export type RosterRead = { roster: Roster; missing: null } | { roster: null; missing: string }
-
-/**
- * A roster, or why there is none, in a line the board prints. Shared with the
- * node page, which reads its machine's the same way.
- */
-export async function readRoster(
-  read: () => Promise<{ roster: Roster | null }>,
-  none: string,
-): Promise<RosterRead> {
-  try {
-    const r = await read()
-    return r.roster === null ? { roster: null, missing: none } : { roster: r.roster, missing: null }
-  } catch (e) {
-    return { roster: null, missing: e instanceof Error ? e.message : String(e) }
-  }
-}
-
-function epochMs(iso: string | null): number | null {
-  if (iso === null) return null
-  const t = Date.parse(iso)
-  return Number.isNaN(t) ? null : t
-}
-
-/** Exported for its test: the controller's report and its roster, as one. */
-export function mergeFacts(read: ControllerRead, roster: Roster | null): ClaudeFacts {
-  const r = read.report
-  return {
-    server:
-      r === null
-        ? {
-            state: read.state ?? 'unreachable',
-            detail: read.detail,
-            pid: null,
-            startedAt: null,
-            restarts: null,
-            memoryBytes: null,
-            cpuNsec: null,
-          }
-        : {
-            state: r.state,
-            detail: r.detail,
-            pid: r.pid,
-            startedAt: epochMs(r.started_at),
-            restarts: r.restarts,
-            memoryBytes: roster?.server?.memory_bytes ?? null,
-            cpuNsec: roster?.server?.cpu_nsec ?? null,
-          },
-    remote: r?.server ?? {
-      version: null,
-      spawn_mode: null,
-      max_sessions: null,
-      environment_id: null,
-    },
-    sessions: withStats(r?.sessions ?? [], roster?.session_stats ?? []),
-    roster,
-    credentials: r?.credentials ?? {
-      present: false,
-      store: null,
-      subscription_type: null,
-      rate_limit_tier: null,
-      expires_at: null,
-      refresh_expires_at: null,
-      scopes: [],
-    },
-    settings: r?.settings ?? { model: null, effort_level: null },
-    cli: { version: r?.cli_version ?? null },
-  }
-}
-
-export async function loadClaude(ctx: Pick<Ctx, 'controller'>): Promise<ClaudeData> {
-  const [read, roster] = await Promise.all([
-    readControllerClaude(ctx.controller),
-    readRoster(
-      () => ctx.controller.call('claude.roster'),
-      'the controller’s Claude session has not reported a roster yet',
-    ),
-  ])
-
-  const facts = mergeFacts(read, roster.roster)
-
-  // What the RUNNING server said it is, in preference to what the flake
-  // built. The two differ for exactly as long as it takes to restart the
-  // server after a flake update, and during that window the flake's number
-  // is a claim about a process that is not running.
-  const installed = facts.remote.version ?? facts.cli.version
-
-  // The release gap is the controller's feed reader's
-  // (`system.claude.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = pendingGap(installed)
-
-  return {
-    facts,
-    reporting: read.report !== null,
-    rosterMissing: roster.missing,
-    rosterErrors: roster.roster?.errors ?? [],
-    // The events are the controller's to fill (`system.remote.loki`).
-    logState: 'pending' as const,
-    events: [],
-    drops: 0,
-    gap,
-  }
 }
 
 // ⚠ Nothing in this module may be imported as a VALUE by a component.

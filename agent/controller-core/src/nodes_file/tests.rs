@@ -7,7 +7,7 @@ fn fixture() -> Value {
 
 #[test]
 fn resolves_and_renders_as_node_does() {
-    // resolve.sh: Node's own nodesForFile body and renderNodesFile.
+    // Recorded from Node's own nodesForFile body and renderNodesFile.
     let all = fixture();
     let cases = all.as_object().unwrap();
     assert_eq!(cases.len(), 4);

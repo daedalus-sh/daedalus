@@ -1,5 +1,3 @@
-import type { Ctx } from '../../../core/ctx'
-
 /**
  * The box's controller as it answers over its socket — the agent the app
  * will reach every machine through (PLAN, feature 13). Claude is the
@@ -20,31 +18,3 @@ export type ControllerData =
       claude: { wanted: boolean; reporting: boolean; state: string | null } | null
     }
   | { reachable: false; error: string }
-
-export async function loadController(ctx: Ctx): Promise<ControllerData> {
-  try {
-    const info = await ctx.controller.call('system.info')
-    const claude = info.capabilities.includes('claude.remote_control')
-      ? await ctx.controller.call('claude.status').catch(() => null)
-      : null
-    return {
-      reachable: true,
-      version: info.version,
-      mode: info.mode,
-      api: info.api,
-      uptimeSecs: info.uptime_secs,
-      telemetry: info.telemetry,
-      capabilities: info.capabilities,
-      claude:
-        claude === null
-          ? null
-          : {
-              wanted: claude.wanted,
-              reporting: claude.reporting,
-              state: claude.report?.state ?? null,
-            },
-    }
-  } catch (e) {
-    return { reachable: false, error: e instanceof Error ? e.message : String(e) }
-  }
-}

@@ -186,8 +186,6 @@ in
       lanOnly = true;
     };
 
-    # The app names this port in a logged-in Mac's tunnel firewall.
-    fleet.dashboard.session-host.env.SESSION_HOST_PORT = toString cfg.port;
     fleet.modules.wg-easy.tunnelHostPorts = [ { inherit (cfg) port; } ];
 
     fleet.monitoredJobs.daedalus-session-host = { };

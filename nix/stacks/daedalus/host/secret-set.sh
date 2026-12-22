@@ -14,7 +14,7 @@
 #
 # The host half of the write-only secrets editor. daedalus holds an
 # encrypt-only sops identity — a static sops binary and the PUBLIC recipients
-# in $SITE_DIR/.sops.yaml, no age key anywhere (the image's Dockerfile, sops stage)
+# in $SITE_DIR/.sops.yaml, no age key anywhere
 # — so it can seal a value and can never open one. Everything that needs the
 # decryption key happens here:
 #
@@ -148,7 +148,7 @@ jq -j '.payload // ""' "$REQ" >"$SEALED"
 if [ "$ACTION" = set ]; then
   [ -s "$SEALED" ] || refuse "the request carries no sealed value"
   # A sops document, not something else that happens to be JSON. The app checks
-  # its own sops output before sending (core/vault.ts ciphertextError); this is
+  # its own sops output before sending (agent/src/service/web/deploy); this is
   # the same question asked on the far side of the helper.
   jq -e 'type == "object" and (.data | type) == "string" and (.sops | type) == "object"' \
     "$SEALED" >/dev/null 2>&1 ||

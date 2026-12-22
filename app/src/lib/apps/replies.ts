@@ -284,8 +284,6 @@ export type AppTabData =
   | { kind: 'tasks'; tasks: TasksPayload }
   | { kind: 'settings' }
 
-export type AppTabRequest = { name: string; tab: string; accessWindow: AccessWindow }
-
 // ── the create form ────────────────────────────────────────────────────────
 
 /** A repository the GitHub App can see, for the create form's picker. */

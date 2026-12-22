@@ -8,15 +8,14 @@ import { adminFn, readFn } from './fn'
 // Update is the shared version-update pair in server/versions.ts.
 
 /** What a restart would end, read now: the confirm asks as it arms. */
-export const fetchT3RestartConfirmFn = readFn.handler(async (): Promise<string> => {
-  throw new Error('the restart confirm is read by the controller only')
-})
+export const fetchT3RestartConfirmFn = readFn.handler(
+  async (): Promise<string> => controllerOwned('t3code.t3_restart_confirm'),
+)
 
 /** Old tabs have no preview binding. Never let them bypass the named action. */
-export const restartT3CodeFn = adminFn.handler(async () => ({
-  outcome: 'refused' as const,
-  detail: 'Reload the page and preview the restart again.',
-}))
+export const restartT3CodeFn = adminFn.handler(async () =>
+  controllerOwned('t3code.restart_t3_code'),
+)
 
 const root = is((v): v is string => typeof v === 'string' && v.startsWith('/'), 'an absolute path')
 

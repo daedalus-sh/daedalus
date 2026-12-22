@@ -184,8 +184,3 @@ export function describeSchedule(onCalendar: string): string {
 
   return 'On a custom systemd calendar'
 }
-
-/** The unit pair a task generates. One name, spelled in one place. */
-export function taskUnitName(appName: string, id: string): string {
-  return `app-${appName}-task-${id}`
-}

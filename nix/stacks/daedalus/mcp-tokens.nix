@@ -1,10 +1,7 @@
 # mcp-tokens — the /mcp door's tokens and documents (waves 6.9.4, 6.9.5).
 # Part of the daedalus stack; never imports its siblings.
 #
-# The controller alone answers /mcp, /mcp/league and /mcp/aoe (6.9.5): the
-# app serves no MCP and holds no token table. It reaches them only through
-# `privateWeb`; without it the three paths go to the app, which answers them
-# 404.
+# The controller alone answers /mcp, /mcp/league and /mcp/aoe (6.9.5).
 #
 # `fleet.daedalus.mcpTokens.epoch` names the token family in the
 # controller's store (agent/store/src/ownership/mcp.rs). Set, the controller
@@ -29,7 +26,6 @@ let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; }) mkAgent;
   cfg = config.fleet.daedalus.mcpTokens;
   on = cfg.epoch != null;
-  door = config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb;
   store = "${config.fleet.machineState}/controller/core.sqlite";
   witnessDir = "/var/lib/daedalus-mcp";
   witness = "${witnessDir}/revoked";
@@ -66,7 +62,7 @@ in
         controller checks /mcp tokens against the family under it and
         Settings › MCP tokens mint and revoke there; a new host gives it an
         empty family with `daedalus-mcp-handoff init`. Null, only the
-        gateway's token passes. Needs `privateWeb`.
+        gateway's token passes.
       '';
     };
     gatewayTokenFile = lib.mkOption {
@@ -81,15 +77,7 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf (config.fleet.modules.daedalus.enable && on) {
-      assertions = [
-        {
-          assertion = config.fleet.daedalus.privateWeb;
-          message = "fleet.daedalus.mcpTokens.epoch needs fleet.daedalus.privateWeb: the controller sees /mcp only there.";
-        }
-      ];
-    })
-    (lib.mkIf door {
+    (lib.mkIf config.fleet.modules.daedalus.enable {
       systemd.services.daedalus-controller.environment = {
         DAEDALUS_MCP_DOCS = "${docs}";
       }
@@ -97,7 +85,7 @@ in
         DAEDALUS_MCP_GATEWAY_TOKEN_FILE = cfg.gatewayTokenFile;
       };
     })
-    (lib.mkIf (door && on) {
+    (lib.mkIf (config.fleet.modules.daedalus.enable && on) {
       systemd.tmpfiles.rules = [
         "d ${witnessDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
       ];

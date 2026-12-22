@@ -11,13 +11,12 @@
 }:
 
 rec {
-  # The two directories the container writes, each for a reader that is the
+  # Two directories the controller writes, each for a reader that is the
   # operator, never root: the workspace icons the session host serves
   # (session-host.nix) and the vendor pages the box's browser job answers (a
   # host's own stack, through `fleet.daedalus.boardsDir`). Everything root
-  # does for the container goes through the root helper instead. Under apps/
-  # — daedalus is an app on its own platform, so its host-side state sits with
-  # the other apps' dirs rather than as a root-level stack.
+  # does for the controller goes through the root helper instead. Under apps/,
+  # where the control plane's state has been since it was an app there.
   workspaceIconsDir = "${config.fleet.stateRoot}/apps/daedalus/workspace-icons";
   boardsDir = "${config.fleet.stateRoot}/apps/daedalus/boards";
 
@@ -107,7 +106,7 @@ rec {
     };
 
   # The variable groups the agents share. host/lib.sh reads and publishes
-  # every file in a container-writable directory as the operator, so nearly
+  # every file in an operator-owned directory as the operator, so nearly
   # every agent needs `operatorVars`; those that run git, ssh or podman in the
   # operator's own home add the rest of `operatorHomeVars`.
   operatorVars = {
@@ -140,10 +139,8 @@ rec {
   };
 
   # The previous bytes of every site file an Apply (or a secret-set) replaces,
-  # which a failed Apply's rollback puts back, commits and pushes. Deliberately
-  # never mounted: rollback state is trusted for a decision, and in a
-  # container-writable directory the container could plant the "was absent"
-  # marker or swap the bytes between a failed build and the rollback. Operator-owned so the agents' setpriv writes land; 0700 because
+  # which a failed Apply's rollback puts back, commits and pushes. Rollback
+  # state is trusted for a decision, so no container mounts it. Operator-owned so the agents' setpriv writes land; 0700 because
   # nothing else on the box has a reason to read it. host/site-lib.sh.
   prevDir = "${config.fleet.stateRoot}/apps/daedalus/prev";
 
@@ -153,7 +150,7 @@ rec {
   siteLock = "/run/lock/daedalus-site.lock";
 
   # The committed registry, read from the same file declarations.nix reads
-  # rather than from `config.fleet.apps` (see the note on `self` in daedalus.nix).
+  # rather than from `config.fleet.apps` (the mapper's output, not the entry the operator wrote).
   # `fleet.registry.file` is safe to read here: it depends only on
   # `fleet.site.source`, a path set in configuration.nix. Without the entries
   # still waiting for their first image, exactly as declarations.nix filters
@@ -224,20 +221,19 @@ rec {
   # after no container: /run/<container> is a unit's RuntimeDirectory, wiped
   # whenever that container stops.
   # Where the `runner-github` verb (daedalus-runners.nix) publishes a runner's
-  # config for the app to hand on. /run: it does not outlive a boot.
+  # config for the controller to hand on. /run: it does not outlive a boot.
   runnerJitDir = "/run/daedalus-runner-jit";
 
   # A distinct root-owned directory keeps a previous consumer's mount
   # from seeing a key meant for the new one.
   hookBinding = "/run/daedalus-webhook-binding";
   # The deploy platform, which the controller alone runs since 6.8.6: on
-  # wherever the control plane has its database, its private web front,
-  # the deploy reader and the GitHub reporter (daedalus-deploy.nix).
+  # wherever the control plane has its database, the deploy reader and the
+  # GitHub reporter (daedalus-deploy.nix).
   directHook =
     config.fleet.modules.daedalus.enable
     && config.fleet.modules.app-db.enable
     && (config.fleet.appDatabases.daedalus or null) != null
-    && config.fleet.daedalus.privateWeb
     && config.fleet.daedalus.deployReader.enable
     && config.fleet.daedalus.deployReporter.enable;
   githubTokenDir = "/run/daedalus-github-token";
@@ -254,11 +250,9 @@ rec {
 
   # The engine clone — daedalus's own source, and one of those workspaces.
   #
-  # A LITERAL, for the same reason source.path in daedalus.nix is one: the control
-  # plane's own source must not depend on the workspace feature it manages, so
-  # this is deliberately not derived from `fleet.workspaces`. Named once here
-  # because two places want it now — the dev server's bind of its app/ and the
-  # read-only bind of the repo root the MCP server reads its design docs from.
+  # A LITERAL: the control plane's own source must not depend on the workspace
+  # feature it manages, so this is deliberately not derived from
+  # `fleet.workspaces`.
   engineRoot = "${config.fleet.operator.home}/projects/daedalus";
 
   # Where their published snapshot lives — same /run contract as the other
@@ -281,8 +275,8 @@ rec {
 
   # ── where each snapshot publishes ────────────────────────────────────────
   #
-  # Each is a /run directory the container mounts read-only (container.nix)
-  # and a snapshot service writes (daedalus-snapshots.nix).
+  # Each is a /run directory a snapshot service writes
+  # (daedalus-snapshots.nix) and the controller reads.
 
   # Where the merged per-container environment is published. /run, so these
   # secrets live on tmpfs and never enter a ZFS snapshot or the syncoid mirror.
@@ -314,15 +308,13 @@ rec {
 
   # ── the controller ───────────────────────────────────────────────────────
   #
-  # The directory the controller's local API socket lives in (controller.nix),
-  # mounted into the container as it is (container.nix). It holds the socket
-  # alone. Written by the controller rather than by a snapshot, but made by
-  # tmpfiles at boot and at every switch, so the bind source exists before the
-  # container starts whether or not the controller is up.
+  # The controller's own runtime directory (controller.nix): its readiness
+  # receipt, which an engine update waits for (updates-plan.nix). Made by
+  # tmpfiles at boot and at every switch.
   controllerDir = "/run/daedalus-controller";
 
   # The controller's own state (controller.nix): the
-  # one place it writes besides that socket's directory — which is why the
+  # one place it writes besides that directory — which is why the
   # session host's allow-list, which the controller writes, lives here
   # (session-host.nix).
   controllerDataDir = "${config.fleet.stateRoot}/apps/daedalus/controller";
@@ -347,9 +339,7 @@ rec {
   # Claude remote control's transient user unit, which the controller starts.
   claudeUnit = "daedalus-claude-rc";
 
-  # The root helper's socket (root-helper.nix). NOT under controllerDir: that
-  # one is bind-mounted into the app's container, and this socket is the
-  # controller's alone.
+  # The root helper's socket (root-helper.nix), the controller's alone.
   rootSocket = "/run/daedalus-root/root.sock";
 
   # Where the root helper writes a verb's run file (ARCHITECTURE.md "The root
@@ -372,9 +362,8 @@ rec {
 
   # What the root verbs that report as they run (build, …) publish: each its
   # `<verb>-status.json` (and a log), written by root into a directory only
-  # root can write and mounted read-only into the container at /verbs
-  # (container.nix). The request reaches root through the root helper's run
-  # file, so root reads nothing the container wrote. Not /run: a status
+  # root can write, for the controller to read. The request reaches root through
+  # the root helper's run file, so root reads nothing the controller wrote. Not /run: a status
   # outlives a reboot, like the run it reports. Made by tmpfiles
   # (daedalus-verbs.nix).
   verbsDir = "/var/lib/daedalus-verbs";

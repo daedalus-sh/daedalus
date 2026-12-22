@@ -152,36 +152,6 @@ export function until(seconds: number | null | undefined): string {
   return `${String(Math.round(seconds / 86400))}d`
 }
 
-/**
- * A log line's timestamp: "14:22:09.214" for today, "Jul 31 23:22:09" for
- * anything older. In the BOX'S timezone (TZ is bound into the container),
- * not UTC — these lines are read to correlate with "what was I doing at
- * half past two", and a UTC clock reads hours off the wall clock.
- *
- * ── CALL THIS ON THE SERVER, and ship the string ──────────────────────────
- *
- * It reads the ambient timezone, for both of its branches, and `new Date()`
- * for the choice between them. A browser in another zone — or simply on the
- * far side of midnight from the box — formats the same instant differently,
- * so calling this during a render that is also server-rendered is a hydration
- * mismatch. (`localDay` shares the hazard; a relative time in a render is
- * components/ago.tsx.)
- *
- * "The box's timezone" is the intent anyway, and the server is the only place
- * that knows it. Both callers format at the source and hand the component a
- * finished string: `ActivityRow.at` (built in lib/apps/tabs.ts) and
- * `RejectRow.at` (host/access.ts).
- */
-export function logTime(iso: string): string {
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return DASH
-  const hms = d.toLocaleTimeString('en-GB', { hour12: false })
-  if (d.toDateString() === new Date().toDateString()) {
-    return `${hms}.${String(d.getMilliseconds()).padStart(3, '0')}`
-  }
-  return `${d.toLocaleString('en-US', { month: 'short', day: '2-digit' })} ${hms}`
-}
-
 /** SMBIOS spells it "12th Gen Intel(R) Core(TM) i5-12600K". Nobody says that. */
 export function cpuName(v: string | null | undefined): string {
   return v === null || v === undefined

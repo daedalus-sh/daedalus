@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isQueue, type QueueItem, withItem, withoutItem } from './update-queue'
+import { type QueueItem, withItem, withoutItem } from './update-queue'
 
 const item = (container: string, over: Partial<QueueItem> = {}): QueueItem => ({
   container,
@@ -19,12 +19,5 @@ describe('the update queue', () => {
 
   it('drops a pin', () => {
     expect(withoutItem([item('a'), item('b')], 'a').map((i) => i.container)).toEqual(['b'])
-  })
-
-  it('reads only a queue it could have written', () => {
-    expect(isQueue([item('a')])).toBe(true)
-    for (const bad of [null, {}, [{}], [{ ...item('a'), lockstep: [1] }]]) {
-      expect(isQueue(bad)).toBe(false)
-    }
   })
 })

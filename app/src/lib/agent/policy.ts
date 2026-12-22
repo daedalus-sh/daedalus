@@ -1,13 +1,4 @@
-import type { Command, DesiredPolicy, ProviderPolicy } from '../../host/controller/generated'
-import { MAX_NODE_NAME } from '../../host/controller/generated/constants'
-import type { NodePolicy } from '../../host/schema'
-import {
-  DEFAULT_PORT,
-  lemonadeOrigins,
-  NODE_PROVIDER_KINDS,
-  type ProviderKind,
-} from '../providers/kinds'
-import { parallelOf, storedPin } from '../runners'
+import type { Command } from '../../host/controller/generated'
 
 // What the box asks of a machine, as the machine hears it. The row's policy
 // (host/schema.ts `NodePolicy`) holds more than the agent is told — names,
@@ -29,130 +20,6 @@ export const POLICY_DEFAULTS = {
   alertLinkDown: true,
 } as const
 
-export type EffectivePolicy = {
-  awakeHold: boolean
-  claudeRemoteControl: boolean
-  claudeWorkdir: string | null
-  santree: boolean
-  runners: boolean
-  runnersParallel: number
-  gameReaders: boolean
-  providers: Record<ProviderKind, { port: number }>
-}
-
-export function effectivePolicy(p: NodePolicy): EffectivePolicy {
-  return {
-    awakeHold: p.awakeHold ?? POLICY_DEFAULTS.awakeHold,
-    claudeRemoteControl: p.claudeRemoteControl ?? POLICY_DEFAULTS.claudeRemoteControl,
-    claudeWorkdir: p.claudeWorkdir?.trim() || null,
-    santree: p.santree ?? POLICY_DEFAULTS.santree,
-    runners: p.runners ?? POLICY_DEFAULTS.runners,
-    runnersParallel: parallelOf(p.runnersParallel),
-    gameReaders: p.gameReaders ?? POLICY_DEFAULTS.gameReaders,
-    // Every kind a node can offer, with the port it would be probed on.
-    providers: Object.fromEntries(
-      NODE_PROVIDER_KINDS.map((k) => [k, { port: p.providers?.[k]?.port ?? DEFAULT_PORT[k] }]),
-    ) as Record<ProviderKind, { port: number }>,
-  }
-}
-
-/**
- * The machine's policy as the controller takes it (`DesiredPolicy`, generated
- * from wire.rs): the agent's `Policy`, and whether the gateway is offered the
- * machine's lemonade and whether its link going down alerts — which the
- * controller keeps for `/nodes/metrics` ("Model Server Down" fires on offered
- * providers, "Machine Link Down" on alerting machines) and the machine is not
- * told.
- *
- * `names` is how the network knows the machine — its name, its last
- * address, the domains — from which its Lemonade's origins are spelled
- * (`lemonadeOrigins`).
- */
-export function wirePolicy(p: NodePolicy, names: MachineNames): DesiredPolicy {
-  const e = effectivePolicy(p)
-  const port = e.providers.lemonade.port
-  return {
-    policy: {
-      awake_hold: e.awakeHold,
-      claude_remote_control: e.claudeRemoteControl,
-      ...(e.claudeWorkdir === null ? {} : { claude_workdir: e.claudeWorkdir }),
-      santree: e.santree,
-      // Where each provider listens, so the agent reads the right port; its
-      // lifecycle: the pinned release, run or not, start on its own; and the
-      // origins a browser may write to it from.
-      providers: {
-        lemonade: {
-          ...wireProvider(p, 'lemonade', port),
-          allowed_origins: lemonadeOrigins({ ...names, port }),
-        },
-      },
-      // Said only when on: the switch, how many at once, and the release the
-      // box resolved for this machine (machines_owner/tail.rs). Without a
-      // pin the machine says it holds no release and starts nothing.
-      ...(e.runners
-        ? {
-            runners: {
-              enabled: true,
-              parallel: e.runnersParallel,
-              ...(storedPin(p.runnersPin) === undefined ? {} : { pin: storedPin(p.runnersPin) }),
-            },
-          }
-        : {}),
-      // Said only when off: absent is on (wave 6.3.7).
-      ...(e.gameReaders ? {} : { game_readers: false }),
-      // The release the box applies (wave 6.3.8), said only when set.
-      ...(p.agentPin === undefined || p.agentPin.trim() === ''
-        ? {}
-        : { agent_pin: p.agentPin.trim() }),
-    },
-    offer_lemonade: p.providers?.lemonade?.offer === true,
-    alert_link: p.alertLinkDown ?? POLICY_DEFAULTS.alertLinkDown,
-  }
-}
-
-/**
- * The policy a phone or tablet is held to, whatever its row says: nothing
- * runs there, and its link being down is its normal state (lib/agent/light.ts),
- * so it never alerts.
- */
-export function lightPolicy(p: NodePolicy): NodePolicy {
-  const {
-    providers: _providers,
-    claudeWorkdir: _workdir,
-    runners: _runners,
-    runnersParallel: _parallel,
-    runnersPin: _pin,
-    agentPin: _agentPin,
-    ...rest
-  } = p
-  return {
-    ...rest,
-    awakeHold: false,
-    claudeRemoteControl: false,
-    santree: false,
-    alertLinkDown: false,
-  }
-}
-
-/** A machine as the network names it: `<netName>.<lanDomain>`, its address, the box's domain. */
-export type MachineNames = {
-  netName: string
-  lanIp: string | null
-  lanDomain: string
-  baseDomain: string
-}
-
-/** One provider as the agent hears it: the port always, a lifecycle key only when the policy sets it. */
-function wireProvider(p: NodePolicy, kind: ProviderKind, port: number): ProviderPolicy {
-  const s = p.providers?.[kind]
-  return {
-    port,
-    ...(s?.pin === undefined ? {} : { pin: s.pin }),
-    ...(s?.wanted === undefined ? {} : { wanted: s.wanted }),
-    ...(s?.alwaysOn === undefined ? {} : { always_on: s.alwaysOn }),
-  }
-}
-
 /** A Unicode control character (Cc), which the controller refuses in a name. */
 export function hasControlChar(s: string): boolean {
   for (const ch of s) {
@@ -160,20 +27,6 @@ export function hasControlChar(s: string): boolean {
     if (c <= 0x1f || (c >= 0x7f && c <= 0x9f)) return true
   }
   return false
-}
-
-/**
- * What the pages call the machine, as `nodes.set_desired` takes it: the
- * policy's display name, which the controller labels the machine's series
- * in `/nodes/metrics` with (`machine`). Absent when there is none — the
- * controller then uses the hostname, as the pages do — or when it is not a
- * name the controller would take (blank, longer than 64 characters, a
- * control character), since one bad entry refuses the whole set.
- */
-export function wireName(p: NodePolicy): string | undefined {
-  const name = p.displayName?.trim() ?? ''
-  if (name === '' || [...name].length > MAX_NODE_NAME || hasControlChar(name)) return undefined
-  return name
 }
 
 /**

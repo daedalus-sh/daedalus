@@ -133,8 +133,3 @@ export function hostnameError(
   if (why) return `${label} ${why} Pick another name.`
   return null
 }
-
-/** What Nix will publish: the override, or the derived default. */
-export function effectiveHostname(site: Site, name: string, hostname: string | null): string {
-  return hostname ?? `${name}.${site.baseDomain}`
-}

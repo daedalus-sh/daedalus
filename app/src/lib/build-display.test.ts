@@ -6,7 +6,6 @@ import {
   buildQueuedMs,
   buildTags,
   buildTimeline,
-  deployOutcome,
   detectionParts,
   pushedTags,
   reportFailureText,
@@ -155,36 +154,6 @@ describe('detectionParts', () => {
   })
   it('says Dockerfile when that is what built it', () => {
     expect(detectionParts('dockerfile', null)).toEqual([{ text: 'Built from the Dockerfile' }])
-  })
-})
-
-describe('deployOutcome', () => {
-  const base = {
-    state: 'succeeded' as const,
-    publish: 'live' as const,
-    digest: 'sha256:abc',
-    deployEnable: true,
-    imageOverride: null,
-    deployment: null,
-  }
-  it('is nothing for an unfinished or failed build', () => {
-    expect(deployOutcome({ ...base, state: 'failed' })).toEqual({ kind: 'none' })
-  })
-  it('never deploys a candidate', () => {
-    expect(deployOutcome({ ...base, publish: 'candidate' })).toEqual({ kind: 'candidate' })
-  })
-  it('reads a recorded deploy first, then a freeze or an override, then waiting', () => {
-    const deployment = { result: 'ok', startedAt: '2026-09-12T10:04:00Z', httpCode: '200' }
-    expect(deployOutcome({ ...base, deployEnable: false, deployment }).kind).toBe('deployed')
-    expect(deployOutcome({ ...base, deployEnable: false })).toEqual({
-      kind: 'pinned',
-      why: 'frozen',
-    })
-    expect(deployOutcome({ ...base, imageOverride: 'registry/x@sha256:1' })).toEqual({
-      kind: 'pinned',
-      why: 'image-override',
-    })
-    expect(deployOutcome(base)).toEqual({ kind: 'waiting' })
   })
 })
 

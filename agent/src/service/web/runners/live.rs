@@ -1,8 +1,8 @@
 //! The runner pass on the box: its thread, the [`World`] it runs in (the
 //! controller's store, its own API, the root helper's `runner-github`
-//! verb, the runner release (machines_owner/tail.rs), the run reader), and the two
-//! doors Node calls at `rust`: a delivered job and the last pass's notes.
-use super::{images, pass, record, Job, Judged, Machine, Put, Runner, Slot, World};
+//! verb, the runner release (machines_owner/tail.rs), the run reader), and what
+//! others ask of it: a pass now, and the last pass's notes.
+use super::{images, pass, Job, Judged, Machine, Put, Runner, Slot, World};
 use crate::api::wire::{ApiRequest, NodeId, NodeRunnerStart, NodeRunnerStop, RootRun};
 use crate::service::web::machines::call;
 use anyhow::{Context, Result};
@@ -47,7 +47,7 @@ fn jit_dir() -> Option<PathBuf> {
 }
 
 /// Called once by the controller: the pass's thread. It works only while Rust owns the machines,
-/// unpaused, and Node's pass stands down then.
+/// unpaused.
 pub(in crate::service) fn start() {
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE").filter(|v| !v.is_empty()) else {
         return;
@@ -113,13 +113,6 @@ pub(in crate::service) fn start() {
     if let Err(err) = spawned {
         tracing::error!(%err, "runner pass: the thread did not start");
     }
-}
-
-/// A delivered job (`recordJob` at `rust`), then a pass.
-pub(crate) fn record_job(store: &mut Store, fence: Fence<'_>, input: &Value) -> Result<()> {
-    record(store, fence, input)?;
-    wake();
-    Ok(())
 }
 
 struct Live<'a, 's> {

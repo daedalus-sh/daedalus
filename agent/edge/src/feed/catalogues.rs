@@ -339,7 +339,7 @@ mod tests {
         assert_eq!(half["unit"]["1790"][0], Value::Null);
     }
 
-    /// The datasets of the controller's fixture (fixtures/aoe.sh), whose
+    /// The datasets of the controller's fixture (fixtures/aoe.json), whose
     /// tables the Age of Empires reads there answer from as Node's
     /// `parseNames` does: the reader makes the same tables of them.
     #[test]

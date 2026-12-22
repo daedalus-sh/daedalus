@@ -72,7 +72,7 @@ async fn owned_registry_writes() -> Result<()> {
         assert_eq!(error.code, crate::ipc::rpc::ErrorCode::Unavailable);
         assert_eq!(error.msg, "the deployment writer owns this verb");
     }
-    machines::provide(Some(api));
+    machines::provide(api);
     let path = dir.join("test.sqlite");
     let fence = Fence {
         family: "deploy",

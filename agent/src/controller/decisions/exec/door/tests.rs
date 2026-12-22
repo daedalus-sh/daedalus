@@ -1,4 +1,4 @@
-//! Each write as Node's repository makes it, on a registry Rust owns.
+//! Each write on a registry Rust owns.
 use super::*;
 
 const A: &str = "0123456789abcdef";
@@ -100,59 +100,10 @@ fn a_policy_request_writes_an_approved_row_once_as_the_machine() -> Result<()> {
 }
 
 #[test]
-fn a_log_in_approves_then_restores_the_standing_before() -> Result<()> {
-    let (_d, mut store, rust) = owned("enroll", &[image(A, "revoked")]);
-    let mac = json!({"id": A, "by": "admin", "public_key": format!("key-{A}"),
-                     "hostname": "mac", "os": "macos", "arch": "arm64", "agent_version": "2"});
-    let prior = write(&mut store, &call(rust, "k1"), "approve", &mac)?;
-    assert_eq!(prior["state"], "revoked");
-    assert_eq!(store.machine(A)?.unwrap()["state"], "approved");
-    write(
-        &mut store,
-        &call(rust, "k2"),
-        "restore",
-        &json!({"id": A, "prior": prior}),
-    )?;
-    assert_eq!(store.machine(A)?.unwrap(), image(A, "revoked"));
-    // A new machine: a row of its own, gone again on restore.
-    let new = json!({"id": B, "by": "admin", "public_key": "key-new",
-                     "hostname": "mac", "os": "macos", "arch": "arm64", "agent_version": "2"});
-    assert_eq!(
-        write(&mut store, &call(rust, "k3"), "approve", &new)?,
-        Value::Null
-    );
-    let b = store.machine(B)?.unwrap();
-    assert_eq!(b["approved_by"], "admin");
-    assert_eq!(b["first_seen_at"], NOW);
-    write(
-        &mut store,
-        &call(rust, "k4"),
-        "restore",
-        &json!({"id": B, "prior": null}),
-    )?;
-    assert!(store.machine(B)?.is_none());
-    // A key another machine holds is Node's failed insert.
-    let taken = json!({"id": B, "by": "admin", "public_key": format!("key-{A}"),
-                       "hostname": "mac", "os": "macos", "arch": "arm64", "agent_version": "2"});
-    assert!(write(&mut store, &call(rust, "k5"), "approve", &taken).is_err());
-    assert!(store.uncertain(rust, 0)?.is_empty());
-    Ok(())
-}
-
-#[test]
-fn a_pairing_and_a_phone_keep_their_facts() -> Result<()> {
-    let (_d, mut store, rust) = owned("pair", &[image(A, "approved")]);
-    let device = json!({"model": "iPhone17,1"});
-    let facts = json!({"id": A, "hostname": "phone", "os": "ios", "arch": "arm64",
-                       "version": "3", "device": device});
-    write(&mut store, &call(rust, "k1"), "pair_facts", &facts)?;
-    let a = store.machine(A)?.unwrap();
-    assert_eq!(
-        (a["os"].clone(), a["agent_version"].clone()),
-        (json!("ios"), json!("3"))
-    );
+fn a_phone_keeps_its_facts() -> Result<()> {
+    let (_d, mut store, rust) = owned("device", &[image(A, "approved")]);
     let later = json!({"id": A, "device": {"model": "iPhone17,2"}});
-    write(&mut store, &call(rust, "k2"), "device", &later)?;
+    write(&mut store, &call(rust, "k1"), "device", &later)?;
     assert_eq!(store.machine(A)?.unwrap()["device"]["model"], "iPhone17,2");
     Ok(())
 }

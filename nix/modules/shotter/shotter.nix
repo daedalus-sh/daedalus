@@ -30,17 +30,17 @@
 #
 # THE CONTROL PLANE, UNDER ITS GATE: `shot daedalus quick|run …` runs the
 # same image with no network, through the private controller socket.
-# The runner maps browser reads to GETs. Both Rust and the private API
-# check the reader's scope. It cannot perform admin actions.
+# The runner maps browser reads to GETs. The controller checks the reader's
+# scope. It cannot perform admin actions.
 # The token is machine state minted below
-# (<machineState>/shotter/reader.env; rotation is in the unit's comment), handed to
-# the container as READER_TOKEN through fleet.dashboard, and to the run as
-# the same env file; runner.mjs sends it to that one origin and nowhere else.
+# (<machineState>/shotter/reader.env; rotation is in the unit's comment), named
+# to the controller as a file and handed to the run as the same env file;
+# runner.mjs sends it to that one origin and nowhere else.
 #
 # THE STATS SURFACE: <stateRoot>/shotter/stats.json (totals + last run) and
 # history.jsonl (one line per run, append-only). Stable schema — read by the
-# Claude page in daedalus (src/lib/dashboard/shotter.ts) through the
-# read-only mount this module contributes below.
+# Claude page in daedalus, from the directory this module names to the
+# controller below.
 #
 # DEPLOY SCREENSHOTS: per registry app, a path unit on the deploy state file
 # (/var/lib/app-deploy/<name> — written ONLY on real deploys; deploy.sh's
@@ -273,9 +273,7 @@ let
 
   # The apps both deploy-triggered sections act on: an app run from its image with a
   # deploy timer and a hostname to point a browser at.
-  shotApps = lib.filterAttrs (
-    _: a: a.stage != "off" && a.deploy.enable && !a.source.dev
-  ) config.fleet.apps;
+  shotApps = lib.filterAttrs (_: a: a.stage != "off" && a.deploy.enable) config.fleet.apps;
   hostOf = name: a: if a.hostname != null then a.hostname else "${name}.${config.fleet.baseDomain}";
 
   # Drivers are discovered, not registered: the checks directory IS the
@@ -333,16 +331,12 @@ in
               ./assets/census-pages.sh;
         };
 
-        # The Shotter tab on daedalus's Claude page reads the stats surface and
-        # serves run screenshots out of the archive. The stack that OWNS the
-        # files contributes the bind through fleet.dashboard, rather than the
-        # apps platform learning about shotter — and rather than defining a
-        # volume on a container that does not exist when daedalus is off. The
-        # version env var rides along so the tab's changelog compares against
-        # THIS pin instead of restating it in TypeScript.
-        fleet.dashboard.shotter = {
-          volumes = [ "${stateDir}:/shotter:ro" ];
-          env.SHOTTER_PLAYWRIGHT_VERSION = playwrightVersion;
+        # The Shotter tab on daedalus's Claude page: the directory with the
+        # stats, the archive and the post-deploy screenshot pointers, and the
+        # version, so the tab's changelog compares against THIS pin.
+        fleet.dashboard.shotter.env = {
+          SHOTTER_DIR = stateDir;
+          SHOTTER_PLAYWRIGHT_VERSION = playwrightVersion;
         };
 
         # The base on System › Updates. No container runs it: `shot` does, ad hoc.
@@ -382,22 +376,16 @@ in
 
       # ── the control plane's reader token ──────────────────────────────────
       # Minted once, by the stack that spends it, into machine state: the
-      # container reads it as READER_TOKEN (fleet.dashboard's env file) and
-      # `shot daedalus` hands the same file to its run; with the legacy sign-in
-      # off (6.4.5) the controller checks the token itself, against the same file
-      # on every request (agent/src/service/web/sole.rs). Rotate by deleting the
-      # file, then restarting this unit and podman-app-daedalus — the container
-      # reads its env files only when it starts.
+      # controller checks the token against this file on every request
+      # (agent/src/service/web/sole.rs) and `shot daedalus` hands the same file
+      # to its run. Rotate by deleting the file, then restarting this unit.
       (lib.mkIf config.fleet.modules.daedalus.enable {
-        fleet.dashboard.shotter.envFiles = [ readerEnv ];
+        fleet.dashboard.shotter.env.READER_TOKEN_FILE = readerEnv;
 
         systemd.services.shotter-reader-token = {
           description = "Mint the token shot reads daedalus with";
-          before = [ "podman-app-daedalus.service" ];
-          wantedBy = [
-            "podman-app-daedalus.service"
-            "multi-user.target"
-          ];
+          before = [ "daedalus-controller.service" ];
+          wantedBy = [ "multi-user.target" ];
           after = [ "local-fs.target" ];
           path = [
             pkgs.openssl

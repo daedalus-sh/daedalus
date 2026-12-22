@@ -3,16 +3,10 @@ import { isRecord } from './is-record'
 // The controller's own browser sign-in (wave 6.4.2), from the browser. Rust
 // holds the people, the sessions and every check (agent/src/service/web/
 // access.rs); these pages only draw them. The calls go straight to the
-// controller's `/access/api/*` from the browser, never through a server
-// function: the session cookie is HttpOnly and the controller strips it
-// before anything reaches this server, so nothing here could read it.
-//
-// Without the private UI (fleet.daedalus.privateWeb) the controller does not
-// answer `/access/api/*` and the request lands on
-// this app's own gate instead, which redirects or refuses: `session()` then
-// says `off`, and the pages say so.
+// controller's `/access/api/*`: the session cookie is HttpOnly, so nothing here
+// could read it.
 
-/** The pages, open to a visitor with no session (core/request-gate.ts) and drawn in the bare frame. */
+/** The pages, open to a visitor with no session and drawn in the bare frame. */
 export const ACCESS_PAGES = [
   '/access',
   '/access/',

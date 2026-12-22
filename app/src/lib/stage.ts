@@ -33,10 +33,6 @@ export const isAppStage = (v: unknown): v is AppStage =>
 /** Is there an ingress — a traefik router, a DNS name, a probe, an icon to fetch? */
 export const stageExposed = (stage: string): boolean => stage === 'lab' || stage === 'live'
 
-/** Is it reachable now: exposed, and past its first image (nothing exists before that). */
-export const appReachable = (a: { stage: string; awaitingImage: boolean }): boolean =>
-  !a.awaitingImage && stageExposed(a.stage)
-
 /** The rungs the create form offers: nobody creates an app to be unreachable. */
 export const NEW_APP_STAGES = ['lab', 'live'] as const satisfies readonly AppStage[]
 export type NewAppStage = (typeof NEW_APP_STAGES)[number]

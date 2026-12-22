@@ -1,11 +1,8 @@
-//! The writes to a machine's row that are nobody's decision
-//! (`machines.write`, api/wire.rs), done on the registry, whose only writer
-//! is the controller. Each is the one Node's repository ran on `nodes`: the controller's sightings
-//! (lib/repo/nodes.ts `writeObserved`), a machine's own policy request
-//! (`writePolicyRequest`), a phone's device facts (`writeDevice`), and the
-//! `nodes` rows of a Mac's log-in and a phone's pairing (lib/repo/enroll.ts
-//! `approve`/`restore`, lib/repo/pair.ts `setFacts`). Their tunnels, codes,
-//! tickets and tokens stay Node's until 6.4.3.
+//! The writes to a machine's row that are nobody's decision, done on the
+//! registry, whose only writer is the controller
+//! (service/machines_owner/tail.rs): its sightings (`observed`), a
+//! machine's own policy request (`policy_request`), a phone's device facts
+//! (`device`) and the runner archive's pin (`runner_pin`).
 //!
 //! Every write is one run under the owner's fence: admitted, begun, the
 //! registry written and journalled, settled. Nothing
@@ -17,16 +14,8 @@ use daedalus_store::ownership::Admission;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-/// The kinds of write, as `machines.write` names them.
-pub const KINDS: [&str; 7] = [
-    "observed",
-    "policy_request",
-    "runner_pin",
-    "device",
-    "approve",
-    "restore",
-    "pair_facts",
-];
+/// The kinds of write.
+const KINDS: [&str; 4] = ["observed", "policy_request", "runner_pin", "device"];
 
 /// The columns a sighting may move (host/controller/nodes.ts
 /// `observedFacts`), by their name in the row.
@@ -49,8 +38,8 @@ pub struct Call<'a> {
     pub now: &'a str,
 }
 
-/// Runs one write of `kind` on the registry and answers what Node's
-/// repository function answers.
+/// Runs one write of `kind` on the registry, and its answer: the row a
+/// policy request wrote, whether a runner pin moved, else null.
 pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Result<Value> {
     ensure!(
         c.fence.family == FAMILY && c.fence.executor == Executor::Rust,
@@ -108,13 +97,6 @@ fn id_of(o: &Map<String, Value>) -> Result<String> {
     Ok(id.to_owned())
 }
 
-fn string(o: &Map<String, Value>, k: &str) -> Result<String> {
-    o.get(k)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .with_context(|| format!("`{k}` is a string"))
-}
-
 /// A time as the registry keeps it (decisions' `now`), from any RFC 3339.
 fn instant(v: &Value) -> Result<Value> {
     let s = v.as_str().context("a time is a string")?;
@@ -135,9 +117,6 @@ fn later(a: &Value, b: Option<&Value>) -> bool {
         _ => false,
     }
 }
-
-/// The standing Node's log-in reads and restores: four columns.
-const STANDING: [&str; 4] = ["state", "approved_at", "approved_by", "revoked_at"];
 
 /// The rows a write changes (None deletes one) and its answer.
 #[allow(clippy::type_complexity)]
@@ -286,114 +265,6 @@ fn plan(
                 return Ok((vec![], Value::Null));
             };
             image.insert("device".into(), device.clone());
-            (vec![(id, Some(image))], Value::Null)
-        }
-        // `enrollStore.approve`: the row approved, answering its standing
-        // before; or a new row with the page's facts, answering null.
-        "approve" => {
-            let id = id_of(o)?;
-            let by = string(o, "by")?;
-            if let Some(current) = find(all, &id) {
-                let prior: Map<String, Value> = STANDING
-                    .iter()
-                    .map(|k| {
-                        (
-                            (*k).to_owned(),
-                            current.get(*k).cloned().unwrap_or(Value::Null),
-                        )
-                    })
-                    .collect();
-                let mut image = current.clone();
-                image.insert("state".into(), json!("approved"));
-                image.insert("approved_at".into(), json!(now));
-                image.insert("approved_by".into(), json!(by));
-                image.insert("revoked_at".into(), Value::Null);
-                return Ok((vec![(id, Some(image))], Value::Object(prior)));
-            }
-            let key = string(o, "public_key")?;
-            // The key is unique too: Node's insert throws on it.
-            ensure!(
-                !all.iter()
-                    .any(|r| text(r, "public_key").as_deref() == Some(&key)),
-                "another machine holds this key"
-            );
-            let mut image = Image::new();
-            image.insert("id".into(), json!(id));
-            image.insert("public_key".into(), json!(key));
-            image.insert("state".into(), json!("approved"));
-            for k in ["hostname", "os", "arch", "agent_version"] {
-                image.insert(k.into(), json!(string(o, k)?));
-            }
-            for k in ["first_seen_at", "last_seen_at", "approved_at"] {
-                image.insert(k.into(), json!(now));
-            }
-            image.insert("approved_by".into(), json!(by));
-            image.insert("policy".into(), json!({}));
-            for k in [
-                "mac",
-                "lan_ip",
-                "revoked_at",
-                "policy_changed_by",
-                "policy_changed_at",
-                "device",
-            ] {
-                image.insert(k.into(), Value::Null);
-            }
-            (vec![(id, Some(image))], Value::Null)
-        }
-        // `enrollStore.restore`: the standing before a log-in that failed
-        // after it, or no row when it made one.
-        "restore" => {
-            let id = id_of(o)?;
-            match o.get("prior") {
-                None | Some(Value::Null) => match find(all, &id) {
-                    Some(_) => (vec![(id, None)], Value::Null),
-                    None => (vec![], Value::Null),
-                },
-                Some(Value::Object(prior)) => {
-                    let Some(mut image) = find(all, &id).cloned() else {
-                        return Ok((vec![], Value::Null));
-                    };
-                    for k in STANDING {
-                        let v = prior.get(k).cloned().unwrap_or(Value::Null);
-                        let v = match (k, &v) {
-                            ("approved_at" | "revoked_at", Value::String(_)) => instant(&v)?,
-                            _ => v,
-                        };
-                        image.insert(k.into(), v);
-                    }
-                    ensure!(
-                        matches!(
-                            text(&image, "state").as_deref(),
-                            Some("approved" | "revoked")
-                        ),
-                        "a standing is approved or revoked"
-                    );
-                    (vec![(id, Some(image))], Value::Null)
-                }
-                Some(_) => bail!("`prior` is an object or null"),
-            }
-        }
-        // `pairStore.setFacts`: what the phone said at its pairing.
-        "pair_facts" => {
-            let id = id_of(o)?;
-            let Some(mut image) = find(all, &id).cloned() else {
-                return Ok((vec![], Value::Null));
-            };
-            for (k, from) in [
-                ("hostname", "hostname"),
-                ("os", "os"),
-                ("arch", "arch"),
-                ("agent_version", "version"),
-            ] {
-                image.insert(k.into(), json!(string(o, from)?));
-            }
-            let device = o.get("device").cloned().unwrap_or(Value::Null);
-            ensure!(
-                device.is_object() || device.is_null(),
-                "`device` is an object or null"
-            );
-            image.insert("device".into(), device);
             (vec![(id, Some(image))], Value::Null)
         }
         _ => bail!("no write `{kind}`"),

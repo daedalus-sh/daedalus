@@ -21,17 +21,6 @@
 // worth. `digest` and `size_bytes` stay their own columns, because those two
 // ARE matched against deploy rows and summed.
 
-import { isRecord } from './is-record'
-
-const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
-const flag = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
-const count = (v: unknown): number | null =>
-  typeof v === 'number' && Number.isFinite(v) ? v : null
-const counts = (v: unknown): number[] =>
-  Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : []
-const strings = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []
-
 type ImageFacts = {
   /** The tags the push actually left on the registry. */
   tags: string[]
@@ -52,59 +41,6 @@ export type RunFacts = {
 }
 
 export type BuildFacts = { image: ImageFacts | null; run: RunFacts | null }
-
-/**
- * Null-as-absent, applied to the decoded object as a whole.
- *
- * The contract is that the agent OMITS a key it has nothing to say about, but
- * it has published explicit nulls, and an agent's habits are not something
- * this side gets to depend on. Every field decoder already reads a null as
- * null, so the only thing left to decide is what an object of nothing but
- * nulls means: it means the agent said nothing, so the whole key reads as
- * absent and the view falls back to "nobody said" rather than rendering a card
- * of empty rows.
- */
-function saidSomething<T extends object>(decoded: T): T | null {
-  return Object.values(decoded).some((v) =>
-    Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined,
-  )
-    ? decoded
-    : null
-}
-
-function readImage(raw: unknown): ImageFacts | null {
-  if (!isRecord(raw)) return null
-  return saidSomething({
-    tags: strings(raw.tags),
-    layers: count(raw.layers),
-    layerSizes: counts(raw.layerSizes),
-    configSize: count(raw.configSize),
-    mediaType: text(raw.mediaType),
-  })
-}
-
-function readRun(raw: unknown): RunFacts | null {
-  if (!isRecord(raw)) return null
-  return saidSomething({
-    runner: text(raw.runner),
-    cacheImported: flag(raw.cacheImported),
-    cacheExported: flag(raw.cacheExported),
-    stepsCached: count(raw.stepsCached),
-    stepsTotal: count(raw.stepsTotal),
-  })
-}
-
-/**
- * The status's `image` and `build` keys as one value, or null when an agent
- * published neither — which is every build before this contract existed, and
- * every build that failed before an image. Null is the signal not to write the
- * column at all, so an old row keeps reading as "nobody said".
- */
-export function readBuildFacts(status: { image?: unknown; build?: unknown }): BuildFacts | null {
-  const image = readImage(status.image)
-  const run = readRun(status.build)
-  return image === null && run === null ? null : { image, run }
-}
 
 /** Steps the cache answered for, as a share — null unless the agent counted both. */
 export function cacheHitRatio(run: RunFacts | null): number | null {

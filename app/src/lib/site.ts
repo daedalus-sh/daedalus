@@ -45,10 +45,6 @@ export const UNBOUND_SITE: Site = siteFrom({})
 export const defaultImage = (site: Site, name: string): string =>
   `${site.registryHost}/${name}:latest`
 
-/** The registry host, escaped for use inside a RegExp. */
-export const registryHostPattern = (site: Site): string =>
-  site.registryHost.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** `films.<baseDomain>` → `films`; names outside the domain pass through whole. */
 export const stripBaseDomain = (site: Site, host: string): string =>
   host.endsWith(`.${site.baseDomain}`) ? host.slice(0, -(site.baseDomain.length + 1)) : host

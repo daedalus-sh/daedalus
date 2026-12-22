@@ -1,6 +1,5 @@
-import type { Ctx } from '../../../core/ctx'
-import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
-import { type DeliveryRead, loadMailRelay, type MailRelay } from '../../../lib/dashboard/mail-relay'
+import type { VersionGap } from '../../../lib/dashboard/github'
+import type { DeliveryRead, MailRelay } from '../../../lib/dashboard/mail-relay'
 
 // The Alerts tab: Grafana's ruler (every rule here is Grafana-managed), where
 // a firing alert goes, and the mail relay read back out of Loki — the one
@@ -22,30 +21,4 @@ export type AlertsData = DeliveryRead & {
   gap: VersionGap
   /** The read-only MCP server over Grafana, when the host runs one: mcp-grafana. */
   mcp: { version: string | null; gap: VersionGap } | null
-}
-
-/**
- * Grafana's ruler, not prometheus's: every alert rule on this box is a
- * Grafana-managed one. The controller reads the ruler, the stats, the contact
- * points and the version (`monitoring.alerts.grafana`, its services reader with
- * Grafana's login) and fills each field this leaves at its failed-read value;
- * 6.1.6 removed the app's reads and the login.
- */
-export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
-  const mail = await loadMailRelay(ctx)
-  return {
-    // The release gap is the controller's (`monitoring.alerts.grafana`): empty here.
-    gap: EMPTY_GAP,
-    rules: null,
-    firing: null,
-    pending: null,
-    active: [],
-    byFolder: [],
-    grafana: { dashboards: null, datasources: null, version: null },
-    delivery: { contactPoints: null, mail: true },
-    mail,
-    // The MCP server's pin and gap are the controller's (`monitoring.alerts.mcp`):
-    // null here, which its fill replaces.
-    mcp: null,
-  }
 }

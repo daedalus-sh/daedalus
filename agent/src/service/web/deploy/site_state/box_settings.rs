@@ -8,13 +8,9 @@
 //! The facts the app read from its own container now reach the controller as
 //! `DAEDALUS_SETTINGS_*` (controller.nix), each the value nix gave the app;
 //! the two token switches are whether the token's vault file is there (the
-//! file is the token: the app's copy was rendered from it), and the sign-in
-//! secret's source is whether the app's vault file names
-//! `AUTH_OIDC_CLIENT_SECRET` (a sops dotenv file keeps its key names in the
-//! clear) or the box's own client has one (`DAEDALUS_SETTINGS_OIDC_BOX_SECRET`).
-//! No secret is read or crosses.
+//! file is the token). No secret is read or crosses.
 //!
-//! Two values are this process's, not the app's: `developer.node` names the
+//! Two values are this process's, not the app's: `developer.version` names the
 //! controller's own build, and `exportDir` and `verbsDir` are the
 //! directories it reads.
 use super::super::files::{self, Shape, F};
@@ -26,12 +22,6 @@ const UNSET: &str = "";
 
 fn env(name: &str) -> Option<String> {
     std::env::var(format!("DAEDALUS_SETTINGS_{name}")).ok()
-}
-/// `given`: trimmed, and absent when blank.
-fn given(name: &str) -> Option<String> {
-    env(name)
-        .map(|v| v.trim().to_owned())
-        .filter(|v| !v.is_empty())
 }
 fn text(v: Option<String>) -> J {
     J::str(v.unwrap_or_else(|| UNSET.to_owned()))
@@ -302,45 +292,6 @@ fn revision(path: Option<&Path>) -> J {
         .unwrap_or(J::Null)
 }
 
-/// Whether a sops dotenv file names `key`: its names are in the clear.
-fn names_key(file: &Path, key: &str) -> bool {
-    files::text(file).is_some_and(|t| {
-        t.lines()
-            .any(|l| l.strip_prefix(key).is_some_and(|r| r.starts_with('=')))
-    })
-}
-
-/// `oidcFacts`: the provider in force, as Settings › Sign-in shows it.
-fn sign_in(site_dir: Option<&Path>) -> J {
-    let issuer = given("AUTH_OIDC_ISSUER").or_else(|| given("OIDC_ISSUER_URL"));
-    let client = given("AUTH_OIDC_CLIENT_ID").or_else(|| given("OIDC_CLIENT_ID"));
-    let name = given("AUTH_OIDC_NAME")
-        .or_else(|| given("OIDC_PROVIDER_NAME"))
-        .unwrap_or_else(|| "your identity provider".into());
-    let settings = site_dir.is_some_and(|d| {
-        names_key(
-            &d.join("vault/apps/daedalus-env.sops"),
-            "AUTH_OIDC_CLIENT_SECRET",
-        )
-    });
-    let source = if settings {
-        "settings"
-    } else if given("OIDC_BOX_SECRET").is_some() {
-        "box"
-    } else {
-        "none"
-    };
-    let configured = issuer.is_some() && client.is_some() && source != "none";
-    J::obj(vec![
-        ("issuer", nullable(issuer)),
-        ("clientId", nullable(client)),
-        ("name", J::str(name)),
-        ("secret", J::str(source)),
-        ("callbackUrl", nullable(given("OIDC_REDIRECT_URI"))),
-        ("configured", J::Bool(configured)),
-    ])
-}
-
 fn get<'a>(v: &'a J, path: &[&str]) -> Option<&'a J> {
     path.iter().try_fold(v, |o, k| o.get(k))
 }
@@ -423,7 +374,6 @@ pub(super) fn answer(i: Inputs) -> J {
         )
     };
     J::obj(vec![
-        ("signIn", sign_in(i.site_dir.as_deref())),
         (
             "general",
             J::obj(vec![
@@ -509,9 +459,8 @@ pub(super) fn answer(i: Inputs) -> J {
         (
             "developer",
             J::obj(vec![
-                ("devServer", J::Bool(env("DEV").as_deref() == Some("1"))),
                 (
-                    "node",
+                    "version",
                     J::str(concat!("daedalus-agent ", env!("CARGO_PKG_VERSION"))),
                 ),
                 ("exportDir", dir(&i.export_dir, "/export")),
@@ -636,18 +585,6 @@ mod tests {
             facts.contains(r#""appSecrets":{"plutus":{"OIDC_EMAILS":{"setAt":"a","actor":"","rev":""},"BINANCE_API_KEY":{"setAt":"b","actor":"","rev":""}},"anansi":{"TICKTICK_CLIENT_ID":{"setAt":"c","actor":"","rev":""},"INVITE_CODE":{"setAt":"d","actor":"","rev":"r"}}}"#),
             "{facts}"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_vault_file_names_its_keys_in_the_clear() {
-        let dir = std::env::temp_dir().join(format!("box-settings-vault-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("env.sops");
-        std::fs::write(&f, "AUTH_OIDC_CLIENT_SECRET_OLD=ENC[x]\nOTHER=ENC[y]\n").unwrap();
-        assert!(!names_key(&f, "AUTH_OIDC_CLIENT_SECRET"));
-        std::fs::write(&f, "AUTH_OIDC_CLIENT_SECRET=ENC[x]\n").unwrap();
-        assert!(names_key(&f, "AUTH_OIDC_CLIENT_SECRET"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

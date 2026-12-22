@@ -948,7 +948,7 @@ pub(in crate::service::web) async fn review_of(
 mod tests {
     use super::*;
 
-    /// `mcp/aoe.json` (written by `mcp/aoe.sh`): four games and the app's
+    /// `mcp/aoe.json` (recorded from Node): four games and the app's
     /// `brief` and `review` texts for them.
     #[test]
     fn brief_and_review_are_the_apps_byte_for_byte() {

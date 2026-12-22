@@ -39,13 +39,6 @@ export const str: Decoder<string> = (v, p) => {
   return v
 }
 
-export const num: Decoder<number> = (v, p) => {
-  if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new DecodeError(p, `expected a finite number, got ${kind(v)}`)
-  }
-  return v
-}
-
 /**
  * A whole number JS can still tell apart from its neighbours.
  *
@@ -108,35 +101,6 @@ export function arrayOf<T>(d: Decoder<T>): Decoder<T[]> {
   return (v, p) => {
     if (!Array.isArray(v)) throw new DecodeError(p, `expected an array, got ${kind(v)}`)
     return v.map((item, i) => d(item, `${p}[${String(i)}]`))
-  }
-}
-
-export function recordOf<T>(d: Decoder<T>): Decoder<Record<string, T>> {
-  return (v, p) => {
-    if (v === null || typeof v !== 'object' || Array.isArray(v)) {
-      throw new DecodeError(p, `expected an object, got ${kind(v)}`)
-    }
-    // Accumulate without a prototype, hand back with one.
-    //
-    // The hole is the write: `out.__proto__ = x` on a plain `{}` hits
-    // Object.prototype's inherited setter, so the validated entry is silently
-    // dropped AND the result then answers the attacker's values for keys it
-    // never checked. A null-prototype accumulator has no setter to hit.
-    //
-    // But a null prototype cannot be the RESULT. Decoded records land in jsonb
-    // columns, and the driver infers a type with `Object.getPrototypeOf(x)
-    // .constructor` — `null.constructor` on such an object. That threw inside
-    // the build scheduler's tick and wedged the queue, so this is a fix with a
-    // scar. The spread restores an ordinary prototype and is safe because
-    // spread creates data properties directly instead of assigning through
-    // setters; `__proto__` survives as a real own key.
-    //
-    // Deliberately not fixed here: `out.toString` still answers
-    // Object.prototype's function where the type says T. That is a type
-    // imprecision on keys nobody sent, not a way in.
-    const out = Object.create(null) as Record<string, T>
-    for (const [k, item] of Object.entries(v)) out[k] = d(item, `${p}.${k}`)
-    return { ...out }
   }
 }
 
@@ -216,47 +180,10 @@ export function asValidator<T>(d: Decoder<T>): (value: unknown) => T {
 // (agent/src/ts.rs → host/controller/generated/): the decoders stay the
 // runtime half, and these make the compiler hold them to the generated type.
 
-/** `W` with every optional key present (`absent` reads one to undefined). */
-type Present<W> = W extends readonly unknown[]
-  ? { [K in keyof W]: Present<W[K]> }
-  : W extends object
-    ? { [K in keyof W]-?: Present<Exclude<W[K], undefined>> | Extract<W[K], undefined> }
-    : W
-
-/**
- * The decoder held to the producer's type `W`, both ways, and answering a
- * `W`: it reads every field `W` has with exactly its type — a field the Rust
- * side adds, renames, drops or makes nullable, or a word it adds to a union
- * a `oneOf` reads, is a compile error here — so a loader takes the generated
- * type itself and no copy of it is kept by hand.
- *
- *     const roster = reads<Roster>()(obj({ … }))
- */
-export function reads<W>() {
-  return <T>(
-    d: Decoder<T> &
-      ([Present<W>] extends [T]
-        ? [T] extends [W]
-          ? unknown
-          : 'this decoder answers what the agent does not write'
-        : 'the agent writes what this decoder does not read'),
-  ): Decoder<W> => d as unknown as Decoder<W>
-}
-
 /** A key the producer leaves out when it has nothing to say (`skip_serializing_if`). */
 export function absent<T>(d: Decoder<T>): Decoder<T | undefined> {
   return (v, p) => (v === undefined ? undefined : d(v, p))
 }
 
-/** Exactly three numbers (a load average). */
-export const triple: Decoder<[number, number, number]> = (v, p) => {
-  const a = arrayOf(num)(v, p)
-  if (a.length !== 3) throw new DecodeError(p, `expected three numbers, got ${String(a.length)}`)
-  return [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0]
-}
-
 /** The nullable scalars a producer's documents are made of. */
 export const nstr = nullable(str)
-export const nint = nullable(int)
-export const nnum = nullable(num)
-export const nbool = nullable(bool)

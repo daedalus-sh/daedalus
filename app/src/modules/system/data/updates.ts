@@ -1,25 +1,9 @@
-import type { Ctx } from '../../../core/ctx'
-import { logStacks } from '../../../core/site/switches'
-import { type EngineLock, repoFacts } from '../../../host/contract/domains/repo'
-import { type NixosFacts, siteIdentity } from '../../../host/contract/domains/site'
-import { readCommittedSite } from '../../../host/contract/domains/site-doc'
-import { updateGroups } from '../../../host/contract/domains/updates'
-import {
-  type EngineUpdateStatus,
-  type ImageUpdateStatus,
-  readEngineUpdateStatus,
-  readImageUpdateStatus,
-  readQueue,
-} from '../../../host/update-status'
-import { readWorkspaces, type Workspace, workspaceFor } from '../../../host/workspaces'
-import { type ServiceGroup, serviceGroups } from '../../../lib/dashboard/service-groups'
-import {
-  type ContainerRow,
-  type ManualRow,
-  manualRows,
-  updateRows,
-} from '../../../lib/dashboard/update-rows'
-import { ENGINE_REPO } from '../../../lib/engine'
+import type { EngineLock } from '../../../host/contract/domains/repo'
+import type { NixosFacts } from '../../../host/contract/domains/site'
+import type { EngineUpdateStatus, ImageUpdateStatus } from '../../../host/update-status'
+import type { Workspace } from '../../../host/workspaces'
+import type { ServiceGroup } from '../../../lib/dashboard/service-groups'
+import type { ContainerRow, ManualRow } from '../../../lib/dashboard/update-rows'
 import type { QueueItem } from '../../../lib/update-queue'
 
 export type {
@@ -115,76 +99,4 @@ export type EngineFacts = {
   /** site.json's `developer.engineOverride` — the update is refused while it is on. */
   override: boolean
   status: EngineUpdateStatus
-}
-
-function engineVerdict(pinned: EngineLock | null, clone: Workspace | null): EngineVerdict {
-  if (pinned === null || clone === null || clone.head === null) return 'unknown'
-  if ((clone.behind ?? 0) > 0) return 'behind-origin'
-  // The snapshot publishes a 12-character head; the lock a full rev.
-  if (!pinned.rev.startsWith(clone.head)) return 'unpinned'
-  return 'current'
-}
-
-async function loadEngine(ctx: Ctx): Promise<EngineFacts> {
-  const [repo, workspaces, site, status] = await Promise.all([
-    repoFacts(),
-    readWorkspaces(),
-    readCommittedSite(),
-    readEngineUpdateStatus(ctx),
-  ])
-  // Stale means the producer stopped, and a head from an unknown number of
-  // hours ago is exactly the plausible-looking wrong answer "unknown" exists
-  // to avoid — the same rule the provenance stamp applies (core/site).
-  const pinned = repo.available && !repo.stale ? repo.data.engine : null
-  const clone =
-    workspaces.available && !workspaces.stale ? workspaceFor(ENGINE_REPO, workspaces.data) : null
-  return {
-    pinned,
-    clone,
-    verdict: engineVerdict(pinned, clone),
-    override: site.ok && site.value.doc.developer.engineOverride,
-    status,
-  }
-}
-
-export async function loadUpdates(ctx: Ctx): Promise<UpdatesData> {
-  const [rows, manual, status, engine, site, stacks, queue, facts] = await Promise.all([
-    updateRows(),
-    manualRows(),
-    readImageUpdateStatus(ctx),
-    loadEngine(ctx),
-    siteIdentity(),
-    logStacks(ctx),
-    readQueue(ctx),
-    updateGroups(),
-  ])
-
-  const checked = [...rows, ...manual]
-    .map((r) => r.freshness?.checkedAt)
-    .filter((c) => c !== undefined)
-
-  return {
-    rows,
-    manual,
-    groups: serviceGroups(
-      stacks,
-      [
-        ...rows.map((r) => ({ kind: 'container' as const, container: r.container })),
-        ...manual.map((r) => ({
-          kind: 'manual' as const,
-          container: r.container,
-          containers: r.containers,
-          engine: r.pinnedIn.repo === 'engine',
-        })),
-      ],
-      facts,
-    ),
-    behind: rows.filter((r) => r.verdict === 'tag-moved' || r.verdict === 'newer-tag').length,
-    checkedAt: checked.length === 0 ? null : (checked.sort().at(-1) ?? null),
-    probeMissing: checked.length === 0,
-    status,
-    queue,
-    engine,
-    nixos: site.data.nixos,
-  }
 }

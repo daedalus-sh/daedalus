@@ -20,7 +20,7 @@ use super::super::operations::{ignored, Context, OpError};
 use super::super::reports::{self, J};
 use super::{actor, api, raw_j, site_dir, store, Boxed};
 use daedalus_controller_core::apply::executor::EDITABLE;
-use daedalus_store::draft::{Owner, Write};
+use daedalus_store::draft::Write;
 use serde_json::Value;
 
 /// core/site/network-file.ts `MEMBER`.
@@ -381,12 +381,9 @@ async fn committed_network() -> Result<Committed, OpError> {
 }
 
 /// `draftStore(ctx).read()`: the stored value and its revision; the 500
-/// while the store does not own the draft, or for a document that is no JSON.
+/// for a document that is no JSON.
 fn read_draft() -> Result<(Option<J>, i64), OpError> {
     let d = store()?.draft_read().map_err(|_| OpError::Failed)?;
-    if d.owner != Owner::Store {
-        return Err(OpError::Failed);
-    }
     let value = match d.document {
         None => None,
         Some(bytes) => {
@@ -785,8 +782,7 @@ fn save_once(
     Ok((stored, bytes))
 }
 
-/// A write's outcome: the view of what was stored, another attempt, or the
-/// 500 when the store no longer owns the draft.
+/// A write's outcome: the view of what was stored, or another attempt.
 fn written(write: Write, committed: &Committed, stored: Option<J>) -> Result<Saved, OpError> {
     match write {
         Write::Written { .. } => Ok(Saved::Written(view(
@@ -794,7 +790,6 @@ fn written(write: Write, committed: &Committed, stored: Option<J>) -> Result<Sav
             member_of_draft(stored.as_ref()),
         ))),
         Write::Conflict { .. } => Ok(Saved::Conflict),
-        Write::NotOwner { .. } => Err(OpError::Failed),
     }
 }
 

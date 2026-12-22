@@ -1,22 +1,16 @@
-# daedalus — the box's own control plane: its switch and options, its entry
-# on the apps platform (`fleet.apps.daedalus`, from ./self.json through the
-# same mapper the registry goes through), the image it runs, and the
-# assertions about the names it answers on. What the container is handed —
-# env and mounts — is container.nix; the per-service read keys
-# dashboard-keys.nix.
-#
-# One Dockerfile at the engine's root builds the one image, from one of three
-# sources (`fleet.daedalus.source`, nix/README.md "The control plane's
-# image"): `published` pulls the engine's own image at this rev's version,
-# `local` builds the whole Dockerfile on the box before the switch, and `dev`
-# builds the `runtime` stage alone and mounts the engine checkout's app/ for
-# Vite to serve — saving a file is the deploy.
+# daedalus — the box's own control plane: its switch and options, the web app
+# and the database it keeps, and the assertions about the names it answers on.
+# What runs is the controller (controller.nix), one Rust process that serves
+# the browser's static files and every operation, behind the one ingress
+# adapter (`daedalus-edge`). No container runs Node, and no image is built for
+# it: the browser files are a store path (nix/pkgs/controller-assets.nix),
+# built with the system from the engine rev the configuration locks and the
+# pages of the modules this box has, and the controller is given that path.
 
 {
   config,
   lib,
   pkgs,
-  mkLocalImage,
   ...
 }:
 
@@ -26,7 +20,6 @@ let
     boardsDir
     at
     haveGithubApp
-    engineRoot
     ;
 
   # The VPN egress registry, as the dashboard consumes it. Nix knows things
@@ -77,163 +70,13 @@ let
   # catches up (agent service web/deploy/apply_inputs.rs `secret_changes`).
   operatorSecretHashes = lib.mapAttrs (_: builtins.hashFile "sha256") operatorSecretFiles;
 
-  # daedalus's own registry entry — ./self.json, the same entry schema as one
-  # apps.json value, mapped through the same platform/lib/registry-lib.nix the
-  # committed registry goes through, so a field the registry grows cannot be
-  # silently dropped here. Read twice from this one value: by
-  # `fleet.apps.daedalus` and by the `apps` export domain. Not read back out of
-  # `config.fleet.apps.daedalus`: that is the mapper's output, not the entry
-  # the page decodes.
-  #
-  # self.json carries `hostLabel` where an apps.json entry carries a full
-  # `hostname` (a domain is the host's fact); it is joined here, before the
-  # mapper and the export, so both see the registry's shape. `stage = "lab"`
-  # keeps the control plane LAN-only. `resources` is uncapped: a dev server
-  # that typechecks and bundles on demand has a spiky working set.
-  self =
-    let
-      raw = builtins.fromJSON (builtins.readFile ./self.json);
-    in
-    builtins.removeAttrs raw [
-      "_hand"
-      "hostLabel"
-    ]
-    // {
-      hostname = at raw.hostLabel;
-    };
-
-  registryLib = import ../../platform/lib/registry-lib.nix { inherit lib; };
-  selfApp = registryLib.mkApp self;
-
-  # The address, as Settings › General edits it (platform/site.nix). self.json's
-  # hostname is the fallback for a site.json that does not carry one yet.
+  # The address, as Settings › General edits it (platform/site.nix). A
+  # site.json that does not carry one yet gets `daedalus-app`: a host may
+  # reserve the plain `daedalus` (fleet.reservedLabels) for a page it
+  # publishes elsewhere, such as the project's landing page.
   cp = config.fleet.controlPlane;
+  label = if cp.label != null then cp.label else "daedalus-app";
 
-  # ── the control plane's image ──────────────────────────────────────────
-  #
-  # The two sources built on the box are both mkLocalImage, tagged by the hash
-  # of exactly the files the build reads, so the tag — and with it the
-  # container — moves when one of those does and never otherwise.
-  source = config.fleet.daedalus.source;
-  daedalusDev = source == "dev";
-
-  # What the runtime stage copies: the entrypoint. (The two design documents
-  # /mcp serves reach the controller instead: mcp-tokens.nix.)
-  runtimeFiles = [
-    ../../../Dockerfile
-    ../../../docker-entrypoint.sh
-  ];
-
-  # Dev mode: the `runtime` stage alone — node, sops, the entrypoint,
-  # no bundle. The checkout's app/ is mounted at /app and the entrypoint runs
-  # Vite over it, so a route edit never moves this tag.
-  devRuntime = mkLocalImage {
-    name = "app-daedalus-dev";
-    tagPrefix = "runtime";
-    contextDir = lib.fileset.toSource {
-      root = ../../..;
-      fileset = lib.fileset.unions runtimeFiles;
-    };
-    file = "Dockerfile";
-    target = "runtime";
-    gates = [ "podman-app-daedalus.service" ];
-  };
-
-  # `local`: the whole Dockerfile, so the context is app/ as well — minus what a
-  # checkout that runs the dev server holds there (its install, its store, a
-  # previous build, generated routes: the root .gitignore's app/ list). Under
-  # `--override-input daedalus path:<clone>` those are on disk beside the
-  # source and would otherwise be copied in; `maybeMissing` because a git
-  # input has none of them. The .dockerignore is not in it: this set already
-  # is the context, exactly.
-  appJunk = map (p: lib.fileset.maybeMissing (../../../app + "/${p}")) [
-    "node_modules"
-    ".pnpm-store"
-    ".corepack"
-    ".vite"
-    ".tanstack"
-    ".output"
-    "dist"
-    "src/routeTree.gen.ts"
-    "src/module-pages"
-  ];
-  appContext = lib.fileset.toSource {
-    root = ../../..;
-    fileset = lib.fileset.unions (
-      runtimeFiles ++ [ (lib.fileset.difference ../../../app (lib.fileset.unions appJunk)) ]
-    );
-  };
-
-  # A module's own page lives with its module (D19, wave 6.6.3; which ones:
-  # ./module-pages.nix). The UI is built with the pages of the modules this
-  # box has, so each is copied into the context at
-  # app/src/module-pages/<id>/; with none, the context is the engine's files
-  # alone. Each page folder is copied into the store by itself, so the image
-  # is rebuilt when a page changes and never because something else in the
-  # config did.
-  modulePages = import ./module-pages.nix { inherit lib config; };
-  imageContext =
-    if modulePages == { } then
-      appContext
-    else
-      pkgs.runCommand "daedalus-image-context" { } ''
-        ${pkgs.bash}/bin/bash ${./host/image-context.sh} ${appContext} "$out" ${
-          lib.escapeShellArgs (
-            lib.mapAttrsToList (
-              id: dir:
-              "${id}=${
-                builtins.path {
-                  path = dir;
-                  name = "daedalus-page-${id}";
-                }
-              }"
-            ) modulePages
-          )
-        }
-      '';
-
-  npmMirror = config.fleet.builder.npmMirrorHost;
-  localImage = mkLocalImage {
-    name = "app-daedalus";
-    tagPrefix = appVersion;
-    contextDir = imageContext;
-    file = "Dockerfile";
-    # The install goes through the mirror the box publishes, the same one the
-    # dev container and the app builds use. It is served by the reverse proxy
-    # on the host, which a build container reaches as host-gateway (under
-    # rootless podman the LAN address is the container itself).
-    buildFlags = lib.optionals (npmMirror != null) [
-      "--add-host=${npmMirror}:host-gateway"
-      "--build-arg=NPM_REGISTRY=https://${npmMirror}/"
-    ];
-    # A cold build at boot (no tag yet) installs through both: the mirror
-    # modules/verdaccio publishes, and the proxy in front of it.
-    after = lib.optionals (npmMirror != null) [
-      "podman-traefik.service"
-      "podman-verdaccio.service"
-    ];
-    gates = [ "podman-app-daedalus.service" ];
-  };
-
-  builtImage =
-    {
-      dev = devRuntime;
-      local = localImage;
-    }
-    .${source} or null;
-
-  # The base of an image built on the box, every stage of it: the
-  # Dockerfile's `ARG NODE_IMAGE=` default, the one place it is written (the
-  # published image is built from the same line).
-  # A plain read of a file in this repo — no import-from-derivation.
-  nodeImageLine =
-    lib.findFirst (lib.hasPrefix "ARG NODE_IMAGE=")
-      (throw "the engine's Dockerfile has no `ARG NODE_IMAGE=` line")
-      (lib.splitString "\n" (builtins.readFile ../../../Dockerfile));
-
-  # The app's version, as the engine at this rev ships it: the published image
-  # is tagged with it, so pinning the engine pins the control plane's image.
-  appVersion = (builtins.fromJSON (builtins.readFile ../../../app/package.json)).version;
 in
 
 {
@@ -241,31 +84,6 @@ in
     type = lib.types.bool;
     default = true;
     description = "The box's own control plane, and the builder that turns a push into an image.";
-  };
-
-  options.fleet.daedalus.source = lib.mkOption {
-    type = lib.types.enum [
-      "published"
-      "local"
-      "dev"
-    ];
-    default = "published";
-    description = ''
-      Where the control plane's image comes from.
-
-      - `published`: `fleet.daedalus.image`, the engine's own published image
-        at the version this engine rev ships.
-      - `local`: the engine's whole Dockerfile, built on this box from the
-        engine source the configuration locks, its npm install going through
-        the box's own mirror (`fleet.builder.npmMirrorHost`) when there is
-        one. Pinning the engine pins the control plane and the build needs no
-        outside registry. The build runs before a switch stops anything, and
-        a failed one refuses the switch.
-      - `dev`: DEV MODE — the image's `runtime` stage, built on this box,
-        with the engine checkout's `app/` mounted at /app and Vite serving
-        it. Saving a file is the deploy. For the host that develops the
-        engine.
-    '';
   };
 
   options.fleet.daedalus.engineRevision = lib.mkOption {
@@ -287,21 +105,8 @@ in
     description = ''
       The host's own modules' pages by module id: each module's `page/`
       folder in the config repo (D19). Set by `lib.mkHost` from the modules
-      it discovers; the engine's own pages are found beside its modules. A
-      `local` image is built with both (app/scripts/module-pages.mjs).
-    '';
-  };
-
-  options.fleet.daedalus.image = lib.mkOption {
-    type = lib.types.str;
-    default = "ghcr.io/daedalus-sh/daedalus:${appVersion}";
-    defaultText = lib.literalExpression ''"ghcr.io/daedalus-sh/daedalus:<app/package.json version>"'';
-    description = ''
-      The control plane's image under `source = "published"`. The default is
-      the engine's own published image at the version this engine rev ships
-      (app/package.json): pinning the engine pins it, and the engine's update
-      path (System › Updates › Engine) is the image's. Override to a digest
-      pin or a mirror of it.
+      it discovers; the engine's own pages are found beside its modules. The
+      browser files are built with both (app/scripts/module-pages.mjs).
     '';
   };
 
@@ -367,20 +172,42 @@ in
       read itself and finds them answered: it writes `request.json` (the pages
       it wants), and a host's own job, run as the operator, answers each as
       `<id>.json` (app/src/lib/dashboard/board-releases.ts has the shapes).
-      Container-writable, so nothing root reads lives here.
+      Nothing root reads lives here.
     '';
   };
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
-    # The container's two writable directories (daedalus-lib.nix): the
-    # operator's, made before the container mounts them.
+    # Two directories the operator's readers share with the controller
+    # (daedalus-lib.nix).
     fleet.statePaths.${workspaceIconsDir} = { };
     fleet.statePaths.${boardsDir} = { };
 
-    # The identity headers count only on a request carrying traefik's proof
-    # (platform/publishing-options.nix proxyProof; the app's side is
-    # core/auth.ts): the app shares bridges, so being dialled proves nothing.
-    fleet.webApps.daedalus.proxyProof = true;
+    # The control plane's address: the ingress adapter, which relays to the
+    # controller's web socket (controller.nix pins the route to the adapter's
+    # own bridge). It is no entry of the apps registry, so an Apply cannot take
+    # down the interface that would undo it. The reader's token counts only
+    # without traefik's proof on the request (agent/src/service/web/mod.rs),
+    # so the proof stays.
+    fleet.webApps.daedalus = {
+      hostname = at label;
+      # After a rename the old address keeps answering until the new one is
+      # confirmed from (Settings › General), so a label that does not work
+      # cannot lock the operator out.
+      aliases = lib.optional (cp.previousLabel != null && cp.previousLabel != label) (
+        at cp.previousLabel
+      );
+      serviceName = "daedalus-edge";
+      port = 8080;
+      proxyProof = true;
+      healthPath = "/api/healthz";
+    };
+
+    # Its Postgres database, which nothing here opens any more: kept, with its
+    # data, until it is dropped (Daedalus 1.0 wave 6.10.3).
+    fleet.appDatabases.daedalus = {
+      consumers = [ ];
+      extensions = config.fleet.modules.apps.postgresExtensions.daedalus or [ ];
+    };
 
     # The census asks the control plane whether it answers, and whether a
     # build or an Apply has run for longer than any finishes in
@@ -404,15 +231,6 @@ in
           }
           ./assets/census-control-plane.sh;
     };
-
-    # The app reads traefik's API container-direct (the network pages), and
-    # that API is served to named source ranges only — it prints every
-    # middleware, proof secrets included (modules/traefik apiReaders). So the
-    # private bridge gets a pinned subnet, high in podman's 10.89.0.0/16 pool
-    # where the auto-assigned bridges of a fresh box do not reach, and that
-    # subnet is the one reader.
-    fleet.bridgeSubnets.iso-daedalus = config.fleet.allocations.subnet "iso-daedalus" "10.89.254.0/24";
-    fleet.modules.traefik.apiReaders = [ config.fleet.bridgeSubnets.iso-daedalus ];
 
     # A reserved label is not an app's to take, whatever door the claim comes
     # through — a webApp, an app's hostname or alias, the control plane's
@@ -456,10 +274,10 @@ in
       in
       reservedAssertions
       ++ [
-        # The spine the control plane runs on: its container is an app of the
-        # apps platform, pulled from the registry, published by traefik behind
-        # pocket-id, with its database on app-db. Every module here defines
-        # into those without a guard of its own.
+        # The spine the control plane runs on: the apps it builds and deploys,
+        # the registry it pushes them to, traefik in front of it, and the
+        # cluster the apps' databases are on. Every module here defines into
+        # those without a guard of its own.
         (
           let
             missing = lib.filter (m: !config.fleet.modules.${m}.enable) [
@@ -481,34 +299,10 @@ in
         }
       ];
 
-    # selfApp carries everything self.json declares; layered on here is only
-    # what this module alone can know — the address, the source, and the auth
-    # details that name nix-side machinery. Env and mounts: container.nix.
-    fleet.apps.daedalus = selfApp // {
-      hostname = if cp.label != null then at cp.label else selfApp.hostname;
-      # After a rename the old address keeps answering until the new one is
-      # confirmed from (Settings › General), so a label that does not work
-      # cannot lock the operator out.
-      hostnameAliases = lib.optional (
-        cp.label != null && cp.previousLabel != null && cp.previousLabel != cp.label
-      ) (at cp.previousLabel);
-
-      # In dev mode the entry says where the checkout is: a plain string, not
-      # a nix path, which would be copied into the store and leave the
-      # container watching a frozen snapshot.
-      source = {
-        dev = daedalusDev;
-        path = lib.mkIf daedalusDev "${engineRoot}/app";
-      };
-      image = if builtImage != null then builtImage.image else config.fleet.daedalus.image;
-      # The registry poll redeploys on a moved digest, which only a pulled image
-      # has: an image built on the box moves with the engine rev, through the
-      # rebuild that brings it.
-      deploy.enable = source == "published";
-    };
-
     # Publish the same tenant list from the typed network groups.
     fleet.export.domains.publishing.data.vpnEgress = vpnEgress;
+    # Where the listeners behind the exit answer, from the module reader's own
+    # links to them.
     fleet.export.domains.publishing.data.services =
       lib.mapAttrs
         (_: peer: {
@@ -516,7 +310,7 @@ in
         })
         (
           lib.filterAttrs (_: peer: peer.address != null && peer.address.protocol == "tcp") (
-            config.fleet.networkPlan.app-daedalus.peers or { }
+            config.fleet.networkPlan.daedalus-modules.peers or { }
           )
         );
     # A tenant-only move and a change to the owner itself have different
@@ -534,61 +328,13 @@ in
       _: r: r.reason
     ) config.fleet.reservedLabels;
 
-    # What only Nix knows about the app registry (app/src/host/contract/domains/
-    # apps.ts): the hand-declared apps — only daedalus itself, from `self` — on
-    # top of which `fleet.daedalus.source` decides the image and whether it is
-    # pulled and polled; and operatorSecretApps. Read off the entry this module
-    # defines, so the page and the unit cannot disagree.
+    # What only Nix knows about the app registry (agent service
+    # web/deploy/reads.rs). Every app is the registry's: none is declared by
+    # hand in nix.
     fleet.export.domains.apps.data = {
-      nixManaged.daedalus = self // {
-        sourceMode = if source == "published" then "registry" else "local";
-        inherit (config.fleet.apps.daedalus) image;
-        deploy.enable = config.fleet.apps.daedalus.deploy.enable;
-      };
+      nixManaged = { };
       inherit operatorSecretApps operatorSecretHashes;
       inherit (config.fleet.registry) publicClientSettings;
     };
-
-    # An image built on the box is built before the container starts
-    # (mkLocalImage's `gates`); a host on the published image builds nothing.
-    systemd.services.app-daedalus-image-build = lib.mkIf (builtImage != null) builtImage.service;
-
-    # `local` builds BEFORE the switch, as one of the new generation's own
-    # pre-switch checks: a failed build refuses the switch with nothing
-    # stopped, and a good one leaves the unit above a cache hit (the script
-    # skips a tag that exists). Run for `boot` too. As the operator, in a
-    # cleared environment: the image lives in their rootless store, and an
-    # inherited XDG_DATA_HOME or CONTAINERS_* would point podman at another.
-    # Checks run in name order, hence the `z`: after the upgrade guard and the
-    # inhibitors, so a switch they refuse builds nothing.
-    #
-    # The RUNNING system's podman is asked first whether the tag is there: on
-    # a release upgrade the new generation's podman may be a major that
-    # cannot open this system's configuration yet, and an image that exists
-    # needs neither.
-    system.preSwitchChecks.z-daedalus-image = lib.mkIf (source == "local") ''
-      case "''${2:-}" in
-        dry-activate) exit 0 ;;
-      esac
-      as_operator() {
-        ${pkgs.util-linux}/bin/setpriv --reuid ${config.fleet.operator.user} --regid ${config.fleet.operator.group} --init-groups --inh-caps=-all \
-        ${pkgs.coreutils}/bin/env -i HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} PATH=/run/wrappers/bin "$@"
-      }
-      as_operator /run/current-system/sw/bin/podman image exists ${localImage.image} && exit 0
-      as_operator ${localImage.service.serviceConfig.ExecStart}
-    '';
-
-    # Its base on System › Updates: the Dockerfile's node, every stage of it. A
-    # different node pin from the build checks' (build-agent.nix), bumped
-    # apart.
-    fleet.manualPins = lib.mkIf (builtImage != null) {
-      app-daedalus-node = {
-        image = lib.removePrefix "ARG NODE_IMAGE=" nodeImageLine;
-        containers = [ "app-daedalus" ];
-        upstream = "nodejs/node";
-        pinnedIn = "Dockerfile";
-      };
-    };
-
   };
 }

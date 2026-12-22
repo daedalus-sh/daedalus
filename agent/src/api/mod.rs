@@ -1,15 +1,14 @@
-//! The app↔controller contract: the API's wire types (wire.rs, from which
-//! the app's TypeScript is generated), the version both ends speak, and
-//! what an agent offers (`capabilities`) — shared by the controller that
-//! serves it (controller/api/) and every machine, whose hello names its
-//! capabilities to the controller (node/link.rs).
+//! The controller's methods as types (wire.rs, from which the browser UI's
+//! TypeScript is generated), and what an agent offers (`capabilities`) —
+//! shared by the controller (controller/api/) and every machine, whose
+//! hello names its capabilities to the controller (node/link.rs).
 
 pub mod wire;
 
 use crate::core::config::{Config, TelemetryLevel};
 use wire::Capability;
 
-/// The API version this agent speaks.
+/// The version of these types, as `system.info` states it.
 pub const API_VERSION: u32 = 1;
 
 /// What the controller serves beyond its config, as it starts: machines
@@ -22,7 +21,7 @@ pub struct Serves {
     pub keys: bool,
 }
 
-/// What this agent offers the app, from its role and config
+/// What this agent offers, from its role and config
 /// (controller/api/mod.rs, **Capabilities**).
 pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     let role = cfg.role();
@@ -59,33 +58,34 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if serves.nodes && role.node_listener {
         c.push(Capability::Nodes);
     }
+    let controller = role.mode == crate::core::config::Mode::Controller;
     // The root helper answers only the controller (root/mod.rs), and only
     // where nix named its socket.
-    if role.api_socket && cfg.controller.root_socket.is_some() {
+    if controller && cfg.controller.root_socket.is_some() {
         c.push(Capability::Root);
         // The writer of site/nodes.json goes through the same helper.
         if cfg.controller.nodes_file {
             c.push(Capability::NodesFile);
         }
     }
-    if role.api_socket && serves.santree {
+    if controller && serves.santree {
         c.push(Capability::Santree);
     }
-    if role.api_socket && serves.keys {
+    if controller && serves.keys {
         c.push(Capability::Controller);
     }
     // The draft lives in the controller's store (wave 6.5.3), only where nix
     // asked for it.
-    if role.api_socket && cfg.controller.site_draft {
+    if controller && cfg.controller.site_draft {
         c.push(Capability::SiteDraft);
     }
     // Apply runs here (wave 6.5.4), only where nix made the controller its owner.
-    if role.api_socket && cfg.controller.apply_runner {
+    if controller && cfg.controller.apply_runner {
         c.push(Capability::ApplyRunner);
     }
     // The update queue, runs and lists live in the store (wave 6.7.3), only
     // where nix moved them.
-    if role.api_socket && cfg.controller.updates.is_some() {
+    if controller && cfg.controller.updates.is_some() {
         c.push(Capability::UpdatesStore);
     }
     c

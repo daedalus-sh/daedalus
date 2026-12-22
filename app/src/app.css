@@ -48,9 +48,7 @@
 @source "./module-pages";
 
 /* The dark theme is an explicit attribute, never `prefers-color-scheme`.
-   The scheme is resolved onto `data-theme` in one place — by the server from
-   the stored preference, or for `system` by the boot script
-   (components/shell/boot.ts) before first paint — so a media query here
+   The scheme is resolved onto `data-theme` in one place, so a media query here
    would be a second, contradictory vote. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

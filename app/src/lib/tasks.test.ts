@@ -9,7 +9,6 @@ import {
   taskMinute,
   taskScheduleError,
   taskTimeoutError,
-  taskUnitName,
 } from './tasks'
 
 // Two rules here are load-bearing outside this file, and both fail silently if
@@ -133,12 +132,6 @@ describe('taskId', () => {
     expect(taskIdError('')).toContain('pick an id')
     expect(taskIdError('digest', ['digest'])).toContain('already a task')
     expect(taskIdError('With Space')).toContain('systemd unit name')
-  })
-})
-
-describe('taskUnitName', () => {
-  it('spells the unit the host starts', () => {
-    expect(taskUnitName('hermes', 'digest')).toBe('app-hermes-task-digest')
   })
 })
 

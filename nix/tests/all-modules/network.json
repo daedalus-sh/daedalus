@@ -102,10 +102,6 @@
       "address": "10.89.224.2",
       "bridge": "gluetun-control"
     },
-    "gluetun-control.reader": {
-      "address": "10.89.224.4",
-      "bridge": "gluetun-control"
-    },
     "gluetun-metrics": {
       "subnet": "10.89.225.0/24"
     },

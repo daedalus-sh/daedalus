@@ -11,7 +11,7 @@
 //! `{"status": <HTTP status of a refused read>|null, "error":
 //! "malformed"|"timeout"|"unreachable"|"token"|null, "value": <the answer cut
 //! to the fields the app reads>|null}`. `"token"` is the reader holding no
-//! token, which the app says as "No Cloudflare API token in this container".
+//! token, which the app says as "No Cloudflare API token on this box".
 pub mod candidate;
 
 use crate::host::{keep, Shape, Shape::*};

@@ -28,11 +28,8 @@ let
   tokenFile = "${config.fleet.machineState}/litellm/daedalus-mcp.env";
   containers = [ "podman-litellm.service" ];
   # MCP reaches the gateway only through the controller's route on the
-  # daedalus hostname (6.9.5): without privateWeb there is none, and no connector.
-  on =
-    config.fleet.modules.litellm.enable
-    && config.fleet.modules.daedalus.enable
-    && config.fleet.daedalus.privateWeb;
+  # daedalus hostname (6.9.5).
+  on = config.fleet.modules.litellm.enable && config.fleet.modules.daedalus.enable;
   door = path: "https://${config.fleet.webApps.daedalus.hostname}${path}";
 
   mint = pkgs.writeShellApplication {

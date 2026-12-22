@@ -15,6 +15,7 @@ import {
   withMessage,
 } from '../lib/contract/decode'
 import { containerNameField, imageTargetField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import type { UpdateNotes } from '../lib/dashboard/update-rows'
 import type { QueueItem } from '../lib/update-queue'
 import { adminFn, readFn } from './fn'
@@ -44,8 +45,6 @@ const queueForm = withMessage(
 // The controller answers every one of them (agent web/mcp/browser.rs); the
 // validator and the reply type stay, as the types the page binds.
 
-const CONTROLLER = (what: string) => new Error(`${what} is served by the controller only`)
-
 /**
  * The notes for one container, on demand. The controller answers it
  * (`updates.changelog`, agent web/feeds); the
@@ -57,13 +56,11 @@ export const fetchUpdateNotes = readFn
       withMessage(obj({ container: containerNameField('container') }), 'expected a container'),
     ),
   )
-  .handler(async (): Promise<UpdateNotes> => {
-    throw new Error('update notes are read by the controller only')
-  })
+  .handler(async (): Promise<UpdateNotes> => controllerOwned('updates.changelog'))
 
-export const fetchImageUpdateStatus = readFn.handler(async (): Promise<ImageUpdateStatus> => {
-  throw CONTROLLER('the image update status')
-})
+export const fetchImageUpdateStatus = readFn.handler(
+  async (): Promise<ImageUpdateStatus> => controllerOwned('updates.image_update_status'),
+)
 
 /**
  * Ask the host to move one or more pins and rebuild onto them.
@@ -99,9 +96,7 @@ export const requestImageUpdateFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<UpdateOutcome> => {
-    throw CONTROLLER('an image update')
-  })
+  .handler(async (): Promise<UpdateOutcome> => controllerOwned('image.update'))
 
 // ── the engine ────────────────────────────────────────────────────────────
 //
@@ -110,9 +105,9 @@ export const requestImageUpdateFn = adminFn
 // the Updates page is the only page either is on, and the button is the same
 // gesture one card up.
 
-export const fetchEngineUpdateStatus = readFn.handler(async (): Promise<EngineUpdateStatus> => {
-  throw CONTROLLER('the engine update status')
-})
+export const fetchEngineUpdateStatus = readFn.handler(
+  async (): Promise<EngineUpdateStatus> => controllerOwned('updates.engine_update_status'),
+)
 
 /**
  * Ask the host to move the engine's pin to the clone's `main` and rebuild.
@@ -122,24 +117,22 @@ export const fetchEngineUpdateStatus = readFn.handler(async (): Promise<EngineUp
  * clone not diverged), is the host's answer — reported through the status
  * file the caller polls, like every other root verb.
  */
-export const requestEngineUpdateFn = adminFn.handler(async (): Promise<PinOutcome> => {
-  throw CONTROLLER('an engine update')
-})
+export const requestEngineUpdateFn = adminFn.handler(
+  async (): Promise<PinOutcome> => controllerOwned('engine.update'),
+)
 
 /**
  * Where the NixOS release stands — the live half of the NixOS card. The
  * controller answers it (`updates.nixos_release`, agent edge feed/live/nixos.rs).
  */
-export const fetchNixosRelease = readFn.handler(async (): Promise<NixosRelease> => {
-  throw new Error('the NixOS release is read by the controller only')
-})
+export const fetchNixosRelease = readFn.handler(
+  async (): Promise<NixosRelease> => controllerOwned('updates.nixos_release'),
+)
 
 /** Put a pin on the queue the Updates tab and the MCP tools share. */
 export const queueUpdateFn = adminFn
   .validator(asValidator(queueForm))
-  .handler(async (): Promise<QueueItem[]> => {
-    throw CONTROLLER('the update queue')
-  })
+  .handler(async (): Promise<QueueItem[]> => controllerOwned('updates.queue_add'))
 
 export const unqueueUpdateFn = adminFn
   .validator(
@@ -147,12 +140,8 @@ export const unqueueUpdateFn = adminFn
       withMessage(obj({ container: containerNameField('container') }), 'expected a container'),
     ),
   )
-  .handler(async (): Promise<QueueItem[]> => {
-    throw CONTROLLER('the update queue')
-  })
+  .handler(async (): Promise<QueueItem[]> => controllerOwned('updates.queue_remove'))
 
 export const clearUpdateQueueFn = adminFn
   .validator(asValidator(obj({ completed: optional(arrayOf(queueForm), []) })))
-  .handler(async (): Promise<QueueItem[]> => {
-    throw CONTROLLER('the update queue')
-  })
+  .handler(async (): Promise<QueueItem[]> => controllerOwned('updates.queue_clear'))

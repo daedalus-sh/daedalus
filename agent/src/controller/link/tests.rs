@@ -1278,20 +1278,12 @@ fn another_protocol_or_another_keys_id_is_refused() {
     assert!(ctl.registry.list().is_empty());
 }
 
-/// The API's `nodes.*`, through the unix socket, against a live registry.
+/// The API's `nodes.*`, against a live registry.
 #[cfg(unix)]
 #[test]
-fn the_api_steers_the_machines_through_the_socket() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-
-    let dir = scratch("api");
-    let sock_path = dir.join("run").join("api.sock");
-    let cfg: Config = toml::from_str(&format!(
-        "mode = \"controller\"\n[controller]\napi_socket = \"{}\"\nlisten = \"127.0.0.1:0\"\n",
-        sock_path.display()
-    ))
-    .unwrap();
+fn the_api_steers_the_machines() {
+    let cfg: Config =
+        toml::from_str("mode = \"controller\"\n[controller]\nlisten = \"127.0.0.1:0\"\n").unwrap();
     let cshared = Shared::new(
         cfg.role(),
         crate::core::facts::Facts::default(),
@@ -1311,28 +1303,21 @@ fn the_api_steers_the_machines_through_the_socket() {
         }),
     );
     let listener = listen("127.0.0.1:0".parse().unwrap(), &cid, Arc::clone(&registry)).unwrap();
-    let api = crate::controller::api::serve(&cfg, Arc::clone(&cshared)).unwrap();
-
-    let conn = UnixStream::connect(&sock_path).unwrap();
-    let mut reader = BufReader::new(conn.try_clone().unwrap());
-    let mut w = conn;
-    let mut call = |line: String| -> serde_json::Value {
-        w.write_all(format!("{line}\n").as_bytes()).unwrap();
-        loop {
-            let mut l = String::new();
-            reader.read_line(&mut l).unwrap();
-            let v: serde_json::Value = serde_json::from_str(&l).unwrap();
-            if v.get("e").is_none() {
-                return v;
+    let api = crate::controller::api::Api::new(Arc::clone(&cshared), &cfg);
+    let call = |line: String| -> serde_json::Value {
+        let request = crate::ipc::rpc::Incoming::request(line.as_bytes()).unwrap();
+        match request.typed().and_then(|r| api.call(r)) {
+            Ok(raw) => {
+                serde_json::json!({ "ok": serde_json::from_str::<serde_json::Value>(raw.get()).unwrap() })
             }
+            Err(e) => serde_json::json!({ "err": e }),
         }
     };
-    let hello = call(r#"{"id":1,"m":"hello","p":{"api":1,"client":"test/1"}}"#.into());
+    let info = call(r#"{"id":2,"m":"system.info"}"#.into());
     assert_eq!(
-        hello["ok"]["capabilities"],
+        info["ok"]["capabilities"],
         serde_json::json!(["telemetry.full", "nodes", "controller"])
     );
-    let info = call(r#"{"id":2,"m":"system.info"}"#.into());
     assert_eq!(info["ok"]["controller"]["fingerprint"], cid.fingerprint());
     assert_eq!(info["ok"]["role"]["node_listener"], true);
     assert_eq!(
@@ -1498,8 +1483,6 @@ fn the_api_steers_the_machines_through_the_socket() {
 
     node.stop();
     drop(listener);
-    drop(api);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// What a machine says of itself, as `facts::read` would on Linux.

@@ -1,17 +1,10 @@
-import type { Ctx } from '../../core/ctx'
-import type {
-  NodeDetail,
-  ProviderReport,
-  StatusDocument,
-  Telemetry,
-} from '../../host/controller/generated'
-import { readNode } from '../../host/controller/nodes'
-import { type DeviceAccessory, deviceFactsFrom, isLightOs } from '../agent/light'
-import { getNode, type NodeRow } from '../repo/nodes'
-import { type BoardReleases, boardReleases } from './board-releases'
-import { type BrowserLatest, browserLatest } from './browser-releases'
-import { type AppleOsReleases, iosReleases } from './ios-releases'
-import { type MacReleases, macosReleases } from './macos-releases'
+import type { ProviderReport, StatusDocument, Telemetry } from '../../host/controller/generated'
+import type { DeviceAccessory } from '../agent/light'
+import type { NodeRow } from '../repo/nodes'
+import type { BoardReleases } from './board-releases'
+import type { BrowserLatest } from './browser-releases'
+import type { AppleOsReleases } from './ios-releases'
+import type { MacReleases } from './macos-releases'
 
 // The System page for a machine that is not this box, the same tabs the
 // box draws for itself (modules/system/view/node/): what the controller
@@ -64,126 +57,4 @@ export type NodeSystemData = {
   /** Processor busy, six hours at two-minute steps, from the box's Prometheus. */
   cpuSpark: number[]
   error: string | null
-}
-
-export async function loadNodeSystem(
-  ctx: Pick<Ctx, 'controller' | 'prom'>,
-  id: string,
-  opts: {
-    board?: boolean
-    browsers?: boolean
-    macos?: boolean
-    ios?: boolean
-    watch?: boolean
-  } = {},
-): Promise<NodeSystemData | null> {
-  // One read: the machine, its status, its full telemetry and its providers.
-  // The spark does not need the machine: it is what the box has scraped,
-  // and a machine that is asleep still has a history.
-  const [read, cpuSpark] = await Promise.all([
-    readNode(ctx, id, true),
-    ctx.prom
-      .series(`daedalus_agent_cpu_usage_percent{node=${ctx.prom.quote(id)}}`, 6 * 60, 120)
-      .catch(() => []),
-  ])
-  const node = await getNode(id, read)
-  if (node === null) return null
-  const d = read.detail
-  // A phone is rarely connected: Apple's list is read from what it last said
-  // it runs, live or kept (the row's `device`).
-  const ios =
-    opts.ios === true && isLightOs(node.os)
-      ? await iosFor(node, d?.status?.os_version || null)
-      : null
-  const accessories = isLightOs(node.os) ? await accessoriesFor(node, d, opts.watch === true) : []
-  const none = {
-    node,
-    status: null,
-    telemetry: null,
-    providers: null,
-    releases: null,
-    browserLatest: null,
-    macos: null,
-    ios,
-    accessories,
-    cpuSpark,
-  }
-  if (d === null) return { ...none, error: read.error }
-  if (d.status === null) {
-    return {
-      ...none,
-      error: d.connected ? 'connected, but no status has arrived yet' : 'not connected',
-    }
-  }
-  const { status, telemetry: t, providers } = d
-  if (t === null) {
-    return { ...none, status, providers, error: null }
-  }
-
-  const releases =
-    opts.board === true
-      ? await boardReleases({
-          vendor: t.machine.board_manufacturer ?? t.machine.manufacturer,
-          product: t.machine.board_product ?? t.machine.model,
-          biosVersion: t.machine.bios_version,
-          biosDate: t.machine.bios_date,
-        })
-      : null
-  const browsers =
-    opts.browsers === true
-      ? await browserLatest(
-          t.browsers.map((b) => b.kind),
-          node.os,
-          node.arch,
-        )
-      : null
-  // The Mac's own version is on the status document, so Apple's list does
-  // not need the full one either.
-  const macos =
-    opts.macos === true && node.os === 'macos'
-      ? await macosReleases(status.os_version, t.machine.target)
-      : null
-  return {
-    ...none,
-    status,
-    telemetry: t,
-    providers,
-    releases,
-    browserLatest: browsers,
-    macos,
-    error: null,
-  }
-}
-
-async function iosFor(node: NodeRow, live: string | null): Promise<AppleOsReleases | null> {
-  const version = live ?? node.device?.osVersion ?? null
-  if (version === null || version === '' || !isLightOs(node.os)) return null
-  return iosReleases(node.os, version, node.device?.model ?? null)
-}
-
-/**
- * The watch a phone reports beside itself: the live sample's list over the
- * row's (lib/agent/light.ts `deviceFactsFrom`), each with Apple's watchOS
- * list when `releases` asks for it.
- */
-async function accessoriesFor(
-  node: NodeRow,
-  d: NodeDetail | null,
-  releases: boolean,
-): Promise<NodeAccessory[]> {
-  const live = d === null ? null : deviceFactsFrom(d, node.device, new Date().toISOString())
-  const list = (live ?? node.device)?.accessories ?? []
-  return Promise.all(
-    list.map(async (a) => ({ ...a, releases: releases ? await watchReleases(a) : null })),
-  )
-}
-
-/** Apple's watchOS list past what a watch runs; null when it has not said which. */
-export async function watchReleases(a: DeviceAccessory): Promise<AppleOsReleases | null> {
-  if (a.osVersion === null) return null
-  return iosReleases(
-    'watchos',
-    a.osBuild === null ? a.osVersion : `${a.osVersion} (${a.osBuild})`,
-    a.model,
-  )
 }

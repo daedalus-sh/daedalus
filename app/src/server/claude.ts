@@ -1,5 +1,4 @@
 import type { ActionOutcome, Methods, SessionAction } from '../host/controller/generated'
-import { servedByController } from '../host/controller-served'
 import type { ClaudeCodeUpdateStatus, PinOutcome } from '../host/update-status'
 import {
   asValidator,
@@ -11,17 +10,18 @@ import {
   withMessage,
 } from '../lib/contract/decode'
 import { nodeIdField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { adminFn, readFn } from './fn'
 
 // Server functions behind the Claude tab: a node's report, Remote Control's
 // restart, the per-session actions and this box's Claude Code pin. The first
-// four are served by the controller since wave 6.3.6 (./controller-served.ts),
+// four are served by the controller since wave 6.3.6 (lib/controller-owned.ts),
 // the pin since 6.7.7. The box's own report is a System tab, loaded by
 // fetchModuleBoards like the others.
 
 /** Restart the Remote Control server: queued for its session, answered at once. */
 export const restartClaudeFn = adminFn.handler(
-  async (): Promise<Methods['claude.restart'][1]> => servedByController('claude.restart'),
+  async (): Promise<Methods['claude.restart'][1]> => controllerOwned('claude.restart'),
 )
 
 /**
@@ -44,7 +44,7 @@ export const claudeSessionFn = adminFn
   )
   .handler(
     async (): Promise<Methods['claude.session'][1] | Methods['nodes.claude_session'][1]> =>
-      servedByController('claude.session'),
+      controllerOwned('claude.session'),
   )
 
 /** How one verb request went — or null while the roster does not list it yet. */
@@ -57,15 +57,14 @@ export const fetchClaudeActionFn = readFn
       ),
     ),
   )
-  .handler(async (): Promise<ActionOutcome | null> => servedByController('claude.action'))
+  .handler(async (): Promise<ActionOutcome | null> => controllerOwned('claude.action'))
 
 /** The Claude page for one node: its row and its live status page. */
 export const fetchNodeClaudeFn = readFn
   .validator(asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id')))
   .handler(
-    async (): Promise<
-      Awaited<ReturnType<typeof import('../lib/dashboard/node-claude').loadNodeClaude>>
-    > => servedByController('claude.node_claude'),
+    async (): Promise<import('../lib/dashboard/node-claude').NodeClaudeData | null> =>
+      controllerOwned('claude.node_claude'),
   )
 
 /* ── moving this box's Claude Code pin ────────────────────────────────── */
@@ -73,9 +72,7 @@ export const fetchNodeClaudeFn = readFn
 // Both answered by the controller (6.7.7, agent web/mcp/browser.rs): the
 // app authorizes the call and keeps the reply type the page binds.
 export const fetchClaudeCodeUpdateStatus = readFn.handler(
-  async (): Promise<ClaudeCodeUpdateStatus> => {
-    throw new Error('the Claude Code update status is served by the controller only')
-  },
+  async (): Promise<ClaudeCodeUpdateStatus> => controllerOwned('claude.claude_code_update_status'),
 )
 
 /**
@@ -90,6 +87,6 @@ export const fetchClaudeCodeUpdateStatus = readFn.handler(
  * asked for. The rebuild that actually installs it belongs to
  * `fetchEngineUpdateStatus`, which is what the page follows next.
  */
-export const requestClaudeCodeUpdateFn = adminFn.handler(async (): Promise<PinOutcome> => {
-  throw new Error('a Claude Code update is served by the controller only')
-})
+export const requestClaudeCodeUpdateFn = adminFn.handler(
+  async (): Promise<PinOutcome> => controllerOwned('claude_code.update'),
+)

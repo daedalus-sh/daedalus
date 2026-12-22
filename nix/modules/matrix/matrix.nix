@@ -1091,13 +1091,10 @@ in
           };
         };
 
-        fleet.dashboard.matrix = {
-          volumes = [ "${statusDir}:/matrix:ro" ];
-          env = {
-            MATRIX_STATUS_FILE = "/matrix/status.json";
-            MAUTRIX_WHATSAPP_VERSION = bridgeTag;
-            MAUTRIX_LINKEDIN_VERSION = linkedinTag;
-          };
+        fleet.dashboard.matrix.env = {
+          MATRIX_STATUS_FILE = "${statusDir}/status.json";
+          MAUTRIX_WHATSAPP_VERSION = bridgeTag;
+          MAUTRIX_LINKEDIN_VERSION = linkedinTag;
         };
 
         systemd.services.matrix-secrets = {

@@ -1,13 +1,14 @@
+import type { NetworkDraft } from '../core/site/network-edit'
 import { asValidator, is, withMessage } from '../lib/contract/decode'
+import { controllerOwned } from '../lib/controller-owned'
 import { adminFn, readFn } from './fn'
 
 // Settings › Network, Inbound and Outbound (wave 6.6.5).
 //
 // The effective record (each web app's reach and sign-in, each VPN exit and
 // its tenants, each direct client's approved forward proxies) and the source
-// that won each choice come from the host's export, which only the controller
-// reads (agent/src/service/web/connectivity.rs). Node answers null, and the
-// two sections stay hidden, until `network.effective` runs in Rust.
+// that won each choice come from the host's export
+// (agent/src/service/web/connectivity.rs).
 
 export type Reach = 'home' | 'public'
 export type SignIn = 'box' | 'own' | 'none'
@@ -49,13 +50,12 @@ export type NetworkEffective = {
 }
 
 export const fetchNetworkEffective = readFn.handler(
-  async (): Promise<NetworkEffective | null> => null,
+  async (): Promise<NetworkEffective | null> => controllerOwned('network.effective'),
 )
 
 // The screen's writes (wave 6.6.5): each edit goes into the site draft and
-// reaches site/network.json with the next Apply (core/site/network-edit.ts).
-// Node writes the draft today, as it writes every site edit; the screen that
-// calls these appears only once `network.effective` runs in Rust.
+// reaches site/network.json with the next Apply
+// (agent/src/service/web/site/network_edit.rs).
 
 export type { NetworkDraft, NetworkEdit } from '../core/site/network-edit'
 
@@ -90,10 +90,9 @@ function isNetworkEdit(v: unknown): v is import('../core/site/network-edit').Net
 }
 
 /** The draft's network edits against the committed file. */
-export const fetchNetworkDraft = readFn.handler(async ({ context }) => {
-  const { networkDraft } = await import('../core/site/network-edit')
-  return networkDraft(await context.ctx())
-})
+export const fetchNetworkDraft = readFn.handler(
+  async (): Promise<NetworkDraft> => controllerOwned('network.draft'),
+)
 
 /** One edit into the draft: a run's or an app's exit, a proxy, an exit added or removed. */
 export const saveNetworkEditFn = adminFn
@@ -105,7 +104,4 @@ export const saveNetworkEditFn = adminFn
       ),
     ),
   )
-  .handler(async ({ data, context }) => {
-    const { saveNetworkEdit } = await import('../core/site/network-edit')
-    return saveNetworkEdit(await context.ctx(), data)
-  })
+  .handler(async (): Promise<NetworkDraft> => controllerOwned('network.save_network_edit'))

@@ -73,14 +73,6 @@ export type ProviderStatus = {
   detail: string | null
 }
 
-/** `docs.example.org` → `docs-example-org`: the id a host's row is filed under. */
-export const externalAppId = (host: string): string =>
-  host
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-
 /** The detail page's read of a Pages site (core/offbox/github-pages.ts). */
 export type PagesDetail = {
   buildType: 'legacy' | 'workflow' | null

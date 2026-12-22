@@ -1,8 +1,0 @@
-{
-  "value": {
-    "approved_at": "2026-12-01T00:00:00.000000+00:00",
-    "approved_by": "admin",
-    "revoked_at": "2026-12-02T00:00:00.000000+00:00",
-    "state": "revoked"
-  }
-}

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  appNameError,
-  effectiveHostname,
-  hostnameError,
-  isAppName,
-  type ReservedLabels,
-} from './hostname'
+import { appNameError, hostnameError, isAppName, type ReservedLabels } from './hostname'
 import { siteFrom } from './site'
 
 const BASE_DOMAIN = 'box.test'
@@ -113,16 +107,6 @@ describe('hostnameError', () => {
 
   it('rejects bad label characters', () => {
     expect(hostnameError(SITE, `a_b.${BASE_DOMAIN}`)).toContain('lowercase letters')
-  })
-})
-
-describe('effectiveHostname', () => {
-  it('prefers the override', () => {
-    expect(effectiveHostname(SITE, 'anansi', `films.${BASE_DOMAIN}`)).toBe(`films.${BASE_DOMAIN}`)
-  })
-
-  it('derives the default from the name', () => {
-    expect(effectiveHostname(SITE, 'anansi', null)).toBe(`anansi.${BASE_DOMAIN}`)
   })
 })
 

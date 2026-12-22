@@ -1,4 +1,4 @@
-import { defaultAlias, type ModelMode, type ProviderModel } from './kinds'
+import type { ModelMode } from './kinds'
 
 // What the operator says about one provider model: the name the gateway
 // exposes it under, whether to expose it at all, and a mode when the
@@ -42,23 +42,6 @@ export const MODE_WORD: Record<ModelMode, string> = {
 const ALIAS_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/
 
 export type ResolvedModel = { alias: string; offer: boolean; mode: ModelMode }
-
-/**
- * A model as the operator's policy leaves it: the alias they chose or the
- * id's plain form, offered unless they said not (and never when the
- * provider has not downloaded it), the mode they set or the labels' one.
- */
-export function resolveModel(
-  policies: ModelPolicies | undefined,
-  model: ProviderModel,
-): ResolvedModel {
-  const p = policies?.[model.id]
-  return {
-    alias: p?.alias ?? defaultAlias(model.id),
-    offer: model.downloaded && (p?.offer ?? true),
-    mode: p?.mode ?? model.mode,
-  }
-}
 
 function isModelMode(v: unknown): v is ModelMode {
   return typeof v === 'string' && (MODEL_MODES as readonly string[]).includes(v)
@@ -108,23 +91,3 @@ export function modelPolicies(v: unknown): ModelPolicies {
 export type BoxProviderPolicy = {
   subgen?: { offer?: boolean; models?: ModelPolicies }
 }
-
-export function isBoxProviderPolicy(v: unknown): v is BoxProviderPolicy {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
-  const s = (v as Record<string, unknown>).subgen
-  if (s === undefined) return true
-  if (typeof s !== 'object' || s === null) return false
-  const o = s as Record<string, unknown>
-  if (o.offer !== undefined && typeof o.offer !== 'boolean') return false
-  if (o.models !== undefined) {
-    try {
-      modelPolicies(o.models)
-    } catch {
-      return false
-    }
-  }
-  return true
-}
-
-/** Mirrors lib/repo/settings.ts SETTING_KEYS.boxProviders; named here so the pure half stays free of the repository. */
-export const BOX_PROVIDERS_KEY = 'providers.box'

@@ -3,8 +3,7 @@
 With Node 24 and the frozen dependencies installed in app, run
 `node controller-web/build.mjs` from the repository root. The command runs
 the client tests, generates routes, type-checks the browser entry and writes
-`app/dist/controller`. Run it after the production build, which cleans dist.
-The browser build itself starts no server.
+`app/dist/controller`. It starts no server.
 
 The temporary tree reuses the existing pages, router, components and CSS.
 It replaces the document shell and generates browser functions with the
@@ -43,17 +42,11 @@ controller's handlers own domain validation.
 
 ## Private controller on NixOS
 
-Set `fleet.daedalus.privateWeb = true` with the matching local image.
 Rust serves the frozen React build on an owner-only Unix socket. The
 edge relay receives traffic on a dedicated internal bridge. Its original
 allocation name remains stable across the migration. It has no separate
-browser hostname or OIDC callback.
-
-On this deployment the Node process serves no page, asset or server
-function, and the controller never calls it. The signed GitHub webhook goes
-directly to the API service. The primary private router goes to the
-controller edge. Hosts without this option retain the application entry point.
-For rollback restore the matching host configuration and engine pin together.
+browser hostname or OIDC callback. The signed GitHub webhook goes
+directly to the API service.
 
 Refresh the pnpm dependency hash in `nix/pkgs/controller-assets.nix`
 when the lock changes.

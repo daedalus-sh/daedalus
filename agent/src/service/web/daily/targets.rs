@@ -82,8 +82,8 @@ mod tests {
         assert_eq!(data["version"], "3");
     }
 
-    /// Node's own answers: `fixtures/targets.json` is written by running the
-    /// real `loadMetrics` over each recorded reply (`fixtures/targets.sh`).
+    /// Node's own answers: `fixtures/targets.json` was written by running the
+    /// real `loadMetrics` over each recorded reply.
     /// The reader's projection, through the controller, must give the same
     /// three fields; the one intentional difference (a credential shape in
     /// `lastError` is redacted) is its own case.

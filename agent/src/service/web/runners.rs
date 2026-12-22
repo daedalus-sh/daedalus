@@ -3,9 +3,8 @@
 //! lib/runners.ts beside it. Every thirty seconds, and at once after a
 //! job's delivery, the pass:
 //!
-//!   1. once an hour, has Node move the machines' runner release (the
-//!      `refresh-runner-pins` machine step, as a policy change at `rust`
-//!      already goes) and drops what is stale or past history;
+//!   1. once an hour, moves the machines' runner release
+//!      (machines_owner/tail.rs) and drops what is stale or past history;
 //!   2. asks GitHub what started each new job's run (the run reader,
 //!      [`live`]), and holds a repository while any of its jobs is not
 //!      known to be trusted;
@@ -18,9 +17,8 @@
 //!      the machine (`nodes.runner_start`).
 //!
 //! What it does is decided here, from the state now, and done through
-//! [`World`]: the same turn the tests run without a machine. Node's pass
-//! stands down while the controller owns the machines, and Node's webhook
-//! hands each job to [`record_job`] (`machines.write`, kind `runner_job`).
+//! [`World`]: the same turn the tests run without a machine. A delivered
+//! job is written by the webhook's own transaction ([`webhook_job`]).
 use super::games::jsonb;
 use super::reports::{date_parse, parse};
 use anyhow::{Context, Result};
@@ -418,17 +416,8 @@ fn delivery(o: &Map<String, Value>) -> Result<Delivery> {
     })
 }
 
-/// `recordJob`: `putJob` (a row only moves forward), then `assignJob`
-/// (the runner a job's delivery names took it), in one write.
-pub(super) fn record(store: &mut Store, fence: Fence<'_>, input: &Value) -> Result<()> {
-    let puts = job_update(input, |table| images(store, table))?;
-    if puts.is_empty() {
-        return Ok(());
-    }
-    write(store, fence, &puts)
-}
-
-/// Same planner for the direct hook. The rows are the ones selected
+/// A delivered job (a row only moves forward), then the runner its delivery
+/// names took it, planned for the hook to write. The rows are the ones selected
 /// inside the delivery transaction, never an earlier passive snapshot.
 pub(super) fn webhook_job(
     input: &Value,

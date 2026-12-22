@@ -1,15 +1,15 @@
-import { servedByController } from '../host/controller-served'
 import { asValidator, obj, withMessage } from '../lib/contract/decode'
 import { accessoryIdField, flagField, nodeIdField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { readFn } from './fn'
 
 // The machine picker's list and a node's System page. Read-only, and served
-// by the controller since wave 6.3.6 (./controller-served.ts).
+// by the controller since wave 6.3.6 (lib/controller-owned.ts).
 
 /** Every approved node: what the pickers on System and Claude offer beside this box. */
 export const fetchMachineNodesFn = readFn.handler(
   async (): Promise<import('../lib/repo/nodes').NodeRow[]> =>
-    servedByController('machines.machine_nodes'),
+    controllerOwned('machines.machine_nodes'),
 )
 
 export const fetchNodeSystemFn = readFn
@@ -28,9 +28,8 @@ export const fetchNodeSystemFn = readFn
     ),
   )
   .handler(
-    async (): Promise<
-      Awaited<ReturnType<typeof import('../lib/dashboard/node-system').loadNodeSystem>>
-    > => servedByController('machine.report'),
+    async (): Promise<import('../lib/dashboard/node-system').NodeSystemData | null> =>
+      controllerOwned('machine.report'),
   )
 
 /** A phone's watch as the System page draws it. */
@@ -41,13 +40,12 @@ export const fetchAccessorySystemFn = readFn
     ),
   )
   .handler(
-    async (): Promise<
-      Awaited<ReturnType<typeof import('../lib/dashboard/accessory-system').loadAccessorySystem>>
-    > => servedByController('machines.accessory_system'),
+    async (): Promise<import('../lib/dashboard/accessory-system').AccessorySystemData | null> =>
+      controllerOwned('machines.accessory_system'),
   )
 
 /** The strip above the box's own System tabs: its release, kernel and board. */
 export const fetchBoxHeadFn = readFn.handler(
-  async (): Promise<Awaited<ReturnType<typeof import('../lib/dashboard/box-head').loadBoxHead>>> =>
-    servedByController('machines.box_head'),
+  async (): Promise<import('../lib/dashboard/box-head').BoxHead> =>
+    controllerOwned('machines.box_head'),
 )

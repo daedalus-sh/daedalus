@@ -64,16 +64,6 @@ export type DeviceFacts = {
   at: string
 }
 
-/** The facts as a row holds them: one written before accessories existed has no such key. */
-export type KeptDeviceFacts = Omit<DeviceFacts, 'accessories'> & {
-  accessories?: DeviceAccessory[]
-}
-
-/** A row's facts as every reader takes them. */
-export function keptDeviceFacts(kept: KeptDeviceFacts | null): DeviceFacts | null {
-  return kept === null ? null : { ...kept, accessories: kept.accessories ?? [] }
-}
-
 const orPrior = <T>(now: T | null | undefined, prior: T | null | undefined): T | null =>
   now ?? prior ?? null
 
@@ -144,10 +134,4 @@ export function deviceFactsFrom(
     accessories: t === null ? (prior?.accessories ?? []) : accessoriesOf(t, at),
     at,
   }
-}
-
-/** Whether two readings say the same thing, their times aside. */
-export function sameDeviceFacts(a: DeviceFacts | null, b: DeviceFacts | null): boolean {
-  if (a === null || b === null) return a === b
-  return JSON.stringify({ ...a, at: '' }) === JSON.stringify({ ...b, at: '' })
 }

@@ -1,5 +1,5 @@
 # daedalus-github — the GitHub App's host half: the public webhook route
-# (whenever the app runs) and, once site/vault/github-app.sops is in the
+# (whenever the control plane runs) and, once site/vault/github-app.sops is in the
 # flake, its credentials, the webhook-secret copy and the installation-token
 # minter. The minter's script is verbs-lib.nix. Part of the daedalus stack
 # (daedalus.nix holds the switch, and asserts the App's two halves agree);
@@ -125,7 +125,7 @@ in
       mode = "0400";
       restartUnits = [ "daedalus-github-token.service" ];
     };
-    # The webhook secret reaches the container through a copy (the render
+    # The webhook secret reaches the webhook adapter through a copy (the render
     # below): the root-only original stays unreadable to it.
     sops.secrets."github-app-webhook-secret" = lib.mkIf haveGithubApp {
       sopsFile = githubAppVault;
@@ -176,7 +176,7 @@ in
     fleet.daedalus.viewer.units = lib.optional (haveGithubApp && directHook) "daedalus-github-render";
 
     # The minter's output dir: root-owned and root-only-writable, so its
-    # write_json_atomic publishes directly as root and nothing the container
+    # write_json_atomic publishes directly as root and nothing a container
     # controls can be planted at the name. tmpfiles (not statePaths) because
     # it is /run, and `d` with no age so a rebuild never empties it.
     systemd.tmpfiles.settings."10-daedalus-github-token" = lib.mkIf haveGithubApp {
@@ -188,8 +188,8 @@ in
     };
 
     # The token minter. Root, because the key is root's; network-ordered and
-    # deliberately NOT ordered before the container — a GitHub outage must never
-    # gate the app's start (the image-freshness rule).
+    # deliberately NOT ordered before the controller — a GitHub outage must never
+    # gate its start (the image-freshness rule).
     systemd.services.daedalus-github-token = lib.mkIf haveGithubApp {
       description = "Mint the daedalus GitHub App's installation token";
       after = [ "network-online.target" ];

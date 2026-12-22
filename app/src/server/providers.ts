@@ -1,5 +1,4 @@
 import type { ActionOutcome } from '../host/controller/generated'
-import { servedByController } from '../host/controller-served'
 import {
   absent,
   asValidator,
@@ -11,6 +10,7 @@ import {
   withMessage,
 } from '../lib/contract/decode'
 import { nodeIdField, nonBlankField, strMax } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { isProviderKind } from '../lib/providers/kinds'
 import type { Result } from '../lib/result'
 import { adminFn, readFn } from './fn'
@@ -18,7 +18,7 @@ import { adminFn, readFn } from './fn'
 // A provider's buttons: put a model into the accelerator or take it back
 // out, follow the request, and Lemonade's own lifecycle (install or update,
 // start or stop, always on) with its release notes. Served by the controller
-// since wave 6.3.6 (./controller-served.ts): each verb goes to the machine's
+// since wave 6.3.6 (lib/controller-owned.ts): each verb goes to the machine's
 // agent through it, and the page follows the request id it answers with
 // `fetchProviderActionFn` (lib/follow-request.ts). The page names a MACHINE
 // and a KIND, never an address.
@@ -48,7 +48,7 @@ const replacingField = (v: unknown, p: string): string | null =>
 export const unloadProviderModelFn = adminFn
   .validator(asValidator(target))
   .handler(
-    async (): Promise<ModelActionResult> => servedByController('providers.unload_provider_model'),
+    async (): Promise<ModelActionResult> => controllerOwned('providers.unload_provider_model'),
   )
 
 /** Put a different model of the same kind into the slot; the machine unloads first. */
@@ -65,9 +65,7 @@ export const loadProviderModelFn = adminFn
       ),
     ),
   )
-  .handler(
-    async (): Promise<ModelActionResult> => servedByController('providers.load_provider_model'),
-  )
+  .handler(async (): Promise<ModelActionResult> => controllerOwned('providers.load_provider_model'))
 
 /** How one residency request stands: its ending, or null while it is not listed yet. */
 export const fetchProviderActionFn = readFn
@@ -79,9 +77,7 @@ export const fetchProviderActionFn = readFn
       ),
     ),
   )
-  .handler(
-    async (): Promise<ActionOutcome | null> => servedByController('providers.provider_action'),
-  )
+  .handler(async (): Promise<ActionOutcome | null> => controllerOwned('providers.provider_action'))
 
 /* ── Lemonade's lifecycle: install or update, start or stop, always on ── */
 
@@ -98,7 +94,7 @@ export const installProviderFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<ModelActionResult> => servedByController('provider.install'))
+  .handler(async (): Promise<ModelActionResult> => controllerOwned('provider.install'))
 
 /** Start or stop Lemonade, and keep it so: the request id to follow. */
 export const powerProviderFn = adminFn
@@ -110,7 +106,7 @@ export const powerProviderFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<ModelActionResult> => servedByController('provider.power'))
+  .handler(async (): Promise<ModelActionResult> => controllerOwned('provider.power'))
 
 /** Start Lemonade on its own with the logon (Windows) or the boot, or not. */
 export const setProviderAlwaysOnFn = adminFn
@@ -122,7 +118,7 @@ export const setProviderAlwaysOnFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<Result<null>> => servedByController('provider.always_on'))
+  .handler(async (): Promise<Result<null>> => controllerOwned('provider.always_on'))
 
 /** Lemonade's release notes from the running version up, on demand. */
 export const fetchProviderNotesFn = readFn
@@ -132,7 +128,6 @@ export const fetchProviderNotesFn = readFn
     ),
   )
   .handler(
-    async (): Promise<
-      Awaited<ReturnType<typeof import('../host/providers/lemonade-release').lemonadeNotes>>
-    > => servedByController('providers.provider_notes'),
+    async (): Promise<import('../lib/dashboard/github').VersionGap> =>
+      controllerOwned('providers.provider_notes'),
   )

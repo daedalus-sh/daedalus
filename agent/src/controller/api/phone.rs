@@ -1,6 +1,5 @@
-//! Temporary read-only compatibility for installed phones. This method uses
-//! the existing credential-checked Unix API and grants no enrollment rights.
-use super::wire::EnrollmentPhone;
+//! Which device or installed phone a phone API request comes from, read under
+//! the enrollment witness; grants nothing (service/web/phone/door.rs).
 
 #[cfg(target_os = "linux")]
 fn preserved_by<T>(
@@ -28,11 +27,6 @@ fn preserved_by<T>(
     })
 }
 
-#[cfg(target_os = "linux")]
-pub(super) fn allowed(p: &EnrollmentPhone) -> anyhow::Result<bool> {
-    preserved_by(|s, fence| s.preserved_phone(fence, &p.id, &p.digest))
-}
-
 /// The machine an installed phone's token digest names, as the phone API
 /// shows it: its id, its display name (or hostname) and its system.
 #[cfg(target_os = "linux")]
@@ -53,11 +47,6 @@ pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn preserved(_: &str) -> anyhow::Result<Option<(String, String, String)>> {
     Ok(None)
-}
-
-#[cfg(not(target_os = "linux"))]
-pub(super) fn allowed(_: &EnrollmentPhone) -> anyhow::Result<bool> {
-    Ok(false)
 }
 
 #[cfg(target_os = "linux")]

@@ -22,7 +22,7 @@ else
   from="$STORE"
 fi
 
-# `<MAC>,<name>` or `<MAC>,<IPv4>,<name>` (app/src/host/dhcp-hosts.ts), a
+# `<MAC>,<name>` or `<MAC>,<IPv4>,<name>` (agent/src/service/machines_owner/tail.rs), a
 # name being one DNS label. Nothing else is a line this file may carry: a
 # dnsmasq option smuggled in here would be parsed by the resolver.
 mac='[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}'

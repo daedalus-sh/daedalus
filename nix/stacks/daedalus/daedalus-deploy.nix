@@ -49,13 +49,8 @@ let
       ''
         python3 ${./assets/deploy-recipients.py} "$policy" "$out"
       '';
-  # Every stack's env for the control plane, merged as container.nix does.
+  # Every stack's env for the control plane, merged.
   dashboardEnv = lib.foldl' (env: d: env // d.env) { } (lib.attrValues config.fleet.dashboard);
-  # Shotter's state as the app mounts it (fleet.dashboard's volumes): the
-  # post-deploy screenshot pointers the app page reads.
-  shotterVolume = lib.findFirst (v: lib.hasSuffix ":/shotter:ro" v) null (
-    lib.concatMap (d: d.volumes or [ ]) (lib.attrValues config.fleet.dashboard)
-  );
 in
 {
   options.fleet.daedalus.deployWriter = {
@@ -94,7 +89,6 @@ in
         "f ${siteLock} 0640 root ${lockGroup} -"
         "z ${siteLock} 0640 root ${lockGroup} -"
       ];
-      fleet.dashboard.deploy-owner.env.DAEDALUS_DEPLOY_GENERATION = "rust";
 
       systemd.services.daedalus-controller = {
         environment = {
@@ -105,8 +99,8 @@ in
           DAEDALUS_DEPLOY_GENERATION = "rust";
           DAEDALUS_DEPLOY_EPOCH = deployWriter.epoch;
           DAEDALUS_DEPLOY_WRITER_GENERATION = toString deployWriter.generation;
-          # The box's identity as the app reads it (container.nix, the
-          # registry module's fleet.dashboard).
+          # The box's identity, the registry's name from its module's
+          # fleet.dashboard.
           DAEDALUS_DEPLOY_BASE_DOMAIN = config.fleet.baseDomain;
           DAEDALUS_DEPLOY_GITHUB_OWNER = config.fleet.github.owner;
           DAEDALUS_DEPLOY_REGISTRY_HOST = dashboardEnv.REGISTRY_HOST or "";
@@ -114,16 +108,10 @@ in
           DAEDALUS_DEPLOY_BUILD_LOGS = config.fleet.builder.logDir;
           # What the registry pages read: the root verbs' status files, the
           # deploy units' records, the workspaces snapshot and the clones'
-          # root, Shotter's pointers.
+          # root (Shotter's pointers are its module's to name).
           DAEDALUS_DEPLOY_VERBS = verbsDir;
-          # The engine version the Apply stamps on its commit (wave 6.10.1;
-          # the app read it from the package.json it runs out of): the
-          # image's, which is this rev's, or in dev mode the checkout's own,
-          # read when the Apply asks, as the app read its /app mount.
+          # The engine version the Apply stamps on its commit: this rev's.
           DAEDALUS_ENGINE_VERSION = (lib.importJSON ../../../app/package.json).version;
-          DAEDALUS_ENGINE_PACKAGE_JSON = lib.mkIf (
-            config.fleet.daedalus.source == "dev"
-          ) "${config.fleet.apps.daedalus.source.path}/package.json";
           DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
           DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
           DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;
@@ -138,8 +126,6 @@ in
           # Apps › Builder: the image-freshness probe and the builder snapshot.
           DAEDALUS_DEPLOY_IMAGE_FRESHNESS = "${imageDir}/freshness.json";
           DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
-          DAEDALUS_DEPLOY_SHOTTER =
-            if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
         };
         serviceConfig = {
           EnvironmentFile = [ vaultRecipients ];

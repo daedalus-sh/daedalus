@@ -89,7 +89,7 @@ async fn owned_secret_writes() -> Result<()> {
         Shutdown::new(),
     ));
     let api = Arc::new(Api::new(shared, &cfg));
-    machines::provide(Some(api));
+    machines::provide(api);
     let value = format!("{}\n{}", crate::util::mint_id(), crate::util::mint_id());
     let pins = Api::deploy_recipients()?;
     assert!(pins.len() == 2);

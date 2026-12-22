@@ -23,9 +23,6 @@ type TabHealth = 'vpn-egress' | 'intercept' | 'uplink' | 'log-pipeline' | 'minec
  */
 export type TabBrand = 'mail-relay'
 
-/** What a `TabBrand` resolves to on a box: the tab's label and its service mark. */
-export type TabFace = { label: string; logo: string }
-
 export type TabSpec = {
   id: string
   label: string

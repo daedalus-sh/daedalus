@@ -8,7 +8,7 @@
 # MATERIALIZES an entry — the `app-<name>` container, its webApp, the deploy
 # timer, the secrets bootstrap — is the apps stack, modules/apps in the
 # catalog. The declaration lives here, in the platform, because the control plane's own
-# module writes `fleet.apps.daedalus` and reads the registry for its pages: an
+# module reads the registry for its pages: an
 # engine whose options are declared by a stack it does not ship cannot be
 # evaluated by anyone else.
 #
@@ -28,8 +28,7 @@ let
 in
 {
   # The apps stack's switch, declared beside the registry it gates so a module
-  # here can read it with the catalog absent (the control plane gates what it
-  # defines under its own container on it). Off by default, as every catalog
+  # here can read it with the catalog absent (the control plane requires it). Off by default, as every catalog
   # switch: importing the engine starts nothing.
   options.fleet.modules.apps.enable = lib.mkOption {
     type = lib.types.bool;
@@ -73,40 +72,6 @@ in
       lib.types.submodule (
         { name, config, ... }: {
           options = {
-            # The image is always the app's `image` — the build agent's, or a
-            # published one. `source.dev` decides how it RUNS: from its bundle
-            # (the platform's normal loop), or as a dev server over a checkout
-            # on this host, for the one app whose source is edited in place.
-            source = {
-              dev = lib.mkOption {
-                type = lib.types.bool;
-                default = false;
-                description = ''
-                  Run the image in dev mode: `source.path` is bind-mounted at
-                  /app, the container is told `DAEDALUS_DEV=1` and runs as
-                  container uid 0 (the operator on the host, who owns the
-                  checkout), and the image's entrypoint installs and starts a
-                  dev server against the mounted tree. Editing a file IS the
-                  deploy: no commit, no build, no image pull, no rebuild.
-
-                  Consequences, all deliberate: no auto-deploy timer by
-                  default (a new image would only restart the dev server), and
-                  the app's availability now depends on the npm registry at
-                  container start.
-                '';
-              };
-              path = lib.mkOption {
-                type = lib.types.nullOr lib.types.str;
-                default = null;
-                description = ''
-                  Dev mode: the host directory bind-mounted at /app. A plain
-                  string, NOT a nix path — a path literal would be copied into
-                  /nix/store and the container would watch the frozen copy.
-                '';
-                example = "${operator.home}/projects/daedalus/app";
-              };
-            };
-
             image = lib.mkOption {
               type = lib.types.str;
               default = "${registryHost}/${name}:latest";
@@ -118,9 +83,6 @@ in
                 (daedalus-build) and pushed here. Override for placeholders,
                 forks, or pinned digests (the immutable `sha-<sha>` tags the
                 build agent pushes beside `latest`).
-
-                In dev mode (`source.dev`) this is the runtime the dev server
-                runs in — the mounted tree supplies the code.
               '';
               example = "${registryHost}/example:sha-89dfc4456f8b2c4531f84790cce5e179bdaeae6a";
             };
@@ -407,16 +369,12 @@ in
             deploy = {
               enable = lib.mkOption {
                 type = lib.types.bool;
-                default = !config.source.dev;
-                defaultText = lib.literalExpression "!config.source.dev";
+                default = true;
                 description = ''
                   Poll the registry and redeploy the container when the image digest
-                  moves. ON by default for registry apps: every one of them rides a
+                  moves. ON by default: every app rides a
                   moving `:latest` the box's build agent publishes on push-to-main,
                   so "new image → run it" is the expected behaviour, not an opt-in.
-                  OFF by default in dev mode (`source.dev`), where a new image
-                  would only restart the dev server
-                  and the source is already live.
 
                   Turn OFF to freeze an app on whatever it's running — pair with a
                   digest- or sha-pinned `image` to hold a known-good build.

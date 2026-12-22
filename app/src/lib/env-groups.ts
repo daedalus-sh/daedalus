@@ -143,16 +143,6 @@ export const GROUP_LABELS: Record<EnvGroup, { title: string; icon: string; hint:
   other: { title: 'Other', icon: '·', hint: '' },
 }
 
-/**
- * Names whose VALUES are withheld until explicitly revealed.
- *
- * Matched on the name, not the value: a heuristic on content would both miss
- * things and mangle innocent ones. Deliberately broad — a false positive costs
- * one click, a false negative prints a database password into a screenshot.
- */
-const SECRET_RE =
-  /(SECRET|PASSWORD|PASSWD|_PASS$|TOKEN|API_?KEY|_KEY$|^KEY$|PEPPER|CREDENTIAL|DATABASE_URL|CONNECTION_STRING|DSN)/i
-
 /** Baked into the base image or set by podman — context, not configuration. */
 export const IMAGE_KEYS = new Set([
   'PATH',
@@ -169,7 +159,3 @@ export const IMAGE_KEYS = new Set([
   'SHLVL',
   'PWD',
 ])
-
-export function isSecret(key: string): boolean {
-  return SECRET_RE.test(key)
-}

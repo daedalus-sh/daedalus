@@ -471,17 +471,8 @@ in
     );
 
     # Where the control plane's Grafana links point
-    # (fleet.dashboard; read at run time and handed to the client bundle too).
-    # Absent when this stack is off — the engine then falls back to the
-    # conventional name, which is the honest answer for a link to nothing.
-    fleet.dashboard.monitoring = {
-      env = {
-        GRAFANA_URL = "https://${config.fleet.webApps.grafana.hostname}";
-        # Liveness, traffic and database sizes, read container-direct.
-        PROMETHEUS_URL = "http://prometheus:9090";
-      };
-      bridges = [ "monitoring" ];
-    };
+    # (fleet.dashboard). Absent when this stack is off.
+    fleet.dashboard.monitoring.env.GRAFANA_URL = "https://${config.fleet.webApps.grafana.hostname}";
 
     # Persistent textfile-collector dir. Owned by the operator so the rootless
     # liveness sweep writes it and node-exporter (UID 0 → the operator) reads

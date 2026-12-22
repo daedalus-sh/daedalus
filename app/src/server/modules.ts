@@ -13,8 +13,8 @@ import {
 import { moduleIdField } from '../lib/contract/fields'
 import { controllerOwned } from '../lib/controller-owned'
 import type { ModuleSwitch } from '../lib/module-switch'
+import type { ModuleTabs } from '../lib/modules/faces'
 import type { ModuleManifest } from '../lib/modules/manifest'
-import { MODULES } from '../lib/modules/registry'
 import { adminFn, readFn } from './fn'
 
 // The server functions behind the module pages.
@@ -61,25 +61,11 @@ export const fetchActiveModules = readFn.handler(
 
 /**
  * The rail's pages by category, on or off, with the modules that front each
- * (`modules.tabs`, lib/modules/faces.ts). Read from the host's faces export
- * the way the controller reads it, so the page Node renders first draws the
- * rail the controller answers. A server with no export (a dev server off the
- * box) answers from the UI's own tab lists.
+ * (lib/modules/faces.ts), from the host's faces export.
  */
-export const fetchModuleTabs = readFn.handler(async ({ context }) => {
-  const { facesTabs, legacyTabs } = await import('../lib/modules/faces')
-  const { readFile } = await import('node:fs/promises')
-  const ctx = await context.ctx()
-  let raw: string
-  try {
-    raw = await readFile(ctx.exportPath('faces.json'), 'utf8')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-      return legacyTabs(MODULES, ctx.modules.state)
-    throw e
-  }
-  return facesTabs(JSON.parse(raw))
-})
+export const fetchModuleTabs = readFn.handler(
+  async (): Promise<ModuleTabs> => controllerOwned('modules.tabs'),
+)
 
 /* ── the generic module page and named actions (6.6.2) ────────────────── */
 
@@ -119,32 +105,23 @@ export type ModulePage = {
   actions: { name: string; label: string }[]
 }
 
-/**
- * A generic page's subject, from the modules' manifests. Only the controller
- * reads those (agent/src/service/web/module_page.rs): here there is none,
- * and none is offered, since the rail Node answers has no generic page.
- */
+/** A generic page's subject, from the modules' manifests (module_page.rs). */
 export const fetchModulePage = readFn
   .validator(
     asValidator(
       withMessage(obj({ category: declaredId, page: declaredId }), 'expected { category, page }'),
     ),
   )
-  .handler(async (): Promise<ModulePage | null> => null)
+  .handler(async (): Promise<ModulePage | null> => controllerOwned('modules.page'))
 
 /** Each named probe's last three minutes (lib/dashboard/health.ts): up, down, or never seen. */
 export const fetchProbeHealth = readFn
   .validator(
     asValidator(withMessage(obj({ probes: arrayOf(declaredId) }), 'expected { probes: [id] }')),
   )
-  .handler(async ({ data, context }) => {
-    const { loadHealth } = await import('../lib/dashboard/health')
-    const h = await loadHealth(await context.ctx())
-    const seen = new Map(h.probes.map((p) => [p.name, p.healthy]))
-    return Object.fromEntries(
-      data.probes.map((name) => [name, h.unavailable ? null : (seen.get(name) ?? null)]),
-    ) as Record<string, boolean | null>
-  })
+  .handler(
+    async (): Promise<Record<string, boolean | null>> => controllerOwned('modules.probe_health'),
+  )
 
 /** What a named action would do, and the binding its click must bring back. */
 export type ActionPreview = {
@@ -160,19 +137,14 @@ const actionRef = withMessage(
   'expected { module, action }',
 )
 
-/**
- * A module's named action as its manifest declares it. The controller reads
- * the manifests (module_page.rs); here there are none, so nothing is offered
- * and a page keeps its own control.
- */
+/** A module's named action as its manifest declares it (module_page.rs). */
 export const previewModuleAction = readFn
   .validator(asValidator(actionRef))
-  .handler(async (): Promise<ActionPreview | null> => null)
+  .handler(async (): Promise<ActionPreview | null> => controllerOwned('modules.action_preview'))
 
 /**
  * Run a named action: the controller recomputes the binding from the
- * manifests it reads at that moment and refuses any change since the
- * preview. Node has no manifests to check it against, so it refuses.
+ * manifests it reads at that moment and refuses any change since the preview.
  */
 export const runModuleAction = adminFn
   .validator(
@@ -190,12 +162,7 @@ export const runModuleAction = adminFn
       ),
     ),
   )
-  .handler(
-    async (): Promise<RootAnswer> => ({
-      outcome: 'refused',
-      detail: 'Named actions run on the controller.',
-    }),
-  )
+  .handler(async (): Promise<RootAnswer> => controllerOwned('modules.action_run'))
 
 /* ── switching a module off, and on ───────────────────────────────────── */
 

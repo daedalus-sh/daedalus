@@ -4,7 +4,7 @@
 # environment descriptor, its project and thread lists (reader session,
 # lib.sh), and the CLI's lists of paired devices and unspent pairing links,
 # which carry no token. The page reads the file through a read-only mount,
-# so no T3 credential ever sits in the control plane's container.
+# so no T3 credential ever reaches the control plane.
 #
 # Never fails on a server that is down: that is a state to report
 # (`reachable: false`), and the unit's own failure would only add mail.

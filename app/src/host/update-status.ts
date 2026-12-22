@@ -1,17 +1,4 @@
-import type { Ctx } from '../core/ctx'
-import {
-  arrayOf,
-  bool,
-  type Decoder,
-  literal,
-  nullable,
-  obj,
-  optional,
-  str,
-} from '../lib/contract/decode'
-import { isQueue, type QueueItem } from '../lib/update-queue'
 import type { FlowOutcome } from './flow'
-import { defineRootVerb } from './root-verb'
 
 // What the Updates page and its loaders read about the updates, now that
 // the controller runs every one (Daedalus 1.0 wave 6.7.7). Nothing here
@@ -33,21 +20,7 @@ import { defineRootVerb } from './root-verb'
 // binds to: the answers the controller gives, in the shape Node gave them.
 
 type State = 'idle' | 'running' | 'done' | 'failed'
-const STATE = optional(literal('idle', 'running', 'done', 'failed'), 'idle')
-
-const rebuilt = (verb: string) => (s: { phase: string }) =>
-  `The host agent ended during "${s.phase}" without reporting a result. ` +
-  `The rebuild may or may not have completed — check \`journalctl -u 'daedalus-${verb}@*'\` ` +
-  'and `git log` in the configuration checkout before retrying.'
-
 // ── images ──────────────────────────────────────────────────────────────
-
-/** One container a request names, and where it should go. */
-export type ImageTarget = {
-  container: string
-  /** Absent means "re-resolve the tag it is already on". */
-  toTag?: string
-}
 
 /** One container a run moves, lockstep members nobody picked included. */
 type ImageMove = {
@@ -75,38 +48,6 @@ export type ImageUpdateStatus = {
   commit: string | null
 }
 
-const image = defineRootVerb<ImageUpdateStatus>({
-  verb: 'image-update',
-  status: obj({
-    id: optional(nullable(str), null),
-    targets: optional(arrayOf(str), []),
-    state: STATE,
-    phase: optional(str, ''),
-    error: optional(str, ''),
-    moves: optional(
-      arrayOf(
-        obj({
-          container: str,
-          repo: str,
-          fromTag: str,
-          fromDigest: str,
-          toTag: str,
-          toDigest: str,
-          changed: bool,
-        }),
-      ),
-      [],
-    ),
-    startedAt: optional(nullable(str), null),
-    finishedAt: optional(nullable(str), null),
-    commit: optional(nullable(str), null),
-  }),
-  ended: rebuilt('image-update'),
-})
-
-export const readImageUpdateStatus = (ctx: Pick<Ctx, 'controller'>): Promise<ImageUpdateStatus> =>
-  image.readStatus(ctx)
-
 /** `image.update`'s answer: the started run and what it moves, or why not. */
 export type UpdateOutcome = FlowOutcome<
   { targets: { container: string; toTag: string | null }[] },
@@ -132,38 +73,6 @@ type PinStatus = {
 export type EngineUpdateStatus = PinStatus
 export type ClaudeCodeUpdateStatus = PinStatus
 
-const PIN_STATUS: Decoder<PinStatus> = obj({
-  id: optional(nullable(str), null),
-  state: STATE,
-  phase: optional(str, ''),
-  error: optional(str, ''),
-  from: optional(str, ''),
-  to: optional(str, ''),
-  startedAt: optional(nullable(str), null),
-  finishedAt: optional(nullable(str), null),
-  commit: optional(nullable(str), null),
-})
-
-const engine = defineRootVerb<EngineUpdateStatus>({
-  verb: 'engine-update',
-  status: PIN_STATUS,
-  ended: rebuilt('engine-update'),
-})
-const claudeCode = defineRootVerb<ClaudeCodeUpdateStatus>({
-  verb: 'claude-code-update',
-  status: PIN_STATUS,
-  ended: (s) =>
-    `The host agent ended during "${s.phase}" without reporting a result. ` +
-    "Check `journalctl -u 'daedalus-engine-update@*'` and `git log` in the engine clone " +
-    'before retrying.',
-})
-
-export const readEngineUpdateStatus = (ctx: Pick<Ctx, 'controller'>): Promise<EngineUpdateStatus> =>
-  engine.readStatus(ctx)
-export const readClaudeCodeUpdateStatus = (
-  ctx: Pick<Ctx, 'controller'>,
-): Promise<ClaudeCodeUpdateStatus> => claudeCode.readStatus(ctx)
-
 /** `engine.update`'s and `claude_code.update`'s answer: the run, or why not. */
 export type PinOutcome = FlowOutcome<Record<string, never>, 'refused'>
 
@@ -185,32 +94,6 @@ export type VersionUpdateStatus = {
   commit: string | null
 }
 
-const version = defineRootVerb<VersionUpdateStatus>({
-  verb: 'version-update',
-  status: obj({
-    id: optional(nullable(str), null),
-    target: optional(str, ''),
-    state: STATE,
-    phase: optional(str, ''),
-    error: optional(str, ''),
-    moves: optional(arrayOf(obj({ field: str, binding: str, from: str, to: str })), []),
-    snapshot: optional(str, ''),
-    rolledBack: optional(bool, false),
-    startedAt: optional(nullable(str), null),
-    finishedAt: optional(nullable(str), null),
-    commit: optional(nullable(str), null),
-  }),
-  ended: (s) =>
-    `The host agent ended during "${s.phase}" without reporting a result. ` +
-    "Check `journalctl -u 'daedalus-version-update@*'`, `git log` in the configuration checkout" +
-    (s.snapshot === '' ? '' : `, and the pre-update snapshot ${s.snapshot}`) +
-    ' before retrying.',
-})
-
-export const readVersionUpdateStatus = (
-  ctx: Pick<Ctx, 'controller'>,
-): Promise<VersionUpdateStatus> => version.readStatus(ctx)
-
 /** `version.update`'s answer: the run and its target, or why not. */
 export type VersionOutcome = FlowOutcome<{ target: string }, 'refused'>
 
@@ -223,30 +106,3 @@ export type RebootAnswer =
   | { state: 'refused'; reason: string }
 
 // ── the queue, in the controller's store ────────────────────────────────
-
-/** The queue is between owners, or the controller's copy cannot be used. */
-const moving = (why: string) =>
-  new Error(
-    `The update queue is moving between the app and the controller (${why}); try again in a moment.`,
-  )
-
-/** The queue as the store holds it. */
-export async function readQueue(ctx: Pick<Ctx, 'controller'>): Promise<QueueItem[]> {
-  const q = await ctx.controller.call('updates.queue.read')
-  if (q.owner !== 'rust' || q.paused) throw moving(`the store is ${q.owner}`)
-  if (q.queue === null) throw moving('missing controller queue')
-  let v: unknown
-  try {
-    v = JSON.parse(q.queue)
-  } catch {
-    throw moving('invalid controller queue')
-  }
-  if (!isQueue(v)) throw moving('the store holds a queue this app cannot read')
-  return v
-}
-
-/** The store's update runs, newest last. */
-export async function storeRuns(ctx: Pick<Ctx, 'controller'>) {
-  const { runs } = await ctx.controller.call('updates.runs', {})
-  return runs.slice(-20)
-}

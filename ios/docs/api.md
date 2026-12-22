@@ -1,9 +1,9 @@
 # The native app's contract with the box
 
 Everything the iPhone and iPad app exchanges with the control plane: the pair
-link, the redeem, and `/api/v1`. The server side is `app/src/host/pair.ts`,
-`app/src/host/node-tokens.ts` and `app/src/host/api/v1/`; the response types
-below are `app/src/lib/api-v1.ts`, spelled out. A change to either is a
+link, the redeem, and `/api/v1`. The server side is
+`agent/src/service/web/access/enrollment.rs` and
+`agent/src/service/web/phone.rs`; its tests hold each answer to recorded ones. A change to either is a
 change here in the same commit, with a line under [Changes](#changes).
 
 The link to the controller (the node's ed25519 key, its hello, its telemetry)

@@ -440,34 +440,13 @@ fn the_answer_crosses_as_json_stringify_wrote_it() {
 }
 
 #[test]
-fn the_engine_version_is_the_package_the_app_ran_out_of() {
-    let dir = scratch("engine");
-    let pkg = dir.join("package.json");
+fn the_engine_version_is_the_one_nix_names() {
     assert_eq!(
-        engine_version(None, Some("0.1.0".into())).as_deref(),
+        engine_version(Some("0.1.0".into())).as_deref(),
         Some("0.1.0")
     );
-    assert_eq!(engine_version(None, Some(String::new())), None);
-    assert_eq!(engine_version(None, None), None);
-    // Dev mode: the checkout's file, read at the time.
-    std::fs::write(&pkg, r#"{"name": "app", "version": "0.2.0-dev"}"#).unwrap();
-    assert_eq!(
-        engine_version(Some(&pkg), Some("0.1.0".into())).as_deref(),
-        Some("0.2.0-dev")
-    );
-    for text in [r#"{"version": 2}"#, r#"{"version": ""}"#, "null", "{"] {
-        std::fs::write(&pkg, text).unwrap();
-        assert_eq!(
-            engine_version(Some(&pkg), Some("0.1.0".into())),
-            None,
-            "{text}"
-        );
-    }
-    assert_eq!(
-        engine_version(Some(&dir.join("gone.json")), Some("0.1.0".into())),
-        None
-    );
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(engine_version(Some(String::new())), None);
+    assert_eq!(engine_version(None), None);
 }
 
 #[test]

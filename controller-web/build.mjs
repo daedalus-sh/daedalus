@@ -1,4 +1,4 @@
-// Build beside the existing Start image. Only the temporary tree is rewritten.
+// The browser's build. Only the temporary tree is rewritten.
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
@@ -14,7 +14,6 @@ import {
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import operations from './operations.json' with { type: 'json' }
-import routes from './routes.json' with { type: 'json' }
 
 const app = resolve(import.meta.dirname, '../app')
 const ts = createRequire(join(app, 'package.json'))('typescript')
@@ -70,24 +69,6 @@ function operationsForBrowser() {
   if (pending.size) throw Error('Stale operations ' + [...pending.keys()])
 }
 
-function separateRoutes() {
-  const pending = new Map(Object.entries(routes))
-  for (const file of names(join(src, 'routes'))) {
-    const path = join(src, 'routes', file)
-    const body = read(path)
-    const route = body.match(/createFileRoute\('([^']+)'\)/)?.[1].replace('settings_/', 'settings/')
-    const methods = [...body.matchAll(/\b(ANY|GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*:/g)]
-      .map((m) => m[1])
-      .sort()
-      .join(' ')
-    if (!route || !methods || pending.get(route)?.[0] !== methods)
-      throw Error('Unclassified HTTP route ' + file)
-    pending.delete(route)
-    rmSync(path)
-  }
-  if (pending.size) throw Error('Missing routes ' + [...pending.keys()])
-}
-
 try {
   for (const file of ['package.json', 'tsconfig.json', 'tsr.config.json', 'src']) {
     cpSync(join(app, file), join(stage, file), {
@@ -103,9 +84,7 @@ try {
     )
   }
   cpSync(join(import.meta.dirname, 'client.test.mjs'), join(src, 'client.test.mjs'))
-  cpSync(join(import.meta.dirname, 'root.tsx'), join(src, 'routes/__root.tsx'))
   operationsForBrowser()
-  separateRoutes()
   cpSync(join(import.meta.dirname, 'operations.json'), join(src, 'operations.json'))
   cpSync(join(import.meta.dirname, 'operations.ts'), join(src, 'operations.ts'))
   execFileSync(process.execPath, ['--test', 'src/client.test.mjs'], {
@@ -118,13 +97,7 @@ try {
   mkdirSync(join(app, 'dist'), { recursive: true })
   rmSync(output, { recursive: true, force: true })
   renameSync(join(stage, 'dist'), output)
-  console.log(
-    'Controller build:',
-    Object.keys(operations).length,
-    'operations,',
-    Object.keys(routes).length,
-    'separate HTTP routes',
-  )
+  console.log('Controller build:', Object.keys(operations).length, 'operations')
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

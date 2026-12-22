@@ -42,13 +42,11 @@ in
         fleet.export.domains.updates.data.queue = "store";
       }
       # The engine updater waits for the replacement controller's readiness
-      # receipt, which only the private controller writes
-      # (agent/src/service/controller.rs): a host without `privateWeb` has
-      # no engine update (engine-update.nix).
-      (lib.mkIf config.fleet.daedalus.privateWeb {
+      # receipt (agent/src/service/controller.rs).
+      {
         systemd.services.daedalus-controller.environment.DAEDALUS_ENGINE_READY =
           "${controllerDir}/engine-ready";
-      })
+      }
     ]
   );
 }

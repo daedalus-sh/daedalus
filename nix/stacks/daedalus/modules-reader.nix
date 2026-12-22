@@ -354,7 +354,7 @@ let
         if url == null then null else builtins.match "http://host[.]containers[.]internal:([0-9]+)/?" url;
     in
     if m == null then null else lib.head m;
-  active = lib.optionals cfg.privateWeb (builtins.attrNames reads);
+  active = builtins.attrNames reads;
   reachable =
     input:
     let
@@ -523,7 +523,7 @@ let
   # The slices the modules declare for their pages (`tabs`), by module and
   # `<category>.<tab>`: the file the controller evaluates them from
   # (`DAEDALUS_CONTROLLER_PAGE_DATA`, boards/declared.rs), and what each
-  # reads of the env nix hands the app.
+  # reads of the settings nix hands the controller.
   pageData = lib.filterAttrs (_: tabs: tabs != { }) (
     lib.mapAttrs (_: d: lib.mapAttrs (_: t: { inherit (t) input data; }) d.tabs) cfg.calls
   );
@@ -593,8 +593,8 @@ let
   # Every page folder this box's UI is built with, the engine's and the
   # host's (module-pages.nix).
   allPages = import ./module-pages.nix { inherit lib config; };
-  # A slice as code (`page/<key>.data.ts`): only the app could run one, and it
-  # answers no tab any more (6.10.1).
+  # A slice as code (`page/<key>.data.ts`): nothing runs one, so a
+  # page that ships one is refused.
   pageCode = lib.concatLists (
     lib.mapAttrsToList (
       module: dir:
@@ -632,7 +632,7 @@ in
       reader makes with the key it holds, answering with the declared fields
       alone (agent/queries/src/service/calls.rs says what each field may
       be; the reader refuses to start on a table it does not accept). A page
-      asks for one through the controller's `modules.call`. Only reads: no
+      asks for one through the controller. Only reads: no
       call writes, and none is made that is not declared here.
     '';
     type = lib.types.attrsOf (

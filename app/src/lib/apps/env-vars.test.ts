@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ENV_NOTE_MAX,
-  ENV_VALUE_MAX,
-  envKeyError,
-  envNoteError,
-  envValueError,
-  validateEnvVars,
-} from './env-vars'
+import { ENV_VALUE_MAX, envKeyError, envValueError } from './env-vars'
 
 describe('a variable name', () => {
   it('is upper case, by convention', () => {
@@ -64,48 +57,5 @@ describe('a variable value', () => {
     expect(envValueError('two\nlines')).toMatch(/one line/)
     expect(envValueError('x'.repeat(ENV_VALUE_MAX + 1))).toMatch(/at most/)
     expect(envValueError(7)).toMatch(/must be text/)
-  })
-})
-
-describe('a note', () => {
-  it('is optional and bounded', () => {
-    expect(envNoteError(null)).toBeNull()
-    expect(envNoteError('')).toBeNull()
-    expect(envNoteError('Maintenance brake, held off.')).toBeNull()
-    expect(envNoteError('x'.repeat(ENV_NOTE_MAX + 1))).toMatch(/at most/)
-  })
-})
-
-describe('the whole list', () => {
-  it('reads argus’s four back unchanged', () => {
-    const argus = [
-      { key: 'ENABLE_LIVE_PROBE', value: 'true', note: 'ON: re-probe catalogued endpoints live.' },
-      { key: 'ENABLE_LIVE_FRAME_PERSIST', value: 'true', note: null },
-      { key: 'OFFLINE_FOR_NOW', value: 'false', note: 'Maintenance brake, held off.' },
-      { key: 'PUBLIC_SITE_URL', value: 'https://argus.toscanini.me', note: null },
-    ]
-    expect(validateEnvVars(argus)).toEqual(argus)
-  })
-
-  it('names the offender and the rule', () => {
-    expect(() => validateEnvVars([{ key: 'ok', value: 'x' }])).toThrow(/env\[0\]: .*upper case/)
-    expect(() =>
-      validateEnvVars([
-        { key: 'A', value: 'x' },
-        { key: 'A', value: 'y' },
-      ]),
-    ).toThrow(/env\[1\]: A is already a variable/)
-    expect(() => validateEnvVars([{ key: 'A', value: 'a\nb' }])).toThrow(/A: a value is one line/)
-  })
-
-  it('treats an empty note as no note, and trims one that is there', () => {
-    expect(validateEnvVars([{ key: 'A', value: 'x', note: '' }])[0]?.note).toBeNull()
-    expect(validateEnvVars([{ key: 'A', value: 'x' }])[0]?.note).toBeNull()
-    expect(validateEnvVars([{ key: 'A', value: 'x', note: '  why  ' }])[0]?.note).toBe('why')
-  })
-
-  it('refuses anything that is not a list of objects', () => {
-    expect(() => validateEnvVars('nope')).toThrow(/must be an array/)
-    expect(() => validateEnvVars([null])).toThrow(/env\[0\] must be an object/)
   })
 })

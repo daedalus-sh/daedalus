@@ -1,25 +1,25 @@
 import type { AoeGame, AoeList, AoeLive } from '../core/aoe/read'
-import { servedByController } from '../host/controller-served'
 import { asValidator, int, literal, obj, str, withMessage } from '../lib/contract/decode'
+import { controllerOwned } from '../lib/controller-owned'
 import { adminFn, readFn } from './fn'
 
 // The Age of Empires tab: the readers and the game being played, the kept
 // games, one game analysed, and a name taught for an id the datasets do not
-// know. Served by the controller since wave 6.3.6 (./controller-served.ts).
+// know. Served by the controller since wave 6.3.6 (lib/controller-owned.ts).
 // The game's picture is the League tab's (server/league.ts
 // `fetchLeagueScreenFn`).
 
 export const fetchAoeLiveFn = readFn.handler(
-  async (): Promise<AoeLive> => servedByController('aoe.now'),
+  async (): Promise<AoeLive> => controllerOwned('aoe.now'),
 )
 
 export const fetchAoeGamesFn = readFn.handler(
-  async (): Promise<AoeList> => servedByController('aoe.history'),
+  async (): Promise<AoeList> => controllerOwned('aoe.history'),
 )
 
 export const fetchAoeGameFn = readFn
   .validator(asValidator(withMessage(obj({ key: str }), 'expected { key }')))
-  .handler(async (): Promise<AoeGame | null> => servedByController('aoe.match'))
+  .handler(async (): Promise<AoeGame | null> => controllerOwned('aoe.match'))
 
 /** Say what an unknown id is ("tech 906"); an empty name forgets it. */
 export const teachAoeNameFn = adminFn
@@ -31,4 +31,4 @@ export const teachAoeNameFn = adminFn
       ),
     ),
   )
-  .handler(async (): Promise<{ ok: true }> => servedByController('aoe.name'))
+  .handler(async (): Promise<{ ok: true }> => controllerOwned('aoe.name'))

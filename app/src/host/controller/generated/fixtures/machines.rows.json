@@ -1,9 +1,0 @@
-{
-  "rows": [
-    {"key": "g1", "ops": 2, "lobby": true, "status": null, "node_id": "0123456789abcdef", "summary": {}, "ended_at": null, "started_at": "2026-12-18T10:00:00+00:00", "updated_at": "2026-12-18T10:05:00.25+00:00"}
-  ],
-  "size": {
-    "rows": 1,
-    "bytes": 4096
-  }
-}

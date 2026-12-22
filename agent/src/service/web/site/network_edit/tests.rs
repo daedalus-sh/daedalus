@@ -412,19 +412,11 @@ fn a_save_lays_the_member_over_the_draft_or_drops_it() {
         bytes.as_deref().unwrap(),
         r#"{"identity":{"baseDomain":"example.org"},"network":{"lanIp":"192.168.0.2"}}"#
     );
-    // A conflict is another attempt; a store that lost the draft, the 500.
+    // A conflict is another attempt.
     assert!(matches!(
         written(Write::Conflict { revision: 3 }, &committed, None).unwrap(),
         Saved::Conflict
     ));
-    assert!(written(
-        Write::NotOwner {
-            owner: Owner::MovingOut
-        },
-        &committed,
-        None
-    )
-    .is_err());
 }
 
 #[test]

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# image-context.sh <context> <out> [<id>=<page dir>]...
+# page-context.sh <context> <out> [<id>=<page dir>]...
 #
-# The control plane's image context with the module pages in it (D19, wave
-# 6.6.3): <context> (the engine files the Dockerfile reads) copied to <out>,
+# The browser build's source with the module pages in it (D19, wave
+# 6.6.3): <context> (the engine files the build reads) copied to <out>,
 # and each module's page/ folder copied to app/src/module-pages/<id>/, where
 # the UI build finds it (app/scripts/module-pages.mjs, app/src/lib/modules/
-# pages.ts). Run at build time by daedalus.nix, never on the box.
+# pages.ts). Run at build time by nix/pkgs/controller-assets.nix.
 set -euo pipefail
 
 context=$1
@@ -21,7 +21,7 @@ for pair in "$@"; do
   dir=${pair#*=}
   case $id in
     '' | *[!a-z0-9-]*)
-      echo "image-context: bad module id: $id" >&2
+      echo "page-context: bad module id: $id" >&2
       exit 1
       ;;
   esac

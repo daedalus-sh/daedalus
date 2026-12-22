@@ -31,11 +31,6 @@ export function ceremonyArmed(
   return (typed ?? '').trim() === container
 }
 
-/** What a caller is told when it did not type the name. One sentence, both doors. */
-export function ceremonyRefusal(container: string, ceremony: string): string {
-  return `Updating ${container} ${ceremony}. Pass confirm: "${container}" to proceed.`
-}
-
 /** The leading version number of a tag — `34`, `v3.1.0` → `3`, `24-slim` → `24`. Null for a channel. */
 function majorOf(tag: string): string | null {
   return /^v?(\d+)/.exec(tag)?.[1] ?? null

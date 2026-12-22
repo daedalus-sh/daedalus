@@ -21,15 +21,6 @@ export type SourceMeta = {
 export type OperatorAccount = { user: string; group: string }
 
 export type BoxSettings = {
-  /** The identity provider in force (core/oidc-config.ts). No secret crosses. */
-  signIn: {
-    issuer: string | null
-    clientId: string | null
-    name: string
-    secret: 'settings' | 'box' | 'none'
-    callbackUrl: string | null
-    configured: boolean
-  }
   general: {
     hostname: string
     baseDomain: string
@@ -76,9 +67,7 @@ export type BoxSettings = {
     git: GitIdentities
   }
   developer: {
-    /** `fleet.daedalus.source = "dev"` (DAEDALUS_DEV): the container runs the Vite dev server over a bind mount. */
-    devServer: boolean
-    node: string
+    version: string
     exportDir: string
     stateRoot: string
     verbsDir: string
@@ -251,12 +240,6 @@ export type GithubCallbackCode =
   | 'apply-refused'
   | 'already-created'
   | 'unknown'
-
-/** `reason` is detail for the server log; it never leaves the server. */
-export type GithubAppFinish =
-  | { outcome: 'created'; id: string }
-  | { outcome: 'pending'; code: 'apply-refused'; reason: string }
-  | { outcome: 'failed'; code: Exclude<GithubCallbackCode, 'apply-refused'>; reason: string }
 
 /** The Apply's request id, or why it was not requested. */
 export type GithubAppApply = Result<string>

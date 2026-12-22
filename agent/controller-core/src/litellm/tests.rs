@@ -9,7 +9,7 @@ struct Recorded {
     plan: Value,
 }
 
-/// Every case `record.sh` ran through Node's `planRoutes` chooses the same
+/// Every case recorded through Node's `planRoutes` chooses the same
 /// routes here, and skips the same aliases, in the same order.
 #[test]
 fn chooses_the_routes_node_chooses() {
@@ -80,7 +80,7 @@ fn default_alias_drops_the_packaging_words() {
     }
 }
 
-/// The recorder's gateway in memory (`reconcile.sh`): an add stores the
+/// The recorded gateway in memory: an add stores the
 /// route as LiteLLM answers it back (costs left out, catalog limits added).
 struct Fake {
     rows: Vec<Row>,
@@ -186,7 +186,7 @@ fn reconciled() -> Reconciled {
     serde_json::from_str(include_str!("reconciled.json")).expect("reconciled.json")
 }
 
-/// Every step `reconcile.sh` ran through Node's `reconcile` makes the same
+/// Every step recorded through Node's `reconcile` makes the same
 /// calls here, ends the same way and leaves the same rows, revs included.
 #[test]
 fn reconciles_as_node_does() {

@@ -186,7 +186,13 @@ async fn handle(req: hyper::Request<Incoming>, cfg: Arc<Config>) -> Reply {
         request.body = Some(Ok(&body));
     }
     match verify(&request, secret.as_deref()) {
-        Verdict::Answer { status, body } => reply(status, body),
+        Verdict::Answer { status, body } => {
+            if status == 401 {
+                // Counted by the daily report (GitHub, "rejected").
+                eprintln!("{}", daedalus_queries::loki::platform::BAD_SIGNATURE);
+            }
+            reply(status, body)
+        }
         Verdict::Deliver(delivery) => cfg
             .send(delivery, &body)
             .await

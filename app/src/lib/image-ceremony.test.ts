@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ceremonyArmed, ceremonyFor, ceremonyRefusal } from './image-ceremony'
+import { ceremonyArmed, ceremonyFor } from './image-ceremony'
 
 // The gate that stands between "update this pin" and a fifteen-tenant postgres
 // bounce. It has two callers now — the Updates panel and the MCP `image.update`
@@ -32,12 +32,6 @@ describe('a pin with a ceremony', () => {
     // Container names are lowercase by construction, so accepting `PG` would
     // only ever accept a caller that guessed rather than looked.
     expect(ceremonyArmed('pg', CEREMONY, 'PG')).toBe(false)
-  })
-
-  it('says what will happen and exactly how to proceed', () => {
-    const said = ceremonyRefusal('pg', CEREMONY)
-    expect(said).toContain(CEREMONY)
-    expect(said).toContain('confirm: "pg"')
   })
 })
 

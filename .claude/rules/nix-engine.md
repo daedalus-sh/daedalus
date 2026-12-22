@@ -10,7 +10,7 @@ paths:
 This tree is the OS half of daedalus: `nix/platform/**` (the base every
 stack rides on — container runtime and its helpers, the publish layer,
 site constants, secrets, ZFS, backup, mail, git, the weekly upgrade),
-`nix/stacks/daedalus/**` (the control plane's own module, `self.json`, the
+`nix/stacks/daedalus/**` (the control plane's own module, the
 host agents in `host/*.sh`),
 `nix/modules/<id>/**` (the catalog: stacks that have migrated here, each
 behind a switch that defaults OFF — §7), `example-host/` (the host a
@@ -163,7 +163,7 @@ imports `nixosModules.default` whole and gets it with its next lock bump.
 
 ## 4. No oci-container digest pins here
 
-The control plane's image-update agent rewrites a `:tag@sha256:…` literal
+The image-update agent rewrites a `:tag@sha256:…` literal
 IN PLACE in the `.nix` file that holds it, inside the operator's
 configuration checkout. It cannot write into a read-only flake input, so
 a pin under `nix/` would never move and its Updates row would fail. An
@@ -180,8 +180,7 @@ Pins here that are NOT `virtualisation.oci-containers` images are bumped
 by hand, as ordinary engine commits, and each is declared as a
 `fleet.manualPins` entry so System › Updates lists it with the file to
 edit: `nodeImage` in `stacks/daedalus/build-agent.nix`, `railpackFrontend`
-(with the Railpack release hashes) in `stacks/daedalus/railpack.nix`, the
-control plane image's base, `ARG NODE_IMAGE` in the root `Dockerfile`, and `pgBase` in
+(with the Railpack release hashes) in `stacks/daedalus/railpack.nix`, and `pgBase` in
 `modules/app-db/app-db.nix` — kept here on purpose: a pg restart is a
 fleet event the update agent's verify step cannot see. The bases of the
 OTHER images the catalog builds are the host's, so the Update button moves
@@ -192,7 +191,7 @@ them (§7).
 This repo has exactly ONE branch, `main`, always — `nix/`, `flake.nix`,
 `flake.lock` and `statix.toml` sit at its root beside `app/`, and it is
 published. Never create another branch. Nothing in the checkout is live —
-the control plane's image is built from the locked rev too — so the loop
+the control plane is built from the locked rev too — so the loop
 below is how `app/` reaches a box as well. Stage by path, never
 `git add -A`.
 

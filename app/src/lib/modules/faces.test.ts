@@ -2,10 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { activeModules, type ModuleState } from './active'
 import { drawnBy } from './drawn'
-import { composeModules, legacyTabs, type ModuleTabs } from './faces'
-import type { ModuleManifest, TabSpec } from './manifest'
+import { composeModules, type ModuleTabs } from './faces'
 import { MODULES } from './registry'
 
 // The rail composed from `modules.tabs` must be the rail the UI draws today
@@ -14,46 +12,7 @@ import { MODULES } from './registry'
 // on the box (`both`); here the engine's manifests are checked against the
 // views, and — given the host's private modules — against the whole rail.
 
-/** One spelling for the fields the two paths are allowed to spell differently. */
-function normal(modules: readonly ModuleManifest[]) {
-  return modules.map((m) => ({
-    ...m,
-    tabs: m.tabs.map((t: TabSpec) => {
-      const { probe, probes, nix, ...rest } = t
-      const p = probe !== undefined ? [probe] : (probes ?? [])
-      const n = nix === undefined ? [] : typeof nix === 'string' ? [nix] : [...nix].sort()
-      return {
-        ...rest,
-        ...(p.length > 0 ? { probes: p } : {}),
-        ...(n.length > 0 ? { nix: n } : {}),
-      }
-    }),
-  }))
-}
-
-const states: Record<string, (id: string) => ModuleState> = {
-  'everything on': () => 'on',
-  'a shared page half off': (id) => (id === 'seerr' ? 'off' : 'on'),
-  'pages off': (id) => (['tv', 'seerr', 'recyclarr', 'pihole'].includes(id) ? 'off' : 'on'),
-  'pages absent': (id) => (['immich', 'stirling-pdf', 'getbased'].includes(id) ? 'absent' : 'on'),
-  'a category gone': (id) => (['app-db', 'garage'].includes(id) ? 'absent' : 'on'),
-}
-
 describe('composeModules over the legacy answer', () => {
-  for (const [name, state] of Object.entries(states)) {
-    it(`draws today's rail: ${name}`, () => {
-      const named = activeModules(MODULES, state, {
-        'mail-relay': { label: 'Relay by Example', logo: '/example.svg' },
-      })
-      const { modules, missing } = composeModules(legacyTabs(MODULES, state), MODULES, named)
-      expect(missing).toEqual([])
-      const visible = named
-        .map((m) => ({ ...m, tabs: m.tabs.filter((t) => !t.off) }))
-        .filter((m) => m.tabs.length > 0)
-      expect(normal(modules)).toEqual(normal(visible))
-    })
-  }
-
   it('keeps the categories in rail order and the pages in the answer’s order', () => {
     const tabs: ModuleTabs = {
       categories: {
@@ -253,15 +212,6 @@ describe('the modules’ manifests', () => {
     expect(missing).toEqual([])
   })
 
-  it('place the engine’s pages where the UI lists them', () => {
-    const today = legacyTabs(MODULES, () => 'on').categories
-    for (const [category, pages] of Object.entries(own(resolve(defs, () => true)).categories)) {
-      const order = (today[category] ?? []).map((p) => p.id)
-      const ids = pages.map((p) => p.id)
-      expect(ids).toEqual(order.filter((id) => ids.includes(id)))
-    }
-  })
-
   it('lose a page whose modules are all switched off to `off`, and keep the box’s own on', () => {
     const r = resolve(defs, (id) => id !== 'stirling-pdf')
     expect(r.categories.home?.find((p) => p.id === 'tools')?.state).toBe('off')
@@ -276,35 +226,6 @@ describe('the modules’ manifests', () => {
   // With the host's private modules beside the engine's, the manifests are
   // the rail, id by id (6.6.1's proof before): PRIVATE_MODULES=<config>/modules.
   const priv = process.env.PRIVATE_MODULES
-  it.skipIf(priv === undefined)('with the host’s modules, equal today’s rail id by id', () => {
-    const all = definitions([
-      join(engine, 'nix/modules'),
-      join(engine, 'nix/stacks'),
-      priv as string,
-    ])
-    // The manifests name only the engine's own modules (6.6.3, "the engine
-    // names no stack outside its catalog"): every other owner of a page is a
-    // host module that declares it, and the rail takes owners from faces.
-    const host = definitions([priv as string])
-    const declares = (id: string, category: string, page: string) =>
-      host[id]?.pages[page]?.category === category
-    const got = own(resolve(all, () => true)).categories
-    const today = legacyTabs(MODULES, () => 'on').categories
-    const strip = (c: Record<string, ModuleTabs['categories'][string]>) =>
-      Object.fromEntries(
-        Object.entries(c).map(([k, ps]) => [k, ps.map(({ owners: _o, ...p }) => p)]),
-      )
-    expect(strip(got)).toEqual(strip(today))
-    for (const [category, pages] of Object.entries(got)) {
-      for (const p of pages) {
-        const was = today[category]?.find((t) => t.id === p.id)?.owners ?? []
-        expect(p.owners).toEqual(expect.arrayContaining(was))
-        for (const extra of p.owners.filter((o) => !was.includes(o))) {
-          expect(declares(extra, category, p.id), `${category}.${p.id}: ${extra}`).toBe(true)
-        }
-      }
-    }
-  })
 
   // 6.6.3: a page with no category row is drawn by its module's own page,
   // under the name it declares, and only where this build gathered one.
@@ -325,42 +246,4 @@ describe('the modules’ manifests', () => {
       expect(missing).toEqual([])
     },
   )
-
-  // 6.6.2: pages with no UI code of their own, the generic view drawing them.
-  it('give three modules that had no page a generic one, beside today’s', () => {
-    const r = resolve(defs, () => true)
-    const generic = Object.entries(r.categories).flatMap(([c, ps]) =>
-      ps.filter((p) => p.view !== undefined).map((p) => `${c}/${p.id}:${p.owners.join()}`),
-    )
-    expect(generic.sort()).toEqual([
-      'network/speed:myspeed',
-      'system/verdaccio:verdaccio',
-      'system/zot:registry',
-    ])
-    const today = legacyTabs(MODULES, () => 'on').categories
-    for (const g of generic) {
-      const [category = '', rest = ''] = g.split('/')
-      const id = rest.split(':')[0]
-      expect(today[category]?.some((p) => p.id === id)).toBe(false)
-    }
-    const { modules, missing } = composeModules(r, MODULES)
-    expect(missing).toEqual([])
-    const zot = modules.find((m) => m.id === 'system')?.tabs.find((t) => t.id === 'zot')
-    expect(zot).toMatchObject({ label: 'Zot', logo: '/icon-zot.png', nix: ['registry'] })
-  })
 })
-
-/** The pages drawn by their own view: today's rail, without 6.6.2's generic ones
- * or the pages a module draws under the name it declares (6.6.3). */
-function own(tabs: ModuleTabs): ModuleTabs {
-  return {
-    categories: Object.fromEntries(
-      Object.entries(tabs.categories)
-        .map(
-          ([c, ps]) =>
-            [c, ps.filter((p) => p.view === undefined && p.label === undefined)] as const,
-        )
-        .filter(([, ps]) => ps.length > 0),
-    ),
-  }
-}

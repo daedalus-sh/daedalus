@@ -100,25 +100,6 @@ export const isOpenBuild = (state: BuildState): boolean =>
 
 export const sha7 = (sha: string): string => sha.slice(0, 7)
 
-/** A queue row as the wire carries it. */
-export function summarizeBuild(row: import('./build-queue').BuildRow): BuildSummary {
-  return {
-    id: row.id,
-    sha: row.sha,
-    state: row.state,
-    phase: row.phase,
-    requestedBy: row.requestedBy,
-    actor: row.actor,
-    strategy: row.strategy,
-    resolvedStrategy: row.resolvedStrategy,
-    publish: row.publish,
-    error: row.error,
-    createdAt: row.createdAt.toISOString(),
-    startedAt: row.startedAt === null ? null : row.startedAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  }
-}
-
 /**
  * Milliseconds a build spent in the queue: from being asked for to being handed
  * to the host. Null while it is still waiting — the wait is not over, and a
@@ -278,35 +259,4 @@ export function detectionParts(
   if (d.framework !== null) parts.push({ text: frameworkName(d.framework) })
   if (d.startCommand !== null) parts.push({ text: d.startCommand, code: true })
   return parts
-}
-
-/**
- * What became of a build's image. The builds table does not keep the host's
- * `pinned` flag, so a live build that never deployed is read against the app:
- * frozen, or held on an image override, is pinned; otherwise the deploy has
- * not landed yet.
- */
-export function deployOutcome(input: {
-  state: BuildState
-  publish: BuildPublish
-  digest: string | null
-  deployEnable: boolean
-  imageOverride: string | null
-  deployment: { result: string; startedAt: string; httpCode: string | null } | null
-}): DeployOutcome {
-  if (input.state !== 'succeeded') return { kind: 'none' }
-  if (input.publish === 'candidate') return { kind: 'candidate' }
-  if (input.deployment !== null) {
-    return {
-      kind: 'deployed',
-      result: input.deployment.result,
-      at: input.deployment.startedAt,
-      httpCode: input.deployment.httpCode,
-    }
-  }
-  if (!input.deployEnable) return { kind: 'pinned', why: 'frozen' }
-  if (input.imageOverride !== null && input.imageOverride !== '') {
-    return { kind: 'pinned', why: 'image-override' }
-  }
-  return { kind: 'waiting' }
 }

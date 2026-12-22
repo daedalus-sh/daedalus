@@ -96,7 +96,6 @@ in
         name = "qbittorrent";
         port = config.fleet.allocations.tcp "qbittorrent";
         readers = [
-          "app-daedalus"
           "cleanuparr"
           "daedalus-modules"
         ]
@@ -108,7 +107,6 @@ in
         name = "nzbget";
         port = config.fleet.allocations.tcp "nzbget";
         readers = [
-          "app-daedalus"
           "daedalus-modules"
         ]
         ++ readers "nzbget";
@@ -119,7 +117,6 @@ in
         name = "prowlarr";
         port = config.fleet.allocations.tcp "prowlarr";
         readers = [
-          "app-daedalus"
           "daedalus-modules"
         ]
         ++ readers "prowlarr";
@@ -130,7 +127,6 @@ in
         name = "radarr";
         port = config.fleet.allocations.tcp "radarr";
         readers = [
-          "app-daedalus"
           "daedalus-modules"
           "janitorr"
           "seerr"
@@ -145,7 +141,6 @@ in
         name = "sonarr";
         port = config.fleet.allocations.tcp "sonarr";
         readers = [
-          "app-daedalus"
           "daedalus-modules"
           "janitorr"
           "seerr"
@@ -160,7 +155,6 @@ in
         name = "bazarr";
         port = config.fleet.allocations.tcp "bazarr";
         readers = [
-          "app-daedalus"
           "janitorr"
           "daedalus-modules"
         ]
@@ -179,7 +173,6 @@ in
         name = "subgen";
         port = config.fleet.allocations.tcp "subgen";
         readers = [
-          "app-daedalus"
           "daedalus-modules"
         ]
         ++ readers "subgen";

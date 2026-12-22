@@ -434,7 +434,6 @@ impl Ledger {
             Some(revision) => match Store::draft_write_in(&tx, revision, None, "discard")? {
                 Write::Written { .. } => true,
                 Write::Conflict { .. } => false,
-                Write::NotOwner { .. } => anyhow::bail!("draft ownership changed"),
             },
             None => false,
         };

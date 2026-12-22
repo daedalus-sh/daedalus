@@ -46,10 +46,6 @@ tray: boolean,
  */
 metrics_page: boolean, 
 /**
- * The local API socket is served (controller/api/).
- */
-api_socket: boolean, 
-/**
  * The machines' links are accepted (controller/link/), where
  * `[controller] listen` names an address.
  */

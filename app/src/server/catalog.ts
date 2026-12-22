@@ -1,4 +1,5 @@
 import { asValidator, obj, str, withMessage } from '../lib/contract/decode'
+import { controllerOwned } from '../lib/controller-owned'
 import { readFn } from './fn'
 
 // The catalog (wave 6.6.6): every app, connector and package this box can
@@ -67,8 +68,10 @@ export type SetupSteps = {
   retained: CatalogEntry['retained']
 }
 
-export const fetchCatalog = readFn.handler(async (): Promise<Catalog | null> => null)
+export const fetchCatalog = readFn.handler(
+  async (): Promise<Catalog | null> => controllerOwned('catalog.list'),
+)
 
 export const fetchSetupSteps = readFn
   .validator(asValidator(withMessage(obj({ module: str }), 'expected { module }')))
-  .handler(async (): Promise<SetupSteps | null> => null)
+  .handler(async (): Promise<SetupSteps | null> => controllerOwned('setup.steps'))

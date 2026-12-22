@@ -20,7 +20,7 @@
 //! queue never forgets what was asked. Items added while the run is under
 //! way stay queued.
 //!
-//! Like `site.draft.*`, the store file is `DAEDALUS_CONTROLLER_STORE`,
+//! The store file is `DAEDALUS_CONTROLLER_STORE`,
 //! opened for each call; nothing here logs a queue or a list.
 use super::*;
 use daedalus_store::ownership::updates::{self, Item, Kind, Owner, QueueWrite, State};
@@ -186,21 +186,6 @@ pub(super) fn runs(p: wire::UpdatesRunsQuery) -> Result<wire::UpdatesRunList, Ap
         })
         .collect();
     Ok(wire::UpdatesRunList { runs })
-}
-
-pub(super) fn list_read(p: wire::UpdatesListName) -> Result<wire::UpdatesList, ApiError> {
-    let store = open()?;
-    if !store.updates_installed().map_err(refused)? {
-        return Ok(wire::UpdatesList {
-            body: None,
-            checked_at: None,
-        });
-    }
-    let kept = store.update_list(&p.name).map_err(refused)?;
-    Ok(wire::UpdatesList {
-        body: kept.as_ref().map(|(b, _)| b.to_string()),
-        checked_at: kept.map(|(_, t)| t),
-    })
 }
 
 pub(super) fn list_write(p: wire::UpdatesListWrite) -> Result<wire::UpdatesListWritten, ApiError> {

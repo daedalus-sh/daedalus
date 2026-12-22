@@ -2,13 +2,11 @@
 # agent/src/service/web/access.rs, agent/people). Part of the daedalus stack;
 # never imports its siblings.
 #
-# On with the private UI (`fleet.daedalus.privateWeb`), and the only one: the
-# controller answers /access/api/* (JSON: sign-in, first-owner setup, sign-out,
+# The only one: the controller answers /access/api/* (JSON: sign-in, first-owner setup, sign-out,
 # an owner's list of people) for the pages at /access, and its own session
 # decides every operation. `daedalus-access-setup` on PATH mints the first
-# owner's one-time code on the host. Pocket ID, its client for this app (kept
-# until the rollback window closes) and every other app's sign-in are
-# untouched; so are SSH and the recovery path (recovery.nix).
+# owner's one-time code on the host. Pocket ID and every other app's sign-in
+# are untouched; so are SSH and the recovery path (recovery.nix).
 {
   config,
   lib,
@@ -33,7 +31,7 @@ let
 in
 
 {
-  config = lib.mkIf (config.fleet.modules.daedalus.enable && config.fleet.daedalus.privateWeb) {
+  config = lib.mkIf config.fleet.modules.daedalus.enable {
     environment.systemPackages = [ setup ];
   };
 }

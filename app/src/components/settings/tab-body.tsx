@@ -24,7 +24,6 @@ import { Network } from './network'
 import { NetworkSections } from './network-routes'
 import { Repository } from './repository'
 import { NOTE_SHOWN } from './shared'
-import { SignIn } from './sign-in'
 
 // The body of the Settings tab that is showing, drawn from what the route's
 // loader read. Several tabs have one part that streams in behind the page (the
@@ -124,7 +123,6 @@ export function SettingsTabBody({
           )}
         />
       )}
-      {tab === 'sign-in' && <SignIn settings={settings} edit={edit} />}
       {tab === 'repository' && (
         <MaybeAwait
           resetKey={tab}

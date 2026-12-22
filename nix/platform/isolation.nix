@@ -175,8 +175,7 @@ in
     type = lib.types.nullOr (lib.types.enum [ "daedalus-services" ]);
     default = null;
     description = ''
-      The one run besides the owner and app-daedalus that sits on every VPN
-      exit's control link (`<exit>-control`), at its `controllerReader`
+      The one run besides the owner that sits on every VPN exit's control link (`<exit>-control`), at its `controllerReader`
       ledger address, and is admitted to gluetun's control port there: the
       control plane's services reader, fixed code that reads the exit's
       address and forwarded port. A fixed, named choice; exit-links asserts

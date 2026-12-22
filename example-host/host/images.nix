@@ -1,6 +1,6 @@
 # The digest pin of every container an engine module runs on this box.
 #
-# The engine carries no pin: the control plane's image-update agent rewrites a
+# The engine carries no pin: the image-update agent rewrites a
 # `repo:tag@sha256:digest` literal IN PLACE in a `.nix` file of this checkout
 # and cannot write into a flake input, so a module reads
 # `fleet.images.<container>` and the host keeps every value here, in ONE file

@@ -1,6 +1,7 @@
 import type { VersionOutcome, VersionUpdateStatus } from '../host/update-status'
 import { asValidator, obj, str, withMessage } from '../lib/contract/decode'
 import { stringMapField } from '../lib/contract/fields'
+import { controllerOwned } from '../lib/controller-owned'
 import { adminFn, readFn } from './fn'
 
 // The server functions behind a stack's version-update button. The
@@ -10,9 +11,9 @@ import { adminFn, readFn } from './fn'
 // writes. The app authorizes the call; the validator and the reply type stay,
 // as the door it authorizes and the type the page binds.
 
-export const fetchVersionUpdateStatus = readFn.handler(async (): Promise<VersionUpdateStatus> => {
-  throw new Error('the version update status is served by the controller only')
-})
+export const fetchVersionUpdateStatus = readFn.handler(
+  async (): Promise<VersionUpdateStatus> => controllerOwned('versions.version_update_status'),
+)
 
 export const requestVersionUpdateFn = adminFn
   .validator(
@@ -20,6 +21,4 @@ export const requestVersionUpdateFn = adminFn
       withMessage(obj({ target: str, values: stringMapField }), 'expected { target, values }'),
     ),
   )
-  .handler(async (): Promise<VersionOutcome> => {
-    throw new Error('a version update is served by the controller only')
-  })
+  .handler(async (): Promise<VersionOutcome> => controllerOwned('version.update'))

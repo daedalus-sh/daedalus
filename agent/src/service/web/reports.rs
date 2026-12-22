@@ -1369,9 +1369,9 @@ mod tests {
     }
 }
 
-/// Node's own answers: `fixtures/reports.json` is written by running the
+/// Node's own answers: `fixtures/reports.json` was written by running the
 /// real `readBridge` and `readMatrix` over every file in `fixtures/reports/`
-/// at a fixed clock (`fixtures/reports.sh`). Each reply must be the same
+/// at a fixed clock. Each reply must be the same
 /// bytes, and the whole envelope too.
 #[cfg(test)]
 mod parity {
