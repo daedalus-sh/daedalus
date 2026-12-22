@@ -25,6 +25,8 @@ podman run --rm --memory=8g --cpus=4 \
   -v "$root":/w -v "$cargo":/cargo -v "$target":/t \
   -e CARGO_HOME=/cargo -w /w \
   "${E2E_RUST_IMAGE:-docker.io/library/rust:1.95.0-bookworm}" bash -euc '
+    # The parts rust-toolchain.toml names first: the two builds below would race for them.
+    (cd agent && rustup toolchain install --no-self-update)
     (cd ios/core && CARGO_TARGET_DIR=/t/ios cargo build --locked --example join) &
     phone=$!
     cd agent
