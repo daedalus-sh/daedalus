@@ -11,8 +11,8 @@
 # the tabs watch, and beside them the watched repositories' workflow files
 # as text (actions-files.json), which the host reads with the primary token
 # so the reader needs no `contents`. The primary token never is published.
-# Dormant until one of the three inputs is `both` or `rust` in
-# site/dispatch.json, and only where the App's key is on the box.
+# Only where one of the three inputs is `both` or `rust` in
+# site/dispatch.json and the App's key is on the box.
 {
   config,
   lib,

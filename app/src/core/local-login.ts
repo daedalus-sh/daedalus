@@ -19,6 +19,7 @@ import {
 } from '../lib/repo/local-admins'
 import { deleteSetting, readSetting, SETTING_KEYS, writeSetting } from '../lib/repo/settings'
 import type { Result } from '../lib/result'
+import { legacySignInOff } from './controller-person'
 
 // The break-glass local login: a password door into the control plane, for
 // the day the IdP is down and for the first hour of a fresh install before an
@@ -33,7 +34,9 @@ import type { Result } from '../lib/result'
 // deliberately not a stored preference and not in core/site's EDITABLE list:
 // a door into the control plane must not be openable from inside the control
 // plane. It is a hand edit and a commit (the planned onboarding wizard,
-// PLAN.md Phase 12, would be the other way).
+// PLAN.md Phase 12, would be the other way). With the legacy panel sign-in
+// off (6.4.5, PANEL_SIGNIN=controller) it reads as off whatever site.json
+// says: the controller's own sign-in and its recovery are the doors then.
 //
 // ── THE THREE SECRETS, and where each lives ───────────────────────────────
 //
@@ -196,6 +199,7 @@ export function defaultStore(): LocalLoginStore {
   const secure = () => getRequestProtocol({ xForwardedProto: true }) === 'https'
   return {
     enabled: async () => {
+      if (legacySignInOff()) return false
       const site = await readCommittedSite()
       return site.ok && site.value.doc.auth?.localLogin === true
     },

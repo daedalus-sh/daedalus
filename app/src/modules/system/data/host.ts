@@ -45,22 +45,6 @@ export type HostData = {
 }
 
 export async function loadHost(ctx: Ctx): Promise<HostData> {
-  if (ctx.prom.controllerMetric === 'host') {
-    const [facts, controller] = await Promise.all([hostFacts(), loadController(ctx)])
-    return {
-      metricsState: 'pending',
-      cpuPct: null,
-      cpuSpark: [],
-      cores: null,
-      load: { m1: null, m5: null, m15: null },
-      uptimeSeconds: null,
-      temps: [],
-      pressure: { cpu: null, io: null, memory: null },
-      containers: { total: null, down: [] },
-      failedUnits: null,
-      ...snapshot(facts, controller),
-    }
-  }
   const [vitals, cpuSpark, temps, pressure, containerUp, failedUnits, facts, controller] =
     await Promise.all([
       ctx.prom.scalars({

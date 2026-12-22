@@ -1,2 +1,2 @@
-export { type ClaudeData, loadClaude } from '../../../lib/dashboard/claude'
-export { loadShotterTab, type ShotterTab } from '../../../lib/dashboard/shotter'
+export type { ClaudeData } from '../../../lib/dashboard/claude'
+export type { ShotterTab } from '../../../lib/dashboard/shotter'

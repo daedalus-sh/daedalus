@@ -83,7 +83,7 @@ with
   names them: the allow-list it writes from the app's decisions and the
   status file it reads every 2 s (`src/controller/session_host.rs`);
 - **the relay to the root helper**, where `[controller] root_socket` names
-  its socket: `root.run`, `root.follow`, `root.runs`, each run's lines and
+  its socket: `root.run`, `root.follow`, each run's lines and
   outcome kept for an hour (`src/controller/root/`; the helper itself and
   its verb table are ARCHITECTURE.md's "The root helper");
 - **the metrics page** on `[controller] metrics_listen`, for one reader,
@@ -904,29 +904,6 @@ serves it. It has no dispatch or forwarding commands. A failed
 probe leaves the machine link and existing API running. The adapter has
 no network until a service explicitly requires one.
 
-### Dormant daily metric check
-
-The controller build has a manual `check-daily PRIVATE_DIRECTORY` diagnostic.
-Its input is the existing automation reader token on stdin. Use a fresh
-private directory (0700), the controller's `DAEDALUS_WEB_HOST` and
-`DAEDALUS_WEB_ASSETS`, and the site's time zone. It asks the running private
-web socket for `tab.read` on Network Proxy. This exercises the real legacy
-reader authorization. A successful reply must match the request ID,
-tab and window. This is a one-use automation check. It cannot authorize
-a browser session or move a dispatch row.
-
-After `daily.sock` appears, start one separate `daedalus-edge --daily-reader`
-with that directory mounted read-only at `/run/queries`, the same host UID
-and access to `prometheus:9090`. Give it no ingress configuration, user
-credentials or access to the controller sockets. It consumes one fixed
-frame and exits. The regular ingress container never starts a reader.
-No monitoring provider means this check is unavailable.
-
-This explicit check makes a second upstream read and reports counts only.
-Normal page loads do no extra work. Before serving this series, replace
-the legacy input in the loader, retain browser authorization and ensure
-the same request cannot fetch the input twice.
-
 ### Dispatch
 
 The private web front (`src/service/web/`) routes every browser operation
@@ -939,7 +916,9 @@ says who serves each one that is moving: `node`, `both` or `rust` (the file,
 and what the evaluation refuses: nix/README.md, "The controller"). The
 applied table reaches the controller whole as `DAEDALUS_DISPATCH`, one JSON
 object, and `Catalog::assign` (`controller-core/src/operations.rs`) applies
-it: a browser operation at `rust` or `both` must not be a sign-in door and
+it: a browser operation at `rust` or `both` must not be a sign-in door (the
+login page's read, `shell.login_shell`, is the one exception, and the
+controller has its handler only with `DAEDALUS_WEB_SIGNIN=only`) and
 must have a handler in `src/service/web/operations.rs` (the ids with one are
 `controller-core/catalog/rust-handlers.json`, which the evaluation checks the
 file against), and at `both` it must be a read. Any other id is a tab input,
@@ -1021,11 +1000,8 @@ equal to `compared-inputs.json`).
 
 **Any number of inputs per tab.** A tab's route input and its log input
 (`daily/routes.rs`) are joined by the inputs of `daily/inputs.rs`, each its
-own id. At `rust` the controller names them in `x-controller-inputs`
-beside the challenge (prefix `inputs-` when the tab has no other); the app
-admits only ids its `tabInputs` (`app/src/core/bridge.ts`) gives that tab,
-and each loader leaves its fields at the value its own read gives when that
-read fails, for the controller to fill. A fill that fails keeps that value
+own id. The board leaves each named field at the value a failed read gives,
+for the controller to fill. A fill that fails keeps that value
 and logs `tab input unavailable`. At `both` the controller fills a copy of
 the app's reply and compares the input's fields. The first two:
 `database.postgres.version` (`pg_static` through the metrics reader's

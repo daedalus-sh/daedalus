@@ -29,8 +29,8 @@ use super::reports::{self, J};
 use crate::api::wire::ApiRequest;
 use crate::controller::api::apply::site_edit::{SaveChecks, SaveError, SiteEdit};
 pub(super) use doors::{
-    images_tab_entry, packages_tab_entry, probe_health_entry, restart_t3_code_entry,
-    test_oidc_issuer_entry,
+    images_tab_entry, login_shell_entry, packages_tab_entry, probe_health_entry,
+    restart_t3_code_entry, test_oidc_issuer_entry,
 };
 pub(super) use enroll::{add_phone_entry, confirm_enroll_entry, enroll_page_entry};
 pub(super) use network_edit::{network_draft_entry, save_network_edit_entry};
@@ -137,7 +137,8 @@ async fn controller_plans(ctx: &Context) -> bool {
 }
 
 /// `apply.preview` (`fetchPendingApply` → `pendingApply`): the controller's
-/// preview's `changed`, beside the status, as the bar on every page reads it.
+/// preview's `changed` and the digest naming it, beside the status, as the
+/// bar on every page reads it.
 pub(super) fn preview_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::operations::ignored(input);
@@ -153,23 +154,39 @@ pub(super) fn preview_entry(ctx: &Context, input: Value) -> Boxed<'_> {
         let preview = reports::parse(preview.get()).ok_or(OpError::Failed)?;
         let status = reports::parse(&status.compact()).ok_or(OpError::Failed)?;
         let changed = field(&preview, "changed").ok_or(OpError::Failed)?;
-        raw_j(&jobj(vec![("changed", changed), ("status", status)]))
+        let digest = field(&preview, "digest").ok_or(OpError::Failed)?;
+        raw_j(&jobj(vec![
+            ("changed", changed),
+            ("digest", digest),
+            ("status", status),
+        ]))
     })
 }
 
 /// `apply` (`applyRegistry` → `runApply`): the one Apply flow every door
-/// shares (mcp/writes.rs `apply_flow`), worded as the button's `Result`.
-pub(super) fn apply_entry(ctx: &Context, input: Value) -> Boxed<'_> {
+/// shares (mcp/writes.rs `apply_flow`), for the digest of the plan the bar
+/// showed, worded as the button's `Result`. A plan that moved since comes
+/// back beside the reason, for the bar to show.
+pub(super) fn apply_entry(ctx: &Context, value: Value) -> Boxed<'_> {
     Box::pin(async move {
-        super::operations::ignored(input);
+        #[derive(Deserialize)]
+        struct In {
+            digest: Option<String>,
+        }
+        let In { digest } = input(value).map_err(|_| OpError::Failed)?;
         let actor = actor()?;
-        let flow = super::mcp::apply_flow(ctx, actor).await;
+        let flow = super::mcp::apply_flow(ctx, actor, digest.unwrap_or_default()).await;
         // An Apply may change what Settings › Integrations answers.
         super::deploy::site_state::invalidate_integrations();
         let flow = flow?;
         match flow {
             super::mcp::Flow::Value(v) => raw_j(&ok_with(vec![("value", v)])),
             super::mcp::Flow::Refused(_, reason) => raw_j(&not_ok(&reason)),
+            super::mcp::Flow::Changed(reason, now) => raw_j(&jobj(vec![
+                ("ok", J::Bool(false)),
+                ("reason", jstr(&reason)),
+                ("pending", now),
+            ])),
             // A throw in the app: its empty 500.
             super::mcp::Flow::Threw(_) | super::mcp::Flow::Controller(..) => Err(OpError::Failed),
         }
@@ -737,19 +754,11 @@ pub(super) fn theme_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::operations::ignored(input);
         let read = tokio::task::spawn_blocking(|| {
-            let theme = || {
-                store()
-                    .ok()?
-                    .preference(daedalus_store::preferences::Key::Theme)
-                    .ok()
-                    .flatten()
-            };
-            // Never drawn in the default while the app's choice has not
-            // come over (apply/carry.rs): ask for it first.
-            theme().or_else(|| {
-                crate::controller::api::apply::carry_preferences().ok()?;
-                theme()
-            })
+            store()
+                .ok()?
+                .preference(daedalus_store::preferences::Key::Theme)
+                .ok()
+                .flatten()
         })
         .await
         .ok()
@@ -1124,21 +1133,6 @@ pub(super) fn controller_link_entry(_: &Context, input: Value) -> Boxed<'_> {
 fn started() -> chrono::DateTime<chrono::Utc> {
     static AT: std::sync::OnceLock<chrono::DateTime<chrono::Utc>> = std::sync::OnceLock::new();
     *AT.get_or_init(chrono::Utc::now)
-}
-
-/// The app's preferences carried into the store on the controller's first
-/// start (apply/carry.rs): asked until the app answers, an hour at most; an
-/// Apply and the theme ask again themselves if it has not been done.
-pub(super) async fn carry_on_start() {
-    for _ in 0..240 {
-        let done = tokio::task::spawn_blocking(crate::controller::api::apply::carry_preferences)
-            .await
-            .is_ok_and(|r| r.is_ok());
-        if done || std::env::var_os("DAEDALUS_CONTROLLER_STORE").is_none() {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-    }
 }
 
 #[cfg(test)]

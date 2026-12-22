@@ -1102,7 +1102,7 @@ fn read_copy(
             Ok(c)
         });
         let mut c = match read {
-            Ok(Some((_, c))) => c,
+            Ok(Some(c)) => c,
             _ => return Err(OpError::Failed),
         };
         if clients {

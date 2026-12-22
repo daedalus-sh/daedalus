@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { type Session, session } from '../../lib/browser-sign-in'
 import { cn } from '../../lib/cn'
-import { NOTE_SHOWN } from '../settings/shared'
+import { ERROR_NOTE, NOTE_SHOWN } from '../settings/shared'
 import { Card, CardContent, CardHeader } from '../ui/card'
 import { Skeleton } from '../ui/skeleton'
 
@@ -77,8 +77,9 @@ export function Waiting() {
   )
 }
 
-/** The door is not switched on for this controller. */
-export function Off() {
+/** The door is not switched on for this controller, or cannot answer now. */
+export function Off({ reason }: { reason?: string }) {
+  if (reason !== undefined) return <p className={ERROR_NOTE}>{reason}</p>
   return (
     <p className={NOTE_SHOWN}>
       This controller's own sign-in is not switched on. Sign in with the{' '}

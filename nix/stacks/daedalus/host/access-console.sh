@@ -9,4 +9,4 @@ if [ $# != 0 ]; then
   echo "usage: daedalus-access-console (no arguments)" >&2
   exit 2
 fi
-mint
+access_agent console

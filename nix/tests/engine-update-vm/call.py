@@ -32,11 +32,8 @@ def call(seq, method, params):
 
 call(1, "hello", {"api": 1, "client": "vm-proof/1"})
 action = sys.argv[1]
-if action == "seed":
-    gen = call(2, "updates.handoff", {"step": "begin_store"})["generation"]
-    for seq, step in enumerate(["import", "transfer"], start=3):
-        result = call(seq, "updates.handoff", {"step": step, "generation": gen, "queue": "[]", "actor": "fixture"})
-    assert result["owner"] == "rust" and not result["paused"]
+if action == "owner":
+    print(call(2, "updates.queue.read", None)["owner"])
 elif action == "start":
     result = call(2, "root.run", {"verb": "engine-update", "detach": True,
                                   "payload": json.dumps({"actor": "fixture"})})

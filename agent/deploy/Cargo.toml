@@ -2,7 +2,8 @@
 # the build queue and its scheduler, the GitHub webhook's delivery ledger, the
 # deploy trigger and the words of a build's GitHub report. Plain code with no
 # async runtime: every effect (the root verbs, GitHub, the clock) is behind a
-# trait the controller implements. Dormant: nothing in the agent calls it yet.
+# trait the controller implements. The live caller is
+# agent/src/service/web/deploy.
 [package]
 name = "daedalus-deploy"
 version = "0.1.0"

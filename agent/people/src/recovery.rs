@@ -132,7 +132,7 @@ pub struct Restored {
 pub use daedalus_store::people::recovery::Status as RecoveryStatus;
 
 impl People {
-    fn verify_own_password(&self, actor: &Principal, password: &str) -> Result<bool> {
+    pub(super) fn verify_own_password(&self, actor: &Principal, password: &str) -> Result<bool> {
         if password.len() > PASSWORD_MAX {
             return Ok(false);
         }
@@ -255,6 +255,11 @@ impl People {
             s.recover_with_key(&digest, &phc, &next, &token.digest(), now, TIMING)
         })?;
         Ok(restored(got, token, next_key, now, RecoveryRefusal::Key))
+    }
+
+    /// Until when an outstanding console code is good, if one is.
+    pub fn console_code_until(&self, now: i64) -> Result<Option<i64>> {
+        self.access(false, |s| s.console_code_until(now))
     }
 
     /// The box's half of the console code: a fresh code and the owners'

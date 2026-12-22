@@ -357,7 +357,7 @@ let
   # daedalus-runners-tokens projects them (account and token, nothing else)
   # for this reader's uid alone, since the verb's own files are the
   # operator's. Its own container, nothing else of the box mounted.
-  runnersReader = haveGithubApp && config.fleet.daedalus.machinesOwner != null;
+  runnersReader = haveGithubApp;
   runnersDir = "/run/daedalus-runners-ipc";
   runnersBinding = "/run/daedalus-runners-binding";
   runnersUser = adapter "runners";
@@ -427,7 +427,6 @@ let
   };
   edgeUser = adapter "edge";
   metricsUser = adapter "metrics";
-  indexerUser = adapter "indexer";
   # A socket an adapter serves lives in a directory of its own, outside the
   # unit's RuntimeDirectory (which holds only podman's ctr-id): owned by the
   # operator, who dials it, and writable by the adapter's group alone.
@@ -484,17 +483,11 @@ let
       ./host/feeds-grant.sh
     ];
   };
-  inherit (config.fleet.daedalus) indexerComparison;
-  indexerDir = "/run/daedalus-indexer-ipc";
-  indexerPlan = config.fleet.networkPlan.daedalus-indexer;
-  indexerPeer = indexerPlan.peers.prowlarr.address;
-  indexerAddress = config.fleet.allocations.peer indexerPeer.bridge "exit";
   edgeContainers = [
     "daedalus-edge"
   ]
   ++ lib.optional metricsReader "daedalus-metrics"
   ++ lib.optional feedReader "daedalus-feeds"
-  ++ lib.optional indexerComparison "daedalus-indexer"
   ++ lib.optional servicesReader "daedalus-services"
   ++ lib.optional cloudflareReader "daedalus-cloudflare"
   ++ lib.optional runnersReader "daedalus-runners"
@@ -636,11 +629,9 @@ let
       metrics_listen = "${config.fleet.lanIp}:${toString statusPort}";
       advertise = [ "${config.fleet.wanHost}:${toString port}" ];
     }
-    // lib.optionalAttrs (config.fleet.daedalus.nodesWriter == "core") {
+    // {
       # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
       nodes_file = true;
-    }
-    // {
       # The site draft, the Apply and the module keys' writer (daedalus-site.nix,
       # wave 6.5.6): the controller holds the draft (`site.draft.*`), plans
       # and starts every Apply (`apply.*`) and writes the module keys to their
@@ -693,7 +684,6 @@ in
       the reader and the proxy alone.
     '';
   };
-  options.fleet.daedalus.indexerComparison = lib.mkEnableOption "the isolated Prowlarr comparison reader on its dedicated private exit link";
   options.fleet.daedalus.statusPort = lib.mkOption {
     type = lib.types.port;
     default = 7787;
@@ -758,7 +748,6 @@ in
       [
         "edge"
         "metrics"
-        "indexer"
         "feeds"
         "services"
         "cloudflare"
@@ -775,7 +764,6 @@ in
             {
               edge = 64001;
               metrics = 64002;
-              indexer = 64003;
               feeds = 64004;
               services = 64005;
               cloudflare = 64006;
@@ -930,18 +918,6 @@ in
       "zfs-scrub"
       "zfs-zed"
     ];
-    system.build.daedalusActionsCheck =
-      lib.mkIf (import ./daedalus-lib.nix { inherit config lib pkgs; }).haveGithubApp
-        (
-          import ./actions-check.nix {
-            inherit
-              config
-              lib
-              pkgs
-              edge
-              ;
-          }
-        );
     fleet.statePaths.${dataDir}.mode = "0700";
     fleet.statePaths.${storeDir}.mode = "0700";
 
@@ -968,7 +944,6 @@ in
       (clientDir edgeDir)
       "d ${controllerDir} 0700 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
     ]
-    ++ lib.optional indexerComparison (serverDir indexerUser indexerDir)
     ++ lib.optional metricsReader (serverDir metricsUser metricsDir)
     ++ lib.optional feedReader (serverDir feedsUser feedsDir)
     ++ lib.optional servicesReader (serverDir servicesUser servicesDir)
@@ -1007,17 +982,6 @@ in
           in
           lib.length (lib.unique uids) == lib.length uids;
         message = "fleet.daedalus.adapterUids: each adapter needs a uid of its own.";
-      }
-      {
-        assertion =
-          !indexerComparison
-          || (
-            builtins.attrNames indexerPlan.peers == [ "prowlarr" ]
-            && builtins.length indexerPlan.attachments == 1
-            && (config.fleet.privateExitLinks.${indexerPeer.bridge}.reader or null) == "daedalus-indexer"
-            && (config.sops.secrets ? daedalus-service-keys)
-          );
-        message = "Indexer comparison requires its own private Prowlarr link and dashboard key store.";
       }
       {
         assertion = !privateWeb || config.fleet.daedalus.source == "local";
@@ -1163,20 +1127,6 @@ in
         };
 
       }
-      (lib.mkIf indexerComparison {
-        daedalus-indexer = mkRootlessContainer {
-          inherit (indexerUser) user;
-          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
-          imageStream = edgeImage;
-          cmd = [ "--indexer-daemon" ];
-          volumes = [
-            "${indexerDir}:/run/queries:rw"
-            "/run/daedalus-indexer-binding/key:/run/binding/prowlarr-key:ro"
-            "${pkgs.writeText "prowlarr-peer" "${indexerAddress}:${toString indexerPeer.port}"}:/run/binding/prowlarr-peer:ro"
-          ];
-          extraOptions = edgeOptions "--check-indexer";
-        };
-      })
       (lib.mkIf servicesReader {
         daedalus-services = mkRootlessContainer {
           inherit (servicesUser) user;
@@ -1313,11 +1263,6 @@ in
                 ]
               ) config.fleet.data
             )
-            # Same primary tunnel as the publishing export. All Gluetun
-            # instances share the image pin. No name comes from the caller.
-            // lib.optionalAttrs (config.fleet.vpnEgress != { }) {
-              DAEDALUS_GLUE_BANNER = (builtins.head (builtins.attrValues config.fleet.vpnEgress)).container;
-            }
             //
               lib.optionalAttrs
                 (
@@ -1641,6 +1586,9 @@ in
           "DAEDALUS_CONTROLLER_EXPORT=/run/daedalus-export"
           "HOME=${config.fleet.operator.home}"
           "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+          # glibc keeps an arena per busy thread, up to 8 a core, and gives
+          # little of one back; 14 were mapped at the 380 MB peaks.
+          "MALLOC_ARENA_MAX=2"
         ]
         ++ map (input: "DAEDALUS_${metricInputs.${input}}_SOCKET=${inputSocket input}") selectedMetrics
         # A compared input: the controller's own read, beside the app's.
@@ -1705,6 +1653,12 @@ in
           # (settings.zones, agent/src/service/web/site.rs).
           "DAEDALUS_CLOUDFLARE_SOCKET=${cloudflareDir}/cloudflare.sock"
         ]
+        # With the legacy sign-in off the controller checks the shotter's reader
+        # token itself (agent/src/service/web/sole.rs), against the file the app
+        # is handed (fleet.dashboard.shotter).
+        ++ lib.optionals (
+          config.fleet.daedalus.browserSignIn == "only" && config.fleet.dashboard ? shotter
+        ) (map (file: "DAEDALUS_READER_TOKEN_FILE=${file}") config.fleet.dashboard.shotter.envFiles)
         # Where site.get's Grafana link points (fleet.dashboard.monitoring).
         ++ lib.optional (
           config.fleet.dashboard ? monitoring

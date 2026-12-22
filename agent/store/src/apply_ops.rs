@@ -56,6 +56,20 @@ impl State {
     }
 }
 
+/// What every direct publication of the registry holds (the unique index
+/// `active_target`): site/apps.json itself.
+const REGISTRY: &str = "site/apps.json";
+
+/// A direct registration nobody has settled yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Registration {
+    pub row: i64,
+    /// The root helper's run, and the status file's `id`.
+    pub run: String,
+    /// The bytes it writes to site/apps.json.
+    pub sha256: [u8; 32],
+}
+
 /// One operation as recorded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Operation {
@@ -235,6 +249,68 @@ impl Store {
         Ok(())
     }
 
+    /// Record a direct registration as begun, before its run is asked for:
+    /// refused in the same write transaction while an Apply or another
+    /// registration is unsettled. `apply_op_intent_with_registry` refuses
+    /// the other way round.
+    pub fn registration_begin(
+        &mut self,
+        f: crate::ownership::Fence,
+        run: &str,
+        sha256: &[u8; 32],
+    ) -> Result<i64> {
+        ensure!(hex16(run), "a run id is sixteen lowercase hex");
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if installed(&tx)? {
+            ensure!(
+                !tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM apply_operations WHERE state IN('intent','started'))",
+                    [],
+                    |r| r.get::<_, bool>(0)
+                )?,
+                "an Apply is not settled"
+            );
+        }
+        let request = crate::ownership::Request {
+            principal: "controller",
+            operation: "register",
+            target: REGISTRY,
+            key: run,
+            intent: sha256,
+        };
+        let crate::ownership::Admission::New(row) = Self::reserve(&tx, f, request)? else {
+            anyhow::bail!("a run registers once");
+        };
+        tx.execute("UPDATE runs SET state='uncertain' WHERE id=?", [row])?;
+        tx.commit()?;
+        Ok(row)
+    }
+
+    /// The direct registration not yet settled, if any (`observe` settles it).
+    pub fn registration_unsettled(
+        &self,
+        f: crate::ownership::Fence,
+    ) -> Result<Option<Registration>> {
+        crate::ownership::require(&self.0, f, false)?;
+        Ok(self
+            .0
+            .query_row(
+                "SELECT id,request_key,intent FROM runs
+                 WHERE family=? AND generation=? AND target=? AND state='uncertain'",
+                params![f.family, f.generation, REGISTRY],
+                |r| {
+                    Ok(Registration {
+                        row: r.get(0)?,
+                        run: r.get(1)?,
+                        sha256: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
     /// The helper started the operation's run.
     pub fn apply_op_started(&mut self, id: &str, run: &str) -> Result<()> {
         ensure!(hex16(run), "a run id is sixteen lowercase hex");
@@ -407,5 +483,62 @@ mod tests {
             .apply_op_intent_with_registry(B, &[1; 32], "base", "op", Some(f))
             .is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Two doors at once, each on its own connection: exactly one gets in,
+    /// whichever pair it is, and the next only once that one settles.
+    #[test]
+    fn one_publication_at_a_time_whoever_asks_first() {
+        use crate::ownership::{Executor, Fence, Observation};
+        let f = Fence {
+            family: "deploy",
+            epoch: "e",
+            executor: Executor::Rust,
+            generation: 1,
+        };
+        let apply = |s: &mut Store, id: &str| {
+            s.apply_op_intent_with_registry(id, &[1; 32], "base", "op", Some(f))
+                .is_ok()
+        };
+        let register = |s: &mut Store, id: &str| s.registration_begin(f, id, &[2; 32]).is_ok();
+        type Door<'a> = &'a (dyn Fn(&mut Store, &str) -> bool + Sync);
+        let pairs: [(&str, Door, Door); 3] = [
+            ("two Applies", &apply, &apply),
+            ("an Apply and a registration", &apply, &register),
+            ("two registrations", &register, &register),
+        ];
+        for (what, one, two) in pairs {
+            let (dir, mut s) = store("race");
+            s.enroll_owned(f, &[5; 32], |_| Ok(())).unwrap();
+            // Neither had ever run here: the first Apply installs its table.
+            for round in 0..20 {
+                let file = dir.canonicalize().unwrap().join("core.sqlite");
+                let line = std::sync::Barrier::new(2);
+                let ask = |door: Door, id: String| {
+                    let mut s = Store::open(&file).unwrap();
+                    line.wait();
+                    door(&mut s, &id)
+                };
+                let (a, b) = (format!("{round:015x}a"), format!("{round:015x}b"));
+                let (a, b) = std::thread::scope(|t| {
+                    let a = t.spawn(|| ask(one, a));
+                    let b = t.spawn(|| ask(two, b));
+                    (a.join().unwrap(), b.join().unwrap())
+                });
+                assert!(a != b, "{what}: {a} and {b}");
+                // While it is unsettled, one that comes later is refused too.
+                assert!(!apply(&mut s, A) && !register(&mut s, B), "{what}");
+                let op = s.apply_op_unsettled().unwrap();
+                let direct = s.registration_unsettled(f).unwrap();
+                assert!(op.is_some() != direct.is_some(), "{what}");
+                if let Some(op) = op {
+                    s.apply_op_settle(&op.id, State::Failed, None).unwrap();
+                }
+                if let Some(r) = direct {
+                    s.observe(f, r.row, Observation::NotApplied).unwrap();
+                }
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 }

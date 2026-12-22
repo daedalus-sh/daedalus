@@ -1,5 +1,4 @@
-//! Fixed network queries only. The resident reader and one-shot diagnostic
-//! share the same frame validation, projection and disconnect handling.
+//! Fixed network queries only, for the resident metrics reader.
 use super::outbound::{fetch, Endpoint};
 use daedalus_queries::loki::gaming;
 use daedalus_queries::{loki::ddns, summary::Summary, Daily};
@@ -23,20 +22,6 @@ pub fn daemon() -> io::Result<()> {
     super::listener::listen(SOCKET, 8, Duration::from_secs(longest), |client| {
         serve(client, SERVICE)
     })
-}
-
-pub fn run() -> io::Result<()> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?
-        .block_on(async {
-            timeout(Duration::from_secs(8), async {
-                let client = UnixStream::connect("/run/queries/daily.sock").await?;
-                serve(client, SERVICE).await
-            })
-            .await
-            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
-        })
 }
 
 async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {

@@ -1,9 +1,7 @@
-//! 6.3.4 (dormant): when the gateway sync runs, while Rust owns the
-//! machines. Node's `host/gateway-sync.ts` keeps one summary and one run in
-//! flight per process: a five-minute timer, a request after each policy
-//! save run a few seconds after the last of a burst, and "sync now", which
-//! shares the run in flight. Here the same, on one thread of its own: the
-//! work itself is the service's (`service/web/nodes/gateway.rs`), handed in
+//! When the gateway sync runs: one summary and one run in flight, on one
+//! thread of its own. A five-minute timer, a request after each policy save
+//! run a few seconds after the last of a burst, and "sync now", which shares
+//! the run in flight. The work itself is the service's (`service/web/nodes/gateway.rs`), handed in
 //! by [`run`]; the executor and the controller's API only ask.
 use daedalus_controller_core::litellm::Summary;
 use std::sync::{Condvar, Mutex, OnceLock};

@@ -2,16 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { nixModulesOf } from './manifest'
-import {
-  inTabOrder,
-  mergeSlices,
-  type PageOption,
-  pageFile,
-  pagesByTab,
-  pagesOn,
-  partsOf,
-  switchOf,
-} from './pages'
+import { inTabOrder, type PageOption, pageFile, pagesByTab, partsOf, switchOf } from './pages'
 import { moduleById } from './registry'
 
 const app = new URL('../../..', import.meta.url).pathname
@@ -38,42 +29,9 @@ describe('a module page', () => {
     expect(pagesByTab({}).size).toBe(0)
   })
 
-  it('merges the slices of a tab, refusing a key two of them answer', () => {
-    expect(
-      mergeSlices([
-        { from: 'media', fields: { vpn: 1 } },
-        { from: 'a', fields: { qbt: 2 } },
-      ]),
-    ).toEqual({ vpn: 1, qbt: 2 })
-    expect(() =>
-      mergeSlices([
-        { from: 'a', fields: { version: 1 } },
-        { from: 'b', fields: { version: 2 } },
-      ]),
-    ).toThrow(/b and a both answer `version`/)
-  })
-
-  it('merges a shared table by its disjoint keys, and joins shared rows in order', () => {
-    const tv = { available: { qbt: 1, nzb: 2 }, rows: ['a'] }
-    expect(
-      mergeSlices([
-        { from: 'tv', fields: tv },
-        { from: 'shelf', fields: { available: { shelfmark: 3 }, rows: ['b'] } },
-      ]),
-    ).toEqual({ available: { qbt: 1, nzb: 2, shelfmark: 3 }, rows: ['a', 'b'] })
-    // A slice is never written through: the merge holds copies.
-    expect(tv).toEqual({ available: { qbt: 1, nzb: 2 }, rows: ['a'] })
-    expect(() =>
-      mergeSlices([
-        { from: 'a', fields: { available: { qbt: 1 } } },
-        { from: 'b', fields: { available: { qbt: 2 } } },
-      ]),
-    ).toThrow(/b and a both answer `available\.qbt`/)
-  })
-
   // Every page this build gathered (scripts/module-pages.mjs) draws a tab
   // with a module that fronts it: one its category lists or whose module joins
-  // it in faces (host/modules.ts `frontedBy`: a box module names its own join,
+  // it in faces (a box module names its own join,
   // the engine's row need not), or one with no category row whose module
   // declares it, under its own name, in faces.
   const files = existsSync(gathered)
@@ -92,33 +50,6 @@ describe('a module page', () => {
     expect(page?.category).toBe(category)
     expect(typeof page?.label, `${module} names no ${category}/${tab}`).toBe('string')
   })
-
-  it('feeds a tab from a data file named like its view', () => {
-    expect(pageFile('../module-pages/grocy/health.pantry.data.ts', 'data')).toEqual({
-      module: 'grocy',
-      category: 'health',
-      tab: 'pantry',
-    })
-    expect(pageFile('../module-pages/grocy/health.pantry.page.tsx', 'data')).toBeNull()
-    expect(pageFile('../module-pages/grocy/health.pantry.data.ts')).toBeNull()
-  })
-
-  // A data file runs on the server with the module's calls handed to it
-  // (host/modules.ts), so it reaches nothing but its own folder: no server
-  // code, no shell, no other module. Type imports are erased and allowed.
-  // And it feeds a view: data with no page beside it draws nothing.
-  it.each(files.filter((f) => pageFile(f, 'data') !== null))(
-    '%s imports only its own folder and feeds a view beside it',
-    (f) => {
-      const text = readFileSync(join(app, 'src', f), 'utf8')
-      const specs = [
-        ...text.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]([^'"]+)['"]/gm),
-        ...text.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g),
-      ].map((m) => m[1] ?? '')
-      expect(specs.filter((s) => !s.startsWith('./'))).toEqual([])
-      expect(existsSync(join(app, 'src', f.replace(/\.data\.ts$/, '.page.tsx')))).toBe(true)
-    },
-  )
 })
 
 describe('a switch tab', () => {
@@ -200,15 +131,6 @@ describe('a switch tab', () => {
 })
 
 describe('a page of a module switched off', () => {
-  const page = (module: string) => ({ module, category: 'ai', tab: 'consumers' })
-  const state = (m: string) => (m === 'n8n' ? 'off' : m === 'gone' ? 'absent' : 'on')
-
-  it('does not run: its calls are not declared on the box', () => {
-    expect(pagesOn([page('open-webui'), page('n8n'), page('gone')], state)).toEqual([
-      page('open-webui'),
-    ])
-  })
-
   it('is not drawn, while the category’s own part always is', () => {
     const parts = [
       { module: 'ai', View: 'ai', yields: true },

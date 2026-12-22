@@ -18,12 +18,16 @@ use crate::controller::{machines, providers};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
     ownership::{
-        machines::{Image, Settled, FAMILY},
+        machines::{Doubt, Image, Settled, FAMILY},
         Admission, Executor, Fence, Request,
     },
     Store,
 };
 use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, MutexGuard},
+};
 
 /// What the executor does outside the store.
 pub trait Effects {
@@ -216,6 +220,7 @@ pub fn run(
         Admission::New(run) => run,
         Admission::Existing(_) => bail!("this request ran already; it is reconciled, not repeated"),
     };
+    let _running = Running::start(store, run);
     store.begin_effect(t.fence, run, t.request, true)?;
     // Whether each write changed a row, and each effect's answer, by step.
     let mut changed = vec![false; steps.len()];
@@ -393,6 +398,43 @@ pub trait Inspect {
     fn inspect(&mut self, body: &Value, since: &str) -> Result<Option<bool>>;
 }
 
+/// The runs this process is in the middle of, by store and run. Each is
+/// `uncertain` in the store until it settles, exactly like one a crash left,
+/// and only this tells the two apart.
+static RUNNING: Mutex<BTreeSet<(String, i64)>> = Mutex::new(BTreeSet::new());
+
+fn running() -> MutexGuard<'static, BTreeSet<(String, i64)>> {
+    RUNNING.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// One run in progress, from before its first effect until it returns: with
+/// an answer lost, it is `reconcile`'s from then on.
+struct Running((String, i64));
+
+impl Running {
+    fn start(store: &Store, run: i64) -> Self {
+        let key = (store.path().unwrap_or_default().to_owned(), run);
+        running().insert(key.clone());
+        Self(key)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        running().remove(&self.0);
+    }
+}
+
+/// The runs in doubt that nobody is running. The set stays locked over the
+/// read, so a run that settles or begins meanwhile is never taken for one.
+fn abandoned(store: &Store, f: Fence<'_>) -> Result<Vec<Doubt>> {
+    let running = running();
+    let path = store.path().unwrap_or_default();
+    let mut doubts = store.doubts(f)?;
+    doubts.retain(|d| !running.contains(&(path.to_owned(), d.run)));
+    Ok(doubts)
+}
+
 /// One pass over the runs in doubt, settling each one evidence allows:
 /// applied when something of it landed (the lost step, or one before it),
 /// cancelled when nothing did. One with nothing to inspect (a forward the
@@ -402,8 +444,9 @@ pub trait Inspect {
 /// rest wait for the next pass; none is ever run again. Settled while
 /// paused too: a handoff waits on this.
 pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> Result<usize> {
-    let mut settled = 0;
-    for d in store.doubts(f)? {
+    let doubts = abandoned(store, f)?;
+    let (found, mut settled) = (doubts.len(), 0);
+    for d in doubts {
         let outcome = if d.step.is_null() || d.step["step"] == "forward" {
             Settled::Unknown
         } else {
@@ -419,12 +462,14 @@ pub fn reconcile(store: &mut Store, f: Fence<'_>, inspect: &mut dyn Inspect) -> 
         };
         store.settle(f, d.run, outcome)?;
         if outcome == Settled::Unknown {
+            crate::service::faults::run_unknown();
             tracing::warn!(run = d.run, step = %d.step, "a run in doubt may or may not have run: shown to the operator, never sent again");
         } else {
             tracing::info!(run = d.run, ?outcome, "a run in doubt settled on evidence");
         }
         settled += 1;
     }
+    crate::service::faults::runs_waiting(found - settled);
     Ok(settled)
 }
 

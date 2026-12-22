@@ -1,3 +1,4 @@
+import type { AoeGame, AoeList, AoeLive } from '../core/aoe/read'
 import { servedByController } from '../host/controller-served'
 import { asValidator, int, literal, obj, str, withMessage } from '../lib/contract/decode'
 import { adminFn, readFn } from './fn'
@@ -8,21 +9,17 @@ import { adminFn, readFn } from './fn'
 // The game's picture is the League tab's (server/league.ts
 // `fetchLeagueScreenFn`).
 
-type Read = typeof import('../core/aoe/read')
-
 export const fetchAoeLiveFn = readFn.handler(
-  async (): Promise<Awaited<ReturnType<Read['readLive']>>> => servedByController('aoe.now'),
+  async (): Promise<AoeLive> => servedByController('aoe.now'),
 )
 
 export const fetchAoeGamesFn = readFn.handler(
-  async (): Promise<Awaited<ReturnType<Read['readGames']>>> => servedByController('aoe.history'),
+  async (): Promise<AoeList> => servedByController('aoe.history'),
 )
 
 export const fetchAoeGameFn = readFn
   .validator(asValidator(withMessage(obj({ key: str }), 'expected { key }')))
-  .handler(
-    async (): Promise<Awaited<ReturnType<Read['readGame']>>> => servedByController('aoe.match'),
-  )
+  .handler(async (): Promise<AoeGame | null> => servedByController('aoe.match'))
 
 /** Say what an unknown id is ("tech 906"); an empty name forgets it. */
 export const teachAoeNameFn = adminFn

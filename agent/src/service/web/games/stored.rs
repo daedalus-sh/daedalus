@@ -1,7 +1,6 @@
 //! 6.3.5: a League frame's stored size, computed when the game loop writes
 //! it. Postgres's `pg_column_size(body)` was what `league.match` reports as
-//! each key's `bytes`; the mirror used to ask Postgres for it after sending a
-//! frame (`frame_bytes`). Replication stopped in 6.3.5 and the app's table
+//! each key's `bytes`. Replication stopped in 6.3.5 and the app's table
 //! went in 6.3.6, so the controller works it out the way Postgres stored the
 //! row, and the figure stays the one the page has always shown:
 //!
@@ -19,9 +18,7 @@
 //! The lz4 is the reference library's `LZ4_compress_default` (lz4.c,
 //! 1.10.0, the version the cluster links), replayed here for its length
 //! alone. Checked against every frame Postgres held on 2026-12-19: 6,110
-//! bodies, 677 of them compressed, all equal. When a frame does reach
-//! Postgres again (the way back), the size Postgres reports replaces this
-//! one (store history/own.rs `frame_bytes`).
+//! bodies, 677 of them compressed, all equal.
 use super::super::reports::{number, J};
 use super::jsonb::numeric;
 

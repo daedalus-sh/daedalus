@@ -14,6 +14,12 @@
 #   unit below starts the root oneshot, which mints the code as the operator
 #   and writes it to the screen, never to the journal. With no screen on the
 #   box the request prints into nothing, and the SSH verb is the way.
+#   While a code still works the request mints none and the screen says so.
+#
+# And the way back in for the box itself: `daedalus-access-repair`, run as
+# root with the controller stopped, when a cut-off write, a restored
+# database or a new disk left the store and the enrollment witness in
+# disagreement and the controller will not start (host/access-repair.sh).
 {
   config,
   lib,
@@ -22,24 +28,15 @@
 }:
 
 let
-  inherit (import ./daedalus-lib.nix { inherit config lib pkgs; }) mkAgent controllerDataDir;
+  inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
+    mkAgent
+    controllerDataDir
+    accessVars
+    ;
   cfg = config.fleet.daedalus;
   on = config.fleet.modules.daedalus.enable && cfg.browserSignIn != "off";
   tty = cfg.recovery.consoleTty;
   request = "${controllerDataDir}/console-request";
-  # The controller's binding to the enrollment authority, as the host gave
-  # it: once enrollment is Rust's the store opens only under it.
-  binding = lib.filter (lib.hasPrefix "DAEDALUS_ENROLLMENT_") (
-    lib.toList (config.systemd.services.daedalus-controller.serviceConfig.Environment or [ ])
-  );
-  vars = {
-    STORE = "${config.fleet.machineState}/controller/core.sqlite";
-    DATA_DIR = controllerDataDir;
-    OPERATOR = config.fleet.operator.user;
-    SITE = "https://${config.fleet.webApps.daedalus.hostname}";
-    MODE = cfg.browserSignIn;
-    BINDING = binding;
-  };
   inputs = [
     pkgs.coreutils
     pkgs.util-linux # setpriv
@@ -47,20 +44,29 @@ let
   console = mkAgent {
     name = "daedalus-access-console";
     runtimeInputs = inputs;
-    inherit vars;
+    vars = accessVars;
     files = [
-      ./host/console-code.sh
+      ./host/access-agent.sh
       ./host/access-console.sh
+    ];
+  };
+  repair = mkAgent {
+    name = "daedalus-access-repair";
+    runtimeInputs = inputs;
+    vars = accessVars;
+    files = [
+      ./host/access-agent.sh
+      ./host/access-repair.sh
     ];
   };
   print = mkAgent {
     name = "daedalus-console-print";
     runtimeInputs = inputs;
-    vars = vars // {
+    vars = accessVars // {
       TTY = tty;
     };
     files = [
-      ./host/console-code.sh
+      ./host/access-agent.sh
       ./host/console-print.sh
     ];
   };
@@ -80,7 +86,12 @@ in
 
   config = lib.mkIf on (
     lib.mkMerge [
-      { environment.systemPackages = [ console ]; }
+      {
+        environment.systemPackages = [
+          console
+          repair
+        ];
+      }
       (lib.mkIf (tty != null) {
         systemd.services.daedalus-controller.serviceConfig.Environment = [
           "DAEDALUS_CONSOLE_REQUEST=${request}"

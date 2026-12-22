@@ -1,21 +1,4 @@
-import type { Ctx } from '../../../core/ctx'
 import type { VersionUpdateStatus } from '../../../host/update-status'
-import { wanHost } from './shared'
-
-// The Factorio tab: the pinned version against Wube's, the game's own
-// lifecycle and joins from its log, the devs' feed and the wiki's notes.
-//
-// ofsm does not manage the game version. It downloads exactly
-// $FACTORIO_VERSION on every container start, so the string pinned in
-// nix/modules/factorio/factorio.nix IS the running version — it reaches this file
-// through daedalus's own env rather than being read back off the server, which
-// has no unauthenticated endpoint to read it from anyway.
-//
-// Everything about what is CURRENT (Wube's stable and upgrade graph, the
-// devs' feed, the wiki's notes, and the move worth offering) is the
-// controller's feed reader's (`gaming.factorio.feeds`,
-// agent/src/service/web/daily/inputs/vendors.rs): this leaves each field as a
-// failed read gives it, and the fill replaces them.
 
 export type FactorioData = {
   logState?: 'pending' | 'available' | 'disabled' | 'unavailable'
@@ -55,9 +38,18 @@ export type FactorioData = {
     since: number | null
   }
   /** Who came and went, newest first — same record Minecraft reads. */
-  events: { at: number; who: string; kind: 'join' | 'leave' }[]
+  events: {
+    at: number
+    who: string
+    kind: 'join' | 'leave'
+  }[]
   /** The devs' feed — release posts and Friday Facts, newest first. */
-  news: { title: string; url: string; date: string; kind: 'release' | 'fff' | 'post' }[]
+  news: {
+    title: string
+    url: string
+    date: string
+    kind: 'release' | 'fff' | 'post'
+  }[]
   /**
    * Per-release notes, newest first. The releases between installed and
    * stable when there are any; otherwise the one that is running, so the
@@ -68,7 +60,10 @@ export type FactorioData = {
     date: string
     /** Where the full notes live: the wiki page section for that release. */
     url: string
-    sections: { name: string; items: string[] }[]
+    sections: {
+      name: string
+      items: string[]
+    }[]
     /** True when the section lists were cut to ten items. */
     truncated: boolean
   }[]
@@ -79,41 +74,6 @@ export type FactorioData = {
 }
 
 /** One version the server can move to. */
-export type FactorioOption = { version: string }
-
-const PORT = 34197
-
-export async function loadFactorio(ctx: Ctx): Promise<FactorioData> {
-  const installed = ctx.env('FACTORIO_VERSION') ?? null
-  const { readVersionUpdateStatus } = await import('../../../host/update-status')
-  // The container's liveness and the game's own lines (state, joins, leaves)
-  // are the controller's to fill (`gaming.factorio.metrics`, `gaming.activity.loki`).
-  const versionStatus = await readVersionUpdateStatus(ctx)
-  return {
-    logState: 'pending' as const,
-    metricsState: 'pending' as const,
-    factorio: {
-      installed,
-      stable: null,
-      behind: [],
-      // NOT the admin hostname: the game speaks its own UDP protocol straight
-      // to the router-forwarded port and never touches traefik. The DDNS name
-      // tracks this house's WAN address AND is short-circuited to the LAN
-      // address by pi-hole, so this one string is what every player types,
-      // wherever they are sitting.
-      connect: `${await wanHost()}:${String(PORT)}`,
-      port: PORT,
-      adminUrl: ctx.hosts.base('factorio-admin'),
-    },
-    live: {
-      containerUp: null,
-      game: null,
-      since: null,
-    },
-    events: [],
-    news: [],
-    changelog: [],
-    options: [],
-    versionStatus,
-  }
+export type FactorioOption = {
+  version: string
 }

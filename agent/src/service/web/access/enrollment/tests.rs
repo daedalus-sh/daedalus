@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs,
     os::unix::fs::{MetadataExt, PermissionsExt},
+    path::Path,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -105,6 +106,36 @@ async fn device_pair_ticket_cannot_enroll_a_machine() -> Result<()> {
     .await
 }
 
+/// The browser's session check while a machine's report keeps the witness:
+/// the store cannot say, which is no answer about the session.
+async fn a_busy_witness_never_says_signed_out(
+    file: &Path,
+    witness: &Path,
+    host: Authority,
+) -> Result<()> {
+    struct Guard(Authority, PathBuf);
+    impl daedalus_people::EnrollmentAuthority for Guard {
+        fn fence(&self) -> daedalus_store::ownership::Fence<'_> {
+            self.0.fence(Executor::Rust, 2)
+        }
+        fn witness(&self) -> &Path {
+            &self.1
+        }
+    }
+    let people = People::open_guarded(file, Box::new(Guard(host, witness.into())))?;
+    let gate = Gate::new(Some(Arc::new(people)), "https://example.invalid");
+    let mut headers = HeaderMap::new();
+    let cookie = format!("{COOKIE_SECURE}={}", "A".repeat(43));
+    headers.insert(header::COOKIE, cookie.parse()?);
+    let access = Access::SignIn;
+    assert_eq!(gate.decide(&headers, access).await?, Decision::Absent);
+    let hold = fs::File::open(witness)?;
+    hold.lock()?;
+    let refused = gate.decide(&headers, access).await.unwrap_err();
+    assert!(refused.is::<Down>());
+    Ok(())
+}
+
 async fn exchange(
     purpose: Purpose,
     challenge_path: &str,
@@ -169,7 +200,11 @@ async fn exchange(
     db.enable_invitations(f)?;
     db.initialize_enrollment_witness(&witness, f)?;
     db.witnessed_enrollment(&witness, f, |s| s.bind_legacy_peers(f, &[], &[]))?;
-    drop(a);
+    if purpose == Purpose::Machine {
+        a_busy_witness_never_says_signed_out(&file, &witness, a).await?;
+    } else {
+        drop(a);
+    }
     let mut host = Host {
         authority: &root,
         witness: &witness,
@@ -219,7 +254,7 @@ async fn exchange(
         slot: Semaphore::new(1),
     }));
     let probe = || Http::head(challenge_path).body(full("")).unwrap();
-    let mut plain = Gate::new(gate.people.clone(), "http://localhost");
+    let mut plain = Gate::new(gate.people.get().cloned(), "http://localhost");
     plain.enrollment = gate.enrollment.clone();
     assert_eq!(send(Arc::new(plain), probe()).await?.0, 503);
     let gate = Arc::new(gate);

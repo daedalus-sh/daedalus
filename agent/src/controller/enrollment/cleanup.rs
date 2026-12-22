@@ -109,13 +109,20 @@ pub fn start(identity: Identity, stop: &Shutdown) -> Result<()> {
     std::thread::Builder::new()
         .name("enrollment-cleanup".into())
         .spawn(move || {
-            let mut failing = false;
+            let mut failing: Option<String> = None;
             loop {
-                let failed = worker.poll().is_err();
-                if failed && !failing {
-                    tracing::warn!("enrollment cleanup incomplete, retrying");
-                } else if !failed && failing {
-                    tracing::info!("enrollment cleanup recovered");
+                let failed = worker.poll().err().map(|e| {
+                    if daedalus_store::from_store(&e) {
+                        crate::service::faults::store_error("cleanup");
+                    }
+                    format!("{e:#}")
+                });
+                match &failed {
+                    Some(error) if failing.as_ref() != Some(error) => {
+                        tracing::warn!(%error, "enrollment cleanup incomplete, retrying");
+                    }
+                    None if failing.is_some() => tracing::info!("enrollment cleanup recovered"),
+                    _ => {}
                 }
                 failing = failed;
                 if stop.wait(Duration::from_secs(5)) {

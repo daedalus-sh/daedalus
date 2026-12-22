@@ -209,6 +209,7 @@ fn assign(alias: &str, expected: u64, machine: Option<&str>) -> Bind {
     Bind {
         alias: alias.into(),
         expected,
+        floor: 0,
         machine: machine.map(str::to_owned),
         kind: "lemonade".into(),
         model: "Qwen3-8B-GGUF".into(),
@@ -287,9 +288,30 @@ fn a_binding_is_stored_with_its_revision_and_carried() {
         nodes::bindings_of(back.bytes.as_bytes()).unwrap()["chat"].revision,
         4
     );
-    // Withdrawing an alias never bound writes nothing.
-    let none = plan_bind(&t, Some(&assign("small", 0, None)), Some(file), &base).unwrap();
-    assert!(!none.changed);
+    // An alias only discovered can be withdrawn: that is recorded. One that
+    // nothing ever served writes nothing.
+    let mut small = assign("small", 0, None);
+    let off = plan_bind(&t, Some(&small), Some(file), &base).unwrap();
+    let held = nodes::bindings_of(off.bytes.as_bytes()).unwrap();
+    assert_eq!(
+        (held["small"].machine.as_ref(), held["small"].revision),
+        (None, 1)
+    );
+    small.model.clear();
+    assert!(
+        !plan_bind(&t, Some(&small), Some(file), &base)
+            .unwrap()
+            .changed
+    );
+    // The writer follows revision 7 and an older file was restored: the next
+    // assignment is newer than both.
+    let mut after = assign("chat", 0, Some("00000000000000a1"));
+    after.floor = 7;
+    let held = plan_bind(&t, Some(&after), Some(file), &base).unwrap();
+    assert_eq!(
+        nodes::bindings_of(held.bytes.as_bytes()).unwrap()["chat"].revision,
+        8
+    );
     // A machine the rows do not hold (revoked, or a phone) is refused; this box is not.
     for gone in ["00000000000000c3", "00000000000000d4", "ffffffffffffffff"] {
         assert_eq!(

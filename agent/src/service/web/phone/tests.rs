@@ -30,13 +30,19 @@ struct Fake {
     sources: J,
     machines: J,
     calls: Mutex<Vec<(String, String)>>,
+    /// Each device's last list; a case's `shown` is what its own was.
+    shown: Mutex<HashMap<String, String>>,
 }
 impl Fake {
     fn new(sources: J, machines: J) -> Self {
+        let node = who_of(&fixtures()).id;
+        let shown = text(get(&sources, "shown")).map(|d| (node, d));
+        let shown = Mutex::new(shown.into_iter().collect());
         Self {
             sources,
             machines,
             calls: Mutex::new(Vec::new()),
+            shown,
         }
     }
     fn answer_of(&self, kind: &str, name: &str) -> Result<J, Fail> {
@@ -191,6 +197,8 @@ impl Source for Fake {
             let a = field(f, "answer");
             Ok(if let Some(r) = get(a, "$refused") {
                 Flow::Refused(string(field(r, "code")), string(field(r, "reason")))
+            } else if let Some(c) = get(a, "$changed") {
+                Flow::Changed(string(field(c, "reason")), field(c, "now").clone())
             } else if let Some(t) = get(a, "$threw") {
                 Flow::Threw(string(t))
             } else if let Some(c) = get(a, "$controller") {
@@ -217,6 +225,9 @@ impl Source for Fake {
                 None => Ok(v.clone()),
             }
         })
+    }
+    fn shown(&self) -> &Mutex<HashMap<String, String>> {
+        &self.shown
     }
     fn alert_counts(&self) -> Fut<'_, Result<J, Fail>> {
         Box::pin(async move { self.own("alerts") })
@@ -317,6 +328,47 @@ async fn every_fixture_answers_as_the_app_does() {
     }
     // Every operation this side answers has at least one case.
     assert_eq!(seen.into_iter().collect::<Vec<_>>(), HANDLED.to_vec());
+}
+
+/// The installed app's Apply has no digest: it is held to the list this
+/// very device was last answered, which never says it carries one.
+#[tokio::test]
+async fn an_apply_is_held_to_the_list_its_device_was_shown() {
+    let fx = fixtures();
+    let catalog = all_rust();
+    let J::Arr(cases) = field(&fx, "cases") else {
+        panic!("cases")
+    };
+    let call = |name: &str| {
+        let case = cases.iter().find(|c| string(field(c, "name")) == name);
+        let Plan::Rust(call) = call_of(&catalog, case.unwrap()) else {
+            panic!("{name}")
+        };
+        call
+    };
+    let (read, write) = (call("the Apply bar"), call("apply, started"));
+    let sources = r#"{"applyBar":{"changed":[],"digest":"cd34","status":{"state":"idle"}},
+        "flows":{"apply":{"input":{"digest":"cd34"},"answer":{"id":"r","changed":[]}}}}"#;
+    let fake = Fake::new(reports::parse(sources).unwrap(), J::Arr(vec![]));
+    let node = who_of(&fx);
+    let other = Who {
+        id: "1111111111111111".into(),
+        ..node.clone()
+    };
+    let refused = answer(&fake, &write, &node).await;
+    assert_eq!(body_of(&refused).0.as_u16(), 409);
+    let shown = answer(&fake, &read, &node).await;
+    assert_eq!(
+        body_of(&shown).1,
+        r#"{"changed":[],"status":{"state":"idle"}}"#
+    );
+    // Another device has not seen it.
+    let refused = answer(&fake, &write, &other).await;
+    assert_eq!(body_of(&refused).0.as_u16(), 409);
+    assert_eq!(fake.writes(), 0);
+    let ran = answer(&fake, &write, &node).await;
+    assert_eq!(body_of(&ran).0.as_u16(), 200);
+    assert_eq!(fake.writes(), 1);
 }
 
 #[tokio::test]
@@ -573,7 +625,7 @@ fn a_query_decodes_as_url_search_params_does() {
             ("e".into(), "€".into()),
         ]
     );
-    assert_eq!(query_of("a=1&a=2"), None);
+    assert_eq!(query_of("a=1&a=2"), Err("a".to_owned()));
     assert_eq!(query_of("a%3D=1&a==2").unwrap()[1].1, "=2");
     assert_eq!(
         uri_decoded("%7B%22a%22%3A1%7D").as_deref(),

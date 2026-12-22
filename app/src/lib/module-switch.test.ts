@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  hiddenProjectChangeWords,
-  moduleChangeWords,
-  siteBarFields,
-  webChangeWords,
-} from './module-switch'
+import { hiddenProjectChangeWords, moduleChangeWords, webChangeWords } from './module-switch'
 
 describe('the Apply bar words for a switch', () => {
   it('names each moved id, and a removed entry as the host’s word', () => {
@@ -29,13 +24,6 @@ describe('the Apply bar words for a switch', () => {
     ])
     expect(webChangeWords(undefined, { a: { label: 'x', public: null } })).toEqual(['a at x'])
   })
-
-  it('keeps the two object fields out of the bar, spelled out instead', () => {
-    expect(siteBarFields(['mail.sender', 'modules.enabled', 'modules.web'], ['n8n off'])).toEqual([
-      'mail.sender',
-      'n8n off',
-    ])
-  })
 })
 
 describe('the Apply bar words for a hidden project', () => {
@@ -45,8 +33,5 @@ describe('the Apply bar words for a hidden project', () => {
       't3code: a shown',
     ])
     expect(hiddenProjectChangeWords(undefined, {})).toEqual([])
-    expect(siteBarFields(['modules.hiddenProjects'], ['t3code: b hidden'])).toEqual([
-      't3code: b hidden',
-    ])
   })
 })

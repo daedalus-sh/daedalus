@@ -110,24 +110,12 @@ let
   rustOnlyOps = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-browser.json
   );
-  # The module boards' tabs the controller answers (`tab.read`, wave 6.10):
-  # each moves on its own row, `tab.read.<module>.<tab>`
+  # The module boards' tabs the controller answers (`tab.read`, the
+  # controller's alone since 6.10.1). A row `tab.read.<module>.<tab>` is from
+  # when each moved on its own: it may stay, as `rust`
   # (agent/controller-core/catalog/rust-tabs.json).
   rustTabs = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/rust-tabs.json
-  );
-  # `<module>.<tab>` -> the host module whose page reads it with its own code
-  # (`<module>.<tab>.data.ts` under fleet.daedalus.modulePages): the
-  # controller cannot run that code, so the tab stays the app's.
-  hostData = lib.listToAttrs (
-    lib.concatLists (
-      lib.mapAttrsToList (
-        id: dir:
-        map (file: lib.nameValuePair (lib.removeSuffix ".data.ts" file) id) (
-          builtins.filter (file: lib.hasSuffix ".data.ts" file) (builtins.attrNames (builtins.readDir dir))
-        )
-      ) config.fleet.daedalus.modulePages
-    )
   );
   # `<module>.<tab>` the host's own modules declare as data
   # (`fleet.daedalus.calls.<module>.tabs`, modules-reader.nix): the
@@ -181,22 +169,22 @@ let
       else
         null
     else if isTab id then
-      if value == "node" then
-        null
+      if value != "rust" then
+        "the app no longer serves this operation: rust is its only owner"
       else if !(builtins.elem (tabOf id) rustTabs || builtins.elem (tabOf id) hostTabs) then
         "has no Rust board (agent/controller-core/catalog/rust-tabs.json)"
-      else if hostData ? ${tabOf id} then
-        "this box's own module ${hostData.${tabOf id}} reads it with its own code (page/${tabOf id}.data.ts), which the controller cannot run"
       else
         null
-    else if id == "tab.read" && value != "node" then
-      "tab.read moves per tab: name the row tab.read.<module>.<tab>"
     else if browser ? ${id} then
       if builtins.elem id rustOnlyOps && value != "rust" then
         "the app no longer serves this operation: rust is its only owner"
       else if value == "node" then
         null
-      else if signIn id then
+      else if id == "shell.login_shell" && config.fleet.daedalus.browserSignIn != "only" then
+        "the login page's read moves only with the legacy panel sign-in off (fleet.daedalus.browserSignIn = \"only\", wave 6.4.5)"
+      else if id == "shell.login_shell" && value != "rust" then
+        "the login page's read moves only to rust: with the legacy sign-in off the app is not asked"
+      else if signIn id && id != "shell.login_shell" then
         "a sign-in operation stays with the app"
       else if builtins.elem id enrollmentDoors && appEnrolls then
         "the app still runs enrollment on this host (DAEDALUS_ENROLLMENT_OWNER unset or legacy, with wg-easy bound): the controller answers this only once enrollment is not the app's"
@@ -260,18 +248,6 @@ let
     "t3code.t3_restart_confirm" = [
       "DAEDALUS_T3CODE_STATUS_FILE"
       "T3CODE_STATUS_FILE"
-    ];
-    "tab.read.system.t3code" = [
-      "DAEDALUS_T3CODE_STATUS_FILE"
-      "T3CODE_STATUS_FILE"
-    ];
-    "tab.read.communications.proton" = [
-      "DAEDALUS_PROTON_BRIDGE_STATUS_FILE"
-      "PROTON_BRIDGE_STATUS_FILE"
-    ];
-    "tab.read.communications.matrix" = [
-      "DAEDALUS_MATRIX_STATUS_FILE"
-      "MATRIX_STATUS_FILE"
     ];
   };
   fileEnv = lib.concatMap (
@@ -367,7 +343,17 @@ in
       ++ lib.mapAttrsToList (id: tag: {
         assertion = false;
         message = "fleet.daedalus.metricInputs.${id} = \"${tag}\" is not in agent/controller-core/catalog/inputs.json: add it there with the same tag.";
-      }) uncatalogued;
+      }) uncatalogued
+      ++ [
+        {
+          # With the legacy sign-in off the controller refuses every sign-in
+          # operation it does not serve itself, so the login page's palette
+          # must be its own (6.4.5): the access pages read it signed out.
+          assertion =
+            config.fleet.daedalus.browserSignIn != "only" || (owners."shell.login_shell" or "node") == "rust";
+          message = "fleet.daedalus.browserSignIn = \"only\" needs site/dispatch.json operations.\"shell.login_shell\" = \"rust\": with the legacy panel sign-in off only the controller answers the login page's read to a visitor.";
+        }
+      ];
     warnings = map (
       id:
       "site/dispatch.json operations.${id}: no enabled module provides this input; it stays in the file, inactive, until one does."

@@ -11,6 +11,9 @@ use tokio::net::{UnixListener, UnixStream};
 const HOST: &str = "controller.invalid";
 const ORIGIN: &str = "https://controller.invalid";
 const PW: &str = "correct horse battery";
+/// What a browser may forge: the names Node once heard a person under.
+const PERSON: &str = "x-controller-person";
+const ROLE: &str = "x-controller-role";
 const REQUEST_ID: &str = "d749f630-b585-4fb5-9eb7-143055341681";
 
 struct Fixture {
@@ -61,11 +64,7 @@ async fn send(web: Arc<Web>, req: Request<Body>) -> Response<Incoming> {
         let service = service_fn(move |req| {
             let web = web.clone();
             async move {
-                Ok::<_, Infallible>(
-                    web.handle(req)
-                        .await
-                        .unwrap_or_else(|_| refuse(StatusCode::BAD_GATEWAY)),
-                )
+                Ok::<_, Infallible>(web.handle(req).await.unwrap_or_else(|e| refuse(failed(&e))))
             }
         });
         let _ = hyper::server::conn::http1::Builder::new()
@@ -386,6 +385,37 @@ async fn forms_are_same_origin_only() {
 }
 
 /// Repeated failures for one name make the next attempt wait.
+fn gate(web: &Arc<Web>) -> &Gate {
+    web.access.as_ref().unwrap()
+}
+
+/// While the store does not answer, a signed-in browser hears 503, never
+/// "signed out"; the first request after it is back finds it.
+#[tokio::test]
+async fn an_absent_store_is_503_and_is_found_again() {
+    let mut f = fixture("absent", HOST, ORIGIN, true);
+    let (away, late) = (f.dir.join("away"), f.dir.join("late"));
+    std::fs::create_dir(&away).unwrap();
+    let people = People::open(&away.join("core.sqlite")).unwrap();
+    let code = people.mint_setup_code(now()).unwrap().unwrap();
+    let (token, _) = people.setup(&code, "ana", PW, now()).unwrap().unwrap();
+    drop(people);
+    let ana = format!("{COOKIE_SECURE}={}", token.as_str());
+    Arc::get_mut(&mut f.web).unwrap().access = Some(Arc::new(Gate {
+        file: late.join("core.sqlite"),
+        ..Gate::new(None, ORIGIN)
+    }));
+    let ask = || operation("settings.timezones", Some(&ana), &[]);
+    let session_of = || get(HOST, "/access/api/session", Some(&ana));
+    let res = send(f.web.clone(), session_of()).await;
+    assert_eq!(res.status(), 503);
+    assert_eq!(body(res).await["error"], "unavailable");
+    assert_eq!(send(f.web.clone(), ask()).await.status(), 503);
+    std::fs::rename(&away, &late).unwrap();
+    assert_eq!(send(f.web.clone(), ask()).await.status(), 200);
+    assert_eq!(session(&f.web, HOST, Some(&ana)).await["username"], "ana");
+}
+
 #[tokio::test]
 async fn failures_slow_one_name_down() {
     let f = fixture("slow", HOST, ORIGIN, true);
@@ -406,6 +436,12 @@ async fn failures_slow_one_name_down() {
     assert_eq!(res.status(), 429);
     assert!(res.headers().contains_key(header::RETRY_AFTER));
     assert_eq!(body(res).await["error"], "waiting");
+    // However many fail, the wait stays short: anyone can fail for an owner.
+    for _ in 0..40 {
+        gate(&f.web).failed("ana");
+    }
+    let wait = gate(&f.web).waiting("ana").unwrap();
+    assert!((1..=30).contains(&wait), "{wait}");
     // Another name is not held up.
     let other = json!({"username": "ben", "password": "not the password"});
     assert_eq!(
@@ -621,6 +657,67 @@ async fn owners_manage_people() {
     assert_eq!(session(web, HOST, Some(&ben)).await["signedIn"], false);
 }
 
+/// Switching a person off and on is an owner's; a password is everyone's own.
+#[tokio::test]
+async fn switched_off_and_on_and_ones_own_password() {
+    let f = fixture("disable", HOST, ORIGIN, true);
+    let web = &f.web;
+    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
+    let (token, ana_is) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
+    let ana = format!("{COOKIE_SECURE}={}", token.as_str());
+    f.people
+        .add(&ana_is, "ben", Role::Member, PW, now())
+        .unwrap()
+        .unwrap();
+    let sign_in = || {
+        let (token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
+        format!("{COOKIE_SECURE}={}", token.as_str())
+    };
+    let ben = sign_in();
+    let who = |user: &str| json!({"username": user});
+    let (off, on) = ("/access/api/people/disable", "/access/api/people/enable");
+    for path in [off, on] {
+        assert_eq!(outcome(web, None, path, who("ana")).await.0, 401);
+        assert_eq!(
+            outcome(web, Some(&ben), path, who("ana")).await,
+            (403, json!("forbidden"))
+        );
+        assert_eq!(
+            outcome(web, Some(&ana), path, who("zed")).await,
+            (404, json!("not-found"))
+        );
+    }
+    assert_eq!(
+        outcome(web, Some(&ana), off, who("ana")).await,
+        (409, json!("last-owner"))
+    );
+    assert_eq!(outcome(web, Some(&ana), off, who("ben")).await.0, 200);
+    assert_eq!(session(web, HOST, Some(&ben)).await["signedIn"], false);
+    let creds = |pass: &str| json!({"username": "ben", "password": pass});
+    let door = "/access/api/sign-in";
+    assert_eq!(outcome(web, None, door, creds(PW)).await.0, 401);
+    assert_eq!(outcome(web, Some(&ana), on, who("ben")).await.0, 200);
+    let (ben, other) = (sign_in(), sign_in());
+
+    let own = "/access/api/password";
+    let change = |old: &str, new: &str| json!({"password": old, "newPassword": new});
+    const NEXT: &str = "another long password";
+    assert_eq!(outcome(web, None, own, change(PW, NEXT)).await.0, 401);
+    assert_eq!(
+        outcome(web, Some(&ben), own, change(NEXT, NEXT)).await,
+        (403, json!("password"))
+    );
+    assert_eq!(
+        outcome(web, Some(&ben), own, change(PW, "short")).await,
+        (400, json!("weak-password"))
+    );
+    assert_eq!(outcome(web, Some(&ben), own, change(PW, NEXT)).await.0, 200);
+    assert_eq!(session(web, HOST, Some(&ben)).await["signedIn"], true);
+    assert_eq!(session(web, HOST, Some(&other)).await["signedIn"], false);
+    assert_eq!(outcome(web, None, door, creds(PW)).await.0, 401);
+    assert_eq!(outcome(web, None, door, creds(NEXT)).await.0, 200);
+}
+
 /// A stand-in for Node: answers 401 to everything and reports each
 /// request's Cookie header.
 fn fake_node(socket: &Path) -> tokio::task::JoinHandle<Vec<Option<String>>> {
@@ -803,4 +900,308 @@ async fn operations_follow_the_role_now() {
             Some("authjs.session-token=y".to_owned())
         ]
     );
+}
+
+/// What a stand-in Node heard on each request: the path, the Cookie, and
+/// who the controller said was signed in. It answers 401 to everything.
+type Heard = (String, Option<String>, Option<String>, Option<String>);
+fn hearing_node(socket: &Path) -> tokio::task::JoinHandle<Vec<Heard>> {
+    let _ = std::fs::remove_file(socket);
+    let listener = UnixListener::bind(socket).unwrap();
+    tokio::spawn(async move {
+        let mut heard = Vec::new();
+        while let Ok(Ok((io, _))) =
+            tokio::time::timeout(Duration::from_millis(500), listener.accept()).await
+        {
+            let seen = Arc::new(Mutex::new(None));
+            let s = seen.clone();
+            let service = service_fn(move |req: Request<Incoming>| {
+                let h = |name: &str| {
+                    req.headers()
+                        .get(name)
+                        .map(|v| v.to_str().unwrap().to_owned())
+                };
+                *s.lock().unwrap() =
+                    Some((req.uri().path().to_owned(), h("cookie"), h(PERSON), h(ROLE)));
+                async { Ok::<_, Infallible>(refuse(StatusCode::UNAUTHORIZED)) }
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(io), service)
+                .await;
+            heard.extend(seen.lock().unwrap().take());
+        }
+        heard
+    })
+}
+
+/// Wave 6.4.5's switch: with the legacy panel sign-in off (`only`) nothing
+/// reaches Node, whatever is asked: every operation is decided by our session
+/// whatever the browser forged, one with no handler does not exist, and the
+/// bootstrap, the reader channel, the phone API, the retired joins and the
+/// dispatch page are answered here. Back to `alongside`, its doors open again.
+#[tokio::test]
+async fn legacy_sign_in_off_decides_everything() {
+    let mut f = fixture("only", HOST, ORIGIN, true);
+    let live = Arc::get_mut(&mut f.web).unwrap();
+    let gate = Arc::try_unwrap(live.access.take().unwrap()).ok().unwrap();
+    live.access = Some(Arc::new(gate.only()));
+    let web = &f.web;
+    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
+    let (ana_token, ana) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
+    let ana_cookie = format!("{COOKIE_SECURE}={}", ana_token.as_str());
+    f.people
+        .add(&ana, "ben", Role::Member, PW, now())
+        .unwrap()
+        .unwrap();
+    f.people
+        .add(&ana, "cy", Role::Guest, PW, now())
+        .unwrap()
+        .unwrap();
+    let (ben_token, _) = f.people.sign_in("ben", PW, now()).unwrap().unwrap();
+    let ben_cookie = format!("{COOKIE_SECURE}={}", ben_token.as_str());
+    let (cy_token, _) = f.people.sign_in("cy", PW, now()).unwrap().unwrap();
+    let cy_cookie = format!("{COOKIE_SECURE}={}", cy_token.as_str());
+
+    // Node is down. A Rust operation: ours decides, and nobody without it
+    // (a Pocket ID cookie, a forged requirement or person) is asked about.
+    let res = send(
+        web.clone(),
+        operation("settings.timezones", Some(&ana_cookie), &[]),
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    let forged = [
+        ("x-forwarded-for", "127.0.0.1"),
+        ("x-controller-required", "signin"),
+        (PERSON, "ana"),
+        (ROLE, "owner"),
+    ];
+    for cookie in [
+        None,
+        Some("__Secure-authjs.session-token=x; daedalus_local=y"),
+    ] {
+        let res = send(
+            web.clone(),
+            operation("settings.timezones", cookie, &forged),
+        )
+        .await;
+        assert_eq!(res.status(), 401, "{cookie:?}");
+    }
+    // Its doors: /login is ours, Auth.js's endpoints are not served.
+    let res = send(web.clone(), get(HOST, "/login", None)).await;
+    assert_eq!(res.status(), 302);
+    assert_eq!(res.headers()[header::LOCATION], "/access/sign-in");
+    for path in ["/api/auth/start", "/api/auth/callback/pocket-id"] {
+        let res = send(web.clone(), get(HOST, path, None)).await;
+        assert_eq!(res.status(), 404, "{path}");
+    }
+    // The dispatch page asks our session for its owner, not Node.
+    let dispatch_page = |cookie: &str| {
+        Request::get("/api/dispatch")
+            .header("host", HOST)
+            .header("x-proxy-proof", "p")
+            .header("cookie", cookie)
+            .body(full(""))
+            .unwrap()
+    };
+    let res = send(web.clone(), dispatch_page(&ana_cookie)).await;
+    assert_eq!(res.status(), 200);
+    let res = send(web.clone(), dispatch_page(&ben_cookie)).await;
+    assert_eq!(res.status(), 403);
+
+    // Node is up again from here on, and must hear nothing at all.
+    let node = hearing_node(&f.web.legacy);
+
+    // An operation this table still gives Node (`roles.list`, an owner's):
+    // the refusals are ours, and an owner is told it does not exist.
+    let ask = |cookie: Option<&str>, extra: &[(&str, &str)]| {
+        send(web.clone(), operation("roles.list", cookie, extra))
+    };
+    assert_eq!(ask(Some(&cy_cookie), &forged).await.status(), 403);
+    assert_eq!(ask(None, &forged).await.status(), 401);
+    assert_eq!(ask(Some(&ben_cookie), &forged).await.status(), 403);
+    let theirs = format!("authjs.session-token=x; {ana_cookie}");
+    assert_eq!(ask(Some(&theirs), &forged).await.status(), 404);
+
+    // The bootstrap is ours: an owner may call what has a handler, a member
+    // their own profile, a guest or a visitor the login page's read.
+    let boot = |cookie: Option<&str>| send(web.clone(), get(HOST, "/operations/bootstrap", cookie));
+    let owner = body(boot(Some(&ana_cookie)).await).await;
+    assert_eq!(owner["version"], 1);
+    assert_eq!(owner["revision"], "one");
+    assert_eq!(owner["signedIn"], true);
+    let may = |v: &Value, id: &str| v["allowed"].as_array().unwrap().iter().any(|x| x == id);
+    assert!(may(&owner, "settings.timezones") && may(&owner, "apply"));
+    assert!(!may(&owner, "identity.session"), "it has no handler");
+    let guest = body(boot(Some(&cy_cookie)).await).await;
+    assert_eq!(guest["signedIn"], true);
+    assert_eq!(guest["allowed"], json!(["shell.login_shell"]));
+    let member = body(boot(Some(&ben_cookie)).await).await;
+    assert!(may(&member, "profile.account") && !may(&member, "settings.timezones"));
+    let nobody = body(boot(None).await).await;
+    assert_eq!(nobody["signedIn"], false);
+    assert_eq!(nobody["allowed"], json!(["shell.login_shell"]));
+    let res = send(web.clone(), get(HOST, "/operations/bootstrap?x=1", None)).await;
+    assert_eq!(res.status(), 400);
+
+    // The reader channel: its token is a file's, asked on each request, and
+    // it reads what a session may and nothing an administrator's read shows.
+    let reads = |token: &str, id: Option<&str>| {
+        let path = id.map_or("/operations/bootstrap".to_owned(), |id| {
+            format!("/operations/{id}")
+        });
+        let mut b = Request::get(path)
+            .header("host", HOST)
+            .header("x-reader-token", token);
+        if let Some(id) = id {
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            let msg = json!({"id":id,"version":1,"revision":"one","requestId":REQUEST_ID});
+            b = b.header("x-controller-read", STANDARD.encode(msg.to_string()));
+        }
+        send(web.clone(), b.body(full("")).unwrap())
+    };
+    assert_eq!(reads("t0", None).await.status(), 403, "no file, no reader");
+    let file = f.dir.join("reader.env");
+    std::fs::write(&file, "READER_TOKEN=t0\n").unwrap();
+    std::env::set_var("DAEDALUS_READER_TOKEN_FILE", &file);
+    assert_eq!(reads("t1", None).await.status(), 403);
+    let all = body(reads("t0", None).await).await;
+    assert!(all.get("signedIn").is_none());
+    assert!(may(&all, "settings.timezones") && !may(&all, "apply"));
+    assert!(
+        !may(&all, "apps.variable_reveal"),
+        "an administrator's read"
+    );
+    assert_eq!(reads("t1", Some("settings.timezones")).await.status(), 403);
+    assert_eq!(reads("t0", Some("settings.timezones")).await.status(), 200);
+    assert_eq!(reads("t0", Some("roles.list")).await.status(), 404);
+    assert_ne!(
+        reads("t0", Some("apps.variable_reveal")).await.status(),
+        200
+    );
+
+    // Every other door the app had: the phone API is ours and proves its own
+    // token, the retired joins say so, and the rest is nobody's.
+    let plain = |method: &str, path: &str, b: &str, token: Option<&str>| {
+        let mut r = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", HOST);
+        if let Some(t) = token {
+            r = r.header("authorization", format!("Bearer {t}"));
+        }
+        send(web.clone(), r.body(full(b.to_owned())).unwrap())
+    };
+    for token in [None, Some("dnode_x"), Some("ddevice_x"), Some("other")] {
+        let res = plain("GET", "/api/v1/me", "", token).await;
+        assert_eq!(res.status(), 401, "{token:?}");
+        let answer: Value = serde_json::from_str(&text(res).await).unwrap();
+        assert_eq!(answer["error"]["code"], "unauthorized", "{answer}");
+    }
+    for path in ["/api/node/pair", "/api/agent/enroll"] {
+        let big = "x".repeat(4097);
+        for (b, status, why) in [
+            (r#"{"code":"x"}"#, 503, "Enrollment is paused"),
+            ("{", 400, "the body is not JSON"),
+            (big.as_str(), 413, "the body is too large"),
+        ] {
+            let res = plain("POST", path, b, None).await;
+            assert_eq!(res.status(), status, "{path}");
+            assert_eq!(body(res).await, json!({ "error": why }));
+        }
+    }
+    for path in [
+        "/api/controller/preferences",
+        "/api/controller/roles.list",
+        "/settings/github/callback",
+    ] {
+        assert_eq!(plain("GET", path, "", None).await.status(), 404, "{path}");
+    }
+    assert!(node.await.unwrap().is_empty(), "Node heard something");
+    // The panel's Sign out link (`GET /api/auth/end`) is ours: it ends our
+    // session, clears the cookie and goes to our sign-in page; Node is not
+    // asked (it is down). Signed out, the same link only goes there.
+    assert_eq!(
+        session(web, HOST, Some(&ben_cookie)).await["signedIn"],
+        true
+    );
+    let res = send(web.clone(), get(HOST, "/api/auth/end", Some(&ben_cookie))).await;
+    assert_eq!(res.status(), 302);
+    assert_eq!(res.headers()[header::LOCATION], "/access/sign-in");
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+    let (cleared, _) = cookie_of(&res);
+    assert_eq!(cleared, format!("{COOKIE_SECURE}="));
+    assert_eq!(
+        session(web, HOST, Some(&ben_cookie)).await["signedIn"],
+        false
+    );
+    let res = send(web.clone(), get(HOST, "/api/auth/end", None)).await;
+    assert_eq!(res.status(), 302);
+    assert_eq!(res.headers()[header::LOCATION], "/access/sign-in");
+
+    // The way back: `alongside` again. Node decides without our session,
+    // hears no person from us, and its doors are served again.
+    let mut back = fixture("only-back", HOST, ORIGIN, true);
+    let live = Arc::get_mut(&mut back.web).unwrap();
+    live.dispatch = dispatch::State::start(r#"{"settings.timezones":"rust"}"#, "").unwrap();
+    let web = &back.web;
+    let node = hearing_node(&back.web.legacy);
+    let res = send(web.clone(), get(HOST, "/login", None)).await;
+    assert_eq!(text(res).await, "shell");
+    let res = send(web.clone(), get(HOST, "/api/auth/start", None)).await;
+    assert_eq!(res.status(), 401, "Node's");
+    let res = send(web.clone(), operation("roles.list", None, &forged)).await;
+    assert_eq!(res.status(), 401, "Node's");
+    let heard = node.await.unwrap();
+    assert_eq!(heard.len(), 2);
+    assert!(heard
+        .iter()
+        .all(|(_, _, person, role)| person.is_none() && role.is_none()));
+}
+
+/// The login page's read (6.4.5): with the legacy sign-in on, no table can
+/// give it to the controller; with it off, the controller answers it to
+/// anyone, signed in or not, and Node is never asked (it is down here). The
+/// other sign-in doors stay refused to nobody.
+#[tokio::test]
+async fn the_login_page_read_is_ours_with_the_legacy_sign_in_off() {
+    let table = r#"{"shell.login_shell":"rust"}"#;
+    let refused = dispatch::State::start(table, "").err().unwrap();
+    assert!(
+        format!("{refused:#}").contains("no Rust handler for shell.login_shell"),
+        "{refused:#}"
+    );
+    let mut f = fixture("login-shell", HOST, ORIGIN, true);
+    let live = Arc::get_mut(&mut f.web).unwrap();
+    let gate = Arc::try_unwrap(live.access.take().unwrap()).ok().unwrap();
+    live.access = Some(Arc::new(gate.only()));
+    SIGN_IN_ONLY.set(true);
+    let started = dispatch::State::start(table, "");
+    SIGN_IN_ONLY.set(false);
+    live.dispatch = started.unwrap();
+    let web = &f.web;
+    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
+    let (ana_token, _) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
+    let ana_cookie = format!("{COOKIE_SECURE}={}", ana_token.as_str());
+    let forged = [(PERSON, "ana"), (ROLE, "owner")];
+    for cookie in [
+        None,
+        Some(ana_cookie.as_str()),
+        Some("authjs.session-token=x"),
+    ] {
+        let res = send(web.clone(), operation("shell.login_shell", cookie, &forged)).await;
+        assert_eq!(res.status(), 200, "{cookie:?}");
+        let answer = text(res).await;
+        assert!(answer.contains(r#""theme":{"presetId":"#), "{answer}");
+    }
+    let res = send(web.clone(), operation("identity.session", None, &[])).await;
+    assert_eq!(res.status(), 401);
+}
+
+#[test]
+fn the_app_s_sign_in_doors_are_retired() {
+    assert!(retired("/access/sign-in").is_none());
+    assert!(retired("/api/authx").is_none());
+    assert!(retired("/api/auth").is_some());
 }

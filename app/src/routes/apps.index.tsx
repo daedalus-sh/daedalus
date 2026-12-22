@@ -7,11 +7,8 @@ import { ImagesView, PackagesView } from '../components/registries'
 import { BoardsSkeleton, RowsSkeleton } from '../components/skeleton'
 import { TabBar } from '../components/tabs'
 import { Button } from '../components/ui/button'
-import { siteBarFields } from '../lib/module-switch'
 import { fetchBuilderTab } from '../server/builds'
-import { fetchNodesChangeFn } from '../server/nodes'
 import { fetchApps, fetchImagesTab, fetchPackagesTab } from '../server/registry'
-import { fetchSiteEdit } from '../server/site'
 
 // The app list. Every row joins three sources: the registry (Postgres — what
 // daedalus believes), the Nix manifest (what the box was actually built from,
@@ -44,32 +41,13 @@ export const Route = createFileRoute('/apps/')({
   // read — pairing them would cost the fast one every time.
   loader: ({ deps }) => ({
     tab: deps.tab,
-    list: deps.tab === 'apps' ? fetchAppsTab() : null,
+    list: deps.tab === 'apps' ? fetchApps() : null,
     images: deps.tab === 'images' ? fetchImagesTab() : null,
     packages: deps.tab === 'packages' ? fetchPackagesTab() : null,
     builder: deps.tab === 'builder' ? fetchBuilderTab() : null,
   }),
   component: AppsPage,
 })
-
-/**
- * The app list plus the site document's pending fields and the machines'.
- * One Apply writes every file and rebuilds once, so the bar at the foot of
- * this page has to say everything that Apply will do — not just the apps'
- * half of it.
- */
-export async function fetchAppsTab() {
-  const [list, site, nodesChanges] = await Promise.all([
-    fetchApps(),
-    fetchSiteEdit(),
-    fetchNodesChangeFn(),
-  ])
-  return {
-    ...list,
-    siteChanges: siteBarFields(site.changes, site.moduleChanges),
-    nodesChanges,
-  }
-}
 
 function AppsPage() {
   const { tab, list, images, packages, builder } = Route.useLoaderData()

@@ -42,7 +42,6 @@ pub(super) enum Endpoint<'a> {
     Daily(Daily),
     History(daedalus_queries::history::History),
     Summary(daedalus_queries::summary::Summary),
-    Observed(daedalus_queries::observed::Component, Daily),
     Version,
     Overview,
     Routers,
@@ -75,7 +74,6 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
             | Endpoint::AppLog(_)
             | Endpoint::Access(..)
             | Endpoint::ErrorCounts(..)
-            | Endpoint::Observed(..)
             | Endpoint::Loki(..)
             | Endpoint::Ddns(..)
             | Endpoint::Gaming(..)
@@ -130,7 +128,6 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         ),
         Endpoint::TcpRouters => ("traefik:8080", "/api/tcp/routers".into()),
         Endpoint::Routers => ("traefik:8080", "/api/http/routers".into()),
-        Endpoint::Observed(component, time) => (component.address(), component.path(time)?),
         Endpoint::Version => ("traefik:8080", "/api/version".into()),
         Endpoint::Overview => ("traefik:8080", "/api/overview".into()),
     };
@@ -141,77 +138,6 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
     }
     get(address, host, path, limit, None).await
 }
-pub(super) enum IndexerRead {
-    Status,
-    Health,
-    Stats,
-    Indexers,
-}
-
-pub(super) async fn indexer(
-    peer: std::net::SocketAddrV4,
-    key: &str,
-    operation: IndexerRead,
-) -> Option<Bytes> {
-    let path = match operation {
-        IndexerRead::Status => "/api/v1/system/status",
-        IndexerRead::Health => "/api/v1/health",
-        IndexerRead::Stats => "/api/v1/indexerstats",
-        IndexerRead::Indexers => "/api/v1/indexer",
-    };
-    let host = peer.to_string();
-    get(
-        &host,
-        &host,
-        path.into(),
-        1024 * 1024,
-        Some(Credential::ApiKey(key)),
-    )
-    .await
-}
-
-pub(super) enum WantedRead {
-    Status,
-    Health,
-    Series,
-    Movie,
-    Missing,
-    Queue,
-    Calendar(chrono::NaiveDate, chrono::NaiveDate),
-    History,
-    Disk,
-}
-
-pub(super) async fn wanted(
-    peer: std::net::SocketAddrV4,
-    key: &str,
-    operation: WantedRead,
-) -> Option<Bytes> {
-    use WantedRead::*;
-    let path = match operation {
-        Status => "system/status".into(),
-        Health => "health".into(),
-        Series => "series".into(),
-        Movie => "movie".into(),
-        Missing => "wanted/missing?pageSize=1".into(),
-        Queue => {
-            "queue?pageSize=20&includeEpisode=true&includeSeries=true&includeMovie=true".into()
-        }
-        Calendar(start, end) => format!("calendar?start={start}&end={end}&includeSeries=true"),
-        History => "history?pageSize=12&sortKey=date&sortDirection=descending".into(),
-        Disk => "diskspace".into(),
-    };
-    let host = peer.to_string();
-    get(
-        &host,
-        &host,
-        format!("/api/v3/{path}"),
-        1024 * 1024,
-        Some(Credential::ApiKey(key)),
-    )
-    .await
-}
-
 /// The one credential a read may carry, each under a header name fixed
 /// here. Nothing else a reader sends is chosen at run time: `request` adds
 /// `host` and `connection` and this, and no other header exists to send.

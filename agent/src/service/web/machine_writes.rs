@@ -5,8 +5,7 @@
 //! repeat of the same request is refused rather than run twice.
 //!
 //! The view is read from the registry the controller now holds; the
-//! machine's tunnel from Postgres (`node_tunnels`, the app's until 6.4.3)
-//! and the session host from the controller's own API. The plan runs in
+//! machine's tunnel from the store's enrollment records and the session host from the controller's own API. The plan runs in
 //! decisions/exec.rs. Its effects: the controller's own API for a forwarded
 //! verb and a pending key; the desired set, the DHCP lines, the runner
 //! release, the session host and the `providers.box` setting in
@@ -20,7 +19,7 @@ use crate::api::wire::ApiRequest;
 use crate::controller::api::Api;
 use crate::controller::decisions::{
     self,
-    exec::{self, mirror, Effects, Turn, Work},
+    exec::{self, Effects, Turn, Work},
     Decoded, Row, Step, View,
 };
 use anyhow::{bail, ensure, Context as _, Result};
@@ -538,9 +537,8 @@ fn run_decision(
     let Ok(op) = decisions::decode(id, &input) else {
         return Ok(Err(()));
     };
-    let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
     let target = target_of(&op).unwrap_or("box").to_owned();
-    let view = view_of(&store, &op, &mut sql, &api)?;
+    let view = view_of(&store, &op, &api)?;
     let Ok(plan) = decisions::plan(op, &view) else {
         return Ok(Err(()));
     };
@@ -678,7 +676,7 @@ fn light(os: &str) -> bool {
 }
 
 /// What Node reads beside the row, from what the controller holds.
-fn view_of(store: &Store, op: &Decoded, sql: &mut dyn mirror::Sql, api: &Api) -> Result<View> {
+fn view_of(store: &Store, op: &Decoded, api: &Api) -> Result<View> {
     let all = store.machines()?;
     let id = target_of(op);
     let image = id.and_then(|id| all.iter().find(|i| text(i, "id") == Some(id)));
@@ -704,7 +702,11 @@ fn view_of(store: &Store, op: &Decoded, sql: &mut dyn mirror::Sql, api: &Api) ->
         }
     });
     let tunnel = match (op, id) {
-        (Decoded::Revoke { .. } | Decoded::Forget { .. }, Some(id)) => mirror::has_tunnel(sql, id)?,
+        // Where the store does not hold enrollment it cannot say: planned as
+        // held, so the release is owed to the census, never skipped.
+        (Decoded::Revoke { .. } | Decoded::Forget { .. }, Some(id)) => {
+            store.enrollment_tunnel(id)?.unwrap_or(true)
+        }
         _ => false,
     };
     // `netNameTakenBy(name, id)`: another approved machine, not a phone,
@@ -771,10 +773,11 @@ pub(in crate::service) fn forget_as_machine(id: &str) -> Result<Value> {
 
 /// The evidence for a lost answer, live, read and never run again: the
 /// session host from the controller's own API, the gateway from its last
-/// run, a tunnel and the setting through the machines role
+/// run, a tunnel and the setting from the store
 /// (machine-steps.ts `inspectHandedStep`, gone with the app's door).
 struct Evidence {
     api: Option<Arc<Api>>,
+    store: std::path::PathBuf,
 }
 
 impl exec::Inspect for Evidence {
@@ -798,17 +801,13 @@ impl exec::Inspect for Evidence {
         match body["step"].as_str() {
             Some("release-tunnel") => {
                 let id = body["id"].as_str().context("a tunnel's machine")?;
-                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
-                Ok(Some(!mirror::has_tunnel(&mut sql, id)?))
+                let held = Store::open(&self.store)?.enrollment_tunnel(id)?;
+                Ok(held.map(|held| !held))
             }
             Some("write-setting") => {
                 let key = body["key"].as_str().context("a setting's key")?;
-                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
-                Ok(Some(super::super::machines_owner::tail::setting_holds(
-                    &mut sql,
-                    key,
-                    &body["value"],
-                )?))
+                let store = Store::open(&self.store)?;
+                Ok(Some(tail::setting_holds(&store, key, &body["value"])?))
             }
             // A token is read where enrollment is held (the witness's, which
             // never marks one); a taught name was never readable here.
@@ -833,8 +832,8 @@ fn restart_evidence(status: &Value) -> Option<bool> {
 /// One reconcile pass over the machines' runs in doubt, while Rust owns
 /// them (running or paused in a handoff). The machines-owner thread calls
 /// it each tick; it settles only on evidence and never re-sends a step.
-pub(in crate::service) fn reconcile_now(store: &std::path::Path) -> Result<usize> {
-    let mut store = Store::open(store)?;
+pub(in crate::service) fn reconcile_now(file: &std::path::Path) -> Result<usize> {
+    let mut store = Store::open(file)?;
     let Some(owner) = store.machines_owner()? else {
         return Ok(0);
     };
@@ -843,6 +842,7 @@ pub(in crate::service) fn reconcile_now(store: &std::path::Path) -> Result<usize
     }
     let mut evidence = Evidence {
         api: super::machines::api(),
+        store: file.into(),
     };
     exec::reconcile(&mut store, owner.fence(), &mut evidence)
 }
@@ -908,9 +908,8 @@ impl Effects for Live {
         }
     }
     fn delegate(&mut self, step: &Step) -> Result<()> {
-        // The game tables are Rust's (6.3.6: the app's are gone): a
-        // taught name goes into its store.
-        if let Step::TeachAoeName { kind, id, name } = step {
+        // The game tables and the setting are rows of the store.
+        if matches!(step, Step::TeachAoeName { .. } | Step::WriteSetting { .. }) {
             let mut store = Store::open(&self.store)?;
             let owner = store.machines_owner()?.context("no machines owner")?;
             ensure!(
@@ -918,7 +917,15 @@ impl Effects for Live {
                 "Rust does not own the machines now"
             );
             let fence = owner.fence();
-            return super::games::teach(&mut store, fence, kind, *id, name);
+            return match step {
+                Step::TeachAoeName { kind, id, name } => {
+                    super::games::teach(&mut store, fence, kind, *id, name)
+                }
+                Step::WriteSetting { key, value } => {
+                    tail::write_setting(&mut store, fence, key, value)
+                }
+                other => bail!("{other:?} is no row of the store"),
+            };
         }
         match step {
             // Skipped where the controller holds enrollment (exec.rs): its
@@ -940,10 +947,6 @@ impl Effects for Live {
                     "not done: this host's enrollment is not the controller's; owed (census machines-cleanup)"
                 );
                 Ok(())
-            }
-            Step::WriteSetting { key, value } => {
-                let mut sql = mirror::Psql::from_env().context("no psql for the machines")?;
-                tail::write_setting(&mut sql, key, value)
             }
             other => bail!("{other:?} is not a step to delegate"),
         }

@@ -50,7 +50,11 @@ fn with_session(
     tty: &mut Terminal,
     action: impl FnOnce(&mut Terminal, &People, &Token, &mut Host<'_>) -> Result<()>,
 ) -> Result<()> {
-    ensure!(env::var("DAEDALUS_WEB_SIGNIN")? == "alongside");
+    // On, with the legacy panel sign-in beside it or retired (6.4.5).
+    ensure!(matches!(
+        env::var("DAEDALUS_WEB_SIGNIN")?.as_str(),
+        "alongside" | "only"
+    ));
     let file = path("DAEDALUS_CONTROLLER_STORE")?;
     let meta = file.symlink_metadata()?;
     ensure!(meta.is_file() && meta.uid() == fs::metadata("/proc/self")?.uid());

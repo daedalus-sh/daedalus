@@ -16,7 +16,7 @@ mod deploy;
 #[cfg(feature = "controller")]
 mod edge;
 #[cfg(feature = "controller")]
-mod history;
+pub mod faults;
 mod hold;
 #[cfg(feature = "controller")]
 pub mod legacy_calls;
@@ -32,13 +32,11 @@ mod web;
 #[cfg(feature = "controller")]
 pub mod webhook;
 #[cfg(feature = "controller")]
-pub use web::daily::check_daily;
-#[cfg(feature = "controller")]
-pub(crate) use web::deploy::apply_inputs;
-#[cfg(feature = "controller")]
 pub(crate) use web::deploy::writes::registry_live::{
     discard_manifest, sealed_keys, site_lock as deploy_site_lock,
 };
+#[cfg(feature = "controller")]
+pub(crate) use web::deploy::{apply_inputs, register_status};
 #[cfg(feature = "controller")]
 pub(crate) use web::runners::live as runners;
 mod workers;

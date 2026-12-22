@@ -9,7 +9,7 @@
 //! Each step mirrors the app's (host/apply-flow.ts, core/site/index.ts), so
 //! the preview and the files are the app's, byte for byte.
 use super::files::{Approval, ChangeSet, Rendered};
-use crate::render::{self, nodes, preview, registry, shadow};
+use crate::render::{self, nodes, preview, registry};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -292,6 +292,10 @@ pub struct Planned {
     pub summary: String,
     pub files: BTreeMap<&'static str, String>,
     pub digest: [u8; 32],
+    /// What a door reviews: the same binding without who pressed Apply and
+    /// when, so a preview and the Apply it led to have the same one
+    /// (`apply.preview`'s digest, which `apply.run` requires back).
+    pub review: [u8; 32],
 }
 
 /// The app's `runApply` prepare step, after its busy gate.
@@ -362,7 +366,7 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
     );
     let stamp = render::stamp(&stamp_input).ok_or(Refusal::Invalid("the stamp's facts"))?;
 
-    let summary = shadow::summary(&preview.changed);
+    let summary = preview::summary(&preview.changed);
     let rendered = Rendered {
         change: ChangeSet::Registry {
             apps: &apps,
@@ -390,8 +394,8 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
     }))
     .map_err(|_| Refusal::Invalid("the consequences"))?;
     let revision = binding.base.revision();
-    let digest = Approval {
-        actor: binding.actor,
+    let approval = |actor| Approval {
+        actor,
         target: TARGET,
         backend_version: binding.backend_version,
         epoch: binding.epoch,
@@ -399,9 +403,17 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
         generation: binding.generation,
         policy: &policy,
         consequences: &consequences,
-    }
-    .digest(&rendered)
-    .ok_or(Refusal::Invalid("the approval"))?;
+    };
+    let digest = approval(binding.actor)
+        .digest(&rendered)
+        .ok_or(Refusal::Invalid("the approval"))?;
+    // The stamp names the actor and the moment, and nothing a reviewer saw.
+    let review = approval("review")
+        .digest(&Rendered {
+            stamp: b"{}",
+            ..rendered
+        })
+        .ok_or(Refusal::Invalid("the approval"))?;
 
     let text = |b: &[u8]| String::from_utf8(b.to_vec()).map_err(|_| Refusal::Invalid("UTF-8"));
     let mut files = BTreeMap::from([
@@ -426,6 +438,7 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
         summary,
         files,
         digest,
+        review,
     })
 }
 

@@ -4,28 +4,20 @@ use super::*;
 pub(super) mod compare;
 pub(super) mod diagnostics;
 pub(super) mod views;
-use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Local, TimeZone};
-use daedalus_controller_core::operations::{Endpoint, Mode, Owner, Policy};
 use daedalus_queries::{
     summary::{Projection, Summary, LIMIT},
     Daily, Point, MAX_REPLY,
 };
 use rand_core::{OsRng, RngCore};
 use serde_json::{json, Value};
-use std::{
-    io::Read,
-    os::unix::fs::MetadataExt,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const TAB: &str = "tab.read";
-const SOCKET: &str = "/run/daedalus-web/web.sock";
 
 // Not serializable or cloneable. Consume the grant in the same bounded
 // call that obtained it. Never pass cookies or the token to the reader.
-struct Authorized(Daily, Value);
 
 const CHALLENGE: &str = "x-controller-daily";
 
@@ -163,6 +155,17 @@ impl Selection {
             query: Daily::now(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs())?,
         })
     }
+    /// The selection a read the controller answers itself runs under: one of
+    /// `DEPLOY_COMPOSED`, its mail scope bound to the request's own session, for
+    /// `attach` never runs. `compose` refuses a mail section left unbound.
+    pub(super) fn own(inputs: &Inputs, msg: &Envelope, headers: &hyper::HeaderMap) -> Option<Self> {
+        let mut own = DEPLOY_COMPOSED
+            .contains(&msg.id.as_str())
+            .then(|| Self::new(inputs, msg))
+            .flatten()?;
+        own.bind(headers);
+        Some(own)
+    }
     /// Bind the mail scope for a read the controller answers itself: Node
     /// never sees it, so `attach` never runs, but `compose` still needs the
     /// session's scope to fill a mail section.
@@ -206,9 +209,9 @@ impl Selection {
     }
 }
 
-async fn series(socket: PathBuf, grant: Authorized) -> Result<Vec<Value>> {
-    let (points, _) = read(
-        grant,
+async fn series(socket: PathBuf, query: Daily) -> Result<Vec<Value>> {
+    let points = read(
+        query,
         UnixStream::connect(socket).await?,
         super::super::edge::adapter_uid("QUERY"),
     )
@@ -328,8 +331,8 @@ async fn fill(
         }
         // Both inputs use exactly this admission second. A diagnostic can
         // replay it even when inventory discovery takes more than a second.
-        data["traffic"]["metricsAsOf"] = json!(grant.0.as_of());
-        let summary = Summary::new(grant.0);
+        data["traffic"]["metricsAsOf"] = json!(grant.as_of());
+        let summary = Summary::new(grant);
         let (daily, summary) = tokio::join!(
             optional(selected.daily, |socket| series(socket, grant)),
             optional(selected.summary, |socket| read_summary(socket, summary))
@@ -517,29 +520,7 @@ fn populate(data: &mut Value, state: &str, p: Projection) -> Result<()> {
     Ok(())
 }
 
-fn compare<T: TimeZone>(zone: &T, legacy: &Value, points: &[Point]) -> Result<()> {
-    let rows = legacy
-        .as_array()
-        .ok_or_else(|| anyhow::anyhow!("missing legacy series"))?;
-    ensure!(rows.len() == points.len(), "different sample count");
-    ensure!(
-        !rows.is_empty(),
-        "legacy empty or unavailable, comparison inconclusive"
-    );
-    for (row, point) in rows.iter().zip(points) {
-        let day = label(zone, point).ok_or_else(|| anyhow::anyhow!("invalid site date"))?;
-        ensure!(row["date"] == day.to_string(), "different site date");
-        let matches = match (row.get("requests"), point.requests) {
-            (Some(Value::Null), None) => true,
-            (Some(v), Some(n)) => v.as_f64().is_some_and(|x| (x - n).abs() <= n.abs() * 1e-12),
-            _ => false,
-        };
-        ensure!(matches, "different sample value");
-    }
-    Ok(())
-}
-
-fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Authorized> {
+fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Daily> {
     ensure!(
         reply["version"] == 1 && reply["requestId"] == id,
         "unrelated controller reply"
@@ -553,104 +534,11 @@ fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Authorized> {
             && value["data"]["traffic"]["daily"].is_array(),
         "daily series unavailable"
     );
-    Ok(Authorized(query, value["data"]["traffic"]["daily"].clone()))
+    Ok(query)
 }
 
-async fn authorize(
-    socket: UnixStream,
-    host: &str,
-    revision: &str,
-    token: &str,
-) -> Result<Authorized> {
-    ensure!(
-        Some(socket.peer_cred()?.uid()) == crate::os::own_uid(),
-        "unexpected controller peer"
-    );
-    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
-    ensure!(
-        catalog
-            .lookup(&Endpoint::Browser, TAB)
-            .is_some_and(|a| a.mode == Mode::Read
-                && a.policy == Policy::Session
-                && a.owner == Owner::Legacy),
-        "unexpected tab policy"
-    );
-    let end = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let query = Daily::now(end).ok_or_else(|| anyhow::anyhow!("invalid clock"))?;
-    let n = OsRng.next_u64();
-    let id = format!(
-        "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
-        n as u32,
-        (n >> 32) as u16,
-        n >> 52,
-        (n >> 48) & 0xfff,
-        OsRng.next_u64() & 0xffffffffffff
-    );
-    let msg = json!({"version":1,"revision":revision,"id":TAB,"requestId":id,"input":{"module":"network","tab":"proxy"}});
-    let mut credential = header::HeaderValue::from_str(token)?;
-    credential.set_sensitive(true);
-    let request = Request::get("/operations/tab.read")
-        .header("host", host)
-        .header("x-reader-token", credential)
-        .header("x-controller-read", STANDARD.encode(msg.to_string()))
-        .body(full(""))?;
-    let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(socket)).await?;
-    let receive = async {
-        let response = tx.send_request(request).await?;
-        ensure!(
-            response.status() == StatusCode::OK,
-            "controller refused tab ({})",
-            response.status()
-        );
-        let bytes = Limited::new(response.into_body(), 2 * 1024 * 1024)
-            .collect()
-            .await
-            .map_err(|_| anyhow::anyhow!("invalid tab reply"))?
-            .to_bytes();
-        let reply: Value =
-            serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("invalid tab JSON"))?;
-        let state = reply["value"]["data"]["traffic"].get("dailyState");
-        let summary = reply["value"]["data"]["traffic"].get("summaryState");
-        if env::var_os("DAEDALUS_EXPECT_SUMMARY").is_some() {
-            ensure!(
-                summary.is_some_and(|s| s == "available"),
-                "summary unavailable"
-            );
-        } else {
-            ensure!(summary.is_none(), "legacy summary not active");
-        }
-        if env::var_os("DAEDALUS_EXPECT_DAILY").is_some() {
-            ensure!(
-                state.is_some_and(|s| s == "available"),
-                "Rust reader not active"
-            );
-        } else {
-            ensure!(state.is_none(), "legacy reader not active");
-        }
-        let admitted = if env::var_os("DAEDALUS_EXPECT_DAILY").is_some() {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-            reply["value"]["data"]["traffic"]["metricsAsOf"]
-                .as_u64()
-                .filter(|at| *at >= end && *at <= now)
-                .and_then(Daily::now)
-                .context("invalid query timestamp")?
-        } else {
-            query
-        };
-        authorized(admitted, &id, &reply)
-    };
-    tokio::pin!(receive);
-    tokio::select! {
-        result=&mut receive=>result,
-        result=conn=>{result?; receive.await}
-    }
-}
 /// `peer`: the uid the reader must run as.
-async fn read(
-    grant: Authorized,
-    mut edge: UnixStream,
-    peer: Option<u32>,
-) -> Result<(Vec<Point>, Value)> {
+async fn read(query: Daily, mut edge: UnixStream, peer: Option<u32>) -> Result<Vec<Point>> {
     ensure!(
         peer.is_some() && Some(edge.peer_cred()?.uid()) == peer,
         "unexpected query peer"
@@ -659,7 +547,7 @@ async fn read(
     // takes the grant, or while its reply is read: that is its answer, an
     // empty or partial reply judged below, never a write error.
     let mut bytes = Vec::new();
-    match edge.write_all(&grant.0.encode()).await {
+    match edge.write_all(&query.encode()).await {
         Err(e) if closed(&e) => {}
         written => {
             written?;
@@ -675,10 +563,8 @@ async fn read(
             }
         }
     }
-    grant
-        .0
+    query
         .reply(&bytes)
-        .map(|points| (points, grant.1))
         .ok_or_else(|| anyhow::anyhow!("metrics unavailable"))
 }
 /// The peer hung up: its reply is what arrived before.
@@ -694,84 +580,6 @@ fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
             .single()?
             .date_naive(),
     )
-}
-
-pub fn check_daily(args: &[String]) -> Result<()> {
-    let (dir, parity) = match args {
-        [dir] => (dir, false),
-        [dir, flag] if flag == "--compare" => (dir, true),
-        _ => anyhow::bail!("usage: check-daily PRIVATE_DIRECTORY [--compare] < reader-token"),
-    };
-    let dir = Path::new(dir);
-    let meta = dir.symlink_metadata()?;
-    ensure!(
-        meta.is_dir() && meta.mode() & 0o077 == 0 && Some(meta.uid()) == crate::os::own_uid(),
-        "private directory required"
-    );
-    let path = dir.join("daily.sock");
-    let mut token = String::new();
-    std::io::stdin().take(1024).read_to_string(&mut token)?;
-    let token = token.trim();
-    ensure!(
-        !token.is_empty() && token.len() < 1024,
-        "reader credential required"
-    );
-    let host = env::var("DAEDALUS_WEB_HOST")?;
-    let assets = env::var("DAEDALUS_WEB_ASSETS")?;
-    let revision = Path::new(&assets)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or_else(|| anyhow::anyhow!("missing revision"))?;
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
-        let listener = UnixListener::bind(&path)?;
-        let result = timeout(Duration::from_secs(18), async {
-            let (edge, _) = listener.accept().await?;
-            // Legacy chooses its own epoch second. Only accept a comparison
-            // when the entire tab read fits in one second on the same host.
-            let legacy_window = parity && env::var_os("DAEDALUS_EXPECT_DAILY").is_none();
-            if legacy_window {
-                let elapsed = SystemTime::now().duration_since(UNIX_EPOCH)?;
-                tokio::time::sleep(
-                    Duration::from_secs(1) - Duration::from_nanos(elapsed.subsec_nanos() as u64),
-                )
-                .await;
-            }
-            let started = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-            let grant = timeout(
-                Duration::from_secs(5),
-                authorize(UnixStream::connect(SOCKET).await?, &host, revision, token),
-            )
-            .await??;
-            ensure!(
-                !legacy_window
-                    || SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() == started,
-                "legacy window crossed a second, comparison inconclusive"
-            );
-            let (points, legacy) = timeout(
-                Duration::from_secs(3),
-                read(grant, edge, crate::os::own_uid()),
-            )
-            .await??;
-            if parity {
-                compare(&Local, &legacy, &points)?;
-            }
-            for p in &points {
-                ensure!(label(&Local, p).is_some(), "invalid site date")
-            }
-            println!(
-                "network.proxy.daily: {} samples, {} nonfinite",
-                points.len(),
-                points.iter().filter(|p| p.requests.is_none()).count()
-            );
-            Ok(())
-        })
-        .await;
-        std::fs::remove_file(path)?;
-        result?
-    })
 }
 
 /// The deploy platform's reads whose metrics the controller fills
@@ -880,7 +688,6 @@ pub(super) fn tab_selection(input: &Value) -> Option<(String, Vec<String>)> {
 mod tests {
     use super::*;
     use chrono::FixedOffset;
-    use hyper::Method;
 
     fn answer() -> Value {
         json!({"version":1,"requestId":"id","value":{"kind":"network","data":{
@@ -931,9 +738,9 @@ mod tests {
                 revision: "rev".into(),
                 input: tab,
             };
-            let mut s = Selection::new(&inputs, &msg).unwrap();
-            assert!(!s.route.as_ref().unwrap().mail_bound());
-            s.bind(&hyper::HeaderMap::new());
+            let unbound = Selection::new(&inputs, &msg).unwrap();
+            assert!(!unbound.route.as_ref().unwrap().mail_bound());
+            let s = Selection::own(&inputs, &msg, &hyper::HeaderMap::new()).unwrap();
             assert!(s.route.as_ref().unwrap().mail_bound());
         }
     }
@@ -1058,24 +865,6 @@ mod tests {
         assert!(authorized(q, "id", &off).is_err());
     }
     #[test]
-    fn parity_preserves_gaps_zero_fractions_and_nulls() {
-        let rows = json!([{"date":"2025-12-28","requests":0},{"date":"2025-12-30","requests":2.5},{"date":"2025-12-31","requests":null}]);
-        let site = FixedOffset::west_opt(10800).unwrap();
-        let points = [(3, Some(0.)), (1, Some(2.5)), (0, None)].map(|(days, requests)| Point {
-            at: 1767225600 - days * 86400,
-            requests,
-        });
-        compare(&site, &rows, &points).unwrap();
-        assert!(compare(&chrono::Utc, &rows, &points).is_err());
-        assert!(compare(&site, &json!([]), &[]).is_err());
-        assert!(compare(&site, &rows, &points[..2]).is_err());
-        for (i, v) in [(0, json!(1e-14)), (1, json!(2)), (2, json!(0))] {
-            let mut bad = rows.clone();
-            bad[i]["requests"] = v;
-            assert!(compare(&site, &bad, &points).is_err());
-        }
-    }
-    #[test]
     fn site_day_uses_the_offset_at_each_sample() {
         let p = Point {
             at: 1_767_225_600,
@@ -1090,67 +879,18 @@ mod tests {
         assert_eq!(label(&chrono::Utc, &p).unwrap().to_string(), "2026-01-01");
     }
     #[tokio::test]
-    async fn private_reader_must_get_a_matching_authority_reply() {
-        for status in [200, 401, 403, 503] {
-            let (client, server) = UnixStream::pair().unwrap();
-            let backend = tokio::spawn(async move {
-                let handler = service_fn(move |r: Request<Incoming>| async move {
-                    assert_eq!(r.method(), Method::GET);
-                    assert_eq!(r.uri(), "/operations/tab.read");
-                    assert_eq!(r.headers()["x-reader-token"], "fixture");
-                    assert!(!r.headers().contains_key("cookie"));
-                    let body = STANDARD
-                        .decode(r.headers()["x-controller-read"].as_bytes())
-                        .unwrap();
-                    let msg: Envelope = serde_json::from_slice(&body).unwrap();
-                    assert_eq!(msg.input, json!({"module":"network","tab":"proxy"}));
-                    assert!(valid_uuid(&msg.request_id));
-                    assert_eq!(msg.revision, "one");
-                    assert_eq!(msg.id, TAB);
-                    let mut response = answer();
-                    response["requestId"] = json!(msg.request_id);
-                    Ok::<_, Infallible>(
-                        Response::builder()
-                            .status(status)
-                            .body(full(response.to_string()))
-                            .unwrap(),
-                    )
-                });
-                hyper::server::conn::http1::Builder::new()
-                    .keep_alive(false)
-                    .serve_connection(TokioIo::new(server), handler)
-                    .await
-                    .unwrap();
-            });
-            assert_eq!(
-                authorize(client, "controller.invalid", "one", "fixture")
-                    .await
-                    .is_ok(),
-                status == 200
-            );
-            backend.await.unwrap();
-        }
-    }
-    #[tokio::test]
-    async fn no_authority_or_invalid_projection_fails_closed() {
-        let (client, peer) = UnixStream::pair().unwrap();
-        drop(peer);
-        assert!(authorize(client, "controller.invalid", "one", "fixture")
-            .await
-            .is_err());
+    async fn an_invalid_projection_fails_closed() {
         let (core, mut edge) = UnixStream::pair().unwrap();
         let job = tokio::spawn(async move {
             let mut bytes = [0; 16];
             edge.read_exact(&mut bytes).await.unwrap();
             edge.write_all(b"not metrics").await.unwrap();
         });
-        assert!(read(
-            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
-            core,
-            crate::os::own_uid()
-        )
-        .await
-        .is_err());
+        assert!(
+            read(Daily::now(1800000000).unwrap(), core, crate::os::own_uid())
+                .await
+                .is_err()
+        );
         job.await.unwrap();
     }
     #[tokio::test]
@@ -1159,13 +899,9 @@ mod tests {
         // exited): the outcome is the decided one, never a broken pipe.
         let (core, edge) = UnixStream::pair().unwrap();
         drop(edge);
-        let error = read(
-            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
-            core,
-            crate::os::own_uid(),
-        )
-        .await
-        .unwrap_err();
+        let error = read(Daily::now(1800000000).unwrap(), core, crate::os::own_uid())
+            .await
+            .unwrap_err();
         assert_eq!(error.to_string(), "metrics unavailable");
         // Closed after taking the grant, with nothing written back.
         let (core, mut edge) = UnixStream::pair().unwrap();
@@ -1173,13 +909,9 @@ mod tests {
             let mut bytes = [0; 16];
             edge.read_exact(&mut bytes).await.unwrap();
         });
-        let error = read(
-            Authorized(Daily::now(1800000000).unwrap(), Value::Null),
-            core,
-            crate::os::own_uid(),
-        )
-        .await
-        .unwrap_err();
+        let error = read(Daily::now(1800000000).unwrap(), core, crate::os::own_uid())
+            .await
+            .unwrap_err();
         assert_eq!(error.to_string(), "metrics unavailable");
         job.await.unwrap();
     }

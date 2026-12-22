@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { ApplyBar } from '../components/apply-bar'
 import { Measure, PageHead } from '../components/page'
 import { SiteDiff } from '../components/settings/site-diff'
 import { SettingsTabBody } from '../components/settings/tab-body'
@@ -8,14 +7,12 @@ import { useGithubLanding } from '../components/settings/use-github-landing'
 import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
-import { siteBarFields } from '../lib/module-switch'
 import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
 import { fetchPlacement } from '../server/placement'
-import { fetchApplyStatus } from '../server/registry'
 import {
   fetchBoxSettings,
   fetchGithubAppStatus,
@@ -152,8 +149,7 @@ export const Route = createFileRoute('/settings')({
   },
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   // The facts are awaited: files and one database row, no upstream to wait
-  // on. So is the site edit (two file reads and a row) and the apply status,
-  // because the Apply bar is on every tab. Awaited from this browser's
+  // on. So is the site edit (two file reads and a row). Awaited from this browser's
   // memory past the first visit (lib/known.ts) — the forms are drawn from
   // them, and a tab that waited on nine round trips to draw a form was the
   // slowest click in the app — and read fresh when a save invalidates.
@@ -162,44 +158,32 @@ export const Route = createFileRoute('/settings')({
   // shows them; so does the machine list, which probes the LAN.
   loader: async ({ deps }) => {
     const general = !isTab(deps.tab) || deps.tab === 'general'
-    const [
-      theme,
-      settings,
-      edit,
-      applyStatus,
-      timezones,
-      githubApp,
-      mcpTokens,
-      roles,
-      accounts,
-      catalog,
-    ] = await Promise.all([
-      known('settings/theme', fetchTheme),
-      known('settings/box', fetchBoxSettings),
-      known('settings/edit', fetchSiteEdit),
-      known('settings/apply', fetchApplyStatus),
-      // A file read; only General has the picker.
-      general ? known('settings/timezones', fetchTimezones) : Promise.resolve<string[]>([]),
-      // Two file reads and a row, for the tab that shows it.
-      deps.tab === 'accounts'
-        ? known('settings/github', fetchGithubAppStatus)
-        : Promise.resolve(null),
-      // One indexed table read, and only for the tab that lists them.
-      deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
-      // The controller's reads of the manifests (wave 6.6.4): null from Node,
-      // which hides Infrastructure, and Accounts' "Used by" rows, until
-      // `roles.list` and `accounts.list` run in Rust.
-      known('settings/roles', fetchRoles),
-      known('settings/accounts', fetchAccounts),
-      // The catalog's entries, for Infrastructure's Other modules (what the
-      // catalog does not switch): one export read on the controller.
-      deps.tab === 'infrastructure' ? known('catalog', fetchCatalog) : Promise.resolve(null),
-    ])
+    const [theme, settings, edit, timezones, githubApp, mcpTokens, roles, accounts, catalog] =
+      await Promise.all([
+        known('settings/theme', fetchTheme),
+        known('settings/box', fetchBoxSettings),
+        known('settings/edit', fetchSiteEdit),
+        // A file read; only General has the picker.
+        general ? known('settings/timezones', fetchTimezones) : Promise.resolve<string[]>([]),
+        // Two file reads and a row, for the tab that shows it.
+        deps.tab === 'accounts'
+          ? known('settings/github', fetchGithubAppStatus)
+          : Promise.resolve(null),
+        // One indexed table read, and only for the tab that lists them.
+        deps.tab === 'developer' ? known('settings/mcp', fetchMcpTokens) : Promise.resolve([]),
+        // The controller's reads of the manifests (wave 6.6.4): null from Node,
+        // which hides Infrastructure, and Accounts' "Used by" rows, until
+        // `roles.list` and `accounts.list` run in Rust.
+        known('settings/roles', fetchRoles),
+        known('settings/accounts', fetchAccounts),
+        // The catalog's entries, for Infrastructure's Other modules (what the
+        // catalog does not switch): one export read on the controller.
+        deps.tab === 'infrastructure' ? known('catalog', fetchCatalog) : Promise.resolve(null),
+      ])
     return {
       theme,
       settings,
       edit,
-      applyStatus,
       timezones,
       githubApp,
       mcpTokens,
@@ -238,13 +222,7 @@ export const Route = createFileRoute('/settings')({
 
 function SettingsPage() {
   const data = Route.useLoaderData()
-  const { edit, applyStatus, githubApp } = data
-  // The bar's vocabulary is the registry's — a list of named things and the
-  // fields that changed — so the site document is one entry named `site`.
-  const changed =
-    edit.changes.length > 0
-      ? [{ name: 'site', fields: siteBarFields(edit.changes, edit.moduleChanges) }]
-      : []
+  const { edit, githubApp } = data
   const search = Route.useSearch()
   // Infrastructure is drawn from the controller's read, and hidden while it
   // answers nothing. Accounts always shows: its credentials are read here.
@@ -276,8 +254,6 @@ function SettingsPage() {
         <SiteDiff edit={edit} />
         <SettingsTabBody tab={tab} section={search.section} data={data} github={github} />
       </Measure>
-
-      <ApplyBar changed={changed} initialStatus={applyStatus} />
     </>
   )
 }

@@ -3,9 +3,8 @@
 // `rust-inputs.json` names), and 6.2.4 removed the app's own copies: the
 // tabs leave a pending gap (lib/dashboard/feed-gap.ts) for the controller to
 // fill, and Updates' changelog and NixOS release are answered by the
-// controller alone. The module pages leave every gap pending as well:
-// pageMeta lost `gap` and `commits` once every page's input was the
-// controller's (6.1.6, 6.2.4). This keeps them removed.
+// controller alone. The module pages have no data files left: the controller
+// composes every module tab. This keeps them removed.
 //
 // The files below are the only ones left calling a GitHub reader or
 // importing a vendor reader, each for a consumer another wave moves. A new
@@ -42,9 +41,8 @@ const VENDOR_IMPORTERS = [
   'src/lib/dashboard/ios-releases.ts',
   // The machine report (`machine.report`, the phone's machine views).
   'src/lib/dashboard/node-system.ts',
-  // `providers.provider_notes` and Lemonade's update (the provider status).
+  // `providers.provider_notes`.
   'src/server/providers.ts',
-  'src/host/providers/status.ts',
 ]
 
 /** The removed readers, by name: none may be defined again. */
@@ -83,14 +81,11 @@ const GITHUB_READ = /\b(?:versionGap|commitsSince|releases|githubHeaders)\s*\(/
 
 /**
  * The module pages: the engine's, and a host's own when CI names its tree
- * (`PRIVATE_MODULES`). A page asks pageMeta, never a reader.
+ * (`PRIVATE_MODULES`). None holds a data file: the controller fills every tab.
  */
 const PAGE_ROOTS = ['../nix/modules', process.env.PRIVATE_MODULES ?? ''].filter(
   (d) => d !== '' && existsSync(d),
 )
-
-/** A call of pageMeta's old Node readers, which 6.2.4 removed. */
-const PAGE_READ = /\bmeta\.(?:gap|commits)\s*\(/g
 
 function pageFiles(): string[] {
   return PAGE_ROOTS.flatMap((root) =>
@@ -160,13 +155,9 @@ describe('the feed readers 6.2 moved to the controller', () => {
   })
 })
 
-describe("the module pages' gaps", () => {
-  it('are left for the controller: no page asks pageMeta for one', () => {
-    const pages = pageFiles()
-    expect(pages.length).toBeGreaterThan(0)
-    const asking = pages.flatMap((f) =>
-      [...code(readFileSync(f, 'utf8')).matchAll(PAGE_READ)].map((m) => `${f}: ${m[0]}`),
-    )
-    expect(asking).toEqual([])
+describe('the module pages', () => {
+  it('hold no data file: the controller composes every module tab', () => {
+    expect(PAGE_ROOTS.length).toBeGreaterThan(0)
+    expect(pageFiles()).toEqual([])
   })
 })

@@ -17,6 +17,9 @@ struct GitHub {
     /// path → (status, body, pause)
     replies: Mutex<HashMap<String, Reply>>,
     asked: Mutex<Vec<(String, String)>>,
+    /// What an anonymous read of a runners list is told; `Unavailable` unset.
+    anyone: Mutex<HashMap<String, Result<String, Failure>>>,
+    anyone_asked: Mutex<Vec<String>>,
 }
 impl GitHub {
     fn reply(&self, path: &str, status: u16, body: Value) {
@@ -30,8 +33,20 @@ impl GitHub {
     }
 }
 impl Net for Arc<GitHub> {
-    fn fetch(&self, _: &str, _: Duration) -> Result<super::super::Fetched, Failure> {
-        panic!("the Actions collector never reads anonymously")
+    fn fetch(&self, url: &str, _: Duration) -> Result<super::super::Fetched, Failure> {
+        let path = url.strip_prefix(API).unwrap().to_owned();
+        assert!(
+            path.ends_with("/actions/runners?per_page=100"),
+            "only the runners list is read anonymously, not {path}"
+        );
+        self.anyone_asked.lock().unwrap().push(path.clone());
+        let said = self.anyone.lock().unwrap().get(&path).cloned();
+        said.unwrap_or(Err(Failure::Unavailable))
+            .map(|body| super::super::Fetched {
+                body: body.into_bytes(),
+                more: false,
+                backoff: None,
+            })
     }
     fn actions(&self, url: &str, _: Duration, token: &str) -> Result<Answered, Failure> {
         let path = url.strip_prefix(API).unwrap().to_owned();
@@ -496,21 +511,36 @@ fn runners_are_read_per_repository_through_its_grant_and_remembered() {
         403,
         json!({"message": "Resource not accessible by integration"}),
     );
+    let anyone = |path: &str, said: Result<Value, Failure>| {
+        r.github
+            .anyone
+            .lock()
+            .unwrap()
+            .insert(path.into(), said.map(|v| v.to_string()));
+    };
+    anyone(
+        "/repos/org/denied/actions/runners?per_page=100",
+        Err(Failure::Revoked),
+    );
+    anyone(
+        "/repos/other/none/actions/runners?per_page=100",
+        Ok(json!({"total_count": 0, "runners": []})),
+    );
     let c = r.live.runners().unwrap();
     let got: Vec<(&str, &str)> = c
         .repos
         .iter()
         .map(|x| (x.full_name.as_str(), x.access.as_str()))
         .collect();
-    // In the host's order; org2/site has no runners endpoint (404), and
-    // other/none no grant, so no request.
+    // In the host's order; org2/site has no runners endpoint (404). The one
+    // GitHub refused and the one with no grant are asked with no token.
     assert_eq!(
         got,
         [
             ("org/app", "app"),
             ("org/denied", "needs-actions"),
             ("org2/site", "denied"),
-            ("other/none", "needs-actions")
+            ("other/none", "public")
         ]
     );
     assert_eq!(
@@ -526,7 +556,22 @@ fn runners_are_read_per_repository_through_its_grant_and_remembered() {
         (p.starts_with("/repos/org/") && t == "ghs_org")
             || (p.starts_with("/repos/org2/") && t == "ghs_org2")
     }));
-    // Remembered: a second read sends nothing.
+    assert_eq!(r.github.anyone_asked.lock().unwrap().len(), 2);
+    assert_eq!(c.repos[3].runners.as_ref().unwrap()["total_count"], 0);
+    // Remembered: a second read sends nothing, with a token or without.
     r.live.runners().unwrap();
     assert_eq!(r.github.count(), 3);
+    assert_eq!(r.github.anyone_asked.lock().unwrap().len(), 2);
+
+    // GitHub silent or the hour spent: said per repository, and not kept.
+    let r = rig();
+    let access = |r: &Rig| r.live.runners().unwrap().repos[3].access.clone();
+    assert_eq!(access(&r), "unreachable");
+    let none = "/repos/other/none/actions/runners?per_page=100";
+    let say = |v| r.github.anyone.lock().unwrap().insert(none.into(), Err(v));
+    say(Failure::Quota(600));
+    assert_eq!(access(&r), "budget");
+    let sent = r.github.anyone_asked.lock().unwrap().len();
+    assert_eq!(access(&r), "budget");
+    assert_eq!(r.github.anyone_asked.lock().unwrap().len(), sent, "paused");
 }

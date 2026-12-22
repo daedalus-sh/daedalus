@@ -6,7 +6,6 @@
 pub mod nodes;
 pub mod preview;
 pub mod registry;
-pub mod shadow;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::{cmp::Ordering, collections::BTreeMap};

@@ -1,8 +1,7 @@
 //! The app registry's one writer (app/src/lib/apps/validate.ts,
 //! lib/apps/env-vars.ts, lib/tasks.ts, lib/build-settings.ts and
 //! lib/repo/apps.ts `updateApp`). The browser's `registry.save_app` and MCP's
-//! `app.update` are two doors onto `save_app`; they differ only in how they
-//! word the answer (`browser_answer`, `mcp_answer`).
+//! `app.update` are two doors onto `save_app`.
 //!
 //! Patches arrive as ordered key lists: the first refusal is the first bad
 //! key in the order the caller wrote them, as Node's `Object.entries` reads.
@@ -578,23 +577,6 @@ pub fn save_app(registry: &mut dyn Registry, name: &str, raw: &Ordered) -> Resul
         updated: name.into(),
         fields,
     })
-}
-
-/// The browser door (`registry.save_app`): `{ok:true}`, or the error the
-/// server function throws.
-pub fn browser_answer(r: &Result<Saved, String>) -> Value {
-    match r {
-        Ok(_) => json!({ "ok": true }),
-        Err(e) => json!({ "error": e }),
-    }
-}
-
-/// The MCP door (`app.update`): `ok({updated, fields})` or `refuse(message)`.
-pub fn mcp_answer(r: &Result<Saved, String>) -> Value {
-    match r {
-        Ok(s) => json!({ "ok": { "updated": s.updated, "fields": s.fields } }),
-        Err(e) => json!({ "refuse": e }),
-    }
 }
 
 /// Build settings: engine-only columns, never an Apply.

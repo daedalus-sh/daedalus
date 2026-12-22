@@ -7,7 +7,6 @@ import {
   GlobeIcon,
   LoaderIcon,
 } from 'lucide-react'
-import { ApplyBar } from '../components/apply-bar'
 import { SetupLine } from '../components/apps/setup-line'
 import { type AppRecord, CHIP, SegmentPicker } from '../components/apps/shared'
 import { AppTabRow } from '../components/apps/tab-row'
@@ -158,7 +157,7 @@ type AppSearch = { tab: Tab; range?: AccessWindow }
 
 function AppDetail() {
   const loaded = Route.useLoaderData()
-  const { app, drift, status, applyStatus, setup, tabData } = loaded
+  const { app, status, setup, tabData } = loaded
   const { tab, range } = Route.useSearch()
 
   const readOnly = app.managedInNix
@@ -222,11 +221,6 @@ function AppDetail() {
         tabData={tabData}
         resetKey={sectionKey}
         ctx={{ frame: loaded, range: range ?? DEFAULT_WINDOW, patch }}
-      />
-
-      <ApplyBar
-        changed={readOnly || drift.length === 0 ? [] : [{ name: app.name, fields: drift }]}
-        initialStatus={applyStatus}
       />
     </>
   )

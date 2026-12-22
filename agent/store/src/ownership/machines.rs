@@ -1,15 +1,11 @@
-//! 6.3.4, dormant: the machines registry as the store holds it once Rust
-//! owns the family `machines`, and the ordered journal that feeds
-//! Postgres's `nodes` table as a passive copy until 6.3.5.
+//! The machines registry as the store holds it, Rust owning the family
+//! `machines`, and the ordered journal of its writes: what settles a run in
+//! doubt. Nothing is fed from it any more.
 //!
 //! Store::open does not install these tables; the first import does. A row
 //! is the image of one `nodes` row by Postgres column name. Every write
-//! journals the whole image (or its deletion) in order, so the mirror
-//! replays idempotently: a repeated batch is harmless, a missing one is a
-//! gap the checkpoint refuses. The way back pauses the Rust owner, waits for
-//! the mirror to catch up, and hands Node the digest Postgres must match.
-//! `node_tokens` and `node_tunnels` are not here: Node keeps them until
-//! 6.4.3.
+//! journals the whole image (or its deletion) in order. A machine's token
+//! and tunnel are enrollment's (enrollment.sql).
 use super::*;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -110,6 +106,28 @@ pub(super) fn installed(db: &Connection) -> Result<()> {
         "the machines registry was never imported"
     );
     Ok(())
+}
+
+impl Store {
+    /// Whether enrollment holds a tunnel for machine `id`: the record stays
+    /// until the cleanup has removed the peer. None where the store does not
+    /// hold enrollment, so nothing here can say.
+    pub fn enrollment_tunnel(&self, id: &str) -> Result<Option<bool>> {
+        ensure!(valid_id(id), "not a node id");
+        let held: bool = self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='enrollment')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !held {
+            return Ok(None);
+        }
+        Ok(Some(self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM enrollment_tunnels WHERE node_id=?)",
+            [id],
+            |r| r.get(0),
+        )?))
+    }
 }
 
 /// A node id: sixteen lowercase hex characters.
@@ -478,7 +496,9 @@ impl Store {
     /// The runs of this generation still uncertain, oldest first. `step` is
     /// the effect in flight, null when none was (a crash between steps, or
     /// before the first mark); `landed` also counts the run's registry
-    /// writes, which the journal holds whatever happened after them.
+    /// writes, which the journal holds whatever happened after them. A
+    /// route effect is not one: the route writer settles its own, from the
+    /// gateway (routes.rs).
     pub fn doubts(&self, f: Fence) -> Result<Vec<Doubt>> {
         ensure!(f.family == FAMILY, "not the machines family");
         let tx = self.0.unchecked_transaction()?;
@@ -488,7 +508,8 @@ impl Store {
             "SELECT r.id,d.step,coalesce(d.since,''),
                coalesce(d.landed,0) OR EXISTS(SELECT 1 FROM machine_journal j WHERE j.run=r.id)
              FROM runs r LEFT JOIN machine_doubts d ON d.run=r.id
-             WHERE r.family=? AND r.generation=? AND r.state='uncertain' ORDER BY r.id",
+             WHERE r.family=? AND r.generation=? AND r.state='uncertain'
+               AND NOT EXISTS(SELECT 1 FROM route_leases l WHERE l.run=r.id) ORDER BY r.id",
         )?;
         let rows = stmt.query_map(params![f.family, f.generation], |r| {
             Ok((

@@ -67,7 +67,6 @@ api_methods! {
     "claude.restart" => ClaudeRestart: Queued,
     "claude.roster" => ClaudeRoster: ClaudeRosterGet,
     "claude.session" => ClaudeSession(ClaudeSession): SessionQueued,
-    "telemetry.get" => TelemetryGet: TelemetryGet,
     /// How a verb request stands, from the document that reports it.
     "actions.get" => ActionsGet(ActionQuery): Option<ActionOutcome>,
     "nodes.list" => NodesList: NodesList,
@@ -85,7 +84,6 @@ api_methods! {
     "nodes.set_desired" => NodesSetDesired(SetDesired): SetDesiredOk,
     "nodes.command" => NodesCommand(NodeCommand): CommandOk,
     "controller.rotate" => ControllerRotate(ControllerRotate): ControllerInfo,
-    "apply.compare" => ApplyCompare(ApplyCompare): ApplyComparison,
     /// Commit site/nodes.json from the nodes table (wave 6.3.3).
     "nodes.write_file" => NodesWriteFile(NodesWriteFile): NodesFileWritten,
     /// A write Node makes to a machine's row by itself, done on the
@@ -112,10 +110,10 @@ api_methods! {
     "apply.preview" => ApplyPreview: ApplyPreviewed,
     /// The desired site document: the committed one with the draft laid over it.
     "apply.site" => ApplySite: ApplySiteDocument,
-    /// Plan, approve and start an Apply as `actor`, through the root helper.
+    /// Plan, approve and start the Apply `actor` reviewed, through the root helper.
     "apply.run" => ApplyRun(ApplyRun): ApplyRan,
     /// Drop the draft and revert edited registry rows to the applied manifest.
-    "apply.discard" => ApplyDiscard(ApplyRun): ApplyDiscarded,
+    "apply.discard" => ApplyDiscard(ApplyDiscard): ApplyDiscarded,
     /// The update queue as the store holds it, and who owns it (wave 6.7.3).
     "updates.queue.read" => UpdatesQueueRead: UpdatesQueue,
     /// Replace the queue at the revision the caller read.
@@ -123,7 +121,6 @@ api_methods! {
     /// Run the queue as one image update, its batch claimed by that run.
     "updates.queue.run" => UpdatesQueueRun(UpdatesQueueRun): RootRunOk,
     /// One step of moving the queue between the app's setting and the store.
-    "updates.handoff" => UpdatesHandoff(UpdatesHandoff): UpdatesHandedOff,
     /// The update runs the store holds, and what each is now.
     "updates.runs" => UpdatesRuns(UpdatesRunsQuery): UpdatesRunList,
     /// A list as last computed: `updates.pending`, `versions.pending`,
@@ -133,7 +130,6 @@ api_methods! {
     "updates.list.write" => UpdatesListWrite(UpdatesListWrite): UpdatesListWritten,
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
-    "root.runs" => RootRuns(RootRuns): RootRunsOk,
     "santree.status" => SantreeStatus: SantreeStatus,
     /// A call a module declares for its page (D19), made by the modules
     /// reader: the answer cut to the call's declared fields.
@@ -806,34 +802,6 @@ pub struct VerbState {
     pub result: Option<String>,
 }
 
-/// A bounded read-only snapshot on the local controller link. Never
-/// include vault material. The controller never echoes the snapshot.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ApplyCompare {
-    pub snapshot: String,
-}
-
-impl std::fmt::Debug for ApplyCompare {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ApplyCompare { .. }")
-    }
-}
-
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ApplyComparison {
-    Match,
-    Invalid,
-    Changed,
-    Site,
-    Blocked,
-    Files,
-    Summary,
-}
-
 /// One row of the app's `nodes` table, as stored: what site/nodes.json is
 /// resolved from (controller-core `nodes_file`). Never its key, MAC or
 /// address.
@@ -881,6 +849,11 @@ pub struct NodesWriteFile {
 pub struct NodesBind {
     pub alias: String,
     pub expected: u64,
+    /// The revision the gateway's writer follows (`nodes_file::Bind`); set
+    /// by the placement handler alone.
+    #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
+    pub floor: u64,
     pub machine: Option<String>,
     pub kind: String,
     pub model: String,
@@ -892,6 +865,7 @@ impl From<&NodesBind> for daedalus_controller_core::nodes_file::Bind {
         Self {
             alias: b.alias.clone(),
             expected: b.expected,
+            floor: b.floor,
             machine: b.machine.clone(),
             kind: b.kind.clone(),
             model: b.model.clone(),
@@ -1406,57 +1380,6 @@ pub struct UpdatesQueueRun {
     pub sha256: String,
 }
 
-/// The steps of the update family's handoff (handoff.md, "Before writing
-/// state"), each repeatable after a crash.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UpdatesStep {
-    /// Pause the app's owner (enrolled on first use).
-    BeginStore,
-    /// Land the app's queue under the paused app owner.
-    Import,
-    /// Compare the store's copy with the app's, read again, and make the
-    /// controller the owner.
-    Transfer,
-    /// Pause the controller's owner for the way back.
-    BeginLegacy,
-    /// The queue the app must hold before `release`, once nothing runs.
-    Handback,
-    /// Compare the app's copy with the store's and hand the family back.
-    Release,
-}
-
-/// `updates.handoff`: one step. `generation` is the paused owner's;
-/// `queue` the app's JSON text, for `import`, `transfer` and `release`.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(test, ts(rename = "UpdatesHandoffParams"))]
-pub struct UpdatesHandoff {
-    pub step: UpdatesStep,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub generation: Option<i64>,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub queue: Option<String>,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub actor: Option<String>,
-}
-
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct UpdatesHandedOff {
-    pub owner: UpdatesOwner,
-    pub paused: bool,
-    pub generation: i64,
-    /// `handback`'s queue, as JSON text, and the digest of the store's copy.
-    pub queue: Option<String>,
-    pub sha256: Option<String>,
-}
-
 /// `updates.runs`'s parameters: the runs after this one.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -1555,6 +1478,10 @@ pub struct ApplyPreviewed {
     pub changed: Vec<ApplyChange>,
     pub site: Vec<String>,
     pub blocked: Option<String>,
+    /// The plan as shown here, which `apply.run` requires back: the site
+    /// revision, the base, the draft and the files it renders (hex sha256).
+    /// Null when there is nothing to apply, or `blocked`.
+    pub digest: Option<String>,
 }
 
 /// `apply.site`: the desired site document as JSON text, the draft laid
@@ -1571,12 +1498,23 @@ impl std::fmt::Debug for ApplySiteDocument {
     }
 }
 
-/// `apply.run`: who pressed Apply (the app resolved and authorized them).
+/// `apply.run`: who pressed Apply (the app resolved and authorized them),
+/// and the digest of the plan they were shown (`apply.preview`).
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(test, ts(rename = "ApplyRunParams"))]
 pub struct ApplyRun {
+    pub actor: String,
+    pub digest: String,
+}
+
+/// `apply.discard`: who pressed Discard.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, ts(rename = "ApplyDiscardParams"))]
+pub struct ApplyDiscard {
     pub actor: String,
 }
 
@@ -1589,7 +1527,8 @@ pub struct ApplyDiscarded {
     pub reason: Option<String>,
 }
 
-/// How an `apply.run` ended: the app's `runApply` codes.
+/// How an `apply.run` ended. `changed`: the plan is not the one the digest
+/// names, and nothing was written.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1598,11 +1537,13 @@ pub enum ApplyRunOutcome {
     Noop,
     Busy,
     Unavailable,
+    Changed,
 }
 
 /// `apply.run`'s answer. `started`: `id` is the helper's run, `operation`
 /// the id the commit carries, `changed` what it carries. Otherwise `reason`
-/// is the sentence the doors show.
+/// is the sentence the doors show; for `changed`, `changed` and `digest` are
+/// the plan to review now.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ApplyRan {
@@ -1610,6 +1551,7 @@ pub struct ApplyRan {
     pub id: Option<String>,
     pub operation: Option<String>,
     pub changed: Vec<ApplyChange>,
+    pub digest: Option<String>,
     pub reason: String,
 }
 
@@ -1716,22 +1658,6 @@ pub struct RootFollowOk {
     pub dropped: bool,
 }
 
-/// `root.runs`'s parameters: one verb.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(test, ts(rename = "RootRunsParams"))]
-pub struct RootRuns {
-    pub verb: String,
-}
-
-/// `root.runs`'s answer: the verb's runs the controller holds, newest first.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct RootRunsOk {
-    pub runs: Vec<RootRunSummary>,
-}
-
 // ── the session host (session_host.rs) ──────────────────────────────────────
 
 /// `santree.status`'s answer: the session host as its status file tells it,
@@ -1829,16 +1755,6 @@ pub struct SessionQueued {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Queued {
     pub queued: bool,
-}
-
-/// `telemetry.get`'s answer: the level config.toml sets, and the latest
-/// document at that level — null when the level is `off`, or before the
-/// first sample.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct TelemetryGet {
-    pub level: TelemetryLevel,
-    pub telemetry: Option<Telemetry>,
 }
 
 /// `events.subscribe`'s answer; the events follow on the same connection.
@@ -1980,13 +1896,6 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             v(&SessionQueued {
                 queued: true,
                 request: "00112233445566ff".into(),
-            }),
-        ),
-        (
-            "telemetry.get",
-            v(&TelemetryGet {
-                level: TelemetryLevel::Minimal,
-                telemetry: Some(telemetry.minimal()),
             }),
         ),
         (
@@ -2147,7 +2056,6 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
             }),
         ),
         ("controller.rotate", v(&rotating)),
-        ("apply.compare", v(&ApplyComparison::Match)),
         (
             "nodes.write_file",
             v(&NodesFileWritten {
@@ -2270,6 +2178,7 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 }],
                 site: vec!["mail.sender".into()],
                 blocked: None,
+                digest: Some("ab".repeat(32)),
             }),
         ),
         (
@@ -2296,6 +2205,7 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                     name: "site".into(),
                     fields: vec!["mail.sender".into()],
                 }],
+                digest: None,
                 reason: String::new(),
             }),
         ),
@@ -2325,16 +2235,6 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 outcome: None,
                 detail: String::new(),
                 verbs: None,
-            }),
-        ),
-        (
-            "updates.handoff",
-            v(&UpdatesHandedOff {
-                owner: UpdatesOwner::Legacy,
-                paused: true,
-                generation: 1,
-                queue: None,
-                sha256: Some("ab".repeat(32)),
             }),
         ),
         (
@@ -2394,7 +2294,6 @@ pub(crate) fn fixtures() -> Vec<(String, String)> {
                 dropped: false,
             }),
         ),
-        ("root.runs", v(&RootRunsOk { runs: vec![run] })),
         ("santree.status", v(&tests::santree_status())),
     ];
     let mut out: Vec<(String, String)> = answers
@@ -3255,14 +3154,7 @@ mod tests {
     }
 
     #[test]
-    fn telemetry_get_on_the_wire() {
-        assert_eq!(
-            wire(&TelemetryGet {
-                level: TelemetryLevel::Off,
-                telemetry: None
-            }),
-            r#"{"level":"off","telemetry":null}"#
-        );
+    fn telemetry_on_the_wire() {
         // The document itself is telemetry/model.rs's, pinned here at the
         // minimal level: the keys the app reads, every one of them.
         let t = Telemetry {
@@ -3271,12 +3163,9 @@ mod tests {
         }
         .minimal();
         assert_eq!(
-            wire(&TelemetryGet {
-                level: TelemetryLevel::Minimal,
-                telemetry: Some(t)
-            }),
+            wire(&t),
             concat!(
-                r#"{"level":"minimal","telemetry":{"sampled_at":"2026-09-27T10:00:15Z","#,
+                r#"{"sampled_at":"2026-09-27T10:00:15Z","#,
                 r#""machine":{"manufacturer":null,"model":null,"chip":null,"bios_vendor":null,"#,
                 r#""bios_version":null,"bios_date":null,"board_manufacturer":null,"board_product":null,"#,
                 r#""form":null,"target":null},"#,
@@ -3289,7 +3178,7 @@ mod tests {
                 r#""modules":[]},"#,
                 r#""disks":[],"drives":[],"gpus":[],"temperatures":[],"network":[],"battery":null,"#,
                 r#""processes":[],"process_count":null,"services":[],"service_count":null,"#,
-                r#""browsers":[],"apps":[],"app_count":null,"updates":null,"errors":[]}}"#
+                r#""browsers":[],"apps":[],"app_count":null,"updates":null,"errors":[]}"#
             )
         );
         // An accessory is a key only of a document that has one: an agent's

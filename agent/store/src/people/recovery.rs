@@ -52,6 +52,15 @@ pub(super) fn end_keys_of(tx: &Transaction, username: &str, now: i64, reason: &s
     Ok(())
 }
 
+/// Until when an outstanding console code is good, if one is.
+fn console_until(tx: &Transaction, now: i64) -> Result<Option<i64>> {
+    Ok(tx.query_row(
+        "SELECT max(expires_at) FROM console_codes WHERE expires_at > ?",
+        [now],
+        |r| r.get(0),
+    )?)
+}
+
 /// The enabled owner named so, if they are one.
 fn owner_named(tx: &Transaction, username: &str) -> Result<Option<Person>> {
     Ok(tx
@@ -153,14 +162,7 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
-        let console_until = tx
-            .query_row(
-                "SELECT max(expires_at) FROM console_codes WHERE expires_at > ?",
-                [now],
-                |r| r.get(0),
-            )
-            .optional()?
-            .flatten();
+        let console_until = console_until(&tx, now)?;
         Ok(Status {
             key_made_at,
             console_until,
@@ -206,6 +208,11 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(Recovered::Owner(person))
+    }
+
+    /// Until when an outstanding console code is good, if one is.
+    pub fn console_code_until(&mut self, now: i64) -> Result<Option<i64>> {
+        console_until(&self.people_tx()?, now)
     }
 
     /// A new console code, replacing any earlier one, and the enabled owners'

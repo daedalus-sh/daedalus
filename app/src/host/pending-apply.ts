@@ -10,15 +10,18 @@ import { type ApplyStatus, readApplyStatus } from './apply'
 // changes are the controller's own preview (`apply.preview`, the planner since
 // wave 6.5.4), so the bar cannot promise what the button would not do.
 
-export type PendingApply = {
+export type ApplyPlan = {
   changed: { name: string; fields: string[] }[]
-  status: ApplyStatus
+  /** Names this very plan; an Apply sends it back and is refused if anything
+   *  moved since. Null when there is nothing an Apply could carry now. */
+  digest: string | null
 }
+export type PendingApply = ApplyPlan & { status: ApplyStatus }
 
 export async function pendingApply(ctx: Pick<Ctx, 'controller'>): Promise<PendingApply> {
   const [preview, status] = await Promise.all([
     ctx.controller.call('apply.preview'),
     readApplyStatus(ctx),
   ])
-  return { changed: preview.changed, status }
+  return { changed: preview.changed, digest: preview.digest, status }
 }

@@ -1,3 +1,4 @@
+import { legacySignInOff } from '../core/controller-person'
 import { reportEnvOnce } from './env'
 import { countCall } from './legacy-calls'
 import { enrollmentOwner } from './legacy-enrollment'
@@ -45,8 +46,13 @@ export function start(): void {
     enrollmentOwner() === 'legacy' ? setInterval(sweepExpired, CONTROLLER_LINK_EVERY_MS) : null
   link?.unref()
   holder[SLOT] = { link }
+  // The break-glass login's setup token, minted and printed only while
+  // site.json turns the login on and no admin exists. With the legacy panel
+  // sign-in off (6.4.5, PANEL_SIGNIN=controller) that login is shut, so the
+  // job is not run at all: no count, no read of the admins. The controller's
+  // recovery key and console code (6.4.4) are the way in then.
+  if (legacySignInOff()) return
   countCall('job', 'setup-token')
-  // Minted and printed only while site.json turns the login on and no admin exists.
   void import('../core/local-login').then((m) => m.announceSetupTokenOnce()).catch(() => {})
 }
 

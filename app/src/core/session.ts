@@ -3,6 +3,7 @@ import { env } from '../host/env'
 import { isRecord } from '../lib/is-record'
 import { safeNext } from '../lib/safe-next'
 import { type Actor, groupsOf, isAdmin, NO_ACTOR_REASON } from './auth'
+import { controllerPerson, legacySignInOff } from './controller-person'
 import { type OidcConfig, oidcConfig } from './oidc-config'
 
 // The signed-in person: an Auth.js session over one OIDC provider
@@ -24,6 +25,11 @@ import { type OidcConfig, oidcConfig } from './oidc-config'
 // URI from its host, so originOf rebuilds both from the forwarded headers.
 // Those are traefik's: the request gate has already refused anything without
 // its proof.
+//
+// OFF WITH THE LEGACY SIGN-IN (6.4.5, PANEL_SIGNIN=controller): no cookie is
+// read, no endpoint is served, and nobody has a session of this kind; the
+// controller says who is signed in (core/controller-person.ts). Unset, all of
+// it answers as before.
 
 const BASE_PATH = '/api/auth'
 const SESSION_MAX_AGE_S = 12 * 60 * 60
@@ -100,6 +106,7 @@ function configFor(oidc: OidcConfig, secret: string): AuthConfig {
 }
 
 const authConfig = (): { oidc: OidcConfig; config: AuthConfig } | null => {
+  if (legacySignInOff()) return null
   const oidc = oidcConfig()
   const secret = env.get('AUTH_SECRET')
   if (oidc === null || secret === undefined || secret === '') return null
@@ -147,6 +154,12 @@ export function sessionOf(request: Request): Promise<SessionIdentity | null> {
 
 /** "Is anyone signed in", over a request a caller is holding (the GitHub callback). */
 export async function actorOf(request: Request): Promise<Actor> {
+  if (legacySignInOff()) {
+    const person = controllerPerson(request)
+    return person === null
+      ? { ok: false, reason: NO_ACTOR_REASON }
+      : { ok: true, value: person.username }
+  }
   const session = await sessionOf(request)
   return session === null
     ? { ok: false, reason: NO_ACTOR_REASON }

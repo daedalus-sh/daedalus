@@ -3,12 +3,11 @@
 //! has the protocol, the states and the tests of late workers and fresh
 //! artifacts).
 //!
-//! The family moves with the shared handoff, step by step through
-//! `updates.handoff`, each step safe to repeat. Once the controller owns
-//! it, every update the app starts through `root.run` (the four update
+//! The controller owns the family: on a fresh host it takes it with an
+//! empty queue (`take_unowned`). Every update the app starts through `root.run` (the four update
 //! verbs) is admitted and begun here before the helper is asked, and
 //! settled from the verb's status file when the helper answers: the store
-//! is the one scheduler, the app's verbs its executor until 6.7.4. An
+//! is the one scheduler. An
 //! answer that never came leaves the run uncertain. The queue runs through
 //! `updates.queue.run`, which claims the batch the store holds.
 //!
@@ -152,118 +151,6 @@ pub(super) fn write(p: wire::UpdatesQueueWrite) -> Result<wire::UpdatesQueueWrit
     Ok(wire::UpdatesQueueWritten {
         outcome,
         revision: Some(revision),
-    })
-}
-
-pub(super) fn handoff(p: wire::UpdatesHandoff) -> Result<wire::UpdatesHandedOff, ApiError> {
-    use wire::UpdatesStep as S;
-    let bad = |m: &str| ApiError::new(ErrorCode::BadRequest, format!("`updates.handoff`: {m}"));
-    let mut store = open()?;
-    let owner = store.updates_owner().map_err(refused)?;
-    // The paused owner a step acts under: the generation the caller named.
-    let paused = |want: Executor| -> Result<Owner, ApiError> {
-        let o = owner
-            .clone()
-            .filter(|o| o.executor == want && o.paused)
-            .ok_or_else(|| bad("the family is not paused for this step"))?;
-        if p.generation != Some(o.generation) {
-            return Err(bad("stale generation"));
-        }
-        Ok(o)
-    };
-    let their_queue = || -> Result<Vec<Item>, ApiError> {
-        let text = p
-            .queue
-            .as_deref()
-            .ok_or_else(|| bad("this step takes the app's queue"))?;
-        updates::parse_queue(text.as_bytes()).map_err(refused)
-    };
-    let mut handed: (Option<String>, Option<String>) = (None, None);
-    match p.step {
-        S::BeginStore => match &owner {
-            None => {
-                let f = Fence {
-                    family: updates::FAMILY,
-                    epoch: EPOCH,
-                    executor: Executor::Legacy,
-                    generation: 1,
-                };
-                store.enroll_family(f).map_err(refused)?;
-                store.pause(f).map_err(refused)?;
-            }
-            Some(o) if o.executor == Executor::Legacy && !o.paused => {
-                store.pause(o.fence()).map_err(refused)?;
-            }
-            Some(_) => (),
-        },
-        S::Import => {
-            let o = paused(Executor::Legacy)?;
-            let actor = p
-                .actor
-                .as_deref()
-                .ok_or_else(|| bad("an import takes an actor"))?;
-            let sum = store
-                .import_updates(o.fence(), &their_queue()?, actor)
-                .map_err(refused)?;
-            handed.1 = Some(hex(&sum));
-        }
-        S::Transfer => match &owner {
-            // A crash after the transfer, before the resume: finish it.
-            Some(o) if o.executor == Executor::Rust && o.paused => {
-                let sum = store.updates_checkpoint(o.fence()).map_err(refused)?;
-                store.resume(o.fence(), &sum).map_err(refused)?;
-            }
-            Some(o) if o.executor == Executor::Rust => (),
-            _ => {
-                let o = paused(Executor::Legacy)?;
-                let source = store.updates_checkpoint(o.fence()).map_err(refused)?;
-                let replica = updates::digest(&their_queue()?);
-                let next = store
-                    .transfer(o.fence(), Executor::Rust, &source, &replica)
-                    .map_err(refused)?;
-                store.resume(next, &source).map_err(refused)?;
-            }
-        },
-        S::BeginLegacy => {
-            if let Some(o) = owner
-                .as_ref()
-                .filter(|o| o.executor == Executor::Rust && !o.paused)
-            {
-                store.pause(o.fence()).map_err(refused)?;
-            }
-        }
-        S::Handback => {
-            let o = paused(Executor::Rust)?;
-            let queue = store.updates_handback(o.fence()).map_err(refused)?;
-            handed = (
-                Some(queue_text(&queue)?),
-                Some(hex(&updates::digest(&queue))),
-            );
-        }
-        S::Release => match &owner {
-            Some(o) if o.executor == Executor::Legacy && o.paused => {
-                let sum = store.updates_checkpoint(o.fence()).map_err(refused)?;
-                store.resume(o.fence(), &sum).map_err(refused)?;
-            }
-            Some(o) if o.executor == Executor::Legacy => (),
-            _ => {
-                let o = paused(Executor::Rust)?;
-                let source = store.updates_checkpoint(o.fence()).map_err(refused)?;
-                let replica = updates::digest(&their_queue()?);
-                let next = store
-                    .transfer(o.fence(), Executor::Legacy, &source, &replica)
-                    .map_err(refused)?;
-                store.resume(next, &source).map_err(refused)?;
-            }
-        },
-    }
-    let now = store.updates_owner().map_err(refused)?;
-    Ok(wire::UpdatesHandedOff {
-        owner: owner_of(now.as_ref()),
-        paused: now.as_ref().is_some_and(|o| o.paused),
-        generation: now.as_ref().map_or(0, |o| o.generation),
-        queue: handed.0,
-        sha256: handed.1,
     })
 }
 
@@ -539,9 +426,7 @@ pub(super) fn settle(
 /// anything again: a status that names another run, or none, leaves the run
 /// uncertain and its kind held.
 /// The family on a host where it is still the app's, or no one's: the
-/// controller takes it with an empty queue. Since 6.7.7 the app holds no
-/// queue and runs no handoff (`begin_store`, `import`, `transfer` were its
-/// steps), so on a fresh host nothing else would. Refused while a run is
+/// controller takes it with an empty queue: the app holds none. Refused while a run is
 /// outstanding: the next pass tries again.
 fn take_unowned(store: &mut Store) -> anyhow::Result<()> {
     let fence = match store.updates_owner()? {
@@ -599,12 +484,10 @@ fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
             let Some(r) = store.update_runs(session(), id - 1, 1)?.pop() else {
                 continue;
             };
-            // A relay in this process still owns its answer. Step-driven
-            // runs have their own journal and never use a verb status.
+            // A relay in this process still owns its answer.
             if r.id != id
                 || r.generation != owner.generation
                 || r.state != State::Uncertain
-                || r.driven
                 || r.operation != operation
                 || kind_of(&operation) != Some(r.kind)
             {
@@ -689,52 +572,27 @@ mod recovery_tests;
 mod tests {
     use super::*;
 
-    fn step(
-        step: wire::UpdatesStep,
-        generation: Option<i64>,
-        queue: Option<&str>,
-    ) -> Result<wire::UpdatesHandedOff, ApiError> {
-        handoff(wire::UpdatesHandoff {
-            step,
-            generation,
-            queue: queue.map(String::from),
-            actor: Some("op".into()),
-        })
-    }
-
     /// The store is this thread's alone (`TEST_STORE`).
     #[test]
-    fn the_handoff_a_run_and_the_way_back_through_the_methods() {
-        use wire::UpdatesStep as S;
+    fn a_run_through_the_methods_and_a_lost_one_settled() {
         let dir = std::env::temp_dir().join(format!("api-updates-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let dir = dir.canonicalize().unwrap();
         TEST_STORE.with(|s| *s.borrow_mut() = Some(dir.join("core.sqlite").into()));
         assert_eq!(read().unwrap().owner, wire::UpdatesOwner::None);
-        // The app owns it: the root door admits nothing, writes are refused.
-        assert!(admit("image-update", "k0", None, false).unwrap().is_none());
-        let q1 = r#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#;
-        let begun = step(S::BeginStore, None, None).unwrap();
-        assert_eq!(
-            (begun.owner, begun.paused),
-            (wire::UpdatesOwner::Legacy, true)
-        );
+        // Before the controller takes the family nothing is admitted.
         assert!(admission_owner(None, true).is_err());
-        assert!(admit("image-update", "paused", None, false).is_err());
-        // A repeated begin is the same pause.
-        assert_eq!(step(S::BeginStore, None, None).unwrap(), begun);
-        let g = Some(begun.generation);
-        assert!(step(S::Import, Some(9), Some(q1)).is_err());
-        step(S::Import, g, Some(q1)).unwrap();
-        // The app's copy changed after the import: the transfer is refused.
-        assert!(step(S::Transfer, g, Some("[]")).is_err());
-        let moved = step(S::Transfer, g, Some(q1)).unwrap();
-        assert_eq!(
-            (moved.owner, moved.paused),
-            (wire::UpdatesOwner::Rust, false)
-        );
-        assert_eq!(step(S::Transfer, g, Some(q1)).unwrap(), moved);
+        assert!(admit("image-update", "k0", None, false).unwrap().is_none());
+        take_unowned(&mut open().unwrap()).unwrap();
+        let q1 = r#"[{"container":"grafana","toTag":"12.1","tag":"12.0","lockstep":[],"ceremony":null,"typed":""}]"#;
+        let w = write(wire::UpdatesQueueWrite {
+            expected: read().unwrap().revision.unwrap(),
+            queue: q1.into(),
+            actor: "op".into(),
+        })
+        .unwrap();
+        assert_eq!(w.outcome, wire::UpdatesQueueOutcome::Written);
         let now = read().unwrap();
         assert_eq!(now.queue.as_deref(), Some(q1));
         // A write at a stale revision conflicts.
@@ -746,7 +604,7 @@ mod tests {
         .unwrap();
         assert_eq!(w.outcome, wire::UpdatesQueueOutcome::Conflict);
         // The queue as one run: admitted with its batch, begun, its answer
-        // lost: uncertain, and the way back waits for it.
+        // lost: uncertain.
         let a = admit("image-update", "k1", None, true).unwrap().unwrap();
         assert_eq!(a.claim.as_ref().map(Vec::len), Some(1));
         assert!(admit("image-update", "k2", None, false).is_err());
@@ -758,9 +616,6 @@ mod tests {
             .unwrap()
             .runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Uncertain);
-        let back = step(S::BeginLegacy, None, None).unwrap();
-        assert!(back.paused);
-        assert!(step(S::Handback, Some(back.generation), None).is_err());
         // A status that names another run settles nothing.
         std::fs::write(
             dir.join("image-update-status.json"),
@@ -768,7 +623,13 @@ mod tests {
         )
         .unwrap();
         reconcile(&dir);
-        assert!(step(S::Handback, Some(back.generation), None).is_err());
+        assert_eq!(
+            super::runs(wire::UpdatesRunsQuery { after: None })
+                .unwrap()
+                .runs[0]
+                .state,
+            wire::UpdatesRunState::Uncertain
+        );
         // Reconciled from the box: the status file says this run landed,
         // and the landed batch leaves the queue.
         std::fs::write(
@@ -781,15 +642,7 @@ mod tests {
             .unwrap()
             .runs;
         assert_eq!(runs[0].state, wire::UpdatesRunState::Applied);
-        let handed = step(S::Handback, Some(back.generation), None).unwrap();
-        assert_eq!(handed.queue.as_deref(), Some("[]"));
-        assert!(step(S::Release, Some(back.generation), Some(q1)).is_err());
-        let released = step(S::Release, Some(back.generation), Some("[]")).unwrap();
-        assert_eq!(
-            (released.owner, released.paused),
-            (wire::UpdatesOwner::Legacy, false)
-        );
-        assert!(admit("image-update", "k3", None, false).unwrap().is_none());
+        assert_eq!(read().unwrap().queue.as_deref(), Some("[]"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -845,11 +698,10 @@ mod tests {
         );
     }
 
-    /// Since 6.7.7 the app runs no handoff: the controller takes the
-    /// family itself, once, from no one or from a paused or running app.
+    /// The controller takes the family itself, once, from no one or from a
+    /// handoff an earlier engine left paused.
     #[test]
     fn the_controller_takes_a_family_no_one_moved() {
-        use wire::UpdatesStep as S;
         for begun in [false, true] {
             let dir = std::env::temp_dir()
                 .join(format!("api-updates-take-{}-{begun}", std::process::id()));
@@ -858,7 +710,15 @@ mod tests {
             let dir = dir.canonicalize().unwrap();
             TEST_STORE.with(|s| *s.borrow_mut() = Some(dir.join("core.sqlite").into()));
             if begun {
-                step(S::BeginStore, None, None).unwrap();
+                let f = Fence {
+                    family: updates::FAMILY,
+                    epoch: EPOCH,
+                    executor: Executor::Legacy,
+                    generation: 1,
+                };
+                let mut store = open().unwrap();
+                store.enroll_family(f).unwrap();
+                store.pause(f).unwrap();
             }
             take_unowned(&mut open().unwrap()).unwrap();
             let held = read().unwrap();

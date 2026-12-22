@@ -31,6 +31,8 @@ pub(super) struct Host {
     last_file: Option<[u8; 32]>,
     last_apply: Option<SetupApply>,
     names: Vec<String>,
+    /// The digest of the plan those names were read from.
+    digest: String,
 }
 
 pub(super) fn new() -> anyhow::Result<Host> {
@@ -56,6 +58,7 @@ pub(super) fn new() -> anyhow::Result<Host> {
         last_file,
         last_apply,
         names: vec![],
+        digest: String::new(),
     })
 }
 
@@ -158,6 +161,7 @@ impl RetryHost for Host {
             return vec![];
         }
         self.names = preview.changed.iter().map(|c| c.name.clone()).collect();
+        self.digest = preview.digest.unwrap_or_default();
         preview
             .changed
             .into_iter()
@@ -176,7 +180,7 @@ impl RetryHost for Host {
             desired::export_with_policy(&self.records, &self.policy).map_err(|_| UNAVAILABLE)?;
         let run = self
             .api
-            .setup_apply(&names, &registry)
+            .setup_apply(&names, &registry, std::mem::take(&mut self.digest))
             .map_err(|_| UNAVAILABLE)?;
         if run.outcome == wire::ApplyRunOutcome::Started {
             return run.id.ok_or_else(|| UNAVAILABLE.into());

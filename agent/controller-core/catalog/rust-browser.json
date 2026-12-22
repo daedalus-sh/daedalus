@@ -92,6 +92,7 @@
   "t3code.restart_t3_code",
   "t3code.set_t3_project_shown",
   "t3code.t3_restart_confirm",
+  "tab.read",
   "tab_status.tab_status",
   "updates.changelog",
   "updates.engine_update_status",

@@ -1,36 +1,29 @@
-import { useRouter, useRouterState } from '@tanstack/react-router'
+import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { PendingApply } from '../host/pending-apply'
 import { fetchPendingApply } from '../server/registry'
 import { ApplyBar } from './apply-bar'
 
-// The Apply bar for every page that does not draw its own.
+// The Apply bar, one for every page.
 //
-// Site edits are made from more places than the pages with a bar of their
-// own — a service's cog on any module page, a game server's roster — and an
-// edit whose Apply button lives on another page is an edit that looks like it
-// did nothing. So the root layout draws the bar too, fed by the whole of what
-// the next Apply would do (host/pending-apply.ts).
+// Edits are made from many places — an app's page, Settings, a service's cog
+// on any module page, a game server's roster — and an edit whose Apply button
+// lives on another page is an edit that looks like it did nothing. An Apply
+// carries all of them at once, so the root layout draws the one bar, fed by
+// the whole of what the next Apply would do (host/pending-apply.ts) and the
+// digest that holds the button to exactly that.
 //
 // Fetched on the client, after the page, and again whenever the router
 // resolves — every navigation, and every `router.invalidate()`, which is what
-// each edit control calls after saving. The pages with a bar of their own
-// (the app list and an app's page, Settings) keep it: theirs is fed by their
-// loader, and two bars would stack.
-
-const ownsBar = (path: string) =>
-  path === '/apps' ||
-  path.startsWith('/apps/') ||
-  path === '/catalog' ||
-  path.startsWith('/settings')
+// each edit control calls after saving.
 
 export function PendingApplyBar() {
   const router = useRouter()
-  const path = useRouterState({ select: (s) => s.location.pathname })
   const [data, setData] = useState<PendingApply | null>(null)
 
   useEffect(() => {
     let live = true
+    let soon: ReturnType<typeof setTimeout> | undefined
     const load = () => {
       fetchPendingApply()
         .then((d) => {
@@ -39,14 +32,30 @@ export function PendingApplyBar() {
         // A bar that could not be read is no bar; the page is not its to break.
         .catch(() => undefined)
     }
-    load()
-    const unsubscribe = router.subscribe('onResolved', load)
+    // One load of a page resolves two or three times over, the mount beside
+    // them: one ask for the lot.
+    const ask = () => {
+      clearTimeout(soon)
+      soon = setTimeout(load, 50)
+    }
+    ask()
+    const unsubscribe = router.subscribe('onResolved', ask)
     return () => {
       live = false
+      clearTimeout(soon)
       unsubscribe()
     }
   }, [router])
 
-  if (data === null || ownsBar(path)) return null
-  return <ApplyBar changed={data.changed} initialStatus={data.status} />
+  if (data === null) return null
+  const { status, ...plan } = data
+  return (
+    <ApplyBar
+      // A run another door started or ended since is drawn from its start.
+      key={`${status.id ?? ''} ${status.state}`}
+      plan={plan}
+      onMoved={(now) => setData({ ...now, status })}
+      initialStatus={status}
+    />
+  )
 }

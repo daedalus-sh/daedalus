@@ -19,9 +19,11 @@ machine.wait_for_unit("multi-user.target")
 machine.wait_for_unit(ctl)
 machine.wait_for_unit("vm-health.service")
 machine.wait_until_succeeds(receipt + " | cmp - " + ready, timeout=25)
-machine.succeed(operator + "vm-call seed")
 machine.succeed(operator + "vm-setup")
+# The store's first writer. The controller waits for the file, then takes the
+# update family by itself, as on a fresh host.
 machine.succeed(operator + "engine-vm-session seed")
+machine.wait_until_succeeds(operator + "vm-call owner | grep -Fx rust", timeout=60)
 machine.succeed(operator + "vm-call runs | grep -Fx '[]'")
 old = machine.succeed(current)
 new = machine.succeed("readlink -f /run/booted-system/specialisation/candidate")

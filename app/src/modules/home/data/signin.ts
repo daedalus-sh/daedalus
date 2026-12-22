@@ -1,18 +1,4 @@
-import type { Ctx } from '../../../core/ctx'
-// Home's Sign-in tab: who can sign in to this house, and to what.
-//
-// The IdP is the account every person here signs in with, and its audit log is
-// the only place on the box that records a human being doing something. The
-// controller reads Pocket ID and shapes the tab; this is its skeleton.
-
-import { declaredSsoClients } from '../../../host/contract/domains/sso'
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { imageTag } from '../../../lib/dashboard/images'
-import { localDay } from '../../../lib/format'
-
-/** How far back the activity columns go. A column per day, as on the AI tabs. */
-const DAYS = 14
 
 /** One OIDC client, and whether anybody has actually used it. */
 type IdpClient = {
@@ -100,7 +86,10 @@ export type IdpData = {
   gap: VersionGap
   clients: IdpClient[]
   users: IdpUser[]
-  groups: { name: string; members: number }[]
+  groups: {
+    name: string
+    members: number
+  }[]
   /**
    * What holds a key to this house, newest first.
    *
@@ -110,9 +99,16 @@ export type IdpData = {
    * authenticate as somebody — short, rarely changing, and worth noticing
    * when it grows.
    */
-  devices: { name: string; signIns: number; lastAgo: string }[]
+  devices: {
+    name: string
+    signIns: number
+    lastAgo: string
+  }[]
   /** Authorizations per day, oldest first. */
-  daily: { date: string; authorizations: number }[]
+  daily: {
+    date: string
+    authorizations: number
+  }[]
   window: {
     days: number
     signIns: number
@@ -143,53 +139,14 @@ export type IdpData = {
     available: boolean
     declared: number
     /** Live at the IdP with no declaration behind them. */
-    orphans: { id: string; name: string }[]
+    orphans: {
+      id: string
+      name: string
+    }[]
     /** Declared but absent at the IdP — the sync has not converged them yet. */
-    unsynced: { id: string; name: string }[]
-  }
-}
-
-/**
- * Pocket ID: every account, every registered application, and who used what.
- *
- * The audit log is the whole panel, and it is the only place on this box that
- * records a sign-in at all — traefik's access log sees a 302 to the IdP and a
- * 200 afterwards, and cannot tell which human that was. Everything else here
- * (clients, users, groups) is configuration, and it is worth showing next to
- * the log for one reason: the difference between the two. A registered client
- * nobody has ever authorised is a redirect URI still trusted for an app that
- * may not exist.
- */
-export async function loadIdp(ctx: Ctx): Promise<IdpData> {
-  const version = await imageTag('pocket-id')
-  const declared = await declaredSsoClients()
-  const days = [
-    ...new Set(
-      Array.from({ length: DAYS }, (_, i) => localDay(Date.now() - (DAYS - 1 - i) * 86400_000)),
-    ),
-  ]
-  // Everything Pocket ID knows is the controller's (`home.signin.idp`,
-  // agent/src/service/web/daily/inputs/signin.rs): the services reader holds
-  // its key, and the fill replaces each field this leaves as an unanswered
-  // read leaves it. 6.1.6 removed the app's reads. The release gap is the
-  // feed reader's (`home.signin.feeds`, lib/dashboard/feed-gap.ts).
-  return {
-    url: ctx.hosts.base('pocket-id'),
-    version,
-    gap: pendingGap(version),
-    clients: [],
-    users: [],
-    groups: [],
-    devices: [],
-    daily: days.map((date) => ({ date, authorizations: 0 })),
-    window: { days: DAYS, signIns: 0, authorizations: 0, consents: 0, people: 0 },
-    signups: null,
-    truncated: false,
-    nix: {
-      available: declared.available,
-      declared: declared.clients.length,
-      orphans: [],
-      unsynced: [],
-    },
+    unsynced: {
+      id: string
+      name: string
+    }[]
   }
 }

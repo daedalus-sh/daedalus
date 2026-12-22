@@ -166,25 +166,3 @@ export function trustChangeWords(
     ...committed.filter((x) => !b.has(x.id)).map((x) => `github: ${x.login} untrusted`),
   ]
 }
-
-/**
- * The site fields the Apply bar lists: every changed field by name, except
- * the module fields, which are spelled out per entry ("n8n off") — the
- * field's name says nothing anyone would click Apply for.
- */
-export function siteBarFields(
-  changes: readonly string[],
-  moduleChanges: readonly string[],
-): string[] {
-  return [
-    ...changes.filter(
-      (f) =>
-        f !== 'modules.enabled' &&
-        f !== 'modules.web' &&
-        f !== 'modules.players' &&
-        f !== 'modules.hiddenProjects' &&
-        f !== 'github.trustedAccounts',
-    ),
-    ...moduleChanges,
-  ]
-}

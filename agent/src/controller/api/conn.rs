@@ -449,9 +449,9 @@ mod tests {
     #[test]
     fn the_bytes_on_the_wire_are_the_types_own() {
         // Field order as wire.rs declares it — what the golden tests pin.
-        let (_, api) = controller("");
+        let (_, api) = controller("[controller]\nclaude_remote_control = true\n");
         let sink = Sink::default();
-        let input = format!("{HELLO}\n{}\n", r#"{"id":2,"m":"telemetry.get"}"#);
+        let input = format!("{HELLO}\n{}\n", r#"{"id":2,"m":"claude.status"}"#);
         serve_connection(api, Conn::plain(std::io::Cursor::new(input), sink.clone()));
         let text = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
         let mut lines: Vec<&str> = text.lines().collect();
@@ -463,7 +463,7 @@ mod tests {
         );
         assert_eq!(
             lines[1],
-            r#"{"id":2,"ok":{"level":"full","telemetry":null}}"#
+            r#"{"id":2,"ok":{"reporting":false,"wanted":true,"report":null}}"#
         );
     }
 
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn bad_lines_are_answered_and_the_connection_goes_on() {
-        let (_, api) = controller("");
+        let (_, api) = controller("[controller]\nclaude_remote_control = true\n");
         let out = talk(
             api,
             &[
@@ -640,7 +640,7 @@ mod tests {
                 r#"{"id":3,"m":"system.info","p":{"x":1}}"#,
                 r#"{"id":4,"m":"claude.update"}"#,
                 r#"{"id":5,"extra":1,"m":"system.info"}"#,
-                r#"{"id":6,"m":"telemetry.get"}"#,
+                r#"{"id":6,"m":"claude.status"}"#,
             ]
             .join("\n"),
         );
@@ -652,7 +652,10 @@ mod tests {
         // An unknown field in the envelope is ignored (wire.rs).
         assert_eq!(out[4]["id"], 5);
         assert_eq!(out[4]["ok"]["api"], 1);
-        assert_eq!(out[5]["ok"], json!({"level":"full","telemetry":null}));
+        assert_eq!(
+            out[5]["ok"],
+            json!({"reporting":false,"wanted":true,"report":null})
+        );
         // "not json": no id to answer to.
         assert_eq!(out[6]["id"], Value::Null);
         assert_eq!(out[6]["err"]["code"], "bad_request");
@@ -853,29 +856,6 @@ mod tests {
         let out = talk(api, &[HELLO, r#"{"id":2,"m":"claude.restart"}"#].join("\n"));
         assert_eq!(out[1]["err"]["code"], "unsupported");
         assert!(!shared.claude.instruction_waiting());
-    }
-
-    #[test]
-    fn telemetry_follows_the_level() {
-        let (shared, api) = controller("telemetry = \"minimal\"\n");
-        shared.telemetry.set(
-            crate::telemetry::Telemetry {
-                sampled_at: "t".into(),
-                ..Default::default()
-            },
-            false,
-        );
-        let out = talk(api, &[HELLO, r#"{"id":2,"m":"telemetry.get"}"#].join("\n"));
-        assert_eq!(out[1]["ok"]["level"], "minimal");
-        assert_eq!(out[1]["ok"]["telemetry"]["sampled_at"], "t");
-        assert_eq!(out[0]["ok"]["capabilities"], json!(["telemetry.minimal"]));
-
-        let (shared, api) = controller("telemetry = \"off\"\n");
-        shared
-            .telemetry
-            .set(crate::telemetry::Telemetry::default(), false);
-        let out = talk(api, &[HELLO, r#"{"id":2,"m":"telemetry.get"}"#].join("\n"));
-        assert_eq!(out[1]["ok"], json!({"level":"off","telemetry":null}));
     }
 
     #[test]

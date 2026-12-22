@@ -25,7 +25,7 @@ function SignInPage() {
       {me === undefined || me.state === 'signed-in' ? (
         <Waiting />
       ) : me.state === 'off' ? (
-        <Off />
+        <Off reason={me.reason} />
       ) : (
         <>
           {!me.ownerExists && (

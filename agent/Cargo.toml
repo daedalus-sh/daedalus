@@ -224,6 +224,10 @@ tray-icon = { version = "0.25", default-features = false, features = ["libappind
 daedalus-core = { path = "core", features = ["ts", "testing"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "serde-json-impl", "no-serde-warnings"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# Another connection holding the store, for the link's test of waiting it out.
+rusqlite = { version = "0.37", features = ["bundled"] }
+
 [build-dependencies]
 winresource = "0.1"
 

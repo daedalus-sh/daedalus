@@ -5,4 +5,10 @@ import type { ApplyChange } from "./ApplyChange";
  * `apply.preview` (wave 6.5.4): the app's `applyPreview` shape, planned by
  * the controller. `blocked` is why an Apply would be refused now.
  */
-export type ApplyPreviewed = { changed: Array<ApplyChange>, site: Array<string>, blocked: string | null, };
+export type ApplyPreviewed = { changed: Array<ApplyChange>, site: Array<string>, blocked: string | null, 
+/**
+ * The plan as shown here, which `apply.run` requires back: the site
+ * revision, the base, the draft and the files it renders (hex sha256).
+ * Null when there is nothing to apply, or `blocked`.
+ */
+digest: string | null, };

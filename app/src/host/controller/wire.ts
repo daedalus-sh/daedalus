@@ -398,9 +398,6 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
     obj({ reporting: bool, roster: nullable(roster) }),
   ),
   'claude.session': reads<Methods['claude.session'][1]>()(obj({ queued: bool, request: str })),
-  'telemetry.get': reads<Methods['telemetry.get'][1]>()(
-    obj({ level, telemetry: nullable(telemetry) }),
-  ),
   'actions.get': reads<Methods['actions.get'][1]>()(
     nullable(
       obj({
@@ -534,7 +531,7 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
     obj({ theme: nullable(obj({ presetId: str, scheme: str })) }),
   ),
   'apply.preview': reads<Methods['apply.preview'][1]>()(
-    obj({ changed: arrayOf(applyChange), site: arrayOf(str), blocked: nstr }),
+    obj({ changed: arrayOf(applyChange), site: arrayOf(str), blocked: nstr, digest: nstr }),
   ),
   'apply.discard': reads<Methods['apply.discard'][1]>()(
     obj({ discarded: arrayOf(str), kept: arrayOf(str), reason: nstr }),
@@ -542,22 +539,12 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
   'apply.site': reads<Methods['apply.site'][1]>()(obj({ desired: str })),
   'apply.run': reads<Methods['apply.run'][1]>()(
     obj({
-      outcome: oneOf({ started: true, noop: true, busy: true, unavailable: true }),
+      outcome: oneOf({ started: true, noop: true, busy: true, unavailable: true, changed: true }),
       id: nstr,
       operation: nstr,
       changed: arrayOf(applyChange),
+      digest: nstr,
       reason: str,
-    }),
-  ),
-  'apply.compare': reads<Methods['apply.compare'][1]>()(
-    oneOf({
-      match: true,
-      invalid: true,
-      changed: true,
-      site: true,
-      blocked: true,
-      files: true,
-      summary: true,
     }),
   ),
   'updates.queue.read': reads<Methods['updates.queue.read'][1]>()(
@@ -574,9 +561,6 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
     obj({ outcome: oneOf({ written: true, conflict: true, not_owner: true }), revision: nint }),
   ),
   'updates.queue.run': reads<Methods['updates.queue.run'][1]>()(rootRunOk),
-  'updates.handoff': reads<Methods['updates.handoff'][1]>()(
-    obj({ owner: updatesOwner, paused: bool, generation: int, queue: nstr, sha256: nstr }),
-  ),
   'updates.runs': reads<Methods['updates.runs'][1]>()(
     obj({
       runs: arrayOf(
@@ -615,7 +599,6 @@ export const ANSWERS: { [M in keyof Methods]: Decoder<Methods[M][1]> } = {
       dropped: bool,
     }),
   ),
-  'root.runs': reads<Methods['root.runs'][1]>()(obj({ runs: arrayOf(rootRunSummary) })),
   'santree.status': reads<Methods['santree.status'][1]>()(
     obj({
       state: oneOf({ running: true, stale: true, stopped: true, missing: true }),

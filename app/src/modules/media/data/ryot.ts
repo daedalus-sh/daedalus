@@ -1,8 +1,4 @@
-import type { Ctx } from '../../../core/ctx'
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
-
-/* ── Ryot ─────────────────────────────────────────────────────────────── */
 
 /**
  * The watch log: what was seen, played and thought of it. The version is the
@@ -19,12 +15,4 @@ import type { VersionGap } from '../../../lib/dashboard/github'
 export type RyotData = {
   version: string | null
   gap: VersionGap
-}
-
-export async function loadRyot(ctx: Ctx): Promise<RyotData> {
-  const version = ctx.env('RYOT_VERSION') || null
-  // The release gap is the controller's feed reader's
-  // (`media.ryot.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = pendingGap(version)
-  return { version, gap }
 }

@@ -1,13 +1,5 @@
-import { controllerInput } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
+import type { VersionGap } from '../../../lib/dashboard/github'
 import type { RunningVersion } from '../../../lib/dashboard/images'
-import { getJson } from '../../../lib/http'
-import { UNREAD } from './gap'
-
-// The Logs tab: what Loki holds (volume, levels, stacks, the noisiest
-// containers) and the write path into it, from alloy's metrics in prometheus
-// — the half that keeps talking when shipping stops.
 
 export type LogsData = {
   metricsState?: 'pending' | 'available' | 'disabled' | 'unavailable'
@@ -16,12 +8,21 @@ export type LogsData = {
   logAsOf?: number
   lines1h: number | null
   ingestRate: number | null
-  byLevel: { label: string; value: number }[]
+  byLevel: {
+    label: string
+    value: number
+  }[]
   volumeHistory: number[]
   errorHistory: number[]
-  noisiest: { label: string; value: number }[]
+  noisiest: {
+    label: string
+    value: number
+  }[]
   /** Which stack label each line lands under — the coverage question. */
-  byStack: { label: string; value: number }[]
+  byStack: {
+    label: string
+    value: number
+  }[]
   /** Containers whose lines land under no registered stack. */
   unregistered: number | null
   /**
@@ -60,49 +61,12 @@ export type LogsData = {
    * arriving — is as likely to be one as the other. Naming only the store
    * would leave the half that actually touches the journal unversioned.
    */
-  loki: { version: string | null; gap: VersionGap }
-  alloy: { running: RunningVersion; gap: VersionGap }
-}
-
-export async function loadLogs(ctx: Ctx): Promise<LogsData> {
-  // Alloy's pin and both release gaps are the controller's
-  // (`monitoring.logs.alloy`, `monitoring.logs.build.loki`, ./gap.ts).
-  const alloyRunning = UNREAD
-
-  // Every figure on the tab (volume, rates, levels, the noisiest streams,
-  // the stacks, alloy's shipping) is the controller's to fill
-  // (`monitoring.logs.metrics`, `monitoring.logs.loki`).
-  const lokiBuild = controllerInput('monitoring.logs.build.loki')
-    ? null
-    : await getJson<{ version?: string }>(`${ctx.loki.url()}/loki/api/v1/status/buildinfo`)
-  const alloyGap = EMPTY_GAP
-
-  const lokiVersion = lokiBuild?.version ?? null
-
-  return {
-    logState: 'pending' as const,
-    metricsState: 'pending' as const,
-    loki: {
-      version: lokiVersion,
-      gap: EMPTY_GAP,
-    },
-    alloy: { running: alloyRunning, gap: alloyGap },
-    lines1h: null,
-    ingestRate: null,
-    byLevel: [],
-    volumeHistory: [],
-    errorHistory: [],
-    noisiest: [],
-    byStack: [],
-    unregistered: null,
-    ship: {
-      lagSeconds: null,
-      sentPerSec: null,
-      journalPerSec: null,
-      filteredPerSec: null,
-      dropped24h: null,
-      retries24h: null,
-      configOk: null,
-    },
+  loki: {
+    version: string | null
+    gap: VersionGap
+  }
+  alloy: {
+    running: RunningVersion
+    gap: VersionGap
   }
 }

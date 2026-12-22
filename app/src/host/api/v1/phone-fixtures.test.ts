@@ -100,35 +100,6 @@ function own(name: 'host' | 'memory' | 'alerts' | 'errors'): unknown {
   return v
 }
 
-/**
- * A write's flow, run once on the case's disposable state: handed the input
- * the fixture names (and, where it takes one, the node's actor), it ends as
- * the fixture says. A flow's own refusal is `{ ok: false, code, reason }`;
- * `started` wraps a value as `{ ok: true, … }`.
- */
-async function flow(
-  op: string,
-  input: unknown,
-  opts: { actor?: string; started?: boolean } = {},
-): Promise<unknown> {
-  h.writes++
-  const f = h.sources.flows?.[op]
-  if (f === undefined) throw new Error(`the case has no flow ${op}`)
-  expect(JSON.stringify(input)).toBe(JSON.stringify(f.input))
-  if (opts.actor !== undefined) expect(opts.actor).toBe(`node:${FX.node.name}`)
-  const a = f.answer as {
-    $refused?: { code: string; reason: string }
-    $threw?: string
-    $controller?: { code: string; message: string }
-  }
-  if (a.$refused !== undefined) return { ok: false, ...a.$refused }
-  if (a.$threw !== undefined) throw new Error(a.$threw)
-  if (a.$controller !== undefined) {
-    throw new ControllerError(a.$controller.code as never, a.$controller.message)
-  }
-  return opts.started === true ? { ok: true, ...(a as object) } : a
-}
-
 vi.mock('../../ops', () => ({
   recentAlerts: async () => value('tools', 'alerts.recent'),
   updateStatus: async () => value('tools', 'updates.status'),
@@ -229,21 +200,8 @@ vi.mock('../../../lib/repo/nodes', async (importOriginal) => ({
 /** The controller the routes call, answering from the case's operations. */
 const ctx = {
   controller: {
-    call: async (method: string, p?: { actor?: string }) => {
-      // The Apply and its discard: the controller's answers, from the case's
-      // flow and operation (Daedalus 1.0, 6.5.6).
-      if (method === 'apply.run') {
-        const a = (await flow('apply', {}, { actor: p?.actor })) as {
-          ok?: false
-          code?: string
-          reason?: string
-          id?: string
-          changed?: unknown[]
-        }
-        return a.ok === false
-          ? { outcome: a.code, id: null, operation: null, changed: [], reason: a.reason }
-          : { outcome: 'started', id: a.id, operation: null, changed: a.changed, reason: '' }
-      }
+    call: async (method: string) => {
+      // The Apply's discard: the controller's answer (Daedalus 1.0, 6.5.6).
       if (method === 'apply.discard') {
         h.writes++
         const v = value('ops', 'apply.discard') as
@@ -343,6 +301,7 @@ const CONTROLLER_ONLY = new Set([
   'updates.queue_clear',
   'engine.update',
   'claude_code.update',
+  'apply',
 ])
 const controllerOnly = (c: Case) => c.sources.flows !== undefined && CONTROLLER_ONLY.has(planned(c))
 

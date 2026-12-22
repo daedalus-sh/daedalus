@@ -3,7 +3,7 @@
 # once set from Settings › Integrations, the Vercel token. Every other
 # service key stays in the host's one service-keys file
 # (site/vault/modules/daedalus/service-keys.sops), read by the controller's
-# readers alone (modules-reader.nix, controller.nix, the indexer key below):
+# readers alone (modules-reader.nix, controller.nix):
 # 6.1.6 withdrew them from the container. Part of the daedalus stack
 # (daedalus.nix holds the switch); never imports its siblings.
 #
@@ -18,14 +18,12 @@
   lib,
   mkDotenvSecret,
   mkSecretRender,
-  hostUid,
   ...
 }:
 
 let
   storePath = config.fleet.site.moduleVault + "/daedalus/service-keys.sops";
   storeFile = if builtins.pathExists storePath then storePath else null;
-  indexerUid = hostUid config.fleet.daedalus.adapterUids.indexer;
 
   # The Vercel token the off-box list reads with: set from Settings ›
   # Integrations, which seals it into site/vault/. Until that first Apply
@@ -38,41 +36,7 @@ in
 {
 
   config = lib.mkIf config.fleet.modules.daedalus.enable {
-    sops.secrets."daedalus-service-keys" = lib.mkIf (storeFile != null) (
-      lib.mkMerge [
-        (mkDotenvSecret storeFile)
-        (lib.mkIf config.fleet.daedalus.indexerComparison {
-          restartUnits = [
-            "daedalus-indexer-key.service"
-            "podman-daedalus-indexer.service"
-          ];
-        })
-      ]
-    );
-
-    # This reader can reach exactly one API. No shared env file enters it.
-    systemd.services.daedalus-indexer-key =
-      lib.mkIf config.fleet.daedalus.indexerComparison
-        (mkSecretRender {
-          description = "Render the single Prowlarr comparison credential";
-          gates = [ "podman-daedalus-indexer.service" ];
-          dir = "/run/daedalus-indexer-binding";
-          file = "/run/daedalus-indexer-binding/key";
-          prep = ''
-            key=$(grep '^PROWLARR_API_KEY=' ${config.sops.secrets.daedalus-service-keys.path})
-            key=''${key#PROWLARR_API_KEY=}
-            [[ "$key" =~ ^[a-fA-F0-9]{32}$ ]] || exit 1
-          '';
-          content = "$key";
-          # Read by the comparison reader alone, under its own uid
-          # (controller.nix, `adapterUids`), never by the operator's.
-          owner = indexerUid;
-          group = indexerUid;
-        });
-    systemd.services.podman-daedalus-indexer = lib.mkIf config.fleet.daedalus.indexerComparison {
-      requires = [ "daedalus-indexer-key.service" ];
-      after = [ "daedalus-indexer-key.service" ];
-    };
+    sops.secrets."daedalus-service-keys" = lib.mkIf (storeFile != null) (mkDotenvSecret storeFile);
 
     # A rotation of the Cloudflare token (site/vault, rendered by
     # platform/site.nix): re-render the keys, then restart the app that reads

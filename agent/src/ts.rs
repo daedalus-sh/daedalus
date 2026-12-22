@@ -38,7 +38,6 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ClaudeRosterGet::export_all(cfg)?;
     SessionQueued::export_all(cfg)?;
     Queued::export_all(cfg)?;
-    TelemetryGet::export_all(cfg)?;
     Subscribed::export_all(cfg)?;
     NodesList::export_all(cfg)?;
     NodeDetail::export_all(cfg)?;
@@ -54,11 +53,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SetDesiredOk::export_all(cfg)?;
     CommandOk::export_all(cfg)?;
     ControllerInfo::export_all(cfg)?;
-    ApplyCompare::export_all(cfg)?;
-    ApplyComparison::export_all(cfg)?;
     RootRunOk::export_all(cfg)?;
     RootFollowOk::export_all(cfg)?;
-    RootRunsOk::export_all(cfg)?;
     SantreeStatus::export_all(cfg)?;
     ActionOutcome::export_all(cfg)?;
     NodesFileWritten::export_all(cfg)?;
@@ -78,7 +74,6 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SiteDraftHandedOff::export_all(cfg)?;
     UpdatesQueue::export_all(cfg)?;
     UpdatesQueueWritten::export_all(cfg)?;
-    UpdatesHandedOff::export_all(cfg)?;
     UpdatesRunList::export_all(cfg)?;
     UpdatesList::export_all(cfg)?;
     UpdatesListWritten::export_all(cfg)?;
@@ -104,7 +99,6 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ControllerRotate::export_all(cfg)?;
     RootRun::export_all(cfg)?;
     RootFollow::export_all(cfg)?;
-    RootRuns::export_all(cfg)?;
     NodesWriteFile::export_all(cfg)?;
     MachinesWrite::export_all(cfg)?;
     MachinesRowsAsk::export_all(cfg)?;
@@ -113,11 +107,11 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     SiteDraftHandoff::export_all(cfg)?;
     UpdatesQueueWrite::export_all(cfg)?;
     UpdatesQueueRun::export_all(cfg)?;
-    UpdatesHandoff::export_all(cfg)?;
     UpdatesRunsQuery::export_all(cfg)?;
     UpdatesListName::export_all(cfg)?;
     UpdatesListWrite::export_all(cfg)?;
     ApplyRun::export_all(cfg)?;
+    ApplyDiscard::export_all(cfg)?;
     // The events.
     ApiEvent::export_all(cfg)?;
     // Logging in: the app's redeem route (enroll.rs).

@@ -106,7 +106,6 @@ async fn send<T: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         .await
         .map_err(|_| "gateway connection failed")?;
     tokio::spawn(connection);
-    let read = request.method() == hyper::Method::GET;
     let response = sender
         .send_request(request)
         .await
@@ -116,7 +115,7 @@ async fn send<T: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let mut bytes = Vec::new();
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|_| "incomplete gateway reply")?;
-        if read && status.is_success() {
+        if status.is_success() {
             if let Some(data) = frame.data_ref() {
                 bytes.extend_from_slice(data);
             }

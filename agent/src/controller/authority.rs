@@ -9,7 +9,7 @@ use std::{
     fs::{File, OpenOptions},
     io::Read,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 // Alphabetical fields match the writer's canonical encoding.
@@ -33,6 +33,27 @@ fn valid(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         && s.bytes().any(|b| b != b'0')
+}
+/// The bytes of a new record for this controller, for root to install: its
+/// fresh nonce makes an epoch no earlier store was bound to.
+pub(super) fn new_record(
+    identity: &Identity,
+    generation: i64,
+    site: Option<String>,
+) -> Result<String> {
+    let random = || -> Result<String> {
+        let mut bytes = [0; 16];
+        File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        Ok(hex::encode(bytes))
+    };
+    let body = serde_json::to_string(&Record {
+        controller: identity.public_key_hex(),
+        generation,
+        nonce: random()?,
+        site: site.map_or_else(random, Ok)?,
+        version: 1,
+    })?;
+    Ok(format!("{body}\n{}\n", hex::encode(Sha256::digest(&body))))
 }
 impl Authority {
     pub fn load(root: &Path, identity: &Identity) -> Result<Self> {
@@ -112,7 +133,7 @@ impl Authority {
 /// Advancing recovery requires a stopped controller.
 struct BrowserAuthority {
     host: Authority,
-    witness: std::path::PathBuf,
+    witness: PathBuf,
     owner_generation: i64,
 }
 
@@ -126,7 +147,10 @@ impl daedalus_people::EnrollmentAuthority for BrowserAuthority {
     }
 }
 
-pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
+/// The host's binding: the record's directory, the witness's and the
+/// store's ownership generation. None on a host whose enrollment is not
+/// the controller's.
+pub(super) fn binding() -> Result<Option<(PathBuf, PathBuf, i64)>> {
     use std::env::var_os;
     let settings = (
         var_os("DAEDALUS_ENROLLMENT_AUTHORITY"),
@@ -134,10 +158,8 @@ pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
         var_os("DAEDALUS_ENROLLMENT_GENERATION"),
     );
     let (root, witness, generation) = match settings {
-        (None, None, None) => return daedalus_people::People::open(file),
-        (Some(r), Some(w), Some(g)) => {
-            (std::path::PathBuf::from(r), std::path::PathBuf::from(w), g)
-        }
+        (None, None, None) => return Ok(None),
+        (Some(r), Some(w), Some(g)) => (PathBuf::from(r), PathBuf::from(w), g),
         _ => anyhow::bail!("incomplete enrollment authority"),
     };
     let owner_generation = generation
@@ -149,9 +171,19 @@ pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
         root.is_absolute() && witness.is_absolute(),
         "relative authority path"
     );
-    let identity =
-        crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
-    let host = Authority::load(&root, &identity)?;
+    Ok(Some((root, witness, owner_generation)))
+}
+
+/// The controller's own key.
+pub(super) fn identity() -> Result<Identity> {
+    crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))
+}
+
+pub fn open_people(file: &Path) -> Result<daedalus_people::People> {
+    let Some((root, witness, owner_generation)) = binding()? else {
+        return daedalus_people::People::open(file);
+    };
+    let host = Authority::load(&root, &identity()?)?;
     daedalus_people::People::open_guarded(
         file,
         Box::new(BrowserAuthority {

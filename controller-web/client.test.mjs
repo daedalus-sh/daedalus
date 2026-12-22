@@ -74,6 +74,18 @@ test('expired session invalidates permissions', async (t) => {
   await assert.rejects(save(), { code: 'stale' })
   assert.equal(calls.length, 1)
 })
+test('a controller that cannot say who asks does not end the session', async (t) => {
+  let status = 503
+  const calls = await begin(t, (req) =>
+    status === 200
+      ? Response.json({ version: 1, requestId: req.requestId, value: 'dark' })
+      : new Response(null, { status }),
+  )
+  await assert.rejects(read(), (e) => e.code !== 'sign-in')
+  status = 200
+  assert.equal(await read(), 'dark')
+  assert.equal(calls.length, 2)
+})
 test('lost write replies never trigger a replay', async (t) => {
   const calls = await begin(t, () => {
     throw new Error('lost')

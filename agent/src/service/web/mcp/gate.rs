@@ -213,10 +213,15 @@ fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-/// The gateway's token, from its env file (read on each call: the file is
-/// rotated by deletion and a rebuild).
+/// The gateway's token.
 fn gateway(presented: &str) -> bool {
-    let Some(file) = path(GATEWAY) else {
+    held(GATEWAY, "MCP_GATEWAY_TOKEN=", presented)
+}
+/// Whether `presented` is the token the env file `name` points at holds under
+/// `key` (`KEY=`), compared by constant-time digest. Read on each call: such a
+/// file is rotated by deletion and a rebuild.
+pub(in crate::service::web) fn held(name: &'static str, key: &str, presented: &str) -> bool {
+    let Some(file) = path(name) else {
         return false;
     };
     let Ok(text) = std::fs::read_to_string(file) else {
@@ -224,7 +229,7 @@ fn gateway(presented: &str) -> bool {
     };
     let Some(token) = text
         .lines()
-        .find_map(|l| l.strip_prefix("MCP_GATEWAY_TOKEN="))
+        .find_map(|l| l.strip_prefix(key))
         .map(|v| v.trim_end_matches('\r'))
         .filter(|v| !v.is_empty())
     else {

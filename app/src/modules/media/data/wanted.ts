@@ -1,9 +1,5 @@
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { imageVersion, type RunningVersion } from '../../../lib/dashboard/images'
-import { CLEANUP_DAYS } from './shared'
-
-/* ── Sonarr and Radarr ────────────────────────────────────────────────── */
+import type { RunningVersion } from '../../../lib/dashboard/images'
 
 /**
  * One shape for both, because they ARE one program.
@@ -19,7 +15,12 @@ export type ArrData = {
   version: string | null
   gap: VersionGap
   /** The service's OWN health checks. Nothing else on this box reports these. */
-  health: { level: 'warn' | 'bad'; source: string; message: string; url: string | null }[]
+  health: {
+    level: 'warn' | 'bad'
+    source: string
+    message: string
+    url: string | null
+  }[]
   counts: {
     /** Series, or movies. */
     library: number | null
@@ -39,7 +40,13 @@ export type ArrData = {
     issue: string | null
   }[]
   /** Airing or releasing in the next fortnight, soonest first. */
-  upcoming: { title: string; sub: string | null; date: string; inDays: number; have: boolean }[]
+  upcoming: {
+    title: string
+    sub: string | null
+    date: string
+    inDays: number
+    have: boolean
+  }[]
   /** What it has been doing, newest first. */
   history: {
     title: string
@@ -48,31 +55,12 @@ export type ArrData = {
     ageDays: number | null
   }[]
   /** Where the library lives, as the container sees it. */
-  disk: { path: string; freeBytes: number; totalBytes: number }[]
+  disk: {
+    path: string
+    freeBytes: number
+    totalBytes: number
+  }[]
 }
-
-/**
- * Sonarr or Radarr, as the controller reads them (`media.wanted.sonarr`,
- * `media.wanted.radarr`, the modules reader with each one's own key): it fills
- * every field this leaves at its failed-read value. 6.1.6 removed the app's
- * reads, and the two API keys left this container with them.
- */
-export async function loadArr(app: 'sonarr' | 'radarr'): Promise<ArrData> {
-  return {
-    app,
-    version: null,
-    // The controller's feed reader fills it (`media.wanted.feeds`).
-    gap: pendingGap(null),
-    health: [],
-    counts: { library: null, monitored: null, wanted: null, queued: null, sizeBytes: null },
-    queue: [],
-    upcoming: [],
-    history: [],
-    disk: [],
-  }
-}
-
-/* ── Recyclarr ────────────────────────────────────────────────────────── */
 
 /**
  * Recyclarr, which lives with Sonarr and Radarr rather than with the cleaners.
@@ -97,7 +85,10 @@ export type RecyclarrData = {
   running: RunningVersion
   gap: VersionGap
   /** How its last scheduled run ended, and when. */
-  lastRun: { ok: boolean; day: string } | null
+  lastRun: {
+    ok: boolean
+    day: string
+  } | null
   errors: number | null
   /**
    * What the last sync actually changed, per *arr instance.
@@ -106,25 +97,11 @@ export type RecyclarrData = {
    * difference between a job that ran and a job that did something — including
    * the something that silently reverted a profile somebody edited by hand.
    */
-  synced: { instance: string; updated: number; skipped: number }[]
+  synced: {
+    instance: string
+    updated: number
+    skipped: number
+  }[]
   /** The window `errors` is counted over. */
   days: number
-}
-
-export async function loadRecyclarr(): Promise<RecyclarrData> {
-  // Recyclarr has no API, no metrics and no UI: how the last sync ended, its
-  // errors and what it changed come from its log, which the controller reads
-  // (`media.wanted.loki`). See `RecyclarrData.running` for the version.
-  const running = await imageVersion('recyclarr')
-
-  return {
-    running,
-    // The controller's feed reader fills it (`media.wanted.feeds`).
-    gap: pendingGap(running.version),
-    logState: 'pending' as const,
-    lastRun: null,
-    errors: null,
-    synced: [],
-    days: CLEANUP_DAYS,
-  }
 }

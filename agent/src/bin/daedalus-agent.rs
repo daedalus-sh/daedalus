@@ -29,8 +29,6 @@ fn main() {
         "run" => run_as_service(),
         "serve" => serve_foreground(),
         "status" => status_cmd(),
-        #[cfg(feature = "controller")]
-        "check-daily" => daedalus_agent::service::check_daily(rest),
         // Read-only: site/nodes.json against the nodes table on stdin.
         #[cfg(feature = "controller")]
         "check-nodes" => check_nodes(rest),
@@ -154,14 +152,23 @@ fn access_cmd(args: &[String]) -> Result<()> {
         if cmd == "mcp" {
             return daedalus_agent::controller::mcp_handoff::run(action);
         }
+        // The witness's repair, one step of host/access-repair.sh.
+        if cmd == "repair" {
+            return daedalus_agent::controller::access_repair::run(action);
+        }
     }
     #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "grants") {
         return daedalus_agent::controller::enrollment::issuance::manage::run_ssh();
     }
-    // The console code that restores an owner (wave 6.4.4).
-    if matches!(args, [v] if v == "console") {
-        return daedalus_agent::controller::console_code::run();
+    // The console code that restores an owner (wave 6.4.4); `print` when a
+    // browser asked for it.
+    if args.first().is_some_and(|v| v == "console") {
+        match &args[1..] {
+            [] => return daedalus_agent::controller::console_code::run(false),
+            [v] if v == "print" => return daedalus_agent::controller::console_code::run(true),
+            _ => bail!("usage: daedalus-agent access console [print]"),
+        }
     }
     #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "invite") {
@@ -170,11 +177,17 @@ fn access_cmd(args: &[String]) -> Result<()> {
     if !matches!(args, [v] if v == "setup") {
         bail!("usage: daedalus-agent access setup");
     }
-    if std::env::var("DAEDALUS_WEB_SIGNIN").as_deref() != Ok("alongside") {
+    if !matches!(
+        std::env::var("DAEDALUS_WEB_SIGNIN").as_deref(),
+        Ok("alongside" | "only")
+    ) {
         bail!("browser sign-in is off on this host (DAEDALUS_WEB_SIGNIN)");
     }
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
         .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
+    #[cfg(target_os = "linux")]
+    let people = daedalus_agent::controller::authority::open_people(file.as_ref())?;
+    #[cfg(not(target_os = "linux"))]
     let people = daedalus_people::People::open(file.as_ref())?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?

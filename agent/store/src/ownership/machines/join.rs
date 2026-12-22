@@ -108,26 +108,12 @@ impl Store {
         Ok(())
     }
 
-    /// `mirrored_join` with replication stopped (wave 6.3.5): the journal's
-    /// head instead of the copy's checkpoint, since Node then reads the
-    /// registry itself (`machines.rows`) and nothing waits for the copy.
+    /// The journal's head, and whether a join was applied after `after`.
     pub fn journalled_join(&self, after: i64) -> Result<(i64, bool)> {
         Ok(self.0.query_row(
             "SELECT h.head,EXISTS(SELECT 1 FROM machine_journal j JOIN runs r ON r.id=j.run
              WHERE j.seq>?1 AND j.seq<=h.head AND r.operation=?2 AND r.state='applied')
              FROM (SELECT coalesce(max(seq),0) AS head FROM machine_journal) h",
-            params![after, JOIN],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?)
-    }
-
-    /// A mirror flush can also happen on a browser thread. Check the
-    /// acknowledged journal, regardless of which thread advanced it.
-    pub fn mirrored_join(&self, after: i64) -> Result<(i64, bool)> {
-        Ok(self.0.query_row(
-            "SELECT acked,EXISTS(SELECT 1 FROM machine_journal j JOIN runs r ON r.id=j.run
-             WHERE j.seq>?1 AND j.seq<=acked AND r.operation=?2 AND r.state='applied')
-             FROM machine_mirror WHERE one=1",
             params![after, JOIN],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?)

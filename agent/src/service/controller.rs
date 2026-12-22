@@ -107,7 +107,8 @@ pub struct ControllerDoors {
     _api: Option<crate::os::LocalSocket>,
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
-    _store: super::history::Held,
+    // Held open for as long as the controller runs.
+    _store: Option<daedalus_store::Store>,
     _deploy: super::deploy::Held,
     _scheduler: Option<super::web::deploy::scheduler::Worker>,
     _webhook: Option<super::webhook::Server>,
@@ -160,11 +161,8 @@ impl ControllerDoors {
                 None
             }
         };
-        // The store, and the game history's passive mirror following its
-        // source into it where nix configured one (history.rs).
-        let opened = super::store::open();
-        let ready = opened.is_some();
-        let store = super::history::start(opened);
+        let store = super::store::open();
+        let ready = store.is_some();
         // One worker per controller lifetime, not per API instance.
         // The root unit may need our readiness receipt before it can
         // publish its terminal status. Never wait here for that unit.
@@ -185,10 +183,18 @@ impl ControllerDoors {
         let machines = super::machines_owner::start();
         // What the web front's own handlers read (web/machines.rs): the
         // same API methods the app calls, in-process.
-        super::web::machines::provide(
-            role.api_socket
-                .then(|| Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg))),
-        );
+        let own = role
+            .api_socket
+            .then(|| Arc::new(crate::controller::api::Api::new(Arc::clone(shared), cfg)));
+        // A registration the last controller did not see end: its store row
+        // blocks every later publication until it settles.
+        if let Some(api) = own.clone() {
+            std::thread::Builder::new()
+                .name("registration".into())
+                .spawn(move || api.settle_registration_until_done())
+                .context("the registration thread")?;
+        }
+        super::web::machines::provide(own);
         // The machines' newest game frames, off the same bus the app reads
         // (web/frames.rs).
         super::web::frames::start(&shared.events);

@@ -24,13 +24,12 @@ fn describe(q: &ApiRequest) -> String {
             r.payload.clone().unwrap_or_default()
         ),
         ApiRequest::RootFollow(f) => format!("root.follow {}", f.run),
-        ApiRequest::ApplyRun(a) => format!("apply.run {}", a.actor),
+        ApiRequest::ApplyRun(a) => format!("apply.run {} {}", a.actor, a.digest),
         ApiRequest::UpdatesQueueRead => "updates.queue.read".into(),
         ApiRequest::UpdatesQueueWrite(w) => {
             format!("updates.queue.write {} {} {}", w.expected, w.actor, w.queue)
         }
         ApiRequest::UpdatesQueueRun(r) => format!("updates.queue.run {} {}", r.actor, r.sha256),
-        ApiRequest::NodesWriteFile(n) => format!("nodes.write_file {} {}", n.base, n.actor),
         other => panic!("unexpected request {other:?}"),
     }
 }
@@ -257,7 +256,7 @@ fn images_decode_as_the_export_writes_them() {
 async fn a_read_token_and_a_foreign_grant_change_nothing() {
     let b = tree();
     let tools: [(Tool, serde_json::Value); 9] = [
-        (apply, json!({})),
+        (apply, json!({"digest":"ab12"})),
         (image, json!({"targets":[{"container":"pg"}]})),
         (queue_add, json!({"container":"pg"})),
         (queue_remove, json!({"container":"pg"})),
@@ -305,7 +304,7 @@ async fn a_read_token_and_a_foreign_grant_change_nothing() {
 async fn apply_runs_the_controller_apply_and_answers_its_changes() {
     let b = tree();
     // No controller Apply in the registry: refused, nothing sent.
-    let (out, plan) = run(&b, apply, json!({}), true, nothing).await;
+    let (out, plan) = run(&b, apply, json!({"digest":"ab12"}), true, nothing).await;
     assert_eq!(
         said(&out),
         (
@@ -320,7 +319,7 @@ async fn apply_runs_the_controller_apply_and_answers_its_changes() {
         "apply",
         json!({"id":"a1","state":"running","phase":"build"}),
     );
-    let (out, plan) = run(&b, apply, json!({}), true, |q| match q {
+    let (out, plan) = run(&b, apply, json!({"digest":"ab12"}), true, |q| match q {
         // run_ended asks whether the run is still going: it is.
         ApiRequest::RootFollow(_) => Ok(json!({"run":{"outcome":null,"detail":""}})),
         _ => panic!("busy sends nothing more"),
@@ -333,22 +332,43 @@ async fn apply_runs_the_controller_apply_and_answers_its_changes() {
     );
 
     b.status("apply", json!({"state":"done"}));
-    let (out, plan) = run(&b, apply, json!({}), true, |q| match q {
+    let (out, plan) = run(&b, apply, json!({"digest":"ab12"}), true, |q| match q {
         ApiRequest::ApplyRun(_) => Ok(json!({"outcome":"started","id":"a2","operation":"op",
             "changed":[{"kind":"site","path":"site/site.json"}],"reason":""})),
         _ => panic!(),
     })
     .await;
-    assert_eq!(plan, ["apply.run mcp:claude"]);
+    assert_eq!(plan, ["apply.run mcp:claude ab12"]);
     assert_eq!(
         said(&out),
         (false, "{\n  \"id\": \"a2\",\n  \"changed\": [\n    {\n      \"kind\": \"site\",\n      \"path\": \"site/site.json\"\n    }\n  ]\n}".into())
     );
 
+    // The plan moved since the preview: the new list and its digest.
+    let (out, plan) = run(&b, apply, json!({"digest":"ab12"}), true, |q| match q {
+        ApiRequest::ApplyRun(_) => Ok(json!({"outcome":"changed","id":null,"operation":null,
+            "changed":[{"name":"site","fields":["mail.sender"]}],"digest":"cd34","reason":"It moved."})),
+        _ => panic!(),
+    })
+    .await;
+    assert_eq!(plan, ["apply.run mcp:claude ab12"]);
+    let (error, said) = said(&out);
+    assert!(error);
+    let (reason, now) = said.split_once('\n').unwrap();
+    assert_eq!(reason, "changed: It moved.");
+    let now: serde_json::Value = serde_json::from_str(now).unwrap();
+    assert_eq!(
+        now,
+        json!({"changed":[{"name":"site","fields":["mail.sender"]}],"digest":"cd34"})
+    );
+    // No digest: refused before anything is asked.
+    let (out, plan) = run(&b, apply, json!({}), true, nothing).await;
+    assert!(matches!(out, Err(OpError::Failed)) && plan.is_empty());
+
     // The legacy Apply is the app's: not this door.
     let mut legacy = tree();
     legacy.env.remove("DAEDALUS_DEPLOY_GENERATION");
-    let (out, _) = run(&legacy, apply, json!({}), true, nothing).await;
+    let (out, _) = run(&legacy, apply, json!({"digest":"ab12"}), true, nothing).await;
     assert!(matches!(out, Err(OpError::Failed)));
 }
 

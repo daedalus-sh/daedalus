@@ -302,16 +302,14 @@ export const ROUTES: readonly Route[] = [
 
   /* ── apply ── */
 
-  route('GET', '/apply', {}, async ({ ctx }) =>
-    (await import('../../pending-apply')).pendingApply(ctx),
-  ),
-
-  // The controller plans, approves and starts it (Daedalus 1.0, 6.5.6).
-  route('POST', '/apply', {}, async ({ ctx, actor }) => {
-    const r = await ctx.controller.call('apply.run', { actor }, { waitMs: 150_000 })
-    if (r.outcome === 'started' && r.id !== null) return { id: r.id, changed: r.changed }
-    return fail(r.outcome === 'unavailable' ? 'unavailable' : 'refused', r.reason || 'no run id')
+  route('GET', '/apply', {}, async ({ ctx }) => {
+    const { changed, status } = await (await import('../../pending-apply')).pendingApply(ctx)
+    return { changed, status }
   }),
+
+  // Held to the list this device was last shown, which only the controller
+  // keeps (web/phone.rs `shown`).
+  route('POST', '/apply', {}, async () => controllerOnly('an Apply')),
 
   route('POST', '/apply/discard', {}, async ({ ctx, actor }) => {
     const { reason, ...discarded } = await ctx.controller.call('apply.discard', { actor })

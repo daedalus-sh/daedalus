@@ -1,11 +1,11 @@
 //! 6.3.4: the machines family's owner, converged every few seconds
-//! (decisions/exec/mirror.rs `converge`). Since 6.3.6 the owner is Rust on
-//! every host (`DAEDALUS_MACHINES_OWNER=rust`, which nix always sets): the
-//! first tick of a fresh host enrolls the family and hands it to Rust from
-//! an empty registry, a crash half way through a handoff is finished, and
-//! every tick after settles the journals, which no copy reads any more.
-//! Unset: nothing at all, not even a read (a host without the control
-//! plane's database).
+//! (decisions/exec/mirror.rs `converge`). The owner is Rust on every host:
+//! the first tick of a fresh host enrolls the family and hands it to Rust
+//! from an empty registry, a crash half way through a handoff is finished,
+//! and every tick after settles the journal. The first one that can also
+//! takes `providers.box` over from the app (tail.rs `own_settings`).
+//!
+//! At the start and once a day it deletes the games' old detail (`expire`).
 //!
 //! Each tick also sends the desired set when the registry moved it and, once
 //! a minute, keeps what the link saw of each machine (machines_owner/tail.rs).
@@ -19,9 +19,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_secs(2);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct Config {
     store: PathBuf,
@@ -30,16 +31,6 @@ struct Config {
 impl Config {
     fn from_env() -> Option<Self> {
         let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-        match var("DAEDALUS_MACHINES_OWNER")?.to_str()? {
-            "rust" => {}
-            other => {
-                tracing::error!(
-                    owner = other,
-                    "DAEDALUS_MACHINES_OWNER is not rust: since 6.3.6 the machines are the controller's alone"
-                );
-                return None;
-            }
-        }
         Some(Self {
             store: var("DAEDALUS_CONTROLLER_STORE")?.into(),
         })
@@ -52,7 +43,7 @@ pub(super) struct Held {
     thread: Option<JoinHandle<()>>,
 }
 
-/// Start converging when the environment names an owner; None otherwise.
+/// Start converging when the environment names a store; None otherwise.
 pub(super) fn start() -> Option<Held> {
     let config = Config::from_env()?;
     let stop = Arc::new(AtomicBool::new(false));
@@ -83,6 +74,7 @@ fn run(config: &Config, stop: &AtomicBool) {
     #[cfg(target_os = "linux")]
     let mut refreshed = 0;
     let mut ticks = tail::Ticks::default();
+    let mut expired: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
         // Runs in doubt first: only evidence settles one.
         match super::web::machine_writes::reconcile_now(&config.store) {
@@ -93,6 +85,7 @@ fn run(config: &Config, stop: &AtomicBool) {
                 }
             }
             Err(error) => {
+                super::faults::store_error("doubts");
                 let text = format!("{error:#}");
                 if doubt.as_deref() != Some(&text) {
                     tracing::warn!(error = %text, "machines runs in doubt not reconciled");
@@ -114,6 +107,13 @@ fn run(config: &Config, stop: &AtomicBool) {
                 None
             };
             let settled = mirror::converge(s)?;
+            if expired.is_none_or(|at| at.elapsed() >= DAY) {
+                let rows = mirror::expire(s, chrono::Utc::now())?;
+                expired = Some(Instant::now());
+                if rows > 0 {
+                    tracing::info!(rows, "game detail past its 90 days deleted");
+                }
+            }
             #[cfg(target_os = "linux")]
             if let Some(joined) = joined {
                 refresh(&mut refreshed, joined, || {
@@ -122,6 +122,7 @@ fn run(config: &Config, stop: &AtomicBool) {
                     tail::sync_desired(&api, true).map(drop)
                 })?;
             }
+            tail::own_settings(s)?;
             Ok(settled)
         })();
         match turn {
@@ -134,6 +135,7 @@ fn run(config: &Config, stop: &AtomicBool) {
                 }
             }
             Err(error) => {
+                super::faults::store_error("owner");
                 let text = format!("{error:#}");
                 if last.as_deref() != Some(&text) {
                     tracing::error!(error = %text, "machines owner did not converge");

@@ -10,7 +10,7 @@
 #       `santree.status` answers and errors;
 #   league.history  `readGames` (core/league/read.ts) over made-up rows of
 #       league_games and league_latest. The rows are written here once as
-#       PostgreSQL's `to_jsonb` text (the images the history mirror keeps);
+#       PostgreSQL's `to_jsonb` text (the images the store keeps);
 #       the database's part, `listGames`, is played from those images the
 #       way the query reads them, and the Rust test seeds a store with the
 #       same images.

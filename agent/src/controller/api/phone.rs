@@ -3,7 +3,9 @@
 use super::wire::EnrollmentPhone;
 
 #[cfg(target_os = "linux")]
-pub(super) fn allowed(p: &EnrollmentPhone) -> anyhow::Result<bool> {
+fn preserved_by<T>(
+    read: impl FnOnce(&mut daedalus_store::Store, daedalus_store::ownership::Fence) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     use crate::controller::authority::Authority;
     use anyhow::{ensure, Context};
     use daedalus_store::{ownership::Executor, Store};
@@ -22,8 +24,35 @@ pub(super) fn allowed(p: &EnrollmentPhone) -> anyhow::Result<bool> {
     let fence = authority.fence(Executor::Rust, generation);
     let mut store = Store::enrollment_reader(&path("DAEDALUS_CONTROLLER_STORE")?)?;
     store.with_current_sessions(&path("DAEDALUS_ENROLLMENT_WITNESS")?, fence, |s| {
-        s.preserved_phone(fence, &p.id, &p.digest)
+        read(s, fence)
     })
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn allowed(p: &EnrollmentPhone) -> anyhow::Result<bool> {
+    preserved_by(|s, fence| s.preserved_phone(fence, &p.id, &p.digest))
+}
+
+/// The machine an installed phone's token digest names, as the phone API
+/// shows it: its id, its display name (or hostname) and its system.
+#[cfg(target_os = "linux")]
+pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, String)>> {
+    let machine = preserved_by(|s, fence| s.preserved_machine(fence, digest))?;
+    Ok(machine.and_then(|m| {
+        let text = |k: &str| m.get(k).and_then(serde_json::Value::as_str);
+        let name = m
+            .get("policy")
+            .and_then(|p| p.get("displayName"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .or(text("hostname"))?;
+        Some((text("id")?.into(), name.into(), text("os")?.into()))
+    }))
+}
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn preserved(_: &str) -> anyhow::Result<Option<(String, String, String)>> {
+    Ok(None)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -32,7 +61,7 @@ pub(super) fn allowed(_: &EnrollmentPhone) -> anyhow::Result<bool> {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
+pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
     use crate::controller::enrollment::host::Host;
     use anyhow::{ensure, Context};
     use daedalus_controller_core::operations::{Catalog, Endpoint};
@@ -84,6 +113,6 @@ pub(super) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<String
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(super) fn device(_: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
+pub(crate) fn device(_: &super::wire::EnrollmentDevice) -> anyhow::Result<String> {
     anyhow::bail!("no local enrollment")
 }

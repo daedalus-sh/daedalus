@@ -1,23 +1,16 @@
-//! `tab.read`: one module board's tab, as Node answers it (`fetchModuleBoards`,
-//! app/src/server/modules.ts, then `loadModule`, app/src/host/modules.ts).
+//! `tab.read`: one module board's tab.
 //!
-//! Every tab's live reads are already the controller's own inputs (each a row
-//! of `site/dispatch.json`, filled over the reply by `daily::compose`). What
-//! Node still writes is the tab's base: the skeleton each loader leaves while
-//! the controller fills its inputs, the facts the host publishes (the export,
-//! the pins, the image labels, the host snapshot, the env nix hands both), and
-//! the page frame (D19): which module pages ran, their slices merged in the
-//! tab's module order, and a tab whose every nix module is off answered `off`.
-//! This builds that same base, key for key, so the reply composes the same
-//! way and compares byte for byte at `both`.
+//! A tab's live reads are the controller's inputs, filled over the reply by
+//! `daily::compose`. This writes the tab's base: the skeleton each input
+//! fills, the facts the host publishes (the export, the pins, the image
+//! labels, the host snapshot, the env nix hands over), and the page frame
+//! (D19): which module pages ran, their slices merged in the tab's module
+//! order, and a tab whose every nix module is off answered `off`.
 //!
-//! The spec dispatches the read per tab (operation-map.md): the closed set of
-//! tabs is `controller-core/catalog/tabs.json`, each row `tab.read.<module>.<tab>`
-//! in `site/dispatch.json`. A tab Node serves that this cannot answer as Node
-//! does fails closed (a 500), never a partial board: one whose page data file
-//! is the host's own code (a host module's `<category>.<tab>.data.ts`), which
-//! the controller cannot run, and one whose loader reads a source the
-//! controller does not hold (each named in its loader's file below).
+//! No module's code runs here: a catalog module's slice is written in
+//! `pages.rs`, a host's module declares its own as data (`declared.rs`). A
+//! tab that cannot be answered whole fails closed (a 500), never a partial
+//! board.
 
 use super::operations::{Context, OpError, Reply};
 use super::reports::{self, J};
@@ -306,10 +299,11 @@ fn resolve_tab_of(c: &Category, tab: &str) -> &'static str {
 pub(super) struct Inventory {
     /// `<category>/<tab>` → the modules with a `.page.tsx` there, sorted.
     drawn: BTreeMap<String, Vec<String>>,
-    /// `<category>/<tab>` → the modules with a `.data.ts` there, in file order,
-    /// or a declared slice (`declared.rs`), in module order.
+    /// `<category>/<tab>` → the modules that feed it: a catalog module whose
+    /// page draws the tab and whose slice is written in `pages.rs`, or a host
+    /// module's declared slice (`declared.rs`), in module order.
     data: BTreeMap<String, Vec<String>>,
-    /// The slices the host's modules declare instead of a `.data.ts`.
+    /// The slices the host's modules declare.
     declared: declared::Table,
 }
 /// `<module>/<category>.<tab>.<suffix>`'s three names, as `pageFile` matches
@@ -338,13 +332,13 @@ impl Inventory {
             files.sort();
             for file in &files {
                 if let Some((c, t)) = page_name(file, ".page.tsx") {
+                    if pages::SLICES.contains(&(module, &c, &t)) {
+                        out.data
+                            .entry(format!("{c}/{t}"))
+                            .or_default()
+                            .push(module.clone());
+                    }
                     out.drawn
-                        .entry(format!("{c}/{t}"))
-                        .or_default()
-                        .push(module.clone());
-                }
-                if let Some((c, t)) = page_name(file, ".data.ts") {
-                    out.data
                         .entry(format!("{c}/{t}"))
                         .or_default()
                         .push(module.clone());
@@ -356,8 +350,7 @@ impl Inventory {
         }
         out
     }
-    /// With the slices the host's modules declare: each feeds its tab as a
-    /// `.data.ts` of that module would, in the glob's place (by module).
+    /// With the slices the host's modules declare, each in its module's place.
     fn with_declared(mut self, table: declared::Table) -> Self {
         for (key, module) in table.entries() {
             let modules = self.data.entry(key).or_default();
@@ -411,14 +404,6 @@ fn input(v: &Value) -> Result<(&'static Category, String), OpError> {
         .and_then(Value::as_str)
         .ok_or(OpError::Invalid)?;
     Ok((module, tab.to_owned()))
-}
-
-/// The tab a dispatch row names for `input`: its module and resolved tab, or
-/// none when the input is not one Node would serve (Node then refuses it).
-pub(super) async fn key(input: &Value) -> Option<(String, String)> {
-    let (c, tab) = self::input(input).ok()?;
-    let pages = Inventory::configured().await?;
-    Some((c.id.to_owned(), resolve(&pages, c, &tab)))
 }
 
 // ── the request's selection (core/bridge.ts) ────────────────────────────────

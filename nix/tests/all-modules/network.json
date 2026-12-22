@@ -14,17 +14,6 @@
     "daedalus-services-hc": {
       "subnet": "10.89.249.0/24"
     },
-    "gluetun-daedalus-indexer": {
-      "subnet": "10.89.238.0/24"
-    },
-    "gluetun-daedalus-indexer.reader": {
-      "address": "10.89.238.3",
-      "bridge": "gluetun-daedalus-indexer"
-    },
-    "gluetun-daedalus-indexer.exit": {
-      "address": "10.89.238.2",
-      "bridge": "gluetun-daedalus-indexer"
-    },
     "gluetun-daedalus-modules": {
       "subnet": "10.89.239.0/24"
     },

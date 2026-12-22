@@ -54,25 +54,6 @@ export type MemoryData = {
 }
 
 export async function loadMemory(ctx: Ctx): Promise<MemoryData> {
-  if (ctx.prom.controllerMetric === 'memory') {
-    const facts = await hostFacts()
-    return {
-      metricsState: 'pending',
-      total: null,
-      used: null,
-      available: null,
-      cached: null,
-      dirty: null,
-      arc: { size: null, max: null, min: null, hitRate: null },
-      zram: { used: null, total: null },
-      topMemory: [],
-      capped: [],
-      uncapped: null,
-      oomKills: null,
-      oomKilled: [],
-      modules: facts.hardware.memory,
-    }
-  }
   const [mem, arc, arcHits, topMemory, limits, usage, oom, oomKilled, containers, facts] =
     await Promise.all([
       ctx.prom.scalars({

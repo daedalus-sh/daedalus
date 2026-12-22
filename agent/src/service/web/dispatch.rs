@@ -317,10 +317,13 @@ pub(super) async fn handle(web: &Web, parts: Parts) -> Result<Response<Body>> {
     {
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
-    if viewer::administrator(web.legacy.clone(), viewer::identity(web, h)?)
-        .await
-        .is_none()
-    {
+    // Our session's owner with the legacy sign-in off (6.4.5); Node's
+    // bootstrap before.
+    let owner = match web.access.as_ref().filter(|gate| gate.sole()) {
+        Some(gate) => gate.owner(h).await?,
+        None => viewer::administrator(web.legacy.clone(), viewer::identity(web, h)?).await,
+    };
+    if owner.is_none() {
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
     let body = serde_json::to_vec(&view(web))?;

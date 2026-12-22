@@ -41,83 +41,57 @@ podman_() {
     "$PODMAN" "$@"
 }
 
-# Read the whole list first rather than piping into the loop: a pipeline runs
-# its right-hand side in a subshell, and the separator state below would be
-# discarded along with it.
+# Two podman calls and one jq for the whole box. Asked per container, this
+# script cost 9 CPU seconds a run, 96 runs a day (2026-12-21).
 #
-# Both the NAME and the ID of each image. The name is what the pin says and
-# drives the `<LANG>_VERSION` lookup below; the ID is what gets inspected. A
-# container keeps running its image after the tag has moved on to a newer
-# build and the weekly prune has removed that build — the tag goes with it,
-# and `image inspect <name>` then fails on a container that is perfectly
-# healthy. The ID survives as long as the container does. This exact case
-# failed every run for two days (a vector store's sidecar, 2026-09-07) and emailed
-# each one.
-list=$(podman_ ps --format '{{.Names}}|{{.Image}}|{{.ImageID}}' || true)
+# Each image is inspected by the ID its container runs, not by name: a
+# container keeps running its image after the tag has moved on and the weekly
+# prune has taken the tag, and the ID lives as long as the container does (a
+# vector store's sidecar failed every run for two days, 2026-09-07). An ID that
+# is gone all the same makes `inspect` exit non-zero with the others still
+# printed; that container is published with nothing known, so the app can tell
+# "no labels" from "no such container".
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+podman_ ps --format json >"$work/ps.json"
+mapfile -t ids < <("$JQ" -r '[.[].ImageID] | unique[]' "$work/ps.json")
+printf '[]' >"$work/images.json"
+if [ "${#ids[@]}" -gt 0 ]; then
+  podman_ image inspect "${ids[@]}" >"$work/images.json" 2>/dev/null || true
+fi
 
-{
-  printf '{\n'
-  sep=""
-  while IFS='|' read -r name image imageId; do
-    [ -n "$name" ] && [ -n "$image" ] || continue
-    # Older podman prints no ImageID column; fall back to the name.
-    [ -n "$imageId" ] || imageId="$image"
-
-    # An image that has been pruned out from under a running container is a
-    # real state, not an error — report the container with nothing known
-    # rather than dropping it, so the app can tell "no labels" from "no such
-    # container".
-    labels=$(podman_ image inspect "$imageId" --format '{{json .Labels}}' 2>/dev/null || true)
-    case "$labels" in
-    "" | null) labels='{}' ;;
-    esac
-
-    # The version a stock RUNTIME image states about itself.
-    #
-    # Docker's official language images publish no OCI labels at all —
-    # python's are empty to the last field — and their tags name a LINE
-    # rather than a release: `3.13-alpine` is every 3.13.x that has ever been
-    # built. So for those the two sources this file already has both answer
-    # "3.13", and a changelog computed from that reports sixteen pending
-    # releases when the truth is one.
-    #
-    # What they do carry is `<LANG>_VERSION` in the image config — the
-    # convention across python, node, golang, ruby. Derived from the image's
-    # OWN name rather than by scanning for anything matching `*VERSION`,
-    # because python alone also exports PYTHON_PIP_VERSION and
-    # PYTHON_SETUPTOOLS_VERSION and picking one of those would be worse than
-    # having no answer. Absent for every image that does not follow the
-    # convention, which is the correct outcome — see the refinement rule in
-    # the app's images.ts for why it can only ever sharpen the pin, never
-    # contradict it.
-    base=$(printf '%s' "$image" | sed -e 's/@sha256:.*//' -e 's/:[^:/]*$//' -e 's#.*/##')
-    envvar=$(printf '%s' "$base" | tr '[:lower:]-' '[:upper:]_')_VERSION
-    #
-    # Guarded like `labels` above: with pipefail, an inspect failure here would
-    # otherwise become the script's exit status and fail the whole run.
-    configVersion=$(podman_ image inspect "$imageId" \
-      --format "{{range .Config.Env}}{{println .}}{{end}}" 2>/dev/null |
-      sed -n "s/^${envvar}=//p" | head -n 1 || true)
-
-    printf '%s  %s: %s' "$sep" \
-      "$(printf '%s' "$name" | "$JQ" -R .)" \
-      "$(printf '%s' "$labels" | "$JQ" -c --arg cv "$configVersion" '{
-           version:  (."org.opencontainers.image.version"  // null),
-           revision: (."org.opencontainers.image.revision" // null),
-           source:   (."org.opencontainers.image.source"   // null),
-           created:  (."org.opencontainers.image.created"  // null),
-           configVersion: (if $cv == "" then null else $cv end)
-         }' 2>/dev/null || printf '{"version":null,"revision":null,"source":null,"created":null,"configVersion":null}')"
-    sep=",
-"
-  done <<EOF
-$list
-EOF
-  printf '\n}\n'
-} >"$tmp"
+# `configVersion` is the version a stock RUNTIME image states about itself.
+#
+# Docker's official language images publish no OCI labels at all — python's are
+# empty to the last field — and their tags name a LINE rather than a release:
+# `3.13-alpine` is every 3.13.x that has ever been built. So for those the two
+# sources this file already has both answer "3.13", and a changelog computed
+# from that reports sixteen pending releases when the truth is one.
+#
+# What they do carry is `<LANG>_VERSION` in the image config — the convention
+# across python, node, golang, ruby. Derived from the image's OWN name rather
+# than by scanning for anything matching `*VERSION`, because python alone also
+# exports PYTHON_PIP_VERSION and PYTHON_SETUPTOOLS_VERSION and picking one of
+# those would be worse than having no answer. Absent for every image that does
+# not follow the convention, which is the correct outcome — see the refinement
+# rule in the app's images.ts for why it can only ever sharpen the pin, never
+# contradict it.
+tmp="$work/labels.json"
+"$JQ" -n --slurpfile ps "$work/ps.json" --slurpfile images "$work/images.json" '
+  (($images[0] // []) | INDEX(.Id)) as $image
+  | [ $ps[0][] | . as $c | $image[.ImageID] as $i | ($i.Labels // {}) as $l
+      | ($c.Image | sub("@sha256:.*"; "") | sub(":[^:/]*$"; "") | sub(".*/"; "")
+         | ascii_upcase | gsub("-"; "_") + "_VERSION=") as $var
+      | { key: $c.Names[0], value: {
+            version: $l["org.opencontainers.image.version"],
+            revision: $l["org.opencontainers.image.revision"],
+            source: $l["org.opencontainers.image.source"],
+            created: $l["org.opencontainers.image.created"],
+            configVersion: (first($i.Config.Env[]? | select(startswith($var)) | ltrimstr($var)) // null
+              | if . == "" then null else . end)
+          } } ]
+  | from_entries' >"$tmp"
 
 # Validate before publishing. A half-written or malformed file would make every
 # version on the dashboard read "unknown", which is exactly the failure this

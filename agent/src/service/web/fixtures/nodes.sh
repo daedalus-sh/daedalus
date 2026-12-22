@@ -15,7 +15,7 @@
 #                           validator and handler called as they are.
 #
 # The rows are written here once as PostgreSQL's `to_jsonb` text (the
-# images the history mirror keeps); the database is played from them the
+# images the store keeps); the database is played from them the
 # way drizzle hands rows over (timestamps as `Date`, jsonb parsed), and the
 # Rust test seeds a store with the same images. The controller is a set of
 # canned answers per case, decoded by the app's own wire decoders.
@@ -501,7 +501,7 @@ g.__vendor = async (q: Record<string, unknown>) => {
   asked.push({ request, reply: sorted(v) })
   return JSON.parse(JSON.stringify(v))
 }
-const fxTel = fx('telemetry.get').telemetry
+const { accessories: _, ...fxTel } = fx('nodes.get').telemetry
 const TELEMETRY = ['sampled_at', 'machine', 'os', 'cpu', 'memory', 'disks', 'drives', 'gpus', 'temperatures',
   'network', 'battery', 'accessories', 'processes', 'process_count', 'services', 'service_count', 'browsers',
   'apps', 'app_count', 'updates', 'errors']

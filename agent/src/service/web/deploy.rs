@@ -40,6 +40,11 @@ pub(super) mod served;
 mod settlement;
 pub(super) mod site_state;
 pub(crate) use apply_inputs::read as apply_inputs;
+/// The `register` verb's last word (host/register.sh): its run and its state.
+pub(crate) fn register_status() -> (Option<String>, String) {
+    let s = reads::run_status(&files::verb_status("register", files::REGISTER));
+    (s.id, s.state)
+}
 pub(super) mod sites;
 pub(super) mod tab;
 pub(in crate::service) mod writes;

@@ -120,8 +120,7 @@ impl Ledger {
 
     /// Start the family under the controller on a store that never held it:
     /// a site that never ran the 6.8.4 transfer. The fence must be the
-    /// writer's first generation, which the cluster's gate seeds alike
-    /// (deploy-gate.sql). The ledger starts empty, at a zero origin. False,
+    /// writer's first generation. The ledger starts empty, at a zero origin. False,
     /// and nothing written, when the store already holds the family, under
     /// any owner: whether that owner may write stays `open_owned`'s call.
     pub fn begin_owned(path: &Path, f: Fence) -> Result<bool> {

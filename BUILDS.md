@@ -22,20 +22,21 @@ is how the unprivileged engine gets a privileged build to happen at all.
 sequenceDiagram
   autonumber
   participant GH as GitHub (the App)
-  participant WH as POST /api/github/webhook
-  participant DB as Postgres (builds + deliveries)
-  participant SC as the scheduler tick
+  participant WH as daedalus-webhook (POST /api/github/webhook)
+  participant DB as the controller's store (builds + deliveries)
+  participant SC as the controller's scheduler tick
   participant CT as the controller and the root helper
-  participant ST as /verbs/build-status.json (root's, read-only in the app)
+  participant ST as /verbs/build-status.json (root's, read by the controller)
   participant AG as daedalus-build@RUN (root)
   participant BK as buildkitd uid 350 / daedalus-build uid 351
   participant ZOT as the box's registry
   participant DP as app-NAME-deploy.service
+  participant RP as daedalus-deploy-reporter
 
   GH->>WH: push + signature header
   WH->>WH: verify HMAC over the raw body
   Note over WH: nothing is believed before it verifies
-  WH->>DB: insert the delivery id AND enqueue in one transaction
+  WH->>DB: the verified push, over a socket: the controller inserts<br/>the delivery id AND enqueues in one transaction
   Note over DB: an older queued row on this<br/>(app, lane) becomes superseded
   SC->>DB: claim the queued row (the only dispatch edge)
   SC->>CT: root.run build, the request as payload, detached
@@ -56,8 +57,16 @@ sequenceDiagram
   end
   AG->>DP: 6. start the deploy unit directly
   DP->>ZOT: pull and restart only if the digest moved
-  SC->>GH: check run + Deployment
+  SC->>RP: what to report, over a socket
+  RP->>GH: check run + Deployment
 ```
+
+The webhook is the one part the internet reaches: a container of its own behind
+the tunnel's hooks hostname, which holds the webhook secret and no database. It
+checks the signature and the body's shape and hands the controller a typed push,
+never the raw request. The queue, the deliveries and the history are the
+controller's, in its SQLite store. The app holds none of this: its pages ask the
+controller.
 
 Three things in that diagram are load-bearing and not obvious.
 
@@ -196,11 +205,18 @@ contexts differ and that difference has produced real bugs.
 
 The whole list, so nobody has to infer it:
 
-- **The App's private key never enters the container.** It is root-only on the
-  host. A host timer signs with it and mints installation tokens.
-- **The container's token** carries `contents:read`, `metadata:read`,
-  `actions:read` (the Actions page), `checks:write`, `deployments:write`. It
-  cannot push code, change settings, merge anything, or read another account.
+- **The App's private key never enters a container.** It is root-only on the
+  host. Root units sign with it and mint installation tokens, each dead within
+  the hour. No token can push code, change settings or merge anything.
+- **The installation token** (`daedalus-github-token`) is the widest:
+  `contents:read`, `metadata:read`, `actions:read`, `pages:read`,
+  `checks:write`, `deployments:write`, on the owner's installation. The app's
+  container has it read-only; the other containers get tokens cut to their job.
+- **The deploy reader's tokens** (`daedalus-deploy-reader`: the App's status, a
+  repository's tip, its Pages) carry `metadata`, `contents`, `pages` and
+  `deployments`, all `read`, one per account the box trusts.
+- **The reporter's token** (`daedalus-deploy-reporter`) carries `checks:write`,
+  `deployments:write` and `metadata:read`. It is the one that writes back.
 - **The build's token** is narrower still: one repository, `contents:read` and
   `metadata:read`, and it is revoked before repository code runs.
 - **What daedalus writes back**: a check run named `daedalus` whose details link

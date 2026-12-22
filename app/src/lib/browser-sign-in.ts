@@ -30,7 +30,8 @@ export const ROLES: readonly Role[] = ['owner', 'member', 'guest']
 export type Limits = { maxSeconds: number; idleSeconds: number }
 
 export type Session =
-  | { state: 'off' }
+  /** `reason` when the door is on and cannot answer now. */
+  | { state: 'off'; reason?: string }
   | { state: 'signed-out'; ownerExists: boolean; limits: Limits }
   | {
       state: 'signed-in'
@@ -125,7 +126,11 @@ export async function session(): Promise<Session> {
     redirect: 'manual',
     cache: 'no-store',
   })
-  return res.ok ? readSession(await json(res)) : { state: 'off' }
+  const v = await json(res)
+  if (res.ok) return readSession(v)
+  return isRecord(v) && typeof v.message === 'string'
+    ? { state: 'off', reason: v.message }
+    : { state: 'off' }
 }
 
 /** One POST to the door: its answer, or the refusal to show. */

@@ -5,6 +5,7 @@ import type { ApplyRunOutcome } from "./ApplyRunOutcome";
 /**
  * `apply.run`'s answer. `started`: `id` is the helper's run, `operation`
  * the id the commit carries, `changed` what it carries. Otherwise `reason`
- * is the sentence the doors show.
+ * is the sentence the doors show; for `changed`, `changed` and `digest` are
+ * the plan to review now.
  */
-export type ApplyRan = { outcome: ApplyRunOutcome, id: string | null, operation: string | null, changed: Array<ApplyChange>, reason: string, };
+export type ApplyRan = { outcome: ApplyRunOutcome, id: string | null, operation: string | null, changed: Array<ApplyChange>, digest: string | null, reason: string, };

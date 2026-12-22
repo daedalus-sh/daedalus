@@ -19,7 +19,9 @@
 //!   but `read`, or no `actions`, is not used; nor one that has expired, or a
 //!   repository of another account;
 //! - a repository no usable grant covers answers `needs-actions` without a
-//!   request (Node would try it anonymously; nothing here is anonymous);
+//!   request, and so does one whose grant GitHub refuses. The runners list
+//!   alone is asked once more with no token (`read_anyone`), as the app did;
+//!   runs, jobs and workflows are never read anonymously;
 //! - every request is charged to one hourly allowance (`HOURLY`) across
 //!   every account, and GitHub's quota reply pauses that installation alone;
 //!   a spent allowance or a paused installation answers `budget`.
@@ -72,6 +74,8 @@ const WINDOW_DAYS: i64 = daedalus_queries::actions::tabs::WINDOW_DAYS;
 const MINUTE: u64 = 60;
 const LIST_TTL: u64 = 3 * MINUTE;
 const REFUSED_TTL: u64 = 30 * MINUTE;
+/// An answer anyone could have read is kept longer: its budget is small.
+const PUBLIC_TTL: u64 = 20 * MINUTE;
 const DONE_TTL: u64 = 24 * 60 * MINUTE;
 const RUNNING_TTL: u64 = MINUTE;
 const CACHE_KEYS: usize = 2048;
@@ -520,6 +524,59 @@ impl Live {
         answer
     }
 
+    /// `ghRead`'s second try, for the runners list alone: the same path with
+    /// no token, on the reader's anonymous GitHub allowance. A public
+    /// repository's answer is `public`; a refusal means the App needs the
+    /// permission; a spent hour is `budget`, and nothing is sent.
+    fn read_anyone(&self, repo: &str, deadline: Instant) -> Answer {
+        // No installation reads it: the binding only shapes the path and
+        // holds the reply to its form, and the memory's scope is nobody's.
+        let anyone = Grant {
+            scope: Arc::new(Scope {
+                account: String::new(),
+                account_id: 0,
+                installation: 0,
+                repositories: BTreeMap::new(),
+                permissions: BTreeMap::new(),
+            }),
+            token: String::new(),
+            expires_at: 0,
+        };
+        let binding = Binding {
+            repo,
+            installation: 1,
+            generation: 1,
+        };
+        let Some(request) = binding.request(Read::Runners) else {
+            return Answer::of("denied");
+        };
+        let path = request.path();
+        let key = format!("anyone {path}");
+        let now = (self.now)();
+        if let Some(hit) = self.remembered(&anyone, &key, now) {
+            return hit;
+        }
+        let deadline = deadline.min(Instant::now() + TIMEOUT);
+        let (answer, keep_for) = match self.fetch_anyone(&format!("{API}{path}"), deadline) {
+            Ok(fetched) => match request.project(Some(binding), &fetched.body) {
+                Some(page) => (
+                    Answer {
+                        access: "public",
+                        value: Some(page),
+                    },
+                    PUBLIC_TTL,
+                ),
+                None => (Answer::of("denied"), LIST_TTL),
+            },
+            Err(Failure::Quota(_)) => return Answer::of("budget"),
+            Err(Failure::Unavailable) => return Answer::of("unreachable"),
+            Err(Failure::Revoked) => (Answer::of("needs-actions"), REFUSED_TTL),
+            Err(Failure::Invalid) => (Answer::of("denied"), LIST_TTL),
+        };
+        self.keep(&anyone, &key, now, keep_for, &answer);
+        answer
+    }
+
     fn slot(&self) -> Option<Slot> {
         let now = (self.now)();
         parse(&(self.actions.source)(now)?, now)
@@ -695,8 +752,8 @@ impl Live {
     }
 
     /// `registered` (runners.ts): each watched repository's runners page,
-    /// read as `ghRead` reads the list, through the repository's grant. A
-    /// repository no grant covers answers `needs-actions` without a request.
+    /// read as `ghRead` reads the list: through the repository's grant, and
+    /// with no token where no grant covers it or GitHub refuses the grant.
     pub(super) fn runners(&self) -> Result<RunnersCollection, ()> {
         let slot = self.slot().ok_or(())?;
         let deadline = Instant::now() + DEADLINE;
@@ -708,15 +765,18 @@ impl Live {
                     let grant = slot.grants.iter().find(|g| g.covers(&w.full_name));
                     let generation = slot.generation;
                     s.spawn(move || {
-                        let Some(grant) = grant else {
-                            return Answer::of("needs-actions");
-                        };
-                        let binding = Binding {
-                            repo: &w.full_name,
-                            installation: grant.scope.installation,
-                            generation,
-                        };
-                        self.read_actions(grant, binding, Read::Runners, LIST_TTL, deadline)
+                        let as_app = grant.map(|grant| {
+                            let binding = Binding {
+                                repo: &w.full_name,
+                                installation: grant.scope.installation,
+                                generation,
+                            };
+                            self.read_actions(grant, binding, Read::Runners, LIST_TTL, deadline)
+                        });
+                        match as_app {
+                            Some(answer) if answer.access != "needs-actions" => answer,
+                            _ => self.read_anyone(&w.full_name, deadline),
+                        }
                     })
                 })
                 .collect();

@@ -1,8 +1,7 @@
 //! A host module's page data, declared (`fleet.daedalus.calls.<module>.tabs`,
 //! nix/stacks/daedalus/modules-reader.nix): the slice a module that is not the
-//! engine's answers for one tab, written as data the controller evaluates
-//! rather than as a `<category>.<tab>.data.ts` only the app can run. No code
-//! of the host's runs here: a declaration names facts the controller already
+//! engine's answers for one tab, written as data the controller evaluates.
+//! No code of the host's runs here: a declaration names facts the controller already
 //! holds (the env nix hands it, the image pins and labels), the gap the feed
 //! reader fills over, and the module's own declared calls, which the modules
 //! reader makes (`modules.call`: its egress, its keys, its fence, its

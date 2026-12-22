@@ -39,7 +39,7 @@ const ALIAS_STATE: Record<AliasState, { tone: 'ok' | 'warn' | 'info' | 'muted'; 
   unavailable: { tone: 'warn', words: 'unavailable: its machine is not answering' },
   conflict: { tone: 'warn', words: 'two offers: choose one' },
   unassigned: { tone: 'muted', words: 'not served' },
-  'pending-apply': { tone: 'info', words: 'after the next Apply' },
+  'pending-apply': { tone: 'info', words: 'waiting for the gateway' },
   'no-gateway': { tone: 'muted', words: 'no gateway runs' },
 }
 
@@ -87,7 +87,7 @@ export function AliasRow({
           ) : (
             targetWords({ ...view.binding, machine: view.binding.machine }, names)
           )}
-          {view.pending && <span className={CELL_QUIET}>, in effect after the next Apply</span>}
+          {view.pending && <span className={CELL_QUIET}>, waiting for the gateway</span>}
         </dd>
         <dt className="text-muted-foreground">Chosen machine</dt>
         <dd className="m-0">

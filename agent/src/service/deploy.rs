@@ -10,9 +10,7 @@
 //!
 //! A store that has never held the deploy family (a new host, one that never
 //! ran the 6.8.4 transfer) starts under the Rust writer's first generation,
-//! with an empty ledger (`Ledger::begin_owned`), the same owner the
-//! PostgreSQL gate seeds (nix/stacks/daedalus/assets/deploy-gate.sql). The
-//! passive follower of 6.8.2 and the transfer of 6.8.4 went in 6.8.6.
+//! with an empty ledger (`Ledger::begin_owned`). The passive follower of 6.8.2 and the transfer of 6.8.4 went in 6.8.6.
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

@@ -26,6 +26,29 @@ impl Store {
             params![id,hash],|row|row.get(0))?)
     }
 
+    /// The approved machine whose preserved phone token has this digest, by the
+    /// same rules as [`Self::preserved_phone`]; read only through
+    /// with_current_sessions, like it. Its image is the registry's.
+    pub fn preserved_machine(&self, f: Fence, hash: &str) -> Result<Option<machines::Image>> {
+        ensure!(digest(hash), "invalid phone lookup");
+        let id: Option<String> = self
+            .0
+            .query_row(
+                "SELECT node_id FROM enrollment_tokens WHERE token_hash=?",
+                [hash],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(id) = id else { return Ok(None) };
+        if !self.preserved_phone(f, &id, hash)? {
+            return Ok(None);
+        }
+        Ok(self
+            .machines()?
+            .into_iter()
+            .find(|m| m.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str())))
+    }
+
     /// Call only after a successful pause, with two independent reads of
     /// that pause. A retry verifies the previous copy instead of importing
     /// again. A completed transfer stays paused until separately resumed.

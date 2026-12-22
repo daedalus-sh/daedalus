@@ -162,14 +162,14 @@ fn a_claim_is_made_once() {
     let mut l = Ledger::in_memory().unwrap();
     l.insert_or_supersede_queued(&new(1, &sha('a')), T0)
         .unwrap();
-    assert!(l.claim_queued(&id(1), T0 + 1).unwrap().is_some());
-    assert!(l.claim_queued(&id(1), T0 + 2).unwrap().is_none());
+    assert!(l.claim_dispatch(&id(1), T0 + 1).unwrap().is_some());
+    assert!(l.claim_dispatch(&id(1), T0 + 2).unwrap().is_none());
     // A row superseded between read and claim is not started either.
     l.insert_or_supersede_queued(&new(2, &sha('b')), T0 + 3)
         .unwrap();
     l.insert_or_supersede_queued(&new(3, &sha('c')), T0 + 4)
         .unwrap();
-    assert!(l.claim_queued(&id(2), T0 + 5).unwrap().is_none());
+    assert!(l.claim_dispatch(&id(2), T0 + 5).unwrap().is_none());
 }
 
 // ── the scheduler across a restart ──────────────────────────────────────────
@@ -413,7 +413,7 @@ fn cancel_asks_the_host_first_and_is_idempotent() {
         cancel_build(&mut l, "widget", &id(1), &mut stop, T0).unwrap(),
         Err("This build is still queued — nothing is running to stop.".into())
     );
-    l.claim_queued(&id(1), T0 + 1).unwrap();
+    l.claim_dispatch(&id(1), T0 + 1).unwrap();
     let mut refused = |_: &str| CancelAnswer {
         outcome: "failed".into(),
         detail: "unit busy".into(),
@@ -556,7 +556,7 @@ fn a_late_older_push_never_replaces_a_newer_queued_build() {
 fn a_late_older_push_never_replaces_a_running_build() {
     let mut l = Ledger::in_memory().unwrap();
     deliver(&mut l, &[push_delivery(2, '2', '3', false)]);
-    l.claim_queued(&id(2), T0 + 10).unwrap().unwrap();
+    l.claim_dispatch(&id(2), T0 + 10).unwrap().unwrap();
     // Later moves 1 → 2 arrive; the running 3 is newer than both.
     let got = deliver(&mut l, &[push_delivery(1, '1', '2', false)]);
     assert_eq!(got, ["older-commit"]);
@@ -685,7 +685,7 @@ fn the_builder_lists_read_the_live_and_the_newest() {
     let mut l = Ledger::in_memory().unwrap();
     l.insert_or_supersede_queued(&new(1, &sha('a')), T0)
         .unwrap();
-    l.claim_queued(&id(1), T0 + 1).unwrap().unwrap();
+    l.claim_dispatch(&id(1), T0 + 1).unwrap().unwrap();
     l.insert_or_supersede_queued(&new(2, &sha('b')), T0 + 2)
         .unwrap();
     let mut pr = new(3, &sha('c'));

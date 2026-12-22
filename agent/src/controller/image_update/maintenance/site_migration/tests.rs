@@ -306,3 +306,66 @@ fn legacy_registry_checks_nested_types_and_unknown_fields() {
     t.write(SiteFile::Apps, &app.to_string());
     assert!(t.plan().is_err());
 }
+
+/// The updater runs this step over the box's own site files, so a file whose
+/// format it does not list refuses every engine update (nodes.json's format 2
+/// did, 2026-12-19 to 21). Each file as the engine writes it today passes,
+/// unchanged; a new site file needs its sample here to compile.
+#[test]
+fn every_current_format_and_the_example_host_pass_untouched() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let t = Trial::new();
+    for file in SiteFile::ALL {
+        let body = match file {
+            SiteFile::Site => include_str!("../../../../../tests/site/site.json").to_owned(),
+            SiteFile::Nodes => {
+                let rows = json!([{"id":"a2272f1b0bdac468","name":"pc","os":"windows","providers":{"lemonade":{"port":13305,"offer":true}}}]);
+                String::from_utf8(daedalus_controller_core::render::nodes::render(&rows).unwrap())
+                    .unwrap()
+            }
+            SiteFile::Apps => String::from_utf8(
+                daedalus_controller_core::render::registry::managed_document(
+                    serde_json::from_value(json!({})).unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap(),
+            SiteFile::Infrastructure => managed(json!({"roles":{},"accounts":{}})),
+            SiteFile::Modules => managed(json!({"modules":{}})),
+            SiteFile::Network => managed(json!({"allocations":{},"overrides":{},"exits":{}})),
+            SiteFile::Storage => {
+                managed(json!({"arcMaxBytes":1,"datasets":{},"replications":{},"roots":{}}))
+            }
+            SiteFile::Images => managed(json!({"images":{}})),
+            SiteFile::Dispatch => managed(json!({"operations":{"read":"rust"}})),
+        };
+        t.write(file, &body);
+        // Each on its own, so a refusal names the file that caused it.
+        assert!(t.plan().unwrap().changes.is_empty(), "{}", file.path());
+    }
+    // The example host's own, against this checkout's contract and modules.
+    let example = repo.join("example-host/site");
+    let t = Trial::new();
+    fs::remove_dir_all(t.stage.join("site")).unwrap();
+    fs::create_dir(t.stage.join("site")).unwrap();
+    let mut seen = 0;
+    for entry in fs::read_dir(example).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(
+            SiteFile::ALL.iter().any(|f| f.name() == name),
+            "site/{name} is not in the updater's list"
+        );
+        fs::copy(&path, t.stage.join("site").join(name)).unwrap();
+        seen += 1;
+    }
+    assert!(seen >= 4);
+    assert!(migrate(repo, &t.stage).unwrap().changes.is_empty());
+}
+
+fn managed(fields: Value) -> String {
+    daedalus_controller_core::site_modules::render_version(fields.as_object().unwrap(), 1)
+}

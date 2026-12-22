@@ -848,8 +848,39 @@ printf '%s' '{"state":"failed","phase":"validating","error":"stale","commit":"",
 check "the status is written in the page's shape" \
   'jq -e "keys_unsorted == [\"id\",\"state\",\"phase\",\"error\",\"startedAt\",\"finishedAt\",\"commit\",\"operation\"] and .id == \"op2\" and .startedAt == \"then\"" "$T/op/apply-status.json" >/dev/null'
 
+# ── 16. the image labels: two podman calls, whatever the box runs ──────────
+# A label set, a language image's own version, and an image gone from the
+# store under its running container (`inspect` then exits 125 and prints the
+# others).
+echo "# image-snapshot"
+stub podman <<'EOF'
+echo "$1" >>"$PODMAN_CALLS"
+case "$1" in
+ps)
+  echo '[{"Names":["web"],"Image":"ghcr.io/x/web:latest@sha256:ab","ImageID":"i1"},
+    {"Names":["job"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
+    {"Names":["twin"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
+    {"Names":["gone"],"Image":"docker.io/y/gone:1","ImageID":"i3"}]'
+  ;;
+image)
+  echo '[{"Id":"i1","Labels":{"org.opencontainers.image.version":"1.2","org.opencontainers.image.source":"s"},"Config":{"Env":["PATH=/bin"]}},
+    {"Id":"i2","Labels":null,"Config":{"Env":["PYTHON_PIP_VERSION=9","PYTHON_VERSION=3.13.11"]}}]'
+  exit 125
+  ;;
+esac
+EOF
+mkdir -p "$T/images"
+agent "$T/image-snapshot.sh" 'set -euo pipefail' lib.sh image-snapshot.sh
+PODMAN_CALLS="$T/podman.calls" PODMAN="$T/bin/podman" JQ="$(command -v jq)" OUT_DIR="$T/images" \
+  OPERATOR_RUNTIME_DIR="$T" bash "$T/image-snapshot.sh" >"$T/images.out" 2>&1 || true
+check "every container's image is published, one gone from the store as unknown" \
+  'jq -e ".web == {version: \"1.2\", revision: null, source: \"s\", created: null, configVersion: null}
+    and .job.configVersion == \"3.13.11\" and .twin == .job and .job.version == null
+    and (.gone | length == 5 and all(.[]; . == null)) and length == 4" "$T/images/labels.json" >/dev/null'
+check "podman is asked twice" '[ "$(cat "$T/podman.calls")" = "$(printf "ps\nimage")" ]'
 
 if [ "$fails" -ne 0 ]; then
+  cat "$T/images.out"
   cat "$T/register.out" 2>/dev/null || true
   cat "$T/nf.out" "$T/apply-core.out" "$T/apply-op.out" "$T/reconcile.out" 2>/dev/null || true
   cat "$T/apply.out"

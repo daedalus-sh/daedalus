@@ -1,282 +1,257 @@
-//! 6.3.4, dormant: one turn of the single route writer for one alias.
-//!
-//! The turn reads the gateway fresh, records what the stable alias actually
-//! points at under the current binding revision, settles an effect left in
-//! doubt from that read, and then takes at most one step of
-//! `controller_core::gateway`'s plan, under the provider's lease. An effect
-//! that fails without an answer is never sent again: its lease holds until
-//! a later read shows whether it happened.
-use anyhow::{bail, Result};
+//! The gateway's one writer. A sync follows the offers for every alias
+//! nothing binds (`litellm::reconcile`) and moves each bound alias to the
+//! machine site/nodes.json names, one step of `controller_core::gateway` at
+//! a time. Every turn reads the gateway fresh, records what serves the alias
+//! under the current binding revision, and settles an effect left without an
+//! answer from that read before it takes another.
+use anyhow::Result;
 use daedalus_controller_core::{
-    gateway::{Desired, Snapshot, Step},
-    placement::{Assignment, Offer, Origin},
+    gateway::{next, Held, Step, Target},
+    litellm::{self, Gateway, Policies, Provider, Read, Row, Skipped, Summary},
+    render::nodes::Bindings,
 };
 use daedalus_store::{
     ownership::{
-        routes::{Lease, Recorded},
-        Admission, Fence, Observation, Request,
+        routes::{Begun, Effect},
+        Fence, Observation,
     },
     Store,
 };
+use std::collections::BTreeSet;
 
-/// One owned route as the gateway lists it, by machine id (never address).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Route {
-    pub node: String,
-    pub model: String,
-    pub revision: u64,
+/// The most turns one alias takes in one sync; the next sync goes on.
+const TURNS: usize = 8;
+
+/// What the writer knows of the providers in one sync.
+pub struct Offers<'a> {
+    pub reads: &'a [Read],
+    pub policies: &'a dyn Fn(&Provider) -> Option<Policies>,
 }
 
-/// What a provider says of one model: the binding revision it holds, and
-/// whether its report is fresh, its permission valid and the model loaded.
-#[derive(Clone, Debug)]
-pub struct Reported {
-    pub route: Route,
-    pub fresh: bool,
-    pub allowed: bool,
-    pub ready: bool,
+fn provider_key(p: &Provider) -> String {
+    format!("{}/{}", p.machine, p.kind)
 }
 
-/// A complete read of one alias at the gateway.
-#[derive(Clone, Debug, Default)]
-pub struct Listing {
-    pub owned: Vec<Route>,
-    pub active: Option<Route>,
-    pub verified: Option<Route>,
-    pub foreign_alias: bool,
-    pub offers: Vec<Reported>,
-}
+impl Offers<'_> {
+    /// The provider, if its machine is one the box has approved.
+    fn read(&self, provider: &str) -> Option<&Read> {
+        self.reads
+            .iter()
+            .find(|r| provider_key(&r.provider) == provider)
+    }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Stage,
-    Verify,
-    Activate,
-    Retire,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Effect {
-    pub kind: Kind,
-    pub gateway: String,
-    pub alias: String,
-    pub route: Route,
-}
-
-pub trait Gateway {
-    /// A fresh, complete read. An error is an unreadable listing.
-    fn read(&mut self, gateway: &str, alias: &str) -> Result<Listing>;
-    /// One effect. An error means no answer: it may have happened.
-    fn apply(&mut self, effect: &Effect) -> Result<()>;
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Turned {
-    Unbound,
-    /// The gateway could not be read: nothing recorded, nothing done.
-    Unreadable,
-    Wait,
-    Conflict,
-    Keep,
-    /// Another route holds the provider: no work spills elsewhere.
-    Busy {
-        node: String,
-        run: i64,
-    },
-    /// An effect in doubt, settled by this read.
-    Settled {
-        kind: Kind,
-        applied: bool,
-    },
-    Applied(Effect),
-    /// Sent, no answer: the provider's lease holds until a read settles it.
-    InDoubt(Effect),
-}
-
-fn kind_name(k: Kind) -> &'static str {
-    match k {
-        Kind::Stage => "stage",
-        Kind::Verify => "verify",
-        Kind::Activate => "activate",
-        Kind::Retire => "retire",
+    fn permits(&self, provider: &str, model: &str, alias: &str) -> bool {
+        self.read(provider).is_some_and(|r| {
+            let policies = (self.policies)(&r.provider);
+            litellm::permits(&r.provider, policies.as_ref(), model, alias)
+        })
     }
 }
 
-fn lease_text(e: &Effect) -> String {
-    format!(
-        "{}|{}|{}|{}",
-        kind_name(e.kind),
-        e.route.node,
-        e.route.model,
-        e.route.revision
-    )
-}
-
-fn parse_lease(l: &Lease) -> Option<(Kind, Route)> {
-    let mut it = l.step.split('|');
-    let kind = match it.next()? {
-        "stage" => Kind::Stage,
-        "verify" => Kind::Verify,
-        "activate" => Kind::Activate,
-        "retire" => Kind::Retire,
-        _ => return None,
-    };
-    Some((
-        kind,
-        Route {
-            node: it.next()?.into(),
-            model: it.next()?.into(),
-            revision: it.next()?.parse().ok()?,
-        },
-    ))
-}
-
-/// Whether a read shows the effect done.
-fn visible(kind: Kind, route: &Route, l: &Listing) -> bool {
-    match kind {
-        Kind::Stage => l.owned.contains(route),
-        Kind::Verify => l.verified.as_ref() == Some(route),
-        Kind::Activate => l.active.as_ref() == Some(route),
-        Kind::Retire => !l.owned.contains(route),
-    }
-}
-
-fn assignment<'a>(alias: &'a str, gateway: &'a str, r: &'a Route) -> Assignment<'a> {
-    Assignment {
-        alias,
-        node: &r.node,
-        model: &r.model,
-        revision: r.revision,
-        gateway: Some(gateway),
-    }
-}
-
-/// One turn for `alias`. `now` stamps the observation and keys the run.
-pub fn turn(
+/// One whole sync at `now` (milliseconds). `file` is the committed bindings,
+/// None when they could not be read: the ones already followed stand.
+pub fn sync(
     store: &mut Store,
     f: Fence,
-    alias: &str,
     gw: &mut dyn Gateway,
-    now: &str,
-) -> Result<Turned> {
+    file: Option<&Bindings>,
+    offers: &Offers,
+    now: i64,
+) -> Result<Summary> {
     store.holds(f)?;
-    let Some(binding) = store.route(alias)? else {
-        return Ok(Turned::Unbound);
+    let drift = match file {
+        Some(b) => store.adopt_routes(f, b)?,
+        None => vec![],
     };
-    let Ok(listing) = gw.read(&binding.gateway, alias) else {
-        return Ok(Turned::Unreadable);
-    };
-    let actual = listing
-        .active
-        .as_ref()
-        .map(|r| (r.node.as_str(), r.model.as_str(), r.revision as i64));
-    if let Recorded::Stale { .. } = store.observe_route(f, alias, binding.revision, actual, now)? {
-        return Ok(Turned::Wait);
-    }
-    // Settle what this alias left in doubt, from this read.
-    if let Some(lease) = store.alias_lease(alias)? {
-        let Some((kind, route)) = parse_lease(&lease) else {
-            bail!("an unreadable lease for {alias}");
-        };
-        let applied = visible(kind, &route, &listing);
-        store.observe(
-            f,
-            lease.run,
-            if applied {
-                Observation::Applied
-            } else {
-                Observation::NotApplied
-            },
-        )?;
-        return Ok(Turned::Settled { kind, applied });
-    }
-    let gateway = binding.gateway.as_str();
-    let assign = |r| assignment(alias, gateway, r);
-    let owned: Vec<Assignment> = listing.owned.iter().map(assign).collect();
-    let offers: Vec<Offer> = listing
-        .offers
-        .iter()
-        .map(|o| Offer {
-            node: &o.route.node,
-            model: &o.route.model,
-            revision: o.route.revision,
-            fresh: o.fresh,
-            allowed: o.allowed,
-            ready: o.ready,
-            origin: Origin::Unknown,
-        })
-        .collect();
-    let revision = binding.revision as u64;
-    let desired = match &binding.target {
-        Some((node, model)) => Desired::Serve(Assignment {
+    let bound: BTreeSet<String> = store.routes()?.into_iter().map(|(a, _)| a).collect();
+    let mut out = litellm::reconcile(gw, offers.reads, offers.policies, &bound, now)
+        .unwrap_or_else(|e| Summary::failed(now, e));
+    for (alias, held, live) in drift {
+        out.skipped.push(Skipped {
             alias,
-            node,
-            model,
-            revision,
-            gateway: Some(gateway),
-        }),
-        None => Desired::Withdraw {
-            gateway,
-            alias,
-            revision,
-        },
-    };
-    let step = Snapshot {
-        desired,
-        owned: &owned,
-        offers: &offers,
-        current: true,
-        active: listing.active.as_ref().map(assign),
-        foreign_alias: listing.foreign_alias,
-        verified: listing.verified.as_ref().map(assign),
-    }
-    .next();
-    let (kind, a) = match step {
-        Step::Wait => return Ok(Turned::Wait),
-        Step::Conflict => return Ok(Turned::Conflict),
-        Step::Keep => return Ok(Turned::Keep),
-        Step::Stage(a) => (Kind::Stage, a),
-        Step::Verify(a) => (Kind::Verify, a),
-        Step::Activate(a) => (Kind::Activate, a),
-        Step::Retire(a) => (Kind::Retire, a),
-    };
-    let effect = Effect {
-        kind,
-        gateway: gateway.into(),
-        alias: alias.into(),
-        route: Route {
-            node: a.node.into(),
-            model: a.model.into(),
-            revision: a.revision,
-        },
-    };
-    if let Some(l) = store.route_lease(&effect.route.node)? {
-        return Ok(Turned::Busy {
-            node: effect.route.node,
-            run: l.run,
+            why: format!(
+                "site/nodes.json holds revision {held} of its assignment, not revision {live} in \
+                 force: assign it again"
+            ),
         });
     }
-    let text = lease_text(&effect);
-    let key = format!("{text}@{now}");
-    let operation = format!("route.{}", kind_name(kind));
-    let request = Request {
-        principal: "route-writer",
-        operation: &operation,
-        target: alias,
-        key: &key,
-        intent: &[0; 32],
-    };
-    let run = match store.admit(f, request, true)? {
-        Admission::New(run) => run,
-        Admission::Existing(_) => return Ok(Turned::Wait),
-    };
-    store.begin_effect(f, run, request, true)?;
-    store.lease_route(f, run, &effect.route.node, alias, binding.revision, &text)?;
-    if gw.apply(&effect).is_err() {
-        return Ok(Turned::InDoubt(effect));
+    // Only the store or the gateway failing stops it: a target that cannot
+    // serve holds its own alias alone.
+    for alias in &bound {
+        if let Err(e) = settle(store, f, gw, alias, offers, now, &mut out) {
+            out.error.get_or_insert(format!("{alias}: {e:#}"));
+            break;
+        }
     }
-    store.observe(f, run, Observation::Applied)?;
-    Ok(Turned::Applied(effect))
+    Ok(out)
+}
+
+/// Whether the rows show the effect of a lease done: `add <rev>` or
+/// `retire <row>`.
+fn landed(step: &str, rows: &[&Row]) -> bool {
+    match step.split_once(' ') {
+        Some(("add", rev)) => rows
+            .iter()
+            .filter_map(|r| r.tag.as_ref())
+            .any(|t| t.rev.as_deref() == Some(rev)),
+        Some(("retire", id)) => !rows.iter().any(|r| r.id == id),
+        _ => false,
+    }
+}
+
+fn settle(
+    store: &mut Store,
+    f: Fence,
+    gw: &mut dyn Gateway,
+    alias: &str,
+    offers: &Offers,
+    now: i64,
+    out: &mut Summary,
+) -> Result<()> {
+    let at = chrono::DateTime::from_timestamp_millis(now)
+        .unwrap_or_default()
+        .to_rfc3339();
+    let (mut before, mut wrote, mut probed) = (None, false, None);
+    let mut unanswered = None;
+    let wait = |why: String, out: &mut Summary| {
+        out.skipped.push(Skipped {
+            alias: alias.into(),
+            why,
+        })
+    };
+    for n in 0..TURNS {
+        let Some(binding) = store.route(alias)? else {
+            return Ok(());
+        };
+        let revision = binding.revision as u64;
+        let all = gw.info().map_err(anyhow::Error::msg)?;
+        let mine: Vec<&Row> = all.iter().filter(|r| r.model_name == alias).collect();
+        let had = *before.get_or_insert(!mine.is_empty());
+        if let Some(lease) = store.route_doubt(alias)? {
+            if landed(&lease.step, &mine) {
+                store.observe(f, lease.run, Observation::Applied)?;
+            } else {
+                store.observe(f, lease.run, Observation::NotApplied)?;
+                // Sent in this sync and not there: the next one tries again.
+                if let Some(e) = unanswered {
+                    wait(format!("the gateway did not take a change: {e}"), out);
+                    return Ok(());
+                }
+            }
+        }
+        unanswered = None;
+        let route = binding.target.as_ref().and_then(|(provider, model)| {
+            let read = offers.read(provider)?;
+            let policies = (offers.policies)(&read.provider);
+            litellm::bound_route(read, policies.as_ref(), model, alias, revision, &all)
+        });
+        let target = binding.target.map(|(provider, model)| Target {
+            allowed: offers.permits(&provider, &model, alias),
+            ready: route.is_some(),
+            provider,
+            model,
+        });
+        let held: Vec<Held> = mine
+            .iter()
+            .filter(|r| r.db_model)
+            .filter_map(|r| {
+                let t = r.tag.as_ref()?;
+                let provider = format!("{}/{}", t.node, t.kind);
+                Some(Held {
+                    id: r.id.clone(),
+                    allowed: offers.permits(&provider, &t.id, alias),
+                    provider,
+                    model: t.id.clone(),
+                    revision: r.model_info["daedalus"]["binding"].as_u64().unwrap_or(0),
+                    exact: route.as_ref().is_some_and(|w| litellm::same_route(r, w)),
+                    here: route.as_ref().is_some_and(|w| {
+                        r.api_base.as_deref() == w["litellm_params"]["api_base"].as_str()
+                    }),
+                })
+            })
+            .collect();
+        // While two rows serve, the previous one is the actual target: a
+        // pending one is never recorded as serving.
+        let other = |h: &&Held| {
+            target
+                .as_ref()
+                .is_none_or(|t| h.provider != t.provider || h.model != t.model)
+        };
+        let actual = held.iter().find(other).or(held.first());
+        let actual = actual.map(|h| (&*h.provider, &*h.model, h.revision as i64));
+        if !store.observe_route(f, alias, binding.revision, actual, &at)? {
+            continue;
+        }
+        let foreign = held.len() != mine.len();
+        let asked = probed == Some(binding.revision);
+        let step = next(revision, target.as_ref(), &held, foreign, asked);
+        let (provider, text) = match (&step, &target, &route) {
+            (Step::Keep, ..) => {
+                match (mine.is_empty(), wrote, had) {
+                    (true, true, _) => &mut out.deleted,
+                    (true, false, _) => return Ok(()),
+                    (false, false, _) => &mut out.kept,
+                    (false, true, true) => &mut out.updated,
+                    (false, true, false) => &mut out.created,
+                }
+                .push(alias.into());
+                return Ok(());
+            }
+            (Step::Probe, Some(t), Some(route)) => {
+                if let Err(e) = gw.probe(route) {
+                    let why = format!("{} did not answer from the gateway: {e}", t.provider);
+                    wait(why, out);
+                    return Ok(());
+                }
+                probed = Some(binding.revision);
+                continue;
+            }
+            (Step::Add, Some(t), Some(route)) => {
+                (&t.provider, format!("add {}", litellm::rev_of(route)))
+            }
+            (Step::Retire(h), ..) => (&h.provider, format!("retire {}", h.id)),
+            (Step::Wait(why), ..) => {
+                if wrote && mine.is_empty() {
+                    out.deleted.push(alias.into());
+                }
+                wait((*why).into(), out);
+                return Ok(());
+            }
+            (Step::Probe | Step::Add, ..) => unreachable!("only a ready target is asked or added"),
+        };
+        let effect = Effect {
+            alias,
+            revision: binding.revision,
+            provider,
+            step: &text,
+            key: &format!("{now}.{n}"),
+        };
+        let run = match store.begin_route(f, effect)? {
+            Begun::Run(run) => run,
+            Begun::Moved => continue,
+            Begun::Busy => {
+                wait(
+                    format!("{provider} has a change without an answer yet"),
+                    out,
+                );
+                return Ok(());
+            }
+        };
+        wrote = true;
+        let sent = match (&step, &route) {
+            (Step::Retire(h), _) => gw.remove(&h.id),
+            (_, Some(route)) => gw.add(&litellm::stamped(route)),
+            _ => unreachable!("an add has a route"),
+        };
+        // No answer: it may have happened, so the lease stays and it is not
+        // sent again. The next read settles it, now or after a restart.
+        match sent {
+            Ok(()) => store.observe(f, run, Observation::Applied)?,
+            Err(e) => unanswered = Some(e),
+        }
+    }
+    wait("still moving: the next sync goes on".into(), out);
+    Ok(())
 }
 
 #[cfg(test)]

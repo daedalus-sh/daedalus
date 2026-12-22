@@ -1,15 +1,12 @@
-//! Reads of the passive game history, for the controller's handlers beside
-//! Node (wave 6.3.2). The mirror's single connection stays the only writer;
-//! this is a second connection opened read-only, which can neither write
-//! nor create the file, and refuses to read a copy the mirror has not seeded
-//! or whose history version it does not know.
+//! Reads of the rows the machines' owner keeps, for the controller's
+//! handlers: a second connection opened read-only, which can neither write
+//! nor create the file, and refuses rows whose version it does not know.
 //!
-//! Every read is one SQLite read transaction, so it sees one committed
-//! checkpoint of the copy. The rows are the source's own images (PostgreSQL's
-//! `to_jsonb` text): a field is taken from them with SQLite's JSON operators,
-//! so a large column (a game's timeline) is never handed out to be tested
-//! for null.
-use super::{Checkpoint, Table};
+//! Every read is one SQLite read transaction. The rows are images in
+//! PostgreSQL's `to_jsonb` spelling: a field is taken from them with
+//! SQLite's JSON operators, so a large column (a game's timeline) is never
+//! handed out to be tested for null.
+use super::Table;
 use anyhow::{ensure, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::{path::Path, time::Duration};
@@ -26,7 +23,7 @@ pub enum Field<'a> {
 
 pub struct Reader(Connection);
 
-/// One consistent read of the copy.
+/// One consistent read of the rows.
 pub struct View<'a>(&'a rusqlite::Transaction<'a>);
 
 impl Reader {
@@ -41,13 +38,9 @@ impl Reader {
         Ok(Self(db))
     }
 
-    /// `each` over one read of the copy, and the checkpoint it stands at.
-    /// None before the mirror's first seed; an unknown history version or
-    /// an invalid checkpoint is an error, never an empty copy.
-    pub fn read<T>(
-        &mut self,
-        each: impl FnOnce(&View<'_>) -> Result<T>,
-    ) -> Result<Option<(Checkpoint, T)>> {
+    /// `each` over one read of the rows. None before the owner's first
+    /// tick made their table; an unknown version is an error.
+    pub fn read<T>(&mut self, each: impl FnOnce(&View<'_>) -> Result<T>) -> Result<Option<T>> {
         let tx = self.0.transaction()?;
         let version: Option<i64> = tx.query_row(
             "SELECT max(version) FROM migrations WHERE area='game_history'",
@@ -58,23 +51,9 @@ impl Reader {
             return Ok(None);
         };
         ensure!(version == 1, "incompatible history version");
-        let at = tx.query_row(
-            "SELECT epoch,position FROM game_history_position WHERE singleton=1",
-            [],
-            |r| {
-                Ok(Checkpoint {
-                    epoch: r.get(0)?,
-                    position: r.get(1)?,
-                })
-            },
-        )?;
-        ensure!(
-            at.epoch != [0; 16] && at.position >= 0,
-            "invalid history checkpoint"
-        );
         let out = each(&View(&tx))?;
         tx.commit()?;
-        Ok(Some((at, out)))
+        Ok(Some(out))
     }
 
     /// `each` over the registry's rows (ownership/machines.rs), in one read
@@ -167,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_one_checkpoint_and_refuses_to_write() -> Result<()> {
+    fn reads_the_rows_and_refuses_to_write() -> Result<()> {
         // macOS may name the system temp directory through /var. Resolve
         // only that parent, keeping SQLite's no-follow check on the file.
         let temp = std::env::temp_dir();
@@ -176,18 +155,16 @@ mod tests {
         let dir = temp.join(format!("history-read-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let file = store(&dir)?;
-        // Before the first seed there is nothing to read, and no error.
+        // Before the table is made there is nothing to read, and no error.
         assert!(Reader::open(&file)?.read(|_| Ok(()))?.is_none());
-        let at = Checkpoint {
-            epoch: [7; 16],
-            position: 3,
-        };
         let big = format!(
             "{{\"game_id\": 2, \"detail\": [{}], \"summary\": {{}}}}",
             "1,".repeat(100) + "1"
         );
-        Store::open(&file)?.seed_history(
-            at,
+        let mut db = Store::open(&file)?;
+        let rust = super::super::own::tests::rust(&mut db)?;
+        db.write_games(
+            rust,
             &[
                 Change {
                     table: Table::LeagueGames,
@@ -207,7 +184,7 @@ mod tests {
             ],
         )?;
         let mut reader = Reader::open(&file)?;
-        let (seen, mut rows) = reader
+        let mut rows = reader
             .read(|view| {
                 let mut rows = vec![];
                 view.rows(
@@ -227,7 +204,6 @@ mod tests {
                 Ok(rows)
             })?
             .unwrap();
-        assert_eq!(seen, at);
         rows.sort();
         assert_eq!(
             rows,

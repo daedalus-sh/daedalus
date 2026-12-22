@@ -54,11 +54,9 @@ pub const RUST_PHONE: &str = include_str!("../catalog/rust-phone.json");
 /// them at evaluation too). Each has a Rust handler (a test holds this file
 /// inside `rust-handlers.json`).
 pub const RUST_BROWSER: &str = include_str!("../catalog/rust-browser.json");
-/// The module tabs whose board the controller answers (`tab.read`, one
-/// dispatch row per tab: `tab.read.<module>.<tab>`; the controller's
-/// `src/service/web/boards.rs` `HANDLED`, which a test holds equal to this
-/// file). A tab missing here has a part only the app can answer (a host
-/// module's page data), so its row may only be `node`.
+/// The module tabs the controller answers (`tab.read`). The app serves none
+/// (6.10.1), so a row `tab.read.<module>.<tab>` a host's file still names
+/// may only be `rust`, and must be one of these or a tab the host declares.
 pub const RUST_TABS: &str = include_str!("../catalog/rust-tabs.json");
 /// Whether the controller answers the board of `module.tab`.
 pub fn rust_tab(key: &str) -> bool {
@@ -93,6 +91,16 @@ pub fn declared_tabs(bytes: &[u8]) -> Option<Vec<String>> {
             .flat_map(|tabs| tabs.into_keys())
             .collect(),
     )
+}
+/// The one sign-in operation the controller may serve (wave 6.4.5): the
+/// login page's palette and the site's identity, which hold nothing a
+/// visitor may not see. Every other sign-in door stays the app's until it is
+/// removed. Whether a host may move it is the host's to say: the controller
+/// has a handler for it only with the legacy panel sign-in off
+/// (`DAEDALUS_WEB_SIGNIN=only`), and `nix/stacks/daedalus/dispatch.nix`
+/// refuses it otherwise.
+pub fn rust_sign_in(id: &str) -> bool {
+    id == "shell.login_shell"
 }
 /// Whether `id` is a browser operation only the controller serves.
 pub fn rust_only(id: &str) -> bool {
@@ -221,10 +229,16 @@ pub struct Catalog {
     access: BTreeMap<String, Access>,
     rows: BTreeMap<Endpoint, BTreeMap<String, Adapter>>,
     modes: BTreeMap<String, Mode>,
-    /// `tab.read`'s owner per tab (`module.tab`); a tab not here is the app's.
-    tabs: BTreeMap<String, Owner>,
 }
 impl Catalog {
+    /// The browser's operations, by id.
+    pub fn browser(&self) -> impl Iterator<Item = (&str, &Adapter)> {
+        self.rows
+            .get(&Endpoint::Browser)
+            .into_iter()
+            .flatten()
+            .map(|(id, a)| (id.as_str(), a))
+    }
     pub fn load() -> Result<Self, String> {
         Self::with_roles(include_str!("../catalog/roles.json"))
     }
@@ -240,7 +254,6 @@ impl Catalog {
             access,
             rows: BTreeMap::new(),
             modes: BTreeMap::new(),
-            tabs: BTreeMap::new(),
         };
         let browser: Vec<(String, String, String, String, Mode)> =
             serde_json::from_str(include_str!("../catalog/browser.json"))
@@ -396,24 +409,17 @@ impl Catalog {
             .ok_or("no browser operations")?;
         let mut owners = Vec::new();
         let mut tools = Vec::new();
-        let mut tabs = Vec::new();
         let mut phones = Vec::new();
         for (id, dispatch) in table {
-            // One module tab's board (`tab.read`, dispatched per tab).
+            // One module tab's row, from when each moved on its own.
             if let Some(key) = id.strip_prefix("tab.read.") {
-                let owner = match dispatch {
-                    Dispatch::Node => continue,
-                    Dispatch::Rust => Owner::Rust,
-                    Dispatch::Both => Owner::Compare,
-                };
-                if !rust_tab(key) || !has_handler("tab.read") {
+                if *dispatch != Dispatch::Rust {
+                    return Err(format!("{id}: the app no longer serves this operation"));
+                }
+                if !rust_tab(key) {
                     return Err(format!("no Rust handler for {id}"));
                 }
-                tabs.push((key.to_owned(), owner));
                 continue;
-            }
-            if id == "tab.read" && *dispatch != Dispatch::Node {
-                return Err("tab.read moves per tab: tab.read.<module>.<tab>".into());
             }
             if let Some(operation) = id.strip_prefix("phone.") {
                 let endpoints = self.phone_routes(operation);
@@ -466,8 +472,12 @@ impl Catalog {
                 Dispatch::Rust => Owner::Rust,
                 Dispatch::Both => Owner::Compare,
             };
-            if adapter.policy == Policy::SignIn {
+            if adapter.policy == Policy::SignIn && !rust_sign_in(id) {
                 return Err(format!("sign-in operation {id} stays legacy"));
+            }
+            // Never beside the app: under `only` the app is not asked.
+            if adapter.policy == Policy::SignIn && owner != Owner::Rust {
+                return Err(format!("sign-in operation {id} moves only to rust"));
             }
             if !has_handler(id) {
                 return Err(format!("no Rust handler for {id}"));
@@ -486,7 +496,6 @@ impl Catalog {
                 adapter.owner = owner;
             }
         }
-        self.tabs = tabs.into_iter().collect();
         for (endpoint, operation, owner) in phones {
             self.rows
                 .get_mut(&endpoint)
@@ -537,10 +546,6 @@ impl Catalog {
             .filter(|(endpoint, _)| matches!(endpoint, Endpoint::Phone { .. }))
             .flat_map(|(endpoint, rows)| rows.keys().map(move |id| (endpoint, id.as_str())))
     }
-    /// Who answers the board of `module.tab` (`tab.read`).
-    pub fn tab_owner(&self, key: &str) -> Owner {
-        self.tabs.get(key).copied().unwrap_or(Owner::Legacy)
-    }
     pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
         self.rows.get(endpoint)?.get(id)
     }
@@ -556,39 +561,27 @@ impl Catalog {
 mod tests {
     use super::*;
     #[test]
-    fn module_tabs_move_one_row_each() {
+    fn a_module_tabs_row_is_only_ever_rust() {
         let tab = |raw: &str| {
             let mut catalog = Catalog::load().unwrap();
             catalog
-                .assign(&parse_dispatch(raw).unwrap(), |id| id == "tab.read")
+                .assign(&parse_dispatch(raw).unwrap(), |_| true)
                 .map(|()| catalog)
         };
-        let catalog = tab(
-            r#"{"tab.read.system.updates":"rust","tab.read.network.dns":"both","tab.read.ai.gateway":"node"}"#,
-        )
-        .unwrap();
-        assert_eq!(catalog.tab_owner("system.updates"), Owner::Rust);
-        assert_eq!(catalog.tab_owner("network.dns"), Owner::Compare);
-        assert_eq!(catalog.tab_owner("ai.gateway"), Owner::Legacy);
-        assert_eq!(catalog.tab_owner("system.host"), Owner::Legacy);
-        // No board, a bare row, or no handler: refused.
+        for raw in ["{}", r#"{"tab.read.system.updates":"rust"}"#] {
+            let catalog = tab(raw).unwrap();
+            let row = catalog.lookup(&Endpoint::Browser, "tab.read").unwrap();
+            assert_eq!(row.owner, Owner::Rust);
+        }
         for (raw, error) in [
-            (r#"{"tab.read.system.nothing":"both"}"#, "no Rust handler"),
-            (r#"{"tab.read":"rust"}"#, "moves per tab"),
-            (r#"{"tab.read":"both"}"#, "moves per tab"),
+            (r#"{"tab.read.system.nothing":"rust"}"#, "no Rust handler"),
+            (r#"{"tab.read.system.updates":"node"}"#, "no longer serves"),
+            (r#"{"tab.read.system.updates":"both"}"#, "no longer serves"),
+            (r#"{"tab.read":"node"}"#, "no longer serves"),
         ] {
             let e = tab(raw).err().unwrap_or_default();
             assert!(e.contains(error), "{raw}: {e}");
         }
-        assert!(tab(r#"{"tab.read":"node"}"#).is_ok());
-        let mut catalog = Catalog::load().unwrap();
-        let e = catalog
-            .assign(
-                &parse_dispatch(r#"{"tab.read.system.updates":"rust"}"#).unwrap(),
-                |_| false,
-            )
-            .unwrap_err();
-        assert!(e.contains("no Rust handler"), "{e}");
     }
     #[test]
     fn permissions_are_complete_and_closed() {
@@ -873,7 +866,11 @@ mod tests {
         let handled = |id: &str| {
             matches!(
                 id,
-                "roles.list" | "identity.login" | "machine.policy" | "accounts.list"
+                "roles.list"
+                    | "identity.login"
+                    | "identity.session"
+                    | "machine.policy"
+                    | "accounts.list"
             )
         };
         let table = |raw: &str| parse_dispatch(raw).unwrap();
@@ -885,6 +882,18 @@ mod tests {
             (
                 r#"{"identity.login":"both"}"#,
                 "sign-in operation identity.login stays legacy",
+            ),
+            (
+                r#"{"identity.session":"rust"}"#,
+                "sign-in operation identity.session stays legacy",
+            ),
+            (
+                r#"{"shell.login_shell":"rust"}"#,
+                "no Rust handler for shell.login_shell",
+            ),
+            (
+                r#"{"shell.login_shell":"both"}"#,
+                "sign-in operation shell.login_shell moves only to rust",
             ),
             (
                 r#"{"machine.policy":"both"}"#,
@@ -904,6 +913,19 @@ mod tests {
             let roles = catalog.lookup(&Endpoint::Browser, "roles.list").unwrap();
             assert_eq!(roles.owner, Owner::Legacy, "partial assignment");
         }
+        // The login page's read is the one sign-in operation Rust may serve
+        // (6.4.5), with a handler (the controller has one only under `only`).
+        assert!(rust_sign_in("shell.login_shell") && !rust_sign_in("identity.session"));
+        let mut catalog = Catalog::load().unwrap();
+        catalog
+            .assign(&table(r#"{"shell.login_shell":"rust"}"#), |id| {
+                id == "shell.login_shell"
+            })
+            .unwrap();
+        let row = catalog
+            .lookup(&Endpoint::Browser, "shell.login_shell")
+            .unwrap();
+        assert_eq!((row.policy, row.owner), (Policy::SignIn, Owner::Rust));
         let mut catalog = Catalog::load().unwrap();
         catalog
             .assign(
@@ -939,14 +961,13 @@ mod tests {
             let mut catalog = Catalog::load().unwrap();
             assert!(catalog.assign(&table(&raw), |_| true).is_err(), "{id}");
         }
-        // `tab.read` moves per tab (`tab.read.<module>.<tab>`): its bare
-        // row stays at node, so it is left out of the every-row table.
         for owner in ["rust", "both"] {
             let raw = serde_json::to_string(
                 &exported
                     .iter()
-                    .filter(|id| *id != "tab.read")
-                    .filter(|id| owner == "rust" || !(write(id) || rust_only(id)))
+                    .filter(|id| {
+                        owner == "rust" || !(write(id) || rust_only(id) || rust_sign_in(id))
+                    })
                     .map(|id| (id.clone(), owner))
                     .collect::<BTreeMap<_, _>>(),
             )

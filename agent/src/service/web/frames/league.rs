@@ -360,7 +360,7 @@ fn copied(reader: &mut Reader) -> Result<Copied, OpError> {
         Ok(rows)
     });
     let rows = match read {
-        Ok(Some((_, rows))) => rows,
+        Ok(Some(rows)) => rows,
         _ => return Err(OpError::Failed),
     };
     let mut names = HashMap::new();

@@ -371,17 +371,21 @@ impl GithubAppHost for Host<'_> {
     }
 }
 
-async fn admin(web: &web::Web, headers: &HeaderMap) -> Option<String> {
+async fn admin(web: &web::Web, headers: &HeaderMap) -> Result<Option<String>> {
     if let Some(gate) = &web.access {
-        match gate.decide(headers, Access::Owner).await {
-            access::Decision::Allowed { actor } => return actor,
-            access::Decision::Denied => return None,
+        match gate.decide(headers, Access::Owner).await? {
+            access::Decision::Allowed { actor } => return Ok(actor),
+            access::Decision::Denied => return Ok(None),
+            // The legacy sign-in is off (6.4.5): nobody else to ask.
+            access::Decision::Absent if gate.sole() => return Ok(None),
             access::Decision::Absent => {}
         }
     }
     // The same nonce-bound identity check as log viewing. Never forward
     // the callback query, state, conversion code or a client-supplied actor.
-    let mut identity = viewer::identity(web, headers).ok()?;
+    let Ok(mut identity) = viewer::identity(web, headers) else {
+        return Ok(None);
+    };
     if web.access.is_some() {
         let cookies: Vec<_> = identity
             .get_all(header::COOKIE)
@@ -393,7 +397,7 @@ async fn admin(web: &web::Web, headers: &HeaderMap) -> Option<String> {
             identity.append(header::COOKIE, cookie);
         }
     }
-    viewer::administrator(web.legacy.clone(), identity).await
+    Ok(viewer::administrator(web.legacy.clone(), identity).await)
 }
 
 pub(in crate::service::web) async fn callback(
@@ -401,7 +405,7 @@ pub(in crate::service::web) async fn callback(
     headers: &HeaderMap,
     query: &str,
 ) -> Result<Response<web::Body>> {
-    let location = if let Some(actor) = admin(web, headers).await {
+    let location = if let Some(actor) = admin(web, headers).await? {
         let grant = machine_writes::Grant::own(Some(actor), &crate::util::mint_id());
         let query = query.to_owned();
         let answer = machine_writes::GRANT

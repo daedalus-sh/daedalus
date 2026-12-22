@@ -294,7 +294,7 @@
     {
       "name": "the Apply bar",
       "method": "GET", "path": "/api/v1/apply", "query": "",
-      "sources": {"applyBar":{"changed":[{"name":"iris","fields":["hostname","stage"]},{"name":"site","fields":["network.dailyResetAt"]}],"status":{"state":"idle"}}},
+      "sources": {"applyBar":{"changed":[{"name":"iris","fields":["hostname","stage"]},{"name":"site","fields":["network.dailyResetAt"]}],"digest":"cd34","status":{"state":"idle"}}},
       "expect": {"status":200,"body":{"changed":[{"name":"iris","fields":["hostname","stage"]},{"name":"site","fields":["network.dailyResetAt"]}],"status":{"state":"idle"}}}
     }
 ,
@@ -315,15 +315,31 @@
     {
       "name": "apply, started",
       "method": "POST", "path": "/api/v1/apply", "query": "",
-      "sources": {"flows":{"apply":{"input":{},"answer":{"id":"20261219-090000-ab12","changed":[{"name":"iris","fields":["hostname"]}]}}}},
+      "sources": {"shown":"ab12","flows":{"apply":{"input":{"digest":"ab12"},"answer":{"id":"20261219-090000-ab12","changed":[{"name":"iris","fields":["hostname"]}]}}}},
       "writes": 1,
       "expect": {"status":200,"body":{"id":"20261219-090000-ab12","changed":[{"name":"iris","fields":["hostname"]}]}}
     }
 ,
     {
+      "name": "apply, not what this device was shown",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"shown":"ab12","flows":{"apply":{"input":{"digest":"ab12"},"answer":{"$changed":{"reason":"What this Apply would change is not what was shown.","now":{"changed":[{"name":"site","fields":["mail.sender"]}],"digest":"cd34"}}}}}},
+      "writes": 1,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"What this Apply would change is not what was shown."}}}
+    }
+,
+    {
+      "name": "apply, nothing shown to this device",
+      "method": "POST", "path": "/api/v1/apply", "query": "",
+      "sources": {"flows":{}},
+      "writes": 0,
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"This device has not loaded what an Apply would change. Nothing was applied: reload, then apply again."}}}
+    }
+,
+    {
       "name": "apply, one already running",
       "method": "POST", "path": "/api/v1/apply", "query": "",
-      "sources": {"flows":{"apply":{"input":{},"answer":{"$refused":{"code":"busy","reason":"an apply is already running (build)"}}}}},
+      "sources": {"shown":"ab12","flows":{"apply":{"input":{"digest":"ab12"},"answer":{"$refused":{"code":"busy","reason":"an apply is already running (build)"}}}}},
       "writes": 1,
       "expect": {"status":409,"body":{"error":{"code":"refused","message":"an apply is already running (build)"}}}
     }
@@ -331,7 +347,7 @@
     {
       "name": "apply, the registry wants the controller's",
       "method": "POST", "path": "/api/v1/apply", "query": "",
-      "sources": {"flows":{"apply":{"input":{},"answer":{"$refused":{"code":"unavailable","reason":"The deployment registry requires controller Apply."}}}}},
+      "sources": {"shown":"ab12","flows":{"apply":{"input":{"digest":"ab12"},"answer":{"$refused":{"code":"unavailable","reason":"The deployment registry requires controller Apply."}}}}},
       "writes": 1,
       "expect": {"status":503,"body":{"error":{"code":"unavailable","message":"The deployment registry requires controller Apply."}}}
     }
@@ -339,7 +355,7 @@
     {
       "name": "apply, the controller times out",
       "method": "POST", "path": "/api/v1/apply", "query": "",
-      "sources": {"flows":{"apply":{"input":{},"answer":{"$controller":{"code":"timeout","message":"apply.run did not answer in 30 s"}}}}},
+      "sources": {"shown":"ab12","flows":{"apply":{"input":{"digest":"ab12"},"answer":{"$controller":{"code":"timeout","message":"apply.run did not answer in 30 s"}}}}},
       "writes": 1,
       "expect": {"status":503,"body":{"error":{"code":"unavailable","message":"the controller: apply.run did not answer in 30 s"}}}
     }

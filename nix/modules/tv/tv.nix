@@ -83,9 +83,6 @@ in
 
   config = lib.mkIf config.fleet.modules.tv.enable {
     fleet.daedalus.metricInputs."media.jellyfin.storage" = "TV_STORAGE";
-    # The indexer comparison reader's Prowlarr key, rendered from the host's
-    # service-keys file (daedalus's dashboard-keys.nix, `daedalus-indexer-key`).
-    fleet.daedalus.indexerComparison = config.fleet.modules.downloads.enable;
 
     # Publish tv's tenants on the shared gluetun (stacks/downloads owns the
     # netns + assembles the sorted port union). Every app's own
@@ -122,7 +119,6 @@ in
         name = "prowlarr";
         port = config.fleet.allocations.tcp "prowlarr";
         readers = [
-          "daedalus-indexer"
           "app-daedalus"
           "daedalus-modules"
         ]

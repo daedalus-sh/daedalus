@@ -373,6 +373,11 @@ impl Live {
         if let Some(result) = self.granted(url, deadline) {
             return result;
         }
+        self.fetch_anyone(url, deadline)
+    }
+
+    /// `fetch` with no token at all, whatever grant the reader holds.
+    fn fetch_anyone(&self, url: &str, deadline: Instant) -> Result<Fetched, Failure> {
         let (index, now, timeout) = self.admit(url, deadline)?;
         let result = self.net.fetch(url, timeout);
         let pause = match &result {

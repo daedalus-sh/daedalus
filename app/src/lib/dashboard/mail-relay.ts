@@ -224,8 +224,7 @@ export type DeliveryRead = {
   logAsOf?: number | null
 }
 
-export async function loadMailRelay(ctx: Pick<Ctx, 'loki'>, delegated = false): Promise<MailRelay> {
-  if (delegated) return { identity: await siteMail(), ...relayDeliveries(null, Date.now()) }
+export async function loadMailRelay(ctx: Pick<Ctx, 'loki'>): Promise<MailRelay> {
   const [identity, streams] = await Promise.all([siteMail(), attempts(ctx)])
   return { identity, ...relayDeliveries(streams, Date.now()) }
 }

@@ -8,6 +8,7 @@
 //! answers what the app answers when its own read fails.
 use super::super::daily::{inputs::services, read_fixed, relay};
 use super::super::feeds::{decode_site, snapshot};
+use super::super::machines::with_reader;
 use super::super::nodes::head::facts_of;
 use super::super::operations::{Context, OpError};
 use super::super::reports::{self, decode, Fallback, J, S};
@@ -147,7 +148,44 @@ fn number(v: &J, key: &str) -> f64 {
     }
 }
 
-/// `health.storage`: `storageHealth` over `loadPools` and `loadDisks`.
+/// The game history's rows and bytes by table (decision 13's size read);
+/// null where the store cannot be read.
+async fn game_history() -> J {
+    use daedalus_store::history::Table;
+    let read = with_reader(|reader| {
+        reader
+            .read(|view| {
+                [
+                    Table::LeagueGames,
+                    Table::LeagueFrames,
+                    Table::AoeGames,
+                    Table::AoeOps,
+                ]
+                .into_iter()
+                .map(|table| view.size(table).map(|size| (table, size)))
+                .collect::<anyhow::Result<Vec<_>>>()
+            })
+            .map_err(|_| OpError::Failed)
+    });
+    match read.await {
+        Ok(Some(sizes)) => J::Arr(
+            sizes
+                .into_iter()
+                .map(|(table, (rows, bytes))| {
+                    obj(vec![
+                        ("table", s(table.name())),
+                        ("rows", J::Num(rows as f64)),
+                        ("bytes", J::Num(bytes as f64)),
+                    ])
+                })
+                .collect(),
+        ),
+        _ => J::Null,
+    }
+}
+
+/// `health.storage`: `storageHealth` over `loadPools` and `loadDisks`, and
+/// the game history's size.
 pub(super) fn storage<'a>(_: &'a Context, _: J, _: bool) -> Run<'a> {
     Box::pin(async move { storage_value().await.map(|doc| Outcome::value(&doc)) })
 }
@@ -160,7 +198,11 @@ pub(super) async fn storage_value() -> Result<J, OpError> {
             .and_then(|p| p.scalar("smartd")),
         None => None,
     };
-    Ok(storage_of(facts.as_ref(), smartd))
+    let J::Obj(mut doc) = storage_of(facts.as_ref(), smartd) else {
+        return Err(OpError::Failed);
+    };
+    doc.push(("gameHistory".encode_utf16().collect(), game_history().await));
+    Ok(J::Obj(doc))
 }
 fn storage_of(facts: Option<&J>, smartd: Option<f64>) -> J {
     let pools = list(facts, "pools")
@@ -626,6 +668,54 @@ mod tests {
             reports::stringify(Some(&storage_of(None, Some(1.0)))),
             r#"{"pools":[],"snapshots":{"count":0,"bytes":0},"disks":[],"smartdActive":true}"#
         );
+    }
+
+    #[tokio::test]
+    async fn the_game_history_is_sized_and_unread_is_null() {
+        use super::super::super::machines::{Fake, FAKE};
+        use daedalus_store::{
+            history::{Change, Table},
+            ownership::{machines::FAMILY, Executor, Fence},
+        };
+        let dir = std::env::temp_dir().join(format!("game-size-{}", crate::util::mint_id()));
+        let store = dir.join("core.sqlite");
+        std::fs::create_dir(&dir).unwrap();
+        let read = |store: std::path::PathBuf| {
+            let fake = Fake {
+                store,
+                vendor: Box::new(|_| panic!()),
+                answer: Box::new(|_| panic!()),
+            };
+            FAKE.scope(fake, game_history())
+        };
+        assert_eq!(reports::stringify(Some(&read(store.clone()).await)), "null");
+        let mut db = daedalus_store::Store::open(&store).unwrap();
+        let legacy = Fence {
+            family: FAMILY,
+            epoch: "test",
+            executor: Executor::Legacy,
+            generation: 1,
+        };
+        db.enroll_family(legacy).unwrap();
+        db.pause(legacy).unwrap();
+        let rust = db
+            .transfer(legacy, Executor::Rust, &[1; 32], &[1; 32])
+            .unwrap();
+        db.resume(rust, &[1; 32]).unwrap();
+        db.write_games(
+            rust,
+            &[Change {
+                table: Table::LeagueFrames,
+                json: r#"{"game_id":1,"n":0}"#,
+                delete: false,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            reports::stringify(Some(&read(store).await)),
+            r#"[{"table":"league_games","rows":0,"bytes":0},{"table":"league_frames","rows":1,"bytes":19},{"table":"aoe_games","rows":0,"bytes":0},{"table":"aoe_ops","rows":0,"bytes":0}]"#
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

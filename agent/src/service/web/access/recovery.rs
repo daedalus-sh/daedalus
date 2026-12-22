@@ -50,7 +50,7 @@ fn print_request() -> Option<std::path::PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
-fn refused(r: &RecoveryRefusal) -> Response<Body> {
+pub(super) fn refused(r: &RecoveryRefusal) -> Response<Body> {
     let status = match r {
         RecoveryRefusal::Key | RecoveryRefusal::Code | RecoveryRefusal::Password => {
             StatusCode::FORBIDDEN
@@ -96,7 +96,7 @@ impl Gate {
         Ok(res)
     }
 
-    async fn hashing_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+    pub(super) async fn hashing_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
         tokio::time::timeout(Duration::from_secs(5), self.hashing.acquire())
             .await
             .ok()
@@ -119,7 +119,7 @@ impl Gate {
             ));
         }
         if get && path == "recovery" {
-            let Some(me) = self.principal(&parts.headers).await else {
+            let Some(me) = self.principal(&parts.headers).await? else {
                 return Ok(signed_out());
             };
             let status = blocking(move || people.recovery_status(&me, now())).await?;
@@ -206,7 +206,7 @@ impl Gate {
                 Ok(reply(StatusCode::OK, &json!({ "printed": true })))
             }
             "recovery/rotate" | "recovery/revoke" | "recovery/console-cancel" => {
-                let Some(me) = self.principal(&parts.headers).await else {
+                let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
                 let Some(_slot) = self.hashing_slot().await else {

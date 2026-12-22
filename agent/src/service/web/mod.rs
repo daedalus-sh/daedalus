@@ -23,12 +23,13 @@ mod reports;
 mod routes;
 pub(crate) mod runners;
 mod site;
+mod sole;
 mod tabs;
 mod viewer;
 use crate::service::legacy_calls;
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::{
-    parse_dispatch, Catalog, DispatchTable, Endpoint, Owner,
+    parse_dispatch, rust_sign_in, Access, Catalog, DispatchTable, Endpoint, Owner,
 };
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
@@ -65,6 +66,15 @@ fn refuse(status: StatusCode) -> Response<Body> {
         .header(header::CACHE_CONTROL, "no-store")
         .body(full(""))
         .unwrap()
+}
+/// What a request that ended in an error is answered: 503 when the people
+/// store could not say who asked, 502 for anything else.
+fn failed(e: &anyhow::Error) -> StatusCode {
+    if e.is::<access::Down>() {
+        StatusCode::SERVICE_UNAVAILABLE
+    } else {
+        StatusCode::BAD_GATEWAY
+    }
 }
 struct Web {
     catalog: Arc<Catalog>,
@@ -130,8 +140,8 @@ impl Server {
         let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
         // The ingress adapter, under a user of its own, reaches the socket
         // through the directory's group, which may only traverse it; the
-        // socket is then open and the peer check is the gate. This uid
-        // stays admitted for the `check-daily` diagnostic.
+        // socket is then open and the peer check is the gate. This uid stays
+        // admitted: the shotter reads the pages on this socket with its token.
         let edge = super::edge::adapter_uid("EDGE")
             .ok_or_else(|| anyhow::anyhow!("invalid DAEDALUS_EDGE_UID"))?;
         let shared = edge != uid;
@@ -170,7 +180,6 @@ impl Server {
             .spawn(move || {
                 runtime.block_on(async move {
                     tokio::spawn(dispatch::watch(web.clone()));
-                    tokio::spawn(site::carry_on_start());
                     let slots = Arc::new(Semaphore::new(64));
                     loop {
                         let accepted = tokio::select! {_=&mut done =>break, a=listener.accept()=>a};
@@ -194,9 +203,9 @@ impl Server {
                                     let reply =
                                         timeout(Duration::from_secs(25), web.handle(request))
                                             .await
-                                            .ok()
-                                            .and_then(Result::ok)
-                                            .unwrap_or_else(|| refuse(StatusCode::BAD_GATEWAY));
+                                            .map_err(Into::into)
+                                            .flatten()
+                                            .unwrap_or_else(|e| refuse(failed(&e)));
                                     Ok::<_, Infallible>(reply)
                                 }
                             });
@@ -238,6 +247,8 @@ fn has_handler(id: &str) -> bool {
     }
     match id.strip_prefix("mcp.") {
         Some(tool) => mcp::handler(tool).is_some(),
+        // The login page's read, only with the legacy sign-in off (6.4.5).
+        None if rust_sign_in(id) => access::sign_in_only() && operations::handler(id).is_some(),
         None => operations::handler(id).is_some(),
     }
 }
@@ -351,6 +362,19 @@ impl Web {
             legacy_calls::record(legacy_calls::OWN, class);
             return gate.handle(parts, body).await;
         }
+        // With the legacy panel sign-in off (6.4.5), its own doors are shut
+        // and the controller answers everything itself: no request below
+        // reaches the dial of Node.
+        let sole = self.access.as_ref().filter(|gate| gate.sole());
+        if let Some(gate) = sole
+            .filter(|_| parts.method == hyper::Method::GET && parts.uri.path() == "/api/auth/end")
+        {
+            legacy_calls::record(legacy_calls::OWN, "sign-out");
+            return gate.end_session(&parts.headers).await;
+        }
+        if let Some(retired) = sole.and_then(|_| access::retired(parts.uri.path())) {
+            return Ok(retired);
+        }
         let headers = &parts.headers;
         let path = parts.uri.path();
         let route = route(&self.catalog, &parts.method, path);
@@ -396,11 +420,12 @@ impl Web {
         }
         // The signed-in person's Pocket ID picture, for a session of the
         // controller's: the account its people store links to them
-        // (site/profile.rs). A request without one goes to Node as before.
+        // (site/profile.rs). A request without one goes to Node as before,
+        // unless the legacy sign-in is off: then it is nobody's, a 404 here.
         if resource && parts.method == hyper::Method::GET && path == "/api/profile-picture" {
             if let Some(gate) = &self.access {
                 let who = gate.pocket_id_of(headers).await;
-                if who != site::Who::Nobody {
+                if who != site::Who::Nobody || gate.sole() {
                     legacy_calls::record(legacy_calls::OWN, "profile-picture");
                     return Ok(site::profile_picture(&self.handlers, &who).await);
                 }
@@ -408,7 +433,7 @@ impl Web {
         }
         // A native-app view whose inputs the controller fills or compares
         // (`daily/views.rs`).
-        let view = if resource {
+        let view = if resource && sole.is_none() {
             daily::views::View::new(&self.metrics, &parts.method, path, headers)
         } else {
             None
@@ -438,16 +463,22 @@ impl Web {
                 if parts.method != hyper::Method::POST {
                     return Ok(mcp::not_post());
                 }
+                // The token first: a stranger's body is not kept, only a
+                // small one read so that dropping it cannot reset the
+                // connection ahead of the refusal (as in viewer.rs).
+                let who = match mcp::gate::authenticate(headers).await {
+                    Ok(who) => who,
+                    Err(refusal) => {
+                        let _ = Limited::new(body, 64 * 1024).collect().await;
+                        return Ok(refusal);
+                    }
+                };
                 let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
                     .collect()
                     .await
                     .map(|b| b.to_bytes())
                 else {
                     return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
-                };
-                let who = match mcp::gate::authenticate(headers).await {
-                    Ok(who) => who,
-                    Err(refusal) => return Ok(refusal),
                 };
                 return Ok(match mcp::plan(path, headers, &bytes) {
                     mcp::Plan::Reply(status, body) => mcp::Plan::reply(status, body),
@@ -457,8 +488,22 @@ impl Web {
                     }
                 });
             }
+            // With the legacy sign-in off nothing below asks the app: the
+            // phone API, the retired joins and the page's bootstrap are
+            // answered here, and no other resource is left (sole.rs).
+            Route::Resource if sole.is_some() => {
+                legacy_calls::record(legacy_calls::OWN, legacy_calls::classify(path));
+                return Ok(match path {
+                    _ if phone::endpoint(&parts.method, path) => {
+                        phone::door::serve(self, parts, body).await
+                    }
+                    "/api/node/pair" | "/api/agent/enroll" => sole::paused(body).await,
+                    _ => refuse(StatusCode::NOT_FOUND),
+                });
+            }
             Route::Resource if phone::endpoint(&parts.method, path) => {
-                let Ok(bytes) = Limited::new(body, 32 * 1024 * 1024)
+                // A little over what is accepted, for the app's own answer.
+                let Ok(bytes) = Limited::new(body, phone::MAX_BODY + 1024)
                     .collect()
                     .await
                     .map(|b| b.to_bytes())
@@ -484,12 +529,19 @@ impl Web {
                 if parts.uri.query().is_some() {
                     return Ok(refuse(StatusCode::BAD_REQUEST));
                 }
+                if let Some(gate) = sole {
+                    legacy_calls::record(legacy_calls::OWN, "bootstrap");
+                    return sole::bootstrap(self, gate, headers, reader).await;
+                }
                 parts.uri = "/api/controller/bootstrap".parse()?;
                 Request::new(full(""))
             }
             Route::Reader(id) => {
                 use base64::{engine::general_purpose::STANDARD, Engine};
-                if !reader || parts.uri.query().is_some() {
+                if !reader
+                    || parts.uri.query().is_some()
+                    || (sole.is_some() && !sole::reader(headers))
+                {
                     return Ok(refuse(StatusCode::FORBIDDEN));
                 }
                 let Some(encoded) = headers.get("x-controller-read").filter(|h| h.len() <= 8192)
@@ -509,10 +561,23 @@ impl Web {
                 if msg.version != 1 || msg.revision != self.revision {
                     return Ok(refuse(StatusCode::PRECONDITION_FAILED));
                 }
+                if sole.is_some() {
+                    if !sole::readable(&self.dispatch.live().catalog, id) {
+                        return Ok(refuse(StatusCode::FORBIDDEN));
+                    }
+                    if self.owner(id) != Owner::Rust {
+                        return Ok(refuse(StatusCode::NOT_FOUND));
+                    }
+                    let grant = machine_writes::Grant::own(None, &msg.request_id);
+                    let selection = daily::Selection::own(&self.metrics, &msg, headers);
+                    return machine_writes::GRANT
+                        .scope(grant, self.answer(msg, selection))
+                        .await;
+                }
                 if daily::DEPLOY_COMPOSED.contains(&id) {
                     selection = daily::Selection::new(&self.metrics, &msg);
                 }
-                match self.owner_for(id, &msg.input).await {
+                match self.owner(id) {
                     Owner::Rust => rust = Some(msg),
                     Owner::Compare => compare = Some(msg),
                     Owner::Legacy => {
@@ -567,12 +632,36 @@ impl Web {
                 // The controller's own sign-in (access.rs), when switched on,
                 // decides only the operations Rust serves. Every other one goes
                 // to Node unchanged, so a Pocket ID session keeps working there
-                // whatever role a session of ours carries.
-                let owner = self.owner_for(id, &msg.input).await;
-                if let (Some(gate), Owner::Rust) = (&self.access, owner) {
-                    match gate.decide(headers, access).await {
+                // whatever role a session of ours carries. With the legacy
+                // sign-in off (`only`) it decides every operation, and a
+                // request without a session of ours is nobody's.
+                let owner = self.owner(id);
+                let decided = self
+                    .access
+                    .as_ref()
+                    .filter(|gate| gate.sole() || owner == Owner::Rust);
+                if let Some(gate) = decided {
+                    // The login page's read is anyone's (6.4.5): served here,
+                    // signed in or not, and Node is not asked.
+                    let decision = match gate.decide(headers, access).await? {
+                        access::Decision::Absent
+                            if access == Access::SignIn && owner == Owner::Rust =>
+                        {
+                            access::Decision::Allowed { actor: None }
+                        }
+                        decision => decision,
+                    };
+                    match decision {
+                        access::Decision::Absent if gate.sole() => {
+                            return Ok(refuse(StatusCode::UNAUTHORIZED))
+                        }
                         access::Decision::Absent => {}
                         access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
+                        // Under `only` there is no Node to serve it: what has
+                        // no handler here does not exist.
+                        access::Decision::Allowed { .. } if owner != Owner::Rust => {
+                            return Ok(refuse(StatusCode::NOT_FOUND));
+                        }
                         access::Decision::Allowed { actor } => {
                             // Its owner is the grant, as Node's would be.
                             let grant = machine_writes::Grant::own(actor, &msg.request_id);
@@ -583,7 +672,7 @@ impl Web {
                             } else {
                                 site::Who::Nobody
                             };
-                            let selection = Self::composed(&self.metrics, &msg);
+                            let selection = daily::Selection::own(&self.metrics, &msg, headers);
                             return machine_writes::GRANT
                                 .scope(
                                     grant,
@@ -716,6 +805,12 @@ impl Web {
             None if compare.is_some() => (legacy_calls::COMPARE, class),
             None => (legacy_calls::FORWARD, class),
         };
+        // The structural half of `only`: whatever route a later change adds,
+        // nothing is sent to Node while the controller is the only sign-in.
+        if sole.is_some() {
+            tracing::error!(%class, "nothing answers this route with the app's sign-in off");
+            return Ok(refuse(StatusCode::NOT_FOUND));
+        }
         legacy_calls::record(kind, &class);
         let socket = UnixStream::connect(&self.legacy).await?;
         ensure!(
@@ -812,21 +907,6 @@ impl Web {
             .catalog
             .lookup(&Endpoint::Browser, id)
             .map_or(Owner::Legacy, |a| a.owner)
-    }
-    /// [`Self::owner`] for a request: `tab.read` moves per tab, so the board
-    /// its input resolves to (boards.rs) names its row, and an input no
-    /// board answers stays the app's, which refuses it.
-    async fn owner_for(&self, id: &str, input: &serde_json::Value) -> Owner {
-        if id != "tab.read" {
-            return self.owner(id);
-        }
-        let Some((module, tab)) = boards::key(input).await else {
-            return Owner::Legacy;
-        };
-        self.dispatch
-            .live()
-            .catalog
-            .tab_owner(&format!("{module}.{tab}"))
     }
     /// `both`: Node served the request as it always does, and its reply goes
     /// to the browser unchanged. Only a 200 is compared: the handler then
@@ -932,13 +1012,6 @@ impl Web {
             return Ok(refuse(StatusCode::BAD_GATEWAY));
         };
         self.run(handler, msg, selection).await
-    }
-    /// The selection a Rust-owned deploy read answers under (`DEPLOY_COMPOSED`).
-    fn composed(metrics: &daily::Inputs, msg: &Envelope) -> Option<daily::Selection> {
-        daily::DEPLOY_COMPOSED
-            .contains(&msg.id.as_str())
-            .then(|| daily::Selection::new(metrics, msg))
-            .flatten()
     }
     /// A handler's reply, under its selection when it has one: the reply then
     /// carries the metrics pending, and `compose` fills them as for Node's.

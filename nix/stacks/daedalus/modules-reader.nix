@@ -602,17 +602,15 @@ let
   # Every page folder this box's UI is built with, the engine's and the
   # host's (module-pages.nix).
   allPages = import ./module-pages.nix { inherit lib config; };
-  # A tab a module both declares and answers with its own code.
-  pageDataTwice = lib.concatLists (
+  # A slice as code (`page/<key>.data.ts`): only the app could run one, and it
+  # answers no tab any more (6.10.1).
+  pageCode = lib.concatLists (
     lib.mapAttrsToList (
-      module: tabs:
-      let
-        dir = allPages.${module} or null;
-      in
-      builtins.filter (key: dir != null && builtins.pathExists (dir + "/${key}.data.ts")) (
-        builtins.attrNames tabs
+      module: dir:
+      map (file: "${module}/page/${file}") (
+        builtins.filter (lib.hasSuffix ".data.ts") (builtins.attrNames (builtins.readDir dir))
       )
-    ) pageData
+    ) allPages
   );
 
 in
@@ -741,8 +739,7 @@ in
             default = { };
             description = ''
               The slices the module's pages answer, by `<category>.<tab>`, as
-              data in place of a `page/<category>.<tab>.data.ts` (which only
-              the app can run): the controller evaluates each for `tab.read`
+              data: the controller evaluates each for `tab.read`
               (agent/src/service/web/boards/declared.rs says what each
               source answers). `data` is the slice as JSON, where an object
               whose keys all begin with `$` is a source: `$env` (a value of
@@ -751,7 +748,7 @@ in
               feed reader fills over), `$call` (with `$inputs`: one of this
               module's `calls`, made by the modules reader); `$at` beside any
               picks one field. `input` names the controller input that fills
-              the slice (core/bridge.ts): while it does, no call is dialled.
+              the slice: while it does, no call is dialled.
             '';
             type = lib.types.attrsOf (
               lib.types.submodule {
@@ -759,7 +756,7 @@ in
                   input = lib.mkOption {
                     type = lib.types.nullOr lib.types.str;
                     default = null;
-                    description = "The controller input that fills this slice, as a data file's `input` names it.";
+                    description = "The controller input that fills this slice.";
                   };
                   data = lib.mkOption {
                     type = lib.types.attrs;
@@ -811,8 +808,8 @@ in
       {
         assertions = [
           {
-            assertion = pageDataTwice == [ ];
-            message = "fleet.daedalus.calls.<module>.tabs: ${lib.concatStringsSep ", " pageDataTwice} is declared and also answered by a page/<key>.data.ts: keep one.";
+            assertion = pageCode == [ ];
+            message = "${lib.concatStringsSep ", " pageCode}: nothing runs a page's data file any more; declare the slice in fleet.daedalus.calls.<module>.tabs.";
           }
         ]
         ++ lib.concatLists (

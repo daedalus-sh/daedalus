@@ -40,7 +40,7 @@ pub enum Admission {
     New(i64),
     Existing(i64),
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Observation {
     Applied,
     NotApplied,
@@ -234,7 +234,6 @@ impl Store {
     /// The transaction commits before returning the run. Retry lookup is
     /// authorized just like first admission, even for completed requests.
     pub fn admit(&mut self, f: Fence, r: Request, permitted: bool) -> Result<Admission> {
-        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         ensure!(permitted, "not authorized");
         let tx = self
             .0
@@ -244,7 +243,7 @@ impl Store {
         Ok(admission)
     }
 
-    fn reserve(tx: &Connection, f: Fence, r: Request) -> Result<Admission> {
+    pub(crate) fn reserve(tx: &Connection, f: Fence, r: Request) -> Result<Admission> {
         ensure!(
             [r.principal, r.operation, r.target, r.key]
                 .into_iter()
@@ -267,7 +266,6 @@ impl Store {
     /// Exactly one caller may take the stable run ID to the effect boundary.
     /// The endpoint must check the fence and local consent again there.
     pub fn begin_effect(&mut self, f: Fence, id: i64, r: Request, permitted: bool) -> Result<()> {
-        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         ensure!(permitted, "not authorized");
         let tx = self
             .0
@@ -320,7 +318,6 @@ impl Store {
         request: Option<Request>,
         observed: Observation,
     ) -> Result<()> {
-        ensure!(f.family != apply::FAMILY, "use the Apply journal");
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -352,13 +349,6 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         require(&tx, f, false)?;
-        // Pausing a multi-step writer mid-run would strand its next step.
-        // Drain before transfer, including partial success and pending reboot.
-        if f.family == apply::FAMILY {
-            ensure!(!tx.query_row(
-             "SELECT EXISTS(SELECT 1 FROM runs WHERE family=? AND generation=? AND state='uncertain')",
-             params![f.family,f.generation],|row|row.get::<_,bool>(0))?,"drain Apply before handoff");
-        }
         if f.family == "deploy" && tx.table_exists(None, "apply_operations")? {
             let applying: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM apply_operations WHERE state IN ('intent','started'))",
@@ -438,7 +428,6 @@ impl Store {
         Ok(())
     }
 }
-mod apply;
 pub mod enrollment;
 pub mod machines;
 pub mod mcp;

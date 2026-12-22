@@ -6,7 +6,7 @@
 //! - `t3code.restart_t3_code` (server/t3code.ts `restartT3CodeFn`): always the
 //!   refusal an old tab gets; the restart itself is the named action.
 //! - `shell.login_shell` (server/shell.ts `fetchLoginShell`): the stored
-//!   theme (`preferences.theme`, apply/carry.rs) or the default, and the
+//!   theme (`preferences.theme`, apply/preferences.rs) or the default, and the
 //!   box's identity (`site.get`'s). Built, not registered: a sign-in
 //!   operation stays with the app (dispatch.nix `signIn`, controller-core
 //!   `Catalog::assign`) until that rule changes.
@@ -63,10 +63,9 @@ const RESTART_REFUSED: &str =
 /// `preferences.theme` (`{ presetId, scheme }`, carried over first when it
 /// never was), the default when there is none, it is no choice, or the store
 /// cannot be read: the login page never fails over its colours.
-// Not in `operations.rs` HANDLERS: a sign-in operation stays with the app
-// (controller-core `Catalog::assign`, dispatch.nix `signIn`), and the catalog
-// holds every handled id assignable. Registered once that rule moves it.
-#[allow(dead_code)]
+// The one sign-in operation the controller serves (6.4.5), and only with the
+// legacy panel sign-in off: controller-core `rust_sign_in`, mod.rs
+// `has_handler`, dispatch.nix. Anyone may read it, signed in or not.
 pub(in crate::service::web) fn login_shell_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);

@@ -8,11 +8,9 @@
 //! manifest, the moved secrets, the machines' rows, the nodes export, the
 //! status file, the stamp's facts and the running document, decoded as
 //! strictly as the app's answer was. The registry's rows and apps.json are
-//! the ledger's (apply/publication.rs), whose PostgreSQL fence this
-//! controller calls itself; the commit switch is this controller's own
-//! preference (`site_edit::commit_switch`). The app's socket keeps no call
-//! of the Apply's: only the one-time carry of its preferences. Everything
-//! else is read here: site.json, nodes.json and the checkout's HEAD (the
+//! the ledger's (apply/publication.rs); the commit switch is this
+//! controller's own preference (`site_edit::commit_switch`). Nothing here asks the app.
+//! Everything else is read here: site.json, nodes.json and the checkout's HEAD (the
 //! base the host rechecks under the rebuild lock), and the draft from the
 //! store, which must own it.
 //!
@@ -22,7 +20,7 @@
 //! from the status file, or from the commit the host made with the
 //! operation's `Daedalus-Operation:` trailer (the `apply-reconcile` verb).
 use std::collections::BTreeSet;
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::path::Path;
 
 use daedalus_controller_core::apply::executor::{self, Base, Binding, Inputs, Refusal};
@@ -37,13 +35,13 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::*;
-mod carry;
 mod discard;
 mod github;
+mod preferences;
 pub(super) mod publication;
 pub(crate) mod site_edit;
-pub(crate) use carry::{ensure as carry_preferences, theme_preference};
 pub(crate) use github::Token;
+pub(crate) use preferences::theme_preference;
 
 /// The helper's verb that writes, commits and rebuilds (host/apply.sh).
 pub const APPLY_VERB: &str = "apply";
@@ -51,10 +49,12 @@ pub const APPLY_VERB: &str = "apply";
 /// (host/apply-reconcile.sh).
 pub const RECONCILE_VERB: &str = "apply-reconcile";
 
-/// How much of an answer is taken from the app's socket (the one-time carry,
-/// apply/carry.rs) or a file.
+/// The sentence a door shows beside the plan as it is now.
+const NOT_REVIEWED: &str =
+    "What this Apply would change is not what was shown. Nothing was applied: review it, then apply again.";
+
+/// How much of a file is read at most.
 const INPUTS_MAX: usize = 4 << 20;
-const INPUTS_WAIT: Duration = Duration::from_secs(20);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -107,33 +107,6 @@ fn unavailable(m: impl Into<String>) -> ApiError {
     ApiError::new(ErrorCode::Unavailable, m)
 }
 
-/// One GET on the app's socket: HTTP/1.0, so the answer ends with the
-/// connection; never chunked, never larger than `INPUTS_MAX`.
-fn request(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
-    let socket = std::env::var_os("DAEDALUS_WEB_LEGACY")
-        .ok_or_else(|| unavailable("the controller is not told where the app is"))?;
-    let mut s = std::os::unix::net::UnixStream::connect(&socket)
-        .map_err(|e| unavailable(format!("the app cannot be reached ({})", e.kind())))?;
-    if crate::os::peer_uid(&s).is_none() || crate::os::peer_uid(&s) != crate::os::own_uid() {
-        return Err(unavailable(
-            "the app's socket is not served by this agent's user",
-        ));
-    }
-    s.set_read_timeout(Some(INPUTS_WAIT))
-        .and_then(|()| s.set_write_timeout(Some(INPUTS_WAIT)))
-        .map_err(|e| unavailable(format!("the app's socket ({})", e.kind())))?;
-    s.write_all(bytes)
-        .map_err(|e| unavailable(format!("asking the app ({})", e.kind())))?;
-    let mut raw = Vec::new();
-    s.take(INPUTS_MAX as u64 + 1)
-        .read_to_end(&mut raw)
-        .map_err(|e| unavailable(format!("reading the app ({})", e.kind())))?;
-    if raw.len() > INPUTS_MAX {
-        return Err(unavailable("the app's inputs are too large"));
-    }
-    let body = body(&raw).ok_or_else(|| unavailable("the app did not answer its inputs"))?;
-    Ok(body.to_vec())
-}
 /// The inputs, read by this controller (service web/deploy/apply_inputs.rs,
 /// wave 6.10.1) where it once asked the app: the same answer, decoded as
 /// strictly.
@@ -143,31 +116,6 @@ fn fetch() -> Result<Fetched, ApiError> {
         .map_err(|_| unavailable("the Apply's inputs do not decode"))?;
     publication::project(&mut fetched)?;
     Ok(fetched)
-}
-
-/// The body of a 200 that is not chunked and is as long as it says.
-fn body(raw: &[u8]) -> Option<&[u8]> {
-    let end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(&raw[..end]).ok()?;
-    let body = &raw[end + 4..];
-    let mut lines = head.split("\r\n");
-    let status = lines.next()?;
-    let mut words = status.split(' ');
-    if !words.next()?.starts_with("HTTP/1.") || words.next()? != "200" {
-        return None;
-    }
-    for line in lines {
-        let (name, value) = line.split_once(':')?;
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("transfer-encoding") {
-            return None;
-        }
-        if name.eq_ignore_ascii_case("content-length") && value.parse::<usize>().ok()? != body.len()
-        {
-            return None;
-        }
-    }
-    Some(body)
 }
 
 /// What the files under site/ are now: read once, for both the plan and its
@@ -407,6 +355,57 @@ impl Gathered {
     }
 }
 
+/// What a plan binds beside the inputs, read once per call.
+struct Moment {
+    generation: String,
+    /// The commit switch as this plan binds it; rechecked under the lock.
+    commit: bool,
+    written_at: String,
+}
+impl Moment {
+    fn now() -> Result<Self, ApiError> {
+        Ok(Self {
+            generation: std::fs::read_link("/run/current-system")
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| "unknown".into()),
+            commit: site_edit::commit_switch()?,
+            written_at: written_at(),
+        })
+    }
+    fn binding<'a>(&'a self, g: &'a Gathered, actor: &'a str) -> Binding<'a> {
+        Binding {
+            actor,
+            backend_version: crate::VERSION,
+            epoch: &g.epoch,
+            base: &g.read.base,
+            generation: &self.generation,
+            commit: self.commit,
+            written_at: &self.written_at,
+            facts: &g.fetched.facts,
+        }
+    }
+}
+
+/// The refusal of a plan the caller did not review: the plan as it is now.
+fn not_reviewed(digest: &str, planned: &executor::Planned) -> Option<wire::ApplyRan> {
+    let review = hex::encode(planned.review);
+    (digest != review).then(|| wire::ApplyRan {
+        outcome: wire::ApplyRunOutcome::Changed,
+        id: None,
+        operation: None,
+        changed: planned
+            .changed
+            .iter()
+            .map(|c| wire::ApplyChange {
+                name: c.name.clone(),
+                fields: c.fields.clone(),
+            })
+            .collect(),
+        digest: Some(review),
+        reason: NOT_REVIEWED.into(),
+    })
+}
+
 fn change(c: preview::Change) -> wire::ApplyChange {
     wire::ApplyChange {
         name: c.name,
@@ -414,8 +413,8 @@ fn change(c: preview::Change) -> wire::ApplyChange {
     }
 }
 
-// The preview is advisory. Compare the actual plan again while holding
-// the publication lock and refuse changed registry bytes or extra work.
+/// What setup may publish by itself: the registry bytes it rendered, and
+/// nothing but its own finished apps.
 struct Setup<'a> {
     names: &'a [String],
     registry: &'a [u8],
@@ -516,10 +515,15 @@ impl Api {
             Some(phase) => Some(format!("an apply is already running ({phase})")),
             None => p.blocked,
         };
+        // The plan `apply.run` will make, unless something moves first.
+        let digest = executor::plan(&g.inputs(), &Moment::now()?.binding(&g, "preview"))
+            .ok()
+            .map(|planned| hex::encode(planned.review));
         Ok(wire::ApplyPreviewed {
             changed: p.changed.into_iter().map(change).collect(),
             site: p.site.iter().map(|s| (*s).to_string()).collect(),
             blocked,
+            digest,
         })
     }
 
@@ -569,8 +573,8 @@ impl Api {
         ))
     }
 
-    /// `apply.run`: reconcile the last operation, plan, write the intent,
-    /// start the helper's `apply`.
+    /// `apply.run`: reconcile the last operation, plan, refuse a plan the
+    /// caller did not review, write the intent, start the helper's `apply`.
     pub(super) fn apply_run(&self, p: wire::ApplyRun) -> Result<wire::ApplyRan, ApiError> {
         self.apply_run_inner(p, None)
     }
@@ -582,11 +586,13 @@ impl Api {
         &self,
         names: &[String],
         registry: &[u8],
+        digest: String,
     ) -> Result<wire::ApplyRan, ApiError> {
         self.has(Capability::ApplyRunner)?;
         self.apply_run_inner(
             wire::ApplyRun {
                 actor: "daedalus".into(),
+                digest,
             },
             Some(Setup { names, registry }),
         )
@@ -608,6 +614,7 @@ impl Api {
             id: None,
             operation: None,
             changed: vec![],
+            digest: None,
             reason,
         };
         let owner = publication::Owner::configured()?;
@@ -617,22 +624,8 @@ impl Api {
         if let Some(reason) = unreconciled(self.reconcile(&mut store, &g.fetched.status)) {
             return Ok(refused(O::Busy, reason));
         }
-        let generation = std::fs::read_link("/run/current-system")
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|_| "unknown".into());
-        let written_at = written_at();
-        // The commit switch as this plan binds it; rechecked under the lock.
-        let commit = site_edit::commit_switch()?;
-        let binding = Binding {
-            actor: &p.actor,
-            backend_version: crate::VERSION,
-            epoch: &g.epoch,
-            base: &g.read.base,
-            generation: &generation,
-            commit,
-            written_at: &written_at,
-            facts: &g.fetched.facts,
-        };
+        let moment = Moment::now()?;
+        let binding = moment.binding(&g, &p.actor);
         let planned = match executor::plan(&g.inputs(), &binding) {
             Ok(planned) => planned,
             Err(Refusal::Noop) => return Ok(refused(O::Noop, "nothing to apply".into())),
@@ -645,6 +638,9 @@ impl Api {
                 ))
             }
         };
+        if let Some(moved) = not_reviewed(&p.digest, &planned) {
+            return Ok(moved);
+        }
         if let Some(setup) = setup {
             if owner.as_ref().and_then(publication::Owner::fence).is_none()
                 || !setup.allows(&g.fetched.registry, &planned.changed)
@@ -668,7 +664,7 @@ impl Api {
             &base,
             &p.actor,
             &g.fetched,
-            commit,
+            moment.commit,
         )?;
         tracing::info!(operation = %operation, "apply: asking the helper");
         let started = self.root_run_as(
@@ -692,16 +688,14 @@ impl Api {
                     id: Some(r.run),
                     operation: Some(operation),
                     changed,
+                    digest: None,
                     reason: String::new(),
                 })
             }
             // The helper refused the run (one already under way), or the
             // verb refused before writing (a stale base): nothing written.
             Ok(r) if r.outcome == Some(wire::Outcome::Refused) => {
-                // Unreleased, it stays unsettled for the next Apply's reconcile.
-                if publication::release(&operation).is_ok() {
-                    let _ = store.apply_op_settle(&operation, State::NotApplied, None);
-                }
+                let _ = store.apply_op_settle(&operation, State::NotApplied, None);
                 let reason = if r.detail.is_empty() {
                     "the apply was refused".into()
                 } else {
@@ -716,6 +710,7 @@ impl Api {
                 id: Some(r.run),
                 operation: Some(operation),
                 changed,
+                digest: None,
                 reason: String::new(),
             }),
             Err(e) => Ok(refused(O::Unavailable, e.msg)),
@@ -725,26 +720,23 @@ impl Api {
     /// Settle the last operation if it can be; Some(reason) while it is
     /// still under way.
     fn reconcile(&self, store: &mut Store, status: &Status) -> Result<Option<String>, ApiError> {
+        if let Some(reason) = self.settle_registration(store)? {
+            return Ok(Some(reason));
+        }
         let Some(op) = store
             .apply_op_unsettled()
             .map_err(|_| unavailable("the operations cannot be read"))?
         else {
             return Ok(None);
         };
-        // Release, then settle: a lost settle leaves the operation unsettled
-        // and the next Apply repeats both, never a settled row whose claim
-        // still freezes the registry.
-        let owner = publication::Owner::configured()?;
         let settle = |store: &mut Store, state, commit: Option<&str>| {
-            publication::settle_released(owner.as_ref(), &op.id, || {
-                store
-                    .apply_op_settle(&op.id, state, commit)
-                    .map_err(|e| unavailable(format!("the operation was not settled: {e}")))
-            })
+            store
+                .apply_op_settle(&op.id, state, commit)
+                .map_err(|e| unavailable(format!("the operation was not settled: {e}")))
         };
         // An intent can survive a lost start reply. Do not treat a stale or
         // absent status file as proof that the detached root unit has ended.
-        if owner.is_some() && !self.apply_idle() {
+        if publication::Owner::configured()?.is_some() && !self.verb_idle(APPLY_VERB) {
             return Ok(Some(
                 "the Apply helper is running or cannot be verified".into(),
             ));
@@ -878,25 +870,6 @@ mod tests {
     }
 
     #[test]
-    fn the_body_is_a_whole_200() {
-        assert_eq!(
-            body(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"),
-            Some(&b"{}"[..])
-        );
-        assert_eq!(body(b"HTTP/1.1 200 OK\r\n\r\n{}"), Some(&b"{}"[..]));
-        assert_eq!(body(b"HTTP/1.1 403 Forbidden\r\n\r\n{}"), None);
-        assert_eq!(
-            body(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{}"),
-            None
-        );
-        assert_eq!(
-            body(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n"),
-            None
-        );
-        assert_eq!(body(b"HTTP/1.1 200 OK"), None);
-    }
-
-    #[test]
     fn a_failed_reconcile_is_a_definite_refusal_not_a_lost_answer() {
         assert_eq!(unreconciled(Ok(None)), None);
         assert_eq!(
@@ -951,6 +924,29 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn a_plan_nobody_reviewed_comes_back_instead_of_running() {
+        let planned = executor::Planned {
+            changed: vec![preview::Change {
+                name: "site".into(),
+                fields: vec!["mail.sender".into()],
+            }],
+            summary: "mail.sender".into(),
+            files: Default::default(),
+            digest: [1; 32],
+            review: [2; 32],
+        };
+        let review = "02".repeat(32);
+        assert!(not_reviewed(&review, &planned).is_none());
+        // Another plan's, none at all, and the ledger's own digest.
+        for digest in ["03".repeat(32), String::new(), "01".repeat(32)] {
+            let moved = not_reviewed(&digest, &planned).unwrap();
+            assert_eq!(moved.outcome, wire::ApplyRunOutcome::Changed);
+            assert_eq!((moved.id, moved.operation), (None, None));
+            assert_eq!(moved.changed[0].name, "site");
+            assert_eq!(moved.digest.as_deref(), Some(review.as_str()));
+        }
+    }
     #[test]
     fn written_at_is_iso_with_milliseconds() {
         let w = written_at();

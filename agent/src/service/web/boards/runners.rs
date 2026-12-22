@@ -7,10 +7,11 @@
 //! out, so both GitHub reads are the feed reader's, with the host's
 //! read-only grant, its cache and its hourly allowance: the collection
 //! (`Request::Actions`, what the Runs, Workflows and Minutes inputs read)
-//! and each repository's registered runners (`Request::Runners`). Nothing is
-//! read anonymously: the request budget is the reader's, the named
-//! divergence. A reader that does not answer, or workflow files not
-//! published, fail the tab, as a failed `collect` fails Node's.
+//! and each repository's registered runners (`Request::Runners`, which the
+//! reader asks once more with no token where the grant does not reach, as
+//! Node did). What the reader cannot say degrades per repository, never the
+//! tab: one it did not answer for is `unreachable`, and workflow files not
+//! published count none. The machines and `here` need no GitHub at all.
 //!
 //! `here` is the controller's own: its registry and runner tables
 //! (`machines.rows`, as Node's repositories read them), each machine's
@@ -18,14 +19,14 @@
 use super::super::feeds;
 use super::super::machines::call;
 use super::super::nodes;
-use super::super::operations::OpError;
 use super::super::reports::{self, date_parse, decode, J, S};
 use super::{arr, b, field, items, n, o, s, text, Facts, Load, NULL};
 use crate::api::wire::{ApiRequest, MachineRowsTable, MachinesRowsAsk, MachinesWrite, NodeId};
-use daedalus_queries::actions::tabs::{self, Collection, RepoActions, RunnersCollection};
+use daedalus_queries::actions::tabs::{
+    self, Collection, RepoActions, RepoRunners, RunnersCollection,
+};
 use daedalus_queries::release::wire::Request;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 
 const DAY_MS: f64 = 86_400_000.0;
 /// `MAX_PARALLEL` (lib/runners.ts).
@@ -510,22 +511,30 @@ async fn runner_host() -> (String, J, J, J, J) {
     )
 }
 
-fn socket(f: &Facts) -> Result<PathBuf, OpError> {
-    f.ctx.feeds.clone().ok_or(OpError::Failed)
+/// The collection and the runner lists, each on its own: a reader that is
+/// down, or one of the two that failed, leaves the other.
+async fn read(f: &Facts) -> (Vec<RepoActions>, Vec<RepoRunners>) {
+    let Some(socket) = f.ctx.feeds.clone() else {
+        return (vec![], vec![]);
+    };
+    let (collection, listed) = tokio::join!(
+        feeds::ask::<Collection>(&socket, &Request::Actions),
+        feeds::ask::<RunnersCollection>(&socket, &Request::Runners),
+    );
+    (
+        collection.map(|c| c.repos).unwrap_or_default(),
+        listed.map(|l| l.repos).unwrap_or_default(),
+    )
 }
 
 pub(super) async fn load(f: &Facts) -> Load {
     let now = super::pages::now_ms() as f64;
-    let socket = socket(f)?;
-    let collection: Collection = feeds::ask(&socket, &Request::Actions)
-        .await
-        .ok_or(OpError::Failed)?;
-    let repos = collection.repos;
+    let (repos, listed_runners) = read(f).await;
     let listed = nodes::listed(&f.ctx).await.unwrap_or_default();
     let (host_os, host_arch, host_name, online, agent_version) = runner_host().await;
     let here = load_here(f, now).await;
     let demand = demand_of(&repos, now);
-    let files = tabs::workflows(&repos).ok_or(OpError::Failed)?;
+    let files = tabs::workflows(&repos).unwrap_or_default();
     let totals = &files["totals"];
 
     let os_label = match host_os.as_str() {
@@ -588,26 +597,62 @@ pub(super) async fn load(f: &Facts) -> Load {
         ]));
     }
 
-    let listed_runners: RunnersCollection = feeds::ask(&socket, &Request::Runners)
-        .await
-        .ok_or(OpError::Failed)?;
+    let (registered, can_list) = registered(&repos, &listed_runners);
+    let count = |os: &str| totals["images"][os].as_f64().unwrap_or(0.0);
+    Ok(o(vec![
+        ("here", here),
+        ("machines", J::Arr(machines)),
+        ("registered", registered),
+        ("canListRunners", b(can_list)),
+        (
+            "demand",
+            J::Arr(
+                ["linux", "windows", "macos"]
+                    .iter()
+                    .map(|os| {
+                        let d = demand[os_index(os)];
+                        o(vec![
+                            ("os", s(os)),
+                            ("jobs", n(d.0)),
+                            ("minutes", n(d.1)),
+                            ("workflows", n(count(os))),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "selfHostedInFiles",
+            n(totals["selfHosted"].as_f64().unwrap_or(0.0)),
+        ),
+    ]))
+}
+
+/// GitHub's own list per watched repository, and whether any answered the
+/// App. Every repository either read named is here, the collection's order
+/// first; one whose list did not come is `unreachable`.
+fn registered(repos: &[RepoActions], listed: &[RepoRunners]) -> (J, bool) {
+    let mut names: Vec<&str> = repos.iter().map(|r| r.full_name.as_str()).collect();
+    for l in listed {
+        if !names.contains(&l.full_name.as_str()) {
+            names.push(&l.full_name);
+        }
+    }
     let mut registered = vec![];
-    for r in &repos {
-        let read = listed_runners
-            .repos
-            .iter()
-            .find(|x| x.full_name == r.full_name)
-            .ok_or(OpError::Failed)?;
+    for name in names {
+        let read = listed.iter().find(|x| x.full_name == name);
         let list = read
-            .runners
-            .as_ref()
+            .and_then(|r| r.runners.as_ref())
             .and_then(|v| v["runners"].as_array())
             .map_or(&[][..], Vec::as_slice);
-        let short = r.full_name.split('/').nth(1).unwrap_or(&r.full_name);
+        let short = name.split('/').nth(1).unwrap_or(name);
         registered.push(o(vec![
             ("repo", s(short)),
-            ("url", s(&format!("https://github.com/{}", r.full_name))),
-            ("access", s(&read.access)),
+            ("url", s(&format!("https://github.com/{name}"))),
+            (
+                "access",
+                s(read.map_or("unreachable", |r| r.access.as_str())),
+            ),
             (
                 "runners",
                 J::Arr(
@@ -637,39 +682,8 @@ pub(super) async fn load(f: &Facts) -> Load {
             ),
         ]));
     }
-    let can_list = listed_runners
-        .repos
-        .iter()
-        .filter(|x| repos.iter().any(|r| r.full_name == x.full_name))
-        .any(|x| x.access == "app");
-    let count = |os: &str| totals["images"][os].as_f64().unwrap_or(0.0);
-    Ok(o(vec![
-        ("here", here),
-        ("machines", J::Arr(machines)),
-        ("registered", J::Arr(registered)),
-        ("canListRunners", b(can_list)),
-        (
-            "demand",
-            J::Arr(
-                ["linux", "windows", "macos"]
-                    .iter()
-                    .map(|os| {
-                        let d = demand[os_index(os)];
-                        o(vec![
-                            ("os", s(os)),
-                            ("jobs", n(d.0)),
-                            ("minutes", n(d.1)),
-                            ("workflows", n(count(os))),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-        (
-            "selfHostedInFiles",
-            n(totals["selfHosted"].as_f64().unwrap_or(0.0)),
-        ),
-    ]))
+    let can_list = listed.iter().any(|x| x.access == "app");
+    (J::Arr(registered), can_list)
 }
 
 #[cfg(test)]
@@ -683,4 +697,8 @@ pub(super) fn tests_arch_os(arch: &J, os: &str) -> (J, &'static str) {
 #[cfg(test)]
 pub(super) fn tests_parallel(v: Option<&J>) -> f64 {
     parallel_of(v)
+}
+#[cfg(test)]
+pub(super) fn tests_registered(repos: &[RepoActions], listed: &[RepoRunners]) -> (J, bool) {
+    registered(repos, listed)
 }

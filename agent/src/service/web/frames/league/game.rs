@@ -122,7 +122,7 @@ fn read(reader: &mut Reader, id: f64) -> Result<Read, OpError> {
         Ok((game, frames))
     });
     let (game, mut frames) = match read {
-        Ok(Some((_, r))) => r,
+        Ok(Some(r)) => r,
         _ => return Err(OpError::Failed),
     };
     frames.sort_by(|a, b| a.n.total_cmp(&b.n));

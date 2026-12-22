@@ -1,7 +1,7 @@
 //! Area 6.3's reads, answered beside Node (wave 6.3.2) from what the
 //! controller itself holds: its API's own state, asked in-process through
-//! the same verbs Node asks over the socket, and the passive copy of the
-//! game history the mirror keeps in the store (`service/history.rs`).
+//! the same verbs Node asks over the socket, and the game history
+//! in the controller's store (store history/own.rs).
 //!
 //! | operation                    | Node                                        | here                         |
 //! |------------------------------|---------------------------------------------|------------------------------|
@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 struct Sources {
     /// The controller's API, called in-process: the very methods Node calls.
     api: Option<Arc<Api>>,
-    /// The store file the history mirror keeps (`DAEDALUS_CONTROLLER_STORE`).
+    /// The store file (`DAEDALUS_CONTROLLER_STORE`).
     store: Option<PathBuf>,
     /// One read-only connection to it, opened on first use and dropped on
     /// an error, so the next read opens it afresh.
@@ -249,7 +249,7 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
     })
 }
 
-// ── league.history, from the passive copy ──────────────────────────────────
+// ── league.history, from the store ─────────────────────────────────────────
 
 /// `readGames`'s default: the newest fifty.
 const GAMES_LISTED: usize = 50;
@@ -490,7 +490,7 @@ fn league_games_limit(reader: &mut Reader, limit: usize) -> Reply {
         }
         Ok((games, names, storage))
     });
-    let Ok(Some((_, (mut games, names, storage)))) = read else {
+    let Ok(Some((mut games, names, storage))) = read else {
         return Err(OpError::Failed);
     };
     // The lowest id for a name: special modes add copies (Warwick 60019).
@@ -690,7 +690,7 @@ fn frame_keys(rust: &[u8], legacy: &[u8]) -> bool {
 mod tests {
     use super::super::operations::envelope;
     use super::*;
-    use daedalus_store::history::{Change, Checkpoint};
+    use daedalus_store::history::Change;
 
     fn fixture() -> Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -795,17 +795,10 @@ mod tests {
             })
             .collect();
         let mut store = daedalus_store::Store::open(&file).unwrap();
-        // Before the first seed the copy cannot answer.
+        // Before the owner's first tick there is nothing to answer from.
         let mut reader = Reader::open(&file).unwrap();
         assert_eq!(league_games(&mut reader).unwrap_err(), OpError::Failed);
-        store
-            .seed_history(
-                Checkpoint {
-                    epoch: [1; 16],
-                    position: 9,
-                },
-                &changes,
-            )
+        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &changes)
             .unwrap();
         let id = f["requestId"].as_str().unwrap();
         let rust = body(id, league_games(&mut reader));

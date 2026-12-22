@@ -1,7 +1,5 @@
-//! 6.3.4, dormant: the runner queue's pass while Rust owns the machines.
-//! Node's `pass` (core/runners/dispatch.ts) over the controller's copy of
-//! `runner_jobs` and `runners` (store history/own.rs, journalled to
-//! Postgres as a passive copy until 6.3.5), with the pure half of
+//! The runner queue's pass over the controller's `runner_jobs` and `runners`
+//! (store history/own.rs), with the pure half of
 //! lib/runners.ts beside it. Every thirty seconds, and at once after a
 //! job's delivery, the pass:
 //!

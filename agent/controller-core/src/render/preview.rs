@@ -55,6 +55,23 @@ fn fields(a: &Site, b: &Site) -> Vec<&'static str> {
     changed
 }
 
+/// The commit subject's words for what an Apply carries (the app's `summarise`).
+pub fn summary(changes: &[Change]) -> String {
+    match changes {
+        [] => "no-op re-export".into(),
+        [one] if matches!(one.name.as_str(), "site" | "nodes" | "network") => one.fields.join(", "),
+        [one] => format!("{}: {}", one.name, one.fields.join(", ")),
+        many => format!(
+            "{} apps updated ({})",
+            many.len(),
+            many.iter()
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
 /// A read error is distinct from confirmed absence, including on empty sites.
 #[derive(Clone, Copy)]
 pub enum NodesFile<'a> {

@@ -30,6 +30,7 @@ const NOON: i64 = 1_797_854_400_000;
 fn actions_skeletons_are_nodes() {
     let f = facts(&[]);
     let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
         .unwrap();
     let workflows = rt.block_on(actions::load(&f, "workflows")).unwrap();
@@ -37,7 +38,14 @@ fn actions_skeletons_are_nodes() {
         text_of(&workflows),
         r#"{"repos":[],"totals":{"workflows":0,"scheduled":0,"dispatchable":0,"onPush":0,"onPullRequest":0,"images":{"linux":0,"windows":0,"macos":0,"unknown":0},"selfHosted":0,"actions":[]}}"#
     );
-    assert!(rt.block_on(actions::load(&f, "runners")).is_err());
+    // Nothing answers here: the tab is drawn with what it has, and says of
+    // each repository that its list could not be read (there is none).
+    let runners = rt.block_on(actions::load(&f, "runners")).unwrap();
+    assert!(
+        text_of(&runners).contains(r#""registered":[]"#),
+        "{}",
+        text_of(&runners)
+    );
 }
 
 #[test]
@@ -230,7 +238,6 @@ fn gateway_without_a_gateway_is_nodes_not_configured() {
 /// fields were checked on the live box (stream T's walk, 2026-12-21) and,
 /// where named, by a test above.
 const ASKS_THE_CONTROLLER: &[&str] = &[
-    "actions.runners",  // the feed reader, machines.rows, nodes.runners
     "ai.providers",     // the registry, nodes.providers, nodes.get
     "gaming.aoe",       // aoe.now, aoe.history: the agents' frames
     "gaming.factorio",  // version.status
@@ -596,6 +603,33 @@ fn runners_demand_counts_hosted_jobs_by_os() {
     let d = runners::tests_demand(&repos, NOON as f64);
     // linux, windows, macos, unknown: (jobs, minutes rounded up per job).
     assert_eq!(d, [(1.0, 3.0), (0.0, 0.0), (1.0, 10.0), (0.0, 0.0)]);
+}
+
+#[test]
+fn a_runner_list_that_did_not_come_is_one_repository_s() {
+    let repos: Vec<daedalus_queries::actions::tabs::RepoActions> =
+        serde_json::from_value(serde_json::json!([
+            {"fullName":"me/a","kind":"app","access":{"runs":"app","workflows":"app"},
+             "runs":null,"workflows":null,"jobs":[]},
+            {"fullName":"me/b","kind":"app","access":{"runs":"app","workflows":"app"},
+             "runs":null,"workflows":null,"jobs":[]}
+        ]))
+        .unwrap();
+    let listed = serde_json::from_value::<Vec<_>>(serde_json::json!([
+        {"fullName":"me/b","kind":"app","access":"app","runners":{"total_count":1,"runners":[
+            {"name":"r","os":"macOS","status":"online","busy":true,"labels":[{"name":"x"}]}]}},
+        {"fullName":"me/c","kind":"project","access":"budget","runners":null}
+    ]))
+    .unwrap();
+    let (registered, can_list) = runners::tests_registered(&repos, &listed);
+    assert!(can_list);
+    assert_eq!(
+        text_of(&registered),
+        r#"[{"repo":"a","url":"https://github.com/me/a","access":"unreachable","runners":[]},{"repo":"b","url":"https://github.com/me/b","access":"app","runners":[{"name":"r","os":"macOS","status":"online","busy":true,"labels":["x"]}]},{"repo":"c","url":"https://github.com/me/c","access":"budget","runners":[]}]"#
+    );
+    // The reader down: no repository is known, and nothing fails.
+    let (none, can_list) = runners::tests_registered(&[], &[]);
+    assert_eq!((text_of(&none), can_list), ("[]".into(), false));
 }
 
 #[test]

@@ -23,15 +23,14 @@
 //!   the session host's restart (`restart_session_host`) and the
 //!   `providers.box` setting (`write_setting`).
 //!
-//! The DHCP lines and the setting are still handed to their owners (the
-//! root helper's `nodes-dhcp`, the app's `settings` row through the
-//! machines role's one write function, machines-writer.sh): what moved is
-//! who decides them.
+//! The DHCP lines are still handed to the root helper's `nodes-dhcp`; the
+//! setting is a row of the store (store history/own.rs).
 use crate::api::wire::{ApiRequest, NodeGet, NodesTableRow, NodesWriteFile, RootRun, SetDesired};
 use crate::controller::api::Api;
-use crate::controller::decisions::exec::{door, mirror::Sql};
+use crate::controller::decisions::exec::door;
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
+    history::{Change, Table},
     ownership::{
         machines::{Image, Owner},
         Executor, Fence,
@@ -744,9 +743,6 @@ pub(in crate::service) fn policy_request(api: &Api, id: &str, changes: &Value) -
 /// Listen to the link's events in-process: a machine's settings request and
 /// its log-out are the controller's to act on now. One thread, in order.
 pub(in crate::service) fn start_events(events: &crate::ipc::rpc::Events) {
-    if std::env::var_os("DAEDALUS_MACHINES_OWNER").is_none_or(|v| v.is_empty()) {
-        return;
-    }
     let rx = events.subscribe();
     let spawned = std::thread::Builder::new()
         .name("machine-requests".into())
@@ -898,53 +894,50 @@ pub(in crate::service) fn restart_session_host(api: &Api, actor: &str) -> Value 
     }
 }
 
-/// A string literal (standard_conforming_strings, Postgres's default).
-fn literal(s: &str) -> Result<String> {
-    ensure!(!s.contains('\0'), "a NUL in a value");
-    Ok(format!("'{}'", s.replace('\'', "''")))
-}
-
-/// The one setting a decision writes, `providers.box`, into the app's
-/// `settings` row through the machines role's one write function
-/// (machines-writer.sh `machines_writer.write_box_providers`), which the
-/// history capture then carries back into the store.
-pub(in crate::service) fn write_setting(sql: &mut dyn Sql, key: &str, value: &Value) -> Result<()> {
-    ensure!(
-        key == crate::controller::decisions::BOX_PROVIDERS_KEY,
-        "no setting `{key}`"
-    );
-    sql.run(&format!(
-        "BEGIN READ WRITE;
-SET LOCAL statement_timeout='10s';
-SELECT machines_writer.write_box_providers({}::jsonb);
-COMMIT;",
-        literal(&serde_json::to_string(value)?)?
-    ))?;
-    Ok(())
+/// The one setting a decision writes, `providers.box`: the row in the store,
+/// as the app's `settings` table spelled it, under the owner's fence. The
+/// store refuses it until its copy was taken over (`own_settings`).
+pub(in crate::service) fn write_setting(
+    store: &mut Store,
+    fence: Fence<'_>,
+    key: &str,
+    value: &Value,
+) -> Result<()> {
+    let row = crate::service::web::games::setting_row(key, value)?;
+    store.write_games(
+        fence,
+        &[Change {
+            table: Table::Settings,
+            json: &row,
+            delete: false,
+        }],
+    )
 }
 
 /// Whether the setting holds `value` now: a lost write's evidence.
-pub(in crate::service) fn setting_holds(
-    sql: &mut dyn Sql,
-    key: &str,
-    value: &Value,
-) -> Result<bool> {
-    ensure!(
-        key == crate::controller::decisions::BOX_PROVIDERS_KEY,
-        "no setting `{key}`"
-    );
-    let out = sql.run(&format!(
-        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
-SET LOCAL statement_timeout='10s';
-SELECT machines_writer.box_providers() IS NOT DISTINCT FROM {}::jsonb;
-COMMIT;",
-        literal(&serde_json::to_string(value)?)?
-    ))?;
-    match out.iter().find(|l| !l.is_empty()).map(|l| l.trim()) {
-        Some("t") => Ok(true),
-        Some("f") => Ok(false),
-        other => bail!("unexpected answer {other:?}"),
+pub(in crate::service) fn setting_holds(store: &Store, key: &str, value: &Value) -> Result<bool> {
+    let row = store.game_row(Table::Settings, &json!({ "key": key }).to_string())?;
+    let row: Option<Value> = row.as_deref().map(serde_json::from_str).transpose()?;
+    Ok(row.is_some_and(|r| &r["value"] == value))
+}
+
+/// Take `providers.box` over from the app's table, once, on the row the
+/// capture's removal kept (`DAEDALUS_APP_SETTING`, history-capture.sh).
+pub(super) fn own_settings(store: &mut Store) -> Result<()> {
+    if store.settings_owned()? {
+        return Ok(());
     }
+    let app = match std::env::var_os("DAEDALUS_APP_SETTING") {
+        None => None,
+        Some(file) => match std::fs::read_to_string(&file) {
+            Ok(row) => Some(row),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e).context("the app's providers.box"),
+        },
+    };
+    store.own_settings(app.as_deref())?;
+    tracing::info!("providers.box is the store's");
+    Ok(())
 }
 
 // ── the cleanup nothing does ────────────────────────────────────────────────

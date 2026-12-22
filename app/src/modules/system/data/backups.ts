@@ -1,6 +1,4 @@
-import { hostFacts, type ReplicationPair } from '../../../lib/dashboard/host-facts'
-
-/* ── Backups ──────────────────────────────────────────────────────────── */
+import type { ReplicationPair } from '../../../lib/dashboard/host-facts'
 
 /**
  * What survives this machine, and what does not.
@@ -14,28 +12,14 @@ import { hostFacts, type ReplicationPair } from '../../../lib/dashboard/host-fac
 export type BackupsData = {
   pairs: ReplicationPair[]
   /** Datasets enrolled in snapshots, and those deliberately not. */
-  coverage: { name: string; snapshots: number; usedBytes: number }[]
-  unsnapshotted: { name: string; usedBytes: number }[]
+  coverage: {
+    name: string
+    snapshots: number
+    usedBytes: number
+  }[]
+  unsnapshotted: {
+    name: string
+    usedBytes: number
+  }[]
   totalReplicatedBytes: number
-}
-
-export async function loadBackups(): Promise<BackupsData> {
-  const facts = await hostFacts()
-  const datasets = facts.datasets.filter((d) => d.name.includes('/'))
-
-  return {
-    pairs: facts.replication,
-    coverage: datasets
-      .filter((d) => d.snapshots > 0)
-      .map((d) => ({ name: d.name, snapshots: d.snapshots, usedBytes: d.usedBytes }))
-      .sort((a, b) => b.usedBytes - a.usedBytes),
-    unsnapshotted: datasets
-      .filter((d) => d.snapshots === 0)
-      .map((d) => ({ name: d.name, usedBytes: d.usedBytes }))
-      .sort((a, b) => b.usedBytes - a.usedBytes),
-    totalReplicatedBytes: facts.replication.reduce((n, p) => {
-      const target = facts.datasets.find((d) => d.name === p.target)
-      return n + (target?.usedBytes ?? 0)
-    }, 0),
-  }
 }

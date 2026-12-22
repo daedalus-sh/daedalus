@@ -2,9 +2,9 @@
 //! whether this box runs the `tv` module, whose subgen is its own provider,
 //! and the policy stored for it under the settings key `providers.box`.
 //!
-//! The policy comes from the passive copy, which holds that one settings
-//! row and no other (`daedalus_store::history::SETTINGS`); a copy not
-//! seeded yet is a failure, never an empty policy. `present` comes from the
+//! The policy is the store's one settings row
+//! (`daedalus_store::history::SETTINGS`); none is an empty policy, a store
+//! that cannot be read a failure. `present` comes from the
 //! modules export, read as `makeCtx` reads it. Node declares no input.
 use super::super::feeds::snapshot;
 use super::super::machines::with_reader;
@@ -32,7 +32,7 @@ pub(super) async fn box_providers(env: &Env, value: Value) -> Reply {
 
 /// `boxProviders`' two reads (host/providers/fleet.ts), for the gateway
 /// sync: whether the `tv` module runs, and the stored policy when
-/// `isBoxProviderPolicy` accepts it. A copy that cannot be read fails.
+/// `isBoxProviderPolicy` accepts it. A store that cannot be read fails.
 pub(in crate::service::web) async fn box_policy(
     export: Option<&std::path::Path>,
 ) -> Result<(bool, Option<Value>), OpError> {
@@ -59,7 +59,7 @@ fn answer(present: bool, stored: Option<&J>) -> Reply {
 }
 
 /// `readSetting`'s row: the value of the row keyed `providers.box`, in the
-/// order its jsonb holds it.
+/// order its image holds it.
 fn stored(reader: &mut Reader) -> Result<Option<J>, OpError> {
     let read = reader.read(|view| {
         let mut found = None;
@@ -82,7 +82,7 @@ fn stored(reader: &mut Reader) -> Result<Option<J>, OpError> {
         Ok(found)
     });
     match read {
-        Ok(Some((_, found))) => Ok(found),
+        Ok(Some(found)) => Ok(found),
         _ => Err(OpError::Failed),
     }
 }
@@ -166,6 +166,29 @@ mod tests {
             answer(false, None).unwrap().get(),
             r#"{"present":false,"policy":{}}"#
         );
+    }
+
+    #[test]
+    fn a_fresh_host_has_no_policy_and_a_saved_one_is_read() {
+        use crate::controller::decisions::exec::mirror;
+        use crate::service::machines_owner::tail::write_setting;
+        let dir = std::env::temp_dir().join(format!("box-policy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("core.sqlite");
+        let mut store = daedalus_store::Store::open(&file).unwrap();
+        mirror::converge(&mut store).unwrap();
+        store.own_settings(None).unwrap();
+        let mut reader = Reader::open(&file).unwrap();
+        assert!(stored(&mut reader).unwrap().is_none());
+        let owner = store.machines_owner().unwrap().unwrap();
+        let value = serde_json::json!({"subgen": {"offer": true, "models": {}}});
+        write_setting(&mut store, owner.fence(), KEY, &value).unwrap();
+        let read = stored(&mut reader).unwrap();
+        assert_eq!(
+            answer(true, read.as_ref()).unwrap().get(),
+            r#"{"present":true,"policy":{"subgen":{"offer":true,"models":{}}}}"#
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

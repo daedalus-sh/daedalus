@@ -1,5 +1,4 @@
-//! A declared slice answers what the host's `.data.ts` it replaces wrote
-//! (a host module's `page/<category>.<tab>.data.ts`), with the
+//! A declared slice answers what its declaration says, with the
 //! keys in the declaration's order, which is nix's.
 use super::super::reports::{stringify, J};
 use super::super::{category, facts::Facts, load_module, Inventory, Selected};
@@ -64,7 +63,7 @@ fn a_host_only_tab_is_its_declared_slice() {
 #[test]
 fn a_declared_slice_merges_after_the_catalog_page() {
     let pages = Inventory::of(&listing(&[
-        ("calibre-web", &["media.calibre.data.ts", "media.calibre.page.tsx"]),
+        ("calibre-web", &["media.calibre.page.tsx"]),
         ("shelf-tools", &["media.calibre.page.tsx"]),
     ]))
     .with_declared(table(

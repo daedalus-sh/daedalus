@@ -273,7 +273,13 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(db.machine(&pid)?.is_none());
     assert!(registry.grants.leave_device(&key, &replacement).is_err());
     let stale = dir.0.join("prior");
-    fs::copy(&cfg.file, &stale)?;
+    // With its write-ahead log: the last commits may be there alone.
+    for part in ["", "-wal"] {
+        fs::copy(
+            format!("{}{part}", cfg.file.display()),
+            format!("{}{part}", stale.display()),
+        )?;
+    }
     write(
         cfg,
         &mut db,
@@ -389,15 +395,28 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(fs::read_to_string(&allow)?.contains(&other.node_id()));
     let after = db.mirror_position()?.1;
     assert_eq!(after, before + 1);
-    assert_eq!(db.mirrored_join(0)?, (0, false));
-    db.ack_mirror(1, after)?;
-    assert_eq!(db.mirrored_join(0)?, (after, true));
-    assert_eq!(db.mirrored_join(after)?, (after, false));
+    assert_eq!(db.journalled_join(0)?, (after, true));
+    assert_eq!(db.journalled_join(after)?, (after, false));
     // Reconnects neither reset an existing row nor emit another journal entry.
     let (_again, answer) = raw(&ctl, &old)?;
     assert!(answer.contains(r#""state":"approved""#));
     assert!(db.machine(&old.node_id())?.is_some_and(|r| r == saved));
     assert_eq!(db.mirror_position()?.1, after);
+    assert!(summary(&ctl, &other).unwrap().connected);
+    // The store held whole by another connection for longer than any one
+    // read waits: the links ask again and stay.
+    drop(db);
+    let holder = rusqlite::Connection::open(&cfg.file)?;
+    holder.busy_timeout(Duration::from_secs(5))?;
+    // The rollback journal, where a holder shuts readers out; the change waits
+    // for a moment between the links' own reads.
+    wait_for("the store to be the holder's alone", 5, || {
+        holder.pragma_update(None, "journal_mode", "delete").is_ok()
+    });
+    holder.execute_batch("BEGIN EXCLUSIVE")?;
+    std::thread::sleep(Duration::from_millis(1500));
+    holder.execute_batch("COMMIT")?;
+    std::thread::sleep(Duration::from_millis(300));
     assert!(summary(&ctl, &other).unwrap().connected);
     fs::write(&record, b"corrupt")?;
     wait_for("idle link to lose authority", 3, || {

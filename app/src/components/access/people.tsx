@@ -10,7 +10,7 @@ import { FIELD } from './frame'
 
 // An owner's list of people on the controller's own sign-in (wave 6.4.2):
 // each one's role, changed at once for their open sessions too, their open
-// sessions ended, and a new person added. The controller refuses anything
+// sessions ended, their sign-in switched off or on, and a new person added. The controller refuses anything
 // an owner may not do (the last owner stays one); this only draws it.
 
 const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: r }))
@@ -82,6 +82,22 @@ export function People({ onChanged }: { onChanged: () => void }) {
                 }
               >
                 End sessions
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  act(
+                    p.disabled ? 'people/enable' : 'people/disable',
+                    { username: p.username },
+                    p.disabled
+                      ? `${p.username} can sign in again.`
+                      : `${p.username} is signed out and can no longer sign in.`,
+                  )
+                }
+              >
+                {p.disabled ? 'Enable' : 'Disable'}
               </Button>
               <PocketIdLinkRow person={p} busy={busy} act={act} />
             </div>

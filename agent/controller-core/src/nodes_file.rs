@@ -225,17 +225,20 @@ pub enum Refusal {
 
 /// One binding to change in the same write: `alias` to `machine`'s `kind`
 /// provider and `model` (machine None: a withdrawal), chosen from the
-/// binding at `expected` (0: the alias had none).
+/// binding at `expected` (0: the alias had none). `floor` is the revision
+/// the gateway's writer already follows, above `expected` only when an older
+/// file was restored: the change is newer than both.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bind {
     pub alias: String,
     pub expected: u64,
+    pub floor: u64,
     pub machine: Option<String>,
     pub kind: String,
     pub model: String,
 }
 
-/// The bindings with `bind` applied: the alias's revision moves on by one
+/// The bindings with `bind` applied: the alias's revision moves on
 /// from the one it names. Err when that is not the alias's revision now.
 pub fn bound(held: &Bindings, bind: &Bind) -> Result<Bindings, Refusal> {
     let now = held.get(&bind.alias).map_or(0, |b| b.revision);
@@ -243,11 +246,11 @@ pub fn bound(held: &Bindings, bind: &Bind) -> Result<Bindings, Refusal> {
         return Err(Refusal::BindingStale);
     }
     let mut out = held.clone();
-    if bind.machine.is_none() && now == 0 {
-        // Nothing to withdraw: the alias was never bound.
+    if bind.machine.is_none() && now == 0 && bind.model.is_empty() {
+        // Nothing to withdraw: the alias was never bound nor served.
         return Ok(out);
     }
-    let revision = now.checked_add(1).ok_or(Refusal::Invalid)?;
+    let revision = now.max(bind.floor).checked_add(1).ok_or(Refusal::Invalid)?;
     out.insert(
         bind.alias.clone(),
         Binding {

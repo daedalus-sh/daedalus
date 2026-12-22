@@ -407,19 +407,6 @@ impl Ledger {
         Ok(name)
     }
 
-    /// Restore exactly the manifest-owned columns, retaining the build policy
-    /// and observed repository link, neither of which is a manifest column.
-    pub fn revert_owned_app(
-        &mut self,
-        m: &ManifestEntry,
-        facts: &Publishing<'_>,
-        now: i64,
-    ) -> Result<()> {
-        let tx = begin(&mut self.db)?;
-        revert(&tx, m, facts.secret_keys, now)?;
-        finish(tx, facts.policy)
-    }
-
     /// Restore only the applied manifest columns. Compare the registry to
     /// the exact preview before touching any row. A failed restore or final
     /// export rolls back both the apps and the draft.

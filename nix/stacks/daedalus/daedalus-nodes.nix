@@ -1,10 +1,8 @@
 # daedalus-nodes — the control plane's side of the machines that run the
 # agent: their LAN names, handed to the resolver by the root helper's
 # `nodes-dhcp` from what the controller reports (no rebuild). Their metrics
-# are the controller's (controller.nix scrapes its /nodes/metrics). And the
-# games the machines report: the change stream a passive mirror of the game
-# history reads (`fleet.daedalus.historyMirror`, below). Part of the
-# daedalus stack (daedalus.nix holds the switch); never imports its
+# are the controller's (controller.nix scrapes its /nodes/metrics). Part of
+# the daedalus stack (daedalus.nix holds the switch); never imports its
 # siblings.
 {
   config,
@@ -23,11 +21,7 @@ let
     operatorVars
     operatorHomeVars
     commitVars
-    controllerDir
     ;
-
-  # Who writes site/nodes.json (wave 6.3.3, the option below).
-  writer = config.fleet.daedalus.nodesWriter;
 
   # The committed file as this generation reads it (platform/site.nix), for
   # the Apply bar: with the controller as the writer a policy change is a
@@ -109,42 +103,27 @@ let
     ];
   };
 
-  # Area 6.3's change stream (wave 6.3.2). Node's game tables, `nodes` and
-  # the allowlisted `settings` rows (the reader is granted a view of those,
-  # never the table) stay the authority; assets/history-capture.sql adds
-  # triggers that queue
-  # every committed change, in commit order, in a bounded `history` schema
-  # beside them, and the controller follows that queue into its own store:
-  # a passive copy, compared with the source at its checkpoint
-  # (agent/src/service/history.rs). Off by default. Turning it off drops the
-  # capture again, on the next start of the unit.
-  mirror = config.fleet.daedalus.historyMirror.enable;
   historyDb = config.fleet.appDatabases.daedalus or null;
-  historyRole = "daedalus_history";
+  # The change stream the app's `settings` fed the controller's store with
+  # is removed, and the row the store takes over is kept in `historyRow`
+  # (assets/history-capture.sh).
   historyDir = "${config.fleet.machineState}/controller-history";
-  historyPassFile = "${historyDir}/pgpass";
-  psql = pkgs.postgresql;
+  historyRow = "${historyDir}/providers-box.json";
   capture = pkgs.writeShellApplication {
     name = "daedalus-history-capture";
     runtimeInputs = [
       pkgs.podman
       pkgs.coreutils
-      pkgs.gnugrep
     ];
     runtimeEnv = {
-      MODE = if mirror then "install" else "remove";
       DB = "daedalus";
-      ROLE = historyRole;
-      PASSFILE = historyPassFile;
-      SQL = "${./assets/history-capture.sql}";
+      ROLE = "daedalus_history";
+      PASSFILE = "${historyDir}/pgpass";
+      ROW = historyRow;
     };
     text = builtins.readFile ./assets/history-capture.sh;
   };
-  # Who owns the machines (wave 6.3.4, the option below): the controller,
-  # on every host since 6.3.6, its store their only copy. The role it once
-  # wrote the passive copy with only reads the app's `node_tunnels` now.
-  machinesOwner = config.fleet.daedalus.machinesOwner;
-  machinesRust = machinesOwner == "rust";
+  # The role the Apply calls the publication fence with (wave 6.10.1).
   machinesRole = "daedalus_machines";
   machinesDir = "${config.fleet.machineState}/controller-machines";
   machinesPassFile = "${machinesDir}/pgpass";
@@ -166,36 +145,6 @@ let
 in
 
 {
-  options.fleet.daedalus.historyMirror.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = true;
-    description = ''
-      Capture every change to the app's allowlisted `settings` rows
-      (`providers.box`) into a bounded, ordered queue on the shared
-      cluster, and keep a passive copy of them in the controller's store,
-      compared with the source at its checkpoint; the same store holds the
-      game and runner history, which since 6.3.6 is its own. On by default:
-      the controller owns the machines on every host and needs it. Off
-      removes the capture.
-    '';
-  };
-
-  options.fleet.daedalus.machinesOwner = lib.mkOption {
-    type = lib.types.enum [ "rust" ];
-    default = "rust";
-    description = ''
-      Who owns the machines (Daedalus 1.0 wave 6.3.4): the controller, its
-      store the only copy of the registry, the game history and the runner
-      tables. Since 6.3.6 there is no other value: the app's `nodes`, game
-      and runner tables are gone, and with them the passive copy and the way
-      back to `node` (a pre-6.3.6 snapshot and dump are that way back). A
-      fresh host's controller enrolls the family and owns it from an empty
-      registry; a host whose family Node still owns must hand it to Rust
-      with a pre-6.3.6 engine first. `node_tokens` and `node_tunnels` stay
-      the app's until 6.4.3. Needs `historyMirror.enable`.
-    '';
-  };
-
   options.fleet.daedalus.gatewayUrl = lib.mkOption {
     type = lib.types.nullOr (lib.types.strMatching "https://[^/]+");
     default = null;
@@ -223,31 +172,11 @@ in
     '';
   };
 
-  options.fleet.daedalus.nodesWriter = lib.mkOption {
-    type = lib.types.enum [ "core" ];
-    default = "core";
-    description = ''
-      Who writes `site/nodes.json`: the controller (Daedalus 1.0 wave
-      6.3.3), which renders it on every policy change, the root helper's
-      `nodes-file` verb committing that one path under the rebuild lock, at
-      once; an Apply never writes it, and rebuilds when it moved since the
-      running generation. `legacy` (every Apply rendering it from the app's
-      nodes table) went with that table in 6.3.6.
-    '';
-  };
-
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
-      # Wave 6.3.4's role, which since 6.3.6 only reads `node_tunnels`.
       (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        assertions = [
-          {
-            assertion = machinesRust -> mirror;
-            message = "fleet.daedalus.machinesOwner = \"rust\" needs fleet.daedalus.historyMirror.enable: the controller's store holds the game history beside the copy of the app's settings it follows.";
-          }
-        ];
         systemd.services.daedalus-machines-writer = {
-          description = "Converge the role the controller reads the app's node_tunnels with";
+          description = "Converge the role the controller calls the Apply's publication fence with";
           requires = [ "podman-pg.service" ];
           after = [
             "podman-pg.service"
@@ -275,17 +204,7 @@ in
         fleet.daedalus.viewer.units = [ "daedalus-machines-writer" ];
       })
 
-      # The controller's half: who owns the machines, and the psql child
-      # that reads `node_tunnels` and writes `providers.box` through the
-      # role's one function (the history mirror's TLS door).
-      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        # At `rust` the app writes no row of `nodes`: its own writes (a
-        # sighting, a policy request, device facts, a log-in's or a
-        # pairing's row) go to the controller's `machines.write`
-        # (app/src/host/machines-door.ts).
-        fleet.dashboard.machines-owner.env = lib.mkIf machinesRust {
-          DAEDALUS_MACHINES_OWNER = "rust";
-        };
+      {
         # A machine that left still holding its token or tunnel is a fault:
         # where the controller does not hold enrollment, nothing removes
         # them, and it lists each beside its store (machines_owner/tail.rs).
@@ -296,10 +215,7 @@ in
           } ./assets/census-machines-cleanup.sh;
         };
         systemd.services.daedalus-controller = {
-          wants = [ "daedalus-machines-writer.service" ];
-          after = [ "daedalus-machines-writer.service" ];
           environment = {
-            DAEDALUS_MACHINES_OWNER = machinesOwner;
             DAEDALUS_GATEWAY_URL = lib.mkIf (
               config.fleet.daedalus.gatewayUrl != null
             ) config.fleet.daedalus.gatewayUrl;
@@ -309,7 +225,26 @@ in
             # The DHCP lines the host keeps from the last `nodes-dhcp`
             # (root's, 0644): handed over again only when they differ.
             DAEDALUS_NODES_DHCP_KEPT = "${verbsDir}/nodes-dhcp-hosts";
-            DAEDALUS_MACHINES_PSQL = "${psql}/bin/psql";
+          };
+        };
+      }
+
+      # The controller's half: the fence's psql child, and the kept row.
+      # `wants`, not `requires`: neither unit may hold the controller down,
+      # which asks for the row again on every turn of the machines' owner.
+      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
+        systemd.services.daedalus-controller = {
+          wants = [
+            "daedalus-machines-writer.service"
+            "daedalus-history-capture.service"
+          ];
+          after = [
+            "daedalus-machines-writer.service"
+            "daedalus-history-capture.service"
+          ];
+          environment = {
+            DAEDALUS_APP_SETTING = historyRow;
+            DAEDALUS_MACHINES_PSQL = "${pkgs.postgresql}/bin/psql";
             DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
             DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [
               "host=postgres.${config.fleet.baseDomain}"
@@ -327,22 +262,13 @@ in
       })
 
       (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        assertions = [
-          {
-            assertion = lib.versionAtLeast psql.version "17";
-            message = "fleet.daedalus.historyMirror needs libpq 17 or later for the cluster's direct-TLS door.";
-          }
-        ];
-        # Every start of the cluster runs it again: a crash empties the
-        # queue (it is unlogged), and the bootstrap starts a new epoch.
         systemd.services.daedalus-history-capture = {
-          description = "Converge the game history change stream on the control plane's database";
+          description = "Remove the history change stream from the control plane's database";
           requires = [ "podman-pg.service" ];
           after = [
             "podman-pg.service"
             "state-paths.service"
             "app-db-daedalus-bootstrap.service"
-            "podman-app-daedalus.service"
           ];
           wantedBy = [
             "multi-user.target"
@@ -359,42 +285,9 @@ in
           };
           unitConfig.StartLimitIntervalSec = 0;
         };
-        # The pgpass's directory, the operator's and no one else's.
         fleet.statePaths.${historyDir}.mode = "0700";
         fleet.monitoredJobs.daedalus-history-capture = { };
         fleet.daedalus.viewer.units = [ "daedalus-history-capture" ];
-      })
-
-      # The controller's half: a psql child, as the read-only role, over the
-      # cluster's TLS door (verify-full against the system trust store), its
-      # password in a pgpass file only the child is pointed at.
-      (lib.mkIf (mirror && config.fleet.modules.app-db.enable && historyDb != null) {
-        # After the capture has minted the reader's pgpass and granted the
-        # role: started before it, the first reads fail their sign-in.
-        # `wants`, not `requires`: a capture waiting on the app's migrations
-        # must not hold the controller down; the mirror retries on its own.
-        systemd.services.daedalus-controller = {
-          wants = [ "daedalus-history-capture.service" ];
-          after = [ "daedalus-history-capture.service" ];
-        };
-        systemd.services.daedalus-controller.environment = {
-          DAEDALUS_HISTORY_PSQL = "${psql}/bin/psql";
-          DAEDALUS_HISTORY_PASSFILE = historyPassFile;
-          DAEDALUS_HISTORY_STATUS = "${controllerDir}/history-mirror.json";
-          DAEDALUS_HISTORY_DSN = lib.concatStringsSep " " [
-            "host=postgres.${config.fleet.baseDomain}"
-            "port=5432"
-            "dbname=daedalus"
-            "user=${historyRole}"
-            "sslmode=verify-full"
-            "sslnegotiation=direct"
-            "sslrootcert=${config.security.pki.caBundle}"
-            "connect_timeout=10"
-            "keepalives_idle=30"
-            "tcp_user_timeout=30000"
-            "application_name=daedalus-history"
-          ];
-        };
       })
 
       {
@@ -403,7 +296,7 @@ in
         # Who writes site/nodes.json, and the file this generation was built
         # from (app host/contract/domains/nodes.ts).
         fleet.export.domains.nodes.data = {
-          inherit writer;
+          writer = "core";
           built = builtNodes;
         };
 
@@ -459,11 +352,10 @@ in
       }
 
       # site/nodes.json, committed as the controller rendered it
-      # (host/nodes-file.sh): only with the controller as its writer, and
-      # asked only by the controller's `nodes.write_file`, which refuses the
+      # (host/nodes-file.sh), asked only by the controller's `nodes.write_file`, which refuses the
       # verb to `root.run`. Root for the lock under /run/lock; the writes drop
       # to the operator. A refusal is the app's to retry, so it does not mail.
-      (lib.mkIf (writer == "core") (mkRootVerb {
+      (mkRootVerb {
         verb = "nodes-file";
         unit = "daedalus-nodes-file";
         description = "Commit site/nodes.json as the controller rendered it";
@@ -478,7 +370,7 @@ in
           after = [ "network-online.target" ];
           wants = [ "network-online.target" ];
         };
-      }))
+      })
     ]
   );
 }

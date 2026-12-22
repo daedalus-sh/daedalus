@@ -1,8 +1,6 @@
-//! 6.3.4, dormant: the writes Node makes to a machine's row by itself, not
-//! on anyone's decision, through the controller once Rust owns the family
-//! (`machines.write`, api/wire.rs). Each is the one Node's repository runs
-//! on `nodes` today, done on the registry instead, so that at `rust` the
-//! controller is the only writer: the controller's sightings
+//! The writes to a machine's row that are nobody's decision
+//! (`machines.write`, api/wire.rs), done on the registry, whose only writer
+//! is the controller. Each is the one Node's repository ran on `nodes`: the controller's sightings
 //! (lib/repo/nodes.ts `writeObserved`), a machine's own policy request
 //! (`writePolicyRequest`), a phone's device facts (`writeDevice`), and the
 //! `nodes` rows of a Mac's log-in and a phone's pairing (lib/repo/enroll.ts
@@ -10,7 +8,7 @@
 //! tickets and tokens stay Node's until 6.4.3.
 //!
 //! Every write is one run under the owner's fence: admitted, begun, the
-//! registry written and journalled for the `nodes` copy, settled. Nothing
+//! registry written and journalled, settled. Nothing
 //! here is an effect outside the store, so a write either lands whole or
 //! answers an error, and its run is settled either way.
 use super::{text, Executor, Fence, Image, Request, Store, FAMILY};
@@ -80,6 +78,7 @@ pub fn write(store: &mut Store, c: &Call<'_>, kind: &str, input: &Value) -> Resu
         Admission::New(run) => run,
         Admission::Existing(_) => bail!("this write ran already"),
     };
+    let _running = super::Running::start(store, run);
     store.begin_effect(c.fence, run, request, true)?;
     let written = if rows.is_empty() {
         Ok(())

@@ -6,21 +6,7 @@
 # code is minted into the controller's store, which only the operator (and
 # root) can open. Nothing in the browser can mint one.
 #
-# Parameters: STORE (the controller's store), OPERATOR (who owns it), SITE
-# (the control plane's origin).
-
-setup=(env DAEDALUS_CONTROLLER_STORE="$STORE" DAEDALUS_WEB_SIGNIN=alongside
-  daedalus-agent access setup)
+# Parameters: those of access-agent.sh.
 
 echo "Enter the code below at $SITE/access/setup" >&2
-if [ "$(id -un)" = "$OPERATOR" ]; then
-  "${setup[@]}"
-elif [ "$(id -u)" -eq 0 ]; then
-  # The store is the operator's: open it as them, never as root, so the
-  # file keeps its owner.
-  setpriv --reuid="$OPERATOR" --regid="$(id -g "$OPERATOR")" --init-groups -- \
-    "${setup[@]}"
-else
-  echo "run this as $OPERATOR, or with sudo" >&2
-  exit 1
-fi
+access_agent setup

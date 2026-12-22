@@ -1,15 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  controllerCurrent,
-  controllerDaily,
-  controllerHistory,
-  controllerMetric,
-  controllerSummary,
-  directMetricSelection,
-  metricSelection,
-  runOnControllerSocket,
-  tabInputSelection,
-} from './bridge'
+import { controllerMetric, directMetricSelection, runOnControllerSocket } from './bridge'
 import { dispatch } from './dispatch'
 
 const { invoke, state } = vi.hoisted(() => ({
@@ -29,6 +19,7 @@ vi.mock('./legacy.gen', () => ({
     ['profile.account', { admin: false, call: invoke }],
     ['apps.list', { admin: false, call: invoke }],
     ['tab.read', { admin: false, read: true, call: invoke }],
+    ['machine.report', { admin: false, call: invoke }],
     ['apps.variable_reveal', { admin: true, call: invoke }],
     ['apply', { admin: true, call: invoke }],
   ]),
@@ -47,79 +38,6 @@ function call(id: string, revision = 'one', required = 'owner') {
     }),
   )
 }
-
-it('requires exact no-argument registry operations and distinct challenges', () => {
-  const challenge = 'registry-images-' + 'a'.repeat(32)
-  expect(directMetricSelection('registry.images_tab', undefined, challenge)).toBe('registry-images')
-  expect(directMetricSelection('registry.packages_tab', null, challenge)).toBeUndefined()
-  expect(directMetricSelection('registry.images_tab', {}, challenge)).toBeUndefined()
-  expect(directMetricSelection('tab.read', null, challenge)).toBeUndefined()
-  expect(
-    directMetricSelection('registry.packages_tab', null, challenge.replace('images', 'packages')),
-  ).toBe('registry-packages')
-  // Only inputs, without the metrics: the registry tab's other inputs.
-  const inputs = 'inputs-' + 'a'.repeat(32)
-  expect(directMetricSelection('registry.images_tab', null, inputs)).toBe('inputs')
-  expect(directMetricSelection('registry.images_tab', {}, inputs)).toBeUndefined()
-  expect(directMetricSelection('builds.builder_tab', null, inputs)).toBeUndefined()
-  expect(tabInputSelection('registry.images.catalog', 'registry', 'images')).toBeDefined()
-  expect(tabInputSelection('registry.packages.stats', 'registry', 'images')).toBeUndefined()
-})
-it('keeps registry lists and single app scopes distinct', () => {
-  const nonce = 'b'.repeat(32)
-  const list = 'apps-list-' + nonce
-  const detail = 'apps-get-' + nonce
-  expect(directMetricSelection('apps.list', undefined, list)).toBe('apps-list')
-  expect(directMetricSelection('apps.list', {}, list)).toBeUndefined()
-  expect(directMetricSelection('apps.list', undefined, detail)).toBeUndefined()
-  expect(directMetricSelection('apps.get', { name: 'demo' }, detail)).toBe('apps-get')
-  expect(directMetricSelection('apps.get', { name: 'demo' }, list)).toBeUndefined()
-  expect(directMetricSelection('apps.get', { name: 'other|demo' }, detail)).toBeUndefined()
-  expect(directMetricSelection('apps.get', { name: 'demo', extra: true }, detail)).toBeUndefined()
-})
-it('binds app metrics to the exact validated tab', () => {
-  const input = { tab: 'overview', name: 'demo', accessWindow: '7d' }
-  for (const [id, key] of [
-    ['settings.integration_status', 'settings-mail'],
-    ['builds.builder_tab', 'builder-rejected'],
-  ] as const) {
-    const nonce = key + '-' + 'a'.repeat(32)
-    expect(directMetricSelection(id, null, nonce)).toBe(key)
-    expect(directMetricSelection(id, {}, nonce)).toBeUndefined()
-    expect(directMetricSelection('registry.images_tab', null, nonce)).toBeUndefined()
-  }
-  const challenge = 'app-overview-' + 'b'.repeat(32)
-  const run = (data: unknown) => directMetricSelection('registry.app_tab', data, challenge)
-  expect(run(input)).toBe('app-overview')
-  for (const mode of ['volume', 'complete', 'activity', 'access']) {
-    const key = challenge.replace('overview', mode)
-    const tab = mode === 'access' ? 'access' : mode === 'activity' ? 'deployments' : 'overview'
-    expect(directMetricSelection('registry.app_tab', { ...input, tab }, key)).toBe('app-' + mode)
-    expect(directMetricSelection('registry.app_tab', { ...input, tab: 'vpn' }, key)).toBeUndefined()
-    expect(
-      directMetricSelection('registry.app_tab', { ...input, tab, name: 'a|b' }, key),
-    ).toBeUndefined()
-  }
-  const vpn = { ...input, tab: 'vpn' }
-  expect(run(vpn)).toBeUndefined()
-  expect(directMetricSelection('registry.app_tab', vpn, challenge.replace('overview', 'vpn'))).toBe(
-    'app-vpn',
-  )
-  for (const patch of [
-    { name: 'bad|app' },
-    { tab: 'database' },
-    { accessWindow: '1y' },
-    { extra: true },
-  ])
-    expect(run({ ...input, ...patch })).toBeUndefined()
-  expect(
-    directMetricSelection(
-      'registry.app_tab',
-      { ...input, tab: 'database' },
-      challenge.replace('overview', 'database'),
-    ),
-  ).toBe('app-database')
-})
 
 describe('legacy operation boundary', () => {
   it('keeps socket provenance local to the request and checks privileges on every call', async () => {
@@ -197,144 +115,50 @@ it('refuses ungranted reads and writes after a role reduction', async () => {
   }
 })
 
-it('keeps the daily handoff request-local and rechecks the owner after composition', async () => {
-  const challenge = '0123456789abcdef0123456789abcdef'
-  const load = (tab: string, selected: boolean, prefix = '', module = 'network') =>
+const MACHINE = { id: '0123456789abcdef', board: false, macos: true, browsers: false, ios: false }
+
+it('keeps the metric handoff request-local and rechecks the owner after composition', async () => {
+  const challenge = 'node-cpu-0123456789abcdef0123456789abcdef'
+  const load = (selected: string | null, id = 'machine.report', input: unknown = MACHINE) =>
     runOnControllerSocket(() =>
       dispatch(
-        new Request('https://controller.invalid/api/controller/tab.read', {
+        new Request('https://controller.invalid/api/controller/' + id, {
           method: 'POST',
           headers: {
             origin: 'https://controller.invalid',
             'content-type': 'application/json',
             'x-controller-revision': 'one',
             'x-controller-required': 'owner',
-            ...(selected ? { 'x-controller-daily': prefix + challenge } : {}),
+            ...(selected === null ? {} : { 'x-controller-daily': selected }),
           },
-          body: JSON.stringify({
-            id: 'tab.read',
-            version: 1,
-            revision: 'one',
-            requestId: 'r',
-            input: { module, tab },
-          }),
+          body: JSON.stringify({ id, version: 1, revision: 'one', requestId: 'r', input }),
         }),
       ),
     )
   invoke.mockClear()
   try {
-    expect((await load('dns', true)).status).toBe(403)
+    // The controller's own operations take no handoff here since 6.10.1.
+    const nonce = challenge.slice(-32)
+    expect((await load(challenge, 'tab.read', { module: 'network', tab: 'proxy' })).status).toBe(
+      403,
+    )
+    expect((await load(nonce, 'tab.read', { module: 'network', tab: 'proxy' })).status).toBe(403)
+    expect((await load('apps-list-' + nonce, 'apps.list', null)).status).toBe(403)
+    expect((await load(nonce)).status).toBe(403)
     expect(invoke).not.toHaveBeenCalled()
     invoke.mockImplementation(async () => {
       await Promise.resolve()
-      const selected = controllerMetric()
-      if (controllerCurrent()) return controllerHistory() ? 'general' : 'current'
-      if (controllerHistory()) return 'history'
-      if (controllerSummary()) return controllerDaily() ? 'both' : 'summary'
-      return controllerDaily() ? 'delegated' : (selected ?? 'original')
+      return controllerMetric() ?? 'original'
     })
-    for (const [module, tab, key] of [
-      ['communications', 'relay', 'relay-logs'],
-      ['monitoring', 'alerts', 'alert-mail'],
-    ] as const) {
-      expect((await load('matrix', true, key + '-', module)).status).toBe(403)
-      expect((await load(tab, true, key + '-', 'network')).status).toBe(403)
-      expect((await (await load(tab, true, key + '-', module)).json()).value).toBe(key)
-    }
-    for (const key of ['proton-complete', 'proton-logs']) {
-      expect((await load('matrix', true, key + '-', 'communications')).status).toBe(403)
-      expect((await load('proton', true, key + '-', 'network')).status).toBe(403)
-      expect((await (await load('proton', true, key + '-', 'communications')).json()).value).toBe(
-        key,
-      )
-    }
-    for (const key of ['inbound-complete', 'ddns-logs']) {
-      expect((await load('proxy', true, key + '-')).status).toBe(403)
-      expect((await load('wireguard', true, key + '-', 'monitoring')).status).toBe(403)
-      expect((await (await load('wireguard', true, key + '-')).json()).value).toBe(key)
-    }
-    expect((await load('proxy', true, 'inbound-')).status).toBe(403)
-    expect((await load('wireguard', true, 'general-')).status).toBe(403)
-    expect((await (await load('wireguard', true, 'inbound-')).json()).value).toBe('inbound')
-    for (const tab of ['outbound', 'intercept']) {
-      expect((await load('wireguard', true, tab + '-')).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-')).json()).value).toBe(tab)
-    }
-    for (const tab of ['matrix', 'proton']) {
-      expect((await load(tab, true, tab + '-', 'system')).status).toBe(403)
-      expect((await load(tab, true, 'host-', 'communications')).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-', 'communications')).json()).value).toBe(tab)
-    }
-    for (const tab of ['cleanup', 'wanted']) {
-      const key = 'media-' + tab + '-'
-      expect((await load(tab, true, key, 'network')).status).toBe(403)
-      expect((await (await load(tab, true, key, 'media')).json()).value).toBe('media-' + tab)
-    }
-    for (const tab of ['minecraft', 'factorio']) {
-      for (const key of [tab + '-logs', tab + '-complete']) {
-        expect(
-          (await load(tab === 'minecraft' ? 'factorio' : 'minecraft', true, key + '-', 'gaming'))
-            .status,
-        ).toBe(403)
-        expect((await (await load(tab, true, key + '-', 'gaming')).json()).value).toBe(key)
-      }
-    }
-    for (const key of ['loki-stats', 'monitor-complete']) {
-      expect((await load('metrics', true, key + '-', 'monitoring')).status).toBe(403)
-      expect((await load('logs', true, key + '-', 'system')).status).toBe(403)
-      expect((await (await load('logs', true, key + '-', 'monitoring')).json()).value).toBe(key)
-    }
-    for (const tab of ['metrics', 'probes', 'logs']) {
-      expect((await load(tab, true, 'monitor-' + tab + '-', 'system')).status).toBe(403)
-      expect((await load(tab, true, 'host-', 'monitoring')).status).toBe(403)
-      expect(
-        (await (await load(tab, true, 'monitor-' + tab + '-', 'monitoring')).json()).value,
-      ).toBe('monitor-' + tab)
-    }
-    for (const [tab, scope, wrong] of [
-      ['photos', 'home', 'media'],
-      ['calibre', 'media', 'home'],
-      ['minecraft', 'gaming', 'media'],
-      ['factorio', 'gaming', 'network'],
-      ['downloaders', 'media', 'network'],
-      ['gateway', 'ai', 'network'],
-      ['jellyfin', 'media', 'home'],
-    ] as const) {
-      expect((await load(tab, true, tab + '-', wrong)).status).toBe(403)
-      expect((await load(tab, true, 'host-', scope)).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-', scope)).json()).value).toBe(tab)
-    }
-    for (const tab of ['build', 'host', 'memory', 'disks']) {
-      expect((await load(tab, true, tab + '-', 'database')).status).toBe(403)
-      expect((await load(tab, true, 'garage-', 'system')).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-', 'system')).json()).value).toBe(tab)
-    }
-    for (const tab of ['postgres', 'garage']) {
-      expect((await load(tab, true, tab + '-')).status).toBe(403)
-      expect((await load(tab, true, 'general-', 'database')).status).toBe(403)
-      expect((await (await load(tab, true, tab + '-', 'database')).json()).value).toBe(tab)
-    }
-    const [daily, legacy] = await Promise.all([load('proxy', true), load('proxy', false)])
-    expect(daily.headers.get('x-controller-daily')).toBe(challenge)
-    expect((await daily.json()).value).toBe('delegated')
-    expect((await legacy.json()).value).toBe('original')
-    expect((await load('proxy', true, 'history-')).status).toBe(403)
-    expect((await load('general', true, 'both-')).status).toBe(403)
-    expect((await (await load('general', true, 'history-')).json()).value).toBe('history')
-    for (const mode of ['current', 'general']) {
-      expect((await load('proxy', true, mode + '-')).status).toBe(403)
-      expect((await (await load('general', true, mode + '-')).json()).value).toBe(mode)
-    }
-    for (const mode of ['both', 'summary']) {
-      const response = await load('proxy', true, mode + '-')
-      expect((await response.json()).value).toBe(mode)
-    }
-    expect((await load('proxy', true, 'all-')).status).toBe(403)
+    const [handed, plain] = await Promise.all([load(challenge), load(null)])
+    expect(handed.headers.get('x-controller-daily')).toBe(challenge)
+    expect((await handed.json()).value).toBe('node-cpu')
+    expect((await plain.json()).value).toBe('original')
     invoke.mockImplementationOnce(async () => {
       state.admin = false
       return 'private'
     })
-    expect((await load('proxy', true)).status).toBe(403)
+    expect((await load(challenge)).status).toBe(403)
   } finally {
     state.admin = true
     invoke.mockReset()
@@ -343,7 +167,7 @@ it('keeps the daily handoff request-local and rechecks the owner after compositi
 
 it('binds the machine CPU scope to the report and its existing boolean flags', () => {
   const challenge = 'node-cpu-' + 'c'.repeat(32)
-  const input = { id: '0123456789abcdef', board: false, macos: true, browsers: false, ios: false }
+  const input = MACHINE
   const select = (value: unknown) => directMetricSelection('machine.report', value, challenge)
   expect(select(input)).toBe('node-cpu')
   expect(select({ id: input.id })).toBe('node-cpu')
@@ -499,17 +323,5 @@ describe('authorize-only', () => {
     } finally {
       state.verdict = 'proxied'
     }
-  })
-})
-
-describe('tab inputs the controller fills', () => {
-  it('admits only known ids of the tab asked, once each', () => {
-    const ids = 'database.postgres.version'
-    expect(tabInputSelection(ids, 'database', 'postgres')).toEqual(new Set([ids]))
-    expect(tabInputSelection(ids, 'database', 'garage')).toBeUndefined()
-    expect(tabInputSelection(`${ids},${ids}`, 'database', 'postgres')).toBeUndefined()
-    expect(tabInputSelection('', 'database', 'postgres')).toBeUndefined()
-    expect(tabInputSelection('toString', 'database', 'postgres')).toBeUndefined()
-    expect(metricSelection(`inputs-${'a'.repeat(32)}`, 'database', 'postgres')).toBe('inputs')
   })
 })

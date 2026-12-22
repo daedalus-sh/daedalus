@@ -2,7 +2,7 @@
 //! ended, kept after its caller stopped listening. The helper only relays to
 //! the connection that asked; a page opened mid-run, or one whose request was
 //! answered the moment the unit started (`root.run` with `detach`), reads the
-//! run here instead (`root.follow`, `root.runs`). Bounded per run
+//! run here instead (`root.follow`). Bounded per run
 //! (`MAX_LINES`, `MAX_BYTES`, the oldest lines go first) and in time (a
 //! finished run is forgotten after `KEEP`, and at most `MAX_RUNS` are kept).
 //! In memory only: a controller restart forgets them, while the units, their

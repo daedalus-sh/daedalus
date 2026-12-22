@@ -1,7 +1,10 @@
-//! A detached root start is not completion. The PG claim spans the old and
-//! new owners, including rollback. Rust also checks the SQLite owner when it
-//! pins the projected registry and checks it again immediately before start.
-//! Uncertain results never release on a timer.
+//! A detached root start is not completion. One publication of the registry
+//! at a time, an Apply or a direct registration: the controller's store
+//! admits either only while neither is unsettled, in one write transaction
+//! (store `apply_ops`), and checks the ledger's owner there and again
+//! immediately before the start. Nothing settles on a timer: an Apply from
+//! its status or its commit (`reconcile`), a registration from its status
+//! file and the bytes on disk (`settle_registration`).
 use super::*;
 use daedalus_deploy::{
     apps::{self, App},
@@ -9,9 +12,12 @@ use daedalus_deploy::{
     ledger::Ledger,
     ojson::OJson,
 };
-use daedalus_store::ownership::{Admission, Executor, Fence, Observation, Request};
+use daedalus_store::ownership::{Executor, Fence, Observation};
 use sha2::{Digest, Sha256};
 use std::sync::{Mutex, MutexGuard};
+
+/// The helper's verb that writes and commits a new app's entry (host/register.sh).
+const REGISTER_VERB: &str = "register";
 
 static PUBLICATION: Mutex<()> = Mutex::new(());
 pub(super) fn lock() -> Result<MutexGuard<'static, ()>, ApiError> {
@@ -77,51 +83,6 @@ impl Owner {
             generation: self.generation,
         })
     }
-    /// The publication fence on the shared cluster (deploy-gate.sql's
-    /// `apply_gate`), called by this controller through its psql child as
-    /// the machines role (wave 6.10.1; Node's `POST
-    /// /api/controller/apply-inputs` made the same call before). Only the
-    /// operation's id and the action reach SQL, both checked here first.
-    pub(super) fn gate(&self, id: &str, action: &str) -> Result<(), ApiError> {
-        let mut sql =
-            crate::controller::decisions::exec::mirror::Psql::from_env().ok_or_else(blocked)?;
-        self.gate_with(&mut sql, id, action)
-    }
-    pub(super) fn gate_with(
-        &self,
-        sql: &mut dyn crate::controller::decisions::exec::mirror::Sql,
-        id: &str,
-        action: &str,
-    ) -> Result<(), ApiError> {
-        sql.run(&self.gate_script(id, action)?)
-            .map(drop)
-            .map_err(|_| blocked())
-    }
-    /// The one script a gate call runs: read write (the role's sessions
-    /// default to read only), read committed, as the function requires, and
-    /// the two limits Node's client set on every session (host/db.ts:
-    /// statement 15 s, idle in a transaction 30 s).
-    pub(super) fn gate_script(&self, id: &str, action: &str) -> Result<String, ApiError> {
-        if id.len() != 16 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-            return Err(blocked());
-        }
-        if !matches!(action, "claim" | "check" | "finish" | "release") {
-            return Err(blocked());
-        }
-        let owner = if self.epoch.is_some() {
-            "rust"
-        } else {
-            "legacy"
-        };
-        Ok(format!(
-            "BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE;
-SET LOCAL statement_timeout='15s';
-SET LOCAL idle_in_transaction_session_timeout='30s';
-SELECT deploy_history.apply_gate('{owner}',{}::bigint,'{action}','daeda1a500004000{id}'::uuid);
-COMMIT;",
-            self.generation
-        ))
-    }
 }
 fn rows(f: Fence) -> Result<Vec<App>, ApiError> {
     let path = std::env::var_os("DAEDALUS_CONTROLLER_STORE").ok_or_else(blocked)?;
@@ -176,47 +137,16 @@ pub(super) fn project(f: &mut Fetched) -> Result<(), ApiError> {
     }
 }
 
-/// The PostgreSQL publication fence, as the controller drives it.
-pub(super) trait Gate {
-    fn act(&self, id: &str, action: &str) -> Result<(), ApiError>;
-}
-impl Gate for Owner {
-    fn act(&self, id: &str, action: &str) -> Result<(), ApiError> {
-        self.gate(id, action)
-    }
-}
-
-/// Release a recorded operation's claim BEFORE its row is settled. A claim
-/// already gone is no error: the operation was recorded before the gate, an
-/// earlier release lost its settle, or the transfer operator reconciled it.
-/// Settling first could strand a claim that no later Apply releases, and the
-/// claim's unique effect would then refuse every later Apply.
-pub(super) fn settle_released<G: Gate + ?Sized>(
-    gate: Option<&G>,
-    id: &str,
-    settle: impl FnOnce() -> Result<(), ApiError>,
-) -> Result<(), ApiError> {
-    if let Some(gate) = gate {
-        gate.act(id, "release")?;
-    }
-    settle()
-}
-pub(super) fn release(id: &str) -> Result<(), ApiError> {
-    settle_released(Owner::configured()?.as_ref(), id, || Ok(()))
-}
-
 pub(in crate::controller::api) struct Lease {
     owner: Owner,
     id: String,
-    planned: bool,
-    activity: Option<i64>,
-    register_digest: Option<String>,
+    registration: bool,
 }
 impl Lease {
     /// A direct registration's durable admission and the root status file
     /// must identify the same run, including after a controller restart.
     pub(in crate::controller::api) fn registration_run(&self) -> Option<String> {
-        self.register_digest.as_ref().map(|_| self.id.clone())
+        self.registration.then(|| self.id.clone())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -230,23 +160,21 @@ impl Lease {
         before: &Fetched,
         commit: bool,
     ) -> Result<Option<Self>, ApiError> {
+        store
+            .apply_op_intent_with_registry(
+                id,
+                digest,
+                base,
+                actor,
+                owner.as_ref().and_then(Owner::fence),
+            )
+            .map_err(|e| unavailable(format!("the operation was not recorded: {e}")))?;
         let Some(owner) = owner else {
-            store
-                .apply_op_intent(id, digest, base, actor)
-                .map_err(|e| unavailable(format!("the operation was not recorded: {e}")))?;
             return Ok(None);
         };
-        owner.gate(id, "claim")?;
-        if store
-            .apply_op_intent_with_registry(id, digest, base, actor, owner.fence())
-            .is_err()
-        {
-            owner.gate(id, "finish")?;
-            return Err(blocked());
-        }
-        // A plan read before the lock was taken cannot authorize a newer
-        // registry, or a commit switch turned since (the store's, bound into
-        // the plan).
+        // A plan read before the operation was recorded cannot authorize a
+        // newer registry, or a commit switch turned since (the store's,
+        // bound into the plan).
         match fetch() {
             Ok(after)
                 if before.registry == after.registry
@@ -256,13 +184,10 @@ impl Lease {
                 Ok(Some(Self {
                     owner,
                     id: id.to_string(),
-                    planned: true,
-                    activity: None,
-                    register_digest: None,
+                    registration: false,
                 }))
             }
             _ => {
-                owner.gate(id, "release")?;
                 store
                     .apply_op_settle(id, State::NotApplied, None)
                     .map_err(|_| blocked())?;
@@ -270,144 +195,74 @@ impl Lease {
             }
         }
     }
-    pub(in crate::controller::api) fn direct(
-        p: &wire::RootRun,
-        id: &str,
-        registration: bool,
-    ) -> Result<Option<Self>, ApiError> {
-        if !matches!(p.verb.as_str(), "apply" | "register") {
-            return Ok(None);
-        }
-        let Some(owner) = Owner::configured()? else {
-            return Ok(None);
-        };
-        let payload = p.payload.as_deref().ok_or_else(blocked)?;
-        let mut activity = None;
-        if let Some(f) = owner.fence() {
-            if !registration && !secret_only(&p.verb, payload) {
-                return Err(blocked());
-            }
-            let digest = Sha256::digest(payload.as_bytes()).into();
-            let request = || Request {
-                principal: "controller",
-                operation: &p.verb,
-                target: "site/apps.json",
-                key: id,
-                intent: &digest,
-            };
-            let mut store = open_store()?;
-            owner.gate(id, "claim")?;
-            let Ok(Admission::New(n)) = store.admit(f, request(), true) else {
-                owner.gate(id, "finish")?;
-                return Err(blocked());
-            };
-            store
-                .begin_effect(f, n, request(), true)
-                .map_err(|_| blocked())?;
-            activity = Some(n);
-        } else {
-            if registration {
-                return Err(blocked());
-            }
-            owner.gate(id, "claim")?;
-        }
-        Ok(Some(Self {
-            owner,
-            id: id.to_string(),
-            planned: false,
-            activity,
-            register_digest: None,
-        }))
-    }
     pub(in crate::controller::api) fn check(&self) -> Result<(), ApiError> {
         if let Some(f) = self.owner.fence() {
             rows(f)?;
         }
-        self.owner.gate(&self.id, "check")
+        Ok(())
     }
-    pub(in crate::controller::api) fn completed(self, api: &Api, r: &wire::RootRunOk) {
-        if self.complete(api, r).is_err() {
+    /// The run ended, or its answer was lost (None).
+    pub(in crate::controller::api) fn completed(self, api: &Api, r: Option<&wire::RootRunOk>) {
+        if self.registration {
+            api.settle_registration_until_done();
+        } else if r.is_none_or(|r| self.complete(api, r).is_err()) {
             tracing::warn!("registry publication awaits reconciliation");
         }
     }
-    fn complete(self, api: &Api, r: &wire::RootRunOk) -> Result<(), ApiError> {
-        let observed = match r.outcome {
-            Some(wire::Outcome::Done) => Observation::Applied,
-            Some(wire::Outcome::Refused) => Observation::NotApplied,
+    fn complete(&self, api: &Api, r: &wire::RootRunOk) -> Result<(), ApiError> {
+        let applied = match r.outcome {
+            Some(wire::Outcome::Done) => true,
+            Some(wire::Outcome::Refused) => false,
             _ => return Err(blocked()),
         };
-        if self.planned {
-            let _guard = lock()?;
-            let mut store = open_store()?;
-            if matches!(observed, Observation::Applied) {
-                let status = fetch()?.status;
-                if status.operation.as_deref() != Some(&self.id)
-                    || status.id.as_deref() != Some(&r.run)
-                    || status.state != "done"
-                {
-                    return Err(blocked());
-                }
-                if store
-                    .apply_op_unsettled()
-                    .map_err(|_| blocked())?
-                    .is_some_and(|op| op.id == self.id)
-                {
-                    api.reconcile(&mut store, &status)?;
-                }
-                return Ok(());
-            }
-            // apply.run may have settled a refused start already. The
-            // release is idempotent, so it always precedes any settle here.
-            self.owner.gate(&self.id, "release")?;
-            if store
-                .apply_op_unsettled()
-                .map_err(|_| blocked())?
-                .is_some_and(|op| op.id == self.id)
+        let _guard = lock()?;
+        let mut store = open_store()?;
+        let status = if applied {
+            let status = fetch()?.status;
+            if status.operation.as_deref() != Some(&self.id)
+                || status.id.as_deref() != Some(&r.run)
+                || status.state != "done"
             {
-                store
-                    .apply_op_settle(&self.id, State::NotApplied, None)
-                    .map_err(|_| blocked())?;
+                return Err(blocked());
             }
+            Some(status)
+        } else {
+            None
+        };
+        // apply.run may have settled a refused start already.
+        if store
+            .apply_op_unsettled()
+            .map_err(|_| blocked())?
+            .is_none_or(|op| op.id != self.id)
+        {
             return Ok(());
-        } else if let (Some(n), Some(f)) = (self.activity, self.owner.fence()) {
-            if let (Observation::Applied, Some(digest)) = (&observed, &self.register_digest) {
-                let bytes =
-                    std::fs::read(api.site_dir()?.join("apps.json")).map_err(|_| blocked())?;
-                if sha256_hex(&bytes) != *digest {
-                    return Err(blocked());
-                }
-            }
-            open_store()?
-                .observe(f, n, observed)
-                .map_err(|_| blocked())?;
         }
-        self.owner.gate(&self.id, "finish")
+        match status {
+            Some(status) => api.reconcile(&mut store, &status).map(drop),
+            None => store
+                .apply_op_settle(&self.id, State::NotApplied, None)
+                .map_err(|_| blocked()),
+        }
     }
 }
 
-fn secret_only(verb: &str, payload: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<Value>(payload) else {
-        return false;
-    };
-    let Some(files) = value.get("files").and_then(Value::as_object) else {
-        return false;
-    };
-    let vault = |k: &str| k.starts_with("vault/") && k.ends_with(".sops");
-    verb == "apply"
-        && value.get("operation").is_none()
-        && files.keys().filter(|k| vault(k)).count() == 1
-        && files
-            .keys()
-            .all(|k| vault(k) || matches!(k.as_str(), "README.md" | "daedalus.json" | "site.json"))
+/// What an ended registration did, by the bytes on disk and never by its answer.
+fn written(apps: &[u8], sha256: &[u8; 32]) -> Observation {
+    if Sha256::digest(apps).as_slice() == sha256 {
+        Observation::Applied
+    } else {
+        Observation::NotApplied
+    }
 }
+
+/// How often a registration whose end cannot be verified yet is asked after.
+const SETTLE_RETRY: Duration = Duration::from_secs(15);
+
 impl Api {
-    pub(super) fn apply_idle(&self) -> bool {
-        if self
-            .runs
-            .of_verb(APPLY_VERB)
-            .iter()
-            .any(|s| s.outcome.is_none())
-        {
+    /// Whether no run of `verb` is under way, by the runs this controller
+    /// started and by the root unit itself.
+    pub(super) fn verb_idle(&self, verb: &str) -> bool {
+        if self.runs.of_verb(verb).iter().any(|s| s.outcome.is_none()) {
             return false;
         }
         let Ok(r) = self.root_run(wire::RootRun {
@@ -420,9 +275,58 @@ impl Api {
         };
         r.outcome == Some(wire::Outcome::Done)
             && r.verbs.unwrap_or_default().iter().any(|v| {
-                v.verb == APPLY_VERB
-                    && matches!(v.active_state.as_deref(), Some("inactive" | "failed"))
+                v.verb == verb && matches!(v.active_state.as_deref(), Some("inactive" | "failed"))
             })
+    }
+
+    /// Settle the direct registration still open, with the publication lock
+    /// held. Its run has ended when the status file says so of that run, or
+    /// when no `register` runs; it was applied exactly when site/apps.json
+    /// holds the bytes it was admitted for. Some(reason) while it runs or
+    /// cannot be verified.
+    pub(super) fn settle_registration(
+        &self,
+        store: &mut Store,
+    ) -> Result<Option<String>, ApiError> {
+        let owner = Owner::configured()?;
+        let Some(f) = owner.as_ref().and_then(Owner::fence) else {
+            return Ok(None);
+        };
+        let Some(open) = store.registration_unsettled(f).map_err(|_| blocked())? else {
+            return Ok(None);
+        };
+        let (id, state) = crate::service::register_status();
+        let reported =
+            id.as_deref() == Some(&open.run) && matches!(state.as_str(), "done" | "failed");
+        if !reported && !self.verb_idle(REGISTER_VERB) {
+            return Ok(Some(
+                "a registration is running or cannot be verified".into(),
+            ));
+        }
+        let bytes = std::fs::read(self.site_dir()?.join("apps.json")).map_err(|_| blocked())?;
+        store
+            .observe(f, open.row, written(&bytes, &open.sha256))
+            .map_err(|_| blocked())?;
+        Ok(None)
+    }
+
+    /// At a registration's end and at the controller's start: a run that
+    /// outlived the controller, or a helper that lost its answer, is asked
+    /// after until it settles.
+    pub(crate) fn settle_registration_until_done(&self) {
+        let mut said = false;
+        loop {
+            let why = match lock().and_then(|_guard| self.settle_registration(&mut open_store()?)) {
+                Ok(None) => return,
+                Ok(Some(why)) => why,
+                Err(e) => e.msg,
+            };
+            if !said {
+                tracing::warn!(%why, "a registration is not settled yet");
+                said = true;
+            }
+            std::thread::sleep(SETTLE_RETRY);
+        }
     }
 
     pub(crate) fn deploy_writer(&self) -> Result<Ledger, ApiError> {
@@ -439,7 +343,7 @@ impl Api {
 
     /// The deploy adapter passes only an approved typed registration. Rebuild
     /// the exact register file behind both fences. Never dispatch caller bytes
-    /// through the generic root.run endpoint after ownership has moved.
+    /// through the generic root.run endpoint, which refuses the verb.
     pub(crate) fn register_owned(
         &self,
         input: &apps::RegisterRequest,
@@ -447,10 +351,14 @@ impl Api {
         self.has(Capability::Root)?;
         let _guard = lock()?;
         let site = self.site_dir()?;
+        let mut store = open_store()?;
+        if let Some(reason) = self.reconcile(&mut store, &fetch()?.status)? {
+            return Err(unavailable(reason));
+        }
         let prior = std::fs::read_to_string(site.join("apps.json")).map_err(|_| blocked())?;
         let revision = site.parent().and_then(head).ok_or_else(blocked)?;
         let p = wire::RootRun {
-            verb: "register".into(),
+            verb: REGISTER_VERB.into(),
             selectors: Default::default(),
             payload: Some(registration_payload(
                 input,
@@ -459,10 +367,14 @@ impl Api {
             )),
             detach: Some(true),
         };
-        let mut lease = Lease::direct(&p, &crate::util::mint_id(), true)?.ok_or_else(blocked)?;
-        lease.register_digest = Some(sha256_hex(input.apps_json.as_bytes()));
+        let owner = Owner::configured()?.ok_or_else(blocked)?;
+        let f = owner.fence().ok_or_else(blocked)?;
+        let id = crate::util::mint_id();
+        let digest = Sha256::digest(input.apps_json.as_bytes()).into();
+        let row = store
+            .registration_begin(f, &id, &digest)
+            .map_err(|_| blocked())?;
         let checked = (|| {
-            let f = lease.owner.fence().ok_or_else(blocked)?;
             let text = std::fs::read_to_string(self.site_dir()?.join("apps.json"))
                 .map_err(|_| blocked())?;
             let committed =
@@ -480,14 +392,16 @@ impl Api {
             Ok(())
         })();
         if let Err(e) = checked {
-            if let (Some(n), Some(f)) = (lease.activity, lease.owner.fence()) {
-                open_store()?
-                    .observe(f, n, Observation::NotApplied)
-                    .map_err(|_| blocked())?;
-            }
-            lease.owner.gate(&lease.id, "finish")?;
+            store
+                .observe(f, row, Observation::NotApplied)
+                .map_err(|_| blocked())?;
             return Err(e);
         }
+        let lease = Lease {
+            owner,
+            id,
+            registration: true,
+        };
         self.root_run_as(p, None, Some(lease))
     }
 }
@@ -500,52 +414,6 @@ fn registration_payload(input: &apps::RegisterRequest, head: &str, sha256: &str)
 mod tests {
     use super::*;
     use serde_json::json;
-
-    struct Script(Vec<String>, bool);
-    impl crate::controller::decisions::exec::mirror::Sql for Script {
-        fn run(&mut self, script: &str) -> anyhow::Result<Vec<String>> {
-            self.0.push(script.to_owned());
-            anyhow::ensure!(self.1, "apply fenced");
-            Ok(vec![String::new()])
-        }
-    }
-
-    #[test]
-    fn the_gate_is_one_checked_call_on_the_cluster() {
-        let rust = Owner::parse(Some("rust"), Some("3"), Some("deploy-1"))
-            .unwrap()
-            .unwrap();
-        let legacy = Owner::parse(Some("7"), None, None).unwrap().unwrap();
-        let mut sql = Script(Vec::new(), true);
-        rust.gate_with(&mut sql, "0123456789abcdef", "claim")
-            .unwrap();
-        legacy
-            .gate_with(&mut sql, "0123456789abcdef", "release")
-            .unwrap();
-        assert_eq!(
-            sql.0[0],
-            "BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE;
-SET LOCAL statement_timeout='15s';
-SET LOCAL idle_in_transaction_session_timeout='30s';
-SELECT deploy_history.apply_gate('rust',3::bigint,'claim','daeda1a5000040000123456789abcdef'::uuid);
-COMMIT;"
-        );
-        assert!(sql.0[1].contains("apply_gate('legacy',7::bigint,'release',"));
-        // Nothing unchecked reaches SQL, and a refusal is the fence's.
-        for (id, action) in [
-            ("0123456789ABCDEF", "claim"),
-            ("0123456789abcde", "claim"),
-            ("0123456789abcdef'", "claim"),
-            ("0123456789abcdef", "drop"),
-        ] {
-            assert!(rust.gate_with(&mut sql, id, action).is_err());
-        }
-        assert_eq!(sql.0.len(), 2);
-        let mut fenced = Script(Vec::new(), false);
-        assert!(rust
-            .gate_with(&mut fenced, "0123456789abcdef", "check")
-            .is_err());
-    }
 
     #[test]
     fn unconfigured_is_distinct_from_paused_or_incomplete() {
@@ -576,142 +444,189 @@ COMMIT;"
         );
     }
 
-    /// deploy-gate.sql's apply_gate, row for row: one `effect.registry` row
-    /// at a time (deploy_active_effect), `check` and `finish` refuse a
-    /// missing claim, `release` does not. `down` is a gate that cannot be
-    /// reached for that many calls.
-    #[derive(Default)]
-    struct Pg {
-        claims: std::cell::RefCell<Vec<String>>,
-        down: std::cell::Cell<u32>,
-    }
-    impl Gate for Pg {
-        fn act(&self, id: &str, action: &str) -> Result<(), ApiError> {
-            if self.down.get() > 0 {
-                self.down.set(self.down.get() - 1);
-                return Err(blocked());
-            }
-            let mut claims = self.claims.borrow_mut();
-            let held = claims.iter().position(|c| c == id);
-            match (action, held) {
-                ("claim", _) if !claims.is_empty() => Err(blocked()),
-                ("claim", _) => {
-                    claims.push(id.into());
-                    Ok(())
-                }
-                ("finish" | "release", Some(i)) => {
-                    claims.remove(i);
-                    Ok(())
-                }
-                ("check", Some(_)) | ("release", None) => Ok(()),
-                _ => Err(blocked()),
-            }
-        }
-    }
-    fn store(name: &str) -> (std::path::PathBuf, Store) {
-        let dir = std::env::temp_dir().join(format!("publication-{name}-{}", std::process::id()));
+    const RUST: Fence = Fence {
+        family: "deploy",
+        epoch: "fixture",
+        executor: Executor::Rust,
+        generation: 1,
+    };
+    const RUN: &str = "0123456789abcdef";
+    const NEXT: &str = "fedcba9876543210";
+    const NEW: &str = "the registry with the new app";
+
+    /// The registration through the real relay, store and status file, with
+    /// a helper of the test's own. In a process of its own: the controller
+    /// reads its paths from the environment.
+    #[test]
+    fn a_registration_nobody_saw_end_is_settled() {
+        let name = "controller::api::apply::publication::tests::settles_in_its_own_process";
+        let dir = std::env::temp_dir().join(format!("registration-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
-        let s = Store::open(&dir.canonicalize().unwrap().join("core.sqlite")).unwrap();
-        (dir, s)
-    }
-    const OLD: &str = "c6e2ff7ddd52bd29";
-    const NEW: &str = "0123456789abcdef";
-    const NEXT: &str = "fedcba9876543210";
-    fn settle(store: &mut Store, id: &str, state: State) -> Result<(), ApiError> {
-        store
-            .apply_op_settle(id, state, None)
-            .map_err(|_| blocked())
-    }
-    fn unsettled(store: &Store) -> Option<String> {
-        store.apply_op_unsettled().unwrap().map(|op| op.id)
-    }
-
-    /// 2026-12-19 14:16:39: the box's first Apply at legacy generation 1
-    /// reconciled an operation recorded on 2026-12-18, before the gate
-    /// existed, so no claim was ever made for it. Settling it and then
-    /// `finish`ing raised `apply claim changed` and failed the Apply.
-    #[test]
-    fn an_operation_recorded_before_the_gate_settles_and_the_next_apply_runs() {
-        let (dir, mut s) = store("pre-gate");
-        s.apply_op_intent(OLD, &[1; 32], "base", "op").unwrap();
-        s.apply_op_started(OLD, "42077b1c7429d3cf").unwrap();
-        let pg = Pg::default();
-        assert!(pg.act(OLD, "finish").is_err(), "the old order's refusal");
-        settle_released(Some(&pg), OLD, || settle(&mut s, OLD, State::Applied)).unwrap();
-        assert_eq!(unsettled(&s), None);
-        assert_eq!(s.apply_op_last().unwrap().unwrap().state, State::Applied);
-        // The next Apply claims, records, checks before its start, settles.
-        pg.act(NEW, "claim").unwrap();
-        s.apply_op_intent(NEW, &[2; 32], "base", "op").unwrap();
-        pg.act(NEW, "check").unwrap();
-        settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::Applied)).unwrap();
-        assert!(pg.claims.borrow().is_empty());
-        assert_eq!(unsettled(&s), None);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_lost_release_or_settle_is_repeated_and_never_strands_a_claim() {
-        let (dir, mut s) = store("retry");
-        let pg = Pg::default();
-        // The app is unreachable: nothing settles, the claim is still held,
-        // and the next Apply's reconcile repeats the release.
-        pg.act(NEW, "claim").unwrap();
-        s.apply_op_intent(NEW, &[1; 32], "base", "op").unwrap();
-        pg.down.set(1);
+        let dir = dir.canonicalize().unwrap();
+        for sub in ["site", "verbs"] {
+            std::fs::create_dir(dir.join(sub)).unwrap();
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--ignored", "--nocapture"])
+            .env("DAEDALUS_TEST_REGISTRATION", &dir)
+            .env("DAEDALUS_CONTROLLER_STORE", dir.join("core.sqlite"))
+            .env("DAEDALUS_CONTROLLER_SITE", dir.join("site"))
+            .env("DAEDALUS_DEPLOY_VERBS", dir.join("verbs"))
+            .env("DAEDALUS_DEPLOY_GENERATION", "rust")
+            .env("DAEDALUS_DEPLOY_WRITER_GENERATION", "1")
+            .env("DAEDALUS_DEPLOY_EPOCH", "fixture")
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
         assert!(
-            settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::NotApplied)).is_err()
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
         );
-        assert_eq!(unsettled(&s).as_deref(), Some(NEW));
-        assert_eq!(*pg.claims.borrow(), [NEW]);
-        settle_released(Some(&pg), NEW, || settle(&mut s, NEW, State::NotApplied)).unwrap();
-        assert!(pg.claims.borrow().is_empty());
-        // Released, then the settle is lost: the next reconcile releases
-        // nothing and settles; only then is a new claim admitted.
-        pg.act(NEXT, "claim").unwrap();
-        s.apply_op_intent(NEXT, &[2; 32], "base", "op").unwrap();
-        assert!(settle_released(Some(&pg), NEXT, || Err(blocked())).is_err());
-        assert_eq!(unsettled(&s).as_deref(), Some(NEXT));
-        assert!(pg.claims.borrow().is_empty());
-        settle_released(Some(&pg), NEXT, || settle(&mut s, NEXT, State::Applied)).unwrap();
-        assert_eq!(unsettled(&s), None);
-        pg.act(OLD, "claim").unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// Why the order matters: settled first, a lost `finish` leaves a claim
-    /// no operation owns, and its unique effect refuses every later claim.
-    #[test]
-    fn settling_before_the_release_would_strand_the_registry() {
-        let (dir, mut s) = store("strand");
-        let pg = Pg::default();
-        pg.act(NEW, "claim").unwrap();
-        s.apply_op_intent(NEW, &[1; 32], "base", "op").unwrap();
-        settle(&mut s, NEW, State::Applied).unwrap();
-        pg.down.set(1);
-        assert!(pg.act(NEW, "finish").is_err());
-        assert_eq!(unsettled(&s), None);
-        assert!(pg.act(NEXT, "claim").is_err());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn no_owner_settles_without_a_gate() {
-        let (dir, mut s) = store("ungated");
-        s.apply_op_intent(OLD, &[1; 32], "base", "op").unwrap();
-        settle_released(None::<&Pg>, OLD, || settle(&mut s, OLD, State::NotApplied)).unwrap();
-        assert_eq!(unsettled(&s), None);
-        std::fs::remove_dir_all(dir).unwrap();
+    #[ignore = "run by a_registration_nobody_saw_end_is_settled"]
+    fn settles_in_its_own_process() {
+        use std::io::{BufRead, BufReader, Write};
+        let dir = std::path::PathBuf::from(std::env::var_os("DAEDALUS_TEST_REGISTRATION").unwrap());
+        let sock = dir.join("root.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        // What the helper answers `register` with ("" hangs up), and what
+        // systemd says of its unit.
+        let answers = std::sync::Arc::new(Mutex::new((String::new(), "inactive")));
+        let said = answers.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut s = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&s).read_line(&mut line).unwrap();
+                let ask: Value = serde_json::from_str(&line).unwrap();
+                let (register, unit) = said.lock().unwrap().clone();
+                writeln!(s, "{}", json!({"t":"started","unit":"u"})).unwrap();
+                if ask["verb"] == "register" {
+                    if !register.is_empty() {
+                        writeln!(
+                            s,
+                            "{}",
+                            json!({"t":"result","outcome":register,"detail":"x"})
+                        )
+                        .unwrap();
+                    }
+                    continue;
+                }
+                assert_eq!(ask["verb"], "status");
+                let verb = json!({"verb":"register","unit":"u","description":"","selectors":{},"patterns":{},"payload_max":null,"active_state":unit});
+                writeln!(
+                    s,
+                    "{}",
+                    json!({"t":"result","outcome":"done","detail":"","verbs":[verb]})
+                )
+                .unwrap();
+            }
+        });
+        let api = || {
+            let cfg: crate::core::config::Config = toml::from_str(&format!(
+                "mode=\"controller\"\n[controller]\nroot_socket={sock:?}"
+            ))
+            .unwrap();
+            let shared = std::sync::Arc::new(crate::core::shared::Shared::new(
+                cfg.role(),
+                Default::default(),
+                Default::default(),
+                cfg.initial_policy(),
+                crate::util::Shutdown::new(),
+            ));
+            Api::new(shared, &cfg)
+        };
+        let apps = dir.join("site/apps.json");
+        std::fs::write(&apps, "the old registry").unwrap();
+        assert!(Ledger::begin_owned(&dir.join("core.sqlite"), RUST).unwrap());
+        let sha: [u8; 32] = Sha256::digest(NEW.as_bytes()).into();
+        // One registration, admitted and asked for as register_owned does.
+        let register = |api: &Api, id: &str| {
+            open_store()
+                .unwrap()
+                .registration_begin(RUST, id, &sha)
+                .unwrap();
+            let lease = Lease {
+                owner: Owner::configured().unwrap().unwrap(),
+                id: id.into(),
+                registration: true,
+            };
+            let p = wire::RootRun {
+                verb: "register".into(),
+                selectors: Default::default(),
+                payload: Some("{}".into()),
+                detach: Some(true),
+            };
+            let _ = api.root_run_as(p, None, Some(lease));
+        };
+        let open = || {
+            open_store()
+                .unwrap()
+                .registration_unsettled(RUST)
+                .unwrap()
+                .map(|r| r.run)
+        };
+        let settled = || {
+            for _ in 0..100 {
+                if open().is_none() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+
+        // The host refused it and said so: the next one is admitted.
+        *answers.lock().unwrap() = ("failed".into(), "failed");
+        register(&api(), RUN);
+        assert!(settled(), "a failed registration blocks every later one");
+
+        // The helper went away without an answer, the file was written.
+        std::fs::write(&apps, NEW).unwrap();
+        *answers.lock().unwrap() = (String::new(), "inactive");
+        register(&api(), NEXT);
+        assert!(settled(), "a lost answer blocks every later one");
+
+        // The controller restarted while it ran: a new one knows no run. It
+        // waits for the unit, then for the status file's own word on it.
+        let run = "00000000000000aa";
+        open_store()
+            .unwrap()
+            .registration_begin(RUST, run, &sha)
+            .unwrap();
+        *answers.lock().unwrap() = (String::new(), "activating");
+        let next = api();
+        let settle = || {
+            next.settle_registration(&mut open_store().unwrap())
+                .unwrap()
+        };
+        let status = |id: &str, state: &str| {
+            std::fs::write(
+                dir.join("verbs/register-status.json"),
+                json!({"id":id,"state":state}).to_string(),
+            )
+            .unwrap();
+        };
+        assert!(settle().is_some());
+        status("00000000000000bb", "done");
+        assert!(settle().is_some(), "another run's status is no evidence");
+        status(run, "running");
+        assert!(settle().is_some());
+        status(run, "failed");
+        std::fs::write(&apps, "the old registry").unwrap();
+        next.settle_registration_until_done();
+        assert_eq!(open(), None);
+        assert_eq!(written(b"the old registry", &sha), Observation::NotApplied);
+        assert_eq!(written(NEW.as_bytes(), &sha), Observation::Applied);
     }
 
     #[test]
-    fn a_direct_rotation_cannot_publish_the_registry() {
-        let mut value = json!({"files":{"vault/github-app.sops":"fixture","site.json":"fixture","README.md":"fixture"}});
-        assert!(secret_only("apply", &value.to_string()));
-        assert!(!secret_only("register", &value.to_string()));
-        value["files"]["apps.json"] = "fixture".into();
-        assert!(!secret_only("apply", &value.to_string()));
+    fn a_registration_is_the_file_and_its_base() {
         let req = apps::RegisterRequest {
             apps_json: "fixture".into(),
             actor: "operator".into(),

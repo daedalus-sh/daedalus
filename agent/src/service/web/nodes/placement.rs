@@ -11,10 +11,10 @@
 //!   pending Apply.
 //! - `placement.assign` and `placement.withdraw`: the only way an alias
 //!   moves (decision D20, model.md "Manual placement"). Discovery never
-//!   reassigns: a second offer of the same name is shown, not served; a
+//!   reassigns: a second offer of the same name is shown, not served, and a
 //!   machine that comes back after a move stays unassigned, because the
-//!   move switched its offer off in its policy, which a late report cannot
-//!   change. The assignment itself is stored: `site/nodes.json` holds each
+//!   gateway's writer serves a bound alias from its binding alone. The
+//!   assignment itself is stored: `site/nodes.json` holds each
 //!   alias's binding (machine, kind, model, revision; specs/1-site-files.md),
 //!   committed by the controller's nodes-file writer in the same way as
 //!   every other change to that file, so it rides the next Apply. An
@@ -24,27 +24,27 @@
 //!   providers. Enabling a feature never moves an alias, and assigning one
 //!   never enables a feature.
 //!
-//! The writes: first the binding (`nodes.write_file` with `bind`, which
-//! checks the revision against the committed file and commits under the
-//! rebuild lock), then the machine decisions that exist (`machine.policy`,
-//! and `nodes.save_box_providers` for this box's subgen), one run per
-//! machine, each keyed by the request's id and its part. A part that fails
-//! puts the earlier ones back, the binding included (as a new revision:
-//! one is never reused), and says whether that worked. The gateway sync is
-//! asked to run straight after; it reports what it did on its own.
+//! The writes: the binding (`nodes.write_file` with `bind`, which checks
+//! the revision against the committed file and commits under the rebuild
+//! lock), then, for an assignment, the target's own policy so it offers the
+//! model under the alias (`machine.policy`, or `nodes.save_box_providers`
+//! for this box's subgen). If that fails the binding is put back, as a new
+//! revision: one is never reused. The gateway's writer (decisions/exec/
+//! routes.rs) is told the new revision and asked to run: the previous
+//! machine serves until the new one answers from the gateway.
 use super::super::feeds::snapshot;
 use super::super::machine_writes::{write_box_subgen, write_model_policy, Grant, GRANT};
 use super::super::machines::{api, call};
 use super::super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::box_providers::value_of;
-use super::gateway::{inputs, Http, Inputs};
+use super::gateway::{inputs, site_dir, stored_bindings, with_store, Http, Inputs};
 use super::{light, rows};
 use crate::api::wire::{ApiRequest, NodesBind, NodesTableRow, NodesWriteFile};
 use crate::controller::api::Api;
 use crate::controller::decisions::exec::gateway as slot;
-use daedalus_controller_core::litellm::{offers, Gateway, Policies, Row, Summary};
+use daedalus_controller_core::litellm::{offers, permits, Gateway, Policies, Row, Summary};
 use daedalus_controller_core::nodes_file::base_of;
-use daedalus_controller_core::render::nodes::{bindings_of, Binding, Bindings};
+use daedalus_controller_core::render::nodes::{Binding, Bindings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -198,7 +198,8 @@ struct OfferOut {
     model: String,
     /// The provider is offered at all (model hosting on that machine).
     offered: bool,
-    /// The plan would offer this model under the alias.
+    /// The gateway may serve the alias from it: the plan would offer it,
+    /// and no binding names another.
     offer: bool,
     downloaded: bool,
     reachable: bool,
@@ -206,6 +207,16 @@ struct OfferOut {
     reported_at: Option<String>,
     /// The machine's local policy refuses providers.
     refused: bool,
+}
+
+impl OfferOut {
+    fn target(&self) -> Target {
+        Target {
+            machine: self.machine.clone(),
+            kind: self.kind.clone(),
+            model: self.model.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -220,11 +231,13 @@ struct AliasOut {
     /// The stored binding is not the one the running generation was built
     /// with: it waits for an Apply.
     pending: bool,
-    /// The offer the plan serves it from, if one.
+    /// The offer it is bound to, or the plan serves it from, if one. None
+    /// while the one that serves it does not answer.
     chosen: Option<Target>,
     /// What the gateway routes it to now, if anything.
     active: Option<Active>,
-    /// Why the plan serves it from nothing (two offers, a reserved name).
+    /// Why it is not served as chosen (two offers, a reserved name, what
+    /// the writer waits for).
     conflict: Option<String>,
     offers: Vec<OfferOut>,
 }
@@ -263,24 +276,8 @@ struct Seen {
     bindings: Option<Bindings>,
     /// The bindings the running generation was built with (the export).
     built: Bindings,
-}
-
-/// The site checkout the controller writes (`DAEDALUS_CONTROLLER_SITE`).
-fn site_dir() -> Option<PathBuf> {
-    std::env::var_os("DAEDALUS_CONTROLLER_SITE")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-}
-
-/// The committed file's bindings: none for no file, None for one that
-/// cannot be read or is not a document this engine reads.
-async fn stored_bindings() -> Option<Bindings> {
-    let dir = site_dir()?;
-    match tokio::fs::read(dir.join(NODES)).await {
-        Ok(bytes) => bindings_of(&bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Bindings::new()),
-        Err(_) => None,
-    }
+    /// What the last sync left undone, by alias.
+    waits: HashMap<String, String>,
 }
 
 async fn built_bindings(export: Option<&Path>) -> Bindings {
@@ -348,8 +345,13 @@ async fn seen(ctx: &Context) -> Result<Seen, OpError> {
         configured,
         nodes: nodes_list().await,
         modules: modules(export.as_deref()).await,
-        bindings: stored_bindings().await,
+        bindings: stored_bindings(),
         built: built_bindings(export.as_deref()).await,
+        waits: slot::last()
+            .into_iter()
+            .flat_map(|s| s.skipped)
+            .map(|s| (s.alias, s.why))
+            .collect(),
     })
 }
 
@@ -494,7 +496,9 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
         policies_of(seen, &p.machine, &p.kind).cloned()
     };
     let held: Vec<_> = seen.held.iter().map(Row::held).collect();
-    let plan = daedalus_controller_core::litellm::plan(&seen.read.reads, &policies, &held);
+    let bound = seen.bindings.iter().flat_map(|b| b.keys().cloned());
+    let bound: BTreeSet<String> = bound.collect();
+    let plan = daedalus_controller_core::litellm::plan(&seen.read.reads, &policies, &held, &bound);
     let offers = all_offers(seen);
     let mut names: BTreeSet<String> = offers.iter().map(|(a, _)| a.clone()).collect();
     names.extend(
@@ -507,7 +511,7 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
     names
         .into_iter()
         .map(|alias| {
-            let chosen = plan
+            let mut chosen = plan
                 .desired
                 .iter()
                 .find(|d| d.route["model_name"] == alias.as_str())
@@ -531,17 +535,39 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
                     }),
                     upstream: r.upstream.clone(),
                 });
-            let conflict = plan
+            let mut conflict = plan
                 .skipped
                 .iter()
                 .find(|s| s.alias == alias)
                 .map(|s| s.why.clone());
-            let mine: Vec<OfferOut> = offers
+            let mut mine: Vec<OfferOut> = offers
                 .iter()
                 .filter(|(a, _)| *a == alias)
                 .map(|(_, o)| o.clone())
                 .collect();
             let (revision, binding, pending) = stored(seen, &alias);
+            if let Some(b) = &binding {
+                let target = b.machine.clone().map(|machine| Target {
+                    machine,
+                    kind: b.kind.clone(),
+                    model: b.model.clone(),
+                });
+                for o in &mut mine {
+                    o.offer &= Some(o.target()) == target;
+                }
+                let serving = active.as_ref().and_then(|a| a.target.clone()) == target;
+                chosen = target.filter(|t| {
+                    seen.read.reads.iter().any(|r| {
+                        let p = &r.provider;
+                        let policies = policies_of(seen, &p.machine, &p.kind);
+                        p.machine == t.machine
+                            && p.kind == t.kind
+                            && permits(p, policies, &t.model, &alias)
+                            && (r.reading.reachable || !serving)
+                    })
+                });
+                conflict = seen.waits.get(&alias).cloned();
+            }
             AliasOut {
                 revision,
                 binding,
@@ -647,110 +673,36 @@ fn entry_with(seen: &Seen, t: &Target, patch: &[(&str, Value)]) -> Value {
     Value::Object(e)
 }
 
-/// One write done, and how to put it back.
-enum Undo {
-    Model { t: Target, before: Option<Value> },
-    Box { offer: bool, alias: String },
+/// What an alias goes back to when a move fails: its binding, else the
+/// machine whose route the sync gave it.
+fn before(view: &AliasOut) -> Option<Target> {
+    match &view.binding {
+        Some(b) => b.machine.clone().map(|machine| Target {
+            machine,
+            kind: b.kind.clone(),
+            model: b.model.clone(),
+        }),
+        None => view.active.as_ref().and_then(|a| a.target.clone()),
+    }
 }
 
-/// This box's subgen as stored: offered, and its alias.
-fn box_state(seen: &Seen) -> (bool, String) {
-    let offered = seen
-        .read
-        .reads
-        .iter()
-        .any(|r| r.provider.machine == "box" && r.provider.offered);
-    let alias = policies_of(seen, "box", "subgen")
-        .and_then(|p| p.get("whisper"))
-        .and_then(|p| p.alias.clone())
-        .unwrap_or_default();
-    (offered, alias)
-}
-
-/// Run the writes in order; on a failure put back what was done, newest
-/// first. Ok(()) when all ran; Err(restored) otherwise.
-fn run_all(
-    seen: &Seen,
-    writes: Vec<(Target, Value)>,
-    grant: &Grant,
-    api: &Arc<Api>,
-) -> Result<(), bool> {
-    let mut done: Vec<Undo> = vec![];
-    let mut failed = false;
-    let mut part = 0;
-    for (t, entry) in writes {
-        part += 1;
-        if t.machine == "box" {
-            let offer = entry.get("offer") == Some(&Value::Bool(true));
-            let alias = entry
-                .get("alias")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let (was_offered, was_alias) = box_state(seen);
-            match write_box_subgen(grant, api.clone(), &format!("w{part}"), offer, &alias) {
-                Ok(Ok(())) => done.push(Undo::Box {
-                    offer: was_offered,
-                    alias: was_alias,
-                }),
-                other => {
-                    note(other.err());
-                    failed = true;
-                    break;
-                }
-            }
-        } else {
-            match write_model_policy(
-                grant,
-                api.clone(),
-                &format!("w{part}"),
-                &t.machine,
-                &t.kind,
-                &t.model,
-                Some(entry),
-            ) {
-                Ok(Ok(before)) => done.push(Undo::Model { t, before }),
-                other => {
-                    note(other.err());
-                    failed = true;
-                    break;
-                }
-            }
+/// Make `t` offer its model with `entry`: the one machine write of a move.
+/// False: refused, or not run; nothing changed.
+fn offer_target(t: &Target, entry: Value, grant: &Grant, api: &Arc<Api>) -> bool {
+    let written = if t.machine == "box" {
+        let alias = entry["alias"].as_str().unwrap_or_default();
+        write_box_subgen(grant, api.clone(), "w1", true, alias)
+    } else {
+        let (api, entry) = (api.clone(), Some(entry));
+        write_model_policy(grant, api, "w1", &t.machine, &t.kind, &t.model, entry)
+            .map(|r| r.map(drop))
+    };
+    match written {
+        Ok(done) => done.is_ok(),
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"), "placement write not run");
+            false
         }
-    }
-    if !failed {
-        return Ok(());
-    }
-    let mut restored = true;
-    for (i, undo) in done.into_iter().rev().enumerate() {
-        let part = format!("r{}", i + 1);
-        let ok = match undo {
-            Undo::Model { t, before } => matches!(
-                write_model_policy(
-                    grant,
-                    api.clone(),
-                    &part,
-                    &t.machine,
-                    &t.kind,
-                    &t.model,
-                    before
-                ),
-                Ok(Ok(_))
-            ),
-            Undo::Box { offer, alias } => matches!(
-                write_box_subgen(grant, api.clone(), &part, offer, &alias),
-                Ok(Ok(()))
-            ),
-        };
-        restored &= ok;
-    }
-    Err(restored)
-}
-
-/// A write that could not run (a refusal is the plan's, and says nothing).
-fn note(error: Option<anyhow::Error>) {
-    if let Some(error) = error {
-        tracing::warn!(error = %format!("{error:#}"), "placement write not run");
     }
 }
 
@@ -762,40 +714,6 @@ fn authority() -> Result<(Grant, Arc<Api>), OpError> {
 }
 
 const STALE: &str = "This alias changed since the page read it. Reload and choose again.";
-
-fn outcome(result: Result<(), bool>) -> Reply {
-    match result {
-        Ok(()) => {
-            slot::request();
-            output(&json!({"ok": true}))
-        }
-        Err(true) => refuse("The change could not be made; nothing was changed."),
-        Err(false) => output(&json!({
-            "ok": false,
-            "incomplete": true,
-            "reason": "The change stopped part-way and could not be put back. Check each offer of this alias.",
-        })),
-    }
-}
-
-/// The offers serving `alias` now or that would, other than `keep`: what
-/// an assignment or a withdrawal switches off.
-fn holders(view: &AliasOut, keep: Option<&Target>) -> Vec<Target> {
-    view.offers
-        .iter()
-        .filter(|o| o.offer && o.offered)
-        .map(|o| Target {
-            machine: o.machine.clone(),
-            kind: o.kind.clone(),
-            model: o.model.clone(),
-        })
-        .filter(|t| Some(t) != keep)
-        .collect()
-}
-
-fn withdrawal(seen: &Seen, t: &Target) -> (Target, Value) {
-    (t.clone(), entry_with(seen, t, &[("offer", json!(false))]))
-}
 
 /// The binding can be read and is at the revision the page chose from.
 fn current(seen: &Seen, view: &AliasOut, revision: u64) -> Result<(), &'static str> {
@@ -810,11 +728,8 @@ fn current(seen: &Seen, view: &AliasOut, revision: u64) -> Result<(), &'static s
     Ok(())
 }
 
-fn assign_plan(
-    seen: &Seen,
-    a: &AssignIn,
-    alias: &str,
-) -> Result<Vec<(Target, Value)>, &'static str> {
+/// The checks of an assignment; the target and its policy entry.
+fn assign_plan(seen: &Seen, a: &AssignIn, alias: &str) -> Result<(Target, Value), &'static str> {
     let view = alias_view(seen, alias);
     current(seen, &view, a.revision)?;
     let target = Target {
@@ -849,32 +764,22 @@ fn assign_plan(
     if a.machine == "box" && a.model != "whisper" {
         return Err("This box's subgen serves one model.");
     }
-    let mut writes: Vec<(Target, Value)> = holders(&view, Some(&target))
-        .iter()
-        .map(|t| withdrawal(seen, t))
-        .collect();
-    writes.push((
-        target.clone(),
-        entry_with(
-            seen,
-            &target,
-            &[("alias", json!(alias)), ("offer", json!(true))],
-        ),
-    ));
-    Ok(writes)
+    let entry = entry_with(
+        seen,
+        &target,
+        &[("alias", json!(alias)), ("offer", json!(true))],
+    );
+    Ok((target, entry))
 }
 
 /// The binding change for `alias`, chosen from `expected`: to `to`, or
 /// withdrawn (kind and model kept from what it served).
-fn bind_of(alias: &str, expected: u64, to: Option<&Target>, was: Option<&Binding>) -> NodesBind {
-    let (kind, model) = match (to, was) {
-        (Some(t), _) => (t.kind.clone(), t.model.clone()),
-        (None, Some(b)) => (b.kind.clone(), b.model.clone()),
-        (None, None) => (String::new(), String::new()),
-    };
+fn bind_of(alias: &str, expected: u64, to: Option<&Target>, was: (String, String)) -> NodesBind {
+    let (kind, model) = to.map_or(was, |t| (t.kind.clone(), t.model.clone()));
     NodesBind {
         alias: alias.to_owned(),
         expected,
+        floor: 0,
         machine: to.map(|t| t.machine.clone()),
         kind,
         model,
@@ -910,13 +815,20 @@ fn table_rows(rows: Vec<super::NodeRec>) -> Vec<NodesTableRow> {
 /// writer, which checks the revision and commits under the rebuild lock:
 /// the same writer and commit as any other change to that file, so the
 /// binding rides the next Apply. Three tries while another write lands.
-async fn record(actor: &str, bind: NodesBind) -> Result<Recorded, OpError> {
+/// The gateway's writer then follows the new revision: a change it was
+/// making for the previous one is refused from here on.
+async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
+    let live = with_store(|s, _| s.route(&bind.alias)).map_err(|error| {
+        tracing::warn!(error = %format!("{error:#}"), "placement: the store could not be read");
+        OpError::Failed
+    })?;
+    bind.floor = live.map_or(0, |b| b.revision as u64);
     let Some(site) = site_dir() else {
         return Ok(Recorded::Failed(
             "The controller is not told where site/ is.".into(),
         ));
     };
-    let next = bind.expected + u64::from(bind.machine.is_some() || bind.expected > 0);
+    let next = bind.expected.max(bind.floor) + 1;
     for _ in 0..3 {
         let committed = match tokio::fs::read(site.join(NODES)).await {
             Ok(bytes) => Some(bytes),
@@ -937,7 +849,16 @@ async fn record(actor: &str, bind: NodesBind) -> Result<Recorded, OpError> {
         };
         let v: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
         match v["outcome"].as_str() {
-            Some("committed" | "unchanged") => return Ok(Recorded::Done(next)),
+            Some("committed" | "unchanged") => {
+                // Missed here, the next sync adopts it.
+                if let Some(file) = stored_bindings() {
+                    let adopted = with_store(|s, f| s.adopt_routes(f, &file).map(drop));
+                    if let Err(error) = adopted {
+                        tracing::warn!(error = %format!("{error:#}"), "placement: not adopted yet");
+                    }
+                }
+                return Ok(Recorded::Done(next));
+            }
             Some("binding_stale") => return Ok(Recorded::Moved),
             Some("stale") => continue,
             _ => {
@@ -953,50 +874,49 @@ async fn record(actor: &str, bind: NodesBind) -> Result<Recorded, OpError> {
     ))
 }
 
-/// Record the binding, then run the machine writes; a failed write puts the
-/// binding back (as its next revision) along with the writes.
+/// Record the binding, then make its target offer the model; if that fails,
+/// bind it back to `was`, what it was bound to or served by (as its next
+/// revision).
 async fn bind_and_write(
-    seen: Seen,
-    alias: &str,
     bind: NodesBind,
-    writes: Vec<(Target, Value)>,
+    was: Option<Target>,
+    write: Option<(Target, Value)>,
 ) -> Reply {
     let (grant, api) = authority()?;
     let actor = grant.actor.clone().unwrap_or_else(|| "daedalus".into());
-    let was = seen.bindings.as_ref().and_then(|b| b.get(alias)).cloned();
-    let (kind, model) = (bind.kind.clone(), bind.model.clone());
+    let served = (bind.kind.clone(), bind.model.clone());
+    let back = bind_of(&bind.alias, 0, was.as_ref(), served);
     let revision = match record(&actor, bind).await? {
         Recorded::Done(r) => r,
         Recorded::Moved => return refuse(STALE),
         Recorded::Failed(why) => return refuse(&why),
     };
-    let result = tokio::task::spawn_blocking(move || run_all(&seen, writes, &grant, &api))
-        .await
-        .map_err(|_| OpError::Failed)?;
-    let result = match result {
-        Ok(()) => Ok(()),
-        Err(restored) => {
-            let back = match &was {
-                Some(b) => NodesBind {
-                    alias: alias.to_owned(),
-                    expected: revision,
-                    machine: b.machine.clone(),
-                    kind: b.kind.clone(),
-                    model: b.model.clone(),
-                },
-                None => NodesBind {
-                    alias: alias.to_owned(),
-                    expected: revision,
-                    machine: None,
-                    kind,
-                    model,
-                },
-            };
-            let unbound = matches!(record(&actor, back).await?, Recorded::Done(_));
-            Err(restored && unbound)
+    let offered = match write {
+        Some((t, entry)) => {
+            tokio::task::spawn_blocking(move || offer_target(&t, entry, &grant, &api))
+                .await
+                .map_err(|_| OpError::Failed)?
         }
+        None => true,
     };
-    outcome(result)
+    if offered {
+        slot::request();
+        return output(&json!({"ok": true}));
+    }
+    let back = NodesBind {
+        expected: revision,
+        ..back
+    };
+    let restored = matches!(record(&actor, back).await?, Recorded::Done(_));
+    slot::request();
+    if restored {
+        return refuse("The change could not be made; nothing was changed.");
+    }
+    output(&json!({
+        "ok": false,
+        "incomplete": true,
+        "reason": "The change stopped part-way and could not be put back. Check each offer of this alias.",
+    }))
 }
 
 pub(in super::super) fn assign_entry(
@@ -1010,29 +930,20 @@ pub(in super::super) fn assign_entry(
         };
         let seen = seen(ctx).await?;
         let view = alias_view(&seen, &alias);
-        let target = Target {
-            machine: a.machine.clone(),
-            kind: a.kind.clone(),
-            model: a.model.clone(),
-        };
-        let bound_here = view.binding.as_ref().is_some_and(|b| {
-            b.machine.as_deref() == Some(a.machine.as_str())
-                && b.kind == a.kind
-                && b.model == a.model
-        });
-        if view.revision == a.revision
-            && bound_here
-            && view.chosen.as_ref() == Some(&target)
-            && holders(&view, Some(&target)).is_empty()
-        {
-            return output(&json!({"ok": true, "already": true}));
-        }
-        let writes = match assign_plan(&seen, &a, &alias) {
+        let (target, entry) = match assign_plan(&seen, &a, &alias) {
             Ok(w) => w,
             Err(reason) => return refuse(reason),
         };
-        let bind = bind_of(&alias, a.revision, Some(&target), None);
-        bind_and_write(seen, &alias, bind, writes).await
+        // Already bound there and offered, by the binding the writer follows.
+        let followed = with_store(|s, _| s.route(&alias)).ok().flatten();
+        if view.binding.is_some()
+            && followed.is_some_and(|b| b.revision as u64 == view.revision)
+            && view.offers.iter().any(|o| o.offer && o.target() == target)
+        {
+            return output(&json!({"ok": true, "already": true}));
+        }
+        let bind = bind_of(&alias, a.revision, Some(&target), Default::default());
+        bind_and_write(bind, before(&view), Some((target, entry))).await
     })
 }
 
@@ -1050,16 +961,24 @@ pub(in super::super) fn withdraw_entry(
         if let Err(reason) = current(&seen, &view, w.revision) {
             return refuse(reason);
         }
-        let writes: Vec<_> = holders(&view, None)
-            .iter()
-            .map(|t| withdrawal(&seen, t))
-            .collect();
-        let unbound = view.binding.as_ref().is_none_or(|b| b.machine.is_none());
-        if writes.is_empty() && unbound {
+        // What it serves from now, for the record: its binding, else the
+        // route the sync gave it, else an offer the sync would take.
+        let was = match &view.binding {
+            Some(b) if b.machine.is_none() => None,
+            Some(b) => Some((b.kind.clone(), b.model.clone())),
+            None => view
+                .active
+                .and_then(|a| a.target)
+                .or_else(|| {
+                    let offer = view.offers.iter().find(|o| o.offer && o.offered);
+                    offer.map(OfferOut::target)
+                })
+                .map(|t| (t.kind, t.model)),
+        };
+        let Some(was) = was else {
             return output(&json!({"ok": true, "already": true}));
-        }
-        let bind = bind_of(&alias, w.revision, None, view.binding.as_ref());
-        bind_and_write(seen, &alias, bind, writes).await
+        };
+        bind_and_write(bind_of(&alias, w.revision, None, was), None, None).await
     })
 }
 
@@ -1117,6 +1036,7 @@ mod tests {
             modules: Map::new(),
             bindings: Some(Bindings::new()),
             built: Bindings::new(),
+            waits: HashMap::new(),
         }
     }
 
@@ -1165,7 +1085,7 @@ mod tests {
     }
 
     #[test]
-    fn an_assignment_withdraws_the_holder_and_checks_the_target() {
+    fn an_assignment_writes_its_target_alone_and_checks_it() {
         let seen = seen_of(
             vec![
                 read("a", true, &[M]),
@@ -1192,12 +1112,18 @@ mod tests {
             model: M.into(),
             revision,
         };
-        let writes = assign_plan(&seen, &ask("c", rev), "qwen3-8b").unwrap();
-        // a and b switched off (b's offer would serve it too), c on, last.
-        let machines: Vec<_> = writes.iter().map(|(t, _)| t.machine.as_str()).collect();
-        assert_eq!(machines, ["a", "b", "c"]);
-        assert_eq!(writes[0].1, json!({"offer": false, "mode": "chat"}));
-        assert_eq!(writes[2].1, json!({"alias": "qwen3-8b", "offer": true}));
+        // Were c's write to fail, a, which serves it unbound, keeps it.
+        let back = before(&alias_view(&seen, "qwen3-8b")).unwrap();
+        assert_eq!(back.machine, "a");
+        // The holder keeps its offer and its settings: the binding decides.
+        let (target, entry) = assign_plan(&seen, &ask("c", rev), "qwen3-8b").unwrap();
+        assert_eq!(target.machine, "c");
+        assert_eq!(entry, json!({"alias": "qwen3-8b", "offer": true}));
+        let (_, kept) = assign_plan(&seen, &ask("a", rev), "qwen3-8b").unwrap();
+        assert_eq!(
+            kept,
+            json!({"alias": "qwen3-8b", "offer": true, "mode": "chat"})
+        );
         // A stale revision, a refusing machine, a model not reported.
         assert!(assign_plan(&seen, &ask("c", 7), "qwen3-8b").is_err());
         assert!(assign_plan(&seen, &ask("b", rev), "qwen3-8b").is_err());
@@ -1296,6 +1222,25 @@ mod tests {
         seen.bindings = Some(Bindings::from([("old".to_owned(), gone)]));
         let names: Vec<_> = aliases(&seen).into_iter().map(|a| a.alias).collect();
         assert!(names.contains(&"old".to_owned()));
+        // A bound alias is its machine's alone: a second offer is not on,
+        // and while the machine sleeps with nothing served, nothing answers.
+        seen.bindings = seen.built.clone().into();
+        seen.waits
+            .insert("qwen3-8b".into(), "the assigned machine sleeps".into());
+        let v = alias_view(&seen, "qwen3-8b");
+        assert_eq!(v.chosen.as_ref().map(|t| t.machine.as_str()), Some("c"));
+        let on: Vec<_> = v.offers.iter().filter(|o| o.offer).collect();
+        assert_eq!(on.len(), 1);
+        assert_eq!(on[0].machine, "c");
+        assert!(v.conflict.is_some());
+        // It serves and stops answering: unavailable. Another still serves
+        // while it wakes: the move stands.
+        seen.read.reads[1].reading.reachable = false;
+        seen.held = vec![held("qwen3-8b", "c", M)];
+        assert!(alias_view(&seen, "qwen3-8b").chosen.is_none());
+        seen.held = vec![held("qwen3-8b", "a", M)];
+        assert!(alias_view(&seen, "qwen3-8b").chosen.is_some());
+        seen.read.reads[1].reading.reachable = true;
         // The page must name the stored revision; an unreadable file
         // assigns nothing.
         let ask = |revision| AssignIn {
@@ -1319,18 +1264,12 @@ mod tests {
             kind: "lemonade".into(),
             model: M.into(),
         };
-        let b = bind_of("chat", 2, Some(&t), None);
+        let b = bind_of("chat", 2, Some(&t), Default::default());
         assert_eq!(
             (b.machine.as_deref(), b.expected, b.kind.as_str()),
             (Some("c"), 2, "lemonade")
         );
-        let was = Binding {
-            machine: Some("c".into()),
-            kind: "subgen".into(),
-            model: "whisper".into(),
-            revision: 2,
-        };
-        let w = bind_of("stt", 2, None, Some(&was));
+        let w = bind_of("stt", 2, None, ("subgen".into(), "whisper".into()));
         assert_eq!(
             (w.machine, w.kind.as_str(), w.model.as_str()),
             (None, "subgen", "whisper")

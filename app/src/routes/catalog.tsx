@@ -1,16 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { ApplyBar } from '../components/apply-bar'
 import { CatalogPage } from '../components/catalog/catalog'
 import { GuardedAwait } from '../components/error'
 import { Measure, PageHead } from '../components/page'
 import { BoardsSkeleton } from '../components/skeleton'
 import { known } from '../lib/known'
-import { siteBarFields } from '../lib/module-switch'
 import { fetchCatalog } from '../server/catalog'
 import { fetchModuleSwitches } from '../server/modules'
-import { fetchApplyStatus } from '../server/registry'
-import { fetchSiteEdit } from '../server/site'
 
 // The catalog (wave 6.6.6): what this box can install, what each entry needs
 // and the setup it asks of the operator. The entries are the controller's read
@@ -20,22 +16,14 @@ import { fetchSiteEdit } from '../server/site'
 
 export const Route = createFileRoute('/catalog')({
   loader: async () => {
-    const [catalog, edit, applyStatus] = await Promise.all([
-      known('catalog', fetchCatalog),
-      known('settings/edit', fetchSiteEdit),
-      known('settings/apply', fetchApplyStatus),
-    ])
-    return { catalog, edit, applyStatus, switches: fetchModuleSwitches() }
+    const catalog = await known('catalog', fetchCatalog)
+    return { catalog, switches: fetchModuleSwitches() }
   },
   component: Page,
 })
 
 function Page() {
-  const { catalog, edit, applyStatus, switches } = Route.useLoaderData()
-  const changed =
-    edit.changes.length > 0
-      ? [{ name: 'site', fields: siteBarFields(edit.changes, edit.moduleChanges) }]
-      : []
+  const { catalog, switches } = Route.useLoaderData()
   return (
     <>
       <PageHead fold title="Catalog">
@@ -52,7 +40,6 @@ function Page() {
           {(rows) => <CatalogPage catalog={catalog} switches={rows} />}
         </GuardedAwait>
       </Measure>
-      <ApplyBar changed={changed} initialStatus={applyStatus} />
     </>
   )
 }

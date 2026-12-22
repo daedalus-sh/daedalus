@@ -680,6 +680,13 @@ No body. `{ "id": string, "changed": { name: string; fields: string[] }[] }`;
 poll `GET /api/v1/apply` until `status.state` leaves `running`. `409 refused`
 when there is nothing to apply or one is running.
 
+An Apply runs only what was reviewed: the last list this device read from
+`GET /api/v1/apply`, which the box remembers for it. If anything moved since,
+or the box holds no such list (the device never read one, or the box's
+controller restarted), nothing is applied and the answer is `409 refused` with
+a sentence to show. Read `GET /api/v1/apply` again, show the list, and let the
+operator press Apply again; never repeat the call by itself.
+
 ### `POST /api/v1/apply/discard`
 
 No body. Drops the pending edits, back to what the last Apply built.

@@ -127,9 +127,11 @@ pkgs.testers.runNixOSTest {
       )
       (_: {
         options.fleet = {
-          daedalus = lib.mkOption {
-            type = lib.types.submodule { freeformType = lib.types.attrsOf lib.types.anything; };
-          };
+          # One option each: `rootVerbs`, which root-helper.nix declares, is
+          # defined where `privateWeb` says.
+          daedalus = lib.genAttrs (builtins.attrNames fleet.daedalus) (
+            _: lib.mkOption { type = lib.types.raw; }
+          );
           monitoredJobs = lib.mkOption { type = lib.types.attrs; };
         }
         // lib.genAttrs (lib.remove "daedalus" (builtins.attrNames fleet)) (
@@ -192,6 +194,7 @@ pkgs.testers.runNixOSTest {
       environment = {
         DAEDALUS_AGENT_DATA_DIR = "/var/lib/engine-vm";
         DAEDALUS_CONTROLLER_STORE = "/var/lib/engine-vm/core.sqlite";
+        DAEDALUS_UPDATES_REQUIRE_STORE = "1";
         DAEDALUS_ENGINE_READY = "/run/daedalus-controller/engine-ready";
         DAEDALUS_EDGE_UID = toString operator.uid;
         DAEDALUS_WEB_HOST = fleet.apps.daedalus.hostname;

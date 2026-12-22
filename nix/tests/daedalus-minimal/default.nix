@@ -13,6 +13,7 @@
 #   app-db    holds its database
 #   gatus     not the control plane's: the example site's `modules.web` names
 #             it, and a site entry for a hostname nobody publishes is refused
+# and the browser sign-in is `only` (6.4.5), so that mode evaluates too.
 {
   nixpkgs,
   nixpkgs-unstable,
@@ -48,6 +49,11 @@
           fleet.modules = lib.genAttrs (lib.subtractLists keep (lib.attrNames options.fleet.modules)) (_: {
             enable = lib.mkForce false;
           });
+          # Wave 6.4.5's switch, evaluated beside all-modules' `alongside`:
+          # the controller's sign-in with the legacy panel sign-in off.
+          fleet.daedalus.browserSignIn = "only";
+          # Which then needs the login page's read in Rust (dispatch.nix).
+          fleet.daedalus.dispatch."shell.login_shell" = "rust";
         }
       )
     ];

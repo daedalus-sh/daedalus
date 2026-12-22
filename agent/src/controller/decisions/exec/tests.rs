@@ -19,6 +19,7 @@ const LEGACY: Fence = Fence {
 struct Fake {
     log: Vec<String>,
     on_refresh: Option<Box<dyn FnMut()>>,
+    on_forward: Option<Box<dyn FnMut()>>,
     asleep: bool,
     lost: bool,
     pending: Option<Image>,
@@ -49,6 +50,9 @@ impl Effects for Fake {
     }
     fn forward(&mut self, method: &str, _: &Value) -> Result<Value> {
         self.log.push(format!("forward {method}"));
+        if let Some(meanwhile) = &mut self.on_forward {
+            meanwhile();
+        }
         if self.lost {
             bail!("no acknowledgement")
         }
@@ -423,6 +427,39 @@ fn a_forward_without_acknowledgement_settles_unknown_and_frees_the_handoff() -> 
     store.pause(rust)?;
     let sum = store.machines_handback(rust)?;
     store.transfer(rust, Executor::Legacy, &sum, &sum)?;
+    Ok(())
+}
+
+/// The machines' owner looks for runs in doubt every 2 s, on a connection of
+/// its own: a run still waiting for its machine is not one.
+#[test]
+fn a_run_in_progress_is_not_in_doubt() -> Result<()> {
+    let (dir, mut store, rust) = owned("progress", &[image(A, "approved")]);
+    let mut second = Store::open(&dir.0.join("core.sqlite"))?;
+    let mut fx = Fake {
+        on_forward: Some(Box::new(move || {
+            let mut seen = Seen {
+                asked: vec![],
+                answer: None,
+            };
+            assert_eq!(reconcile(&mut second, rust, &mut seen).unwrap(), 0);
+        })),
+        ..Fake::default()
+    };
+    let req = machines::Operation::decode(
+        "machine.command",
+        &json!({"id": A, "command": "claude_restart"}),
+    )
+    .unwrap()
+    .plan(Some(&machines::Target {
+        id: A,
+        light: false,
+    }))
+    .unwrap();
+    let t = turn(rust, "machine.command", A, "k1");
+    run(&mut store, &t, Work::Machine(req), &mut fx)?;
+    assert_eq!(fx.log, ["forward nodes.command"]);
+    assert!(store.unknown_runs(8)?.is_empty());
     Ok(())
 }
 

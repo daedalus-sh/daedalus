@@ -333,6 +333,21 @@ rec {
   # (session-host.nix).
   controllerDataDir = "${config.fleet.stateRoot}/apps/daedalus/controller";
 
+  # What host/access-agent.sh runs the sign-in's host verbs with (access.nix,
+  # recovery.nix): the controller's own settings.
+  accessVars = {
+    STORE = "${config.fleet.machineState}/controller/core.sqlite";
+    DATA_DIR = controllerDataDir;
+    OPERATOR = config.fleet.operator.user;
+    SITE = "https://${config.fleet.webApps.daedalus.hostname}";
+    MODE = config.fleet.daedalus.browserSignIn;
+    # The controller's binding to the enrollment authority, as the host gave
+    # it: once enrollment is Rust's the store opens only under it.
+    BINDING = lib.filter (lib.hasPrefix "DAEDALUS_ENROLLMENT_") (
+      lib.toList (config.systemd.services.daedalus-controller.serviceConfig.Environment or [ ])
+    );
+  };
+
   # Its logs, Claude remote control's among them (claude-logs.nix ships them).
   controllerLogDir = "${controllerDataDir}/logs";
 

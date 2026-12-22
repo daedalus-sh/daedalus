@@ -9,10 +9,7 @@ use crate::{
         owned::{deliver, Host},
     },
 };
-use daedalus_store::{
-    history::{Checkpoint as GameAt, Table as GameTable},
-    Store,
-};
+use daedalus_store::{history::Table as GameTable, Store};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -105,13 +102,7 @@ fn setup(name: &str) -> Result<(Fixture, PathBuf, Store)> {
     std::fs::create_dir(&dir)?;
     let path = dir.join("core.sqlite");
     let mut store = Store::open(&path)?;
-    store.seed_history(
-        GameAt {
-            epoch: [5; 16],
-            position: 1,
-        },
-        &[],
-    )?;
+    store.converge_history()?;
     for family in ["deploy", "machines"] {
         let f = Fence {
             executor: Executor::Legacy,
@@ -302,7 +293,7 @@ fn forged_link_and_stale_selection_do_not_queue() -> Result<()> {
 }
 
 #[test]
-fn job_and_journal_roll_back_with_delivery_and_obey_both_owners() -> Result<()> {
+fn a_job_rolls_back_with_delivery_and_obey_both_owners() -> Result<()> {
     for (id, login) in [(88, "trusted"), (77, "owner")] {
         let (_dir, path, mut store) = setup("jobs")?;
         let mut host = Fake::default();
@@ -315,7 +306,7 @@ fn job_and_journal_roll_back_with_delivery_and_obey_both_owners() -> Result<()> 
             assert_eq!(send(&path, &job(id), &mut host)?.outcome, "job:queued")
         }
         assert_eq!(host.runners, 1);
-        assert_eq!(store.game_journal(0, 10)?.len(), 1);
+        assert_eq!(store.game_images(GameTable::RunnerJobs)?.len(), 1);
         let v: Value = serde_json::from_str(&store.game_images(GameTable::RunnerJobs)?[0])?;
         assert_eq!(v["repo"], format!("{login}/widget"));
         store.pause(rust("machines"))?;

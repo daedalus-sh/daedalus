@@ -10,5 +10,6 @@
   "site": [
     "mail.sender"
   ],
-  "blocked": null
+  "blocked": null,
+  "digest": "abababababababababababababababababababababababababababababababab"
 }

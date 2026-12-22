@@ -7,7 +7,9 @@
 //! the code: the store keeps its digest, and this prints it to stdout only.
 use anyhow::{bail, Context, Result};
 
-pub fn run() -> Result<()> {
+/// `print` is the request from a browser (host/console-print.sh): anyone can
+/// make one, so it never ends a code that still works.
+pub fn run(print: bool) -> Result<()> {
     if !matches!(
         std::env::var("DAEDALUS_WEB_SIGNIN").as_deref(),
         Ok("alongside" | "only")
@@ -23,6 +25,11 @@ pub fn run() -> Result<()> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;
+    if let Some(until) = standing(&people, print, now)? {
+        print!("{}", notice(until));
+        eprintln!("a console code still works; none minted");
+        return Ok(());
+    }
     let Some((code, owners)) = people.mint_console_code(now)? else {
         bail!("this site has no owner yet: run daedalus-access-setup instead");
     };
@@ -30,6 +37,25 @@ pub fn run() -> Result<()> {
     print!("{}", screen(&code, &owners, &site));
     eprintln!("console code minted; any earlier one no longer works");
     Ok(())
+}
+
+/// When the code a print request must leave alone stops working, if one is.
+fn standing(people: &daedalus_people::People, print: bool, now: i64) -> Result<Option<i64>> {
+    if print {
+        people.console_code_until(now)
+    } else {
+        Ok(None)
+    }
+}
+
+/// What the console shows instead of a second code.
+fn notice(until: i64) -> String {
+    let until = chrono::DateTime::from_timestamp(until, 0)
+        .map_or_else(String::new, |d| d.format(" until %H:%M UTC").to_string());
+    format!(
+        "\nA browser asked for a Daedalus console code. One already works{until}:\n\
+         use the one shown above or in the terminal that made it, or ask again after that.\n\n"
+    )
 }
 
 /// What the console shows: the code, where it goes, and whom it restores.
@@ -61,5 +87,27 @@ mod tests {
         assert!(s.contains("https://box.example/access/recover within 10 minutes"));
         assert!(s.contains("Owners it can restore: ana, ben\n"));
         assert!(super::screen("x", &[], "").contains(" /access/recover "));
+    }
+
+    /// A stranger's request does not end the code an owner is typing.
+    #[test]
+    fn a_print_request_leaves_a_working_code_alone() {
+        let dir = std::env::temp_dir().join(format!("console-code-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let people = daedalus_people::People::open(&dir.join("core.sqlite")).unwrap();
+        let pw = "correct horse battery";
+        let code = people.mint_setup_code(1).unwrap().unwrap();
+        people.setup(&code, "ana", pw, 2).unwrap().unwrap();
+        assert_eq!(super::standing(&people, true, 3).unwrap(), None);
+        let (code, _) = people.mint_console_code(3).unwrap().unwrap();
+        let until = 3 + daedalus_people::CONSOLE_TTL;
+        assert_eq!(super::standing(&people, true, 4).unwrap(), Some(until));
+        assert_eq!(super::standing(&people, false, 4).unwrap(), None);
+        assert!(super::notice(until).contains("until 00:10 UTC"));
+        assert_eq!(super::standing(&people, true, until).unwrap(), None);
+        let restored = people.recover_with_console(&code, "ana", pw, 5);
+        assert!(restored.unwrap().is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

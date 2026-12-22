@@ -1,13 +1,9 @@
-//! 6.3.4, dormant: the game loop once Rust owns the machines. Node's
+//! The game loop. Node's
 //! ingests of the League and Age of Empires frames (core/league/ingest.ts,
 //! core/aoe/ingest.ts) as one thread on the bus, writing the controller's
 //! seven game tables (store history/own.rs `write_games`), their only copy
-//! since 6.3.6, journalled as every write is. While the family is paused
-//! mid-handoff, a frame is dropped with the memory of the games, so the
+//! since 6.3.6. While the family is paused mid-handoff, a frame is dropped with the memory of the games, so the
 //! first frame after it starts afresh from the store.
-//!
-//! Started only while the machines switch is set
-//! (`DAEDALUS_MACHINES_OWNER`); without it nothing runs.
 mod aoe;
 mod diff;
 pub(super) mod jsonb;
@@ -324,12 +320,18 @@ fn is_game(line: &str) -> bool {
     line.starts_with(r#"{"e":"nodes.league""#) || line.starts_with(r#"{"e":"nodes.aoe""#)
 }
 
+/// A `settings` row's image, spelled as the app's table gave it.
+pub(in crate::service) fn setting_row(key: &str, value: &serde_json::Value) -> Result<String> {
+    let at = jsonb::timestamp_micros(chrono::Utc::now().timestamp_micros()).context("the time")?;
+    let row = serde_json::json!({"key": key, "value": value, "updated_at": at}).to_string();
+    Ok(jsonb::text(
+        &parse(&row).context("a setting that is not JSON")?,
+    ))
+}
+
 /// Called once by the controller beside the frames reader: the game loop's
-/// thread, only while the machines switch is set.
+/// thread.
 pub(in crate::service) fn start(events: &Events) {
-    if std::env::var_os("DAEDALUS_MACHINES_OWNER").is_none_or(|v| v.is_empty()) {
-        return;
-    }
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE").filter(|v| !v.is_empty()) else {
         return;
     };

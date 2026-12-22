@@ -264,40 +264,6 @@ fn rust_authority_identifies_mints_revokes_and_stamps() -> Result<()> {
 }
 
 #[test]
-fn round_trip_returns_every_row_and_keeps_revocations() -> Result<()> {
-    let mut store = memory()?;
-    let f = handed_to_rust(&mut store, &rows())?;
-    store.mcp_mint(f, &row(9))?;
-    store.mcp_revoke(f, &row(1).id, 42)?;
-    // Export refuses until paused.
-    assert!(store.mcp_export(f).is_err());
-    store.pause(f)?;
-    let (exported, sum) = store.mcp_export(f)?;
-    assert_eq!(exported.len(), 4);
-    assert_eq!(checkpoint(&exported)?, sum);
-    let back = store.transfer(f, Executor::Legacy, &sum, &sum)?;
-    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Paused);
-    // Postgres after reconcile holds the same rows: verify, then resume.
-    let mut reconciled = exported;
-    reconciled.reverse();
-    let verified = store.verify_mcp_tokens(back, &reconciled)?;
-    // A Postgres that lost the revocation does not verify.
-    assert!(
-        store.mcp_export(f).is_err(),
-        "the Rust fence is stale after return"
-    );
-    let mut unrevoked = reconciled;
-    for t in unrevoked.iter_mut().filter(|t| t.id == row(1).id) {
-        t.revoked_at = None;
-    }
-    assert!(store.verify_mcp_tokens(back, &unrevoked).is_err());
-    store.resume(back, &verified)?;
-    assert_eq!(store.mcp_authority(LEGACY.epoch)?, Authority::Legacy);
-    assert!(store.mcp_identify(back, &row(9).token_hash).is_err());
-    Ok(())
-}
-
-#[test]
 fn a_restored_store_cannot_bring_a_revoked_token_back() -> Result<()> {
     let mut bytes = [0u8; 8];
     std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;

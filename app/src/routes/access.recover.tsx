@@ -30,7 +30,7 @@ function RecoverPage() {
       {me === undefined ? (
         <Waiting />
       ) : me.state === 'off' ? (
-        <Off />
+        <Off reason={me.reason} />
       ) : next !== null ? (
         <ShownOnce
           value={next}

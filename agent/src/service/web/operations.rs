@@ -106,6 +106,9 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("shell.controller_link", super::site::controller_link_entry),
     ("shell.shell", super::site::shell_entry),
+    // The login page's read: assignable only with the legacy sign-in off
+    // (6.4.5; mod.rs `has_handler`, controller-core `rust_sign_in`).
+    ("shell.login_shell", super::site::login_shell_entry),
     ("shell.palette", super::site::palette_entry),
     ("shell.rail_badges", super::site::rail_badges_entry),
     ("players.add_player", super::site::add_player_entry),

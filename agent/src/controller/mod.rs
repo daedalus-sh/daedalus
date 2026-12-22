@@ -5,6 +5,8 @@
 //! (session_host.rs), the relay to the root helper and the helper itself
 //! (root/), and the metrics page Prometheus scrapes (metrics_page.rs).
 
+#[cfg(target_os = "linux")]
+pub mod access_repair;
 pub mod actions_watched;
 pub mod api;
 pub mod apply_run;

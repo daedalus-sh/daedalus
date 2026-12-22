@@ -1,9 +1,8 @@
-//! 6.3.4 (dormant): the gateway sync's work, while Rust owns the machines.
-//! Node's `syncGateway` (host/gateway-sync.ts): every offered provider's
-//! downloaded models as LiteLLM routes, through LiteLLM's own model table.
-//! The choice and the writes are `daedalus_controller_core::litellm`
-//! (`plan`, `reconcile`), checked against Node's recorded runs; when a run
-//! happens is `controller::decisions::exec::gateway`. Here, what they need:
+//! What the gateway's writer needs, and the thread it runs on, while Rust
+//! owns the machines. The writes are `controller::decisions::exec::routes`:
+//! every offered provider's downloaded models as LiteLLM routes, and each
+//! bound alias on its machine. When a run happens is
+//! `controller::decisions::exec::gateway`. Here:
 //!
 //! - the providers (`readFleetProviders`): this box's subgen when the `tv`
 //!   module runs, offered as the box's policy says, read at its `/status`;
@@ -12,6 +11,7 @@
 //!   (`nodes.providers`);
 //! - the operator's model policies (`policiesOf`): the box's subgen policy,
 //!   and each machine's `policy.providers[kind].models`;
+//! - the bindings the committed `site/nodes.json` holds;
 //! - the gateway: `DAEDALUS_GATEWAY_URL` and the key in
 //!   `DAEDALUS_GATEWAY_KEY_FILE` (a bare key, or a `LITELLM_API_KEY=` line).
 //!   Without both, every run is "no gateway on this box", as Node's is.
@@ -20,12 +20,17 @@ use super::super::operations::OpError;
 use super::super::reports::date_parse;
 use super::{box_providers, js_string, lan_domain, light, net_name, rows, NodeRec};
 use crate::api::wire::{ApiRequest, NodeId};
-use crate::controller::decisions::exec::gateway as slot;
+use crate::controller::decisions::exec::{gateway as slot, routes};
+use anyhow::Context as _;
 use daedalus_controller_core::litellm::{
-    self, inventory, node_reading, subgen_reading, Gateway, Policies, Provider, Read, Row, Summary,
+    inventory, node_reading, subgen_reading, Gateway, Policies, Provider, Read, Row, Summary,
 };
 use daedalus_controller_core::nodes_file::NODE_PROVIDER_KINDS;
-use daedalus_store::{ownership::Executor, Store};
+use daedalus_controller_core::render::nodes::{bindings_of, Bindings};
+use daedalus_store::{
+    ownership::{Executor, Fence},
+    Store,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +38,9 @@ use std::time::Duration;
 
 /// Each call to the gateway (`TIMEOUT_MS`).
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// Asking a model for an answer, which may load it first. LiteLLM gives up
+/// at 60 seconds.
+const PROBE: Duration = Duration::from_secs(75);
 /// The publishing export (`publishingFacts`) and its one accepted version.
 const PUBLISHING: &str = "publishing.json";
 
@@ -52,6 +60,8 @@ pub(in crate::service) fn start() {
                     return;
                 }
             };
+            // The first run settles what the last process left without an answer.
+            slot::request();
             slot::run(&|| false, &mut || {
                 owns().then(|| {
                     let summary = runtime.block_on(sync_once());
@@ -79,6 +89,33 @@ pub(crate) fn owns() -> bool {
         .is_some_and(|o| o.executor == Executor::Rust && !o.paused)
 }
 
+/// The site checkout the controller writes (`DAEDALUS_CONTROLLER_SITE`).
+pub(super) fn site_dir() -> Option<PathBuf> {
+    std::env::var_os("DAEDALUS_CONTROLLER_SITE")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+}
+
+/// The committed file's bindings: none for no file, None for one that
+/// cannot be read or is not a document this engine reads.
+pub(super) fn stored_bindings() -> Option<Bindings> {
+    match std::fs::read(site_dir()?.join("nodes.json")) {
+        Ok(bytes) => bindings_of(&bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Bindings::new()),
+        Err(_) => None,
+    }
+}
+
+/// The writer's store, opened with the fence of the owner it runs under.
+pub(super) fn with_store<T>(
+    then: impl FnOnce(&mut Store, Fence) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
+    let mut store = Store::open(Path::new(&file))?;
+    let owner = store.machines_owner()?.context("no machines owner")?;
+    then(&mut store, owner.fence())
+}
+
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -96,12 +133,19 @@ async fn sync_once() -> Summary {
     };
     let run = tokio::task::spawn_blocking(move || {
         let policies = |p: &Provider| policies.get(&format!("{}/{}", p.machine, p.kind)).cloned();
-        litellm::reconcile(&mut gw, &readings, &policies, now)
+        let offers = routes::Offers {
+            reads: &readings,
+            policies: &policies,
+        };
+        with_store(|store, f| {
+            let file = stored_bindings();
+            routes::sync(store, f, &mut gw, file.as_ref(), &offers, now)
+        })
     })
     .await;
     match run {
         Ok(Ok(summary)) => summary,
-        Ok(Err(e)) => Summary::failed(now, e),
+        Ok(Err(e)) => Summary::failed(now, format!("{e:#}")),
         Err(e) => Summary::failed(now, format!("the sync did not finish: {e}")),
     }
 }
@@ -285,6 +329,22 @@ impl Gateway for Http {
     fn info(&mut self) -> Result<Vec<Row>, String> {
         inventory(&self.call("/model/info", None)?)
     }
+    /// LiteLLM's own connection test: one small request of the route's mode,
+    /// from the gateway, with nothing added to its table.
+    fn probe(&mut self, route: &Value) -> Result<(), String> {
+        let asked = json!({
+            "mode": route["model_info"]["mode"],
+            "litellm_params": route["litellm_params"],
+        });
+        let gateway = Http::new(self.base.clone(), self.key.clone(), PROBE);
+        let answer = gateway.call("/health/test_connection", Some(&asked))?;
+        if answer["status"] == "success" {
+            return Ok(());
+        }
+        let why = answer.pointer("/result/error").and_then(Value::as_str);
+        let line = why.and_then(|w| w.lines().next()).unwrap_or("no answer");
+        Err(line.chars().take(200).collect())
+    }
     fn add(&mut self, route: &Value) -> Result<(), String> {
         self.call("/model/new", Some(route)).map(drop)
     }
@@ -357,6 +417,37 @@ mod tests {
         assert!(exchange("/model/info", 200, "invalid").is_err());
         exchange("/model/new", 201, "accepted").unwrap();
         exchange("/model/delete", 204, "").unwrap();
+    }
+
+    #[test]
+    fn a_probe_asks_for_one_answer_and_reads_its_verdict() {
+        let route = json!({"model_name": "chat", "litellm_params": {"model": "openai/m"},
+            "model_info": {"mode": "embedding"}});
+        let ask = |status: u16, reply: &str| {
+            let server = Server::http("127.0.0.1:0").unwrap();
+            let base = format!("http://{}", server.server_addr());
+            let mut gateway = Http::new(base, "test".into(), Duration::from_secs(2));
+            std::thread::scope(|scope| {
+                let client = scope.spawn(|| gateway.probe(&route));
+                let mut request = server
+                    .recv_timeout(Duration::from_secs(3))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(request.url(), "/health/test_connection");
+                assert_eq!(
+                    serde_json::from_reader::<_, Value>(request.as_reader()).unwrap(),
+                    json!({"mode": "embedding", "litellm_params": {"model": "openai/m"}})
+                );
+                let response = Response::from_string(reply).with_status_code(status);
+                request.respond(response).unwrap();
+                client.join().unwrap()
+            })
+        };
+        ask(200, r#"{"status":"success","result":{}}"#).unwrap();
+        let refused = r#"{"status":"error","result":{"error":"no model\nstack trace"}}"#;
+        assert_eq!(ask(200, refused), Err("no model".into()));
+        assert!(ask(200, "{}").is_err());
+        assert!(ask(500, "").is_err());
     }
 
     #[test]

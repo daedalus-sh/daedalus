@@ -32,8 +32,7 @@ export type AlertsData = DeliveryRead & {
  * 6.1.6 removed the app's reads and the login.
  */
 export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
-  const delegated = ctx.prom.controllerMetric === 'alert-mail'
-  const mail = await loadMailRelay(ctx, delegated)
+  const mail = await loadMailRelay(ctx)
   return {
     // The release gap is the controller's (`monitoring.alerts.grafana`): empty here.
     gap: EMPTY_GAP,
@@ -44,7 +43,6 @@ export async function loadAlerts(ctx: Ctx): Promise<AlertsData> {
     byFolder: [],
     grafana: { dashboards: null, datasources: null, version: null },
     delivery: { contactPoints: null, mail: true },
-    ...(delegated ? { logState: 'pending' as const } : {}),
     mail,
     // The MCP server's pin and gap are the controller's (`monitoring.alerts.mcp`):
     // null here, which its fill replaces.

@@ -1,6 +1,5 @@
 //! Area 6.3's reads over the `nodes` table, answered beside Node (wave
-//! 6.3.2) from the passive copy the history mirror keeps of that table
-//! (`service/history.rs`, captured like the game tables) and the
+//! 6.3.2) from the store's rows of that table (store history/own.rs) and the
 //! controller's own word, asked in-process through the verbs Node asks over
 //! the socket.
 //!
@@ -1742,7 +1741,6 @@ mod tests {
     use super::super::machines::{Fake, FAKE};
     use super::super::operations::envelope;
     use super::*;
-    use daedalus_store::history::Checkpoint;
     use std::path::Path;
 
     fn fixture() -> Value {
@@ -1822,17 +1820,9 @@ mod tests {
         // The machines are the registry's (6.3.6): the history copy holds
         // none of them.
         let mut store = daedalus_store::Store::open(&file).unwrap();
-        store
-            .seed_history(
-                Checkpoint {
-                    epoch: [2; 16],
-                    position: 1,
-                },
-                &[],
-            )
-            .unwrap();
         crate::controller::decisions::exec::mirror::registry_for_tests(&mut store, &images)
             .unwrap();
+        crate::controller::decisions::exec::mirror::history_for_tests(&mut store, &[]).unwrap();
         drop(store);
         let dhcp = dir.join("hosts");
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();

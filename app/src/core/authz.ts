@@ -1,6 +1,7 @@
 import { getRequest } from '@tanstack/react-start/server'
 import type { Result } from '../lib/result'
 import { type Actor, isAdmin, NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
+import { type ControllerPerson, controllerPerson, legacySignInOff } from './controller-person'
 import { type LocalIdentity, localIdentity } from './local-login'
 import { sessionOf } from './session'
 
@@ -19,6 +20,12 @@ import { sessionOf } from './session'
 // own auth, and since it drives the same write flows as the buttons it
 // reaches its own narrow door at the bottom of this file (assertMachineActor).
 // /mcp is the controller's alone (6.9.5), the GitHub webhook too (6.8.6).
+//
+// WITH THE LEGACY SIGN-IN OFF (6.4.5, PANEL_SIGNIN=controller) neither the
+// IdP's session nor the break-glass one is read: the controller decided the
+// request before forwarding it and says who the browser is
+// (core/controller-person.ts). An owner is an admin; a member or a guest
+// carries that role and nothing more.
 
 /** What an authorization decision knows. */
 export type Authorization = {
@@ -37,6 +44,15 @@ export type Authorization = {
  */
 export function localAuthorization(identity: LocalIdentity): Authorization {
   return { actor: { ok: true, value: identity.actor }, admin: true }
+}
+
+/** The decision the controller's word yields, once the legacy sign-in is off. */
+export function personAuthorization(person: ControllerPerson | null): Authorization {
+  if (person === null) return { actor: { ok: false, reason: NO_ACTOR_REASON }, admin: false }
+  const actor: Actor = { ok: true, value: person.username }
+  return person.role === 'owner'
+    ? { actor, admin: true }
+    : { actor, admin: false, role: person.role }
 }
 
 /**
@@ -58,6 +74,7 @@ export const decide = async (
 
 /** The decision for the request this server function is running inside. */
 export async function authorize(): Promise<Authorization> {
+  if (legacySignInOff()) return personAuthorization(controllerPerson(getRequest()))
   const session = await sessionOf(getRequest())
   const actor: Actor =
     session === null ? { ok: false, reason: NO_ACTOR_REASON } : { ok: true, value: session.email }
@@ -66,6 +83,7 @@ export async function authorize(): Promise<Authorization> {
 
 /** Whether a request carries either session: the request gate's question. */
 export async function signedIn(request: Request): Promise<boolean> {
+  if (legacySignInOff()) return controllerPerson(request) !== null
   return (await sessionOf(request)) !== null || (await localIdentity(undefined, request)) !== null
 }
 

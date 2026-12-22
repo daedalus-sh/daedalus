@@ -34,7 +34,8 @@ describe('a machine’s documents', () => {
       battery: { percent: 64, charging: false, low_power: false },
       storage_free_bytes: 41_000_000_000,
     })
-    const open = decode(telemetry, fixture('telemetry.get').telemetry)
+    const { accessories: _, ...agents } = detail.telemetry as Record<string, unknown>
+    const open = decode(telemetry, agents)
     expect(open.accessories).toBeUndefined()
     const r = decode(report, fixture('nodes.claude').report)
     expect(r.sessions[0]?.alive).toBe(true)

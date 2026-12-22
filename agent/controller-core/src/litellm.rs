@@ -9,7 +9,7 @@
 //! same way against `litellm/reconciled.json`.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Reserve this much of a model's context for the reply.
 const REPLY_RESERVE: i64 = 16_384;
@@ -320,11 +320,51 @@ fn key(node: &str, kind: &str, id: &str) -> String {
     format!("{node}/{kind}/{id}")
 }
 
-/// `planRoutes`. `policies` is the operator's for one provider.
+/// Whether a provider may serve `model` as `alias`: offered, by a policy
+/// that neither switches the model off nor names it otherwise. An alias the
+/// policy does not type is the binding's to give.
+pub fn permits(provider: &Provider, policies: Option<&Policies>, model: &str, alias: &str) -> bool {
+    provider.offered
+        && policies
+            .and_then(|p| p.get(model))
+            .is_none_or(|p| p.offer != Some(false) && p.alias.as_deref().is_none_or(|a| a == alias))
+}
+
+/// The route a bound alias is served by: `model` of the machine it is bound
+/// to, marked with the binding's revision. None while the provider does not
+/// answer or does not have the model.
+pub fn bound_route(
+    read: &Read,
+    policies: Option<&Policies>,
+    model: &str,
+    alias: &str,
+    revision: u64,
+    rows: &[Row],
+) -> Option<Value> {
+    let Read { provider, reading } = read;
+    let model = reading
+        .models
+        .iter()
+        .find(|m| reading.reachable && m.id == model && m.downloaded)?;
+    let mine = key(&provider.machine, &provider.kind, &model.id);
+    let held = rows
+        .iter()
+        .rfind(|r| r.tag.as_ref().is_some_and(|t| row_key(t) == mine))
+        .map(Row::held);
+    let context = context_for(model, reading, held.as_ref());
+    let mode = resolve(policies, model).mode;
+    let mut route = route_for(provider, model, &mode, alias, context);
+    route["model_info"]["daedalus"]["binding"] = revision.into();
+    Some(route)
+}
+
+/// `planRoutes`. `policies` is the operator's for one provider. An alias in
+/// `bound` is not chosen here: its binding says who serves it (gateway.rs).
 pub fn plan(
     readings: &[Read],
     policies: &dyn Fn(&Provider) -> Option<Policies>,
     existing: &[Held],
+    bound: &BTreeSet<String>,
 ) -> Plan {
     let mut out = Plan::default();
     let by_tag: HashMap<String, &Held> = existing
@@ -363,7 +403,7 @@ pub fn plan(
             if !explicit && chosen.get(&r.alias).copied().unwrap_or(0) > 1 {
                 r.alias = model.id.to_lowercase();
             }
-            if !r.offer {
+            if !r.offer || bound.contains(&r.alias) {
                 continue;
             }
             let upstream = upstream_for(&r.mode, &model.id);
@@ -479,9 +519,11 @@ impl Summary {
     }
 }
 
-/// The three calls the sync makes of the gateway. An error is the message
-/// the run stops with.
+/// The calls the sync makes of the gateway. An error is the message the run
+/// stops with.
 pub trait Gateway {
+    /// Whether `route` answers from the gateway, without adding it.
+    fn probe(&mut self, route: &Value) -> Result<(), String>;
     fn info(&mut self) -> Result<Vec<Row>, String>;
     fn add(&mut self, route: &Value) -> Result<(), String>;
     fn remove(&mut self, id: &str) -> Result<(), String>;
@@ -652,7 +694,7 @@ pub fn stamped(route: &Value) -> Value {
 }
 
 /// `sameRoute`: whether a held route was written from exactly this one.
-fn same_route(have: &Row, want: &Value) -> bool {
+pub fn same_route(have: &Row, want: &Value) -> bool {
     have.tag.as_ref().and_then(|t| t.rev.as_deref()) == Some(rev_of(want).as_str())
         && have.model_info.get("mode") == want.pointer("/model_info/mode")
         && Some(have.model_name.as_str()) == want["model_name"].as_str()
@@ -685,20 +727,23 @@ fn desired_key(d: &Desired) -> String {
 /// added and read back before the old one goes), delete what the sync made
 /// for a model that is gone or a provider switched off, and keep what
 /// belongs to a provider that did not answer. Never touches a route without
-/// the sync's tag. An error stops the run where it is.
+/// the sync's tag, nor one of an alias in `bound`. An error stops the run
+/// where it is.
 pub fn reconcile(
     gw: &mut dyn Gateway,
     readings: &[Read],
     policies: &dyn Fn(&Provider) -> Option<Policies>,
+    bound: &BTreeSet<String>,
     now: i64,
 ) -> Result<Summary, String> {
     let mut summary = Summary {
         at: now,
         ..Summary::default()
     };
-    let existing = gw.info()?;
+    let mut existing = gw.info()?;
+    existing.retain(|r| !bound.contains(&r.model_name));
     let held: Vec<Held> = existing.iter().map(Row::held).collect();
-    let Plan { desired, skipped } = plan(readings, policies, &held);
+    let Plan { desired, skipped } = plan(readings, policies, &held, bound);
     let contested: HashSet<String> = skipped.iter().map(|s| s.alias.clone()).collect();
     summary.skipped = skipped;
     // In insertion order, a later duplicate replacing the earlier's value.

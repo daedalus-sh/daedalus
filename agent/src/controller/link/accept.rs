@@ -296,6 +296,7 @@ fn serve_connection(
         tls.close();
     }
     registry.detach(&id, conn_id);
+    crate::service::faults::link_closed(why);
     tracing::info!(%peer, node = %id, why, "link: machine left");
 }
 

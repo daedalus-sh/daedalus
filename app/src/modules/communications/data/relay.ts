@@ -1,20 +1,12 @@
-import type { Ctx } from '../../../core/ctx'
-import { monitoredJobsList } from '../../../host/contract/domains/jobs'
-import {
-  type DeliveryRead,
-  loadMailRelay,
-  type MailRelay,
-  RELAY_WINDOW_DAYS,
-  type RelayLog,
-} from '../../../lib/dashboard/mail-relay'
-import { loadOwnMailers, type OwnMailers } from './senders'
-
-// Communications › the relay tab: the account every system mail leaves through, read
-// back from msmtp's own log (lib/dashboard/mail-relay.ts, which Monitoring ›
-// Alerts shares), its setup as nix exported it, and who else sends with it.
+import type { DeliveryRead, MailRelay, RelayLog } from '../../../lib/dashboard/mail-relay'
+import type { OwnMailers } from './senders'
 
 /** One day of the window, the box's local day. */
-export type RelayDay = { day: string; sent: number; failed: number }
+export type RelayDay = {
+  day: string
+  sent: number
+  failed: number
+}
 
 /** One unit that ran msmtp in the window, and how it went. */
 export type RelayCaller = {
@@ -39,7 +31,10 @@ export type SystemMailers = {
 export type RelayData = DeliveryRead & {
   senderLogs?: Record<
     'healthchecks' | 'grafana',
-    { state: DeliveryRead['logState']; asOf: number | null }
+    {
+      state: DeliveryRead['logState']
+      asOf: number | null
+    }
   >
   /** How far back the log goes, in days. */
   windowDays: number
@@ -50,31 +45,4 @@ export type RelayData = DeliveryRead & {
   callers: RelayCaller[]
   system: SystemMailers
   own: OwnMailers
-}
-
-export async function loadRelay(ctx: Ctx): Promise<RelayData> {
-  // The log half (deliveries, days, callers, the senders' counts) is the
-  // controller's to fill (`communications.relay.loki`).
-  const [relay, jobs, own] = await Promise.all([
-    loadMailRelay(ctx, true),
-    monitoredJobsList(),
-    loadOwnMailers(ctx),
-  ])
-  return {
-    logState: 'pending' as const,
-    windowDays: RELAY_WINDOW_DAYS,
-    relay,
-    log: null,
-    days: [],
-    callers: [],
-    system: {
-      smartd: relay.identity?.notifiers.smartd ?? null,
-      zed: relay.identity?.notifiers.zed ?? null,
-      onFailure: jobs
-        .filter((j) => j.email)
-        .map((j) => j.unit)
-        .sort(),
-    },
-    own,
-  }
 }

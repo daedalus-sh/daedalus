@@ -88,11 +88,12 @@ pub fn serve_metrics(addr: SocketAddr, shared: Arc<Shared>) -> Result<Arc<Server
                         Some(r) => (
                             200,
                             crate::telemetry::typed(&format!(
-                                "{}{}{}{}",
+                                "{}{}{}{}{}",
                                 own_claude_metrics(&shared),
                                 r.metrics(),
                                 crate::service::comparisons::text(),
-                                crate::service::legacy_calls::text()
+                                crate::service::legacy_calls::text(),
+                                crate::service::faults::text()
                             )),
                             "text/plain; version=0.0.4",
                         ),
@@ -193,6 +194,12 @@ mod tests {
         };
         assert_eq!(get("/healthz"), Some(200));
         assert_eq!(get("/nodes/metrics"), Some(200));
+        let page = ureq::get(&format!("http://127.0.0.1:{port}/nodes/metrics"))
+            .call()
+            .unwrap()
+            .into_string()
+            .unwrap();
+        assert!(page.contains("# TYPE daedalus_store_errors_total counter\n"));
         for p in ["/", "/status", "/claude", "/metrics"] {
             assert_eq!(get(p), Some(404), "{p}");
         }

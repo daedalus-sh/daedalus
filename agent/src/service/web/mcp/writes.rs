@@ -22,10 +22,7 @@ use super::{
     tools::{approved_write, obj, s, Run},
     updates, Outcome,
 };
-use crate::api::wire::{
-    ApiRequest, ApplyRun, NodesTableRow, NodesWriteFile, RootRun, UpdatesQueueRun,
-    UpdatesQueueWrite,
-};
+use crate::api::wire::{ApiRequest, ApplyRun, RootRun, UpdatesQueueRun, UpdatesQueueWrite};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -92,6 +89,9 @@ pub(in crate::service::web) enum Flow {
     Value(J),
     /// The flow's own refusal (`{ ok: false, code, reason }`).
     Refused(String, String),
+    /// An Apply whose plan is not the one reviewed: why, and the plan now
+    /// (`{changed, digest}`). Nothing was applied.
+    Changed(String, J),
     /// A thrown `Error`'s message (a `QueueMoving` among them).
     Threw(String),
     /// A `ControllerError` the flow let through: its code and message.
@@ -107,6 +107,9 @@ impl Flow {
         match self {
             Self::Value(v) => Outcome::value(&v),
             Self::Refused(code, reason) => refused(&code, &reason),
+            Self::Changed(reason, now) => {
+                refused("changed", &format!("{reason}\n{}", super::pretty(&now)))
+            }
             Self::Threw(message) | Self::Controller(_, message) => Outcome::refuse(message),
         }
     }
@@ -246,16 +249,19 @@ async fn export<T>(
 
 // ── apply (host/apply-flow.ts runApply → controllerApply) ───────────────────
 
-pub(super) fn apply<'a>(ctx: &'a Context, _: J, write: bool) -> Run<'a> {
+pub(super) fn apply<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("apply", write)?;
-        apply_flow(ctx, actor).await.map(Flow::tool)
+        let digest = text(get(&args, "digest")).ok_or(OpError::Failed)?;
+        apply_flow(ctx, actor, digest).await.map(Flow::tool)
     })
 }
-/// `runApply`, under the actor its door named.
+/// `runApply`, under the actor its door named, for the plan they were shown
+/// (`apply.preview`'s digest; empty when it had none).
 pub(in crate::service::web) async fn apply_flow(
     ctx: &Context,
     actor: String,
+    digest: String,
 ) -> Result<Flow, OpError> {
     // The legacy Apply renders in the app; only the controller's is here.
     if env("DAEDALUS_DEPLOY_GENERATION").as_deref() != Some("rust") {
@@ -279,20 +285,20 @@ pub(in crate::service::web) async fn apply_flow(
             &format!("an apply is already running ({})", phase(&status)),
         ));
     }
-    let writer = export(ctx, "nodes", &[1.0], |d| {
-        Some(d?.get("writer").and_then(Value::as_str) == Some("core"))
-    })
-    .await;
-    if writer == Some(true) {
-        sync_nodes_file(&actor).await;
-    }
-    let ran = machines::call(ApiRequest::ApplyRun(ApplyRun { actor })).await?;
+    let ran = machines::call(ApiRequest::ApplyRun(ApplyRun { actor, digest })).await?;
     let raw = match ran {
         Ok(raw) => raw,
         // The client's throw.
         Err(e) => return Ok(Flow::controller(e)),
     };
-    Ok(applied(&reports::parse(raw.get()).ok_or(OpError::Failed)?))
+    let flow = applied(&reports::parse(raw.get()).ok_or(OpError::Failed)?);
+    // A plan is blocked while site/nodes.json lags the machines: ask for it
+    // again, so the next preview has it. Never before the Apply, which it
+    // would move under the reviewed plan.
+    if matches!(&flow, Flow::Refused(code, _) if code == "unavailable") {
+        crate::service::machines_owner::tail::request_nodes_file();
+    }
+    Ok(flow)
 }
 fn applied(ran: &J) -> Flow {
     let outcome = text(get(ran, "outcome")).unwrap_or_default();
@@ -305,67 +311,13 @@ fn applied(ran: &J) -> Flow {
             ),
         ])),
         ("started", _) => Flow::refused("unavailable", "no run id"),
+        ("changed", _) => Flow::Changed(
+            text(get(ran, "reason")).unwrap_or_default(),
+            obj(["changed", "digest"]
+                .map(|k| (k, get(ran, k).cloned().unwrap_or(J::Null)))
+                .to_vec()),
+        ),
         _ => Flow::refused(&outcome, &text(get(ran, "reason")).unwrap_or_default()),
-    }
-}
-
-/// `syncNodesFile` (host/nodes-file-sync.ts) before an Apply when the
-/// controller writes site/nodes.json: the table's rows, read after the
-/// committed file's base, three tries while `stale`. Never fails the
-/// Apply, as the app's never throws. The rows are the controller's own,
-/// the registry the app's copy is fed from.
-async fn sync_nodes_file(actor: &str) {
-    use daedalus_controller_core::nodes_file::base_of;
-    let site = site();
-    for _ in 0..3 {
-        let Some(site) = &site else { break };
-        let committed = match std::fs::read(site.join("nodes.json")) {
-            Ok(bytes) => Some(bytes),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => {
-                tracing::warn!("nodes-file: not written: site/nodes.json cannot be read");
-                return;
-            }
-        };
-        let base = base_of(committed.as_deref());
-        let Ok(rows) = super::super::nodes::rows().await else {
-            tracing::warn!("nodes-file: not written: the machines cannot be read");
-            return;
-        };
-        let rows = rows
-            .into_iter()
-            .map(|r| NodesTableRow {
-                id: r.id,
-                state: r.state,
-                os: r.os,
-                hostname: r.hostname,
-                policy: serde_json::from_str(&reports::stringify(Some(&r.policy)))
-                    .unwrap_or(Value::Null),
-            })
-            .collect();
-        let answer = machines::call(ApiRequest::NodesWriteFile(NodesWriteFile {
-            rows,
-            base,
-            actor: actor.to_owned(),
-            bind: None,
-        }))
-        .await;
-        match answer {
-            Ok(Ok(raw)) => {
-                let outcome = serde_json::from_str::<Value>(raw.get())
-                    .ok()
-                    .and_then(|v| v["outcome"].as_str().map(str::to_owned))
-                    .unwrap_or_default();
-                tracing::info!(%outcome, "nodes-file");
-                if outcome != "stale" {
-                    return;
-                }
-            }
-            _ => {
-                tracing::warn!("nodes-file: not written: the controller refused the call");
-                return;
-            }
-        }
     }
 }
 

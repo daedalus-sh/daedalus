@@ -45,7 +45,9 @@ fn outcome(flow: Flow) -> Result<J, OpError> {
             Ok(J::Obj(out))
         }
         Flow::Refused(code, reason) => Ok(refusal(&code, &reason)),
-        Flow::Value(_) | Flow::Threw(_) | Flow::Controller(..) => Err(OpError::Failed),
+        Flow::Value(_) | Flow::Changed(..) | Flow::Threw(_) | Flow::Controller(..) => {
+            Err(OpError::Failed)
+        }
     }
 }
 fn refusal(code: &str, reason: &str) -> J {

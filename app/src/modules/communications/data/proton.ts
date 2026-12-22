@@ -1,13 +1,7 @@
-import type { Ctx } from '../../../core/ctx'
-import { type AppResources, NO_RESOURCES } from '../../../lib/apps/metrics'
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
+import type { AppResources } from '../../../lib/apps/metrics'
 import type { VersionGap } from '../../../lib/dashboard/github'
-import { type BridgeReport, readBridge } from './bridge'
+import type { BridgeReport } from './bridge'
 import type { BridgeLogs } from './bridge-logs'
-
-// Communications › the Proton Mail tab: Bridge as its supervisor reports it (the
-// status file, re-read live by server/communications.ts), the container around it from
-// Prometheus, and its own warnings from Loki.
 
 export type ProtonData = {
   metricsState?:
@@ -26,25 +20,4 @@ export type ProtonData = {
   logState?: 'pending' | 'available' | 'unavailable' | 'disabled'
   logAsOf?: number
   logs: BridgeLogs | null
-}
-
-export async function loadProton(ctx: Ctx): Promise<ProtonData> {
-  // The container's resources and Bridge's log lines are the controller's to
-  // fill (`communications.proton.metrics`, `communications.proton.loki`).
-  const report = await readBridge(ctx)
-  const reported = report.reporting ? (report.status?.version ?? '') : ''
-  const versionFrom = reported === '' ? 'pin' : 'bridge'
-  const running = reported === '' ? (ctx.env('PROTON_BRIDGE_VERSION') ?? null) : reported
-  // The release gap is the controller's feed reader's
-  // (`communications.proton.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = pendingGap(running)
-  return {
-    metricsState: 'pending' as const,
-    report,
-    gap,
-    versionFrom,
-    resources: NO_RESOURCES,
-    logState: 'pending' as const,
-    logs: null,
-  }
 }

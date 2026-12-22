@@ -26,7 +26,7 @@ use super::mcp::{Flow, PinRun};
 use super::reports::{self, J};
 use super::*;
 use serde_json::{json, Value};
-use std::{future::Future, pin::Pin};
+use std::{collections::HashMap, future::Future, pin::Pin};
 
 /// The operation the controller planned, sent to the app with the request.
 pub(super) const OPERATION: &str = "x-controller-phone-operation";
@@ -34,7 +34,7 @@ pub(super) const OPERATION: &str = "x-controller-phone-operation";
 pub(super) const NODE: &str = "x-controller-phone-node";
 const PREFIX: &str = "/api/v1";
 /// handle.ts `MAX_BODY_BYTES`: a larger body is the app's 413, never read here.
-const MAX_BODY: usize = 16 * 1024;
+pub(super) const MAX_BODY: usize = 16 * 1024;
 
 /// `catalog/phone.json`, as handle.ts matches it: method, route under the
 /// prefix, the operations its body selects among (a test holds them equal).
@@ -220,7 +220,7 @@ pub(super) fn plan(
     };
     let whole = format!("{PREFIX}{route}");
     let owner = catalog.phone_owner(m, &whole, op);
-    let Some(query) = query_of(query.unwrap_or_default()) else {
+    let Ok(query) = query_of(query.unwrap_or_default()) else {
         return Plan::Legacy;
     };
     let call = Call {
@@ -237,18 +237,18 @@ pub(super) fn plan(
 }
 
 /// `URLSearchParams`: `+` is a space, `%XX` an octet; a malformed escape
-/// stays as written. None when a name repeats (the app's `bad_request`).
-fn query_of(raw: &str) -> Option<Vec<(String, String)>> {
+/// stays as written. The name when one repeats (a `bad_request`).
+fn query_of(raw: &str) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
     for pair in raw.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         let (k, v) = (form_decoded(k), form_decoded(v));
         if out.iter().any(|(n, _)| *n == k) {
-            return None;
+            return Err(k);
         }
         out.push((k, v));
     }
-    Some(out)
+    Ok(out)
 }
 fn form_decoded(s: &str) -> String {
     let b = s.as_bytes();
@@ -381,7 +381,7 @@ fn worded(flow: Flow, thrown: Thrown) -> Result<J, Fail> {
         Flow::Refused(code, reason) if code == "unavailable" => {
             Err(Fail::new("unavailable", reason))
         }
-        Flow::Refused(_, reason) => Err(Fail::new("refused", reason)),
+        Flow::Refused(_, reason) | Flow::Changed(reason, _) => Err(Fail::new("refused", reason)),
         Flow::Threw(message) => Err(Fail::new(
             match thrown {
                 Thrown::Refused => "refused",
@@ -663,14 +663,16 @@ pub(super) trait Source: Sync {
     /// `Date.now()`.
     fn now_ms(&self) -> f64;
     /// A write's flow (`mcp/writes.rs`, the executor its MCP tool runs),
-    /// under the actor the app named: `apply`, `image.update` (`targets`,
+    /// under the actor the app named: `apply` (`digest`), `image.update` (`targets`,
     /// `confirm`), `updates.queue_add` (`container`, `toTag`, `typed`),
     /// `updates.queue_remove` (`container`), `updates.queue_clear`,
     /// `updates.queue_run`, `engine.update`, `claude_code.update`.
     fn flow<'a>(&'a self, op: &'a str, input: J) -> Fut<'a, Result<Flow, Fail>>;
     /// `pendingApply` with the controller as the planner: `{changed,
-    /// status}`, or the controller's refusal.
+    /// digest, status}`, or the controller's refusal.
     fn apply_bar(&self) -> Fut<'_, Result<J, Refusal>>;
+    /// The digest of the plan each device was last shown, by node id.
+    fn shown(&self) -> &std::sync::Mutex<HashMap<String, String>>;
     /// `loadAlerts`' three counts: `{firing, pending, active}`.
     fn alert_counts(&self) -> Fut<'_, Result<J, Fail>>;
     /// `errorSummary(ctx, hours, { samples: false }).content`.
@@ -823,7 +825,10 @@ impl Source for Live<'_> {
             let ctx = self.0;
             let field = |k: &str| text(get(&input, k));
             let ran = match op {
-                "apply" => w::apply_flow(ctx, actor).await,
+                "apply" => {
+                    let digest = field("digest").ok_or_else(Fail::failed)?;
+                    w::apply_flow(ctx, actor, digest).await
+                }
                 "image.update" => {
                     let targets = match get(&input, "targets") {
                         Some(J::Arr(t)) => t
@@ -894,9 +899,18 @@ impl Source for Live<'_> {
                     "changed",
                     get(&preview, "changed").cloned().ok_or(Refusal::Failed)?,
                 ),
+                (
+                    "digest",
+                    get(&preview, "digest").cloned().ok_or(Refusal::Failed)?,
+                ),
                 ("status", status),
             ]))
         })
+    }
+    fn shown(&self) -> &std::sync::Mutex<HashMap<String, String>> {
+        static SHOWN: std::sync::LazyLock<std::sync::Mutex<HashMap<String, String>>> =
+            std::sync::LazyLock::new(Default::default);
+        &SHOWN
     }
     fn alert_counts(&self) -> Fut<'_, Result<J, Fail>> {
         Box::pin(async move { Ok(super::mcp::alert_counts().await) })
@@ -979,12 +993,24 @@ async fn routed(src: &dyn Source, call: &Call, node: &Who) -> Result<J, Fail> {
         }
         "claude.state" => views::claude(src).await,
         "overview" => views::overview(src, hours(call)?).await,
-        "apply.preview" => src.apply_bar().await.map_err(|r| match r {
-            Refusal::Code(code, message) => Fail::controller(&code, &message),
-            Refusal::Failed => Fail::failed(),
-        }),
+        // The installed app sends no digest with its Apply (ios/docs/api.md),
+        // so what this device was last shown is kept here and stands for it.
+        // Lost with the process: the Apply is then refused until the app has
+        // read the list again, which it does right after any refusal.
+        "apply.preview" => {
+            let bar = src.apply_bar().await.map_err(|r| match r {
+                Refusal::Code(code, message) => Fail::controller(&code, &message),
+                Refusal::Failed => Fail::failed(),
+            })?;
+            let digest = text(get(&bar, "digest")).unwrap_or_default();
+            shown(src).insert(node.id.clone(), digest);
+            reply(&bar, &[("changed", "changed"), ("status", "status")])
+        }
         "apply" => {
-            let v = worded(src.flow("apply", obj(vec![])).await?, Thrown::Internal)?;
+            let digest = shown(src).get(&node.id).cloned();
+            let digest = digest.ok_or_else(|| Fail::new("refused", NOT_SHOWN))?;
+            let input = obj(vec![("digest", s(&digest))]);
+            let v = worded(src.flow("apply", input).await?, Thrown::Internal)?;
             reply(&v, &[("id", "id"), ("changed", "changed")])
         }
         "image.update" => {
@@ -1043,6 +1069,12 @@ async fn routed(src: &dyn Source, call: &Call, node: &Who) -> Result<J, Fail> {
         }
         _ => Err(Fail::failed()),
     }
+}
+
+const NOT_SHOWN: &str =
+    "This device has not loaded what an Apply would change. Nothing was applied: reload, then apply again.";
+fn shown(src: &dyn Source) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+    src.shown().lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn query(call: &Call, name: &str) -> Option<String> {
@@ -1389,6 +1421,7 @@ async fn session(src: &dyn Source, call: &Call) -> Result<J, Fail> {
     )]))
 }
 
+pub(super) mod door;
 mod views;
 
 #[cfg(test)]

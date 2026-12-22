@@ -1,16 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { type PublishingFacts, publishingFacts } from '../../../host/contract/domains/publishing'
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
-import {
-  type CommitGap,
-  EMPTY_COMMITS,
-  EMPTY_GAP,
-  type VersionGap,
-} from '../../../lib/dashboard/github'
-
-/** One declared tunnel (fleet.vpnEgress), as the publishing export carries it. */
-type VpnEgress = PublishingFacts['vpnEgress'][number]
+import type { CommitGap, VersionGap } from '../../../lib/dashboard/github'
 
 /**
  * One VPN egress tunnel.
@@ -46,9 +34,15 @@ type Tunnel = {
   /** Share of the last 7 days the tunnel reported itself up. */
   uptime7d: number | null
   /** Same, per day, oldest first — the shape a drop actually has. */
-  daily: { date: string; uptime: number }[]
+  daily: {
+    date: string
+    uptime: number
+  }[]
   /** Containers sharing this netns, so they lose the network with it. */
-  tenants: { name: string; up: boolean | null }[]
+  tenants: {
+    name: string
+    up: boolean | null
+  }[]
 }
 
 export type OutboundData = {
@@ -65,105 +59,4 @@ export type OutboundData = {
   gluetun: CommitGap
   exporter: VersionGap
   note: string | null
-}
-
-// ── Egress: the ways out ───────────────────────────────────────────────────
-
-/**
- * One entry per gluetun instance, from `fleet.vpnEgress`.
- *
- * The list is nix's, deliberately: a third tunnel registers itself from the
- * `mkGluetunInstance` call that creates it, so this page grows without being
- * told. Everything time-varying is fetched per instance and in parallel —
- * where it comes out now, how reliable it has been, and which containers are
- * currently sharing its namespace.
- */
-export async function loadOutbound(_ctx: Ctx): Promise<OutboundData> {
-  const declared = (await publishingFacts()).vpnEgress
-
-  if (declared.length === 0) {
-    return {
-      tunnels: [],
-      gluetun: EMPTY_COMMITS,
-      exporter: EMPTY_GAP,
-      note:
-        'No VPN egress declared. The list comes from fleet.vpnEgress, which ' +
-        'mkGluetunInstance fills in. See platform/gluetun-lib.nix.',
-    }
-  }
-
-  const [tunnels, exporter] = await Promise.all([
-    declared.map(loadTunnel),
-    // No running version to compare against, deliberately unfaked: the image
-    // is a digest-pinned `:latest` and the exporter prints no version in its
-    // log, serves none on /metrics, and has no endpoint that would say. So
-    // this lists what EXISTS and the panel says it cannot tell you which of it
-    // is running — which is the true statement, and still tells you a release
-    // came out. The controller's feed reader fills it (`network.outbound.feeds`).
-    pendingGap(null),
-  ])
-
-  return {
-    tunnels,
-    // The commit the first instance's startup banner states (`Running version
-    // … (commit b00279b)`), which speaks for all — see `OutboundData.gluetun` —
-    // and master since it: the controller reads both, from Loki and the feed
-    // (`network.outbound.gluetun.loki`).
-    gluetun: EMPTY_COMMITS,
-    exporter,
-    note: null,
-    ...controllerFills({ metricsState: 'pending' }),
-  }
-}
-
-// The controller fills each tunnel's state, uptime and daily history, and its
-// tenants' liveness (`network.outbound.metrics`), joined on `metricsJob`.
-function loadTunnel(d: VpnEgress): Tunnel {
-  // Where this tunnel surfaces, as gluetun's public-IP lookup found it, and
-  // its forwarded port: gluetun's control server's, which the controller reads
-  // (`network.outbound.exits`). 6.1.6 removed the app's reads, so both start
-  // as a failed read leaves them.
-  const ip = null as {
-    public_ip?: string
-    country?: string
-    city?: string
-    region?: string
-    organization?: string
-    timezone?: string
-  } | null
-  const port = null as { port?: number } | null
-
-  const expiry = Date.parse(`${d.keyExpiry}T00:00:00Z`)
-
-  return {
-    // Private join key removed by the controller before the response.
-    ...controllerFills({ metricsJob: d.job }),
-    key: d.container,
-    subject: d.subject,
-    provider: d.provider,
-    container: d.container,
-    exporter: d.exporter,
-    runbook: d.runbook,
-    portForwarding: d.portForwarding,
-    up: null,
-    keyExpiry: d.keyExpiry,
-    expiryDays: Math.round((expiry - Date.now()) / 86400_000),
-    exit: {
-      ip: ip?.public_ip ?? null,
-      country: ip?.country ?? null,
-      city: ip?.city ?? null,
-      region: ip?.region ?? null,
-      // "AS9009 M247 Europe SRL" — the provider's carrier, which is what an
-      // observer on the far side actually sees this traffic as.
-      org: ip?.organization ?? null,
-      timezone: ip?.timezone ?? null,
-    },
-    // A forwarded port of 0 is gluetun for "none yet", not port zero.
-    port: port?.port !== undefined && port.port > 0 ? port.port : null,
-    uptime7d: null,
-    daily: [],
-    // The exporter is in the list because it genuinely rides the tunnel, and
-    // dropping it would misreport what a tunnel outage takes down.
-    tenants: d.tenants.map((name) => ({ name, up: null })),
-  }
 }

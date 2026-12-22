@@ -3,7 +3,7 @@
 //! an unreadable store or initialize an unrelated SQLite file.
 #![forbid(unsafe_code)]
 use anyhow::{ensure, Result};
-use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use std::{path::Path, time::Duration};
 const APP_ID: i64 = 0x44414544;
 pub struct Store(Connection);
@@ -35,7 +35,13 @@ impl Store {
         );
         tx.commit()?;
         ownership::upgrade(&mut db)?;
+        write_ahead(&db)?;
         Ok(Self(db))
+    }
+
+    /// The file this connection holds, as SQLite resolved it.
+    pub fn path(&self) -> Option<&str> {
+        self.0.path()
     }
 
     pub fn schema_version(&self) -> Result<u32> {
@@ -43,6 +49,39 @@ impl Store {
             .0
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
+}
+
+/// Write-ahead logging, kept in the file's header: a reader never waits for
+/// a commit, nor a commit for a reader. In the default rollback journal a
+/// link's check was refused while any commit waited. The change needs the file alone for
+/// a moment; one that cannot have it now is left to the next open.
+fn write_ahead(db: &Connection) -> Result<()> {
+    let mode: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+    if mode != "wal" {
+        match db.pragma_update(None, "journal_mode", "wal") {
+            Err(e) if !locked(&e) => return Err(e.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn locked(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
+}
+
+/// Whether `e` is only another connection holding the store: worth asking
+/// again, and nothing about what was asked.
+pub fn busy(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.downcast_ref().is_some_and(locked))
+}
+
+/// Whether `e` came from the store's file rather than from what it says.
+pub fn from_store(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.is::<rusqlite::Error>())
 }
 
 fn connect(file: &Path) -> Result<Connection> {
@@ -152,6 +191,75 @@ mod tests {
         Ok(())
     }
 
+    /// The link's check opens read-only while others commit. In the rollback
+    /// journal a commit that waited for one long read refused every new one.
+    #[test]
+    fn readers_and_commits_never_wait_for_each_other() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("store-wal-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        #[cfg(unix)]
+        let dir = dir.canonicalize()?;
+        let file = dir.join("core.sqlite");
+        let mut writer = Store::open(&file)?;
+        writer.0.execute_batch("CREATE TABLE t(x)")?;
+        let long = Store::enrollment_reader(&file)?;
+        let read = long.0.unchecked_transaction()?;
+        read.query_row("SELECT count(*) FROM t", [], |r| r.get::<_, i64>(0))?;
+        let tx = writer
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("INSERT INTO t VALUES(1)", [])?;
+        let count = |db: &Connection| -> Result<i64> {
+            Ok(db.query_row("SELECT count(*) FROM t", [], |r| r.get(0))?)
+        };
+        assert_eq!(count(&Store::enrollment_reader(&file)?.0)?, 0);
+        tx.commit()?;
+        assert_eq!(count(&Store::enrollment_reader(&file)?.0)?, 1);
+        assert_eq!(count(&read)?, 0);
+
+        // What a crash leaves: the file and its log, no shared index. The
+        // read-only door opens it, and sees what was committed.
+        let crashed = dir.join("crashed.sqlite");
+        std::fs::copy(&file, &crashed)?;
+        std::fs::copy(dir.join("core.sqlite-wal"), dir.join("crashed.sqlite-wal"))?;
+        assert_eq!(count(&Store::enrollment_reader(&crashed)?.0)?, 1);
+        drop(read);
+
+        // A store from before this, held by a reader: left as it is, and
+        // changed by a later open.
+        let old = dir.join("old.sqlite");
+        create(&old)?;
+        let mode = |db: &Connection| -> Result<String> {
+            Ok(db.pragma_query_value(None, "journal_mode", |r| r.get(0))?)
+        };
+        let before = Connection::open(&old)?;
+        before.execute_batch("BEGIN")?;
+        before.query_row("SELECT count(*) FROM migrations", [], |r| {
+            r.get::<_, i64>(0)
+        })?;
+        let now = connect(&old)?;
+        write_ahead(&now)?;
+        assert_eq!(mode(&now)?, "delete");
+        drop(now);
+        before.execute_batch("COMMIT")?;
+        drop(before);
+        assert_eq!(mode(&Store::open(&old)?.0)?, "wal");
+
+        // Told apart from every other failure, through any context.
+        let holder = Connection::open(&old)?;
+        holder.pragma_update(None, "journal_mode", "delete")?;
+        holder.execute_batch("BEGIN EXCLUSIVE")?;
+        let error = Store::enrollment_reader(&old)
+            .err()
+            .expect("an exclusive holder")
+            .context("read");
+        assert!(busy(&error) && from_store(&error), "{error:#}");
+        let other = anyhow::anyhow!("revoked");
+        assert!(!busy(&other) && !from_store(&other));
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
     /// The store used to be created empty and filled by a later transaction:
     /// a crash between the two left a 0-byte file refused on every open.
     /// Now an interrupted creation leaves only a stray temporary file, which
@@ -199,7 +307,6 @@ mod tests {
 }
 
 pub mod apply_ops;
-pub mod catalog;
 pub mod draft;
 pub mod history;
 pub mod module_actions;

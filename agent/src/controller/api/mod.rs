@@ -60,7 +60,6 @@
 //! | `claude.restart`   | `Queued`; the session restarts the server (`unavailable` while off or no session reports) | `claude.remote_control` |
 //! | `claude.roster`    | `ClaudeRosterGet`: the session's roster of Claude sessions (claude/roster/) | `claude.sessions` |
 //! | `claude.session`   | `SessionQueued`: one verb `{action, id}` queued for the session; its roster's `actions` reports it under `request` | `claude.sessions` |
-//! | `telemetry.get`    | `TelemetryGet`: the document at the configured level   | —                       |
 //! | `actions.get`      | `ActionOutcome` or null: how one verb request `{request, node?}` stands — the roster's `actions` (a session verb) or the providers' (a provider verb) of that machine, or of the controller's own session | `nodes`, or `claude.sessions` without `node` |
 //! | `nodes.list`       | `NodesList`: every machine known, its standing, connection, shape and status document | `nodes` |
 //! | `nodes.get`        | `NodeDetail`: one machine's key and hello; with `full`, its telemetry and providers document too `{id, full?}` | `nodes` |
@@ -77,7 +76,6 @@
 //! | `nodes.set_desired`| `SetDesiredOk`: the app's complete approved/revoked set with policies and names `{nodes:[…]}` | `nodes` |
 //! | `nodes.command`    | `CommandOk`: delivered, or queued `{id, command}`      | `nodes`                 |
 //! | `controller.rotate`| `ControllerInfo` with its `rotation`: a new controller key, the old one retired after `{grace_secs?}` (controller/rotation.rs) | `controller` |
-//! | `apply.compare` | Compare an in-memory preview or registry candidate. Only a result category leaves this call. | `controller` |
 //! | `nodes.write_file` | `NodesFileWritten`: site/nodes.json rendered here from the app's rows `{rows, base, actor}` and committed by the root helper's `nodes-file` under the rebuild lock, with one model binding changed when `bind` names it: `committed`, `unchanged`, `stale` (the file is not `base`), `binding_stale` (the binding is not at `bind.expected`) or `refused` | `nodes.file` |
 //! | `enrollment.device` | `DeviceDecision`: current grant for one authenticated phone operation | `controller` |
 //! | `enrollment.phone` | `PhoneDecision`: existing phone token digest and approved machine under the current witness | `controller` |
@@ -88,20 +86,18 @@
 //! | `site.draft.read` | `SiteDraft`: the site draft in the store and its owner (wave 6.5.3, draft.rs) | `site.draft` |
 //! | `site.draft.write` | `SiteDraftWritten`: replace or drop the draft `{expected, document, actor}` at the revision read: `written`, `conflict` or `not_owner` | `site.draft` |
 //! | `site.draft.handoff` | `SiteDraftHandedOff`: one step of moving the draft between the app's setting and the store `{step, generation?, document?, sha256?, actor?}` | `site.draft` |
-//! | `preferences.theme` | `ThemePreference`: the stored theme `{presetId, scheme}` or null, for the app's sign-in page (wave 6.5.6, apply/carry.rs) | `site.draft` |
-//! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): the app's `applyPreview` `{changed, site, blocked}` | `site.draft` |
+//! | `preferences.theme` | `ThemePreference`: the stored theme `{presetId, scheme}` or null, for the app's sign-in page (wave 6.5.6, apply/preferences.rs) | `site.draft` |
+//! | `apply.preview` | `ApplyPreviewed`: what the next Apply would carry, planned here (wave 6.5.4, apply.rs): `{changed, site, blocked, digest}`, the digest naming this plan | `site.draft` |
 //! | `apply.site` | `ApplySiteDocument`: the desired site document, the store's draft over the committed one | `site.draft` |
 //! | `apply.discard` | `ApplyDiscarded`: discard pending edits as `{actor}`, only with the Rust registry writer | `apply.runner` and `site.draft` |
-//! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy` or `unavailable` | `apply.runner` |
+//! | `apply.run` | `ApplyRan`: reconcile the last operation, plan and approve the Apply as `{actor, digest}`, record its intent and start the helper's `apply`: `started` (with the run and the operation), `noop`, `busy`, `unavailable`, or `changed` when the digest is not this plan's (nothing written, the plan to review now in the answer) | `apply.runner` |
 //! | `updates.queue.read` | `UpdatesQueue`: the update queue in the store and the family's owner (wave 6.7.3, updates.rs) | `updates.store` |
 //! | `updates.queue.write` | `UpdatesQueueWritten`: replace the queue `{expected, queue, actor}` at the revision read: `written`, `conflict` or `not_owner` | `updates.store` |
 //! | `updates.queue.run` | `RootRunOk`: the queue as one detached `image-update` run `{actor, sha256}`, its batch claimed in the store if it is the queue the caller read | `updates.store` |
-//! | `updates.handoff` | `UpdatesHandedOff`: one step of moving the update family between the app and the store `{step, generation?, queue?, actor?}` | `updates.store` |
 //! | `updates.runs` | `UpdatesRunList`: the update runs after `{after?}`: pending, running, uncertain, applied or cancelled | `updates.store` |
 //! | `updates.list.read` / `.write` | `UpdatesList` / `UpdatesListWritten`: a list as last computed `{name}` / kept `{name, body, checked_at}` | `updates.store` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
-//! | `root.runs`        | `RootRunsOk`: the runs of `{verb}` the store holds, newest first | `root` |
 //! | `modules.call`     | `ModuleCalled`: one call a module declares `{module, call, inputs}` (D19), made by the modules reader and cut to its declared fields; `null` when unanswered; `bad_request` for one not declared (calls.rs) | `controller` |
 //! | `santree.status`   | `SantreeStatus`: the session host from its status file — `running`, `stale`, `stopped` or `missing`, its version, whether a restart would apply a newer build, its live PTYs and connections by machine, and why the controller cannot read it or write its allow-list (session_host.rs) | `santree` |
 //!
@@ -162,7 +158,7 @@ mod calls;
 pub mod conn;
 mod deploy_effect;
 mod draft;
-mod phone;
+pub(crate) mod phone;
 mod updates;
 pub(crate) use calls::declared as declared_call;
 pub(crate) use updates::recover as recover_updates;
@@ -174,9 +170,7 @@ use anyhow::Result;
 use serde::Serialize;
 use serde_json::value::RawValue;
 
-use crate::api::wire::{
-    self, ApiRequest, Capability, ClaudeStatus, OsInfo, Queued, SystemInfo, TelemetryGet,
-};
+use crate::api::wire::{self, ApiRequest, Capability, ClaudeStatus, OsInfo, Queued, SystemInfo};
 use crate::api::{capabilities, Serves, API_VERSION};
 use crate::core::config::{Config, TelemetryLevel};
 use crate::core::role::Role;
@@ -204,7 +198,7 @@ pub const ROOT_DETACH_WAIT: Duration = Duration::from_secs(30);
 /// refused to `root.run`.
 pub const NODES_FILE_VERB: &str = "nodes-file";
 
-/// `machines.write` (wave 6.3.4, dormant): one of Node's own writes to a
+/// `machines.write` (wave 6.3.4): one of Node's own writes to a
 /// machine's row, on the controller's registry (decisions/exec/door.rs),
 /// then the journal into the `nodes` copy Node reads back. `unavailable`
 /// while the machines are not Rust's, or paused in a handoff: Node writes
@@ -644,13 +638,6 @@ impl Api {
                     request,
                 })
             }
-            R::TelemetryGet => to_value(&TelemetryGet {
-                level: self.telemetry,
-                telemetry: match self.telemetry {
-                    TelemetryLevel::Off => None,
-                    _ => self.shared.telemetry.get(),
-                },
-            }),
             R::ActionsGet(q) => {
                 // A request id is what `util::mint_id` makes: sixteen lowercase hex.
                 if !wire::valid_node_id(&q.request) {
@@ -709,20 +696,6 @@ impl Api {
                         ApiError::new(ErrorCode::Unsupported, "no session host on this box")
                     })?;
                 to_value(&host.status())
-            }
-            R::ApplyCompare(p) => {
-                self.has(Capability::Controller)?;
-                use daedalus_controller_core::render::shadow::{compare, Difference};
-                use wire::ApplyComparison as Answer;
-                to_value(&match compare(&p.snapshot) {
-                    Ok(()) => Answer::Match,
-                    Err(Difference::Invalid) => Answer::Invalid,
-                    Err(Difference::Changed) => Answer::Changed,
-                    Err(Difference::Site) => Answer::Site,
-                    Err(Difference::Blocked) => Answer::Blocked,
-                    Err(Difference::Files) => Answer::Files,
-                    Err(Difference::Summary) => Answer::Summary,
-                })
             }
             R::NodesWriteFile(p) => {
                 self.has(Capability::NodesFile)?;
@@ -801,11 +774,6 @@ impl Api {
                 self.has(Capability::Root)?;
                 to_value(&self.updates_queue_run(p)?)
             }
-            R::UpdatesHandoff(p) => {
-                self.has(Capability::UpdatesStore)?;
-                self.updates_reconcile();
-                to_value(&updates::handoff(p)?)
-            }
             R::UpdatesRuns(p) => {
                 self.has(Capability::UpdatesStore)?;
                 self.updates_reconcile();
@@ -834,16 +802,6 @@ impl Api {
             R::RootFollow(p) => {
                 self.has(Capability::Root)?;
                 to_value(&self.root_follow(p)?)
-            }
-            R::RootRuns(p) => {
-                self.has(Capability::Root)?;
-                let runs = self
-                    .runs
-                    .of_verb(&p.verb)
-                    .into_iter()
-                    .map(Into::into)
-                    .collect();
-                to_value(&wire::RootRunsOk { runs })
             }
             R::NodesList => to_value(&wire::NodesList {
                 nodes: self.nodes()?.list(),
@@ -952,6 +910,12 @@ impl Api {
     /// run is admitted there first: one scheduler for every door, refused
     /// while its kind is held or the family is moving.
     fn root_run(&self, p: wire::RootRun) -> Result<wire::RootRunOk, ApiError> {
+        if matches!(p.verb.as_str(), "apply" | "register") {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "the controller publishes the site itself",
+            ));
+        }
         if matches!(
             p.verb.as_str(),
             "secret-set" | "task-run" | "workspace-clone" | "deploy"
@@ -1088,10 +1052,6 @@ impl Api {
                 return Err(e);
             }
         }
-        let publication = match publication {
-            Some(l) => Some(l),
-            None => apply::publication::Lease::direct(&p, &run, false)?,
-        };
         if let Some(lease) = &publication {
             lease.check()?;
         }
@@ -1151,8 +1111,8 @@ impl Api {
                     }
                     Err(e) => runs.finish(&run, wire::Outcome::Failed, &e.msg),
                 }
-                if let (Some((api, lease)), Ok(answer)) = (publisher, r) {
-                    lease.completed(&api, answer);
+                if let Some((api, lease)) = publisher {
+                    lease.completed(&api, r.as_ref().ok());
                 }
                 if let (Some(id), Some(dir)) = (admitted, verbs_dir.as_deref()) {
                     let answer = r
@@ -1601,51 +1561,6 @@ mod tests {
         .and_then(|r| api.call(r))
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn apply_comparison_requires_controller_and_never_echoes_input() {
-        let cfg: Config = toml::from_str("mode = \"controller\"").unwrap();
-        let shared = Arc::new(Shared::new(
-            cfg.role(),
-            crate::core::facts::Facts::default(),
-            crate::core::state::State::default(),
-            cfg.initial_policy(),
-            crate::util::Shutdown::new(),
-        ));
-        let mut api = Api::new(shared, &cfg);
-        let snapshot = "private-sentinel";
-        let params = serde_json::json!({"snapshot":snapshot});
-        api.capabilities.retain(|c| *c != Capability::Controller);
-        assert_eq!(
-            ask_api(&api, "apply.compare", params.clone())
-                .unwrap_err()
-                .code,
-            ErrorCode::Unsupported
-        );
-        api.capabilities.push(Capability::Controller);
-        assert_eq!(
-            ask_api(&api, "apply.compare", params).unwrap().get(),
-            r#""invalid""#
-        );
-        assert_eq!(
-            ask_api(
-                &api,
-                "apply.compare",
-                serde_json::json!({"snapshot":"{}", "extra":1})
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::BadRequest
-        );
-        assert!(!format!(
-            "{:?}",
-            wire::ApplyCompare {
-                snapshot: snapshot.into()
-            }
-        )
-        .contains(snapshot));
-    }
-
     /// `root.run` through a fake helper: the progress lands in the run store
     /// under the run's id, the result is the answer, and a helper's refusal
     /// or absence is an error with the helper's words.
@@ -1931,7 +1846,7 @@ mod tests {
 
     /// A `detach` run answers once the helper says the unit started; its
     /// later lines and its outcome are the store's, read with `root.follow`
-    /// from any line and listed by `root.runs`. A refusal before the start
+    /// from any line. A refusal before the start
     /// is the answer itself.
     #[cfg(unix)]
     #[test]
@@ -2018,14 +1933,6 @@ mod tests {
         assert_eq!(refused["detail"], "another build runs");
         helper.join().unwrap();
 
-        let runs = call("root.runs", serde_json::json!({"verb": "build"}));
-        let listed: Vec<&str> = runs["runs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|r| r["outcome"].as_str().unwrap())
-            .collect();
-        assert_eq!(listed, ["refused", "failed"], "newest first");
         assert_eq!(
             ask_api(&api, "root.follow", serde_json::json!({"run": "nope"}))
                 .unwrap_err()

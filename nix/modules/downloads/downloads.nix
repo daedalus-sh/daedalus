@@ -69,7 +69,6 @@ let
                 (
                   {
                     app-daedalus = "daedalus";
-                    daedalus-indexer = "daedalus";
                     daedalus-modules = "daedalus";
                   }
                   // config.fleet.modules.downloads.readerModules

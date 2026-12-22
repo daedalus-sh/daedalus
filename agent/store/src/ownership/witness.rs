@@ -3,10 +3,12 @@
 //! explicit reconciliation may recover it. Never reseed on startup.
 use super::*;
 mod handoff;
+pub mod repair;
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    time::Instant,
 };
 
 /// A private controller-owned directory directly below a trusted host path.
@@ -29,22 +31,24 @@ impl<'a> Locked<'a> {
                 && m.uid() == fs::metadata("/proc/self")?.uid(),
             "untrusted witness directory"
         );
-        if shared {
-            directory.try_lock_shared()?;
-        } else {
-            // Idle links briefly hold shared locks. Let those reads drain
-            // without waiting indefinitely for another writer or recovery.
-            let start = std::time::Instant::now();
-            loop {
-                match directory.try_lock() {
-                    Ok(()) => break,
-                    Err(std::fs::TryLockError::WouldBlock)
-                        if start.elapsed() < std::time::Duration::from_millis(150) =>
-                    {
-                        std::thread::sleep(std::time::Duration::from_millis(5));
-                    }
-                    Err(e) => return Err(e.into()),
+        // Wait out the other side for a moment. A read waits longer than a
+        // writer usually holds the lock (a machine's report, once a minute),
+        // or a signed-in person would look like nobody. A write lets idle
+        // links' brief shared locks drain. Neither waits indefinitely.
+        let limit = Duration::from_millis(if shared { 2000 } else { 150 });
+        let start = Instant::now();
+        loop {
+            let tried = if shared {
+                directory.try_lock_shared()
+            } else {
+                directory.try_lock()
+            };
+            match tried {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if start.elapsed() < limit => {
+                    std::thread::sleep(Duration::from_millis(5));
                 }
+                Err(e) => return Err(e.into()),
             }
         }
         Ok(Self { directory, path })
@@ -73,13 +77,17 @@ impl<'a> Locked<'a> {
     }
 
     fn begin(&self) -> Result<[u8; 32]> {
+        self.pending(OpenOptions::new().create_new(true))
+    }
+    fn pending(&self, how: &mut OpenOptions) -> Result<[u8; 32]> {
         let mut stamp = [0; 32];
         File::open("/dev/urandom")?.read_exact(&mut stamp)?;
-        let mut pending = OpenOptions::new()
+        let mut pending = how
             .write(true)
-            .create_new(true)
             .mode(0o600)
+            .custom_flags(0o400000)
             .open(self.path.join("pending"))?;
+        pending.set_permissions(fs::Permissions::from_mode(0o600))?;
         pending.write_all(&stamp)?;
         pending.sync_all()?;
         self.directory.sync_all()?;

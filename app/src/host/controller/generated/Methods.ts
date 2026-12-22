@@ -3,8 +3,7 @@
 
 import type { ActionOutcome } from './ActionOutcome'
 import type { ActionQueryParams } from './ActionQueryParams'
-import type { ApplyCompare } from './ApplyCompare'
-import type { ApplyComparison } from './ApplyComparison'
+import type { ApplyDiscardParams } from './ApplyDiscardParams'
 import type { ApplyDiscarded } from './ApplyDiscarded'
 import type { ApplyPreviewed } from './ApplyPreviewed'
 import type { ApplyRan } from './ApplyRan'
@@ -57,8 +56,6 @@ import type { RootFollowOk } from './RootFollowOk'
 import type { RootFollowParams } from './RootFollowParams'
 import type { RootRunOk } from './RootRunOk'
 import type { RootRunParams } from './RootRunParams'
-import type { RootRunsOk } from './RootRunsOk'
-import type { RootRunsParams } from './RootRunsParams'
 import type { RunnerSent } from './RunnerSent'
 import type { SantreeStatus } from './SantreeStatus'
 import type { SessionQueued } from './SessionQueued'
@@ -71,10 +68,7 @@ import type { SiteDraftWriteParams } from './SiteDraftWriteParams'
 import type { SiteDraftWritten } from './SiteDraftWritten'
 import type { Subscribed } from './Subscribed'
 import type { SystemInfo } from './SystemInfo'
-import type { TelemetryGet } from './TelemetryGet'
 import type { ThemePreference } from './ThemePreference'
-import type { UpdatesHandedOff } from './UpdatesHandedOff'
-import type { UpdatesHandoffParams } from './UpdatesHandoffParams'
 import type { UpdatesList } from './UpdatesList'
 import type { UpdatesListParams } from './UpdatesListParams'
 import type { UpdatesListWriteParams } from './UpdatesListWriteParams'
@@ -95,7 +89,6 @@ export type Methods = {
   'claude.restart': [null, Queued]
   'claude.roster': [null, ClaudeRosterGet]
   'claude.session': [ClaudeSessionParams, SessionQueued]
-  'telemetry.get': [null, TelemetryGet]
   'actions.get': [ActionQueryParams, ActionOutcome | null]
   'nodes.list': [null, NodesList]
   'nodes.get': [NodeGetParams, NodeDetail]
@@ -112,7 +105,6 @@ export type Methods = {
   'nodes.set_desired': [SetDesired, SetDesiredOk]
   'nodes.command': [NodeCommandParams, CommandOk]
   'controller.rotate': [ControllerRotateParams, ControllerInfo]
-  'apply.compare': [ApplyCompare, ApplyComparison]
   'nodes.write_file': [NodesWriteFileParams, NodesFileWritten]
   'enrollment.device': [EnrollmentDeviceParams, DeviceDecision]
   'enrollment.phone': [EnrollmentPhoneParams, PhoneDecision]
@@ -127,17 +119,15 @@ export type Methods = {
   'apply.preview': [null, ApplyPreviewed]
   'apply.site': [null, ApplySiteDocument]
   'apply.run': [ApplyRunParams, ApplyRan]
-  'apply.discard': [ApplyRunParams, ApplyDiscarded]
+  'apply.discard': [ApplyDiscardParams, ApplyDiscarded]
   'updates.queue.read': [null, UpdatesQueue]
   'updates.queue.write': [UpdatesQueueWriteParams, UpdatesQueueWritten]
   'updates.queue.run': [UpdatesQueueRunParams, RootRunOk]
-  'updates.handoff': [UpdatesHandoffParams, UpdatesHandedOff]
   'updates.runs': [UpdatesRunsParams, UpdatesRunList]
   'updates.list.read': [UpdatesListParams, UpdatesList]
   'updates.list.write': [UpdatesListWriteParams, UpdatesListWritten]
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
-  'root.runs': [RootRunsParams, RootRunsOk]
   'santree.status': [null, SantreeStatus]
   'modules.call': [ModulesCallParams, ModuleCalled]
 }

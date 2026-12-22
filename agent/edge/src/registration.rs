@@ -1,12 +1,9 @@
-//! Operator-only RDAP comparison. The operator supplies the applied base
-//! domain, never a hostname or URL from a browser. Only .me is bound here.
+//! The base domain's registration (RDAP), for the feed reader. The domain is
+//! the host's applied one, never a name or URL from a browser. Only .me is
+//! bound here.
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    io::{self, Read},
-    time::{Duration, SystemTime},
-};
 
 const LIMIT: usize = 256 * 1024;
 pub(crate) const REGISTRY_PATH: &str = "https://rdap.identitydigital.services/rdap/domain/";
@@ -163,41 +160,6 @@ pub(crate) fn project(
         "nameservers": servers,
         "note": null
     }))
-}
-
-pub fn check() -> io::Result<()> {
-    if std::env::args_os().len() != 2 {
-        return Err(io::Error::other("unexpected registration parameters"));
-    }
-    let domain = std::env::var("BASE_DOMAIN").unwrap_or_default();
-    let url =
-        endpoint(&domain).ok_or_else(|| io::Error::other("unsupported registration domain"))?;
-    let response = ureq::AgentBuilder::new()
-        .https_only(true)
-        .try_proxy_from_env(false)
-        .redirects(0)
-        .timeout(Duration::from_secs(6))
-        .build()
-        .get(&url)
-        .set("Accept", "application/rdap+json")
-        .set("User-Agent", "daedalus-registration-reader")
-        .call()
-        .map_err(|_| io::Error::other("registry unavailable"))?;
-    if response.status() != 200 {
-        return Err(io::Error::other("unexpected registry status"));
-    }
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .take(LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    let now: DateTime<Utc> = SystemTime::now().into();
-    let row = project(&domain, &bytes, now.timestamp_millis(), |d| {
-        d.date_naive().to_string()
-    })
-    .ok_or_else(|| io::Error::other("invalid registry response"))?;
-    println!("{row}");
-    Ok(())
 }
 
 #[cfg(test)]

@@ -104,6 +104,11 @@ fn return_requires_witnessed_withdrawal_provider_observation_and_fresh_compariso
         assert!(s.bind_legacy_peers(f, &[peer()], &[peer()]).is_err());
         assert!(s.preserved_phone(f, ID, &"1".repeat(64))?);
         assert!(!s.preserved_phone(f, ID, &"4".repeat(64))?);
+        let machine = s
+            .preserved_machine(f, &"1".repeat(64))?
+            .context("no machine")?;
+        assert_eq!(machine["hostname"], "phone");
+        assert!(s.preserved_machine(f, &"4".repeat(64))?.is_none());
         assert!(s.withdrawn_tunnels(f)?.is_empty());
         s.take_enrollment_code(f, &"3".repeat(64))?
             .context("code missing")?;
@@ -118,6 +123,7 @@ fn return_requires_witnessed_withdrawal_provider_observation_and_fresh_compariso
             [],
         )?;
         assert!(!s.preserved_phone(f, ID, &"1".repeat(64))?);
+        assert!(s.preserved_machine(f, &"1".repeat(64))?.is_none());
         Ok(())
     })?;
     assert!(s.pause_enrollment_for_return(&witness, f).is_err());

@@ -30,19 +30,13 @@ impl Fixture {
         TEST_STORE.with(|s| *s.borrow_mut() = Some(path.into()));
         Self(dir)
     }
-    fn start(&self, verb: &str, unit: &str, began: &str, driven: bool) {
+    fn start(&self, verb: &str, unit: &str, began: &str) {
         let id = admit(verb, unit, None, false).unwrap().unwrap().id;
         let mut store = open().unwrap();
         let owner = store.updates_owner().unwrap().unwrap();
-        if driven {
-            store
-                .begin_driven_update(owner.fence(), id, began, unit, &json!({}), true)
-                .unwrap();
-        } else {
-            store
-                .begin_update(owner.fence(), id, began, unit, true)
-                .unwrap();
-        }
+        store
+            .begin_update(owner.fence(), id, began, unit, true)
+            .unwrap();
     }
     fn publish(&self, verb: &str, status: Value) {
         std::fs::write(
@@ -72,7 +66,7 @@ impl Drop for Fixture {
 fn replacement_observes_delayed_terminal_status_without_resubmitting() {
     let f = Fixture::new(EPOCH);
     let verb = "engine-update";
-    f.start(verb, "current", "previous-controller", false);
+    f.start(verb, "current", "previous-controller");
     f.publish(
         "image-update",
         json!({"id":"current","state":"done","phase":"complete"}),
@@ -102,24 +96,22 @@ fn replacement_observes_delayed_terminal_status_without_resubmitting() {
 }
 
 #[test]
-fn live_relays_and_driven_journals_are_never_claimed_by_recovery() {
+fn a_live_relay_is_never_claimed_by_recovery() {
     let f = Fixture::new(EPOCH);
-    f.start("engine-update", "relay", session(), false);
-    f.start("version-update", "journal", "old-controller", true);
-    for (verb, id) in [("engine-update", "relay"), ("version-update", "journal")] {
-        f.publish(verb, json!({"id":id,"state":"done","phase":"complete"}));
-    }
-    recover(&f.0, |_| {
-        panic!("neither run belongs to the recovery worker")
-    });
+    f.start("engine-update", "relay", session());
+    f.publish(
+        "engine-update",
+        json!({"id":"relay","state":"done","phase":"complete"}),
+    );
+    recover(&f.0, |_| panic!("the run is not the recovery worker's"));
     reconcile(&f.0);
-    assert_eq!(f.states(), [State::Running, State::Uncertain]);
+    assert_eq!(f.states(), [State::Running]);
 }
 
 #[test]
 fn replacement_does_not_adopt_a_different_epoch() {
     let f = Fixture::new("unrelated");
-    f.start("engine-update", "old", "previous-controller", false);
+    f.start("engine-update", "old", "previous-controller");
     f.publish(
         "engine-update",
         json!({"id":"old","state":"done","phase":"complete"}),
@@ -131,7 +123,7 @@ fn replacement_does_not_adopt_a_different_epoch() {
 #[test]
 fn shutdown_preserves_uncertain_run_and_the_next_start_can_settle_failure() {
     let f = Fixture::new(EPOCH);
-    f.start("engine-update", "attempt", "previous-controller", false);
+    f.start("engine-update", "attempt", "previous-controller");
     recover(&f.0, |_| true);
     assert_eq!(f.states(), [State::Uncertain]);
     f.publish(
@@ -167,7 +159,7 @@ fn a_paused_owner_drains_all_four_verbs_and_keeps_a_reboot_batch() {
         ("claude-code-update", "claude"),
         ("engine-update", "engine"),
     ] {
-        f.start(verb, unit, "previous-controller", false);
+        f.start(verb, unit, "previous-controller");
     }
     store.pause(owner.fence()).unwrap();
     assert!(store.updates_checkpoint(owner.fence()).is_err());
@@ -205,7 +197,7 @@ fn late_old_status_cannot_settle_a_replacement_generation() {
         .transfer(legacy, Executor::Rust, &digest, &digest)
         .unwrap();
     store.resume(next, &digest).unwrap();
-    f.start("engine-update", "new-unit", "previous-controller", false);
+    f.start("engine-update", "new-unit", "previous-controller");
     f.publish(
         "engine-update",
         json!({"id":"old-unit","state":"done","phase":"complete"}),

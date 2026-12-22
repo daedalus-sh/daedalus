@@ -1,27 +1,21 @@
 //! Service adapter readiness and optional private HTTP ingress.
 #![forbid(unsafe_code)]
-mod actions;
 mod cloudflare;
 mod daily;
 mod deploy;
 mod diagnostics;
 mod feed;
 mod host;
-mod indexer;
 mod ingress;
 mod listener;
-mod mcp;
 mod modules;
-mod observed;
 mod outbound;
 mod registration;
 mod reporting;
 mod runners;
-mod service;
 mod services;
 mod viewer;
 mod vpn;
-mod wanted;
 mod webhook;
 use std::{io, os::unix::net::UnixStream, time::Duration};
 fn check() -> io::Result<()> {
@@ -45,21 +39,9 @@ fn main() -> io::Result<()> {
         }
         return vpn::run();
     }
-    if matches!(
-        role.as_deref(),
-        Some("--check-feed" | "--check-observed" | "--check-actions" | "--check-registration")
-    ) {
+    if role.as_deref() == Some("--check-feed") {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
-        }
-        if role.as_deref() == Some("--check-observed") {
-            return observed::check();
-        }
-        if role.as_deref() == Some("--check-actions") {
-            return actions::check();
-        }
-        if role.as_deref() == Some("--check-registration") {
-            return registration::check();
         }
         return feed::check();
     }
@@ -71,9 +53,6 @@ fn main() -> io::Result<()> {
             return Err(io::Error::other("conflicting edge roles"));
         }
         return webhook::http::run(role.as_deref() == Some("--check-webhook"));
-    }
-    if role.as_deref() == Some("--check-indexer") {
-        return UnixStream::connect(indexer::SOCKET).map(drop);
     }
     if role.as_deref() == Some("--check-services") {
         return UnixStream::connect(services::SOCKET).map(drop);
@@ -96,69 +75,27 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-metrics") {
         return UnixStream::connect(daily::SOCKET).map(drop);
     }
-    if role.as_deref() == Some("--check-mcp") {
-        return mcp::check();
-    }
     if role.as_deref() == Some("--check-modules") {
         return UnixStream::connect(modules::SOCKET).map(drop);
     }
-    if matches!(
-        role.as_deref(),
-        Some(
-            "--indexer-daemon"
-                | "--indexer-reader"
-                | "--sonarr-reader"
-                | "--modules-reader"
-                | "--modules-host-reader"
-                | "--radarr-reader"
-                | "--metrics-reader"
-                | "--feed-reader"
-                | "--host-reader"
-                | "--services-reader"
-                | "--cloudflare-reader"
-                | "--deploy-reader"
-                | "--deploy-reporter"
-                | "--runner-reader"
-                | "--daily-reader"
-                | "--service-reader"
-        )
-    ) {
+    let daemon: Option<fn() -> io::Result<()>> = match role.as_deref() {
+        Some("--modules-reader") => Some(|| modules::daemon(false)),
+        Some("--modules-host-reader") => Some(|| modules::daemon(true)),
+        Some("--feed-reader") => Some(feed::live::daemon),
+        Some("--host-reader") => Some(host::daemon),
+        Some("--services-reader") => Some(services::daemon),
+        Some("--cloudflare-reader") => Some(cloudflare::daemon),
+        Some("--deploy-reporter") => Some(reporting::daemon),
+        Some("--deploy-reader") => Some(deploy::daemon),
+        Some("--runner-reader") => Some(runners::daemon),
+        Some("--metrics-reader") => Some(daily::daemon),
+        _ => None,
+    };
+    if let Some(daemon) = daemon {
         if std::env::var_os("DAEDALUS_INGRESS").is_some() {
             return Err(io::Error::other("conflicting edge roles"));
         }
-        return if role.as_deref() == Some("--indexer-reader") {
-            indexer::run()
-        } else if role.as_deref() == Some("--sonarr-reader") {
-            wanted::run(wanted::App::Sonarr)
-        } else if role.as_deref() == Some("--radarr-reader") {
-            wanted::run(wanted::App::Radarr)
-        } else if role.as_deref() == Some("--indexer-daemon") {
-            indexer::daemon()
-        } else if role.as_deref() == Some("--modules-reader") {
-            modules::daemon(false)
-        } else if role.as_deref() == Some("--modules-host-reader") {
-            modules::daemon(true)
-        } else if role.as_deref() == Some("--feed-reader") {
-            feed::live::daemon()
-        } else if role.as_deref() == Some("--host-reader") {
-            host::daemon()
-        } else if role.as_deref() == Some("--services-reader") {
-            services::daemon()
-        } else if role.as_deref() == Some("--cloudflare-reader") {
-            cloudflare::daemon()
-        } else if role.as_deref() == Some("--deploy-reporter") {
-            reporting::daemon()
-        } else if role.as_deref() == Some("--deploy-reader") {
-            deploy::daemon()
-        } else if role.as_deref() == Some("--runner-reader") {
-            runners::daemon()
-        } else if role.as_deref() == Some("--metrics-reader") {
-            daily::daemon()
-        } else if role.as_deref() == Some("--daily-reader") {
-            daily::run()
-        } else {
-            service::run()
-        };
+        return daemon();
     }
     if std::env::args().nth(1).as_deref() == Some("--check") {
         check()?;

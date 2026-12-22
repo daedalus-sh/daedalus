@@ -9,6 +9,22 @@ use super::super::operations::OpError;
 use super::super::reports::J;
 use super::{arr, b, empty_gap, n, o, pending_gap, s, Facts, Load, NULL};
 
+/// The slices [`slice`] writes, as (module, category, tab).
+pub(super) const SLICES: [(&str, &str, &str); 12] = [
+    ("calibre-web", "media", "calibre"),
+    ("getbased", "health", "record"),
+    ("home-assistant", "home", "house"),
+    ("immich", "home", "photos"),
+    ("n8n", "ai", "consumers"),
+    ("nextcloud", "home", "files"),
+    ("open-webui", "ai", "consumers"),
+    ("seerr", "media", "wanted"),
+    ("shelfmark", "media", "downloaders"),
+    ("tv", "media", "downloaders"),
+    ("tv", "media", "jellyfin"),
+    ("tv", "media", "wanted"),
+];
+
 pub(super) async fn slice(f: &Facts, module: &str, category: &str, tab: &str) -> Load {
     Ok(match (module, category, tab) {
         ("calibre-web", "media", "calibre") => calibre(f),
@@ -27,7 +43,7 @@ pub(super) async fn slice(f: &Facts, module: &str, category: &str, tab: &str) ->
     })
 }
 
-/// nix/modules/calibre-web/page/media.calibre.data.ts
+/// nix/modules/calibre-web/page/media.calibre.page.tsx
 fn calibre(f: &Facts) -> J {
     let version = f.image_tag_j("calibre-web");
     o(vec![
@@ -42,7 +58,7 @@ fn calibre(f: &Facts) -> J {
     ])
 }
 
-/// nix/modules/getbased/page/health.record.data.ts
+/// nix/modules/getbased/page/health.record.page.tsx
 async fn record(f: &Facts) -> J {
     let relay_version = f.image_tag_j("getbased-relay");
     let rag_url = f.base("getbased-rag").await;
@@ -101,7 +117,7 @@ async fn record(f: &Facts) -> J {
     ])
 }
 
-/// nix/modules/home-assistant/page/home.house.data.ts
+/// nix/modules/home-assistant/page/home.house.page.tsx
 fn house() -> J {
     o(vec![
         ("version", NULL),
@@ -130,7 +146,7 @@ fn house() -> J {
     ])
 }
 
-/// nix/modules/immich/page/home.photos.data.ts
+/// nix/modules/immich/page/home.photos.page.tsx
 fn photos() -> J {
     o(vec![
         ("metricsState", s("pending")),
@@ -202,7 +218,7 @@ async fn n8n(f: &Facts) -> J {
     )])
 }
 
-/// nix/modules/nextcloud/page/home.files.data.ts
+/// nix/modules/nextcloud/page/home.files.page.tsx
 fn files() -> J {
     o(vec![
         ("version", NULL),
@@ -235,7 +251,7 @@ fn files() -> J {
     ])
 }
 
-/// nix/modules/open-webui/page/ai.consumers.data.ts
+/// nix/modules/open-webui/page/ai.consumers.page.tsx
 async fn open_webui(f: &Facts) -> J {
     o(vec![(
         "openWebui",
@@ -260,7 +276,7 @@ async fn open_webui(f: &Facts) -> J {
     )])
 }
 
-/// nix/modules/seerr/page/media.wanted.data.ts
+/// nix/modules/seerr/page/media.wanted.page.tsx
 fn seerr() -> J {
     o(vec![(
         "seerr",
@@ -285,7 +301,7 @@ fn seerr() -> J {
     )])
 }
 
-/// nix/modules/shelfmark/page/media.downloaders.data.ts
+/// nix/modules/shelfmark/page/media.downloaders.page.tsx
 fn shelfmark(f: &Facts) -> J {
     let running = f.image_version("shelfmark");
     let installed = super::field(&running, "version").cloned().unwrap_or(NULL);
@@ -303,7 +319,7 @@ fn shelfmark(f: &Facts) -> J {
     ])
 }
 
-/// nix/modules/tv/page/media.downloaders.data.ts
+/// nix/modules/tv/page/media.downloaders.page.tsx
 fn downloaders() -> J {
     o(vec![
         ("available", o(vec![("qbt", b(true)), ("nzb", b(true))])),
@@ -353,7 +369,7 @@ fn downloaders() -> J {
     ])
 }
 
-/// nix/modules/tv/page/media.jellyfin.data.ts
+/// nix/modules/tv/page/media.jellyfin.page.tsx
 fn jellyfin() -> J {
     o(vec![
         ("metricsState", s("pending")),
@@ -378,7 +394,7 @@ fn jellyfin() -> J {
     ])
 }
 
-/// nix/modules/tv/page/media.wanted.data.ts
+/// nix/modules/tv/page/media.wanted.page.tsx
 fn bazarr() -> J {
     o(vec![(
         "bazarr",

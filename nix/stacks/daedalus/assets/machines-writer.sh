@@ -6,9 +6,8 @@
 # those tables are gone, the controller's store being their only copy, and
 # what it was granted on them went with them. MODE=install mints the
 # role's password into PASSFILE (libpq's pgpass format) the first time and
-# grants it a read of `node_tunnels`, the two `providers.box` functions
-# below and (6.10.1) the Apply's publication fence; four connections, the
-# fence's calls beside the tail's and the machine writes'. MODE=remove
+# grants it a read of `node_tunnels` and the two `providers.box` functions
+# below; four connections, the tail's and the machine writes'. MODE=remove
 # takes the login away, drops the functions and the password.
 # Parameters: MODE, DB, ROLE, PASSFILE.
 
@@ -85,18 +84,5 @@ END
 REVOKE ALL ON FUNCTION machines_writer.write_box_providers(jsonb), machines_writer.box_providers() FROM PUBLIC;
 GRANT USAGE ON SCHEMA machines_writer TO $ROLE;
 GRANT EXECUTE ON FUNCTION machines_writer.write_box_providers(jsonb), machines_writer.box_providers() TO $ROLE;
-SQL
-# The Apply's publication fence (deploy-gate.sql's `apply_gate`), which the
-# controller calls as this role since wave 6.10.1. deploy-gate.sql grants it
-# when the role already exists; this grants it when the gate came first.
-psql_db <<SQL
-DO \$g\$
-BEGIN
-  IF to_regprocedure('deploy_history.apply_gate(text,bigint,text,uuid)') IS NOT NULL THEN
-    GRANT USAGE ON SCHEMA deploy_history TO $ROLE;
-    GRANT EXECUTE ON FUNCTION deploy_history.apply_gate(text,bigint,text,uuid) TO $ROLE;
-  END IF;
-END
-\$g\$;
 SQL
 echo "machines-writer: converged"

@@ -1,11 +1,10 @@
 //! The same inputs through the retired code and this crate. `fixtures/parity.json`
-//! holds its answers: the ceremony gate and the queue edits from the real
+//! holds its answers: the ceremony gate from the real
 //! TypeScript, the image-lock edit from image-lock.sh's own jq, recorded by
 //! `fixtures/parity.sh` (`git show 4a8557d3:agent/updates/fixtures/parity.sh`).
 //! Wave 6.7.7 removed image-lock.sh and the script with it: the file is frozen.
 use crate::image::{self, Move};
 use crate::policy::{self, Pins};
-use crate::queue::{self, QueueItem};
 use serde_json::Value;
 
 fn fixture() -> Value {
@@ -51,35 +50,6 @@ fn the_ceremony_gate_is_the_apps() {
             opt(&c["out"]),
             "{c}"
         );
-    }
-}
-
-#[test]
-fn queue_edits_are_the_apps() {
-    let f = fixture();
-    let cases = f["queue"].as_array().unwrap();
-    assert_eq!(cases.len(), 9);
-    for c in cases {
-        let q: Vec<QueueItem> = serde_json::from_value(c["queue"].clone()).unwrap();
-        match c["op"].as_str().unwrap() {
-            "with" => {
-                let item: QueueItem = serde_json::from_value(c["item"].clone()).unwrap();
-                let out: Vec<QueueItem> = serde_json::from_value(c["out"].clone()).unwrap();
-                assert_eq!(queue::with_item(&q, item), out, "{c}");
-            }
-            "without" => {
-                let out: Vec<QueueItem> = serde_json::from_value(c["out"].clone()).unwrap();
-                assert_eq!(
-                    queue::without_item(&q, c["container"].as_str().unwrap()),
-                    out
-                );
-            }
-            _ => assert_eq!(
-                queue::covered_by(&q, c["container"].as_str().unwrap()),
-                opt(&c["out"]),
-                "{c}"
-            ),
-        }
     }
 }
 

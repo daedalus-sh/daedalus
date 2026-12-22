@@ -1,33 +1,14 @@
-import type { Ctx } from '../../../core/ctx'
 import type { VersionGap } from '../../../lib/dashboard/github'
 import type { MailDomain, NameRow, ZoneRecord } from '../../../lib/dns-zone'
-import { stripBaseDomain } from '../../../lib/site'
-import { loadResolver } from './dns-resolver'
-import { loadZone } from './dns-zone'
-import { piholeAdmin } from './shared'
-
-// ── DNS: the resolver, and the name it resolves ────────────────────────
-//
-// One tab for two halves of the same sentence. A name becomes an address in
-// exactly two places: pi-hole, for anything asked from inside the house, and
-// the base domain's zone at Cloudflare, for everything asked from outside it.
-// Neither is legible without the other — the zone alone cannot explain why
-// `jellyfin.<baseDomain>` works on the sofa and not on mobile data, and the
-// resolver alone cannot explain what the internet is told.
-//
-// The registration sits here too because it is the failure nothing on this box
-// would notice: every hostname, certificate, tunnel route and OIDC redirect
-// URI on the machine is a leaf of one domain name with one expiry date.
-//
-// One file per source: dns-resolver.ts (pi-hole), dns-zone.ts (Cloudflare, with
-// its rules in lib/dns-zone.ts) and dns-registration.ts (RDAP). This one holds
-// the tab's shapes and the join that pairs pi-hole's names with the zone's.
 
 export type ResolverData = {
   version: string | null
   gap: VersionGap
   /** `on` is null when FTL did not answer; `resumesIn` only when paused. */
-  blocking: { on: boolean | null; resumesIn: number | null }
+  blocking: {
+    on: boolean | null
+    resumesIn: number | null
+  }
   /**
    * The four-way split of every query in FTL's retained window.
    *
@@ -36,10 +17,26 @@ export type ResolverData = {
    * of: `/api/info/metrics` counts replies since the process started, which is
    * a different window and quietly disagrees.
    */
-  answered: { local: number; cached: number; forwarded: number; blocked: number }
-  queries: { total: number | null; perSecond: number | null; blockedPct: number | null }
-  clients: { total: number | null; active: number | null }
-  lists: { gravity: number | null; allowed: number | null; denied: number | null }
+  answered: {
+    local: number
+    cached: number
+    forwarded: number
+    blocked: number
+  }
+  queries: {
+    total: number | null
+    perSecond: number | null
+    blockedPct: number | null
+  }
+  clients: {
+    total: number | null
+    active: number | null
+  }
+  lists: {
+    gravity: number | null
+    allowed: number | null
+    denied: number | null
+  }
   cache: {
     size: number | null
     inserted: number | null
@@ -47,10 +44,22 @@ export type ResolverData = {
     expired: number | null
   }
   upstreams: Upstream[]
-  types: { label: string; value: number }[]
+  types: {
+    label: string
+    value: number
+  }[]
   /** Hourly buckets over the last day, oldest first. */
-  history: { label: string; total: number; blocked: number; forwarded: number }[]
-  store: { queries: number | null; sinceSeconds: number | null; bytes: number | null }
+  history: {
+    label: string
+    total: number
+    blocked: number
+    forwarded: number
+  }[]
+  store: {
+    queries: number | null
+    sinceSeconds: number | null
+    bytes: number | null
+  }
 }
 
 /** One resolver every name not answered locally is forwarded to. */
@@ -125,7 +134,11 @@ export type ZoneData = {
   changed: ZoneRecord[]
   /** pi-hole hosts entries the zone points neither at the tunnel nor at the WAN — LAN-only. */
   lanOnly: number
-  drift: { publishedWithoutLan: string[]; lanWithoutRoute: string[]; tunnelWithoutApp: string[] }
+  drift: {
+    publishedWithoutLan: string[]
+    lanWithoutRoute: string[]
+    tunnelWithoutApp: string[]
+  }
   note: string | null
 }
 
@@ -163,31 +176,4 @@ export type DnsData = {
   zone: ZoneData
   lan: LanName[]
   admin: string | null
-}
-
-export async function loadDns(ctx: Ctx): Promise<DnsData> {
-  const [resolver, { zone, lanNames, served, box }, admin] = await Promise.all([
-    loadResolver(ctx),
-    loadZone(ctx),
-    piholeAdmin(),
-  ])
-
-  const published = new Set(zone.names.map((n) => n.fqdn))
-
-  return {
-    resolver,
-    zone,
-    admin,
-    lan: lanNames.map((h) => {
-      const elsewhere = h.ip !== box
-      return {
-        fqdn: h.host,
-        short: stripBaseDomain(ctx.site, h.host),
-        ip: h.ip,
-        elsewhere,
-        served: served === null || elsewhere ? null : served.has(h.host),
-        public: published.has(h.host),
-      }
-    }),
-  }
 }

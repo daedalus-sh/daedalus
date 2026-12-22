@@ -383,7 +383,9 @@ in
       # ── the control plane's reader token ──────────────────────────────────
       # Minted once, by the stack that spends it, into machine state: the
       # container reads it as READER_TOKEN (fleet.dashboard's env file) and
-      # `shot daedalus` hands the same file to its run. Rotate by deleting the
+      # `shot daedalus` hands the same file to its run; with the legacy sign-in
+      # off (6.4.5) the controller checks the token itself, against the same file
+      # on every request (agent/src/service/web/sole.rs). Rotate by deleting the
       # file, then restarting this unit and podman-app-daedalus — the container
       # reads its env files only when it starts.
       (lib.mkIf config.fleet.modules.daedalus.enable {

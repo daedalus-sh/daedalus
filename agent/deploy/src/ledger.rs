@@ -4,14 +4,14 @@
 //!
 //! - one `queued` row per (app, lane): a partial unique index;
 //! - one way into `queued` (`insert_or_supersede_queued`) and one way out
-//!   (`claim_queued`), each a single transaction or statement whose WHERE
+//!   (`claim_dispatch`), each a single transaction or statement whose WHERE
 //!   re-checks the state, so a row is never claimed twice.
 //!
 //! A delivery and the build it queues commit in one transaction, and a
 //! repeated delivery id answers with the decision first recorded for it.
 //! Nothing here calls GitHub, the root helper or the clock: callers pass the
 //! time. Ported from app/src/lib/repo/{builds,github-deliveries}.ts; the
-//! tables are new (`deploy_*`) and stay dormant until 6.8.2 imports history.
+//! tables are `deploy_*`.
 use crate::builds::{BuildChecks, BuildState, Lane, Publish, Requester, Strategy};
 use crate::queue::{
     superseded_phase, BuildRow, EnqueueIntent, CANCELLED_BY_OPERATOR, ENGINE_VERDICTS, INTERRUPTED,
@@ -1010,22 +1010,6 @@ impl Ledger {
         self.db
             .execute("DELETE FROM deploy_dispatch WHERE build_id=?", [id])?;
         Ok(())
-    }
-
-    /// `queued` → `cloning`, with the hard cap's clock started. The row only
-    /// when THIS call moved it: a row claimed, superseded or cancelled since
-    /// it was read returns None, and no build is started for it.
-    pub fn claim_queued(&mut self, id: &str, now: i64) -> Result<Option<BuildRow>> {
-        let n = self.db.execute(
-            "UPDATE deploy_builds SET state = 'cloning', phase = 'requested', started_at = ?2,
-               updated_at = ?2
-             WHERE id = ?1 AND state = 'queued'",
-            params![id, now],
-        )?;
-        if n == 0 {
-            return Ok(None);
-        }
-        self.get_build(id)
     }
 
     /// Fold a status or a verdict into the row: a finished row is final,

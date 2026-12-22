@@ -205,3 +205,37 @@ fn runner_archive_tracks_platform_and_never_reactivates_a_node() -> Result<()> {
     assert_eq!(store.machine_journal(0, 8)?.len(), 1);
     Ok(())
 }
+
+/// The three writes of 2026-12-21 the owner's loop judged crashed while they
+/// ran: each caller was told its row was not written, and it was.
+#[test]
+fn a_write_beside_the_reconciler_is_never_judged_crashed() -> Result<()> {
+    struct Nothing;
+    impl super::super::Inspect for Nothing {
+        fn inspect(&mut self, _: &Value, _: &str) -> Result<Option<bool>> {
+            Ok(None)
+        }
+    }
+    let (dir, mut store, rust) = owned("beside", &[image(A, "approved")]);
+    let mut second = Store::open(&dir.0.join("core.sqlite"))?;
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let (written, judged) = std::thread::scope(|s| {
+        let owner = s.spawn(|| {
+            let mut judged = 0;
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                judged += super::super::reconcile(&mut second, rust, &mut Nothing).unwrap();
+            }
+            judged
+        });
+        let written = (0..200).try_for_each(|n| {
+            let device = json!({"id": A, "device": {"n": n}});
+            write(&mut store, &call(rust, &format!("k{n}")), "device", &device).map(drop)
+        });
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        (written, owner.join().unwrap())
+    });
+    written?;
+    assert_eq!(judged, 0);
+    assert_eq!(store.machine(A)?.unwrap()["device"]["n"], 199);
+    Ok(())
+}

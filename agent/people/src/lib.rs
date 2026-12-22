@@ -381,6 +381,32 @@ impl People {
         Ok(())
     }
 
+    /// Anyone's own new password, the current one asked again. Their other
+    /// sessions end; `token`'s, which asked, stays.
+    pub fn change_password(
+        &self,
+        actor: &Principal,
+        token: &Token,
+        current: &str,
+        next: &str,
+        now: i64,
+    ) -> Result<Result<(), RecoveryRefusal>> {
+        if !valid_password(next) {
+            return Ok(Err(RecoveryRefusal::WeakPassword));
+        }
+        if !self.verify_own_password(actor, current)? {
+            return Ok(Err(RecoveryRefusal::Password));
+        }
+        let phc = hash_password(next)?;
+        let username = &actor.person.username;
+        Ok(self
+            .access(true, |s| {
+                s.person_set_password(username, &phc, &token.digest(), now)
+            })?
+            .then_some(())
+            .ok_or(RecoveryRefusal::Password))
+    }
+
     // ── an owner's management of people ──────────────────────────────────
 
     fn owner<'a>(&self, actor: &'a Principal) -> Result<&'a str, Refusal> {
@@ -433,6 +459,24 @@ impl People {
         };
         Ok(refusal(self.access(true, |s| {
             s.person_set_role(actor, username, role, now)
+        })?))
+    }
+
+    /// An owner switches `username` off (their sessions, recovery key and
+    /// enrollments end) or back on.
+    pub fn set_disabled(
+        &self,
+        actor: &Principal,
+        username: &str,
+        disabled: bool,
+        now: i64,
+    ) -> Result<Result<(), Refusal>> {
+        let actor = match self.owner(actor) {
+            Ok(a) => a,
+            Err(r) => return Ok(Err(r)),
+        };
+        Ok(refusal(self.access(true, |s| {
+            s.person_set_disabled(actor, username, disabled, now)
         })?))
     }
 

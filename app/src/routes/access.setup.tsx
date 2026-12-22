@@ -36,7 +36,7 @@ function SetupPage() {
       {me === undefined || me.state === 'signed-in' ? (
         <Waiting />
       ) : me.state === 'off' ? (
-        <Off />
+        <Off reason={me.reason} />
       ) : me.ownerExists ? (
         <p className={NOTE_SHOWN}>
           This site already has an owner. <a href="/access/sign-in">Sign in</a> instead.

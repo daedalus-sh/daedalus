@@ -1,6 +1,4 @@
-use super::super::follow::{Batch, Next, Progress, Snapshot, Source};
 use super::*;
-use crate::ownership::Executor;
 
 const LEGACY: Fence = Fence {
     family: FAMILY,
@@ -8,16 +6,23 @@ const LEGACY: Fence = Fence {
     executor: Executor::Legacy,
     generation: 1,
 };
-const AT: Checkpoint = Checkpoint {
-    epoch: [5; 16],
-    position: 1,
-};
-const NODE: &str = r#"{"id":"n1","state":"approved"}"#;
-const NODE2: &str = r#"{"id":"n1","state":"revoked"}"#;
 const GAME: &str = r#"{"game_id":7,"frames":1}"#;
 const GAME2: &str = r#"{"game_id":7,"frames":2}"#;
-const GAME_OLD: &str = r#"{"game_id":7,"frames":0}"#;
-const AOE: &str = r#"{"key":"g1","ops":3}"#;
+const BOX: &str = r#"{"key": "providers.box", "value": {"subgen": {"offer": true, "models": {}}}, "updated_at": "2026-10-08T00:00:00+00:00"}"#;
+
+/// The family handed to Rust, on a store that has no owner yet.
+pub(in crate::history) fn rust(store: &mut Store) -> Result<Fence<'static>> {
+    store.enroll_family(LEGACY)?;
+    store.pause(LEGACY)?;
+    store.transfer(LEGACY, Executor::Rust, &[1; 32], &[1; 32])?;
+    let rust = Fence {
+        executor: Executor::Rust,
+        generation: 2,
+        ..LEGACY
+    };
+    store.resume(rust, &[1; 32])?;
+    Ok(rust)
+}
 
 struct Dir(std::path::PathBuf);
 impl Drop for Dir {
@@ -40,192 +45,109 @@ fn up(table: Table, json: &str) -> Change<'_> {
         delete: false,
     }
 }
-fn rows(store: &mut Store) -> Vec<(String, String)> {
-    let mut out = vec![];
-    store
-        .history_scan(|s, i| out.push((s.to_owned(), i.to_owned())))
-        .unwrap();
-    out.sort();
-    out
-}
-
-/// What Postgres answers: one transaction or a whole snapshot.
-struct Postgres {
-    next: Option<Next>,
-    snapshot: Vec<(Table, &'static str)>,
-    head: Checkpoint,
-}
-impl Source for Postgres {
-    fn next(&mut self, _: Checkpoint) -> Result<Next> {
-        self.next.take().context("offline")
-    }
-    fn snapshot(&mut self, sink: &mut Snapshot<'_>) -> Result<()> {
-        let bytes = self.snapshot.iter().map(|r| r.1.len()).sum();
-        sink.begin(self.head, self.snapshot.len(), bytes)?;
-        for (i, (t, json)) in self.snapshot.iter().enumerate() {
-            sink.push(i, *t, json)?;
-        }
-        Ok(())
-    }
-}
-fn batch(at: Checkpoint, rows: &[(Table, &str)]) -> Batch {
-    let bytes = rows.iter().map(|r| r.1.len()).sum();
-    let mut b = Batch::new(at, rows.len(), bytes).unwrap();
-    for (i, (t, json)) in rows.iter().enumerate() {
-        b.push(i, *t, false, (*json).to_owned()).unwrap();
-    }
-    b
-}
-
-/// Node → Rust: the game loop writes the copy, the journal feeds Postgres in
-/// order, the follower keeps the rest and leaves the games alone, and the
-/// way back waits for the mirror.
+/// Only the running Rust owner writes, and a fresh store gets its table with
+/// the first write.
 #[test]
-fn rust_writes_the_games_and_the_follower_keeps_the_rest() -> Result<()> {
+fn only_the_running_owner_writes() -> Result<()> {
     let d = dir("own");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    store.seed_history(AT, &[up(Table::Nodes, NODE), up(Table::LeagueGames, GAME)])?;
-    store.enroll_family(LEGACY)?;
-    // Not while Node owns the games.
+    let owner = rust(&mut store)?;
     assert!(store
-        .write_games(LEGACY, &[up(Table::LeagueGames, GAME2)])
+        .write_games(LEGACY, &[up(Table::LeagueGames, GAME)])
         .is_err());
-    store.pause(LEGACY)?;
-    let rust = store.transfer(LEGACY, Executor::Rust, &[1; 32], &[1; 32])?;
-    // Nor while the family is paused.
-    assert!(store
-        .write_games(rust, &[up(Table::LeagueGames, GAME2)])
-        .is_err());
-    store.resume(rust, &[1; 32])?;
-    // Only game tables.
-    assert!(store.write_games(rust, &[up(Table::Nodes, NODE2)]).is_err());
-    store.write_games(
-        rust,
-        &[up(Table::LeagueGames, GAME2), up(Table::AoeGames, AOE)],
-    )?;
+    store.write_games(owner, &[up(Table::LeagueGames, GAME)])?;
+    store.write_games(owner, &[up(Table::LeagueGames, GAME2)])?;
     // A row already gone is no error.
     store.write_games(
-        rust,
+        owner,
         &[Change {
             table: Table::AoeOps,
             json: r#"{"key":"g9","first":0}"#,
             delete: true,
         }],
     )?;
-
-    // The journal, in order; the checkpoint takes the next batch alone.
-    let j = store.game_journal(0, 64)?;
-    assert_eq!(
-        j.iter()
-            .map(|e| (e.seq, e.table, e.delete))
-            .collect::<Vec<_>>(),
-        [
-            (1, Table::LeagueGames, false),
-            (2, Table::AoeGames, false),
-            (3, Table::AoeOps, true)
-        ]
-    );
-    assert_eq!(j[0].json, GAME2);
-    assert!(store.ack_game_mirror(2, 2).is_err());
-    assert!(store.ack_game_mirror(1, 4).is_err());
-    store.ack_game_mirror(1, 2)?;
-    assert!(store.ack_game_mirror(1, 2).is_err());
-    assert_eq!(store.game_mirror_position()?, (2, 3));
-    assert_eq!(store.game_journal(0, 64)?.len(), 1);
-
-    // The follower: Node's revocation lands, the echo of an older game image
-    // does not move the game back.
-    let next = Checkpoint { position: 2, ..AT };
-    let mut pg = Postgres {
-        next: Some(Next::Transaction(batch(
-            next,
-            &[(Table::Nodes, NODE2), (Table::LeagueGames, GAME_OLD)],
-        ))),
-        snapshot: vec![],
-        head: next,
-    };
-    assert_eq!(store.follow_history(&mut pg)?, Progress::Advanced(next));
-    let held = rows(&mut store);
-    assert!(held.contains(&("nodes".into(), NODE2.into())));
-    assert!(held.contains(&("league_games".into(), GAME2.into())));
-
-    // A comparison leaves the games out: Postgres's trail behind.
-    let mut pg = Postgres {
-        next: None,
-        snapshot: vec![(Table::Nodes, NODE2), (Table::LeagueGames, GAME_OLD)],
-        head: next,
-    };
-    assert!(store.verify_history(&mut pg)?);
-    let mut pg = Postgres {
-        next: None,
-        snapshot: vec![(Table::Nodes, NODE)],
-        head: next,
-    };
-    assert!(!store.verify_history(&mut pg)?);
-
-    // A replacement replaces the rest and keeps the games.
-    let head = Checkpoint {
-        epoch: [6; 16],
-        position: 0,
-    };
-    let mut pg = Postgres {
-        next: Some(Next::Gap(head)),
-        snapshot: vec![(Table::Nodes, NODE), (Table::LeagueGames, GAME_OLD)],
-        head,
-    };
-    assert_eq!(store.follow_history(&mut pg)?, Progress::Replaced(head));
-    let held = rows(&mut store);
-    assert!(held.contains(&("nodes".into(), NODE.into())));
-    assert!(held.contains(&("league_games".into(), GAME2.into())));
-    assert!(held.contains(&("aoe_games".into(), AOE.into())));
-
-    // The way back: paused, and only once Postgres holds every write.
-    assert!(store.games_handback(rust).is_err());
-    store.pause(rust)?;
-    assert!(store.games_handback(rust).is_err());
-    store.ack_game_mirror(3, 3)?;
-    store.games_handback(rust)?;
-    assert_eq!(store.game_journal(0, 64)?, vec![]);
+    assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
+    store.pause(owner)?;
+    assert!(store
+        .write_games(owner, &[up(Table::LeagueGames, GAME)])
+        .is_err());
+    assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
     Ok(())
 }
 
-/// Back at Node, the follower brings the games again.
+/// What the follower left: its position's table, and the copy of the row.
+fn followed(store: &mut Store, copy: Option<&str>) -> Result<()> {
+    store.converge_history()?;
+    store.0.execute_batch(
+        "CREATE TABLE game_history_position(singleton INTEGER PRIMARY KEY, epoch BLOB, position INTEGER)",
+    )?;
+    if let Some(image) = copy {
+        store.0.execute(
+            "INSERT INTO game_history_rows VALUES('settings','[\"providers.box\"]',?)",
+            [image],
+        )?;
+    }
+    Ok(())
+}
+
+/// The live value carries over by itself, and only when the copy holds what
+/// the app's row holds; until then no write.
 #[test]
-fn at_node_the_follower_writes_the_games() -> Result<()> {
-    let d = dir("node");
+fn the_box_providers_are_taken_over_only_when_current() -> Result<()> {
+    let d = dir("settings");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    store.seed_history(AT, &[up(Table::LeagueGames, GAME)])?;
-    store.enroll_family(LEGACY)?;
-    let next = Checkpoint { position: 2, ..AT };
-    let mut pg = Postgres {
-        next: Some(Next::Transaction(batch(
-            next,
-            &[(Table::LeagueGames, GAME2)],
-        ))),
-        snapshot: vec![],
-        head: next,
-    };
-    store.follow_history(&mut pg)?;
-    assert_eq!(
-        rows(&mut store),
-        [("league_games".to_owned(), GAME2.to_owned())]
-    );
+    let owner = rust(&mut store)?;
+    followed(&mut store, Some(BOX))?;
+    let newer = BOX.replace("true", "false");
+    // Not read yet, no row, another value: each refused, and nothing written.
+    for behind in [None, Some(""), Some(newer.as_str())] {
+        assert!(store.own_settings(behind).is_err());
+        assert!(!store.settings_owned()?);
+        assert!(store
+            .write_games(owner, &[up(Table::Settings, &newer)])
+            .is_err());
+    }
+    assert_eq!(store.game_images(Table::Settings)?, [BOX]);
+    store.own_settings(Some(&format!("{BOX}\n")))?;
+    assert_eq!(store.game_images(Table::Settings)?, [BOX]);
+    store.write_games(owner, &[up(Table::Settings, &newer)])?;
+    // Owned once: the app's old row is not looked at again.
+    store.own_settings(Some(BOX))?;
+    assert_eq!(store.game_images(Table::Settings)?, [newer]);
     Ok(())
 }
 
-/// The game loop's reads, and a frame's stored size laid on after the
-/// mirror sent it, in the image's own spelling.
+/// A copy without the row is behind an app that has one, and current with
+/// an app that has none; a store never fed has nothing to wait for.
 #[test]
-fn reads_by_key_and_field_and_a_frame_size() -> Result<()> {
+fn a_missing_row_and_a_fresh_host() -> Result<()> {
+    let d = dir("fresh");
+    let mut fed = Store::open(&d.0.join("fed.sqlite"))?;
+    followed(&mut fed, None)?;
+    assert!(fed.own_settings(Some(BOX)).is_err());
+    fed.own_settings(Some("\n"))?;
+    assert!(fed.settings_owned()?);
+    let mut fresh = Store::open(&d.0.join("fresh.sqlite"))?;
+    let owner = rust(&mut fresh)?;
+    fresh.own_settings(None)?;
+    fresh.write_games(owner, &[up(Table::Settings, BOX)])?;
+    assert_eq!(fresh.game_images(Table::Settings)?, [BOX]);
+    Ok(())
+}
+
+/// The game loop's reads.
+#[test]
+fn reads_by_key_and_field() -> Result<()> {
     let d = dir("reads");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    // Unseeded: no image to compare.
+    // No table yet: no image.
     assert_eq!(store.game_images(Table::LeagueGames)?, Vec::<String>::new());
     const FRAME: &str =
         r#"{"n": 0, "at": "2026-12-17T21:00:00+00:00", "body": {"x": 1}, "game_id": 7}"#;
     const OPS: &str = r#"{"key": "g1", "ops": [{"i": 0}], "count": 1, "first": 0}"#;
-    store.seed_history(
-        AT,
+    let owner = rust(&mut store)?;
+    store.write_games(
+        owner,
         &[
             up(Table::LeagueGames, GAME),
             up(Table::LeagueFrames, FRAME),
@@ -240,7 +162,6 @@ fn reads_by_key_and_field_and_a_frame_size() -> Result<()> {
         store.game_row(Table::LeagueGames, r#"{"game_id": 8}"#)?,
         None
     );
-    assert!(store.game_row(Table::Nodes, r#"{"id": "n1"}"#).is_err());
     assert_eq!(
         store.game_fields(Table::AoeOps, Some(("$.key", "g1")), &["$.first", "$.ops"])?,
         vec![vec![Some("0".to_owned()), Some(r#"[{"i":0}]"#.to_owned())]]
@@ -248,28 +169,10 @@ fn reads_by_key_and_field_and_a_frame_size() -> Result<()> {
     assert!(store
         .game_fields(Table::AoeOps, Some(("$.key", "g2")), &["$.first"])?
         .is_empty());
-    store.frame_bytes(7, 0, 31)?;
-    let annotated = r#"{"n": 0, "at": "2026-12-17T21:00:00+00:00", "body": {"x": 1}, "game_id": 7, "body_bytes": 31}"#;
-    assert_eq!(
-        store.game_images(Table::LeagueFrames)?,
-        vec![annotated.to_owned()]
-    );
-    // Postgres's size replaces one reckoned before (the game loop's,
-    // 6.3.5); the same size again changes nothing, and a frame that is
-    // gone is no error.
-    store.frame_bytes(7, 0, 99)?;
-    let replaced = annotated.replace("31}", "99}");
-    assert_eq!(
-        store.game_images(Table::LeagueFrames)?,
-        vec![replaced.clone()]
-    );
-    store.frame_bytes(7, 0, 99)?;
-    store.frame_bytes(7, 1, 99)?;
-    assert_eq!(store.game_images(Table::LeagueFrames)?, vec![replaced]);
     Ok(())
 }
 
-/// The app's reads while replication is stopped (6.3.5, `machines.rows`):
+/// The app's reads (`machines.rows`):
 /// a game's rows by a number or a string, a large body answered as whether
 /// it is there, the image's own member order and spelling otherwise, and
 /// the table's size as the copy's readers count it.
@@ -281,8 +184,9 @@ fn rows_for_the_app_by_key_with_bodies_left_out() -> Result<()> {
     const G8: &str =
         r#"{"live": {"b": 2}, "detail": null, "frames": 0, "game_id": 8, "summary": {}}"#;
     const OPS: &str = r#"{"key": "g1", "ops": [{"i": 0}], "count": 1, "first": 0}"#;
-    store.seed_history(
-        AT,
+    let owner = rust(&mut store)?;
+    store.write_games(
+        owner,
         &[
             up(Table::LeagueGames, G7),
             up(Table::LeagueGames, G8),
@@ -313,9 +217,8 @@ fn rows_for_the_app_by_key_with_bodies_left_out() -> Result<()> {
     assert!(store
         .game_rows(Table::AoeOps, Some(("key", &g2)), &[])?
         .is_empty());
-    // Not a column, not a game table, not a key: refused.
+    // Not a column, not a key: refused.
     assert!(store.game_rows(Table::LeagueGames, None, &["x'"]).is_err());
-    assert!(store.game_rows(Table::Nodes, None, &[]).is_err());
     assert!(store
         .game_rows(
             Table::LeagueGames,
@@ -328,5 +231,60 @@ fn rows_for_the_app_by_key_with_bodies_left_out() -> Result<()> {
         (2, (G7.len() + G8.len()) as u64)
     );
     assert_eq!(store.game_size(Table::AoeNames)?, (0, 0));
+    Ok(())
+}
+
+/// Decision 13: past the cutoff a game keeps its row and loses its detail;
+/// a newer game, and one with no start yet, keep both.
+#[test]
+fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
+    let d = dir("expire");
+    let mut store = Store::open(&d.0.join("core.sqlite"))?;
+    let games = [
+        (
+            Table::LeagueGames,
+            r#"{"game_id":1,"started_at":"2026-01-01T10:00:00+00:00","updated_at":"2026-12-01T10:00:00+00:00","summary":{"win":true},"frames":2}"#,
+        ),
+        (Table::LeagueFrames, r#"{"game_id":1,"n":0}"#),
+        (Table::LeagueFrames, r#"{"game_id":1,"n":1}"#),
+        (
+            Table::LeagueGames,
+            r#"{"game_id":2,"started_at":null,"updated_at":"2026-12-01T10:00:00+00:00","frames":1}"#,
+        ),
+        (Table::LeagueFrames, r#"{"game_id":2,"n":0}"#),
+        (
+            Table::AoeGames,
+            r#"{"key":"old","started_at":null,"updated_at":"2026-08-31T23:59:59.5+00:00","summary":{"won":1},"ops":1}"#,
+        ),
+        (Table::AoeOps, r#"{"key":"old","first":0}"#),
+        (
+            Table::AoeGames,
+            r#"{"key":"new","started_at":"2026-09-01T00:00:00+00:00","updated_at":"2026-09-01T01:00:00+00:00","ops":1}"#,
+        ),
+        (Table::AoeOps, r#"{"key":"new","first":0}"#),
+    ];
+    // No rows yet: nothing to delete.
+    store.enroll_family(LEGACY)?;
+    store.pause(LEGACY)?;
+    let rust = store.transfer(LEGACY, Executor::Rust, &[1; 32], &[1; 32])?;
+    store.resume(rust, &[1; 32])?;
+    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 0);
+    store.write_games(rust, &games.map(|(t, json)| up(t, json)))?;
+    // Only the Rust owner.
+    assert!(store
+        .expire_game_detail(LEGACY, "2026-09-01T00:00:00")
+        .is_err());
+    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 3);
+    assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
+    assert_eq!(store.game_images(Table::AoeGames)?.len(), 2);
+    assert_eq!(store.game_images(Table::LeagueFrames)?.len(), 1);
+    assert_eq!(store.game_images(Table::AoeOps)?.len(), 1);
+    let old = store
+        .game_row(Table::LeagueGames, r#"{"game_id":1}"#)?
+        .unwrap();
+    let old: Value = serde_json::from_str(&old)?;
+    assert_eq!(old["frames"], 0);
+    assert_eq!(old["summary"]["win"], true);
+    assert_eq!(store.expire_game_detail(rust, "2026-09-01T00:00:00")?, 0);
     Ok(())
 }

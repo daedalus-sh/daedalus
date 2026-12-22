@@ -385,7 +385,8 @@ its keys sorted; `platform/lib/dispatch-lib.nix` refuses any other form, a
 duplicate key or another value, by path. `stacks/daedalus/dispatch.nix` then
 checks each id against what the engine can serve: a browser operation
 (`agent/controller-core/catalog/browser.json`) at `rust` needs a handler
-(`catalog/rust-handlers.json`) and is no sign-in door; at `both` it must also
+(`catalog/rust-handlers.json`) and is no sign-in door (but the login page's
+read, `shell.login_shell`, once `fleet.daedalus.browserSignIn = "only"`); at `both` it must also
 be a read, since a write would run twice. A tab input (a key of
 `fleet.daedalus.metricInputs`, or `actions.runners.host`) takes `node` or
 `rust`; none has a comparison path yet, so `both` is refused. Any other id is

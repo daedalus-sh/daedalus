@@ -1,9 +1,9 @@
 # Deploy ownership. The controller (Rust) is the deploy platform's only
 # writer since Daedalus 1.0 wave 6.8.6: Node's deploy code, its change
-# capture, the passive copy and the transfer tooling are gone. What stays on
-# the shared cluster is the ownership gate (assets/deploy-gate.sql): the
-# owner row the Rust Apply fences on. A site that never ran the 6.8.4
-# transfer starts under Rust ownership at the default writer.
+# capture, the passive copy and the transfer tooling are gone, and with them
+# the ownership gate on the shared cluster: the controller's store alone
+# keeps one publication at a time. A site that never ran the 6.8.4 transfer
+# starts under Rust ownership at the default writer.
 {
   config,
   lib,
@@ -13,7 +13,6 @@
 
 let
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
-    controllerDir
     directHook
     siteLock
     verbsDir
@@ -57,26 +56,6 @@ let
   shotterVolume = lib.findFirst (v: lib.hasSuffix ":/shotter:ro" v) null (
     lib.concatMap (d: d.volumes or [ ]) (lib.attrValues config.fleet.dashboard)
   );
-  gateReady = "${pkgs.systemd}/bin/systemctl is-active --quiet daedalus-deploy-gate.service";
-  gate = pkgs.writeShellApplication {
-    name = "daedalus-deploy-gate";
-    runtimeInputs = [
-      pkgs.podman
-      pkgs.coreutils
-    ];
-    runtimeEnv = {
-      DB = "daedalus";
-      SQL = "${./assets/deploy-gate.sql}";
-      WRITER = toString deployWriter.generation;
-      # What the capture (6.8.2–6.8.5) and the handoff tool left behind.
-      STALE = lib.concatStringsSep " " [
-        "${config.fleet.machineState}/controller-deploy/pgpass"
-        "${config.fleet.machineState}/controller-deploy/handoff.pgpass"
-        "${controllerDir}/deploy-mirror.json"
-      ];
-    };
-    text = builtins.readFile ./assets/deploy-gate.sh;
-  };
 in
 {
   options.fleet.daedalus.deployWriter = {
@@ -93,8 +72,7 @@ in
       type = lib.types.ints.between 1 9007199254740991;
       default = 1;
       description = ''
-        The Rust writer's generation, acknowledged by both deploy stores: the
-        controller's ledger and the owner row on the shared cluster.
+        The Rust writer's generation, as the controller's ledger holds it.
       '';
     };
   };
@@ -116,53 +94,9 @@ in
         "f ${siteLock} 0640 root ${lockGroup} -"
         "z ${siteLock} 0640 root ${lockGroup} -"
       ];
-      assertions = [
-        {
-          assertion = lib.versionAtLeast pkgs.postgresql.version "17";
-          message = "The deploy gate needs libpq 17 or later for the cluster's direct-TLS door.";
-        }
-      ];
       fleet.dashboard.deploy-owner.env.DAEDALUS_DEPLOY_GENERATION = "rust";
 
-      # Every start of the cluster runs it again. It installs the gate where
-      # none is, drops what the capture left, and fails unless the owner row
-      # names this writer.
-      systemd.services.daedalus-deploy-gate = {
-        description = "Converge the deploy ownership gate on the control plane's database";
-        requires = [ "podman-pg.service" ];
-        after = [
-          "podman-pg.service"
-          "state-paths.service"
-          "app-db-daedalus-bootstrap.service"
-        ];
-        wantedBy = [
-          "multi-user.target"
-          "podman-pg.service"
-        ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          User = config.fleet.operator.user;
-          Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
-          ExecStart = lib.getExe gate;
-          Restart = "on-failure";
-          RestartSec = "15s";
-        };
-        unitConfig.StartLimitIntervalSec = 0;
-      };
-      fleet.monitoredJobs.daedalus-deploy-gate = { };
-      fleet.daedalus.viewer.units = [ "daedalus-deploy-gate" ];
-
-      # Order starts, without tying either lifetime to every PG restart.
-      systemd.services.podman-app-daedalus = {
-        wants = [ "daedalus-deploy-gate.service" ];
-        after = [ "daedalus-deploy-gate.service" ];
-        serviceConfig.ExecStartPre = lib.mkBefore [ gateReady ];
-      };
-
       systemd.services.daedalus-controller = {
-        wants = [ "daedalus-deploy-gate.service" ];
-        after = [ "daedalus-deploy-gate.service" ];
         environment = {
           DAEDALUS_DEPLOY_SOPS_CONFIG = toString immutablePolicy;
           DAEDALUS_DEPLOY_SOPS = "${sopsStatic}/bin/sops";
@@ -208,7 +142,6 @@ in
             if shotterVolume == null then "" else lib.removeSuffix ":/shotter:ro" shotterVolume;
         };
         serviceConfig = {
-          ExecStartPre = lib.mkBefore [ gateReady ];
           EnvironmentFile = [ vaultRecipients ];
           SupplementaryGroups = [ lockGroup ];
           # The controller already reads this operator-owned checkout.

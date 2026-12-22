@@ -2,6 +2,7 @@
 //! Keep log text out of diagnostics, credentials out of the reader and
 //! preserve the warning on both caller protocols.
 use super::*;
+use base64::Engine as _;
 use daedalus_queries::loki::diagnostics::{Lines, Reply, Request as Query, OUTPUT};
 use regex_automata::meta::Regex;
 use std::sync::OnceLock;

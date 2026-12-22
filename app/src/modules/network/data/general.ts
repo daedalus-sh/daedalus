@@ -1,7 +1,3 @@
-import type { Ctx } from '../../../core/ctx'
-import { publishingFacts } from '../../../host/contract/domains/publishing'
-import { gatewayIp, lanIp } from './shared'
-
 /**
  * The house network — a different subject from every tab beside it, which are
  * each one piece of software. This one is the wire.
@@ -71,14 +67,25 @@ export type GeneralData = {
     /** The product name, which the device never states. Declared in nix. */
     product: string
   }
-  proxy: { rpm: number | null; routers: number | null; spark: number[] }
+  proxy: {
+    rpm: number | null
+    routers: number | null
+    spark: number[]
+  }
   /** Bytes per container over 24h, biggest mover first. */
-  services: { name: string; in: number; out: number }[]
+  services: {
+    name: string
+    in: number
+    out: number
+  }[]
   dns: {
     queries: number | null
     /** Queries whose client was 127.0.0.1 — every container on the box. */
     fromBox: number | null
-    topDomains: { label: string; value: number }[]
+    topDomains: {
+      label: string
+      value: number
+    }[]
   }
 }
 
@@ -89,68 +96,3 @@ type Hop = {
   rttMs: number | null
   history: number[]
 }
-
-export async function loadGeneral(ctx: Ctx): Promise<GeneralData> {
-  // The controller fills the speed test, the wire, the hops, the proxy's
-  // rate and the per-service traffic (`network.general.current`,
-  // `network.general.history`), and every service read this tab makes: the
-  // router count (`network.general.routers`), the router's own stamp
-  // (`network.general.router`), the WAN address from Cloudflare's view of the
-  // tunnel (`network.general.wan`) and pi-hole's top lookups
-  // (`network.general.domains`, `network.general.clients`). 6.1.6 removed the
-  // app's own reads: each field is left at its failed-read value.
-  const publishing = await publishingFacts()
-
-  return {
-    currentState: 'pending' as const,
-    historyState: 'pending' as const,
-    wire: {
-      inMbps: null,
-      outMbps: null,
-      inHistory: [],
-      outHistory: [],
-      inDay: null,
-      outDay: null,
-      linkMbps: null,
-    },
-    line: {
-      down: null,
-      up: null,
-      ping: null,
-      // From the manifest, never derived from the key: the hostname a stack
-      // publishes on is a nix fact, and guessing it produces a link that 404s
-      // for every app whose name and hostname differ.
-      url:
-        publishing.webApps.myspeed === undefined
-          ? null
-          : `https://${publishing.webApps.myspeed.hostname}`,
-      downHistory: [],
-      upHistory: [],
-      pingHistory: [],
-    },
-    hops: HOPS.map((h) => ({ ...h, up: null, rttMs: null, history: [] })),
-    router: {
-      model: null,
-      hardware: null,
-      firmware: null,
-      built: null,
-      product: ctx.env('ROUTER_PRODUCT') ?? '',
-      gateway: (await gatewayIp()) ?? DASH_IP,
-      lan: await lanIp(),
-      wan: null,
-      wanError: null,
-      adminUrl: ctx.env('ROUTER_ADMIN_URL') ?? '',
-    },
-    proxy: { rpm: null, routers: null, spark: [] },
-    services: [],
-    dns: { queries: null, fromBox: null, topDomains: [] },
-  }
-}
-
-/** Printed when nix did not bind an address, which would be a config fault. */
-const DASH_IP = '—'
-
-const HOPS = [
-  { id: 'gateway', label: 'The router' },
-  { id: 'internet', label: 'Past it' },
-]

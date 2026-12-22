@@ -22,6 +22,9 @@
 //! | `POST /access/api/people/add`    | owner: `{username, password, role}`                 |
 //! | `POST /access/api/people/role`   | owner: `{username, role}`, effective at once        |
 //! | `POST /access/api/people/revoke` | owner: `{username}`, ends every session of theirs   |
+//! | `POST /access/api/people/disable` | owner: `{username}`, switched off: sessions, recovery key and enrollments end; never the last owner |
+//! | `POST /access/api/people/enable` | owner: `{username}`, may sign in again        |
+//! | `POST /access/api/password`      | anyone signed in: `{password, newPassword}`; their other sessions end |
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
@@ -36,6 +39,15 @@
 //! HttpOnly, Secure and SameSite=Strict on HTTPS; on a loopback site served
 //! over plain HTTP (a local controller with no domain) it is the unprefixed
 //! name without Secure.
+//!
+//! **`only` (wave 6.4.5): the legacy panel sign-in is off.** The same
+//! endpoints and sessions, and no request of any kind reaches Node: our
+//! session decides every operation (none of ours is 401), the bootstrap, the
+//! log viewer, the dispatch page and the deploy images, and `sole.rs` and
+//! `phone/door.rs` answer what holds a token instead. Node's own doors are
+//! shut: `/api/auth/*` is not served and `/login` sends the browser to
+//! `/access/sign-in`. Back to `alongside` restores both legacy doors as
+//! they were (nothing of theirs was deleted).
 //!
 //! **What never makes an owner here:** the peer's uid, a loopback Host or
 //! `X-Forwarded-For`, a Pocket ID or Node cookie, `X-Controller-Required`,
@@ -54,10 +66,11 @@ use hyper::{
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 
 pub(super) const COOKIE_SECURE: &str = "__Host-daedalus-access";
 pub(super) const COOKIE_PLAIN: &str = "daedalus-access";
@@ -66,7 +79,8 @@ pub(super) const PREFIX: &str = "/access/api/";
 const BODY_LIMIT: usize = 8 * 1024;
 /// Failures for one name before each next attempt waits.
 const FREE_FAILURES: u32 = 5;
-const MAX_WAIT: u64 = 15 * 60;
+/// Short: the count is per name, so anyone could hold an owner out with it.
+const MAX_WAIT: u64 = 30;
 
 fn now() -> i64 {
     SystemTime::now()
@@ -97,15 +111,30 @@ pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str
 pub(super) struct Gate {
     #[cfg(target_os = "linux")]
     enrollment: Option<Arc<enrollment::Enrollment>>,
-    /// None: switched on, but the store would not open. Every endpoint then
-    /// answers 503 and no session is honoured.
-    people: Option<Arc<People>>,
+    /// Empty while the store would not open: each request that needs it
+    /// tries again, and answers 503 until it does.
+    people: OnceCell<Arc<People>>,
+    file: PathBuf,
     secure: bool,
     origin: String,
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
     failures: Mutex<HashMap<String, (u32, i64)>>,
+    /// `only`: the legacy panel sign-in is off (6.4.5), so nothing is
+    /// handed to Node to be authorized.
+    sole: bool,
 }
+
+/// The people store could not answer. A 503 wherever it surfaces, never
+/// "signed out": the session it was asked about may be good.
+#[derive(Debug)]
+pub(super) struct Down;
+impl std::fmt::Display for Down {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the people store did not answer")
+    }
+}
+impl std::error::Error for Down {}
 
 /// What a request's session says about one Rust-served operation.
 #[derive(Debug, PartialEq)]
@@ -153,6 +182,25 @@ fn unavailable() -> Response<Body> {
         "Sign-in is unavailable on this controller right now. Try again shortly.",
     )
 }
+#[cfg(test)]
+thread_local! {
+    /// A test's stand-in for `DAEDALUS_WEB_SIGNIN=only` on its own thread.
+    pub(super) static SIGN_IN_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this host runs with the legacy panel sign-in off
+/// (`DAEDALUS_WEB_SIGNIN=only`, read as [`Gate::configured`] reads it). Only
+/// then has the controller a handler for the login page's read
+/// (`shell.login_shell`, controller-core `rust_sign_in`): with the legacy
+/// sign-in still on it stays the app's, and a table moving it is refused.
+pub(super) fn sign_in_only() -> bool {
+    #[cfg(test)]
+    if SIGN_IN_ONLY.get() {
+        return true;
+    }
+    std::env::var("DAEDALUS_WEB_SIGNIN").as_deref() == Ok("only")
+}
+
 fn signed_out() -> Response<Body> {
     fail(StatusCode::UNAUTHORIZED, "signed-out", "Sign in first.")
 }
@@ -162,13 +210,18 @@ impl Gate {
     pub(super) fn configured(origin: &str) -> Result<Option<Arc<Self>>> {
         match std::env::var("DAEDALUS_WEB_SIGNIN").ok().as_deref() {
             None | Some("off") => Ok(None),
-            Some("alongside") => {
-                let people = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
-                    .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))
-                    .and_then(|file| crate::controller::authority::open_people(file.as_ref()));
-                let people = match people {
+            Some(mode @ ("alongside" | "only")) => {
+                let sole = mode == "only";
+                let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
+                    .map(PathBuf::from)
+                    .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))?;
+                let people = match crate::controller::authority::open_people(&file) {
                     Ok(p) => {
-                        tracing::info!("browser sign-in on, alongside the legacy sign-in");
+                        if sole {
+                            tracing::info!("browser sign-in on, the legacy sign-in off");
+                        } else {
+                            tracing::info!("browser sign-in on, alongside the legacy sign-in");
+                        }
                         Some(Arc::new(p))
                     }
                     // The machines' links and the legacy door must not wait on it.
@@ -177,7 +230,11 @@ impl Gate {
                         None
                     }
                 };
-                let gate = Self::new(people, origin);
+                let gate = Self {
+                    file,
+                    ..Self::new(people, origin)
+                };
+                let gate = if sole { gate.only() } else { gate };
                 #[cfg(target_os = "linux")]
                 let gate = Self {
                     enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
@@ -193,14 +250,25 @@ impl Gate {
     }
     pub(super) fn new(people: Option<Arc<People>>, origin: &str) -> Self {
         Self {
-            people,
+            people: OnceCell::new_with(people),
+            file: PathBuf::new(),
             #[cfg(target_os = "linux")]
             enrollment: None,
             secure: origin.starts_with("https://"),
             origin: origin.into(),
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
+            sole: false,
         }
+    }
+    /// The same gate with the legacy panel sign-in off (`only`).
+    pub(super) fn only(self) -> Self {
+        Self { sole: true, ..self }
+    }
+    /// Whether the legacy panel sign-in is off: our session is then the only
+    /// browser authority, and Node is never asked.
+    pub(super) fn sole(&self) -> bool {
+        self.sole
     }
     fn cookie_name(&self) -> &'static str {
         if self.secure {
@@ -231,25 +299,36 @@ impl Gate {
         Token::parse(&found?)
     }
 
-    async fn principal(&self, headers: &HeaderMap) -> Option<Principal> {
-        let people = self.people.clone()?;
-        let token = self.token(headers)?;
-        blocking(move || people.check(&token, now()))
+    async fn people(&self) -> Result<Arc<People>> {
+        self.people
+            .get_or_try_init(|| {
+                let file = self.file.clone();
+                blocking(move || Ok(Arc::new(crate::controller::authority::open_people(&file)?)))
+            })
             .await
-            .ok()
-            .flatten()
+            .cloned()
+    }
+
+    /// This request's person; None for a request with no live session of
+    /// ours; [`Down`] when the store could not say.
+    async fn principal(&self, headers: &HeaderMap) -> Result<Option<Principal>> {
+        let Some(token) = self.token(headers) else {
+            return Ok(None);
+        };
+        let people = self.people().await?;
+        blocking(move || people.check(&token, now())).await
     }
 
     /// The operation route's question for an operation Rust serves, asked
     /// fresh on every request. Never asked for one Node serves.
-    pub(super) async fn decide(&self, headers: &HeaderMap, access: Access) -> Decision {
-        match self.principal(headers).await {
+    pub(super) async fn decide(&self, headers: &HeaderMap, access: Access) -> Result<Decision> {
+        Ok(match self.principal(headers).await? {
             None => Decision::Absent,
             Some(p) if permits(p.person.role, access) => Decision::Allowed {
                 actor: (p.person.role == Role::Owner).then(|| p.person.username.clone()),
             },
             Some(_) => Decision::Denied,
-        }
+        })
     }
 
     /// The Pocket ID account linked to this request's person, for the
@@ -258,30 +337,56 @@ impl Gate {
     /// changes nothing here.
     pub(super) async fn pocket_id_of(&self, headers: &HeaderMap) -> super::site::Who {
         use super::site::Who;
-        let (Some(people), Some(me)) = (self.people.clone(), self.principal(headers).await) else {
-            return Who::Nobody;
-        };
-        match blocking(move || people.link_of(&me.person)).await {
-            Ok(Some(link)) => Who::Linked(link.subject),
-            Ok(None) => Who::Unlinked,
-            Err(_) => Who::Unknown,
+        let link: Result<Who> = async {
+            let Some(me) = self.principal(headers).await? else {
+                return Ok(Who::Nobody);
+            };
+            let people = self.people().await?;
+            let link = blocking(move || people.link_of(&me.person)).await?;
+            Ok(link.map_or(Who::Unlinked, |l| Who::Linked(l.subject)))
         }
+        .await;
+        link.unwrap_or(Who::Unknown)
+    }
+
+    /// This request's person and their role now, for Node to hear (only
+    /// once the legacy sign-in is off): see [`tell`].
+    pub(super) async fn person(&self, headers: &HeaderMap) -> Result<Option<(String, Role)>> {
+        Ok(self
+            .principal(headers)
+            .await?
+            .map(|p| (p.person.username, p.person.role)))
+    }
+
+    /// The owner behind this request, asked fresh, or None: the question the
+    /// log viewer, the dispatch page and the GitHub callback put to Node's
+    /// bootstrap until the legacy sign-in is off.
+    pub(super) async fn owner(&self, headers: &HeaderMap) -> Result<Option<String>> {
+        Ok(self
+            .person(headers)
+            .await?
+            .and_then(|(username, role)| (role == Role::Owner).then_some(username)))
     }
 
     pub(super) async fn handle(&self, parts: Parts, body: Incoming) -> Result<Response<Body>> {
+        match self.answer(parts, body).await {
+            Err(e) if e.is::<Down>() => Ok(unavailable()),
+            answered => answered,
+        }
+    }
+
+    async fn answer(&self, parts: Parts, body: Incoming) -> Result<Response<Body>> {
         #[cfg(target_os = "linux")]
         if enrollment::owns(parts.uri.path()) {
             let Some(enrollment) = self.enrollment.as_ref() else {
                 return Ok(super::refuse(StatusCode::NOT_FOUND));
             };
-            if !self.secure || self.people.is_none() {
+            if !self.secure || self.people().await.is_err() {
                 return Ok(unavailable());
             }
             return Ok(enrollment.handle(parts, body).await);
         }
-        let Some(people) = self.people.clone() else {
-            return Ok(unavailable());
-        };
+        let people = self.people().await?;
         if parts.uri.query().is_some() {
             return Ok(fail(StatusCode::BAD_REQUEST, "query", "No query here."));
         }
@@ -294,14 +399,14 @@ impl Gate {
         };
         match (path, get, post) {
             ("session", true, _) => {
-                let me = self.principal(&parts.headers).await;
+                let me = self.principal(&parts.headers).await?;
                 Ok(reply(
                     StatusCode::OK,
                     &session(me.as_ref(), owner_exists().await?),
                 ))
             }
             ("people", true, _) => {
-                let Some(me) = self.principal(&parts.headers).await else {
+                let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
                 let listed = blocking(move || {
@@ -415,7 +520,7 @@ impl Gate {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
                 };
-                let Some(me) = self.principal(&parts.headers).await else {
+                let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
                 let user = field(&form, "username");
@@ -431,12 +536,39 @@ impl Gate {
                     Err(r) => refused(&r),
                 })
             }
-            ("people/add" | "people/role" | "people/revoke", _, true) => {
+            ("password", _, true) => {
                 let form = match self.form(&parts.headers, body).await {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
                 };
-                let Some(me) = self.principal(&parts.headers).await else {
+                let (Some(me), Some(token)) = (
+                    self.principal(&parts.headers).await?,
+                    self.token(&parts.headers),
+                ) else {
+                    return Ok(signed_out());
+                };
+                let Some(_slot) = self.hashing_slot().await else {
+                    return Ok(unavailable());
+                };
+                let (current, next) = (field(&form, "password"), field(&form, "newPassword"));
+                let changed =
+                    blocking(move || people.change_password(&me, &token, &current, &next, now()))
+                        .await?;
+                Ok(match changed {
+                    Ok(()) => reply(StatusCode::OK, &json!({ "ok": true })),
+                    Err(r) => recovery::refused(&r),
+                })
+            }
+            (
+                "people/add" | "people/role" | "people/revoke" | "people/disable" | "people/enable",
+                _,
+                true,
+            ) => {
+                let form = match self.form(&parts.headers, body).await {
+                    Ok(f) => f,
+                    Err(res) => return Ok(res),
+                };
+                let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
                 if me.person.role != Role::Owner {
@@ -457,6 +589,10 @@ impl Gate {
                     }
                     ("people/role", Some(role)) => {
                         blocking(move || people.set_role(&me, &user, role, now())).await?
+                    }
+                    ("people/disable" | "people/enable", _) => {
+                        let off = path == "people/disable";
+                        blocking(move || people.set_disabled(&me, &user, off, now())).await?
                     }
                     ("people/revoke", _) => {
                         blocking(move || people.revoke_sessions(&me, &user, now()))
@@ -569,6 +705,27 @@ impl Gate {
             self.cookie_name()
         ))?)
     }
+    /// The panel's "Sign out" (its rail menu, Profile and the palette link
+    /// to `GET /api/auth/end`, the legacy sign-in's door) once that sign-in is
+    /// off: ends this browser's session of ours, clears its cookie and sends it
+    /// to our sign-in page, as Auth.js ended its own and went to /login. The
+    /// cookie is SameSite=Strict, so a link on another site carries none and
+    /// ends nothing. The box's other apps are the same site (one registrable
+    /// domain): a link there does sign this browser out, and no more.
+    pub(super) async fn end_session(&self, headers: &HeaderMap) -> Result<Response<Body>> {
+        if let Some(token) = self.token(headers) {
+            let people = self.people().await?;
+            blocking(move || people.sign_out(&token, now())).await?;
+        }
+        let mut res = Response::builder()
+            .status(StatusCode::FOUND)
+            .header(header::LOCATION, "/access/sign-in")
+            .header(header::CACHE_CONTROL, "no-store")
+            .body(full(""))?;
+        res.headers_mut()
+            .insert(header::SET_COOKIE, self.cookie(None)?);
+        Ok(res)
+    }
     fn signed_in(&self, token: &Token, me: &Principal) -> Result<Response<Body>> {
         let mut res = reply(StatusCode::OK, &session(Some(me), true));
         res.headers_mut()
@@ -613,6 +770,25 @@ pub(super) fn without_ours(value: &HeaderValue) -> Option<HeaderValue> {
         .flatten()
 }
 
+/// The legacy panel sign-in's own doors, once it is off: `/login` sends the
+/// browser to ours, and Auth.js's `/api/auth/*` is not served (its sign-out,
+/// `GET /api/auth/end`, is [`Gate::end_session`], asked first). None for any
+/// other path.
+pub(super) fn retired(path: &str) -> Option<Response<Body>> {
+    if path == "/login" {
+        return Some(
+            Response::builder()
+                .status(StatusCode::FOUND)
+                .header(header::LOCATION, "/access/sign-in")
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(full(""))
+                .unwrap(),
+        );
+    }
+    (path == "/api/auth" || path.starts_with("/api/auth/"))
+        .then(|| super::refuse(StatusCode::NOT_FOUND))
+}
+
 /// Whether the path is this door's, once it is switched on. The pages
 /// beside it (`/access`, `/access/sign-in`, …) are the app's.
 pub(super) fn owns(path: &str) -> bool {
@@ -623,8 +799,14 @@ pub(super) fn owns(path: &str) -> bool {
     path.starts_with(PREFIX)
 }
 
+/// One question to the store, off the reactor. Whatever goes wrong is
+/// logged here and is [`Down`] to the caller.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(f).await?
+    let asked = tokio::task::spawn_blocking(f).await;
+    asked.map_err(Into::into).flatten().map_err(|error| {
+        tracing::error!(%error, "browser sign-in: the people store did not answer");
+        Down.into()
+    })
 }
 fn field(form: &HashMap<String, String>, name: &str) -> String {
     form.get(name).cloned().unwrap_or_default()

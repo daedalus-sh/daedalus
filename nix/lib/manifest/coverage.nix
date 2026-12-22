@@ -127,7 +127,13 @@ let
           (if w.serviceName == null then id else w.serviceName) == v.run
           && w.port == (v.port or null)
           && w.auth == v.auth
-          && (!(v ? reach) || w.exposeRemotely == (v.reach == "tunnel"))
+          # `reach` is the engine's default; a module's `exposeRemotely`
+          # setting is the host's own answer for the routes that follow it.
+          && (
+            !(v ? reach)
+            || w.exposeRemotely == (v.reach == "tunnel")
+            || w.exposeRemotely == (fleet.modules.${id}.exposeRemotely or null)
+          )
           && (if w.healthPath == null then "default" else w.healthPath) == v.probe
         ) actual.services
       )

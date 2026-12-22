@@ -46,13 +46,9 @@ fn jit_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Called once by the controller: the pass's thread, only while the
-/// machines switch is set. It works only while Rust owns the machines,
+/// Called once by the controller: the pass's thread. It works only while Rust owns the machines,
 /// unpaused, and Node's pass stands down then.
 pub(in crate::service) fn start() {
-    if std::env::var_os("DAEDALUS_MACHINES_OWNER").is_none_or(|v| v.is_empty()) {
-        return;
-    }
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE").filter(|v| !v.is_empty()) else {
         return;
     };

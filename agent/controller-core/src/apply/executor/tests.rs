@@ -221,6 +221,46 @@ fn the_digest_moves_with_every_binding() {
 }
 
 #[test]
+fn a_review_is_the_plan_whoever_applies_it_and_moves_with_everything_it_shows() {
+    let mut f = Fixture::new();
+    f.draft = Some(mail_draft());
+    let (b, facts) = (base(), facts());
+    let review =
+        |f: &Fixture, bind: Binding| plan(&f.inputs(Writer::Legacy, None), &bind).unwrap().review;
+    let first = review(&f, binding("op", &b, &facts, true));
+    // Who applies, and when, is not what was reviewed.
+    let later = Binding {
+        written_at: "2026-12-18T00:00:00.000Z",
+        ..binding("mcp:claude", &b, &facts, true)
+    };
+    assert_eq!(first, review(&f, later));
+    // The checkout, a file under site/, the draft, its epoch, the commit
+    // switch, the running generation: each is another plan.
+    let mut head = b.clone();
+    head.head = Some("f".repeat(40));
+    assert_ne!(first, review(&f, binding("op", &head, &facts, true)));
+    let mut file = b.clone();
+    file.files.insert("nodes.json", "2".repeat(64));
+    assert_ne!(first, review(&f, binding("op", &file, &facts, true)));
+    assert_ne!(first, review(&f, binding("op", &b, &facts, false)));
+    let epoch = Binding {
+        epoch: "draft 2.7",
+        ..binding("op", &b, &facts, true)
+    };
+    assert_ne!(first, review(&f, epoch));
+    let generation = Binding {
+        generation: "/nix/store/y-nixos-system",
+        ..binding("op", &b, &facts, true)
+    };
+    assert_ne!(first, review(&f, generation));
+    // The same field with another value reads the same in the list.
+    let mut other = mail_draft();
+    other["mail"]["sender"] = json!("d@example.test");
+    f.draft = Some(other);
+    assert_ne!(first, review(&f, binding("op", &b, &facts, true)));
+}
+
+#[test]
 fn refusals_are_the_apps() {
     let (b, facts) = (base(), facts());
     let mut f = Fixture::new();

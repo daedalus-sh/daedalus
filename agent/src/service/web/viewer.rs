@@ -28,6 +28,9 @@ struct Input {
 struct Session {
     headers: HeaderMap,
     legacy: PathBuf,
+    /// Our sign-in with the legacy one off (6.4.5): it, not Node, names the
+    /// owner, asked again at every page of the stream.
+    sole: Option<Arc<access::Gate>>,
     socket: PathBuf,
     allowed: BTreeSet<Source>,
     owner: String,
@@ -103,8 +106,11 @@ pub(super) async fn administrator(legacy: PathBuf, headers: HeaderMap) -> Option
     .ok()?
 }
 impl Session {
-    async fn authorize(&self) -> Option<String> {
-        administrator(self.legacy.clone(), self.headers.clone()).await
+    async fn authorize(&self) -> Result<Option<String>> {
+        match &self.sole {
+            Some(gate) => gate.owner(&self.headers).await,
+            None => Ok(administrator(self.legacy.clone(), self.headers.clone()).await),
+        }
     }
     async fn page(&self, range: Range, end: u64) -> Option<daedalus_queries::loki::viewer::Page> {
         let q = Query {
@@ -122,7 +128,7 @@ impl Session {
         .ok()?
         .ok()?;
         let page = q.verify(&self.allowed, end, id, &data)?;
-        (self.authorize().await? == self.owner).then_some(page)
+        (self.authorize().await.ok()?? == self.owner).then_some(page)
     }
 }
 struct Tail {
@@ -136,7 +142,7 @@ fn next(mut tail: Tail) -> Next {
     Box::pin(async move {
         tokio::time::timeout_at(expires.into(), async move {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            let authorized = tail.session.authorize().await? == tail.session.owner;
+            let authorized = tail.session.authorize().await.ok()?? == tail.session.owner;
             let start = tail.subscription.ready(Instant::now(), authorized).ok()? / 1_000_000_000;
             let end = now()?;
             let page = tail.session.page(Range::Since(start), end).await?;
@@ -212,11 +218,12 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
         headers,
         socket,
         legacy: web.legacy.clone(),
+        sole: web.access.clone().filter(|gate| gate.sole()),
         input,
         allowed,
         owner: String::new(),
     };
-    let Some(owner) = session.authorize().await else {
+    let Some(owner) = session.authorize().await? else {
         return Ok(refuse(StatusCode::FORBIDDEN));
     };
     session.owner = owner;
@@ -271,6 +278,7 @@ mod tests {
         Session {
             headers: HeaderMap::new(),
             legacy: dir.join("grant"),
+            sole: None,
             socket: dir.join("query"),
             owner: "owner".into(),
             allowed: BTreeSet::from([source.clone()]),

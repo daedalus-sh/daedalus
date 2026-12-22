@@ -15,12 +15,20 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
+    sync::Semaphore,
 };
+
+/// The reader serves four connections and closes a fifth unread, a broken
+/// pipe here; Home › Sign-in alone asks five things at once. Reads take
+/// three, waiting within their caller's own time, and leave one for the
+/// account door and for a socket still closing.
+static SLOTS: Semaphore = Semaphore::const_new(3);
 
 /// One read, from the reader serving `socket`, which runs as the services
 /// adapter's uid (`DAEDALUS_SERVICES_UID`).
 pub(in crate::service::web) async fn read(socket: &Path, read: Read) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing services socket");
+    let _slot = SLOTS.acquire().await?;
     let mut reader = UnixStream::connect(socket).await?;
     let peer = crate::service::edge::adapter_uid("SERVICES");
     ensure!(
@@ -293,6 +301,42 @@ fn fill_alerts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reader of four slots, as `edge/src/listener.rs` keeps them, asked
+    /// more at once than it holds: every read is answered.
+    #[tokio::test]
+    async fn a_page_never_asks_more_at_once_than_the_reader_serves() -> Result<()> {
+        let socket = std::env::temp_dir().join(format!("services-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = tokio::net::UnixListener::bind(&socket)?;
+        let server = tokio::spawn(async move {
+            let slots = std::sync::Arc::new(Semaphore::new(4));
+            loop {
+                let (mut client, _) = listener.accept().await.unwrap();
+                let Ok(slot) = slots.clone().try_acquire_owned() else {
+                    continue;
+                };
+                tokio::spawn(async move {
+                    let mut frame = vec![0; Read::Stats.frame().len()];
+                    client.read_exact(&mut frame).await.unwrap();
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    client.write_all(b"1").await.unwrap();
+                    drop(client);
+                    drop(slot);
+                });
+            }
+        });
+        let ask = || read(&socket, Read::Stats);
+        let answers = tokio::join!(ask(), ask(), ask(), ask(), ask(), ask(), ask(), ask());
+        server.abort();
+        std::fs::remove_file(&socket)?;
+        for answer in [
+            answers.0, answers.1, answers.2, answers.3, answers.4, answers.5, answers.6, answers.7,
+        ] {
+            assert_eq!(answer?, json!(1));
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_mail_contact_points_count() {

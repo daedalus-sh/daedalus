@@ -1,10 +1,8 @@
 //! The row images the game loop writes, spelled as PostgreSQL's `jsonb`
-//! prints `to_jsonb(row)` under the capture's settings (`TimeZone='UTC'`,
-//! history-capture.sql): keys shortest first, then by their bytes, `", "`
+//! prints `to_jsonb(row)` in UTC: keys shortest first, then by their bytes, `", "`
 //! and `": "` between members, numbers as `numeric` prints them, and
-//! timestamps as `2026-12-17T21:40:34.123+00:00`. So a row the follower
-//! copied from Postgres and one written here hash the same when they hold
-//! the same values, which is how the handoff compares the two copies.
+//! timestamps as `2026-12-17T21:40:34.123+00:00`. So a row
+//! that came from Postgres and one written here are spelled alike.
 use super::super::reports::{number, quote, J};
 
 /// `jsonb` text of a value.

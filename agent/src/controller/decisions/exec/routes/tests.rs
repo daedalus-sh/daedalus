@@ -1,16 +1,16 @@
-//! The card's network exercises N13–16 and N18 against a simulated
-//! gateway, and the fence.
+//! The network exercises N13–16 and N18 against an in-memory LiteLLM, and
+//! what a restart, a lost answer and a fence leave behind.
 use super::*;
-use daedalus_store::ownership::{
-    machines::FAMILY,
-    routes::{Binding, Verdict},
-    Executor,
+use daedalus_controller_core::{
+    litellm::{inventory, Model, Policy, Reading},
+    nodes_file::{self, Bind},
 };
-use serde_json::json;
+use daedalus_store::ownership::{machines::FAMILY, routes::Bound, Executor};
+use serde_json::{json, Value};
+use std::path::PathBuf;
 
 const A: &str = "aaaaaaaaaaaaaaaa";
 const B: &str = "bbbbbbbbbbbbbbbb";
-const C: &str = "cccccccccccccccc";
 const LEGACY: Fence = Fence {
     family: FAMILY,
     epoch: "external-1",
@@ -18,417 +18,541 @@ const LEGACY: Fence = Fence {
     generation: 1,
 };
 
+/// What happens to the next change sent.
+#[derive(Default, PartialEq)]
+enum Fault {
+    #[default]
+    None,
+    /// It happens, and its answer is lost.
+    Lost,
+    /// It does not happen, and nothing answers.
+    Hang,
+}
+
 #[derive(Default)]
 struct Fake {
-    l: Listing,
-    unreadable: bool,
-    /// The next effect happens, then its answer is lost.
-    lose_answer: bool,
-    /// The next effect neither happens nor answers.
-    hang: bool,
+    rows: Vec<Value>,
+    ids: usize,
     reads: usize,
-    sent: Vec<Effect>,
+    /// `probe`, `add`, `remove` with the machine, in order.
+    log: Vec<String>,
+    fault: Fault,
+    /// The gateway stops answering reads once a change was sent.
+    dies: bool,
+    dead: bool,
+    refuses: Option<String>,
+    /// An operator acting while the target is asked.
+    meanwhile: Option<Box<dyn FnOnce()>>,
 }
+
+impl Fake {
+    fn who(route: &Value) -> String {
+        let node = route["model_info"]["daedalus"]["node"].as_str().unwrap();
+        node[..1].to_owned()
+    }
+    fn sent(&mut self) -> Result<(), String> {
+        self.dead = self.dies;
+        match std::mem::take(&mut self.fault) {
+            Fault::None => Ok(()),
+            _ => Err("no answer".into()),
+        }
+    }
+    /// The machines serving `alias`, in the order their rows were added.
+    fn serving(&self, alias: &str) -> String {
+        let on = self.rows.iter().filter(|r| r["model_name"] == alias);
+        on.map(Self::who).collect()
+    }
+    fn took(&mut self) -> String {
+        std::mem::take(&mut self.log).join(" ")
+    }
+}
+
 impl Gateway for Fake {
-    fn read(&mut self, _: &str, _: &str) -> Result<Listing> {
+    fn info(&mut self) -> Result<Vec<Row>, String> {
         self.reads += 1;
-        if self.unreadable {
-            bail!("gateway down")
+        if self.dead {
+            return Err("gateway down".into());
         }
-        Ok(self.l.clone())
+        inventory(&json!({ "data": self.rows }))
     }
-    fn apply(&mut self, e: &Effect) -> Result<()> {
-        self.sent.push(e.clone());
-        if std::mem::take(&mut self.hang) {
-            bail!("no answer")
+    fn probe(&mut self, route: &Value) -> Result<(), String> {
+        self.log.push(format!("probe {}", Self::who(route)));
+        if let Some(act) = self.meanwhile.take() {
+            act();
         }
-        let r = e.route.clone();
-        match e.kind {
-            Kind::Stage => self.l.owned.push(r),
-            Kind::Verify => self.l.verified = Some(r),
-            Kind::Activate => self.l.active = Some(r),
-            Kind::Retire => {
-                self.l.owned.retain(|o| *o != r);
-                if self.l.active.as_ref() == Some(&r) {
-                    self.l.active = None;
-                }
-                if self.l.verified.as_ref() == Some(&r) {
-                    self.l.verified = None;
-                }
-            }
+        self.refuses.clone().map_or(Ok(()), Err)
+    }
+    fn add(&mut self, route: &Value) -> Result<(), String> {
+        self.log.push(format!("add {}", Self::who(route)));
+        if self.fault != Fault::Hang {
+            self.ids += 1;
+            let mut row = route.clone();
+            row["model_info"]["id"] = format!("r{}", self.ids).into();
+            row["model_info"]["db_model"] = true.into();
+            self.rows.push(row);
         }
-        if std::mem::take(&mut self.lose_answer) {
-            bail!("answer lost")
+        self.sent()
+    }
+    fn remove(&mut self, id: &str) -> Result<(), String> {
+        let at = self.rows.iter().position(|r| r["model_info"]["id"] == id);
+        let at = at.ok_or("no such row")?;
+        self.log
+            .push(format!("remove {}", Self::who(&self.rows[at])));
+        if self.fault != Fault::Hang {
+            self.rows.remove(at);
         }
-        Ok(())
+        self.sent()
     }
 }
 
-fn offer(node: &str, revision: u64) -> Reported {
-    Reported {
-        route: Route {
-            node: node.into(),
-            model: "m".into(),
-            revision,
+/// A machine offering `models`, awake.
+fn offer(machine: &str, models: &[&str]) -> Read {
+    Read {
+        provider: Provider {
+            machine: machine.into(),
+            kind: "lemonade".into(),
+            base: format!("http://{}.lan:8000", &machine[..1]),
+            offered: true,
         },
-        fresh: true,
-        allowed: true,
-        ready: true,
+        reading: Reading {
+            reachable: true,
+            health: Default::default(),
+            models: models
+                .iter()
+                .map(|id| Model {
+                    id: (*id).into(),
+                    mode: "chat".into(),
+                    supports_tools: true,
+                    supports_vision: false,
+                    downloaded: true,
+                })
+                .collect(),
+        },
     }
 }
-fn route(node: &str, revision: u64) -> Route {
-    offer(node, revision).route
-}
 
-struct Dir(std::path::PathBuf);
+struct Dir(PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn owned(name: &str) -> (Dir, Store, Fence<'static>) {
+impl Dir {
+    fn file(&self) -> PathBuf {
+        self.0.join("core.sqlite")
+    }
+}
+
+/// The writer over one store, with the committed file beside it.
+struct House {
+    dir: Dir,
+    store: Store,
+    f: Fence<'static>,
+    file: Bindings,
+    reads: Vec<Read>,
+    policies: Policies,
+    now: i64,
+}
+
+fn setup(name: &str) -> House {
     let dir = std::env::temp_dir().join(format!("routes-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
-    let rows: Vec<_> = [(A, "approved"), (B, "approved"), (C, "revoked")]
-        .iter()
-        .map(|(id, state)| {
-            json!({"id": id, "public_key": format!("k{id}"), "state": state,
-                   "hostname": id, "os": "linux"})
-            .as_object()
-            .unwrap()
-            .clone()
-        })
-        .collect();
+    let dir = Dir(dir);
+    let mut store = Store::open(&dir.file()).unwrap();
     store.enroll_family(LEGACY).unwrap();
     store.pause(LEGACY).unwrap();
-    let sum = store.import_machines(LEGACY, &rows).unwrap();
-    let rust = store.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap();
-    store.resume(rust, &sum).unwrap();
-    (Dir(dir), store, rust)
-}
-
-/// An operator's move, decided against `expected`.
-fn decide(
-    store: &mut Store,
-    f: Fence,
-    key: &str,
-    alias: &str,
-    target: Option<&str>,
-    expected: i64,
-) -> Result<i64> {
-    let r = Request {
-        principal: "admin",
-        operation: "route.bind",
-        target: alias,
-        key,
-        intent: &[1; 32],
-    };
-    let Admission::New(run) = store.admit(f, r, true)? else {
-        bail!("repeated")
-    };
-    store.begin_effect(f, run, r, true)?;
-    let out = store.bind_route(f, run, alias, "gw", target.map(|n| (n, "m")), expected);
-    store.observe(
+    let sum = store.import_machines(LEGACY, &[]).unwrap();
+    let f = store.transfer(LEGACY, Executor::Rust, &sum, &sum).unwrap();
+    store.resume(f, &sum).unwrap();
+    let mut house = House {
+        dir,
+        store,
         f,
-        run,
-        if out.is_ok() {
-            Observation::Applied
-        } else {
-            Observation::NotApplied
-        },
-    )?;
-    out
-}
-
-/// Turns until the writer rests; the last answer.
-fn settle(store: &mut Store, f: Fence, alias: &str, gw: &mut Fake, at: &mut u32) -> Turned {
-    for _ in 0..12 {
-        *at += 1;
-        let t = turn(store, f, alias, gw, &format!("t{at}")).unwrap();
-        if !matches!(t, Turned::Applied(_) | Turned::Settled { .. }) {
-            return t;
-        }
-    }
-    panic!("no rest")
-}
-
-#[test]
-fn n13_the_alias_stays_with_the_enrolled_machine() -> Result<()> {
-    let (_d, mut store, f) = owned("n13");
-    let mut at = 0;
-    assert_eq!(decide(&mut store, f, "k1", "chat", Some(A), 0)?, 1);
-    // A asleep; B offers the same model under the same revision.
-    let mut gw = Fake {
-        l: Listing {
-            offers: vec![offer(B, 1)],
-            ..Listing::default()
-        },
-        ..Fake::default()
+        file: Bindings::new(),
+        reads: vec![offer(A, &["m"]), offer(B, &["m"])],
+        policies: Policies::new(),
+        now: 1_800_000_000_000,
     };
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Wait
-    );
-    assert!(gw.sent.is_empty());
-    // A comes back (its address is not part of anything here).
-    gw.l.offers.push(offer(A, 1));
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Keep
-    );
-    assert!(gw.sent.iter().all(|e| e.route.node == A));
-    assert_eq!(gw.l.active, Some(route(A, 1)));
-    let seen = store.route_observed("chat")?.unwrap();
-    assert_eq!(seen.actual, Some((A.into(), "m".into(), 1)));
-    // B never receives the alias without an explicit move; an
-    // unenrolled machine cannot be the target of one.
-    assert!(decide(&mut store, f, "k2", "chat", Some(C), 1).is_err());
-    assert_eq!(store.route("chat")?.unwrap().revision, 1);
-    Ok(())
+    // The model's own name is withdrawn: only the test's aliases are served.
+    house.assign("m", None, 0).unwrap();
+    house
+}
+
+impl House {
+    /// An operator's move, decided against `expected`, committed to the file.
+    fn assign(&mut self, alias: &str, to: Option<&str>, expected: u64) -> Result<u64, String> {
+        let live = self.store.route(alias).unwrap();
+        let bind = Bind {
+            alias: alias.into(),
+            expected,
+            floor: live.map_or(0, |b| b.revision as u64),
+            machine: to.map(Into::into),
+            kind: "lemonade".into(),
+            model: "m".into(),
+        };
+        self.file = nodes_file::bound(&self.file, &bind).map_err(|e| format!("{e:?}"))?;
+        Ok(self.file[alias].revision)
+    }
+    fn sync(&mut self, gw: &mut Fake) -> Summary {
+        self.now += 300_000;
+        let policies = self.policies.clone();
+        let offers = Offers {
+            reads: &self.reads,
+            policies: &|_| Some(policies.clone()),
+        };
+        sync(
+            &mut self.store,
+            self.f,
+            gw,
+            Some(&self.file),
+            &offers,
+            self.now,
+        )
+        .unwrap()
+    }
+    fn actual(&self, alias: &str) -> Option<(String, i64)> {
+        let seen = self.store.route_observed(alias).unwrap()?;
+        seen.actual.map(|(p, _, rev)| (p[..1].to_owned(), rev))
+    }
+    /// The process ends and starts again on the same store.
+    fn restart(self) -> Self {
+        let House { dir, store, .. } = self;
+        drop(store);
+        let store = Store::open(&dir.file()).unwrap();
+        House { dir, store, ..self }
+    }
+}
+
+fn why(s: &Summary) -> &str {
+    s.skipped.last().map_or("", |s| &s.why)
+}
+
+/// `chat` served by A at revision 1.
+fn on_a(name: &str) -> (House, Fake) {
+    let (mut b, mut gw) = (setup(name), Fake::default());
+    b.assign("chat", Some(A), 0).unwrap();
+    let s = b.sync(&mut gw);
+    assert_eq!(s.created, ["chat"], "{s:?}");
+    assert_eq!(gw.took(), "probe a add a");
+    (b, gw)
 }
 
 #[test]
-fn n14_each_observation_counts_on_its_own() -> Result<()> {
-    let (_d, mut store, f) = owned("n14");
-    let mut at = 0;
-    decide(&mut store, f, "k1", "chat", Some(A), 0)?;
-    let mut gw = Fake::default();
-    for (allowed, ready) in [(false, true), (true, false), (false, false)] {
-        gw.l.offers = vec![Reported {
-            allowed,
-            ready,
-            ..offer(A, 1)
-        }];
-        assert_eq!(
-            settle(&mut store, f, "chat", &mut gw, &mut at),
-            Turned::Wait
-        );
+fn n13_the_alias_stays_with_its_machine_through_sleep_and_a_new_address() {
+    let (mut b, mut gw) = on_a("n13");
+    // A sleeps; B offers the same model and gets nothing.
+    b.reads[0].reading.reachable = false;
+    assert_eq!(b.sync(&mut gw).kept, ["chat"]);
+    // A returns at a new endpoint: asked there before the row changes.
+    b.reads[0] = offer(A, &["m"]);
+    b.reads[0].provider.base = "http://a2.lan:8000".into();
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe a add a remove a");
+    assert_eq!(gw.serving("chat"), "a");
+    let base = gw.rows[0]["litellm_params"]["api_base"].as_str().unwrap();
+    assert!(base.starts_with("http://a2.lan"), "{base}");
+    // A is revoked: retired, and still nothing for B without a move.
+    b.reads.remove(0);
+    assert_eq!(b.sync(&mut gw).deleted, ["chat"]);
+    assert_eq!(gw.took(), "remove a");
+    b.sync(&mut gw);
+    assert_eq!((gw.took(), b.actual("chat")), (String::new(), None));
+}
+
+#[test]
+fn n14_each_observation_counts_on_its_own() {
+    let (mut b, mut gw) = on_a("n14");
+    b.assign("chat", Some(B), 1).unwrap();
+    // Its service is down or its report stale; the model is not all there.
+    b.reads[1].reading.reachable = false;
+    assert!(why(&b.sync(&mut gw)).contains("not answering"));
+    b.reads[1] = offer(B, &["m"]);
+    b.reads[1].reading.models[0].downloaded = false;
+    assert!(why(&b.sync(&mut gw)).contains("not answering"));
+    // Its permission is off.
+    b.reads[1] = offer(B, &["m"]);
+    b.reads[1].provider.offered = false;
+    assert!(why(&b.sync(&mut gw)).contains("does not offer"));
+    assert_eq!(gw.took(), "");
+    // Everything reports well and the gateway cannot get an answer.
+    b.reads[1] = offer(B, &["m"]);
+    gw.refuses = Some("connection refused".into());
+    let s = b.sync(&mut gw);
+    assert!(why(&s).ends_with("connection refused"), "{s:?}");
+    assert_eq!(gw.took(), "probe b");
+    // A served all along, and is what the store says serves.
+    assert_eq!(gw.serving("chat"), "a");
+    assert_eq!(b.actual("chat"), Some(("a".into(), 1)));
+    gw.refuses = None;
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe b add b remove a");
+    assert_eq!(b.actual("chat"), Some(("b".into(), 2)));
+    // Its permission goes while it serves: retired, not kept.
+    b.reads[1].provider.offered = false;
+    b.sync(&mut gw);
+    assert_eq!(gw.took(), "remove b");
+}
+
+#[test]
+fn n15_one_winning_revision_and_nothing_resurrected() {
+    let (mut b, mut gw) = on_a("n15");
+    // Two operators read revision 1 and move it: one wins.
+    assert_eq!(b.assign("chat", Some(B), 1), Ok(2));
+    assert_eq!(b.assign("chat", Some(A), 1), Err("BindingStale".into()));
+    // B's row lands and its answer is lost: read back, never sent twice.
+    gw.fault = Fault::Lost;
+    let s = b.sync(&mut gw);
+    assert_eq!((s.updated, s.error), (vec!["chat".to_owned()], None));
+    assert_eq!(gw.took(), "probe b add b remove a");
+    // A late report or change for revision 1 records and sends nothing.
+    let late = b
+        .store
+        .observe_route(b.f, "chat", 1, Some((A, "m", 1)), "late");
+    assert!(!late.unwrap());
+    let effect = Effect {
+        alias: "chat",
+        revision: 1,
+        provider: "aaaaaaaaaaaaaaaa/lemonade",
+        step: "add x",
+        key: "late",
+    };
+    assert_eq!(b.store.begin_route(b.f, effect).unwrap(), Begun::Moved);
+    assert_eq!(b.actual("chat"), Some(("b".into(), 2)));
+    // Withdrawn; then the older file comes back.
+    let older = b.file.clone();
+    b.assign("chat", None, 2).unwrap();
+    assert_eq!(b.sync(&mut gw).deleted, ["chat"]);
+    b.file = older;
+    let s = b.sync(&mut gw);
+    assert!(why(&s).contains("revision 2 of its assignment, not revision 3"));
+    assert_eq!(
+        (gw.serving("chat"), gw.took()),
+        ("".into(), "remove b".into())
+    );
+}
+
+#[test]
+fn a_move_made_while_the_target_is_asked_wins() {
+    let (mut b, mut gw) = on_a("raced");
+    b.assign("chat", Some(B), 1).unwrap();
+    // The operator changes their mind while B loads: back to A.
+    let (path, f) = (b.dir.file(), b.f);
+    let mut newer = b.file.clone();
+    let back = newer.get_mut("chat").unwrap();
+    (back.machine, back.revision) = (Some(A.into()), 3);
+    let adopt = newer.clone();
+    gw.meanwhile = Some(Box::new(move || {
+        let mut other = Store::open(&path).unwrap();
+        assert!(other.adopt_routes(f, &adopt).unwrap().is_empty());
+    }));
+    b.sync(&mut gw);
+    // B never got a row; A's is rewritten for revision 3.
+    assert_eq!(gw.took(), "probe b add a remove a");
+    assert_eq!(b.actual("chat"), Some(("a".into(), 3)));
+}
+
+#[test]
+fn n16_a_provider_in_doubt_holds_only_its_own_work() {
+    let (mut b, mut gw) = (setup("n16"), Fake::default());
+    for (alias, to) in [("chat", A), ("code", A), ("embed", B)] {
+        b.assign(alias, Some(to), 0).unwrap();
     }
-    assert!(gw.sent.is_empty());
-    // A stale report (not fresh) authorizes nothing either.
-    gw.l.offers = vec![Reported {
-        fresh: false,
-        ..offer(A, 1)
-    }];
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Wait
+    // Another process left A with a change nothing has answered for.
+    b.store.adopt_routes(b.f, &b.file).unwrap();
+    let begun = b.store.begin_route(
+        b.f,
+        Effect {
+            alias: "gone",
+            ..effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade")
+        },
     );
-    gw.l.offers = vec![offer(A, 1)];
+    assert_eq!(begun.unwrap(), Begun::Moved);
+    let Begun::Run(run) = b
+        .store
+        .begin_route(b.f, effect_of("code", "aaaaaaaaaaaaaaaa/lemonade"))
+        .unwrap()
+    else {
+        panic!("not begun")
+    };
+    // Reconnects do not add up: one lease per provider, and B is free.
+    for _ in 0..5 {
+        let again = b
+            .store
+            .begin_route(b.f, effect_of("chat", "aaaaaaaaaaaaaaaa/lemonade"));
+        assert_eq!(again.unwrap(), Begun::Busy);
+    }
+    assert_eq!(b.store.route_doubt("code").unwrap().unwrap().run, run);
+    let s = b.sync(&mut gw);
+    assert!(s.skipped.iter().all(|s| s.alias == "chat"), "{s:?}");
+    assert!(why(&s).contains("without an answer"));
+    // Chat waited, code's was settled by the read, embed never noticed.
+    assert_eq!(gw.took(), "probe a probe a add a probe b add b");
+    assert_eq!(b.sync(&mut gw).created, ["chat"]);
+    assert_eq!(gw.serving("chat"), "a");
+    // A hanging gateway gets one change per sync, not a storm.
+    b.assign("chat", Some(B), 1).unwrap();
+    gw.took();
+    gw.fault = Fault::Hang;
+    let s = b.sync(&mut gw);
+    assert!(why(&s).contains("did not take a change"), "{s:?}");
+    assert_eq!(gw.took(), "probe b add b");
+    assert_eq!(gw.serving("chat"), "a");
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+}
+
+fn effect_of<'a>(alias: &'a str, provider: &'a str) -> Effect<'a> {
+    Effect {
+        alias,
+        revision: 1,
+        provider,
+        step: "add none",
+        key: alias,
+    }
+}
+
+#[test]
+fn n18_a_restored_file_is_reported_and_the_next_move_passes_it() {
+    let (mut b, mut gw) = on_a("n18");
+    let older = b.file.clone();
+    b.assign("chat", Some(B), 1).unwrap();
+    b.sync(&mut gw);
+    b.store
+        .adopt_routes(b.f, &b.file)
+        .map(|d| assert!(d.is_empty()))
+        .unwrap();
+    gw.took();
+    // An older file, then one without the alias: B keeps serving.
+    for (file, held) in [(older.clone(), 1), (Bindings::new(), 0)] {
+        b.file = file;
+        let s = b.sync(&mut gw);
+        assert!(
+            why(&s).contains(&format!("holds revision {held} ")),
+            "{s:?}"
+        );
+        assert_eq!((gw.serving("chat"), gw.took()), ("b".into(), "".into()));
+    }
+    // The same revision naming another machine is not followed either.
+    b.file = older.clone();
+    b.file.get_mut("chat").unwrap().revision = 2;
+    b.sync(&mut gw);
+    assert_eq!(gw.took(), "");
+    // Assigned again over the restored file: past both.
+    b.file = older;
+    assert_eq!(b.assign("chat", Some(A), 1), Ok(3));
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    // It holds after a restart too, and an unreadable file changes nothing.
+    let mut b = b.restart();
+    assert_eq!(b.sync(&mut gw).kept, ["chat"]);
+    let offers = Offers {
+        reads: &b.reads,
+        policies: &|_| None,
+    };
+    let s = sync(&mut b.store, b.f, &mut gw, None, &offers, b.now).unwrap();
     assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Keep
+        (s.kept, gw.serving("chat")),
+        (vec!["chat".into()], "a".into())
     );
-    // Its permission expires while it serves: retired, not kept.
-    gw.l.offers = vec![Reported {
-        allowed: false,
-        ..offer(A, 1)
-    }];
+}
+
+#[test]
+fn an_asleep_target_leaves_the_previous_one_serving() {
+    let (mut b, mut gw) = on_a("asleep");
+    b.assign("chat", Some(B), 1).unwrap();
+    b.reads[1].reading.reachable = false;
+    for _ in 0..3 {
+        assert!(why(&b.sync(&mut gw)).contains("not answering"));
+    }
+    assert_eq!((gw.serving("chat"), gw.took()), ("a".into(), "".into()));
+    assert_eq!(b.actual("chat"), Some(("a".into(), 1)));
+    // It wakes: the move goes on by itself.
+    b.reads[1] = offer(B, &["m"]);
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe b add b remove a");
+}
+
+#[test]
+fn a_restart_in_the_middle_of_a_move_settles_from_the_gateway() {
+    for (fault, name) in [(Fault::Lost, "lost"), (Fault::Hang, "hang")] {
+        let landed = fault == Fault::Lost;
+        let (mut b, mut gw) = on_a(name);
+        b.assign("chat", Some(B), 1).unwrap();
+        // B's row is sent, nothing answers, and the process ends.
+        (gw.fault, gw.dies) = (fault, true);
+        assert!(b.sync(&mut gw).error.is_some());
+        let run = b.store.route_doubt("chat").unwrap().unwrap().run;
+        let mut b = b.restart();
+        // The machines' own recovery leaves the run to the writer.
+        assert!(b.store.doubts(b.f).unwrap().is_empty());
+        assert_eq!(b.store.route_doubt("chat").unwrap().unwrap().run, run);
+        (gw.dies, gw.dead) = (false, false);
+        gw.took();
+        assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+        let sent = if landed {
+            "remove a"
+        } else {
+            "probe b add b remove a"
+        };
+        assert_eq!(gw.took(), sent);
+        assert_eq!(gw.serving("chat"), "b");
+        assert_eq!(b.store.route_doubt("chat").unwrap(), None);
+    }
+}
+
+#[test]
+fn an_add_that_lands_late_is_retired() {
+    let (mut b, mut gw) = on_a("late");
+    let mut twice = gw.rows[0].clone();
+    twice["model_info"]["id"] = "late".into();
+    gw.rows.push(twice);
+    b.sync(&mut gw);
     assert_eq!(
-        turn(&mut store, f, "chat", &mut gw, "late")?,
-        Turned::Applied(Effect {
-            kind: Kind::Retire,
-            gateway: "gw".into(),
-            alias: "chat".into(),
-            route: route(A, 1)
+        (gw.serving("chat"), gw.took()),
+        ("a".into(), "remove a".into())
+    );
+}
+
+#[test]
+fn a_first_binding_takes_over_a_row_the_offers_made() {
+    let (mut b, mut gw) = (setup("first"), Fake::default());
+    b.reads.pop();
+    b.file.clear();
+    // Nothing bound: the sync serves the offer, asking nothing.
+    assert_eq!(b.sync(&mut gw).created, ["m"]);
+    assert_eq!(gw.took(), "add a");
+    // Bound where it is: rewritten under the binding, with no inference.
+    b.assign("m", Some(A), 0).unwrap();
+    assert_eq!(b.sync(&mut gw).updated, ["m"]);
+    assert_eq!(gw.took(), "add a remove a");
+    assert_eq!(b.actual("m"), Some(("a".into(), 1)));
+    // Switched off by policy, whatever the binding says.
+    let off = Policy {
+        offer: Some(false),
+        ..Policy::default()
+    };
+    b.policies.insert("m".into(), off);
+    b.sync(&mut gw);
+    assert_eq!(gw.took(), "remove a");
+    assert_eq!(
+        b.store.route("m").unwrap(),
+        Some(Bound {
+            target: Some((format!("{A}/lemonade"), "m".into())),
+            revision: 1
         })
     );
-    Ok(())
 }
 
 #[test]
-fn n15_one_winning_revision_and_nothing_resurrected() -> Result<()> {
-    let (_d, mut store, f) = owned("n15");
-    let mut at = 0;
-    decide(&mut store, f, "k1", "chat", Some(A), 0)?;
-    let mut gw = Fake {
-        l: Listing {
-            offers: vec![offer(A, 1)],
-            ..Listing::default()
-        },
-        ..Fake::default()
+fn a_fenced_off_writer_reads_nothing_and_sends_nothing() {
+    let (mut b, mut gw) = on_a("fence");
+    let reads = gw.reads;
+    let offers = Offers {
+        reads: &b.reads,
+        policies: &|_| None,
     };
-    settle(&mut store, f, "chat", &mut gw, &mut at);
-    // Two operators read revision 1 and move it: one wins.
-    assert_eq!(decide(&mut store, f, "op1", "chat", Some(B), 1)?, 2);
-    let lost = decide(&mut store, f, "op2", "chat", Some(A), 1).unwrap_err();
-    assert!(lost.to_string().contains("moved at revision 2"), "{lost}");
-    // The move: B's activation lands but its answer is lost, then the
-    // gateway is unreadable for a turn.
-    gw.l.offers = vec![offer(A, 1), offer(B, 2)];
-    let mut kinds = vec![];
-    loop {
-        at += 1;
-        if gw.l.verified == Some(route(B, 2)) && gw.l.active != Some(route(B, 2)) {
-            gw.lose_answer = true;
-        }
-        match turn(&mut store, f, "chat", &mut gw, &format!("t{at}"))? {
-            Turned::Applied(e) => kinds.push(e.kind),
-            Turned::InDoubt(e) => {
-                assert_eq!(e.kind, Kind::Activate);
-                gw.unreadable = true;
-                assert_eq!(
-                    turn(&mut store, f, "chat", &mut gw, "x")?,
-                    Turned::Unreadable
-                );
-                gw.unreadable = false;
-                // Never sent again: the read settles it.
-                let sent = gw.sent.len();
-                assert_eq!(
-                    turn(&mut store, f, "chat", &mut gw, "y")?,
-                    Turned::Settled {
-                        kind: Kind::Activate,
-                        applied: true
-                    }
-                );
-                assert_eq!(gw.sent.len(), sent);
-            }
-            Turned::Keep => break,
-            other => panic!("{other:?}"),
-        }
-    }
-    assert_eq!(kinds, [Kind::Stage, Kind::Verify, Kind::Retire]);
-    assert_eq!(gw.l.owned, [route(B, 2)]);
-    // A late acknowledgement for revision 1 records nothing.
-    assert_eq!(
-        store.observe_route(f, "chat", 1, Some((A, "m", 1)), "late")?,
-        Recorded::Stale { current: 2 }
-    );
-    assert_eq!(
-        store.route_observed("chat")?.unwrap().actual,
-        Some((B.into(), "m".into(), 2))
-    );
-    // Withdrawn; then an older configuration is restored.
-    assert_eq!(decide(&mut store, f, "w", "chat", None, 2)?, 3);
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Keep
-    );
-    assert!(gw.l.owned.is_empty() && gw.l.active.is_none());
-    let old = Binding {
-        alias: "chat".into(),
-        gateway: "gw".into(),
-        target: Some((B.into(), "m".into())),
-        revision: 2,
-    };
-    assert_eq!(
-        store.route_drift(&[old])?,
-        [("chat".into(), Verdict::Superseded)]
-    );
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut gw, &mut at),
-        Turned::Keep
-    );
-    assert!(gw.l.owned.is_empty());
-    Ok(())
-}
-
-#[test]
-fn n16_a_slow_provider_holds_only_its_own_work() -> Result<()> {
-    let (_d, mut store, f) = owned("n16");
-    let mut at = 0;
-    decide(&mut store, f, "k1", "chat", Some(A), 0)?;
-    decide(&mut store, f, "k2", "code", Some(A), 0)?;
-    decide(&mut store, f, "k3", "embed", Some(B), 0)?;
-    // One listing per alias, the same providers behind them.
-    let gw = || Fake {
-        l: Listing {
-            offers: vec![offer(A, 1), offer(B, 1)],
-            ..Listing::default()
-        },
-        ..Fake::default()
-    };
-    let (mut chat, mut code, mut embed) = (gw(), gw(), gw());
-    // A hangs on chat's first step (or it was cancelled mid-move).
-    chat.hang = true;
-    assert!(matches!(
-        turn(&mut store, f, "chat", &mut chat, "t0")?,
-        Turned::InDoubt(_)
-    ));
-    let held = store.route_lease(A)?.unwrap().run;
-    // A reconnect storm on another alias of A: bounded, nothing sent.
-    for i in 0..5 {
-        assert_eq!(
-            turn(&mut store, f, "code", &mut code, &format!("s{i}"))?,
-            Turned::Busy {
-                node: A.into(),
-                run: held
-            }
-        );
-    }
-    assert!(code.sent.is_empty());
-    // B is unaffected, and nothing spills to it.
-    assert_eq!(
-        settle(&mut store, f, "embed", &mut embed, &mut at),
-        Turned::Keep
-    );
-    assert!(embed.sent.iter().all(|e| e.route.node == B));
-    assert!(chat
-        .sent
-        .iter()
-        .chain(&code.sent)
-        .all(|e| e.route.node == A));
-    // The read shows chat's stage never happened: settled, then done
-    // as a new run; then code gets A.
-    assert_eq!(
-        turn(&mut store, f, "chat", &mut chat, "t1")?,
-        Turned::Settled {
-            kind: Kind::Stage,
-            applied: false
-        }
-    );
-    assert_eq!(
-        settle(&mut store, f, "chat", &mut chat, &mut at),
-        Turned::Keep
-    );
-    assert_eq!(
-        settle(&mut store, f, "code", &mut code, &mut at),
-        Turned::Keep
-    );
-    assert_eq!(code.l.active, Some(route(A, 1)));
-    Ok(())
-}
-
-#[test]
-fn n18_a_restored_configuration_is_compared_never_applied() -> Result<()> {
-    let (_d, mut store, f) = owned("n18");
-    decide(&mut store, f, "k1", "chat", Some(A), 0)?;
-    decide(&mut store, f, "k2", "embed", Some(B), 0)?;
-    let b = |alias: &str, node: &str, revision| Binding {
-        alias: alias.into(),
-        gateway: "gw".into(),
-        target: Some((node.into(), "m".into())),
-        revision,
-    };
-    let restored = [b("chat", A, 1), b("old", C, 1), b("new", B, 1)];
-    assert_eq!(
-        store.route_drift(&restored)?,
-        [
-            ("chat".into(), Verdict::Same),
-            ("old".into(), Verdict::Unauthorized),
-            ("new".into(), Verdict::New),
-            ("embed".into(), Verdict::Kept),
-        ]
-    );
-    // A manual move after the preview: the Apply decided against
-    // revision 1 is refused, and the drift is shown again.
-    decide(&mut store, f, "k3", "chat", Some(B), 1)?;
-    assert!(decide(&mut store, f, "apply", "chat", Some(A), 1).is_err());
-    assert_eq!(store.route_drift(&restored[..1])?[0].1, Verdict::Superseded);
-    Ok(())
-}
-
-#[test]
-fn a_fenced_off_writer_reads_nothing_and_sends_nothing() -> Result<()> {
-    let (_d, mut store, f) = owned("fence");
-    decide(&mut store, f, "k1", "chat", Some(A), 0)?;
-    let mut gw = Fake::default();
-    assert!(turn(&mut store, LEGACY, "chat", &mut gw, "t").is_err());
-    // Paused for the way back: the Rust generation stops too.
-    store.pause(f)?;
-    assert!(turn(&mut store, f, "chat", &mut gw, "t").is_err());
-    assert_eq!(gw.reads, 0);
-    assert!(gw.sent.is_empty());
-    Ok(())
+    let file = Some(&b.file);
+    assert!(sync(&mut b.store, LEGACY, &mut gw, file, &offers, 1).is_err());
+    // Paused for the way back: this generation stops too.
+    b.store.pause(b.f).unwrap();
+    assert!(sync(&mut b.store, b.f, &mut gw, file, &offers, 1).is_err());
+    assert_eq!((gw.reads, gw.took()), (reads, String::new()));
 }

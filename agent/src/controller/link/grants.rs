@@ -2,7 +2,8 @@
 //! independent authority at admission, for every message and while idle.
 //! A legacy machine may keep exactly the right frozen at transfer. No error
 //! in the signed path can select the legacy path.
-use crate::identity::Identity;
+use crate::identity::{node_id_of, Identity};
+use crate::service::faults;
 use anyhow::Result;
 use daedalus_store::{
     ownership::{machines::Image, Fence},
@@ -10,10 +11,7 @@ use daedalus_store::{
 };
 #[cfg(target_os = "linux")]
 use {
-    crate::{
-        controller::{authority::Authority, enrollment::host::Host},
-        identity::node_id_of,
-    },
+    crate::controller::{authority::Authority, enrollment::host::Host},
     anyhow::{ensure, Context},
     daedalus_core::invitation::Purpose,
     daedalus_store::ownership::Executor,
@@ -285,11 +283,14 @@ impl Guard {
         record: impl FnOnce() -> T,
     ) -> Result<T> {
         let h = self.host.as_ref().context("no device authority")?;
-        let mut db = Store::enrollment_reader(&h.file)?;
-        h.session(&mut db).inspect(|c, now| {
-            let link = c.open_link(*key, Purpose::Device, now)?;
-            ensure!(link.exchange() == *exchange, "obsolete device enrollment");
-            Ok(record())
+        let mut record = Some(record);
+        patient(|| {
+            let mut db = Store::enrollment_reader(&h.file)?;
+            h.session(&mut db).inspect(|c, now| {
+                let link = c.open_link(*key, Purpose::Device, now)?;
+                ensure!(link.exchange() == *exchange, "obsolete device enrollment");
+                Ok(record.take().context("recorded already")?())
+            })
         })
     }
 
@@ -305,36 +306,51 @@ impl Guard {
         if binding == Binding::Unmigrated {
             return true;
         }
-        // A provisioning writer may be in its bounded provider call. Never
-        // send or process a message on a cached decision while it holds the
-        // lock. Re-check the original exchange before resuming.
-        let start = std::time::Instant::now();
-        loop {
-            let checked = match binding {
-                #[cfg(target_os = "linux")]
-                Binding::Device {
-                    key: peer,
-                    exchange,
-                } => {
-                    if *key != peer {
-                        return false;
-                    }
-                    self.device_report(key, &exchange, || binding)
+        let checked = match binding {
+            #[cfg(target_os = "linux")]
+            Binding::Device {
+                key: peer,
+                exchange,
+            } => {
+                if *key != peer {
+                    return false;
                 }
-                _ => self.binding(key),
-            };
-            match checked {
-                Ok(b) => return b == binding,
-                Err(e)
-                    if matches!(
-                        e.downcast_ref::<std::fs::TryLockError>(),
-                        Some(std::fs::TryLockError::WouldBlock)
-                    ) && start.elapsed() < std::time::Duration::from_secs(8) =>
-                {
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
-                Err(_) => return false,
+                self.device_report(key, &exchange, || binding)
             }
+            _ => patient(|| self.binding(key)),
+        };
+        match checked {
+            Ok(b) => b == binding,
+            Err(e) => {
+                if daedalus_store::from_store(&e) {
+                    faults::store_error("link");
+                }
+                tracing::warn!(node = %node_id_of(key), error = %format!("{e:#}"), "link: the enrollment does not hold");
+                false
+            }
+        }
+    }
+}
+
+/// Asks again for up to 8 s while the answer is only that something else
+/// holds the store: a provisioning writer in its bounded provider call (the
+/// witness lock), or another connection's commit (SQLite). Never send or
+/// process a message on a cached decision meanwhile; every ask re-checks the
+/// original exchange. Any other answer, a revocation first, is given at once.
+fn patient<T>(mut ask: impl FnMut() -> Result<T>) -> Result<T> {
+    let start = std::time::Instant::now();
+    loop {
+        match ask() {
+            Err(e)
+                if (matches!(
+                    e.downcast_ref::<std::fs::TryLockError>(),
+                    Some(std::fs::TryLockError::WouldBlock)
+                ) || daedalus_store::busy(&e))
+                    && start.elapsed() < std::time::Duration::from_secs(8) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            answer => return answer,
         }
     }
 }

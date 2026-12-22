@@ -1,14 +1,7 @@
-//! 6.7.3, dormant: the update queue, the update runs and the update lists
-//! as the store holds them once Rust owns the family `updates` (spec 6,
-//! "updates owns its queue").
-//!
-//! The family moves with the shared handoff (handoff.md, "Before writing
-//! state"; this module's parent): the legacy owner pauses, `import_updates`
-//! lands the app's queue under the paused fence, `updates_checkpoint` is
-//! compared with a fresh read of the app's copy, `transfer` hands the
-//! generation on and `resume` opens it. The way back is the mirror:
-//! `updates_handback` under the paused Rust owner, the app writes the queue
-//! back, the two digests are compared, `transfer` back.
+//! The update queue, the update runs and the update lists
+//! as the store holds them: Rust owns the family `updates` (spec 6,
+//! "updates owns its queue"), and a fresh host's controller takes it with an
+//! empty queue (agent/src/controller/api/updates.rs `take_unowned`).
 //!
 //! **Runs.** Every update (image, version, engine, Claude Code, the queue as
 //! one image run) is one row of the shared `runs` table, its target the
@@ -25,8 +18,7 @@
 //! | `applied` / `cancelled` | observed: how it ended is recorded |
 //!
 //! **Late workers.** Every worker call names the generation it was started
-//! under; a worker of an older generation is refused at progress and at
-//! finish, also after the family was transferred back.
+//! under; a worker of an older generation is refused at finish, also after the family was transferred back.
 //!
 //! **Fresh artifacts.** Nothing here holds a resolved artifact: a queued pin
 //! names a tag, never a digest (an item with any field beyond the app's is
@@ -127,9 +119,6 @@ pub struct Run {
     /// The batch a queue run claimed.
     pub claim: Option<Vec<Item>>,
     pub outcome: Option<Value>,
-    /// Driven by the controller step by step (6.7.4, `drive`): resumed by
-    /// its driver, never settled from a status file.
-    pub driven: bool,
 }
 
 /// How a queue write ended. Only `Written` changed anything.
@@ -681,21 +670,6 @@ impl Store {
         Ok(())
     }
 
-    /// The phase the worker reached, for the status and a busy sentence.
-    pub fn progress_update(&mut self, f: Fence, id: i64, unit: &str, phase: &str) -> Result<()> {
-        text(phase, "a phase")?;
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        worker(&tx, f, id, unit)?;
-        tx.execute(
-            "UPDATE update_runs SET phase=?,updated_at=unixepoch() WHERE run=?",
-            params![phase, id],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
     /// The worker reports how its run ended. `landed`: the batch it moved
     /// is on the box (done or nothing to do); a claimed batch then leaves
     /// the queue.
@@ -776,15 +750,10 @@ impl Store {
     pub fn update_runs(&self, session: &str, after: i64, limit: u32) -> Result<Vec<Run>> {
         let tx = self.0.unchecked_transaction()?;
         installed(&tx)?;
-        let driven = if drive::drives_installed(&tx)? {
-            "EXISTS(SELECT 1 FROM update_drives d WHERE d.run=id)"
-        } else {
-            "0"
-        };
-        let mut stmt = tx.prepare(&format!(
-            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit,{driven}
+        let mut stmt = tx.prepare(
+            "SELECT id,generation,kind,operation,principal,state,session,lost,phase,request,claim,outcome,unit
              FROM runs JOIN update_runs ON run=id WHERE family=? AND id>? ORDER BY id LIMIT ?"
-        ))?;
+        )?;
         let rows = stmt.query_map(params![FAMILY, after, limit], |r| {
             Ok((
                 (
@@ -803,14 +772,14 @@ impl Store {
                     r.get::<_, Option<String>>(10)?,
                     r.get::<_, Option<String>>(11)?,
                 ),
-                (r.get::<_, Option<String>>(12)?, r.get::<_, bool>(13)?),
+                r.get::<_, Option<String>>(12)?,
             ))
         })?;
         rows.map(|row| {
             let (
                 (id, generation, kind, operation, principal, state),
                 (owner, lost, phase, request, claim, outcome),
-                (unit, driven),
+                unit,
             ) = row?;
             let state = match state.as_str() {
                 "pending" => State::Pending,
@@ -832,7 +801,6 @@ impl Store {
                 request: serde_json::from_str(&request)?,
                 claim: claim.map(|c| serde_json::from_str(&c)).transpose()?,
                 outcome: outcome.map(|o| serde_json::from_str(&o)).transpose()?,
-                driven,
             })
         })
         .collect()
@@ -884,9 +852,6 @@ impl Store {
             .transpose()
     }
 }
-
-mod drive;
-pub use drive::Driven;
 
 #[cfg(test)]
 mod tests;

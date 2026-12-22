@@ -98,6 +98,51 @@ async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Respon
     .unwrap()
 }
 
+/// `sent` of a body announced as `length` long: the status line, though the
+/// rest of the body never comes.
+async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> String {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let (client, server) = UnixStream::pair().unwrap();
+    tokio::spawn(async move {
+        let service = service_fn(move |req| {
+            let web = web.clone();
+            async move {
+                Ok::<_, Infallible>(web.handle(req).await.unwrap_or_else(|e| refuse(failed(&e))))
+            }
+        });
+        let _ = hyper::server::conn::http1::Builder::new()
+            .serve_connection(TokioIo::new(server), service)
+            .await;
+    });
+    let mut client = BufReader::new(client);
+    let head = format!(
+        "POST {path} HTTP/1.1\r\nhost: controller.invalid\r\ncontent-length: {length}\r\n\r\n"
+    );
+    client.write_all(head.as_bytes()).await.unwrap();
+    client.write_all(&vec![b' '; sent]).await.unwrap();
+    let mut line = String::new();
+    timeout(Duration::from_secs(5), client.read_line(&mut line))
+        .await
+        .expect("no answer until the whole body is in")
+        .unwrap();
+    line
+}
+
+/// A stranger's body is refused before it is held: `/mcp` asks for the token
+/// first, and the phone's door reads little more than its handler accepts.
+#[tokio::test]
+async fn a_large_body_is_refused_early() {
+    let web = fixture("/unused.sock".into());
+    let status = unfinished(web.clone(), "/mcp", 20 << 20, 70 << 10).await;
+    assert!(status.starts_with("HTTP/1.1 401"), "{status}");
+    let status = unfinished(web.clone(), "/api/v1/apply", 20 << 20, 18 << 10).await;
+    assert!(status.starts_with("HTTP/1.1 413"), "{status}");
+    // Just over the handler's limit is still the app's to refuse.
+    let over = phone::MAX_BODY + 1;
+    let status = unfinished(web, "/api/v1/apply", over, over).await;
+    assert!(status.starts_with("HTTP/1.1 502"), "{status}");
+}
+
 #[tokio::test]
 async fn single_dispatch_with_a_disconnected_writer() {
     let socket = env::temp_dir().join(format!("fixture-{}.sock", std::process::id()));
@@ -196,7 +241,10 @@ fn rust_fixture(legacy: PathBuf, table: &str) -> Arc<Web> {
 #[test]
 fn dispatch_refuses_to_start() {
     for (raw, error) in [
-        (r#"{"tab.read":"rust"}"#, "tab.read moves per tab"),
+        (
+            r#"{"tab.read":"node"}"#,
+            "tab.read: the app no longer serves",
+        ),
         (
             r#"{"tab.read.system.nothing":"rust"}"#,
             "no Rust handler for tab.read.system.nothing",
@@ -591,7 +639,10 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
 
     // A refused table or an unreadable file keeps the table in force, and says so.
     for (bytes, error) in [
-        (file(r#"{"tab.read":"rust"}"#), "tab.read moves per tab"),
+        (
+            file(r#"{"tab.read":"node"}"#),
+            "tab.read: the app no longer serves",
+        ),
         (file(r#"{"identity.login":"rust"}"#), "stays legacy"),
         (Some(b"{".to_vec()), "site/dispatch.json is invalid"),
         (

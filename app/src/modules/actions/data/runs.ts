@@ -1,12 +1,5 @@
-import { WINDOW_DAYS } from './collect'
-import { type Access, type AnonBudget, anonBudget, type RepoKind } from './github'
-import { type DayBucket, dayBuckets } from './parse'
-
-// The Runs tab: every workflow run across the box's repositories in the
-// last thirty days, as one feed and its numbers. The runs are the
-// controller's (`actions.runs.github`, the App's reads in Rust): it fills
-// every field but `budget` over what an empty collection gives. 6.1.6
-// removed the app's reads.
+import type { Access, AnonBudget, RepoKind } from './github'
+import type { DayBucket } from './parse'
 
 export type RunRow = {
   id: number
@@ -26,7 +19,11 @@ export type RunRow = {
   /** Where the jobs ran: hosted images by OS, or self-hosted. Empty when unread. */
   ranOn: string[]
   /** The job and step that failed, for a failed run. */
-  failed: { job: string; step: string | null; url: string } | null
+  failed: {
+    job: string
+    step: string | null
+    url: string
+  } | null
 }
 
 type RepoRunsSummary = {
@@ -61,40 +58,23 @@ export type RunsData = {
   failures: RunRow[]
   days: DayBucket[]
   byRepo: RepoRunsSummary[]
-  byWorkflow: { label: string; runs: number; failed: number; p50: number | null }[]
-  byEvent: { label: string; value: number }[]
+  byWorkflow: {
+    label: string
+    runs: number
+    failed: number
+    p50: number | null
+  }[]
+  byEvent: {
+    label: string
+    value: number
+  }[]
   /** The repositories the App could not read, with why. */
-  unreadable: { repo: string; url: string; access: Access }[]
+  unreadable: {
+    repo: string
+    url: string
+    access: Access
+  }[]
   /** Repositories read as anyone, out of the address's sixty-an-hour budget. */
   publicRepos: number
   budget: AnonBudget
-}
-
-export async function loadRuns(): Promise<RunsData> {
-  const now = Date.now()
-  return {
-    windowDays: WINDOW_DAYS,
-    totals: {
-      runs: 0,
-      ok: 0,
-      failed: 0,
-      cancelled: 0,
-      running: 0,
-      queued: 0,
-      p50: null,
-      p95: null,
-      readable: 0,
-      watched: 0,
-    },
-    running: [],
-    recent: [],
-    failures: [],
-    days: dayBuckets([], WINDOW_DAYS, now),
-    byRepo: [],
-    byWorkflow: [],
-    byEvent: [],
-    unreadable: [],
-    publicRepos: 0,
-    budget: anonBudget(now),
-  }
 }

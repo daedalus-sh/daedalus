@@ -408,23 +408,6 @@ impl Store {
         Ok(n == 1)
     }
 
-    /// The rows a paused Rust owner hands back, with their checkpoint.
-    pub fn mcp_export(&self, f: Fence) -> Result<(Vec<Token>, [u8; 32])> {
-        let tx = self.0.unchecked_transaction()?;
-        fenced(&tx, f, true)?;
-        ensure!(
-            !tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM runs WHERE family=? AND state IN ('pending','uncertain'))",
-                [FAMILY],
-                |r| r.get::<_, bool>(0)
-            )?,
-            "drain MCP token work first"
-        );
-        let all = rows(&tx, "")?;
-        let sum = checkpoint(&all)?;
-        Ok((all, sum))
-    }
-
     /// The checkpoint of the rows as they stand, for any owner.
     pub fn mcp_checkpoint(&self) -> Result<[u8; 32]> {
         let tx = self.0.unchecked_transaction()?;

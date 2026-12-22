@@ -204,37 +204,29 @@ fn the_switch_opens_an_existing_store_once() {
 }
 
 #[cfg(target_os = "linux")]
-#[test]
-fn restoring_before_a_role_change_or_signout_is_quarantined() {
-    use daedalus_store::ownership::{
-        enrollment::{Snapshot, FAMILY},
-        Executor, Fence,
-    };
-    use std::{fs, os::unix::fs::DirBuilderExt};
-    struct Host(std::path::PathBuf);
-    impl EnrollmentAuthority for Host {
-        fn fence(&self) -> Fence<'_> {
-            Fence {
-                family: FAMILY,
-                epoch: "test-authority",
-                executor: Executor::Rust,
-                generation: 2,
-            }
-        }
-        fn witness(&self) -> &Path {
-            &self.0
+struct Host(std::path::PathBuf);
+#[cfg(target_os = "linux")]
+impl EnrollmentAuthority for Host {
+    fn fence(&self) -> daedalus_store::ownership::Fence<'_> {
+        daedalus_store::ownership::Fence {
+            family: daedalus_store::ownership::enrollment::FAMILY,
+            epoch: "test-authority",
+            executor: daedalus_store::ownership::Executor::Rust,
+            generation: 2,
         }
     }
-    let (p, dir) = people("restore");
-    let file = dir.join("core.sqlite");
-    let code = p.mint_setup_code(1).unwrap().unwrap();
-    let (token, actor) = p.setup(&code, "ana", PW, 2).unwrap().unwrap();
-    p.add(&actor, "bob", Role::Member, PW, 3).unwrap().unwrap();
-    drop(p);
-    let path = dir.join("outside");
-    fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
-    let host = Host(path.clone());
-    let mut store = Store::open(&file).unwrap();
+    fn witness(&self) -> &Path {
+        &self.0
+    }
+}
+/// `file`'s enrollment is the controller's from here, its witness at `path`.
+#[cfg(target_os = "linux")]
+fn enroll(file: &Path, path: &Path) {
+    use daedalus_store::ownership::{enrollment::Snapshot, Executor, Fence};
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(path).unwrap();
+    let host = Host(path.into());
+    let mut store = Store::open(file).unwrap();
     let f = Fence {
         executor: Executor::Legacy,
         generation: 1,
@@ -250,8 +242,46 @@ fn restoring_before_a_role_change_or_signout_is_quarantined() {
     store.import_enrollment(f, &snapshot, &hash).unwrap();
     let rust = store.transfer(f, Executor::Rust, &hash, &hash).unwrap();
     store.resume(rust, &hash).unwrap();
-    store.initialize_enrollment_witness(&path, rust).unwrap();
-    drop(store);
+    store.initialize_enrollment_witness(path, rust).unwrap();
+}
+
+/// Someone else's hold on the witness (a machine's report) is waited out,
+/// and one that lasts is an error, never "nobody".
+#[cfg(target_os = "linux")]
+#[test]
+fn a_busy_witness_is_waited_for_and_never_reads_as_signed_out() {
+    let (p, dir) = people("busy-witness");
+    let code = p.mint_setup_code(1).unwrap().unwrap();
+    let (token, _) = p.setup(&code, "ana", PW, 2).unwrap().unwrap();
+    drop(p);
+    let (file, path) = (dir.join("core.sqlite"), dir.join("outside"));
+    enroll(&file, &path);
+    let p = People::open_guarded(&file, Box::new(Host(path.clone()))).unwrap();
+    let hold = std::fs::File::open(&path).unwrap();
+    hold.lock().unwrap();
+    std::thread::scope(|s| {
+        let checked = s.spawn(|| p.check(&token, 5));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        hold.unlock().unwrap();
+        assert!(checked.join().unwrap().unwrap().is_some());
+    });
+    hold.lock().unwrap();
+    assert!(p.check(&token, 6).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn restoring_before_a_role_change_or_signout_is_quarantined() {
+    use std::fs;
+    let (p, dir) = people("restore");
+    let file = dir.join("core.sqlite");
+    let code = p.mint_setup_code(1).unwrap().unwrap();
+    let (token, actor) = p.setup(&code, "ana", PW, 2).unwrap().unwrap();
+    p.add(&actor, "bob", Role::Member, PW, 3).unwrap().unwrap();
+    drop(p);
+    let path = dir.join("outside");
+    enroll(&file, &path);
     assert!(People::open(&file).is_err());
     let guarded = |file: &Path| People::open_guarded(file, Box::new(Host(path.clone())));
     let backup = dir.join("backup.sqlite");
@@ -319,5 +349,76 @@ fn pocket_id_links_are_an_owners_explicit_act() {
     );
     // Signing in never needed it.
     assert!(p.sign_in("ben", PW, 6).unwrap().is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Off means now: the open session, the password and the recovery key all
+/// stop; on again, the password works and nothing else came back.
+#[test]
+fn a_person_is_switched_off_and_on_and_the_last_owner_never() {
+    let (p, dir) = people("disable");
+    let code = p.mint_setup_code(0).unwrap().unwrap();
+    let (_, ana) = p.setup(&code, "ana", PW, 0).unwrap().unwrap();
+    p.add(&ana, "ben", Role::Owner, PW, 1).unwrap().unwrap();
+    let (session, ben) = p.sign_in("ben", PW, 2).unwrap().unwrap();
+    let key = p.rotate_recovery_key(&ben, PW, 2).unwrap().unwrap();
+    p.set_disabled(&ana, "ben", true, 3).unwrap().unwrap();
+    assert!(p.check(&session, 4).unwrap().is_none());
+    assert_eq!(
+        p.sign_in("ben", PW, 4).unwrap().unwrap_err(),
+        Refusal::Credentials
+    );
+    assert!(p.recover_with_key(&key, PW, 4).unwrap().is_err());
+    // Ana is the only one left, whoever asks.
+    assert_eq!(
+        p.set_disabled(&ana, "ana", true, 5).unwrap().unwrap_err(),
+        Refusal::LastOwner
+    );
+    assert_eq!(
+        p.set_disabled(&ana, "zed", true, 5).unwrap().unwrap_err(),
+        Refusal::NotFound
+    );
+    p.set_disabled(&ana, "ben", false, 6).unwrap().unwrap();
+    assert!(p.check(&session, 7).unwrap().is_none());
+    assert!(p.recover_with_key(&key, PW, 7).unwrap().is_err());
+    assert!(p.sign_in("ben", PW, 7).unwrap().is_ok());
+    // Only an owner does either.
+    p.add(&ana, "cat", Role::Member, PW, 8).unwrap().unwrap();
+    let (_, cat) = p.sign_in("cat", PW, 8).unwrap().unwrap();
+    for off in [true, false] {
+        assert_eq!(
+            p.set_disabled(&cat, "ben", off, 9).unwrap().unwrap_err(),
+            Refusal::Forbidden
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_member_changes_their_own_password() {
+    let (p, dir) = people("password");
+    let code = p.mint_setup_code(0).unwrap().unwrap();
+    let (_, ana) = p.setup(&code, "ana", PW, 0).unwrap().unwrap();
+    p.add(&ana, "ben", Role::Member, PW, 1).unwrap().unwrap();
+    let (here, ben) = p.sign_in("ben", PW, 2).unwrap().unwrap();
+    let (elsewhere, _) = p.sign_in("ben", PW, 2).unwrap().unwrap();
+    let next = "a brand new passphrase";
+    assert_eq!(
+        p.change_password(&ben, &here, "not the password", next, 3)
+            .unwrap(),
+        Err(RecoveryRefusal::Password)
+    );
+    assert_eq!(
+        p.change_password(&ben, &here, PW, "short", 3).unwrap(),
+        Err(RecoveryRefusal::WeakPassword)
+    );
+    p.change_password(&ben, &here, PW, next, 3)
+        .unwrap()
+        .unwrap();
+    assert!(p.check(&here, 4).unwrap().is_some());
+    assert!(p.check(&elsewhere, 4).unwrap().is_none());
+    assert!(p.sign_in("ben", PW, 5).unwrap().is_err());
+    assert!(p.sign_in("ben", next, 5).unwrap().is_ok());
+    assert!(p.sign_in("ana", PW, 5).unwrap().is_ok());
     std::fs::remove_dir_all(dir).unwrap();
 }

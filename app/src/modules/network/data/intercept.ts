@@ -1,8 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { pendingGap } from '../../../lib/dashboard/feed-gap'
-import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
-import { localDay } from '../../../lib/format'
+import type { VersionGap } from '../../../lib/dashboard/github'
 
 /**
  * Network › Intercept: the box's own man-in-the-middle.
@@ -19,7 +15,6 @@ import { localDay } from '../../../lib/format'
  *   - Prometheus: the counters over 24 hours, which survive a restart, and
  *     whether each tenant's container is up.
  */
-
 /** One finished request, as the addon records it. */
 export type InterceptFlow = {
   t: number
@@ -41,7 +36,12 @@ export type InterceptFlow = {
 }
 
 /** One rules/<id>.py: `match` is its file, `action` its docstring's first line. */
-export type InterceptRule = { id: string; match: string; action: string; hits?: number }
+export type InterceptRule = {
+  id: string
+  match: string
+  action: string
+  hits?: number
+}
 
 export type InterceptTenant = {
   name: string
@@ -65,8 +65,16 @@ export type InterceptData = {
   startedAt: number | null
   rules: InterceptRule[]
   tenants: InterceptTenant[]
-  hosts: { host: string; flows: number }[]
-  ca: { subject: string; fingerprint: string; notBefore: number; notAfter: number } | null
+  hosts: {
+    host: string
+    flows: number
+  }[]
+  ca: {
+    subject: string
+    fingerprint: string
+    notBefore: number
+    notAfter: number
+  } | null
   /**
    * The CA's expiry as the page prints it, formatted here: the date in the
    * box's timezone and the days left read two clocks, and a render doing it
@@ -77,86 +85,13 @@ export type InterceptData = {
   firstDay: string | null
   recent: InterceptFlow[]
   /** Requests per hour over the last day, and how many of them did not pass cleanly. */
-  hourly: { t: number; flows: number; failed: number }[]
-  day: { flows: number | null; failed: number | null }
-}
-
-type State = {
-  version?: string
-  startedAt?: number
-  rules?: InterceptRule[]
-  tenants?: Record<
-    string,
-    Omit<InterceptTenant, 'name' | 'up'> & { declared: boolean; note: string }
-  >
-  hosts?: { host: string; flows: number }[]
-  ca?: InterceptData['ca']
-  recent?: InterceptFlow[]
-}
-
-export async function loadIntercept(ctx: Ctx): Promise<InterceptData> {
-  const version = ctx.env('INTERCEPT_VERSION') ?? null
-  const declared = parseTenants(ctx.env('INTERCEPT_TENANTS'))
-
-  // The controller fills the flows, the failures and each tenant's liveness
-  // (`network.intercept.metrics`).
-  // The controller reads the addon's state (`network.intercept.state`) and
-  // merges the tenants itself: 6.1.6 removed the app's read, so `state` is
-  // the failed read's.
-  const state = null as State | null
-  // The release gap is the controller's feed reader's
-  // (`network.intercept.feeds`, lib/dashboard/feed-gap.ts).
-  const gap = version === null ? EMPTY_GAP : pendingGap(version)
-
-  const seen = state?.tenants ?? {}
-  const names = [...new Set([...Object.keys(declared), ...Object.keys(seen)])].sort()
-  const tenants = names.map((name): InterceptTenant => {
-    const s = seen[name]
-    return {
-      name,
-      note: declared[name] ?? s?.note ?? '',
-      declared: name in declared,
-      up: null,
-      flows: s?.flows ?? 0,
-      errors: s?.errors ?? 0,
-      lastSeen: s?.lastSeen ?? null,
-      avgMs: s?.avgMs ?? null,
-      sent: s?.sent ?? 0,
-      received: s?.received ?? 0,
-    }
-  })
-
-  return {
-    version,
-    gap,
-    ...controllerFills({ metricsState: 'pending' }),
-    reachable: state !== null,
-    startedAt: state?.startedAt ?? null,
-    rules: state?.rules ?? [],
-    tenants,
-    hosts: state?.hosts ?? [],
-    ca: state?.ca ?? null,
-    caExpires:
-      state?.ca == null
-        ? null
-        : `${localDay(state.ca.notAfter * 1000)} (${String(Math.round((state.ca.notAfter * 1000 - Date.now()) / 86400_000))} days)`,
-    firstDay: null,
-    recent: (state?.recent ?? []).slice(0, 150),
-    hourly: [],
-    day: { flows: null, failed: null },
-  }
-}
-
-/** `{"ryot":"why"}` from nix; anything else reads as no tenants. */
-function parseTenants(raw: string | undefined): Record<string, string> {
-  if (raw === undefined) return {}
-  try {
-    const v: unknown = JSON.parse(raw)
-    if (typeof v !== 'object' || v === null) return {}
-    return Object.fromEntries(
-      Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'),
-    )
-  } catch {
-    return {}
+  hourly: {
+    t: number
+    flows: number
+    failed: number
+  }[]
+  day: {
+    flows: number | null
+    failed: number | null
   }
 }

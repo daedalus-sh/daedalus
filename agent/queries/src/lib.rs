@@ -11,7 +11,6 @@ pub mod host;
 pub mod labels;
 pub mod loki;
 mod monitoring;
-pub mod observed;
 mod prom;
 pub mod release;
 pub mod reporting;

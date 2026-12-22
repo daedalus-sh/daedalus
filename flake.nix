@@ -170,13 +170,12 @@
         vmtest-observe = import ./nix/tests/observe-vm.nix { inherit pkgs; };
         vmtest-exit-move = import ./nix/tests/exit-move-vm.nix { inherit pkgs; };
         vmtest-exit = import ./nix/tests/exit-vm { inherit pkgs; };
-        vmtest-deploy-gate = import ./nix/tests/deploy-gate-vm.nix { inherit pkgs; };
-        vmtest-history-capture = import ./nix/tests/history-capture-vm { inherit pkgs; };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
       };
 
       checks.${system} = {
+        history-capture = import ./nix/tests/history-capture.nix { inherit pkgs; };
         host-helper =
           let
             host = self.lib.mkHost {
@@ -264,6 +263,23 @@
             host.config.fleet.daedalus.callsTable.services."grocy.grocy".address == "grocy:80"
             && host.config.fleet.daedalus.callsTable.calls.metube ? history
             || throw "the declared calls are not in the modules reader's table";
+          # With the legacy sign-in off the controller checks the shotter's reader
+          # token itself (6.10.1); before, it is not handed the file.
+          assert
+            let
+              told =
+                h:
+                builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_READER_TOKEN_FILE=") h.config.systemd.services.daedalus-controller.serviceConfig.Environment;
+              sole = host.extendModules {
+                modules = [
+                  {
+                    fleet.daedalus.browserSignIn = nixpkgs.lib.mkForce "only";
+                    fleet.daedalus.dispatch."shell.login_shell" = "rust";
+                  }
+                ];
+              };
+            in
+            told sole && !(told host);
           assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
@@ -315,15 +331,33 @@
                       "phone.logs.search" = "rust";
                       "phone.machine.command" = "both";
                       "settings.timezones" = "rust";
+                      # The login page's read beside the app, which `only` never asks.
+                      "shell.login_shell" = "both";
                       # Its app handler is gone (6.1.6): no rollback to it.
                       "t3code.t3_restart_confirm" = "both";
-                      # The module boards move per tab, never as one row.
-                      "tab.read" = "rust";
+                      # The module boards' reader is gone from the app (6.10.1).
+                      "tab.read" = "node";
                       # A board tab the catalog does not have.
                       "tab.read.system.nothing" = "rust";
+                      "tab.read.system.updates" = "both";
                       # Its app handler is gone (6.7.7): no way back to it.
                       "updates.image_update_status" = "both";
                       "viewer.loki" = "both";
+                    };
+                  }
+                ];
+              }).config;
+            # The legacy panel sign-in beside the controller's, with the login
+            # page's read already moved.
+            alongside =
+              (host.extendModules {
+                modules = [
+                  {
+                    fleet.daedalus = {
+                      browserSignIn = nixpkgs.lib.mkForce "alongside";
+                      dispatch = nixpkgs.lib.mkForce {
+                        "shell.login_shell" = "rust";
+                      };
                     };
                   }
                 ];
@@ -386,7 +420,12 @@
           # The example's sample evaluates: its one row is `rust`, the only owner
           # of an operation whose app handler is gone, and every such operation
           # it leaves out is `rust` too; anything else it omits stays the app's.
-          assert host.config.fleet.daedalus.dispatch == { "settings.timezones" = "rust"; };
+          # The login page's read beside it: `only` needs it in Rust (6.4.5).
+          assert
+            host.config.fleet.daedalus.dispatch == {
+              "settings.timezones" = "rust";
+              "shell.login_shell" = "rust";
+            };
           assert builtins.all (id: host.config.fleet.daedalus.dispatchOwners.${id} == "rust") (
             builtins.fromJSON (builtins.readFile ./agent/controller-core/catalog/rust-browser.json)
           );
@@ -401,11 +440,18 @@
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
               "site/dispatch.json operations.phone.machine.command: only a read route can run beside the app: a write would run twice."
+              "site/dispatch.json operations.shell.login_shell: the login page's read moves only to rust: with the legacy sign-in off the app is not asked."
               "site/dispatch.json operations.t3code.t3_restart_confirm: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.tab.read: tab.read moves per tab: name the row tab.read.<module>.<tab>."
+              "site/dispatch.json operations.tab.read: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.tab.read.system.nothing: has no Rust board (agent/controller-core/catalog/rust-tabs.json)."
+              "site/dispatch.json operations.tab.read.system.updates: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
+              "fleet.daedalus.browserSignIn = \"only\" needs site/dispatch.json operations.\"shell.login_shell\" = \"rust\": with the legacy panel sign-in off only the controller answers the login page's read to a visitor."
+            ];
+          assert
+            map (a: a.message) (builtins.filter (a: !a.assertion) alongside.assertions) == [
+              "site/dispatch.json operations.shell.login_shell: the login page's read moves only with the legacy panel sign-in off (fleet.daedalus.browserSignIn = \"only\", wave 6.4.5)."
             ];
           # An input whose module is off is kept, warned about and flagged, never refused.
           assert builtins.elem

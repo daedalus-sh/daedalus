@@ -96,7 +96,7 @@ flowchart TB
   end
 
   subgraph op["the operator"]
-    Ctl["the controller: root.run, root.follow, root.runs<br/>keeps every run's lines and outcome for an hour"]
+    Ctl["the controller: root.run, root.follow<br/>keeps every run's lines and outcome for an hour"]
   end
 
   subgraph priv["systemd — root"]
@@ -154,7 +154,7 @@ operator, never by a line's text), or `done` with its last line
 when it wrote none. A refusal exits 0 — it is not a failed unit — and the
 journal, not an exit status, carries the word, because systemd forgets a
 oneshot's exit status once it is inactive. The controller keeps every run's
-lines and outcome for an hour (`root.follow`, `root.runs`), so a page opened
+lines and outcome for an hour (`root.follow`), so a page opened
 mid-run reattaches. A long verb is asked with `detach`: the answer comes once
 its unit has started, and no request is held for the run.
 
@@ -209,7 +209,7 @@ command, name a path, or choose a unit to start.
 | `build` + payload, detached | `daedalus-build@<run>` | build an app's image and start its deploy; status `/verbs/build-status.json`, followed by the scheduler (BUILDS.md) |
 | `apply` + payload, detached | `daedalus-apply@<run>` | write the managed files, commit, build, switch (or `test` under an engine override), roll back keeping the first error; the Apply loop, below |
 | `register` + payload, detached | `daedalus-register@<run>` | commit apps.json entries that await their first image, and nothing else (every other entry must stay as it is); no rebuild |
-| `nodes-file` + payload | `daedalus-nodes-file@<run>` | only with `fleet.daedalus.nodesWriter = "core"`, and asked only by the controller's `nodes.write_file` (refused to `root.run`): commit the site/nodes.json the controller rendered from the nodes table, under the rebuild lock, if HEAD's file is still the base the rows were read after; that one path, nothing else; no rebuild |
+| `nodes-file` + payload | `daedalus-nodes-file@<run>` | asked only by the controller's `nodes.write_file` (refused to `root.run`): commit the site/nodes.json the controller rendered from the nodes table, under the rebuild lock, if HEAD's file is still the base the rows were read after; that one path, nothing else; no rebuild |
 | `image-update` + payload, detached | `daedalus-image-update@<run>` | move image pins: one commit, one rebuild, verify, revert on failure |
 | `version-update` + payload, detached | `daedalus-version-update@<run>` | move a stack's version strings, snapshot its dataset, switch, verify, roll both back on failure |
 | `engine-update` + payload, detached | `daedalus-engine-update@<run>` | fast-forward the engine clone, move the lock onto it, build, switch, verify the control plane answers, revert if not, push |
@@ -258,6 +258,13 @@ flowchart TB
   Sw -- "exit non-zero" --> Roll --> Bad
   Ok --> NixRead
 ```
+
+An Apply runs only what was reviewed. The preview answers with a digest of its
+plan (the checkout, the files under `site/`, the draft and every byte it
+renders), each door sends it back, and the controller plans again under its
+publication lock: a different digest starts nothing and answers the new list.
+The controller's store holds one unsettled publication at a time, an Apply or a
+registration.
 
 The agent is deliberately dumb. It does not generate, transform or validate the
 registry; every decision about shape is TypeScript, where it is typed and

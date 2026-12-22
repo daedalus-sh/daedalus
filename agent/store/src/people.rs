@@ -518,6 +518,80 @@ impl Store {
         Ok(Change::Done)
     }
 
+    /// Switches a person off or back on. Off: every open session and their
+    /// recovery key end with it, and the enrollments they hold (the
+    /// triggers on `disabled_at`). On gives back none of those. The last
+    /// enabled owner stays.
+    pub fn person_set_disabled(
+        &mut self,
+        actor: &str,
+        username: &str,
+        disabled: bool,
+        now: i64,
+    ) -> Result<Change> {
+        let tx = self.people_tx()?;
+        let current: Option<(i64, String, bool)> = tx
+            .query_row(
+                "SELECT id, role, disabled_at IS NOT NULL FROM people WHERE username=?",
+                [username],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((id, role, was)) = current else {
+            return Ok(Change::NotFound);
+        };
+        if was == disabled {
+            return Ok(Change::Done);
+        }
+        if disabled && role == "owner" && owners(&tx)? <= 1 {
+            return Ok(Change::LastOwner);
+        }
+        tx.execute(
+            "UPDATE people SET disabled_at=? WHERE id=?",
+            params![disabled.then_some(now), id],
+        )?;
+        if disabled {
+            tx.execute(
+                "UPDATE sessions SET revoked_at=?, revoked_reason='disabled'
+                 WHERE person=? AND revoked_at IS NULL",
+                params![now, id],
+            )?;
+            recovery::end_keys_of(&tx, username, now, "revoked")?;
+        }
+        let kind = if disabled { "disabled" } else { "enabled" };
+        event(&tx, now, Some(actor), kind, username)?;
+        tx.commit()?;
+        Ok(Change::Done)
+    }
+
+    /// A person's own new password. Every session of theirs but `keep`, the
+    /// one that asked, ends. False for a person disabled meanwhile.
+    pub fn person_set_password(
+        &mut self,
+        username: &str,
+        password: &str,
+        keep: &[u8; 32],
+        now: i64,
+    ) -> Result<bool> {
+        let tx = self.people_tx()?;
+        if tx.execute(
+            "UPDATE people SET password=? WHERE username=? AND disabled_at IS NULL",
+            params![password, username],
+        )? == 0
+        {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE sessions SET revoked_at=?, revoked_reason='password'
+             WHERE person=(SELECT id FROM people WHERE username=?)
+               AND revoked_at IS NULL AND digest IS NOT ?",
+            params![now, username, &keep[..]],
+        )?;
+        event(&tx, now, Some(username), "password-changed", username)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// Every open session of one person ends now.
     pub fn person_revoke_sessions(
         &mut self,

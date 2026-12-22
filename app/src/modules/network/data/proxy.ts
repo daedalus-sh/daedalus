@@ -1,9 +1,4 @@
-import { controllerFills } from '../../../core/bridge'
-import type { Ctx } from '../../../core/ctx'
-import { EMPTY_GAP, type VersionGap } from '../../../lib/dashboard/github'
-import { DAYS } from './shared'
-
-// ── The proxy ────────────────────────────────────────
+import type { VersionGap } from '../../../lib/dashboard/github'
 
 /** How a published hostname is protected, from the GATEWAY's point of view. */
 export type Protection =
@@ -57,15 +52,30 @@ export type TraefikData = {
     errors: number
   }
   /** How long ago the config was last read successfully, and how often. */
-  config: { reloadedAgo: number | null; reloads: number | null }
+  config: {
+    reloadedAgo: number | null
+    reloads: number | null
+  }
   traffic: {
     rpm: number | null
     open: number | null
     /** Requests over the window, per entrypoint — LAN against the tunnel. */
-    byEntrypoint: { label: string; value: number }[]
-    byService: { label: string; value: number }[]
-    byCode: { label: string; value: number }[]
-    daily: { date: string; requests: number | null }[]
+    byEntrypoint: {
+      label: string
+      value: number
+    }[]
+    byService: {
+      label: string
+      value: number
+    }[]
+    byCode: {
+      label: string
+      value: number
+    }[]
+    daily: {
+      date: string
+      requests: number | null
+    }[]
     summaryState?: 'pending' | 'available' | 'unavailable' | 'disabled'
     dailyState?: 'pending' | 'available' | 'unavailable' | 'disabled'
     /** Backend p95 over the last hour, in ms. Mostly the APP, not the proxy. */
@@ -82,47 +92,15 @@ export type TraefikData = {
    * forever whether or not anything does. Counted against the routing table on
    * the same page, so a zero here is a certificate nothing serves.
    */
-  certs: { cn: string; sans: string[]; days: number; covers: number }[]
+  certs: {
+    cn: string
+    sans: string[]
+    days: number
+    covers: number
+  }[]
   /** Share of requests per negotiated TLS version, since traefik started. */
-  tls: { version: string; share: number }[]
-}
-
-/**
- * traefik, and only traefik — Pocket ID's own page is Home › Sign-in.
- *
- * Every read is the controller's: the version and the overview
- * (`network.proxy.traefik`), the routing table joined with Pocket ID's client
- * list (`network.proxy.routes`), and the traffic, certificates and request
- * counts (`network.proxy.summary`, `network.proxy.daily`). Each field starts at
- * the value a failed read leaves; 6.1.6 removed the app's own reads.
- */
-export async function loadProxy(ctx: Ctx): Promise<TraefikData> {
-  return {
-    dashboardUrl: `${ctx.hosts.base('traefik-dashboard')}/dashboard/`,
-    version: null,
-    codename: null,
-    // The release gap is the controller's (`network.proxy.traefik`): empty here.
-    gap: EMPTY_GAP,
-    upSeconds: null,
-    counts: { routers: null, services: null, middlewares: null, errors: 0 },
-    config: { reloadedAgo: null, reloads: null },
-    traffic: {
-      rpm: null,
-      open: null,
-      byEntrypoint: [],
-      byService: [],
-      byCode: [],
-      summaryState: 'pending' as const,
-      dailyState: 'pending' as const,
-      daily: [],
-      p95Ms: null,
-    },
-    routes: [],
-    // The routers' names, one list per route, that the controller joins its
-    // request counts on: none until it fills the routes.
-    ...controllerFills({ routerNames: [] }),
-    windowDays: DAYS,
-    certs: [],
-    tls: [],
-  }
+  tls: {
+    version: string
+    share: number
+  }[]
 }

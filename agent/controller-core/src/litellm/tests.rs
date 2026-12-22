@@ -22,7 +22,7 @@ fn chooses_the_routes_node_chooses() {
                 .get(&format!("{}/{}", p.machine, p.kind))
                 .cloned()
         };
-        let plan = plan(&case.readings, &policies, &case.existing);
+        let plan = plan(&case.readings, &policies, &case.existing, &BTreeSet::new());
         assert_eq!(
             serde_json::to_value(&plan).expect("a plan"),
             case.plan,
@@ -44,7 +44,7 @@ fn offers_name_models_as_the_plan_does() {
                 .get(&format!("{}/{}", p.machine, p.kind))
                 .cloned()
         };
-        let chosen = plan(&case.readings, &policies, &case.existing);
+        let chosen = plan(&case.readings, &policies, &case.existing, &BTreeSet::new());
         for d in &chosen.desired {
             let read = case
                 .readings
@@ -92,6 +92,9 @@ struct Fake {
 impl Gateway for Fake {
     fn info(&mut self) -> Result<Vec<Row>, String> {
         Ok(self.rows.clone())
+    }
+    fn probe(&mut self, _: &Value) -> Result<(), String> {
+        unreachable!("only a bound alias is asked")
     }
     fn add(&mut self, route: &Value) -> Result<(), String> {
         match self.fault.as_deref() {
@@ -216,7 +219,13 @@ fn reconciles_as_node_does() {
                     .get(&format!("{}/{}", p.machine, p.kind))
                     .cloned()
             };
-            let got = reconcile(&mut gw, &step.readings, &policies, step.now);
+            let got = reconcile(
+                &mut gw,
+                &step.readings,
+                &policies,
+                &BTreeSet::new(),
+                step.now,
+            );
             assert_eq!(gw.log, step.log, "{at}: calls");
             match (got, &step.summary, &step.error) {
                 (Ok(sum), Some(want), None) => assert_eq!(&sum, want, "{at}: summary"),

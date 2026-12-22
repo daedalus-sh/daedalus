@@ -8,7 +8,9 @@
 //! the shotter archive) and the gate Node's request middleware was: a
 //! signed-in browser, or the reader token on a GET.
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::thread;
+use std::time::Instant;
 
 use daedalus_controller_core::operations::Access;
 use daedalus_deploy::apps::{App, Site};
@@ -21,7 +23,7 @@ use hyper_util::rt::TokioIo;
 use tokio::net::UnixStream;
 use tokio::time::{timeout, Duration};
 
-use super::super::{access, full, refuse, Body, Web};
+use super::super::{access, full, refuse, sole, Body, Web};
 use super::{files, reader, reader::Reader, sites};
 
 /// Which of the three routes a path is, with its parts.
@@ -59,7 +61,7 @@ pub(in crate::service::web) async fn serve(
     reader_request: bool,
     image: Image<'_>,
 ) -> anyhow::Result<Response<Body>> {
-    if !admitted(web, headers, reader_request).await {
+    if !admitted(web, headers, reader_request).await? {
         return Ok(refuse(if reader_request {
             StatusCode::FORBIDDEN
         } else {
@@ -98,17 +100,22 @@ fn shotter() -> Option<PathBuf> {
 /// signed-in browser (any role: the gate asked `signedIn`, nothing more).
 /// The controller's own session decides first; without one, Node's
 /// bootstrap answers, as it does for every page.
-async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> bool {
+async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> anyhow::Result<bool> {
+    if reader_request && web.access.as_ref().is_some_and(|gate| gate.sole()) {
+        return Ok(sole::reader(headers));
+    }
     if !reader_request {
         if let Some(gate) = &web.access {
-            match gate.decide(headers, Access::SignIn).await {
-                access::Decision::Allowed { .. } => return true,
-                access::Decision::Denied => return false,
+            match gate.decide(headers, Access::SignIn).await? {
+                access::Decision::Allowed { .. } => return Ok(true),
+                access::Decision::Denied => return Ok(false),
+                // The legacy sign-in is off (6.4.5): nobody else to ask.
+                access::Decision::Absent if gate.sole() => return Ok(false),
                 access::Decision::Absent => {}
             }
         }
     }
-    legacy_admits(web, headers, reader_request).await
+    Ok(legacy_admits(web, headers, reader_request).await)
 }
 
 /// Node's bootstrap with the browser's identity alone: 200 for the reader
@@ -190,6 +197,30 @@ fn apps() -> Vec<App> {
     }
 }
 
+/// How long a page's icons share one read of the apps.
+const APPS_FOR: Duration = Duration::from_secs(5);
+
+/// One read of the apps, held for `APPS_FOR`: a page asks for fifteen icons,
+/// and the icons themselves are remembered already. Callers that find none
+/// wait for the one reading. An empty answer is not kept: it may be a store
+/// that did not answer.
+#[derive(Default)]
+struct SharedApps(Mutex<Option<(Instant, Vec<App>)>>);
+
+impl SharedApps {
+    fn get(&self, read: impl FnOnce() -> Vec<App>) -> Vec<App> {
+        let mut held = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((_, apps)) = held.as_ref().filter(|(at, _)| at.elapsed() < APPS_FOR) {
+            return apps.clone();
+        }
+        let apps = read();
+        *held = (!apps.is_empty()).then(|| (Instant::now(), apps.clone()));
+        apps
+    }
+}
+
+static APPS: SharedApps = SharedApps(Mutex::new(None));
+
 /// The sources both the route and the export read, over the icon reader.
 struct Sources {
     reader: Reader,
@@ -204,7 +235,7 @@ impl Sources {
         }
     }
     fn all_apps(&mut self) -> &[App] {
-        self.apps.get_or_insert_with(apps)
+        self.apps.get_or_insert_with(|| APPS.get(apps))
     }
 }
 
@@ -314,6 +345,32 @@ pub(in crate::service) fn start_export() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_of_icons_reads_the_apps_once() {
+        let app: App = serde_json::from_value(serde_json::json!({
+            "id": "1", "name": "iris", "stage": "live", "awaitingImage": false, "managedInNix": false,
+            "sourceMode": "github", "deployEnable": true, "image": null, "hostname": null,
+            "postgres": false, "objectStorage": false, "litellm": false, "prometheus": false,
+            "mail": false, "authMode": "none", "authHealthPath": null, "authIsolated": false,
+            "authAllowedGroups": null, "authBypassRule": null, "egressContainer": null,
+            "egressHostPort": null, "limitCpus": null, "limitMemoryMb": null, "limitPids": null,
+            "description": "", "notes": null, "githubRepoId": null, "buildStrategy": "railpack",
+            "buildPublish": "latest", "railpackEnv": {}, "buildOnBox": true, "updatedAt": "",
+            "envVars": [], "tasks": []
+        })).unwrap();
+        let shared = SharedApps::default();
+        let mut reads = 0;
+        // Nothing read is asked again; an answer is shared.
+        for answer in [vec![], vec![app.clone()], vec![], vec![]] {
+            shared.get(|| {
+                reads += 1;
+                answer
+            });
+        }
+        assert_eq!(reads, 2);
+        assert_eq!(shared.get(|| unreachable!()), [app]);
+    }
 
     #[test]
     fn the_three_routes_and_nothing_else() {

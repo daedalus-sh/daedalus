@@ -7,8 +7,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { PLATFORMS } from '../../lib/external-apps'
 import { APP_STAGES, type AppStage, STAGE_LABEL } from '../../lib/stage'
-import type { fetchAppsTab } from '../../routes/apps.index'
-import { ApplyBar } from '../apply-bar'
+import type { fetchApps } from '../../server/registry'
 import { type AppState, StateDot } from '../controls'
 import { SECTION_NOTE, SECTION_TITLE } from '../table'
 import { Input } from '../ui/input'
@@ -24,7 +23,7 @@ import {
 } from './app-card'
 import { SegmentPicker } from './shared'
 
-type ListData = Awaited<ReturnType<typeof fetchAppsTab>>
+type ListData = Awaited<ReturnType<typeof fetchApps>>
 export type Row = ListData['apps'][number]
 export type ExternalEntry = ListData['external'][number]
 
@@ -35,7 +34,7 @@ export const APP_LIST = APP_TABLE
 const TOOLBAR = 'mb-3 flex flex-wrap items-center gap-2'
 
 export function AppsList({ data }: { data: ListData }) {
-  const { apps, applyStatus, external, offboxStatus } = data
+  const { apps, external, offboxStatus } = data
   const [search, setSearch] = useState('')
   const [state, setState] = useState<'all' | AppState>('all')
   const [exposure, setExposure] = useState<'all' | AppStage>('all')
@@ -79,14 +78,6 @@ export function AppsList({ data }: { data: ListData }) {
             `${e.name} ${e.host} ${e.description}`.toLowerCase().includes(search.toLowerCase()),
         )
       : []
-
-  const changed = [
-    ...apps
-      .filter((a) => !a.managedInNix && a.drift.length > 0)
-      .map((a) => ({ name: a.name, fields: a.drift })),
-    ...(data.siteChanges.length > 0 ? [{ name: 'site', fields: [...data.siteChanges] }] : []),
-    ...(data.nodesChanges.length > 0 ? [{ name: 'nodes', fields: [...data.nodesChanges] }] : []),
-  ]
 
   return (
     <>
@@ -223,8 +214,6 @@ export function AppsList({ data }: { data: ListData }) {
           </div>
         )
       })}
-
-      <ApplyBar changed={changed} initialStatus={applyStatus} />
     </>
   )
 }

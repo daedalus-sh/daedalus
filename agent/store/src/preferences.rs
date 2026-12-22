@@ -5,11 +5,8 @@
 //! absent row answers `None` and the caller's default stands, the app's own
 //! reading of a missing row (lib/repo/settings.ts `readSetting`).
 //!
-//! Once, when the controller first serves them, the values the app held are
-//! carried over ([`Store::carry`]): each key the store was never written
-//! under takes the app's value, and a marker records that it was done. No
-//! later start asks the app again, and a value written here is never
-//! overwritten by one carried.
+//! The values the app held were carried over once (until 6.10.1); the
+//! `preferences_carried` table is that carry's marker, kept with the schema.
 //!
 //! The tables are opt-in, like the draft's: a read on a store that never held
 //! a preference installs nothing.
@@ -19,8 +16,6 @@ use rusqlite::{params, OptionalExtension};
 const VERSION: i64 = 1;
 /// The largest value kept: a theme choice is a few hundred bytes.
 pub const MAX_VALUE: usize = 16 * 1024;
-/// Who a carried value is recorded as written by.
-pub const CARRIED_ACTOR: &str = "carried from the app's settings";
 
 /// Every preference, by the key the app's `SETTING_KEYS` named it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,58 +125,6 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-
-    /// Whether the app's values were carried over already.
-    pub fn preferences_carried(&self) -> Result<bool> {
-        if !installed(&self.0)? {
-            return Ok(false);
-        }
-        Ok(self
-            .0
-            .query_row("SELECT 1 FROM preferences_carried WHERE id=1", [], |_| {
-                Ok(())
-            })
-            .optional()?
-            .is_some())
-    }
-
-    /// Carry the app's values over, once: each key never written here takes
-    /// the app's value, every other key keeps its own, and the marker is set
-    /// in the same transaction. `false` when it had been done already, which
-    /// changes nothing. The caller checked each value's shape.
-    pub fn carry(&mut self, values: &[(Key, serde_json::Value)]) -> Result<bool> {
-        let encoded: Vec<(Key, Vec<u8>)> = values
-            .iter()
-            .map(|(k, v)| Ok((*k, encoded(v)?)))
-            .collect::<Result<_>>()?;
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        schema(&tx)?;
-        let done = tx
-            .query_row("SELECT 1 FROM preferences_carried WHERE id=1", [], |_| {
-                Ok(())
-            })
-            .optional()?
-            .is_some();
-        if done {
-            return Ok(false);
-        }
-        let mut kept = 0_i64;
-        for (key, bytes) in &encoded {
-            kept += tx.execute(
-                "INSERT INTO preferences(key,value,actor) VALUES(?1,?2,?3)
-                 ON CONFLICT(key) DO NOTHING",
-                params![key.name(), bytes, CARRIED_ACTOR],
-            )? as i64;
-        }
-        tx.execute(
-            "INSERT INTO preferences_carried(id,keys) VALUES(1,?1)",
-            params![kept],
-        )?;
-        tx.commit()?;
-        Ok(true)
-    }
 }
 
 #[cfg(test)]
@@ -201,7 +144,6 @@ mod tests {
         let (dir, mut s) = store("rw");
         assert_eq!(s.preference(Key::Theme).unwrap(), None);
         assert!(!installed(&s.0).unwrap(), "a read installs nothing");
-        assert!(!s.preferences_carried().unwrap());
         let theme = serde_json::json!({"preset": "linear", "mode": "dark"});
         s.set_preference(Key::Theme, &theme, "op").unwrap();
         s.set_preference(Key::SiteCommit, &serde_json::json!(true), "op")
@@ -224,56 +166,7 @@ mod tests {
         assert!(s
             .set_preference(Key::Theme, &serde_json::json!(1), "")
             .is_err());
-        assert!(s.carry(&[(Key::Theme, big)]).is_err());
         assert_eq!(s.preference(Key::Theme).unwrap(), None);
-        assert!(
-            !s.preferences_carried().unwrap(),
-            "a refused carry marks nothing"
-        );
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_app_values_are_carried_once_and_never_over_a_written_one() {
-        let (dir, mut s) = store("carry");
-        let theme = serde_json::json!({"presetId": "moss", "scheme": "light"});
-        s.set_preference(Key::Theme, &theme, "op").unwrap();
-        let app_theme = serde_json::json!({"presetId": "cobalt", "scheme": "dark"});
-        assert!(s
-            .carry(&[
-                (Key::Theme, app_theme.clone()),
-                (Key::SiteCommit, serde_json::json!(true)),
-            ])
-            .unwrap());
-        assert!(s.preferences_carried().unwrap());
-        assert_eq!(s.preference(Key::Theme).unwrap(), Some(theme.clone()));
-        assert_eq!(
-            s.preference(Key::SiteCommit).unwrap(),
-            Some(serde_json::json!(true))
-        );
-        // A second carry, with other values, changes nothing.
-        s.set_preference(Key::SiteCommit, &serde_json::json!(false), "op")
-            .unwrap();
-        assert!(!s
-            .carry(&[(Key::SiteCommit, serde_json::json!(true))])
-            .unwrap());
-        assert_eq!(
-            s.preference(Key::SiteCommit).unwrap(),
-            Some(serde_json::json!(false))
-        );
-        // And it survives a reopen.
-        drop(s);
-        let s = Store::open(&dir.join("core.sqlite")).unwrap();
-        assert!(s.preferences_carried().unwrap());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn an_app_with_no_rows_still_marks_the_carry() {
-        let (dir, mut s) = store("empty");
-        assert!(s.carry(&[]).unwrap());
-        assert!(s.preferences_carried().unwrap());
-        assert_eq!(s.preference(Key::SiteCommit).unwrap(), None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

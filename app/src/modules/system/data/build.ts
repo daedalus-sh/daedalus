@@ -1,6 +1,4 @@
-import { type Hardware, hostFacts } from '../../../lib/dashboard/host-facts'
-
-/* ── Build ────────────────────────────────────────────────────────────── */
+import type { Hardware } from '../../../lib/dashboard/host-facts'
 
 /**
  * The parts this machine is made of, and what each of them is doing — "what
@@ -17,7 +15,10 @@ export type BuildData = {
   metricsAsOf?: number
   hardware: Hardware
   /** Board sensors, named by the chip's own labels rather than by `temp3`. */
-  temps: { label: string; value: number }[]
+  temps: {
+    label: string
+    value: number
+  }[]
   /**
    * Every fan header, including the ones reading zero.
    *
@@ -25,37 +26,29 @@ export type BuildData = {
    * how the machine is wired, and dropping the empty ones would make an
    * unplugged case fan look identical to a header that does not exist.
    */
-  fans: { label: string; rpm: number }[]
+  fans: {
+    label: string
+    rpm: number
+  }[]
   /** The rails, for the PSU panel — the only thing on this box that observes it. */
-  volts: { label: string; value: number }[]
+  volts: {
+    label: string
+    value: number
+  }[]
   /** The iGPU, which does have an exporter. */
   gpu: {
     powerWatts: number | null
     packageWatts: number | null
     frequencyMhz: number | null
     clients: number | null
-    busiestEngine: { name: string; pct: number } | null
+    busiestEngine: {
+      name: string
+      pct: number
+    } | null
   }
-  cpu: { tempC: number | null; usagePct: number | null; frequencyMhz: number | null }
-}
-
-export async function loadBuild(): Promise<BuildData> {
-  // Every reading (sensors, the gpu, the cpu) is the controller's to fill
-  // (`system.build.metrics`); the parts list is declared.
-  const { hardware } = await hostFacts()
-  return {
-    hardware,
-    metricsState: 'pending',
-    temps: [],
-    fans: [],
-    volts: [],
-    gpu: {
-      powerWatts: null,
-      packageWatts: null,
-      frequencyMhz: null,
-      clients: null,
-      busiestEngine: null,
-    },
-    cpu: { tempC: null, usagePct: null, frequencyMhz: null },
+  cpu: {
+    tempC: number | null
+    usagePct: number | null
+    frequencyMhz: number | null
   }
 }

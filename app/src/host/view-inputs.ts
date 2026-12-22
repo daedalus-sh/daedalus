@@ -1,5 +1,5 @@
 // The native app's views whose inputs the Rust controller fills, as a tab's
-// (core/bridge.ts `tabInputs`, agent daily/views.rs). The controller names
+// (core/bridge.ts `controllerInput`, agent daily/views.rs). The controller names
 // them in `x-controller-inputs` beside `x-controller-view`, a nonce only it
 // mints (its inbound header allow-list drops both); the view then leaves
 // each named input at its failed-read value (`controllerInput`) and echoes

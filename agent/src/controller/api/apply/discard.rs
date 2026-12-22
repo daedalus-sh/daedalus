@@ -79,7 +79,7 @@ impl Api {
         if let Some(phase) = g.running.as_ref() {
             return Ok(refusal(format!("an apply is already running ({phase})")));
         }
-        if !self.apply_idle() {
+        if !self.verb_idle(APPLY_VERB) {
             return Ok(refusal(
                 "an apply is already running or its status is unavailable".into(),
             ));
@@ -126,37 +126,31 @@ impl Api {
             key,
             intent: &digest,
         };
-        let id = crate::util::mint_id();
-        owner.gate(&id, "claim")?;
-        let result = (|| {
-            let Admission::New(run) = store.admit(fence, request(), true).map_err(|_| stopped())?
-            else {
-                return Err(stopped());
-            };
-            store
-                .begin_effect(fence, run, request(), true)
-                .map_err(|_| stopped())?;
-            let result = ledger.discard_owned(
-                g.fetched.registry.as_bytes(),
-                &entries,
-                &policy,
-                revision,
-                chrono::Utc::now().timestamp_millis(),
-            );
-            let observation = if result.is_ok() {
-                Observation::Applied
-            } else {
-                Observation::NotApplied
-            };
-            store
-                .observe(fence, run, observation)
-                .map_err(|_| stopped())?;
-            result
-                .map(|dropped| answer(&changes, dropped))
-                .map_err(|_| stopped())
-        })();
-        owner.gate(&id, "finish")?;
+        let Admission::New(run) = store.admit(fence, request(), true).map_err(|_| stopped())?
+        else {
+            return Err(stopped());
+        };
+        store
+            .begin_effect(fence, run, request(), true)
+            .map_err(|_| stopped())?;
+        let result = ledger.discard_owned(
+            g.fetched.registry.as_bytes(),
+            &entries,
+            &policy,
+            revision,
+            chrono::Utc::now().timestamp_millis(),
+        );
+        let observation = if result.is_ok() {
+            Observation::Applied
+        } else {
+            Observation::NotApplied
+        };
+        store
+            .observe(fence, run, observation)
+            .map_err(|_| stopped())?;
         result
+            .map(|dropped| answer(&changes, dropped))
+            .map_err(|_| stopped())
     }
 }
 

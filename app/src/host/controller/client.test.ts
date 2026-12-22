@@ -157,7 +157,7 @@ describe('the controller client', () => {
         if (req.m === 'claude.restart') {
           return fail(req.id, 'unavailable', 'Claude remote control is off on this machine')
         }
-        if (req.m === 'telemetry.get') return fail(req.id, 'unsupported', 'no')
+        if (req.m === 'claude.status') return fail(req.id, 'unsupported', 'no')
         return null
       }),
     )
@@ -165,7 +165,7 @@ describe('the controller client', () => {
     const e = await rejection(c.call('claude.restart'))
     expect(e.code).toBe('unavailable')
     expect(e.message).toMatch(/off on this machine/)
-    expect((await rejection(c.call('telemetry.get'))).code).toBe('unsupported')
+    expect((await rejection(c.call('claude.status'))).code).toBe('unsupported')
     // An error answer is not a broken connection.
     expect((await c.call('system.info')).api).toBe(1)
     expect(connections).toBe(1)
@@ -286,14 +286,14 @@ describe('the controller client', () => {
   it('drops a line longer than the agent’s cap', async () => {
     await serve(
       agent((req, sock) => {
-        if (req.m === 'telemetry.get')
+        if (req.m === 'claude.status')
           sock.write(`{"id":${req.id},"ok":"${'x'.repeat(1 << 20)}"}\n`)
         return null
       }),
     )
     const c = client()
     await c.call('system.info')
-    expect((await rejection(c.call('telemetry.get'))).code).toBe('too_large')
+    expect((await rejection(c.call('claude.status'))).code).toBe('too_large')
     // And the next call starts over on a new connection.
     expect((await c.call('system.info')).api).toBe(1)
     expect(connections).toBe(2)

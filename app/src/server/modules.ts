@@ -14,17 +14,16 @@ import { moduleIdField } from '../lib/contract/fields'
 import { controllerOwned } from '../lib/controller-owned'
 import type { ModuleSwitch } from '../lib/module-switch'
 import type { ModuleManifest } from '../lib/modules/manifest'
-import { MODULES, resolveModuleTab } from '../lib/modules/registry'
+import { MODULES } from '../lib/modules/registry'
 import { adminFn, readFn } from './fn'
 
 // The server functions behind the module pages.
 //
 // One module and one tab per request: loading every tab and letting the
 // client pick would call every upstream of the module to render the one tab
-// on screen. The manifest registry is client-safe and imported statically;
-// the loaders are behind `await import`, like every value the seam reaches.
+// on screen. The controller answers it (agent/src/service/web/boards.rs).
 
-/** What one boards request answers: the module it is for, and its resolved tab's data — or `off` (host/modules.ts). */
+/** What one boards request answers: the module it is for, and its resolved tab's data — or `off`: every nix module behind the tab is switched off, and the page draws the switch instead. */
 export type ModulePayload = {
   kind: string
   data: { tab: string }
@@ -42,10 +41,7 @@ export const fetchModuleBoards = readFn
       ),
     ),
   )
-  .handler(async ({ data, context }): Promise<ModulePayload> => {
-    const { loadModule } = await import('../host/modules')
-    return loadModule(data.module, resolveModuleTab(data.module, data.tab), await context.ctx())
-  })
+  .handler(async (): Promise<ModulePayload> => controllerOwned('tab.read'))
 
 /**
  * The modules the rail should offer, with the tabs each one still has.

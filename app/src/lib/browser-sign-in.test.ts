@@ -80,6 +80,12 @@ describe('the session', () => {
     vi.stubGlobal('fetch', async () => answer(401, 'Unauthorized', 'text/plain'))
     expect(await session()).toEqual({ state: 'off' })
   })
+
+  it('says so when the door is on and cannot answer', async () => {
+    const message = 'Sign-in is unavailable on this controller right now. Try again shortly.'
+    vi.stubGlobal('fetch', async () => answer(503, { error: 'unavailable', message }))
+    expect(await session()).toEqual({ state: 'off', reason: message })
+  })
 })
 
 describe('a POST', () => {

@@ -1,5 +1,5 @@
 import type { ApplyStatus } from '../host/apply'
-import type { PendingApply } from '../host/pending-apply'
+import type { ApplyPlan, PendingApply } from '../host/pending-apply'
 import { isAccessWindow } from '../lib/access-window'
 import type {
   AppDetailData,
@@ -178,11 +178,19 @@ export const saveApp = adminFn
 // driven by apply_run.rs): these keep their answers' shapes for the
 // browser's calls.
 
-/** Publish an apply request, recorded under the operator who pressed it. */
-export const applyRegistry = adminFn.handler(
-  async (): Promise<Result<{ id: string; changed: { name: string; fields: string[] }[] }>> =>
-    controllerOwned('apply'),
-)
+/**
+ * Publish an apply request, recorded under the operator who pressed it, for
+ * the plan they were shown. One that moved since is refused, with the plan as
+ * it is now in `pending`.
+ */
+export const applyRegistry = adminFn
+  .validator(asValidator(withMessage(obj({ digest: nullable(str) }), 'expected a plan')))
+  .handler(
+    async (): Promise<
+      | { ok: true; value: { id: string; changed: ApplyPlan['changed'] } }
+      | { ok: false; reason: string; pending?: ApplyPlan }
+    > => controllerOwned('apply'),
+  )
 
 /** The Apply bar's Discard: everything pending back to the last Apply. */
 export const discardPending = adminFn.handler(

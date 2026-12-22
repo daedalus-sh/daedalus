@@ -1,5 +1,4 @@
 use super::*;
-use crate::controller::decisions::exec::mirror::Sql;
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../../controller/roster/roster.json")).unwrap()
@@ -253,30 +252,29 @@ fn a_root_answer_reads_as_the_app_read_it() {
     );
 }
 
-struct Script(Vec<String>, Vec<String>);
-impl Sql for Script {
-    fn run(&mut self, script: &str) -> Result<Vec<String>> {
-        self.0.push(script.to_owned());
-        Ok(self.1.clone())
-    }
-}
-
+/// The setting is the store's row: written under the owner's fence, in the
+/// app's spelling, and read back as a lost write's evidence.
 #[test]
-fn the_box_providers_go_through_the_roles_one_function() {
-    let mut sql = Script(vec![], vec![]);
-    let value = json!({"lemonade": "it's"});
-    write_setting(&mut sql, "providers.box", &value).unwrap();
-    assert!(sql.0[0].contains(
-        "SELECT machines_writer.write_box_providers('{\"lemonade\":\"it''s\"}'::jsonb);"
+fn the_box_providers_are_a_row_of_the_store() {
+    use crate::controller::decisions::exec::mirror;
+    let dir = std::env::temp_dir().join(format!("box-setting-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
+    mirror::converge(&mut store).unwrap();
+    own_settings(&mut store).unwrap();
+    let owner = store.machines_owner().unwrap().unwrap();
+    let value = json!({"subgen": {"offer": true, "models": {"whisper": {"alias": "stt"}}}});
+    assert!(!setting_holds(&store, "providers.box", &value).unwrap());
+    write_setting(&mut store, owner.fence(), "providers.box", &value).unwrap();
+    assert!(setting_holds(&store, "providers.box", &value).unwrap());
+    assert!(!setting_holds(&store, "providers.box", &json!({})).unwrap());
+    let row = &store.game_images(Table::Settings).unwrap()[0];
+    assert!(row.starts_with(
+        r#"{"key": "providers.box", "value": {"subgen": {"offer": true, "models": {"whisper": {"alias": "stt"}}}}, "updated_at": ""#
     ));
-    assert!(sql.0[0].starts_with("BEGIN READ WRITE;"));
-    assert!(write_setting(&mut sql, "theme", &value).is_err());
-    let mut yes = Script(vec![], vec!["t".into()]);
-    assert!(setting_holds(&mut yes, "providers.box", &value).unwrap());
-    let mut no = Script(vec![], vec!["".into(), "f".into()]);
-    assert!(!setting_holds(&mut no, "providers.box", &value).unwrap());
-    let mut odd = Script(vec![], vec!["maybe".into()]);
-    assert!(setting_holds(&mut odd, "providers.box", &value).is_err());
+    assert!(write_setting(&mut store, owner.fence(), "theme", &value).is_err());
+    assert!(setting_holds(&store, "theme", &value).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A machine that left while this host's enrollment is not the controller's

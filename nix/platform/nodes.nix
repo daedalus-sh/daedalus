@@ -12,9 +12,8 @@
 # identity, key, address, what its agent last said. What NIX needs of a node
 # is much less, and it is data the operator can read in a diff: which
 # machines exist, what each is called, what each offers (a model server on a
-# port). That subset is `site/nodes.json`, written by an Apply like
-# `apps.json` (or, with `fleet.daedalus.nodesWriter = "core"`, committed by
-# the controller on every policy change: stacks/daedalus/host/nodes-file.sh),
+# port). That subset is `site/nodes.json`, committed by the controller on
+# every policy change (stacks/daedalus/host/nodes-file.sh),
 # read by platform/site.nix into `fleet.nodes`, and consumed by
 # whichever stacks care — the AI gateway dials a node's model server, the
 # uptime monitor probes it, the log bridge scrapes it. None of those owns

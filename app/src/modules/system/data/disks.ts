@@ -19,10 +19,6 @@ export type DisksData = {
 }
 
 export async function loadDisks(ctx: Ctx): Promise<DisksData> {
-  if (ctx.prom.controllerMetric === 'disks') {
-    const facts = await hostFacts()
-    return { metricsState: 'pending', io: [], disks: facts.disks, smartdActive: null }
-  }
   const [facts, reads, writes, util, smartd] = await Promise.all([
     hostFacts(),
     ctx.prom.vector('rate(node_disk_read_bytes_total[5m])'),

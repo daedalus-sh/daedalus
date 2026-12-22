@@ -1,38 +1,10 @@
-// The Media module's data half: a tab per JOB, in the order a file travels,
-// and a switch inside the page for the services that share one.
-//
-// Every service here is a pinned image that is never automatically up to date
-// (oci-containers runs `--pull missing`), and every one has its own idea of
-// whether it is healthy — which is what each page exists to say.
-//
-// ── what every service page owes the reader ───────────────────────────────
-//
-// The same three things, in the same place: what version is running and what
-// is between it and current, what the service itself says is wrong, and its
-// log — with the logs of any container that has nowhere else to be read folded
-// underneath. flaresolverr and subgen are on this page for exactly that
-// reason: each is a plausible answer to "it failed and its own log blamed its
-// upstream", none has an API this box can reach, and so none has a page. (An
-// exporter brings its own section, beside the service it reads.)
-//
-// ── where a number comes from ─────────────────────────────────────────────
-//
-// The service's own API, wherever it will answer. Prometheus is used only for
-// what no API can say — the library disks, the VPN's state — and Loki only for
-// the services that publish no numbers at all (Recyclarr, Janitorr, and
-// Cleanuparr's counts). Not an exporter's prometheus copy of the *arrs, because
-// these panels are read WHILE something is wrong: its queue depth is up to a
-// minute old, which is a minute of watching a stalled import that already
-// cleared.
-
-import { defineLoader, type TabPayload } from '../../../lib/modules/tabs'
-import { manifest } from '../manifest'
-import { type CleanupData, loadCleanup } from './cleanup'
-import { type DownloadsData, loadDownloads } from './downloaders'
-import { loadProwlarr, type ProwlarrData } from './indexer'
-import { loadRyot, type RyotData } from './ryot'
-
-import { type ArrData, loadArr, loadRecyclarr, type RecyclarrData } from './wanted'
+import type { TabPayload } from '../../../lib/modules/tabs'
+import type { manifest } from '../manifest'
+import type { CleanupData } from './cleanup'
+import type { DownloadsData } from './downloaders'
+import type { ProwlarrData } from './indexer'
+import type { RyotData } from './ryot'
+import type { ArrData, RecyclarrData } from './wanted'
 
 /**
  * A tab is a JOB; the services doing it are a switch inside the page.
@@ -52,7 +24,6 @@ import { type ArrData, loadArr, loadRecyclarr, type RecyclarrData } from './want
  * its log; the sidecars above stay folded under the log of the tab they serve.
  */
 export type Tabs = {
-  // Jellyfin and Calibre are drawn and fed by their modules' own pages (D19).
   jellyfin: object
   calibre: object
   ryot: RyotData
@@ -65,28 +36,5 @@ export type Tabs = {
   downloaders: DownloadsData
   cleanup: CleanupData
 }
+
 export type MediaData = TabPayload<typeof manifest, Tabs>
-
-export const load = defineLoader<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
-  manifest,
-  {
-    ryot: (ctx) => loadRyot(ctx),
-    wanted: async () => {
-      // All three, because all three are on the page — the switch chooses
-      // what is SHOWN, not what is fetched. Seerr and Bazarr are their
-      // modules' own pages, on the same switch (D19).
-      const [sonarr, radarr, recyclarr] = await Promise.all([
-        loadArr('sonarr'),
-        loadArr('radarr'),
-        loadRecyclarr(),
-      ])
-      return { sonarr, radarr, recyclarr }
-    },
-    indexer: () => loadProwlarr(),
-    downloaders: loadDownloads,
-    cleanup: loadCleanup,
-  },
-  ['jellyfin', 'calibre'],
-)
-
-export type { ArrData, CleanupData, DownloadsData, ProwlarrData, RecyclarrData, RyotData }

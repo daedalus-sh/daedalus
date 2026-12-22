@@ -1500,6 +1500,102 @@ groups:
         labels:
           severity: warning
         isPaused: false
+      # The controller's own store (its SQLite file), as it counts the reads
+      # and turns that failed (agent/src/service/faults.rs): machine links
+      # are checked against it, and the machines are written in it. The two
+      # loops behind it try every 2 s, so a store that stays shut makes tens
+      # of failures in 5 minutes; the one or two a busy moment makes are
+      # asked again by themselves and stay under the threshold. The unit
+      # stays green all the while. noDataState OK: the controller down is
+      # Scrape Target Down above.
+      - uid: controller-store-failing-1
+        title: Controller Store Failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus-default
+            model:
+              expr: sum by (where) (increase(daedalus_store_errors_total[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 10
+                    type: gt
+                  operator:
+                    type: and
+                  reducer:
+                    type: last
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 10m
+        annotations:
+          description: The daedalus controller has failed on its store for over 10 minutes (daedalus_store_errors_total, {{ $labels.where }}). Machines may be disconnected and changes to them refused. The error itself is in the controller's log, under "machines owner did not converge", "not reconciled" or "the enrollment does not hold".
+          summary: The controller cannot use its store
+        labels:
+          severity: warning
+        isPaused: false
+      # A change to a machine whose outcome nobody knows. Settled `unknown`
+      # it is never sent again and never settles by itself, so it is mailed
+      # once, for the hour after it happened (the count only grows, and the
+      # list stays on Settings › Machines); one still waiting for evidence is
+      # mailed only once it has waited 10 minutes. noDataState OK: the filter
+      # leaves no series while there is nothing to say.
+      - uid: machine-write-in-doubt-1
+        title: Machine Write In Doubt
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus-default
+            model:
+              expr: increase(daedalus_runs_unknown_total[1h]) > 0 or daedalus_runs_in_doubt > 0
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0
+                    type: gt
+                  operator:
+                    type: and
+                  reducer:
+                    type: last
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 10m
+        annotations:
+          description: The controller sent a change to a machine and cannot tell whether it took effect. It will not send it again. Settings › Machines lists it with what was asked; look at the machine and repeat the change if it is missing.
+          summary: A change to a machine may or may not have happened
+        labels:
+          severity: warning
+        isPaused: false
       # Every machine's Claude remote control, the box's own included (the
       # controller reports it in the same series): 0 unless its server is
       # `running`. Only the supervisor's failure states count: `stopped`

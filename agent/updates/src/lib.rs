@@ -1,9 +1,7 @@
 //! Area 6.7: the four updaters (image, version, Claude Code, engine) as
-//! explicit state machines, and the update queue as one scheduler.
-//!
-//! Dormant (wave 6.7.1). Nothing calls this live: the bash verbs under
-//! `nix/stacks/daedalus/host/` and the app's flows stay the executors until
-//! 6.7.4–6.7.6 move them one kind at a time.
+//! explicit state machines. The root helper runs them
+//! (`agent/src/controller/image_update/`); the queue and the runs are the
+//! store's (`agent/store/src/ownership/updates.rs`).
 //!
 //! The split is the one spec 6 sets ("Shell verbs shrink to steps with no
 //! branches"): every decision the TypeScript flow and the bash verb take today
@@ -22,7 +20,6 @@ mod driver;
 pub mod engine;
 pub mod image;
 pub mod policy;
-pub mod queue;
 pub mod version;
 
 pub use driver::{Driver, Entry, Host, JournalError, Lost, Observation, Progress};

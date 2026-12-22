@@ -16,9 +16,9 @@ import { gate } from './request-gate'
 // live with the gate answering these 403: the controller sends no proxy
 // proof, and the gate consulted `openControllerRequest` only after the proof.
 
-// agent/src/controller/api/apply/carry.rs `ask`: the one GET left (6.10.1).
-const PREFERENCES =
-  'GET /api/controller/preferences HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n'
+// A GET as the controller wrote its own, before 6.10.1 left it none.
+const ask = (path: string) =>
+  `GET ${path} HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n`
 // A POST to one of the controller's paths.
 const post = (path: string, body: string) =>
   `POST /api/controller/${path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
@@ -81,54 +81,15 @@ function exchange(path: string, raw: string): Promise<string> {
   })
 }
 
-/** apply.rs `body`: a 200, never chunked, as long as it says. */
-function controllerBody(raw: string): string | undefined {
-  const end = raw.indexOf('\r\n\r\n')
-  if (end < 0) return undefined
-  const [status = '', ...lines] = raw.slice(0, end).split('\r\n')
-  const body = raw.slice(end + 4)
-  const words = status.split(' ')
-  if (!words[0]?.startsWith('HTTP/1.') || words[1] !== '200') return undefined
-  for (const line of lines) {
-    const [name = '', ...rest] = line.split(':')
-    const value = rest.join(':').trim()
-    if (name.toLowerCase() === 'transfer-encoding') return undefined
-    if (name.toLowerCase() === 'content-length' && Number(value) !== Buffer.byteLength(body))
-      return undefined
-  }
-  return body
-}
-
 describe('the controller’s requests on its socket', () => {
-  it('reads the preferences carry: a 200 the controller can take, unchunked', async () => {
-    const path = await listen(true)
-    const raw = await exchange(path, PREFERENCES)
-    expect(raw.split('\r\n')[0]).toMatch(/^HTTP\/1\.[01] 200 /)
-    expect(JSON.parse(controllerBody(raw) ?? 'null')).toEqual(ANSWER)
-  })
-
-  it('no longer opens the Apply’s inputs or its fence, the controller’s own since 6.10.1', async () => {
+  it('opens none of its own any more: the inputs, the fence, the preferences, the steps (6.10.1)', async () => {
     const path = await listen(true)
     for (const raw of [
-      PREFERENCES.replace('/api/controller/preferences', '/api/controller/apply-inputs'),
+      ask('/api/controller/preferences'),
+      ask('/api/controller/apply-inputs'),
       post('apply-inputs', '{}'),
-    ]) {
-      expect((await exchange(path, raw)).split('\r\n')[0]).toMatch(/ 403 /)
-    }
-  })
-
-  it('no longer opens the machine-step path, gone with 6.3.6', async () => {
-    const path = await listen(true)
-    const raw = await exchange(path, post('machine-step', '{"id":"aoe.name"}'))
-    expect(raw.split('\r\n')[0]).toMatch(/ 403 /)
-  })
-
-  it('is refused anywhere else on the socket: another path, another method', async () => {
-    const path = await listen(true)
-    for (const raw of [
-      PREFERENCES.replace('/api/controller/preferences', '/settings'),
-      PREFERENCES.replace('/api/controller/preferences', '/api/controller/preference'),
-      PREFERENCES.replace('GET ', 'DELETE '),
+      post('machine-step', '{"id":"aoe.name"}'),
+      ask('/settings'),
     ]) {
       expect((await exchange(path, raw)).split('\r\n')[0]).toMatch(/ 403 /)
     }
@@ -136,9 +97,10 @@ describe('the controller’s requests on its socket', () => {
 
   it('is refused off the socket: the same bytes from a shared bridge', async () => {
     const path = await listen(false)
-    expect((await exchange(path, PREFERENCES)).split('\r\n')[0]).toMatch(/ 403 /)
+    expect((await exchange(path, ask('/api/controller/bootstrap'))).split('\r\n')[0]).toMatch(
+      / 403 /,
+    )
     expect((await exchange(path, post('apply-inputs', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
-    expect((await exchange(path, post('machine-step', '{}'))).split('\r\n')[0]).toMatch(/ 403 /)
   })
 })
 

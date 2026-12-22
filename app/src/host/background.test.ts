@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   calls: [] as string[],
   envFatal: false,
   owner: 'legacy' as 'legacy' | 'rust' | 'paused',
+  signInOff: false,
 }))
 
 const note = (name: string) => () => {
@@ -25,6 +26,7 @@ vi.mock('./env', () => ({
   },
 }))
 vi.mock('./legacy-enrollment', () => ({ enrollmentOwner: () => h.owner }))
+vi.mock('../core/controller-person', () => ({ legacySignInOff: () => h.signInOff }))
 vi.mock('../core/local-login', () => ({
   announceSetupTokenOnce: async () => {
     h.calls.push('announceSetupTokenOnce')
@@ -45,6 +47,7 @@ beforeEach(() => {
   h.calls = []
   h.envFatal = false
   h.owner = 'legacy'
+  h.signInOff = false
 })
 
 afterEach(async () => {
@@ -81,6 +84,15 @@ describe('the background work', () => {
     await vi.advanceTimersByTimeAsync(CONTROLLER_LINK_EVERY_MS * 3)
     expect(count('sweepTickets')).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('runs no setup-token job with the legacy panel sign-in off (6.4.5)', async () => {
+    h.signInOff = true
+    const { start } = await import('./background')
+    start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(count('announceSetupTokenOnce')).toBe(0)
+    expect(count('reportEnvOnce')).toBe(1)
   })
 
   it('stops everything once, and leaves no timer', async () => {

@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { LogOutIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { AccessCard, Off, useSession, Waiting } from '../components/access/frame'
+import { OwnPassword } from '../components/access/own-password'
 import { People } from '../components/access/people'
 import { RecoveryPanel } from '../components/access/recovery'
 import { Until } from '../components/ago'
@@ -11,9 +12,9 @@ import { useAction } from '../components/use-action'
 import { post } from '../lib/browser-sign-in'
 
 // The account on the controller's own sign-in (wave 6.4.2): who this browser
-// is, when its session ends, sign-out, and for an owner everyone else and
-// their own recovery (wave 6.4.4). A
-// browser with no session of the controller's is sent to /access/sign-in.
+// is, when its session ends, sign-out, a new password, and for an owner
+// everyone else and their own recovery (wave 6.4.4). A browser with no
+// session of the controller's is sent to /access/sign-in.
 
 export const Route = createFileRoute('/access/')({ component: AccountPage })
 
@@ -35,7 +36,7 @@ function AccountPage() {
       {me === undefined || me.state === 'signed-out' ? (
         <Waiting />
       ) : me.state === 'off' ? (
-        <Off />
+        <Off reason={me.reason} />
       ) : (
         <>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-raised px-3.5 py-2.5">
@@ -54,6 +55,7 @@ function AccountPage() {
             </Button>
           </div>
           {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+          <OwnPassword />
           {me.role === 'owner' && <People onChanged={reload} />}
           {me.role === 'owner' && <RecoveryPanel />}
         </>

@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { ApplyStatus } from '../host/apply'
+import type { ApplyPlan } from '../host/pending-apply'
 import { cn } from '../lib/cn'
 import { REBOOT_REQUIRED } from '../lib/reboot-required'
 import { applyRegistry, discardPending, fetchApplyStatus } from '../server/registry'
@@ -52,10 +53,14 @@ function heading(changed: { name: string }[]): string {
 }
 
 export function ApplyBar({
-  changed,
+  plan: { changed, digest },
+  onMoved,
   initialStatus,
 }: {
-  changed: { name: string; fields: string[] }[]
+  /** What is listed, and the digest that holds the Apply to it. */
+  plan: ApplyPlan
+  /** The Apply was refused because the plan moved: the one to show now. */
+  onMoved: (now: ApplyPlan) => void
   initialStatus: ApplyStatus
 }) {
   const router = useRouter()
@@ -236,8 +241,10 @@ export function ApplyBar({
             disabled={running || changed.length === 0 || armed || discard.busy}
             onClick={() => {
               start(async () => {
-                const r = await applyRegistry()
-                return r.ok ? { ok: true, value: r.value.id } : r
+                const r = await applyRegistry({ data: { digest } })
+                if (r.ok) return { ok: true, value: r.value.id }
+                if (r.pending !== undefined) onMoved(r.pending)
+                return r
               })
             }}
           >

@@ -1,3 +1,4 @@
+import type { GameDetail, GameList, LeagueBody, LeagueLive } from '../core/league/read'
 import { servedByController } from '../host/controller-served'
 import { asValidator, int, nstr, obj, oneOf, str, withMessage } from '../lib/contract/decode'
 import { nodeIdField } from '../lib/contract/fields'
@@ -7,21 +8,17 @@ import { readFn } from './fn'
 // rebuilt, one key's whole body and a machine's newest picture of the game.
 // Served by the controller since wave 6.3.6 (./controller-served.ts).
 
-type Read = typeof import('../core/league/read')
-
 export const fetchLeagueLiveFn = readFn.handler(
-  async (): Promise<Awaited<ReturnType<Read['readLive']>>> => servedByController('league.now'),
+  async (): Promise<LeagueLive> => servedByController('league.now'),
 )
 
 export const fetchLeagueGamesFn = readFn.handler(
-  async (): Promise<Awaited<ReturnType<Read['readGames']>>> => servedByController('league.history'),
+  async (): Promise<GameList> => servedByController('league.history'),
 )
 
 export const fetchLeagueGameFn = readFn
   .validator(asValidator(withMessage(obj({ gameId: int }), 'expected { gameId }')))
-  .handler(
-    async (): Promise<Awaited<ReturnType<Read['readGame']>>> => servedByController('league.match'),
-  )
+  .handler(async (): Promise<GameDetail | null> => servedByController('league.match'))
 
 export const fetchLeagueKeyFn = readFn
   .validator(
@@ -32,10 +29,7 @@ export const fetchLeagueKeyFn = readFn
       ),
     ),
   )
-  .handler(
-    async (): Promise<Awaited<ReturnType<Read['readKey']>>> =>
-      servedByController('league.league_key'),
-  )
+  .handler(async (): Promise<LeagueBody | null> => servedByController('league.league_key'))
 
 /**
  * A machine's newest picture of the game, as a data URL — or null when it is
