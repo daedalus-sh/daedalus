@@ -3,8 +3,8 @@
 //! description); here is its file.
 //!
 //! **The file**: `tunnel.toml` in the data directory, the service's alone
-//! (0600, root's on a Mac) — it holds the private key. A Mac's log-in
-//! writes it (enroll.rs).
+//! (0600, root's on a Mac) — it holds the private key. enroll.rs
+//! writes it.
 
 #[cfg(test)]
 mod tests;
@@ -38,8 +38,8 @@ pub fn load_at(path: &Path) -> Result<Option<Settings>> {
 /// Write `config` to `path`, the service's alone.
 pub fn write_at(config: &WireguardConfig, path: &Path) -> Result<()> {
     let text = Zeroizing::new(format!(
-        "# daedalus-agent — this machine's WireGuard client of the box, from its log-in.\n\
-         # Written by the service; Log out removes it.\n\n{}",
+        "# daedalus-agent — this machine's WireGuard client of the box.\n\
+         # Written by the service; leaving the box removes it.\n\n{}",
         toml::to_string_pretty(config)?
     ));
     crate::util::write_atomic(path, text.as_bytes(), crate::util::Access::Private)

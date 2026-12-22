@@ -2,6 +2,7 @@
 //! application key proved by the handshake. A link is a reference to one
 //! enrollment, never cached permission. Every use needs the current authority.
 use super::*;
+use crate::node::enroll::Remote;
 use daedalus_controller_core::operations::{Access, Catalog, Endpoint};
 use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::enrollment::grants::{Authority, Claim, Grant};
@@ -96,8 +97,8 @@ impl<'a> Controller<'a> {
         &mut self,
         p: Proven,
         clock: impl FnMut() -> i64,
-        configure: impl FnOnce(&[u8; 32], &str) -> Result<crate::node::enroll::invited::Remote>,
-    ) -> Result<Receipt<crate::node::enroll::invited::Remote>> {
+        configure: impl FnOnce(&[u8; 32], &str) -> Result<crate::node::enroll::Remote>,
+    ) -> Result<Receipt<crate::node::enroll::Remote>> {
         ensure!(p.tunnel_peer().is_some(), "local enrollment forbids VPN");
         let exchange = p.proof.challenge.exchange()?;
         self.provision(p, clock, |peer| {
@@ -227,6 +228,36 @@ impl<'a> Controller<'a> {
     ) -> Result<()> {
         self.store
             .manage_enrollment(&self.authority(), session, exchange, None, now, TIMING)
+    }
+
+    /// A tunnel for a machine already approved, asked for over its own link:
+    /// `link` is that link's, `peer` the WireGuard key the machine made.
+    /// The peer is written on the grant before the provider is asked, so a
+    /// crash leaves nothing a withdrawal cannot remove. A peer already held
+    /// (an answer that was lost) goes first, confirmed.
+    pub fn machine_tunnel(
+        &mut self,
+        link: &Link,
+        peer: &str,
+        now: i64,
+        remove_and_confirm: impl FnOnce(&[u8; 32], &str) -> Result<()>,
+        configure: impl FnOnce(&[u8; 32], &str) -> Result<Remote>,
+    ) -> Result<Remote> {
+        ensure!(link.purpose == Purpose::Machine, "not a machine");
+        self.current(link, None, now)?;
+        let a = self.authority();
+        let held = self.store.machine_peer(&a, &link.exchange, &link.key)?;
+        if let Some(old) = held.as_deref() {
+            remove_and_confirm(&link.exchange, old)?;
+        }
+        self.store
+            .set_machine_peer(&a, &link.exchange, &link.key, held.as_deref(), peer, now)?;
+        let remote = configure(&link.exchange, peer)?;
+        ensure!(
+            remote.peer.client_public_key == peer,
+            "provider returned another peer"
+        );
+        Ok(remote)
     }
 
     /// Run only after draining provisioning. Never infer absence from a

@@ -650,7 +650,6 @@ dependencies = [
  "daedalus-store",
  "daedalus-updates",
  "ed25519-dalek",
- "form_urlencoded",
  "gtk",
  "hex",
  "http-body-util",

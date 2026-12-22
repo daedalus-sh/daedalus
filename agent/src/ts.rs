@@ -86,8 +86,6 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     // The events.
     ApiEvent::export_all(cfg)?;
     // Logging in: the app's redeem route (enroll.rs).
-    EnrollRedeem::export_all(cfg)?;
-    EnrollRedeemed::export_all(cfg)?;
     // The local socket's status document, which `nodes.get` carries.
     crate::core::status::StatusDocument::export_all(cfg)?;
     Ok(())

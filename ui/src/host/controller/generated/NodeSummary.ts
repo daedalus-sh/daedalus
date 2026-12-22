@@ -9,7 +9,11 @@ import type { Summary } from "./Summary";
  * and what its `hello` said. The hello's fields are null for a key the app
  * named that has not connected since the controller started.
  */
-export type NodeSummary = { id: string, fingerprint: string, state: NodeState, 
+export type NodeSummary = { id: string, 
+/**
+ * The whole key, hex: what an approval names.
+ */
+public_key: string, fingerprint: string, state: NodeState, 
 /**
  * `light` when its hello or the app's set says so (link/wire.rs
  * `NodeKind`) or its OS is "ios" or "ipados", else `agent`. Of a light
@@ -22,6 +26,11 @@ kind: NodeKind, connected: boolean,
  * When the current connection opened; null while disconnected.
  */
 since: string | null, 
+/**
+ * The six digits a machine waiting for its first approval shows too
+ * (core `pairing_code`); null for every other.
+ */
+pairing_code: string | null, 
 /**
  * The last line heard from it, RFC 3339 UTC.
  */

@@ -97,6 +97,10 @@ pub mod name {
     /// (`nodes.policy_request`). The change is real only when the box's
     /// next `policy` carries it.
     pub const POLICY_REQUEST: &str = "policy_request";
+    /// node → controller: an approved machine asks for a WireGuard tunnel of
+    /// its own to the box, for the key it made (`TunnelRequest`); answered
+    /// with where the link is inside it and the peer the box made.
+    pub const TUNNEL: &str = "tunnel";
     /// node → controller: one reading of League of Legends (`LeagueFrame`),
     /// handed on to the app as it came and kept by nobody here.
     pub const LEAGUE: &str = "league";
@@ -106,6 +110,14 @@ pub mod name {
     /// node → controller: one reading of an Age of Empires II recording
     /// (`AoeFrame`), handed on to the app as it came.
     pub const AOE: &str = "aoe";
+}
+
+/// `tunnel`'s parameters: the public half of the WireGuard key the machine
+/// just made. The private half stays there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TunnelRequest {
+    pub public_key: String,
 }
 
 /// `policy_request`'s parameters: the settings a machine's own user may ask
@@ -632,6 +644,10 @@ pub struct Welcome {
     /// compare from it (`pairing_code`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pairing: Option<String>,
+    /// Where the box's pages are, `https://host`: what a machine's "Open
+    /// Daedalus" opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 /// What the box wants of a machine: the app's decision, sent by the

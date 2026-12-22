@@ -90,7 +90,7 @@ pub fn data_dir() -> PathBuf {
     .clone()
 }
 
-/// The machine's WireGuard client config, from its log-in (tunnel/, enroll.rs):
+/// The machine's WireGuard client config (tunnel/, enroll.rs):
 /// present means the link and santree go through the tunnel alone.
 pub fn tunnel_path() -> PathBuf {
     data_dir().join("tunnel.toml")

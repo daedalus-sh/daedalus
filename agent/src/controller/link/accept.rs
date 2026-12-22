@@ -268,6 +268,10 @@ fn serve_connection(
         } => {
             tracing::info!(%peer, node = %id, state = welcome.state.as_str(), "link: machine connected");
             welcome.controller.fingerprint = served.fingerprint.clone();
+            // The site is served over https, whatever a test calls it.
+            welcome.app_url = std::env::var("DAEDALUS_WEB_HOST")
+                .ok()
+                .map(|h| format!("https://{h}"));
             if grant.waits() {
                 if let Some((nonce, code)) = registry.grants.pairing(&key) {
                     registry.show_code(&id, conn_id, code);
@@ -292,7 +296,7 @@ fn serve_connection(
     let _counted = keys.connection(&served);
 
     let why = converse(
-        &mut tls, registry, &id, conn_id, &rx, queued, keys, &served, stop, current, grant,
+        &mut tls, registry, &id, conn_id, &rx, queued, keys, &served, stop, current, &key, grant,
     );
     // Cut by the controller (a revocation, a key decided for another): the
     // machine must read why before the connection goes (`close_gracefully`).
@@ -321,6 +325,7 @@ fn converse(
     served: &Served,
     stop: &AtomicBool,
     current: impl Fn() -> bool,
+    _key: &[u8; 32],
     _grant: super::grants::Binding,
 ) -> &'static str {
     const EXPIRED: &str = "machine enrollment no longer current";
@@ -493,6 +498,22 @@ fn converse(
                             return "a write failed";
                         }
                         said = Instant::now();
+                    }
+                    #[cfg(target_os = "linux")]
+                    Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::TUNNEL => {
+                        let line = match registry.tunnel(id, _key, _grant, p) {
+                            Ok(remote) => Response::ok(rid, &remote),
+                            Err(e) => Response::err(Some(rid), e),
+                        };
+                        if tls
+                            .send(&serde_json::to_string(&line).unwrap_or_default())
+                            .is_err()
+                        {
+                            return "a write failed";
+                        }
+                        // The VPN took its time; the machine was not silent.
+                        said = Instant::now();
+                        heard = said;
                     }
                     Ok(Incoming::Request(Request { id: rid, m, p }))
                         if m == name::POLICY_REQUEST =>

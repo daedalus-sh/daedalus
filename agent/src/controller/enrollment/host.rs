@@ -6,7 +6,7 @@ use super::{
     grants::{Link, MachineMessage},
     *,
 };
-use crate::{controller::authority::Authority, node::enroll::invited::Remote};
+use crate::{controller::authority::Authority, node::enroll::Remote};
 use daedalus_controller_core::operations::{Catalog, Endpoint};
 use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::Executor;
@@ -139,6 +139,27 @@ impl Host<'_> {
     }
     pub fn revoke(&mut self, session: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
         self.run(|c, at| c.revoke_enrollment(session, exchange, at))
+    }
+    /// The key and exchange a live machine link was admitted under, and the
+    /// WireGuard key it sent over that link.
+    pub(in crate::controller) fn machine_tunnel(
+        &mut self,
+        key: &[u8; 32],
+        exchange: &[u8; 32],
+        peer: &str,
+        provider: &crate::controller::vpn::Provider,
+    ) -> Result<Remote> {
+        self.run(|c, at| {
+            let link = c.open_link(*key, Purpose::Machine, at)?;
+            ensure!(link.exchange() == *exchange, "obsolete machine enrollment");
+            c.machine_tunnel(
+                &link,
+                peer,
+                at,
+                |exchange, old| provider.remove(exchange, old),
+                |exchange, peer| provider.provision(Purpose::Machine, exchange, peer),
+            )
+        })
     }
     /// The provider must confirm ownership by exchange and key before
     /// deletion. A duplicate key on a legacy profile must remain untouched.

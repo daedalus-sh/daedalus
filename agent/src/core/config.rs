@@ -18,7 +18,7 @@
 //! data_dir = "…"              # where state, identity and logs live; absent = the OS default
 //! controller_address = "…"    # the controller, host:port; absent = its DNS SRV record
 //! controller_pin = "…"        # its key's fingerprint; absent = unpaired, no controller
-//! app_url = "…"               # the app a Mac last logged in to (enroll.rs); the next "Log in…" offers it
+//! app_url = "…"               # the box's app, as the box last said it (node/link.rs): what "Open Daedalus" opens
 //!
 //! [controller]                # read only when mode = "controller"; nix writes it
 //! claude_remote_control = false   # run Claude remote control on the box
@@ -32,9 +32,7 @@
 //! `controller_address` and `controller_pin` are a machine's way to the
 //! controller (node/link.rs), the only party it talks to: `install
 //! --controller` and `--pin` write them, into a file that exists too, and
-//! so does `pair` (pair.rs), and on macOS a log-in (enroll.rs), the only
-//! way there: a Mac without a tunnel config (`tunnel.toml`) is logged out
-//! whatever its pin says (link/mod.rs `LinkKeys`). Without an address the machine asks DNS for
+//! so does `pair` (pair.rs). Without an address the machine asks DNS for
 //! the controller's SRV record; without a pin it is unpaired and connects
 //! nowhere, and the status page and the tray say so (node/link.rs). A pin that is not a fingerprint
 //! does not stop the agent: the link says so on the status page and the
@@ -141,8 +139,8 @@ pub struct Config {
     /// controller (node/link.rs). `install --pin` and `pair` write it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub controller_pin: Option<String>,
-    /// The box's app, `https://host[:port]`, as the last log-in named it
-    /// (enroll.rs): what the menu bar offers the next time. Nothing dials it.
+    /// The box's app, `https://host[:port]`, as the box last named it over
+    /// the link: what the menu opens. Nothing dials it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
     /// What this agent is to the rest: an ordinary machine, or the

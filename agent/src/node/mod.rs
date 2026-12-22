@@ -1,10 +1,10 @@
 //! What a machine runs to be one of the box's: the link to the controller
-//! (link.rs), a log-in (enroll.rs) or a pairing (pair.rs), its own tunnel
+//! (link.rs), its pairing (pair.rs), leaving the box (enroll.rs), its own tunnel
 //! (tunnel/), the awake hold (power.rs), the settings it may ask for
 //! (settings.rs), the providers it reads (providers/), santree's door
 //! (santree.rs) and its own updates (update/).
 
-// Logging in to the box for a tunnel of this machine's own (tunnel/).
+// Leaving the box, and a tunnel of this machine's own (tunnel/).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;
 // League of Legends, read on loopback and pushed to the box (league/).

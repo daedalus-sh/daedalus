@@ -383,6 +383,31 @@ impl Guard {
         })
     }
 
+    /// The tunnel an approved machine asks for over its link, for the
+    /// enrollment it was admitted under. A machine kept from before the
+    /// grants has none to hang a tunnel on.
+    #[cfg(target_os = "linux")]
+    pub(super) fn tunnel(
+        &self,
+        key: &[u8; 32],
+        binding: Binding,
+        peer: &str,
+    ) -> Result<crate::node::enroll::Remote> {
+        let h = self.host.as_ref().context("no machine authority")?;
+        let Binding::Enrolled(exchange) = binding else {
+            anyhow::bail!("not an enrolled machine");
+        };
+        let provider = crate::controller::vpn::Provider::configured()?
+            .context("the VPN is off on this box")?;
+        ensure!(
+            h.file.symlink_metadata()?.is_file(),
+            "missing machine store"
+        );
+        let mut db = Store::open(&h.file)?;
+        h.session(&mut db)
+            .machine_tunnel(key, &exchange, peer, &provider)
+    }
+
     #[cfg(target_os = "linux")]
     pub(super) fn leave_device(&self, key: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
         let h = self.host.as_ref().context("no device authority")?;

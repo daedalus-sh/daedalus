@@ -644,3 +644,64 @@ fn a_waiting_link_is_never_approved_by_the_set_and_no_failure_reads_as_unknown()
     assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
     Ok(())
 }
+
+/// What the box answers to a request on an open link.
+fn ask(t: &mut ltls::Tls, id: u64, m: &str, p: &serde_json::Value) -> Result<String> {
+    t.send(&wire::request(id, m, p))?;
+    for _ in 0..100 {
+        match t.recv()? {
+            ltls::Recv::Line(l) => {
+                let l = String::from_utf8(l)?;
+                let v: serde_json::Value = serde_json::from_str(&l)?;
+                if v["id"] == id {
+                    return Ok(l);
+                }
+            }
+            ltls::Recv::Idle => {}
+            ltls::Recv::Closed => anyhow::bail!("closed"),
+        }
+    }
+    anyhow::bail!("no answer")
+}
+
+#[test]
+fn a_tunnel_is_only_for_a_machine_under_its_own_grant() -> Result<()> {
+    let (kept, new, waiting) = (id(46), id(47), id(48));
+    let Some(s) = site("tunnel", &[&kept])? else {
+        return Ok(());
+    };
+    let registry = s.ctl.registry.clone();
+    let peer = serde_json::json!({"public_key": "A".repeat(43) + "="});
+
+    // One that waits is cut off, like for anything else it says.
+    let (mut t, answer) = raw(&s.ctl, &waiting)?;
+    digits(&s.ctl, &waiting, &answer)?;
+    assert!(ask(&mut t, 2, name::TUNNEL, &peer).is_err());
+
+    // One kept from before the grants has none to hang a tunnel on.
+    approve(&registry, &kept, claude_policy());
+    let (mut t, answer) = raw(&s.ctl, &kept)?;
+    assert!(answer.contains(r#""state":"approved""#), "{answer}");
+    assert!(ask(&mut t, 2, name::TUNNEL, &peer)?.contains("could not make a tunnel"));
+
+    // An approved one: a bad question is said so; with no VPN on this box
+    // there is no tunnel, nothing is kept for it, and the link lives on.
+    let (_w, answer) = raw(&s.ctl, &new)?;
+    digits(&s.ctl, &new, &answer)?;
+    let key = new.public_key().to_bytes();
+    assert!(registry.approve(&new.node_id(), &key, &OWNER)?);
+    gone(&s.ctl, &new);
+    let (mut t, _) = raw(&s.ctl, &new)?;
+    let bad = serde_json::json!({"public_key": 7});
+    assert!(ask(&mut t, 2, name::TUNNEL, &bad)?.contains("bad_request"));
+    assert!(ask(&mut t, 3, name::TUNNEL, &peer)?.contains("could not make a tunnel"));
+    assert!(ask(&mut t, 4, name::TUNNEL, &peer)?.contains("try again in a minute"));
+    let peers: i64 = rusqlite::Connection::open(&s.cfg().file)?.query_row(
+        "SELECT count(*) FROM enrollment_grants WHERE peer IS NOT NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(peers, 0);
+    assert!(summary(&s.ctl, &new).unwrap().connected);
+    Ok(())
+}

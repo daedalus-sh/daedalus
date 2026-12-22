@@ -233,6 +233,9 @@ pub(super) struct Reg {
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
+    /// When each approved machine last asked for a tunnel.
+    #[cfg(target_os = "linux")]
+    tunnels: HashMap<String, Instant>,
 }
 
 impl Reg {
@@ -343,6 +346,7 @@ impl Reg {
             .map(|(t, _)| &t.machine);
         NodeSummary {
             id: id.to_string(),
+            public_key: hex::encode(key),
             fingerprint: fingerprint(&key),
             state: self.state_of(id),
             kind: if self.light(id) {
@@ -725,6 +729,45 @@ impl Registry {
         Ok(true)
     }
 
+    /// A tunnel for the approved machine `id` (enroll.rs), for the WireGuard
+    /// key it sent. Once a minute each: the box holds the enrollment writer
+    /// while the VPN works.
+    #[cfg(target_os = "linux")]
+    pub(super) fn tunnel(
+        &self,
+        id: &str,
+        key: &[u8; 32],
+        grant: Binding,
+        p: Value,
+    ) -> Result<crate::node::enroll::Remote, ApiError> {
+        let ask: crate::link::wire::TunnelRequest = serde_json::from_value(p)
+            .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("tunnel: {e}")))?;
+        {
+            let mut reg = self.lock();
+            if reg.state_of(id) != NodeState::Approved {
+                return Err(ApiError::new(
+                    ErrorCode::Unavailable,
+                    "this machine is not approved",
+                ));
+            }
+            let now = Instant::now();
+            if reg
+                .tunnels
+                .get(id)
+                .is_some_and(|t| now.duration_since(*t) < Duration::from_secs(60))
+            {
+                return Err(busy("asked a moment ago; try again in a minute"));
+            }
+            reg.tunnels.insert(id.to_string(), now);
+        }
+        self.grants
+            .tunnel(key, grant, &ask.public_key)
+            .map_err(|e| {
+                tracing::warn!(node = id, error = %format!("{e:#}"), "link: no tunnel made");
+                ApiError::new(ErrorCode::Unavailable, "the box could not make a tunnel")
+            })
+    }
+
     /// The digits of waiting connection `conn_id`, for the page.
     pub(super) fn show_code(&self, id: &str, conn_id: u64, code: String) {
         if let Some(c) = self
@@ -900,6 +943,7 @@ impl Registry {
                 controller: self.me.clone(),
                 policy,
                 pairing: None,
+                app_url: None,
             }),
             id,
             conn_id,
@@ -1430,13 +1474,8 @@ impl Registry {
         Self::known(&reg, id)?;
         let node = reg.summary(id);
         let e = reg.nodes.get(id);
-        let key = e
-            .map(|e| e.public_key)
-            .or_else(|| reg.desired.get(id).map(|d| d.public_key))
-            .unwrap_or([0; 32]);
         Ok(NodeDetail {
             node,
-            public_key: hex::encode(key),
             hello: e.and_then(|e| e.hello.clone()),
             telemetry: e
                 .and_then(|e| e.telemetry.as_ref())

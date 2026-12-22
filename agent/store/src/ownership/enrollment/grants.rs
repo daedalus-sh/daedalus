@@ -223,6 +223,67 @@ impl Store {
         Ok(())
     }
 
+    /// The peer of an active machine grant, for the exact exchange and key a
+    /// live link was admitted under.
+    pub fn machine_peer(
+        &self,
+        a: &Authority,
+        exchange: &[u8; 32],
+        key: &[u8; 32],
+    ) -> Result<Option<String>> {
+        Ok(self.0.query_row(
+            "SELECT peer FROM enrollment_grants WHERE exchange=? AND subject=? AND purpose='machine'
+              AND state='active' AND site=? AND controller=? AND epoch=? AND generation=?",
+            params![exchange, key, a.site, a.controller, a.fence.epoch, a.fence.generation],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Record the peer an approved machine's tunnel is about to be made for,
+    /// before the provider is asked: a crash or a withdrawal finds it. `held`
+    /// is the peer read before, whose removal the caller confirmed.
+    pub fn set_machine_peer(
+        &mut self,
+        a: &Authority,
+        exchange: &[u8; 32],
+        key: &[u8; 32],
+        held: Option<&str>,
+        peer: &str,
+        now: i64,
+    ) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ready(&tx, a.fence)?;
+        ensure!(
+            tx.execute(
+                "UPDATE enrollment_grants SET peer=?1 WHERE exchange=?2 AND subject=?3
+                  AND purpose='machine' AND state='active' AND peer IS ?4 AND site=?5
+                  AND controller=?6 AND epoch=?7 AND generation=?8",
+                params![
+                    peer,
+                    exchange,
+                    key,
+                    held,
+                    a.site,
+                    a.controller,
+                    a.fence.epoch,
+                    a.fence.generation
+                ]
+            )? == 1,
+            "changed enrollment"
+        );
+        tx.execute(
+            "INSERT INTO access_events(at,actor,kind,subject)
+             SELECT ?1,p.username,'enrollment.tunnel',hex(?2) FROM enrollment_grants g
+             JOIN invitations i ON i.exchange=g.exchange JOIN people p ON p.id=i.person
+             WHERE g.exchange=?3",
+            params![now, key, exchange],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn outstanding_enrollments(&mut self, a: &Authority) -> Result<Vec<Outstanding>> {
         let tx = self.0.transaction()?;
         ready(&tx, a.fence)?;

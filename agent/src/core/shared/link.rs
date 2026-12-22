@@ -1,6 +1,6 @@
 //! This machine's link to the controller as the service holds it: what its
 //! loop last saw, the keys it dials under, how it reaches the box, and the
-//! log-in and log-out waiting on it (node/link.rs, enroll.rs).
+//! tunnel or the log-out waiting on it (node/link.rs, enroll.rs).
 
 use std::sync::Mutex;
 
@@ -12,6 +12,13 @@ use crate::util::{LockExt, Shutdown};
 /// controller's refusal.
 pub type LeaveAnswer = std::sync::mpsc::SyncSender<Result<(), String>>;
 
+/// The key a tunnel is asked for, and where the box's answer goes.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub type TunnelAsk = (
+    String,
+    std::sync::mpsc::SyncSender<Result<crate::node::enroll::Remote, String>>,
+);
+
 pub struct LinkHub {
     /// This machine's link to the controller, as its loop last saw it;
     /// None on the controller, and until the loop starts.
@@ -22,16 +29,16 @@ pub struct LinkHub {
     /// drops what it was doing and starts over under the new keys.
     keys: Mutex<(LinkKeys, u64)>,
     /// How this machine reaches the box (net.rs): direct, or through its
-    /// own tunnel only — set at start from tunnel.toml, moved by a log-in
-    /// or a log-out (enroll.rs).
+    /// own tunnel only: set at start from tunnel.toml, moved when it gets
+    /// one or leaves (enroll.rs).
     dialer: Mutex<Dialer>,
     /// A log-out waiting for the link to tell the controller
     /// (`request_leave`): answered once the controller answered.
     leave: Mutex<Option<LeaveAnswer>>,
-    /// A log-in begun and not finished: its app and PKCE verifier
-    /// (enroll.rs), held here and nowhere else.
+    /// A WireGuard public key waiting for the link to ask the box for its
+    /// tunnel (`request_tunnel`).
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    log_in: Mutex<Option<crate::node::enroll::Started>>,
+    tunnel: Mutex<Option<TunnelAsk>>,
     /// Nudged when the link should look at once (new keys, a log-out).
     stop: Shutdown,
 }
@@ -44,7 +51,7 @@ impl LinkHub {
             dialer: Mutex::new(Dialer::Direct),
             leave: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
-            log_in: Mutex::new(None),
+            tunnel: Mutex::new(None),
             stop,
         }
     }
@@ -104,7 +111,7 @@ impl LinkHub {
         self.dialer.lock_ok().clone()
     }
 
-    /// Reach the box another way from now on: a log-in's tunnel, or
+    /// Reach the box another way from now on: its new tunnel, or
     /// direct again after a log-out. The old tunnel stops when its last
     /// user lets go of it (enroll.rs stops it at once).
     pub fn set_dialer(&self, d: Dialer) {
@@ -141,15 +148,22 @@ impl LinkHub {
         self.leave.lock_ok().take()
     }
 
-    /// Keep a log-in begun (or drop the one kept: None).
+    /// Ask the box, over the approved link, for a tunnel whose peer is
+    /// `public_key` (enroll.rs); the caller waits a bounded time.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub fn set_log_in(&self, s: Option<crate::node::enroll::Started>) {
-        *self.log_in.lock_ok() = s;
+    pub fn request_tunnel(
+        &self,
+        public_key: String,
+    ) -> std::sync::mpsc::Receiver<Result<crate::node::enroll::Remote, String>> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        *self.tunnel.lock_ok() = Some((public_key, tx));
+        self.stop.nudge();
+        rx
     }
 
-    /// The log-in begun, taken: a code is redeemed once.
+    /// The tunnel asked for, once (node/link.rs).
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub fn take_log_in(&self) -> Option<crate::node::enroll::Started> {
-        self.log_in.lock_ok().take()
+    pub fn take_tunnel(&self) -> Option<TunnelAsk> {
+        self.tunnel.lock_ok().take()
     }
 }

@@ -208,6 +208,7 @@ mod tests {
         let v = &f["live"];
         NodeSummary {
             id: v["id"].as_str().unwrap().into(),
+            public_key: hex::encode([1; 32]),
             fingerprint: fingerprint(&[1; 32]),
             state: NodeState::Approved,
             kind: NodeKind::Agent,

@@ -94,6 +94,9 @@ const PUSH_CHECK: Duration = Duration::from_secs(2);
 /// The id of `leave`, the one fixed request a machine sends after `hello`
 /// (1); a settings request takes its own from `settings::FIRST_REQUEST` on.
 const LEAVE_ID: u64 = 2;
+/// The `tunnel` request's, one at a time (enroll.rs).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const TUNNEL_ID: u64 = 3;
 /// How long a DNS-found address is used before the record is asked again.
 const REDISCOVER: Duration = Duration::from_secs(10 * 60);
 /// How long the loop waits when there is no controller to try.
@@ -185,7 +188,14 @@ pub fn run_loop(
     shared: Arc<Shared>,
     stop: Shutdown,
 ) {
-    run_loop_at(cfg, id, facts, shared, stop, &crate::link::KeyFiles::here())
+    run_loop_at(
+        cfg,
+        id,
+        facts,
+        shared,
+        stop,
+        &crate::core::paths::config_path(),
+    )
 }
 
 /// Wait `total`, cut short by a stop (true) or by the link's keys moving
@@ -207,20 +217,18 @@ fn wait_keys(stop: &Shutdown, shared: &Shared, seen: u64, total: Duration) -> bo
     }
 }
 
-/// `run_loop` with its keys in `files` (link/mod.rs `KeyFiles`: its
-/// config.toml is where a rotation re-pins); the keys it follows are the
-/// service's (`LinkHub::keys`), set here from `cfg` and moved by a
-/// pairing or a log-in.
+/// `run_loop` on the config.toml at `config_path`, where a rotation
+/// re-pins; the keys it follows are the service's (`LinkHub::keys`), set
+/// here from `cfg` and moved by a pairing or a new tunnel.
 pub fn run_loop_at(
     cfg: Config,
     id: Identity,
     facts: crate::core::facts::Facts,
     shared: Arc<Shared>,
     stop: Shutdown,
-    files: &crate::link::KeyFiles,
+    config_path: &Path,
 ) {
-    shared.link.set_keys(files.keys(&cfg));
-    let config_path = files.config.as_path();
+    shared.link.set_keys(crate::link::LinkKeys::of(&cfg));
     // The TLS side, once: the key's DER is made and loaded one time.
     let client = match tls::Client::new(&id) {
         Ok(c) => c,
@@ -407,18 +415,18 @@ pub fn run_loop_at(
                 tracing::warn!("link: the box revoked this machine");
                 drop_santree(&shared);
                 // The app deletes its tunnel's wg-easy client with the
-                // revocation: the log-in is over, and the machine says so
+                // revocation: the pairing is over, and the machine says so
                 // (enroll.rs).
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 if shared.link.dialer().tunnelled() {
-                    if let Err(e) = crate::node::enroll::forget_log_in(
+                    if let Err(e) = crate::node::enroll::forget_box(
                         &shared,
                         &crate::node::enroll::Files::here(),
                         "the box revoked this machine",
                     ) {
                         tracing::error!(
                             error = format!("{e:#}"),
-                            "link: the revoked log-in was not forgotten whole"
+                            "link: the revoked pairing was not forgotten whole"
                         );
                     }
                 }
@@ -521,6 +529,23 @@ pub fn connect_once(
         l.pairing_code = code;
         l.error = None;
     });
+    // The box this machine pins says where its pages are: what "Open
+    // Daedalus" opens. Kept like the pin; https alone (`https_origin`).
+    if let Some(app) = welcome.app_url.as_deref().and_then(https_origin) {
+        let held = crate::core::config::load_at(config).ok();
+        if held.is_some_and(|c| c.app_url.as_deref() != Some(&app)) {
+            let cfg = Config {
+                app_url: Some(app),
+                ..Config::default()
+            };
+            if let Err(e) = crate::core::config::write_link_config_at(config, &cfg) {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "link: the app's address was not kept"
+                );
+            }
+        }
+    }
     // Where a rotation re-pins: config.toml, where the pin is (module doc).
     let repin = |new: &[u8; 32]| -> Result<(), String> {
         let fp = format_fingerprint(&digest(new));
@@ -545,6 +570,19 @@ pub fn connect_once(
         l.pairing_code = None;
     });
     ended
+}
+
+/// `https://host[:port]` as the box says it, or None: what reaches a
+/// browser is an https origin and nothing else.
+fn https_origin(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split_once(':').map_or(rest, |(h, _)| h);
+    let named = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
+    let whole = rest == host || crate::core::config::valid_host_port(rest);
+    (named && whole && rest.len() <= 260).then(|| url.to_string())
 }
 
 /// What was pushed last, to push only what moved.
@@ -1051,6 +1089,9 @@ fn converse(
     let mut said = Instant::now();
     // A log-out told to the controller, until it acknowledges.
     let mut leaving: Option<crate::core::shared::LeaveAnswer> = None;
+    // A tunnel asked for, until the box answers.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let mut asking = None;
     loop {
         if stop.is_stopped() {
             tls.close();
@@ -1067,6 +1108,17 @@ fn converse(
                 }
                 said = Instant::now();
                 leaving = Some(tx);
+            }
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if state == NodeState::Approved && leaving.is_none() {
+            if let Some((public_key, tx)) = shared.link.take_tunnel() {
+                let ask = wire::TunnelRequest { public_key };
+                if let Err(e) = tls.send(&wire::request(TUNNEL_ID, name::TUNNEL, &ask)) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
+                asking = Some(tx);
             }
         }
         // The settings this machine's user asked for (settings.rs), as one
@@ -1282,12 +1334,24 @@ fn converse(
                             return Ended::Dropped("logged out: the controller heard it".into());
                         }
                         // Nobody at the box heard it: the link stays, and
-                        // the log-out that asked keeps the log-in.
+                        // the log-out that asked keeps the pairing.
                         Err(e) => {
                             tracing::warn!(error = %e.msg, "link: the box did not take the log-out");
                             let _ = tx.try_send(Err(e.msg));
                         }
                     }
+                }
+            }
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Ok(Incoming::Answer {
+                id: Some(TUNNEL_ID),
+                result,
+            }) => {
+                if let Some(tx) = asking.take() {
+                    let _ = tx.try_send(result.map_err(|e| e.msg).and_then(|v| {
+                        serde_json::from_value(v)
+                            .map_err(|_| "the box's answer is not a tunnel".to_string())
+                    }));
                 }
             }
             Ok(Incoming::Answer {

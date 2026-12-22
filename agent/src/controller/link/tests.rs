@@ -21,7 +21,7 @@ use crate::ipc::rpc::Events;
 use crate::ipc::rpc::{ErrorCode, Response};
 use crate::link::tls as ltls;
 use crate::link::wire::{self, name, Command, ControllerId, Hello, NodeState, Welcome, PROTO};
-use crate::link::{KeyFiles, PREAUTH_PER_IP, UNKNOWN_ADDRESSES};
+use crate::link::{PREAUTH_PER_IP, UNKNOWN_ADDRESSES};
 use crate::node::link::{connect_once, hello_of, Cadence, Ended, Target};
 use crate::telemetry::Telemetry;
 
@@ -220,7 +220,7 @@ fn an_approved_machine_connects_and_pushes() {
     assert_eq!((s.state, s.connected), (NodeState::Approved, true));
     assert_eq!(s.claude.unwrap().state, crate::claude::ClaudeState::Running);
     let d = ctl.registry.get(&nid.node_id(), false).unwrap();
-    assert_eq!(d.public_key, nid.public_key_hex());
+    assert_eq!(d.node.public_key, nid.public_key_hex());
     assert_eq!(d.hello.unwrap().node_id, nid.node_id());
     // The status document is the machine's page, without its telemetry,
     // with its view of the link.
@@ -980,7 +980,7 @@ fn a_machine_reconnects_after_the_controller_comes_back() {
     // files, never the machine's.
     let dir = scratch("reconnects");
     std::fs::write(dir.join("tunnel.toml"), "").unwrap();
-    let files = KeyFiles::on_this_os(dir.join("config.toml"), dir.join("tunnel.toml"));
+    let files = dir.join("config.toml");
     let shared = node_shared();
     let stop = Shutdown::new();
     let thread = {
@@ -1702,6 +1702,7 @@ fn a_rotation_the_trusted_key_did_not_sign_is_refused() {
             controller: ControllerId::default(),
             policy: None,
             pairing: None,
+            app_url: None,
         };
         t.send(&serde_json::to_string(&Response::ok(1, &welcome)).unwrap())
             .unwrap();
@@ -1784,23 +1785,13 @@ fn an_unpaired_machine_dials_nobody_until_it_is_paired() {
         ..Config::default()
     };
     std::fs::write(&path, toml::to_string(&cfg).unwrap()).unwrap();
-    // A system that pairs (Windows, Linux): a pin alone is paired. A Mac
-    // logs in instead (the next test).
-    let files = KeyFiles {
-        config: path.clone(),
-        login: None,
-    };
     let (shared, nid) = (node_shared(), id(90));
     let stop = shared.stop.clone();
     let thread = {
-        let (shared, stop, nid, files) = (
-            Arc::clone(&shared),
-            stop.clone(),
-            nid.clone(),
-            files.clone(),
-        );
+        let (shared, stop, nid, path) =
+            (Arc::clone(&shared), stop.clone(), nid.clone(), path.clone());
         std::thread::spawn(move || {
-            crate::node::link::run_loop_at(cfg, nid, facts(), shared, stop, &files)
+            crate::node::link::run_loop_at(cfg, nid, facts(), shared, stop, &path)
         })
     };
     wait_for("unpaired", 5, || {
@@ -1823,78 +1814,7 @@ fn an_unpaired_machine_dials_nobody_until_it_is_paired() {
     )
     .unwrap();
     p.write_at(&path).unwrap();
-    crate::node::pair::reload(&shared, &files).unwrap();
-    wait_for("seen by the controller", 5, || {
-        summary(&ctl, &nid).is_some()
-    });
-    wait_for("pending", 5, || {
-        shared
-            .link
-            .status()
-            .is_some_and(|l| l.state == Some(crate::link::LinkState::Pending))
-    });
-    assert!(!dialled(&bait), "the old address was dialled");
-    stop.stop();
-    thread.join().unwrap();
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-/// macOS's rule, run on every system: a Mac with a pin and an address but
-/// no tunnel config (a log-out cut short) is
-/// logged out and dials nobody; its log-in (enroll.rs: the tunnel config,
-/// then the keys, then a reload) has it dial the box at once.
-#[test]
-fn a_logged_out_mac_dials_nobody_until_it_logs_in() {
-    let bait = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    bait.set_nonblocking(true).unwrap();
-    let dialled = |bait: &std::net::TcpListener| !matches!(bait.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock);
-    let dir = scratch("logged-out");
-    let (path, tunnel) = (dir.join("config.toml"), dir.join("tunnel.toml"));
-    let cfg = Config {
-        controller_address: Some(bait.local_addr().unwrap().to_string()),
-        controller_pin: Some(id(92).fingerprint()),
-        ..Config::default()
-    };
-    std::fs::write(&path, toml::to_string(&cfg).unwrap()).unwrap();
-    let files = KeyFiles {
-        config: path.clone(),
-        login: Some(tunnel.clone()),
-    };
-    let (shared, nid) = (node_shared(), id(91));
-    let stop = shared.stop.clone();
-    let thread = {
-        let (shared, stop, nid, files) = (
-            Arc::clone(&shared),
-            stop.clone(),
-            nid.clone(),
-            files.clone(),
-        );
-        std::thread::spawn(move || {
-            crate::node::link::run_loop_at(cfg, nid, facts(), shared, stop, &files)
-        })
-    };
-    wait_for("logged out", 5, || {
-        shared
-            .link
-            .status()
-            .is_some_and(|l| l.state == Some(crate::link::LinkState::Unpaired))
-    });
-    std::thread::sleep(Duration::from_millis(1500));
-    assert!(!dialled(&bait), "a logged-out Mac dialled its old address");
-    let l = shared.link.status().unwrap();
-    assert!(!l.connected && l.controller_fingerprint.is_none() && l.error.is_none());
-
-    // Logged in while it runs.
-    let ctl = controller(fast());
-    std::fs::write(&tunnel, "").unwrap();
-    crate::node::pair::Pairing::new(
-        &crate::identity::format_fingerprint(&pin_of(&ctl.id)),
-        Some(&ctl.listener.local_addr.to_string()),
-    )
-    .unwrap()
-    .write_at(&path)
-    .unwrap();
-    assert!(crate::node::pair::reload(&shared, &files).unwrap());
+    crate::node::pair::reload(&shared, &path).unwrap();
     wait_for("seen by the controller", 5, || {
         summary(&ctl, &nid).is_some()
     });

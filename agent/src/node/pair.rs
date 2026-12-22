@@ -6,9 +6,8 @@
 //! and `controller_address` when one is named (without one the address
 //! stays config.toml's, else DNS's), through the one writer `install`
 //! uses (config.rs `write_link_config_at`), then hands the running service
-//! the new keys (`reload`) and the link starts over under them. That is
-//! Windows' and Linux's way; a Mac logs in instead (enroll.rs), and `pair`
-//! and `install --pin` refuse there.
+//! the new keys (`reload`) and the link starts over under them. The machine
+//! then waits, showing six digits, until an owner approves it on the box.
 //!
 //! Three doors, one path:
 //!
@@ -20,7 +19,7 @@
 //!   service starts.
 //! - the tray's "Pair with the box…" (`parse_pasted`, tray.rs
 //!   `pair_pasted`): the same verb, run elevated behind the OS's own prompt
-//!   (UAC, polkit), with the pasted text
+//!   (UAC, polkit, a Mac's password), with the pasted text
 //!   checked here first. The tray runs as the user and config.toml is the
 //!   service's, and naming the controller hands that controller the
 //!   service's privileges, so pairing asks what `install` asks: an
@@ -33,7 +32,7 @@ use anyhow::{bail, Context, Result};
 use crate::core::config::{valid_host_port, Config};
 use crate::core::shared::Shared;
 use crate::identity::{format_fingerprint, parse_fingerprint};
-use crate::link::KeyFiles;
+use crate::link::{LinkKeys, LinkState, LinkStatus};
 
 /// A controller to trust, checked: the pin a fingerprint, the address
 /// (when there is one) host:port.
@@ -103,11 +102,8 @@ pub fn parse_args(args: &[String]) -> Result<(Option<Pairing>, Option<String>)> 
     Ok((pairing, controller))
 }
 
-/// What someone pasted into the tray's box (Windows and Linux: a Mac signs
-/// in instead, enroll.rs): the key alone, the key and
-/// `host:port`, or a whole `pair` or install line from Settings › Machines
+/// What someone pasted into the tray's box : the key alone, the key and `host:port`, or a whole `pair` or install line from Settings › Machines
 /// (`--pin`/`-Pin`, `--controller`/`-Controller`, quoted or not).
-#[cfg(not(target_os = "macos"))]
 pub fn parse_pasted(text: &str) -> Result<Pairing> {
     let words: Vec<&str> = text
         .split_whitespace()
@@ -140,15 +136,21 @@ pub fn parse_pasted(text: &str) -> Result<Pairing> {
     Pairing::new(pin, controller)
 }
 
-/// Whether the link's keys in `files` name a pin (an absent config.toml
-/// does not; nor does a logged-out Mac's, link/mod.rs `KeyFiles`).
-pub fn paired_at(files: &KeyFiles) -> Result<bool> {
-    Ok(files.load()?.paired())
+/// Whether the config.toml at `path` names a pin (an absent one does not).
+pub fn paired_at(path: &Path) -> Result<bool> {
+    Ok(LinkKeys::load(path)?.paired())
+}
+
+/// Forget what only the last box gave this machine: its santree grant and
+/// its tunnel. For a pin that `moves_pin`.
+pub fn forget_last_box() {
+    crate::core::paths::forget_santree();
+    let _ = std::fs::remove_file(crate::core::paths::tunnel_path());
 }
 
 /// Whether pairing with `pin` moves the config.toml at `path` to another
-/// controller key than the one it trusts (or trusted none): then the kept
-/// santree grant, the last box's, goes too (paths.rs `forget_santree`).
+/// controller key than the one it trusts (or trusted none): then what
+/// the last box gave goes too (`forget_last_box`).
 pub fn moves_pin(path: &Path, pin: &str) -> bool {
     let key = |p: &str| parse_fingerprint(p.trim()).ok();
     let held = crate::core::config::load_at(path)
@@ -158,10 +160,10 @@ pub fn moves_pin(path: &Path, pin: &str) -> bool {
     held.is_none() || held != key(pin)
 }
 
-/// Read the link's keys in `files` again and hand them to the running link;
+/// Read the link's keys in the config.toml at `path` again and hand them to the running link;
 /// true when they moved (and the link starts over under them).
-pub fn reload(shared: &Shared, files: &KeyFiles) -> Result<bool> {
-    Ok(shared.link.set_keys(files.load()?))
+pub fn reload(shared: &Shared, path: &Path) -> Result<bool> {
+    Ok(shared.link.set_keys(LinkKeys::load(path)?))
 }
 
 /// The `pair` command as this OS's administrator types it.
@@ -180,20 +182,42 @@ pub fn command_line(pin: &str, controller: Option<&str>) -> String {
     }
 }
 
-/// What an unpaired machine says on the terminal (`install`, `status`); a
-/// Mac, which logs in instead (enroll.rs), says how.
+/// What an unpaired machine says on the terminal (`install`, `status`).
 pub fn unpaired_hint() -> String {
-    if cfg!(target_os = "macos") {
-        return "logged out: this Mac reaches no box until it logs in — the daedalus mark in \
-                the menu bar › \"Log in…\"."
-            .into();
-    }
     format!(
         "not paired: this machine trusts no controller yet, so it connects to none. Copy the \
          controller key from Settings › Machines, then run\n  {}\nor use \"Pair with the \
          box…\" in the tray.",
         command_line("<key>", None)
     )
+}
+
+/// What the terminal says of a link under `pin` (its fingerprint): None
+/// while there is nothing to say yet. Never of another box's link, which a
+/// machine just re-paired may still show.
+pub fn standing(link: &LinkStatus, pin: &str) -> Option<String> {
+    if link.controller_fingerprint.as_deref() != Some(pin) {
+        return match link.state {
+            Some(LinkState::KeyChanged) => link.error.clone(),
+            _ => None,
+        };
+    }
+    match link.state? {
+        LinkState::Pending => Some(match &link.pairing_code {
+            Some(code) => format!(
+                "this machine shows  {code}\nIn Daedalus, open Settings › Machines, check the \
+                 six digits are the same, and approve it."
+            ),
+            None => "waiting for approval in Daedalus, Settings › Machines".into(),
+        }),
+        LinkState::Approved if link.connected => Some("connected: the box approved it".into()),
+        LinkState::Revoked => Some(
+            "the box revoked this machine: forget it in Settings › Machines, and it can ask to \
+             join again"
+                .into(),
+        ),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -256,7 +280,6 @@ mod tests {
         assert!(parse_args(&args(&["--force"])).is_err());
     }
 
-    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_paste_is_the_key_or_a_whole_line() {
         let key = fp(9);
@@ -278,26 +301,17 @@ mod tests {
         assert!(parse_pasted(&format!("--pin {key} --controller nope")).is_err());
     }
 
-    /// A system that pairs (Windows, Linux): a pin alone is paired.
-    fn pairs(config: &std::path::Path) -> KeyFiles {
-        KeyFiles {
-            config: config.to_path_buf(),
-            login: None,
-        }
-    }
-
     #[test]
     fn pairing_writes_config_toml_in_place_and_reloads_the_link() {
         let dir = scratch("write");
         let path = dir.join("config.toml");
-        let files = pairs(&path);
         // A machine installed unpaired: its file, with an operator's comment.
         std::fs::write(&path, "# mine\ntelemetry = \"minimal\"\n").unwrap();
-        assert!(!paired_at(&files).unwrap());
+        assert!(!paired_at(&path).unwrap());
         let shared = node_shared();
         let p = Pairing::new(&fp(1), Some("box.lan:7788")).unwrap();
         p.write_at(&path).unwrap();
-        assert!(reload(&shared, &files).unwrap());
+        assert!(reload(&shared, &path).unwrap());
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(
             text.starts_with("# mine\ntelemetry = \"minimal\"\n"),
@@ -306,7 +320,7 @@ mod tests {
         let cfg: Config = toml::from_str(&text).unwrap();
         assert_eq!(cfg.controller_pin.as_deref(), Some(fp(1).as_str()));
         assert_eq!(cfg.controller_address.as_deref(), Some("box.lan:7788"));
-        assert!(paired_at(&files).unwrap());
+        assert!(paired_at(&path).unwrap());
         let (keys, moved) = shared.link.keys();
         assert_eq!((keys.pin.as_deref(), moved), (Some(fp(1).as_str()), 1));
         // Written whole, and the service's: no stray temp file, and on unix
@@ -327,8 +341,8 @@ mod tests {
         // address; a reload that finds nothing new moves nothing.
         let other = Pairing::new(&fp(2), None).unwrap();
         other.write_at(&path).unwrap();
-        assert!(reload(&shared, &files).unwrap());
-        assert!(!reload(&shared, &files).unwrap());
+        assert!(reload(&shared, &path).unwrap());
+        assert!(!reload(&shared, &path).unwrap());
         let (keys, moved) = shared.link.keys();
         assert_eq!(keys.pin.as_deref(), Some(fp(2).as_str()));
         assert_eq!(keys.address.as_deref(), Some("box.lan:7788"));
@@ -337,45 +351,32 @@ mod tests {
         // A machine never installed gets the whole default file.
         let fresh = scratch("fresh").join("config.toml");
         p.write_at(&fresh).unwrap();
-        assert!(paired_at(&pairs(&fresh)).unwrap());
+        assert!(paired_at(&fresh).unwrap());
         for d in [dir, fresh.parent().unwrap().to_path_buf()] {
             let _ = std::fs::remove_dir_all(d);
         }
     }
 
     #[test]
-    fn a_mac_with_a_pin_and_no_tunnel_is_logged_out() {
-        let dir = scratch("mac");
-        let (path, tunnel) = (dir.join("config.toml"), dir.join("tunnel.toml"));
-        // Only a Mac logs in; everything else pairs.
-        let here = KeyFiles::on_this_os(path.clone(), tunnel.clone());
-        assert_eq!(here.login.is_some(), cfg!(target_os = "macos"));
-        let mac = KeyFiles {
-            config: path.clone(),
-            login: Some(tunnel.clone()),
+    fn the_terminal_shows_the_digits_of_the_box_just_named_only() {
+        let mut l = LinkStatus {
+            state: Some(LinkState::Pending),
+            connected: true,
+            controller_fingerprint: Some(fp(1)),
+            pairing_code: Some("123 456".into()),
+            ..Default::default()
         };
-        // A pin and no log-in: logged out,
-        // and the link is handed no keys at all.
-        Pairing::new(&fp(3), Some("box.lan:7788"))
-            .unwrap()
-            .write_at(&path)
-            .unwrap();
-        assert!(paired_at(&pairs(&path)).unwrap());
-        assert!(!paired_at(&mac).unwrap());
-        let shared = node_shared();
-        assert!(!reload(&shared, &mac).unwrap());
-        assert_eq!(shared.link.keys().0, crate::link::LinkKeys::default());
-        // Logged in (enroll.rs writes the tunnel config): the same pin is
-        // the link's.
-        std::fs::write(&tunnel, "").unwrap();
-        assert!(paired_at(&mac).unwrap());
-        assert!(reload(&shared, &mac).unwrap());
-        assert_eq!(shared.link.keys().0.pin.as_deref(), Some(fp(3).as_str()));
-        // Logged out again: the keys go.
-        std::fs::remove_file(&tunnel).unwrap();
-        assert!(reload(&shared, &mac).unwrap());
-        assert!(!shared.link.keys().0.paired());
-        let _ = std::fs::remove_dir_all(dir);
+        assert!(standing(&l, &fp(1)).unwrap().contains("123 456"));
+        assert_eq!(standing(&l, &fp(2)), None);
+        // An older box draws no digits.
+        l.pairing_code = None;
+        assert!(standing(&l, &fp(1)).unwrap().contains("waiting"));
+        l.state = Some(LinkState::Approved);
+        assert!(standing(&l, &fp(1)).unwrap().starts_with("connected"));
+        l.connected = false;
+        assert_eq!(standing(&l, &fp(1)), None);
+        l.state = Some(LinkState::Revoked);
+        assert!(standing(&l, &fp(1)).unwrap().contains("revoked"));
     }
 
     #[test]

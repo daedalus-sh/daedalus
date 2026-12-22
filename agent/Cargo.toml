@@ -103,14 +103,8 @@ regex-automata = { version = "0.4", default-features = false, features = ["std",
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 zeroize = "1"
 
-# A log-in (enroll.rs), where a machine has a tunnel to log in for — macOS
-# and Linux: the shared crate builds the tunnel there (boringtun, whose AEAD
-# is ring's, a C library; gate.sh checks macOS with zig as ring's C
-# compiler) and not on Windows, which builds no C crypto.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-# Sign-in (enroll.rs): the loopback callback's query, read and built, and
-# its one-time state compared in constant time. Both already in the tree.
-form_urlencoded = "1"
+# The controller's web door: tokens compared in constant time.
 subtle = "2"
 
 # Windows and macOS: the OS's own TLS (SChannel, Security.framework) rather

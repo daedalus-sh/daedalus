@@ -25,6 +25,11 @@ since: string | null,
  */
 fingerprint: string, 
 /**
+ * The six digits the box's page shows for this machine too, while it
+ * waits to be approved there; null otherwise.
+ */
+pairing_code: string | null, 
+/**
  * The controller's key this machine trusts: config.toml's pin.
  */
 controller_fingerprint: string | null, 
