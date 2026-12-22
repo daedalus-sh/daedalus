@@ -30,8 +30,8 @@ in
     daedalus.privateWeb = true;
     # The deploy reader: its sealed container, grants and Vercel render.
     daedalus.deployReader.enable = true;
-    # The controller's own browser sign-in beside Pocket ID (access.nix).
-    daedalus.browserSignIn = "alongside";
+    # The controller's own browser sign-in, the panel's only one since 6.4.5 (access.nix).
+    daedalus.browserSignIn = "only";
     # The MCP token handoff, armed: the controller checks /mcp tokens against
     # its store (mcp-tokens.nix).
     daedalus.mcpTokens = {
@@ -213,6 +213,8 @@ in
         "monitoring.metrics.targets" = "both";
         "monitoring.logs.build.loki" = "both";
         "monitoring.metrics.version" = "both";
+        # The login page's read, the controller's alone with `only` (6.4.5).
+        "shell.login_shell" = "rust";
       };
     # A ledger, as site/network.json would be: the VPN exit, its readers
     # and the listeners that exist only in one.

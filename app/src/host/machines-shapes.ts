@@ -86,8 +86,8 @@ export const nodes = pgTable(
 // - league_latest: the newest body of every key each machine pushed — the
 //   client's state, each LCU endpoint, the live game — one row per key, so a
 //   page shows the whole picture after a restart. Small, overwritten.
-// - league_games: one row per game, its record kept for the last
-//   `GAMES_KEPT` games (core/league/retention.ts): what champion select,
+// - league_games: one row per game, its record kept
+//   for good (decision 13): what champion select,
 //   the live game and the end-of-game block said last, and the match
 //   history's full record and timeline.
 // - league_frames: every frame pushed during a game, in order, as a diff

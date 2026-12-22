@@ -7,11 +7,9 @@
 #     --build-arg NPM_REGISTRY=https://registry.example.internal/ .
 #
 # The context is the repository root; the app is under app/. linux/amd64
-# only: the run stage holds the build platform's argon2 binary, and the sops
-# stage fetches an amd64 release.
+# only: the sops stage fetches an amd64 release.
 #
-# Debian slim, not alpine: lightningcss, rolldown and @node-rs/argon2 ship
-# glibc prebuilds. Pinned by index digest, so every platform resolves its own.
+# Debian slim, not alpine: lightningcss and rolldown ship glibc prebuilds. Pinned by index digest, so every platform resolves its own.
 ARG NODE_IMAGE=docker.io/library/node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 
 # --- sops --------------------------------------------------------------------

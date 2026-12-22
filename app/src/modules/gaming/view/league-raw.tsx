@@ -63,7 +63,7 @@ export function RawBoard({
 }: {
   m: LeagueMachine
   storage: { table: string; bytes: number; rows: number }[]
-  policy: { frameGames: number; gamesKept: number }
+  policy: { frameGames: number }
 }) {
   const [group, setGroup] = useState<string | null>(null)
   const [shown, setShown] = useState<{
@@ -156,8 +156,8 @@ export function RawBoard({
         seconds to minutes. An endpoint is sent when it changes, and again every five minutes.
       </p>
       <p className={FOOT}>
-        Kept: the last {num(policy.gamesKept)} games&apos; records, and the last{' '}
-        {num(policy.frameGames)} second by second: {bytes(kept)} in the database, across{' '}
+        Kept: every game&apos;s record, and the last {num(policy.frameGames)} second by second:{' '}
+        {bytes(kept)} in the database, across{' '}
         {storage.map((s) => `${s.table} (${num(s.rows)} rows)`).join(', ')}.
       </p>
     </Board>

@@ -21,9 +21,8 @@ use std::time::{Duration, Instant};
 
 pub(in crate::service::web) mod mcp;
 
-/// read.ts `HEARD_MS`, ingest.ts `GAMES_KEPT`.
+/// read.ts `HEARD_MS`.
 const HEARD: Duration = Duration::from_secs(30);
-const GAMES_KEPT: usize = 500;
 
 type Fields = Vec<(Vec<u16>, J)>;
 
@@ -1075,7 +1074,6 @@ fn read_copy(
                     },
                 )?;
                 rows.sort_by_key(|r| std::cmp::Reverse(r.0));
-                rows.truncate(GAMES_KEPT);
                 c.list = rows
                     .into_iter()
                     .map(|(_, (key, node, started, ended, ops, live, summary))| {
@@ -1330,7 +1328,6 @@ pub(super) async fn aoe_now(feeds: Option<&Path>) -> Reply {
             J::Arr(machines.into_iter().map(|m| m.1).collect()),
         ),
         ("game", game),
-        ("gamesKept", J::Num(GAMES_KEPT as f64)),
     ]))
 }
 

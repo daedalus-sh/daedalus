@@ -264,12 +264,9 @@ impl Catalog {
                 return Err(format!("duplicate browser function {id}"));
             }
             let policy = match (builder.as_str(), id.as_str(), mode) {
-                ("readFn", "shell.login_shell" | "identity.session", Mode::Read)
-                | (
-                    "publicFn",
-                    "identity.login" | "identity.logout" | "identity.setup",
-                    Mode::Write,
-                ) => Policy::SignIn,
+                // The sign-in page's shell. The legacy sign-in's four
+                // (identity.*) went in 6.4.5, with every publicFn.
+                ("readFn", "shell.login_shell", Mode::Read) => Policy::SignIn,
                 ("readFn", _, Mode::Read) => Policy::Session,
                 ("adminFn", _, _) => Policy::Admin,
                 _ => return Err(format!("invalid browser policy {id}")),
@@ -599,9 +596,9 @@ mod tests {
     #[test]
     fn adapters_are_scoped_to_their_entry_point() {
         let catalog = Catalog::load().unwrap();
-        assert_eq!(catalog.operation_count(), 185);
+        assert_eq!(catalog.operation_count(), 181);
         assert_eq!(catalog.rows.len(), 1 + 23 + 49);
-        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 163);
+        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 159);
         let reveal = catalog
             .lookup(&Endpoint::Browser, "apps.variable_reveal")
             .unwrap();
@@ -866,11 +863,7 @@ mod tests {
         let handled = |id: &str| {
             matches!(
                 id,
-                "roles.list"
-                    | "identity.login"
-                    | "identity.session"
-                    | "machine.policy"
-                    | "accounts.list"
+                "roles.list" | "shell.login_shell" | "machine.policy" | "accounts.list"
             )
         };
         let table = |raw: &str| parse_dispatch(raw).unwrap();
@@ -878,18 +871,6 @@ mod tests {
             (
                 r#"{"catalog.list":"rust"}"#,
                 "no Rust handler for catalog.list",
-            ),
-            (
-                r#"{"identity.login":"both"}"#,
-                "sign-in operation identity.login stays legacy",
-            ),
-            (
-                r#"{"identity.session":"rust"}"#,
-                "sign-in operation identity.session stays legacy",
-            ),
-            (
-                r#"{"shell.login_shell":"rust"}"#,
-                "no Rust handler for shell.login_shell",
             ),
             (
                 r#"{"shell.login_shell":"both"}"#,

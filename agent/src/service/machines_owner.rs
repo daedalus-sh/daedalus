@@ -2,8 +2,7 @@
 //! (decisions/exec/mirror.rs `converge`). The owner is Rust on every host:
 //! the first tick of a fresh host enrolls the family and hands it to Rust
 //! from an empty registry, a crash half way through a handoff is finished,
-//! and every tick after settles the journal. The first one that can also
-//! takes `providers.box` over from the app (tail.rs `own_settings`).
+//! and every tick after settles the journal.
 //!
 //! At the start and once a day it deletes the games' old detail (`expire`).
 //!
@@ -122,7 +121,6 @@ fn run(config: &Config, stop: &AtomicBool) {
                     tail::sync_desired(&api, true).map(drop)
                 })?;
             }
-            tail::own_settings(s)?;
             Ok(settled)
         })();
         match turn {

@@ -10,7 +10,10 @@ import { useAction } from '../use-action'
 import { ERROR_NOTE, Line, Mono, NOTE, NOTE_SHOWN, SECTIONS, Section, Stack, Value } from './shared'
 import { SiteText, SiteUnwritten } from './site-fields'
 
-// Settings › Sign-in: the identity provider people sign in with.
+// Settings › Sign-in: the identity provider the control panel signed in with
+// until wave 6.4.5. The panel's sign-in is the controller's own now (/access),
+// so nothing here signs anyone in; the client stays registered, and this page
+// with it, until the rollback window closes and the old client is removed.
 //
 // A host running Pocket ID needs nothing here: it hands the app its own client
 // (core/oidc-config.ts). A field filled in replaces the box's value for that
@@ -34,7 +37,7 @@ export function SignIn({ settings, edit }: { settings: BoxSettings; edit: SiteEd
       <SiteUnwritten edit={edit} />
       <Section
         title="Identity provider"
-        description={`Who signs people in. Only members of the admins group get a session. Leave a field blank to keep this box's own value.`}
+        description={`The provider the control panel used before its own sign-in. Nothing signs in with it now; it is kept until the old client is removed. Leave a field blank to keep this box's own value.`}
         rows={[
           {
             k: 'In use',

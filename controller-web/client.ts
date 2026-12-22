@@ -51,7 +51,7 @@ export async function bootstrap() {
     signal: AbortSignal.timeout(timeout),
   })
   const info = await json(response, 64 * 1024)
-  if (info?.signedIn === false && location.pathname !== '/login')
+  if (info?.signedIn === false && !location.pathname.startsWith('/access'))
     throw new ControllerError('sign-in')
   if (info?.version !== version) throw new ControllerError('stale')
   if (

@@ -35,8 +35,8 @@ test('access, mode and operation name are independent', () => {
     assert.ok(!exports.has(key))
     exports.add(key)
     assert.equal(mode, builder === 'readFn' || id === 'apps.variable_reveal' ? 'R' : 'W')
-    if (builder === 'publicFn')
-      assert.ok(['identity.login', 'identity.logout', 'identity.setup'].includes(id))
+    // None since 6.4.5, when the legacy sign-in's identity.* went.
+    assert.notEqual(builder, 'publicFn', id)
   }
   assert.equal(operations['apps.variable_reveal'][2], 'adminFn')
   assert.throws(() => bind('../settings', 'R'), { code: 'invalid' })

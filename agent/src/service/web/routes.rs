@@ -55,7 +55,7 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
         ["api", "shot-run", run, file] if !run.is_empty() && !file.is_empty() => {
             method == Method::GET
         }
-        ["api", "auth", action, ..] if !action.is_empty() => method == Method::GET,
+        // Auth.js's `/api/auth/*` went with the panel's legacy sign-in (6.4.5).
         ["api", "profile-picture" | "healthz"] | ["settings", "github", "callback"] => {
             method == Method::GET
         }

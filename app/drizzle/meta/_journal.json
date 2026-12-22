@@ -288,6 +288,13 @@
       "when": 1797859964041,
       "tag": "0040_drop_machine_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797911893234,
+      "tag": "0041_drop_local_admins",
+      "breakpoints": true
     }
   ]
 }

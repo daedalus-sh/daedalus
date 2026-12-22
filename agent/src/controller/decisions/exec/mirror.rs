@@ -7,18 +7,11 @@
 //! and its resume is finished. The machines' journal stays the record of
 //! every write (the evidence that settles a run in doubt); with nothing to
 //! feed, each tick marks it acknowledged.
-//!
-//! `Psql` is the Apply gate's alone (controller/api/apply/publication.rs).
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
 use daedalus_store::{
     ownership::{machines::FAMILY, Executor, Fence},
     Store,
 };
-
-/// One SQL script in, one text value per line out.
-pub trait Sql {
-    fn run(&mut self, script: &str) -> Result<Vec<String>>;
-}
 
 /// The recovery epoch the family is enrolled with on its first handoff.
 pub const EPOCH: &str = "machines-1";
@@ -99,62 +92,6 @@ pub fn converge(store: &mut Store) -> Result<usize> {
     settle(store)
 }
 
-/// `psql` as a child, the script on stdin, its password in a pgpass file
-/// only the child sees.
-pub struct Psql {
-    pub bin: std::path::PathBuf,
-    pub dsn: String,
-    pub passfile: std::path::PathBuf,
-}
-
-impl Psql {
-    /// The controller's psql child, as nix names it (`DAEDALUS_MACHINES_*`).
-    pub fn from_env() -> Option<Self> {
-        let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-        Some(Self {
-            bin: var("DAEDALUS_MACHINES_PSQL")?.into(),
-            dsn: var("DAEDALUS_MACHINES_DSN")?.into_string().ok()?,
-            passfile: var("DAEDALUS_MACHINES_PASSFILE")?.into(),
-        })
-    }
-}
-
-impl Sql for Psql {
-    fn run(&mut self, script: &str) -> Result<Vec<String>> {
-        use std::io::Write;
-        use std::process::{Command, Stdio};
-        let mut child = Command::new(&self.bin)
-            .args([
-                "--no-psqlrc",
-                "--no-password",
-                "--quiet",
-                "--no-align",
-                "--tuples-only",
-                "--set=ON_ERROR_STOP=1",
-                "--dbname",
-                &self.dsn,
-            ])
-            .env_clear()
-            .env("PGPASSFILE", &self.passfile)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .context("starting psql")?;
-        child
-            .stdin
-            .take()
-            .context("psql stdin")?
-            .write_all(script.as_bytes())?;
-        let out = child.wait_with_output()?;
-        ensure!(out.status.success(), "psql failed: {}", out.status);
-        Ok(String::from_utf8(out.stdout)?
-            .lines()
-            .map(str::to_owned)
-            .collect())
-    }
-}
-
 /// A registry handed to Rust holding these images (`to_jsonb` text), for
 /// the readers' tests.
 #[cfg(test)]
@@ -187,7 +124,7 @@ pub fn history_for_tests(
     changes: &[daedalus_store::history::Change<'_>],
 ) -> Result<()> {
     converge(store)?;
-    let owner = store.machines_owner()?.context("no owner")?;
+    let owner = store.machines_owner()?.expect("an owner");
     store.write_games(owner.fence(), changes)
 }
 

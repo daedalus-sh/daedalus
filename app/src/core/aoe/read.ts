@@ -40,7 +40,6 @@ export type AoeGame = {
 export type AoeLive = {
   machines: AoeMachine[]
   game: AoeGame | null
-  gamesKept: number
 }
 
 export type AoeListItem = {

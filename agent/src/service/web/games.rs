@@ -83,8 +83,6 @@ pub(super) trait Tables {
     fn aoe_ops(&mut self, key: &str) -> Result<Vec<J>>;
     /// The `first` of each of an AoE game's batches.
     fn aoe_ops_firsts(&mut self, key: &str) -> Result<Vec<f64>>;
-    /// Every AoE game: key, `coalesce(started_at, updated_at)`.
-    fn aoe_games(&mut self) -> Result<Vec<(String, String)>>;
     /// The names the analysis uses (`names()`).
     fn aoe_names(&mut self) -> Names;
 }
@@ -210,21 +208,6 @@ impl Tables for Copy<'_> {
             .iter()
             .filter_map(|r| float(r[0].as_ref()))
             .collect())
-    }
-    fn aoe_games(&mut self) -> Result<Vec<(String, String)>> {
-        let rows = self.store.game_fields(
-            Table::AoeGames,
-            None,
-            &["$.key", "$.started_at", "$.updated_at"],
-        )?;
-        rows.iter()
-            .map(|r| {
-                Ok((
-                    string(r[0].as_ref()).context("a game without its key")?,
-                    order(r[1].as_ref(), r[2].as_ref()),
-                ))
-            })
-            .collect()
     }
     fn aoe_names(&mut self) -> Names {
         let taught: Vec<(String, String)> = self

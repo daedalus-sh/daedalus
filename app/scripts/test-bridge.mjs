@@ -17,7 +17,7 @@ const call = async (
       headers: {
         'x-proxy-proof': proof,
         'x-controller-revision': 'one',
-        'x-controller-required': id.startsWith('identity.') ? 'signin' : 'owner',
+        'x-controller-required': id === 'shell.login_shell' ? 'signin' : 'owner',
         origin,
         'content-type': 'application/json',
       },
@@ -34,26 +34,25 @@ const call = async (
 }
 const [status, data] = await call('bootstrap')
 assert.equal(status, 200)
-assert.equal(data.allowed.length, 5)
+// Signed out, the sign-in page's shell alone (the identity.* four retired in 6.4.5).
+assert.deepEqual(data.allowed, ['shell.login_shell'])
 assert.equal((await call('bootstrap', app.fetch))[0], 401)
 assert.equal((await call('bootstrap', controllerFetch, ''))[0], 403)
 assert.equal((await call('apps.list'))[0], 401)
 assert.equal((await call('apply'))[0], 401)
 assert.equal(
-  (await call('identity.login', controllerFetch, 'fixture', 'https://outside.invalid'))[0],
+  (await call('shell.login_shell', controllerFetch, 'fixture', 'https://outside.invalid'))[0],
   403,
 )
-const [ok, result] = await call('identity.session')
-assert.equal(ok, 200)
-assert.equal(result.value.signedIn, false)
-assert.equal((await call('identity.login'))[0], 500)
+// A retired id is refused to a stranger like any other operation.
+assert.equal((await call('identity.session'))[0], 401)
 
 process.env.READER_TOKEN = 'test-reader'
 for (const [id, status] of [
   ['bootstrap', 200],
-  ['identity.session', 200],
+  ['shell.login_shell', 200],
   ['apply', 403],
-  ['identity.logout', 403],
+  ['identity.session', 403],
   ['apps.variable_reveal', 403],
 ]) {
   const read = Buffer.from(
@@ -74,7 +73,7 @@ for (const [id, status] of [
 // A controller deployment must not serve the old UI on either transport.
 process.env.CONTROLLER_API_ONLY = '1'
 for (const fetcher of [app.fetch.bind(app), controllerFetch]) {
-  for (const path of ['/', '/apps', '/login', '/_serverFn/test', '/assets/test.js']) {
+  for (const path of ['/', '/apps', '/access', '/_serverFn/test', '/assets/test.js']) {
     const response = await fetcher(new Request(`https://controller.invalid${path}`))
     assert.equal(response.status, 404, path)
   }

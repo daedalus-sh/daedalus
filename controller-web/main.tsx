@@ -23,9 +23,9 @@ async function start() {
 }
 start().catch((error) => {
   const failure = error instanceof ControllerError ? error : new ControllerError('unavailable')
-  // Signed out: go straight to the sign-in page, which returns here after.
-  if (failure.code === 'sign-in' && location.pathname !== '/login') {
-    location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search))
+  // Signed out: go straight to the controller's sign-in page (6.4.5 retired /login).
+  if (failure.code === 'sign-in' && !location.pathname.startsWith('/access')) {
+    location.replace('/access/sign-in')
     return
   }
   const link = document.createElement('a')

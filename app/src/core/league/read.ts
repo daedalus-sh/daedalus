@@ -41,7 +41,6 @@ export type LeagueLive = {
   machines: LeagueMachine[]
   policy: {
     frameGames: number
-    gamesKept: number
   }
 }
 

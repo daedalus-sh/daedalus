@@ -48,14 +48,10 @@ fn routes_are_closed() {
         route(&c, &Method::POST, "/operations/apply"),
         Operation("apply")
     );
-    assert_eq!(
-        route(&c, &Method::GET, "/api/auth/callback/pocket-id"),
-        Resource
-    );
-    assert_eq!(
-        route(&c, &Method::POST, "/api/auth/callback/pocket-id"),
-        Missing
-    );
+    // The panel's legacy sign-in is gone (6.4.5): nothing under /api/auth.
+    for method in [Method::GET, Method::POST] {
+        assert_eq!(route(&c, &method, "/api/auth/callback/pocket-id"), Missing);
+    }
     assert_eq!(route(&c, &Method::GET, "/settings/network"), Page);
 }
 
@@ -643,7 +639,10 @@ async fn dispatch_view_shows_owner_reason_and_pending() {
             file(r#"{"tab.read":"node"}"#),
             "tab.read: the app no longer serves",
         ),
-        (file(r#"{"identity.login":"rust"}"#), "stays legacy"),
+        (
+            file(r#"{"shell.login_shell":"rust"}"#),
+            "no Rust handler for shell.login_shell",
+        ),
         (Some(b"{".to_vec()), "site/dispatch.json is invalid"),
         (
             Some(br#"{"managedBy":"daedalus","version":2,"operations":{}}"#.to_vec()),

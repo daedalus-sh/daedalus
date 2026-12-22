@@ -60,7 +60,7 @@ export const Route = createRootRoute({
   // how each looks is the shell's copy of the trusted views. Remembered like
   // the shell, and read beside it.
   loader: async ({ location }) => {
-    if (location.pathname === '/login' || isAccessPage(location.pathname))
+    if (isAccessPage(location.pathname))
       return {
         ...(await fetchLoginShell()),
         modules: null,

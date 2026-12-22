@@ -15,73 +15,7 @@ impl Table {
     }
 }
 
-/// The migration that says the store owns `providers.box`.
-const OWNED_SETTINGS: &str = "box_settings";
-
-fn settings_owned(tx: &Connection) -> Result<bool> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM migrations WHERE area=?)",
-        [OWNED_SETTINGS],
-        |r| r.get(0),
-    )?)
-}
-
-/// The value of a `settings` row image.
-fn setting_value(image: &str) -> Result<Value> {
-    let mut row: Value = serde_json::from_str(image).context("a setting that is not JSON")?;
-    Ok(row["value"].take())
-}
-
 impl Store {
-    /// Whether the store owns `providers.box` (`own_settings`).
-    pub fn settings_owned(&self) -> Result<bool> {
-        settings_owned(&self.0)
-    }
-
-    /// Take `providers.box` over from the app's `settings` table, once. A
-    /// store the follower fed owns the row only when its copy holds what the
-    /// app's row holds: `app` is that row's image, empty when there is none,
-    /// and None (not read yet) refuses. A store no follower ever fed (a
-    /// fresh host) has nothing to compare.
-    pub fn own_settings(&mut self, app: Option<&str>) -> Result<()> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if settings_owned(&tx)? {
-            return Ok(());
-        }
-        ensure_rows(&tx)?;
-        let followed: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='game_history_position')",
-            [],
-            |r| r.get(0),
-        )?;
-        if followed {
-            let app = app
-                .context("the app's providers.box was not read yet")?
-                .trim();
-            let copy: Option<String> = tx
-                .query_row(
-                    "SELECT image FROM game_history_rows WHERE source='settings' AND identity='[\"providers.box\"]'",
-                    [],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let app = (!app.is_empty()).then(|| setting_value(app)).transpose()?;
-            let copy = copy.as_deref().map(setting_value).transpose()?;
-            ensure!(
-                app == copy,
-                "the store's providers.box is behind the app's row: not taken over"
-            );
-        }
-        tx.execute(
-            "INSERT INTO migrations(area,version) VALUES(?,1)",
-            [OWNED_SETTINGS],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
     /// The game loop's writes under the Rust owner, in one transaction:
     /// each image replaces its row, each deletion removes one (a row
     /// already gone is no error: a prune may race a game's end). A
@@ -153,10 +87,6 @@ impl Store {
         }
         require(tx, f, false)?;
         ensure_rows(tx)?;
-        ensure!(
-            changes.iter().all(|c| c.table != Table::Settings) || settings_owned(tx)?,
-            "providers.box is not the store's yet: its carry-over was not confirmed"
-        );
         {
             let mut put = tx.prepare(
                 "INSERT INTO game_history_rows VALUES(?,?,?)

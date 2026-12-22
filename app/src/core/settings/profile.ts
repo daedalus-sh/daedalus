@@ -20,10 +20,11 @@ import type { Account, Profile, ProfilePatch, ProfileRead } from './types'
 // API with the static API key (DASH_POCKETID_KEY), the sanctioned path for
 // state that lives inside an app.
 //
-// WHICH account is decided by the request's session, never by the page: it
-// carries the OIDC `sub` (Pocket ID's user id, stable across a rename and an
-// email edit). Nothing here takes an account id from the client, so a request
-// can only ever reach the account it signed in as.
+// WHICH account is decided by the request, never by the page: the OIDC `sub`
+// (Pocket ID's user id, stable across a rename and an email edit). Nothing
+// here takes an account id from the client, so a request can only ever reach
+// the account it signed in as. Since 6.4.5 no sign-in carries one
+// (server/profile.ts `who`), so every read answers NO_IDENTITY.
 //
 // One trap shapes the write. PUT /api/admin/users/:id is the ADMIN update, and for
 // an admin editing another account Pocket ID applies `isAdmin`, `disabled` and
@@ -35,7 +36,7 @@ import type { Account, Profile, ProfilePatch, ProfileRead } from './types'
 // with them) along with a name change. `userGroupIds` is left out; that
 // endpoint ignores it.
 
-/** Who a request signed in as, per its session. */
+/** The Pocket ID account a request is bound to, or none. */
 export type Who = { sub: string | null }
 
 type PocketUser = {
@@ -172,7 +173,7 @@ const NO_IDENTITY: Found = {
   reason: {
     status: null,
     message:
-      'This request carries no signed-in identity, so it did not come through the Pocket ID gate.',
+      'No Pocket ID account is bound to this sign-in, so there is no profile to read or change here.',
   },
 }
 

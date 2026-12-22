@@ -177,7 +177,6 @@ mod tests {
         let file = dir.join("core.sqlite");
         let mut store = daedalus_store::Store::open(&file).unwrap();
         mirror::converge(&mut store).unwrap();
-        store.own_settings(None).unwrap();
         let mut reader = Reader::open(&file).unwrap();
         assert!(stored(&mut reader).unwrap().is_none());
         let owner = store.machines_owner().unwrap().unwrap();

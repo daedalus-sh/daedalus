@@ -228,24 +228,6 @@ impl Tables for Memory {
             })
             .collect())
     }
-    fn aoe_games(&mut self) -> Result<Vec<(String, String)>> {
-        Ok(self
-            .of(Table::AoeGames)
-            .iter()
-            .map(|g| {
-                let text = |k| match get(g, k) {
-                    J::Str(s) => Some(String::from_utf16_lossy(&s)),
-                    _ => None,
-                };
-                (
-                    text("key").unwrap(),
-                    text("started_at")
-                        .or(text("updated_at"))
-                        .unwrap_or_default(),
-                )
-            })
-            .collect())
-    }
     fn aoe_names(&mut self) -> Names {
         Names::default()
     }
@@ -426,8 +408,9 @@ fn league_keeps_three_games_of_frames() -> Result<()> {
     // (The fifth is pruned for before its own first frame, as in Node.)
     assert_eq!(with, vec![2.0, 3.0, 4.0, 5.0]);
     assert_eq!(t.of(Table::LeagueGames).len(), 5);
-    assert_eq!(league::prune(&mut t, 3, 2)?, (1, 3));
-    assert_eq!(t.of(Table::LeagueGames).len(), 2);
+    assert_eq!(league::prune(&mut t, 3)?, 1);
+    // Every game's own row stays (decision 13).
+    assert_eq!(t.of(Table::LeagueGames).len(), 5);
     Ok(())
 }
 

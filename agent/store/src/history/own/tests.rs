@@ -8,7 +8,6 @@ const LEGACY: Fence = Fence {
 };
 const GAME: &str = r#"{"game_id":7,"frames":1}"#;
 const GAME2: &str = r#"{"game_id":7,"frames":2}"#;
-const BOX: &str = r#"{"key": "providers.box", "value": {"subgen": {"offer": true, "models": {}}}, "updated_at": "2026-10-08T00:00:00+00:00"}"#;
 
 /// The family handed to Rust, on a store that has no owner yet.
 pub(in crate::history) fn rust(store: &mut Store) -> Result<Fence<'static>> {
@@ -72,66 +71,6 @@ fn only_the_running_owner_writes() -> Result<()> {
         .write_games(owner, &[up(Table::LeagueGames, GAME)])
         .is_err());
     assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
-    Ok(())
-}
-
-/// What the follower left: its position's table, and the copy of the row.
-fn followed(store: &mut Store, copy: Option<&str>) -> Result<()> {
-    store.converge_history()?;
-    store.0.execute_batch(
-        "CREATE TABLE game_history_position(singleton INTEGER PRIMARY KEY, epoch BLOB, position INTEGER)",
-    )?;
-    if let Some(image) = copy {
-        store.0.execute(
-            "INSERT INTO game_history_rows VALUES('settings','[\"providers.box\"]',?)",
-            [image],
-        )?;
-    }
-    Ok(())
-}
-
-/// The live value carries over by itself, and only when the copy holds what
-/// the app's row holds; until then no write.
-#[test]
-fn the_box_providers_are_taken_over_only_when_current() -> Result<()> {
-    let d = dir("settings");
-    let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    let owner = rust(&mut store)?;
-    followed(&mut store, Some(BOX))?;
-    let newer = BOX.replace("true", "false");
-    // Not read yet, no row, another value: each refused, and nothing written.
-    for behind in [None, Some(""), Some(newer.as_str())] {
-        assert!(store.own_settings(behind).is_err());
-        assert!(!store.settings_owned()?);
-        assert!(store
-            .write_games(owner, &[up(Table::Settings, &newer)])
-            .is_err());
-    }
-    assert_eq!(store.game_images(Table::Settings)?, [BOX]);
-    store.own_settings(Some(&format!("{BOX}\n")))?;
-    assert_eq!(store.game_images(Table::Settings)?, [BOX]);
-    store.write_games(owner, &[up(Table::Settings, &newer)])?;
-    // Owned once: the app's old row is not looked at again.
-    store.own_settings(Some(BOX))?;
-    assert_eq!(store.game_images(Table::Settings)?, [newer]);
-    Ok(())
-}
-
-/// A copy without the row is behind an app that has one, and current with
-/// an app that has none; a store never fed has nothing to wait for.
-#[test]
-fn a_missing_row_and_a_fresh_host() -> Result<()> {
-    let d = dir("fresh");
-    let mut fed = Store::open(&d.0.join("fed.sqlite"))?;
-    followed(&mut fed, None)?;
-    assert!(fed.own_settings(Some(BOX)).is_err());
-    fed.own_settings(Some("\n"))?;
-    assert!(fed.settings_owned()?);
-    let mut fresh = Store::open(&d.0.join("fresh.sqlite"))?;
-    let owner = rust(&mut fresh)?;
-    fresh.own_settings(None)?;
-    fresh.write_games(owner, &[up(Table::Settings, BOX)])?;
-    assert_eq!(fresh.game_images(Table::Settings)?, [BOX]);
     Ok(())
 }
 

@@ -1,13 +1,13 @@
-import { legacySignInOff } from '../core/controller-person'
 import { reportEnvOnce } from './env'
 import { countCall } from './legacy-calls'
 import { enrollmentOwner } from './legacy-enrollment'
 
 // The process's own work, the part no request asks for: the environment's
-// startup report, the minute's expired pairing cleanup and the break-glass
-// login's setup token. The build scheduler and the workspace icon export are
-// the controller's since 6.8.6; the gateway sync, the runners' dispatcher and
-// the controller link's minute since 6.3.6.
+// startup report and the minute's expired pairing cleanup. The build
+// scheduler and the workspace icon export are the controller's since 6.8.6;
+// the gateway sync, the runners' dispatcher and the controller link's minute
+// since 6.3.6; the break-glass login's setup token went with that login in
+// 6.4.5 (the controller's recovery key and console code are the way in).
 //
 // `start()` runs once per process, when it is ready to serve: from server.mjs
 // once the listener is up (through src/server.ts, the bundle's entry), and in
@@ -46,16 +46,7 @@ export function start(): void {
     enrollmentOwner() === 'legacy' ? setInterval(sweepExpired, CONTROLLER_LINK_EVERY_MS) : null
   link?.unref()
   holder[SLOT] = { link }
-  // The break-glass login's setup token, minted and printed only while
-  // site.json turns the login on and no admin exists. With the legacy panel
-  // sign-in off (6.4.5, PANEL_SIGNIN=controller) that login is shut, so the
-  // job is not run at all: no count, no read of the admins. The controller's
-  // recovery key and console code (6.4.4) are the way in then.
-  if (legacySignInOff()) return
-  countCall('job', 'setup-token')
-  void import('../core/local-login').then((m) => m.announceSetupTokenOnce()).catch(() => {})
 }
-
 /** Stop every timer `start()` armed. Work already running finishes on its own. */
 export function stop(): void {
   const slot = holder[SLOT]

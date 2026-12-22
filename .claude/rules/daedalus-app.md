@@ -49,12 +49,11 @@ A service that runs and appears nowhere is a bug, the same as a broken page.
   `tab-views.tsx`) /
   `apps.new.tsx`, `apps_.$name.builds.$id.tsx` (one build: its log,
   facts and cancel), `settings.tsx`, `claude.tsx`, `profile.tsx`,
-  `login.tsx` (where a visitor with no session lands: straight on to the
-  identity provider, or the break-glass form when site.json turns it on —
-  `core/local-login.ts`), and `settings_.github.callback.ts`,
+  the controller's sign-in pages `access.*.tsx` (the only sign-in since
+  6.4.5), and `settings_.github.callback.ts`,
   where GitHub returns the App manifest's `?code&state`. The `api.*.ts`
   server routes are only what an
-  outside caller needs — healthz, the sign-in (`api.auth.$`), the GitHub push webhook, a Mac's
+  outside caller needs — healthz, the GitHub push webhook, a Mac's
   log-in (`agent/enroll`), a phone's pairing (`node/pair`), the native
   app's API (`v1/$`, one splat), app-icon, profile-picture, and the two image
   servers — `shot-run` for a
@@ -140,8 +139,8 @@ A service that runs and appears nowhere is a bug, the same as a broken page.
   from it on purpose.
 - `src/core/` — server-only decisions, imported dynamically like
   `lib/repo/*`. `ctx.ts` is the capability set above; `auth.ts` /
-  `session.ts` / `authz.ts` are who is calling and whether they may (the
-  Auth.js session over `oidc-config.ts`, `assertAdmin`, and
+  `controller-person.ts` / `authz.ts` are who is calling and whether they
+  may (the controller's word on its socket, `assertAdmin`, and
   `assertMachineActor` for the MCP token and a node's token); `builds/` is the
   scheduler, dispatch, sweep and GitHub reporting. `core/settings/` is the
   read-only reader behind `/settings` (`index.ts` assembles env +

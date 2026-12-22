@@ -7,8 +7,8 @@ import {
   withMetricInputs,
 } from './bridge'
 import { legacy } from './legacy.gen'
+import { originOf } from './origin'
 import { verdictOf } from './request-gate'
-import { originOf } from './session'
 import { selectStatus, withStatusInputs } from './status-inputs'
 
 const headers = { 'cache-control': 'no-store' }

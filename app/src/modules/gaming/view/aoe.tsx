@@ -55,7 +55,7 @@ export function AoeView({ data }: { data: Extract<GamingData, { tab: 'aoe' }> })
         {m !== null && <ScreenBoard m={m} game="aoe" alt="The Age of Empires game window" />}
         {live.game !== null && <GameBoards game={live.game} />}
         <GamesBoard games={games.games} playing={live.game?.key ?? null} />
-        <ReaderBoard machines={live.machines} storage={games.storage} kept={live.gamesKept} />
+        <ReaderBoard machines={live.machines} storage={games.storage} />
       </BoardGrid>
     </>
   )
@@ -185,16 +185,14 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
 function ReaderBoard({
   machines,
   storage,
-  kept,
 }: {
   machines: AoeMachine[]
   storage: { table: string; bytes: number; rows: number }[]
-  kept: number
 }) {
   if (machines.length === 0) return null
   const total = storage.reduce((n, s) => n + s.bytes, 0)
   return (
-    <Board title="Readers" span={12} aside={`${bytes(total)} kept · newest ${String(kept)} games`}>
+    <Board title="Readers" span={12} aside={`${bytes(total)} kept`}>
       {machines.map((m) => (
         <Facts
           key={m.id}

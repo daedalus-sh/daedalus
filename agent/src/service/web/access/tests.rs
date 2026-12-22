@@ -1140,8 +1140,9 @@ async fn legacy_sign_in_off_decides_everything() {
     assert_eq!(res.status(), 302);
     assert_eq!(res.headers()[header::LOCATION], "/access/sign-in");
 
-    // The way back: `alongside` again. Node decides without our session,
-    // hears no person from us, and its doors are served again.
+    // `alongside`, which nix refuses since the legacy sign-in went (6.4.5):
+    // Node decides without our session and hears no person from us, and
+    // Auth.js's endpoints are no route at all.
     let mut back = fixture("only-back", HOST, ORIGIN, true);
     let live = Arc::get_mut(&mut back.web).unwrap();
     live.dispatch = dispatch::State::start(r#"{"settings.timezones":"rust"}"#, "").unwrap();
@@ -1150,11 +1151,11 @@ async fn legacy_sign_in_off_decides_everything() {
     let res = send(web.clone(), get(HOST, "/login", None)).await;
     assert_eq!(text(res).await, "shell");
     let res = send(web.clone(), get(HOST, "/api/auth/start", None)).await;
-    assert_eq!(res.status(), 401, "Node's");
+    assert_eq!(res.status(), 404, "no route");
     let res = send(web.clone(), operation("roles.list", None, &forged)).await;
     assert_eq!(res.status(), 401, "Node's");
     let heard = node.await.unwrap();
-    assert_eq!(heard.len(), 2);
+    assert_eq!(heard.len(), 1);
     assert!(heard
         .iter()
         .all(|(_, _, person, role)| person.is_none() && role.is_none()));
@@ -1195,8 +1196,9 @@ async fn the_login_page_read_is_ours_with_the_legacy_sign_in_off() {
         let answer = text(res).await;
         assert!(answer.contains(r#""theme":{"presetId":"#), "{answer}");
     }
+    // The legacy sign-in's own read is no operation at all since 6.4.5.
     let res = send(web.clone(), operation("identity.session", None, &[])).await;
-    assert_eq!(res.status(), 401);
+    assert_eq!(res.status(), 404);
 }
 
 #[test]

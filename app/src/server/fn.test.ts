@@ -22,13 +22,9 @@ const DIR = 'src/server'
  * The POSTs with no admin check, as `file:export`. Each is a door a caller
  * passes through BEFORE they can be an admin, and its definition says why.
  */
-const PUBLIC_POSTS = new Set([
-  // The break-glass local login (core/local-login.ts): the caller has no
-  // identity yet, and getting one is the point. site.json gates it instead.
-  'local-login.ts:localSetupFn',
-  'local-login.ts:localLoginFn',
-  'local-login.ts:localLogoutFn',
-])
+// None since 6.4.5: the break-glass local login was the last, and the
+// controller now holds every way to get an identity.
+const PUBLIC_POSTS = new Set<string>([])
 
 const BUILDERS = ['readFn', 'adminFn', 'publicFn'] as const
 

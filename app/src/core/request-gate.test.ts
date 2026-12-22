@@ -173,10 +173,10 @@ describe('the gate', () => {
     expect((await gate(req('/api/auth/start'), yes))?.status).toBe(403)
   })
 
-  it('sends a page with no session to sign in, and back to where it was', async () => {
+  it('sends a page with no session to the controller’s sign-in', async () => {
     const r = await gate(req('/settings?tab=network', proved), no)
     expect(r?.status).toBe(302)
-    expect(r?.headers.get('location')).toBe('/login?next=%2Fsettings%3Ftab%3Dnetwork')
+    expect(r?.headers.get('location')).toBe('/access/sign-in')
   })
 
   it('answers 401 to what is not a page: a read, an image, an API', async () => {
@@ -191,10 +191,10 @@ describe('the gate', () => {
 })
 
 describe('what a proxied request reaches with no session', () => {
-  it('is the way to get one', () => {
-    expect(isOpen(req('/login'))).toBe(true)
-    expect(isOpen(req('/api/auth/start'))).toBe(true)
-    expect(isOpen(req('/api/auth/callback/pocket-id'))).toBe(true)
+  it('is not the retired legacy sign-in (6.4.5)', () => {
+    for (const path of ['/login', '/api/auth/start', '/api/auth/callback/pocket-id']) {
+      expect(isOpen(req(path)), path).toBe(false)
+    }
   })
 
   it('includes the controller’s own sign-in pages, read only, and nothing under them', () => {

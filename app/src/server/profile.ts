@@ -1,11 +1,11 @@
+import type { Who } from '../core/settings/profile'
 import type { Account, OperatorAccount, ProfilePatch, ProfileRead } from '../core/settings/types'
 import { asValidator, is, literal, obj, withMessage } from '../lib/contract/decode'
 import { PICTURE_TYPES } from '../lib/profile-fields'
 import { adminFn, readFn } from './fn'
 
 // Server functions behind the Profile page — see core/settings/profile.ts.
-// Each resolves the account from the session of the request making it; none
-// takes an account id from the page.
+// None takes an account id from the page (see `who`).
 
 // `satisfies` rather than a bare `as const`: a key here that ProfilePatch
 // lacks is a compile error, not a validator that lets through a field
@@ -20,16 +20,14 @@ const PATCH_KEYS = [
 ] as const satisfies readonly (keyof ProfilePatch)[]
 
 /**
- * The account this request is for: the session's subject, or null. Not
- * `context.actor` — that is the label a record carries, which a break-glass
- * session also has; the profile store keys on the claim itself.
+ * The Pocket ID account this request is for. Since wave 6.4.5 none: the
+ * profile store keys on the IdP's `sub`, which only the retired Auth.js
+ * session carried, and the controller's person (core/controller-person.ts)
+ * is a username with no Pocket ID account bound to it. Every Profile read
+ * and save answers that no identity came, until Profile moves to the
+ * controller (an open question on the 6.4.5 card).
  */
-async function who() {
-  const { getRequest } = await import('@tanstack/react-start/server')
-  const { sessionOf } = await import('../core/session')
-  const session = await sessionOf(getRequest())
-  return { sub: session?.sub ?? null }
-}
+const who = async (): Promise<Who> => ({ sub: null })
 
 export const fetchProfile = readFn.handler(async ({ context }): Promise<ProfileRead> => {
   const { readProfile } = await import('../core/settings/profile')

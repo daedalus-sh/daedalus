@@ -11,7 +11,6 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.daedalus-minimal` | The control plane and the platform evaluate with the catalog off but for what the control plane needs (`apps`, `registry`, `traefik`; `gatus` for the example site), so neither reaches into a module a host may leave off | `example-host/` + `daedalus-minimal/` |
 | `checks.host-scripts` | The root verbs' scripts, run in the sandbox against temp git repos with nixos-rebuild, curl and gpg stubbed: `site_commit` commits only the files it names; an Apply whose build fails restores its files and never switches; `as_operator` under a unit that is not root runs the command itself, never setpriv | `nix/stacks/daedalus/host/` (`host-scripts/test.sh`) |
 | `checks.agent-scripts` | Every host agent script mkAgent assembles from `nix/stacks/daedalus/host/` (and each app's deploy script) passes shellcheck: the scripts are BUILT, which is when `writeShellApplication` runs it. Only the scripts; their runtime inputs come from the binary cache | `example-host/` with the builder on (`agent-scripts/`) |
-| `checks.history-capture` | The history change stream's removal keeps the app's `providers.box` row in a file before the stream goes, takes its reader's login, and runs again without harm | `nix/stacks/daedalus/assets/history-capture.sh` |
 
 `checks.formatting` (nixfmt, statix, deadnix) is defined in `flake.nix`.
 

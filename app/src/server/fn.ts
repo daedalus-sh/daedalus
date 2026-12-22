@@ -104,7 +104,8 @@ export const adminFn = createServerFn({ method: 'POST' }).middleware([
 
 /**
  * A POST with NO admin check. Only for a door a caller must pass through
- * before they can be an admin (server/local-login.ts). Every use carries a
+ * before they can be an admin; none is left since 6.4.5, when the controller
+ * took every way to get an identity. Every use carries a
  * comment saying why, and `server/fn.test.ts` holds the list — adding one
  * means editing that list in the same review.
  */

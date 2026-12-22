@@ -13,7 +13,7 @@ const { invoke, state } = vi.hoisted(() => ({
 }))
 vi.mock('./authz', () => ({ authorize: async () => state }))
 vi.mock('./request-gate', () => ({ verdictOf: () => state.verdict }))
-vi.mock('./session', () => ({ originOf: () => 'https://controller.invalid' }))
+vi.mock('./origin', () => ({ originOf: () => 'https://controller.invalid' }))
 vi.mock('./legacy.gen', () => ({
   legacy: new Map([
     ['profile.account', { admin: false, call: invoke }],

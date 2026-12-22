@@ -35,7 +35,7 @@ const mocks: Record<string, string> = {
   '../../lib/repo/league':
     'export const listGames=async(l)=>globalThis.__games(l); export const sizes=async()=>globalThis.__sizes',
   './ingest':
-    'export const FRAME_GAMES=3, GAMES_KEPT=200; export const latest=async()=>globalThis.__latest',
+    'export const FRAME_GAMES=3; export const latest=async()=>globalThis.__latest',
 }
 registerHooks({
   resolve(id, ctx, next) {

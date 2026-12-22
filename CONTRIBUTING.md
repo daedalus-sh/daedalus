@@ -101,8 +101,9 @@ header-setting browser extension does it for a browser, `-H` for `curl`.
 
 Beside that proof the app trusts traefik's forward-auth headers
 (`X-Forwarded-User`, `X-Forwarded-Email`, `X-Forwarded-Groups`;
-`core/auth.ts`); it has no auth of its own beyond a break-glass password
-login that stays off unless site.json turns it on (`core/local-login.ts`).
+`core/auth.ts`); it has no auth of its own. (On a box, since wave 6.4.5, the
+controller's sign-in is the only one, and it names the person on its socket:
+`core/controller-person.ts`.)
 Without them the account button at the foot of the rail reads `Account`
 with no name, and every write refuses: mutations need the `admins` group.
 Setting them by hand (`X-Forwarded-Groups: ["admins"]`) is how
@@ -164,9 +165,8 @@ dev and `sha256(file--function)` in a build, so the two modes never share
 one, and moving a file changes its id in both — a tab opened before a
 deploy that moved a file gets a failed call until it reloads.
 
-A build bundles every dependency into `dist/server` except
-`@node-rs/argon2` (a native addon). Running it therefore needs only
-`srvx`, `drizzle-orm`, `postgres` and `@node-rs/argon2` installed — 12 MB —
+A build bundles every dependency into `dist/server`. Running it therefore
+needs only `srvx`, `drizzle-orm` and `postgres` installed —
 not the 189 MB dev install. **That is what `dependencies` in `package.json`
 means here**: the packages the server resolves at run time, which
 `pnpm install --prod` gives the image. React, the router, radix, zod and the

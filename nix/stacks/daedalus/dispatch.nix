@@ -81,11 +81,8 @@ let
   );
   signIn =
     id:
-    builtins.elemAt browser.${id} 3 == "publicFn"
-    || builtins.elem id [
-      "identity.session"
-      "shell.login_shell"
-    ];
+    # The sign-in page's shell; the legacy sign-in's identity.* went in 6.4.5.
+    builtins.elemAt browser.${id} 3 == "publicFn" || id == "shell.login_shell";
   compared = builtins.fromJSON (
     builtins.readFile ../../../agent/controller-core/catalog/compared-inputs.json
   );

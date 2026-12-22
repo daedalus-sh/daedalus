@@ -1,7 +1,7 @@
 //! core/aoe/ingest.ts, written into the copy: a machine's reader into
 //! `aoe_clients`, a game's lobby, batches of operations and status into
-//! `aoe_games` and `aoe_ops`, the list's summary every `SUMMARY_EVERY_MS`
-//! and at the end, and the newest `GAMES_KEPT` games kept.
+//! `aoe_games` and `aoe_ops`, and the list's summary every `SUMMARY_EVERY_MS`
+//! and at the end. Every game is kept (decision 13).
 use super::super::frames::aoe_summary;
 use super::super::reports::J;
 use super::jsonb;
@@ -9,7 +9,6 @@ use super::{at, s16, set, Tables, Write};
 use anyhow::{Context, Result};
 use daedalus_store::history::Table;
 
-pub(super) const GAMES_KEPT: usize = 500;
 const IN_MEMORY: usize = 4;
 const SUMMARY_EVERY_MS: f64 = 15_000.0;
 
@@ -178,12 +177,6 @@ impl Aoe {
                     }
                 }
                 put_game(t, &key, cols)?;
-                if flag("ended") {
-                    let gone = prune(t, GAMES_KEPT)?;
-                    if gone > 0 {
-                        tracing::info!(gone, "aoe: kept the newest {GAMES_KEPT} games");
-                    }
-                }
             }
             _ => {}
         }
@@ -284,29 +277,6 @@ fn put_ops(t: &mut dyn Tables, key: &str, first: f64, ops: &[J]) -> Result<()> {
         ]),
     ));
     t.write(writes)
-}
-
-/// `prune(games)`: the newest `games` kept, with their operations.
-pub(super) fn prune(t: &mut dyn Tables, games: usize) -> Result<usize> {
-    let mut all = t.aoe_games()?;
-    if all.len() < games {
-        return Ok(0);
-    }
-    all.sort_by(|a, b| b.1.cmp(&a.1));
-    let doomed: Vec<String> = all.into_iter().skip(games).map(|g| g.0).collect();
-    if doomed.is_empty() {
-        return Ok(0);
-    }
-    let mut writes = vec![];
-    for key in &doomed {
-        // The operations go with their game (ON DELETE CASCADE).
-        for f in t.aoe_ops_firsts(key)? {
-            writes.push(Write::delete(Table::AoeOps, ops_key(key, f)));
-        }
-        writes.push(Write::delete(Table::AoeGames, game_key(key)));
-    }
-    t.write(writes)?;
-    Ok(doomed.len())
 }
 
 /// `putName(kind, id, name)`: an empty name forgets it.

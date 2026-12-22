@@ -1,52 +1,37 @@
 import { getRequest } from '@tanstack/react-start/server'
 import type { Result } from '../lib/result'
-import { type Actor, isAdmin, NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
-import { type ControllerPerson, controllerPerson, legacySignInOff } from './controller-person'
-import { type LocalIdentity, localIdentity } from './local-login'
-import { sessionOf } from './session'
+import { type Actor, NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
+import { type ControllerPerson, controllerPerson } from './controller-person'
 
 // Who may CHANGE this box, as opposed to who is signed in.
 //
-// This module reads the session and the break-glass login, so the seam reaches
-// it only through server/fn.ts's `adminOnly`, with `await import`.
+// The seam reaches this module only through server/fn.ts's `adminOnly`, with
+// `await import`.
 //
-// Authorization exists one layer earlier too: core/session.ts gives a session
-// only to `admins`, and the Pocket ID client refuses everyone else before that.
-// This module is defence in depth at the thing that actually writes, which
-// matters the day either of those is widened.
+// THE CONTROLLER DECIDES FIRST. Since wave 6.4.5 the panel has no sign-in of
+// its own: the controller's session (agent/src/service/web/access.rs) checks
+// every operation's role before forwarding it, and tells this process who the
+// browser is (core/controller-person.ts). An owner is an admin here; a member
+// or a guest carries that role and nothing more. This module is defence in
+// depth at the thing that actually writes.
 //
 // MACHINE CALLERS DO NOT USE THE GATE ABOVE. /api/v1 (a node's token)
-// authenticates something that has no session to carry groups. It keeps its
+// authenticates something that has no session to carry a role. It keeps its
 // own auth, and since it drives the same write flows as the buttons it
 // reaches its own narrow door at the bottom of this file (assertMachineActor).
 // /mcp is the controller's alone (6.9.5), the GitHub webhook too (6.8.6).
-//
-// WITH THE LEGACY SIGN-IN OFF (6.4.5, PANEL_SIGNIN=controller) neither the
-// IdP's session nor the break-glass one is read: the controller decided the
-// request before forwarding it and says who the browser is
-// (core/controller-person.ts). An owner is an admin; a member or a guest
-// carries that role and nothing more.
 
 /** What an authorization decision knows. */
 export type Authorization = {
-  /** Reserved for an explicit person grant. A session alone proves no membership. */
+  /** The controller's role for a person who is not an owner. */
   role?: 'member' | 'guest'
   /** The signed-in actor, or the refusal from the identity gate. */
   actor: Actor
-  /** Whether the session carries the admin group. */
+  /** Whether the person is an owner. */
   admin: boolean
 }
 
-/**
- * The decision a break-glass local session yields (core/local-login.ts): the
- * same shape a session produces, with `admins` implied. Pure, so the claim
- * that such a session passes `assertAdmin()` is one test.
- */
-export function localAuthorization(identity: LocalIdentity): Authorization {
-  return { actor: { ok: true, value: identity.actor }, admin: true }
-}
-
-/** The decision the controller's word yields, once the legacy sign-in is off. */
+/** The decision the controller's word yields. */
 export function personAuthorization(person: ControllerPerson | null): Authorization {
   if (person === null) return { actor: { ok: false, reason: NO_ACTOR_REASON }, admin: false }
   const actor: Actor = { ok: true, value: person.username }
@@ -55,36 +40,14 @@ export function personAuthorization(person: ControllerPerson | null): Authorizat
     : { actor, admin: false, role: person.role }
 }
 
-/**
- * The IdP's session first, the local one second: it is only consulted when the
- * request carries no session, and it answers null without reading a cookie
- * unless site.json turns the login on.
- */
-export const decide = async (
-  actor: Actor,
-  groups: string[],
-  local: () => Promise<LocalIdentity | null>,
-): Promise<Authorization> => {
-  if (!actor.ok) {
-    const identity = await local()
-    if (identity !== null) return localAuthorization(identity)
-  }
-  return { actor, admin: isAdmin(groups) }
-}
-
 /** The decision for the request this server function is running inside. */
 export async function authorize(): Promise<Authorization> {
-  if (legacySignInOff()) return personAuthorization(controllerPerson(getRequest()))
-  const session = await sessionOf(getRequest())
-  const actor: Actor =
-    session === null ? { ok: false, reason: NO_ACTOR_REASON } : { ok: true, value: session.email }
-  return decide(actor, session?.groups ?? [], () => localIdentity(undefined, getRequest()))
+  return personAuthorization(controllerPerson(getRequest()))
 }
 
-/** Whether a request carries either session: the request gate's question. */
+/** Whether the controller names a person for this request: the request gate's question. */
 export async function signedIn(request: Request): Promise<boolean> {
-  if (legacySignInOff()) return controllerPerson(request) !== null
-  return (await sessionOf(request)) !== null || (await localIdentity(undefined, request)) !== null
+  return controllerPerson(request) !== null
 }
 
 /**
@@ -92,8 +55,8 @@ export async function signedIn(request: Request): Promise<boolean> {
  * it refuses with.
  *
  * Order matters: an absent identity is reported as an absent identity even
- * when the group check would also have failed, because "you are not signed in"
- * and "you are not an admin" send the operator to different places.
+ * when the role check would also have failed, because "you are not signed in"
+ * and "you are not an owner" send the operator to different places.
  */
 export function allow(decision: Authorization): Result<string> {
   if (!decision.actor.ok) return decision.actor
@@ -112,10 +75,10 @@ async function requireAdmin(): Promise<Result<string>> {
  * This is the form every `adminFn` runs (server/fn.ts `adminOnly`), and the
  * choice is deliberate. lib/result.ts's
  * rule is `throw` when the caller can do nothing and `Result` when the refusal
- * is an answer worth rendering — and a refusal here is the first kind. Someone
- * outside `admins` cannot get a session at all, so a mutation that refuses is
- * reporting a broken gate or a widened client, not a decision the person can
- * revisit by editing a form.
+ * is an answer worth rendering — and a refusal here is the first kind. The
+ * controller refuses a non-owner before forwarding an owner's operation, so a
+ * mutation that refuses here is reporting a broken gate, not a decision the
+ * person can revisit by editing a form.
  *
  * It also keeps the wiring honest: the admin functions return many different
  * shapes, and threading a refusal through each would mean changing every one
@@ -179,8 +142,8 @@ export type MachineProof = {
  *
  * Mirrors `assertAdmin()`'s contract deliberately — same return type, same
  * failure mode, so a write flow reads identically whichever door reached it —
- * and shares none of its mechanism, because there is no session and no group
- * header to read.
+ * and shares none of its mechanism, because there is no person for the
+ * controller to name.
  */
 export function assertMachineActor(proof: MachineProof): string {
   if (proof.door !== 'node-token') throw new Error('unknown machine door')

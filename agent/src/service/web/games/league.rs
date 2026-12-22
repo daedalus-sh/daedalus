@@ -14,7 +14,6 @@ use daedalus_store::history::Table;
 use std::collections::HashMap;
 
 pub(super) const FRAME_GAMES: usize = 3;
-pub(super) const GAMES_KEPT: usize = 200;
 const FULL_EVERY: u32 = 60;
 const LIVE_WRITE_MS: f64 = 10_000.0;
 
@@ -358,11 +357,10 @@ fn switch_game(
         s => s.clone(),
     };
     if previous.is_some() {
-        let (frames, games) = prune(t, FRAME_GAMES, GAMES_KEPT)?;
-        if frames > 0 || games > 0 {
+        let frames = prune(t, FRAME_GAMES)?;
+        if frames > 0 {
             tracing::info!(
                 frames,
-                games,
                 "league: kept the newest {FRAME_GAMES} games' frames"
             );
         }
@@ -417,13 +415,9 @@ fn update_game(t: &mut dyn Tables, game_id: f64, cols: Vec<(&str, J)>) -> Result
     t.write(vec![Write::put(Table::LeagueGames, row)])
 }
 
-/// `prune(frameGames, games)`: frames for the newest `frame_games` games
-/// that have any, rows for the newest `games`; answers what went.
-pub(super) fn prune(
-    t: &mut dyn Tables,
-    frame_games: usize,
-    games: usize,
-) -> Result<(usize, usize)> {
+/// Second-by-second frames for the newest `frame_games` games that have any;
+/// a game's own row is kept for good (decision 13). Answers what went.
+pub(super) fn prune(t: &mut dyn Tables, frame_games: usize) -> Result<usize> {
     // (game_id, coalesce(started_at, updated_at), frames), newest first.
     let mut all = t.league_games()?;
     all.sort_by(|a, b| b.1.cmp(&a.1));
@@ -452,27 +446,8 @@ pub(super) fn prune(
             }
         }
     }
-    let mut gone = 0;
-    if all.len() >= games {
-        let doomed: Vec<f64> = all.iter().skip(games).map(|g| g.0).collect();
-        if !doomed.is_empty() {
-            // The frames go with their game (ON DELETE CASCADE).
-            for (game, n) in t.league_frame_keys()? {
-                if doomed.contains(&game) && !drop_frames.contains(&game) {
-                    writes.push(Write::delete(
-                        Table::LeagueFrames,
-                        J::Obj(vec![(s16("game_id"), num(game)), (s16("n"), num(n))]),
-                    ));
-                }
-            }
-            for game in doomed {
-                writes.push(Write::delete(Table::LeagueGames, key_of_game(game)));
-                gone += 1;
-            }
-        }
-    }
     if !writes.is_empty() {
         t.write(writes)?;
     }
-    Ok((frames, gone))
+    Ok(frames)
 }

@@ -78,11 +78,10 @@ export type SiteDocument = {
       Settings › Accounts (core/site/trusted-accounts.ts). */
   github?: { app: SiteGithubApp | null; trustedAccounts: SiteTrustedAccount[] }
   /**
-   * The break-glass local login (core/local-login.ts). Absent means off, and
-   * off means the login route does not exist. Deliberately NOT in core/site's
-   * EDITABLE list: a password door into the control plane is turned on by a
-   * hand edit and a commit — never from the UI the door leads into, where a
-   * compromised session could open it for itself. Nix does not read it.
+   * The switch of the break-glass local login, retired in 6.4.5: nothing
+   * reads it now, and the controller's recovery key and console code are the
+   * way back in. Still decoded so a site.json that carries it stays valid; it
+   * goes with the old client's removal. Nix does not read it.
    */
   auth?: { localLogin: boolean }
   /**

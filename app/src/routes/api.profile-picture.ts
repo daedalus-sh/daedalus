@@ -1,20 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { makeCtx } from '../core/ctx'
-import { sessionOf } from '../core/session'
 import { profilePicture } from '../core/settings/profile'
 
 // The signed-in person’s Pocket ID picture, for the Profile page and the rail.
 //
 // Proxied rather than an <img> pointed at the IdP: the account is resolved from
-// this request's session (core/settings/profile.ts), so the page never needs to
+// the request, never the page (core/settings/profile.ts), so the page never needs to
 // know or send a user id, and a picture that was just replaced is revalidated
 // here instead of served from what the browser kept of Pocket ID's origin.
 export const Route = createFileRoute('/api/profile-picture')({
   server: {
     handlers: {
-      GET: async ({ request }) => {
-        const session = await sessionOf(request)
-        const picture = await profilePicture(await makeCtx(), { sub: session?.sub ?? null })
+      GET: async () => {
+        // No account is bound to the controller's person (server/profile.ts
+        // `who`), so this answers 404 until Profile moves to the controller.
+        const picture = await profilePicture(await makeCtx(), { sub: null })
         // A plain 404, not the router's not-found: this answers an <img>.
         if (picture === null) return new Response(null, { status: 404 })
         return new Response(new Uint8Array(picture.bytes), {

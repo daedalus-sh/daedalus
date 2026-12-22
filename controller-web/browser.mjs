@@ -23,7 +23,6 @@ try {
   const answers = {
     'shell.shell': { theme, site, engineOverride: false, modules: [] },
     'shell.login_shell': { theme, site },
-    'identity.session': { provider: null, local: null, signedIn: false },
     'profile.account': null,
     'apps.list': { apps: [], external: [], offboxStatus: [], applyStatus: null },
     'site.site_edit': { changes: [], moduleChanges: [] },
@@ -63,17 +62,12 @@ try {
     }
     if (path.startsWith('/assets/') || path === '/icon.svg' || path === '/icon.png')
       return route.fulfill({ path: join(dist, path) })
-    if (['/', '/apps', '/login', '/profile'].includes(path))
+    if (['/', '/apps', '/profile'].includes(path))
       return route.fulfill({ path: join(dist, 'index.html') })
     return route.fulfill({ status: 404 })
   })
-  await page.goto('https://controller.invalid/login?signedOut=1')
-  await page.getByRole('heading', { name: 'Sign in' }).waitFor()
-  await page.locator('img[src="/icon.svg"]').evaluate((img) => img.decode())
-  assert.equal(
-    await page.locator('img[src="/icon.svg"]').evaluate((img) => img.naturalWidth > 0),
-    true,
-  )
+  // The legacy /login page went in 6.4.5: the controller's own sign-in
+  // (/access) is the only one, and the controller redirects /login there.
   await page.goto('https://controller.invalid/')
   await page.getByRole('heading', { name: 'Apps', exact: true }).first().waitFor()
   await page.goto('https://controller.invalid/profile')

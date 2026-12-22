@@ -7,13 +7,8 @@ const bridge = new AsyncLocalStorage<boolean>()
 export const onControllerSocket = () => bridge.getStore() === true
 export const runOnControllerSocket = <T>(run: () => T): T => bridge.run(true, run)
 export function publicOperation(id: string) {
-  return [
-    'identity.login',
-    'identity.logout',
-    'identity.setup',
-    'identity.session',
-    'shell.login_shell',
-  ].includes(id)
+  // The legacy sign-in's four (identity.*) went with it in 6.4.5.
+  return id === 'shell.login_shell'
 }
 export function openControllerRequest(path: string, method: string) {
   return (

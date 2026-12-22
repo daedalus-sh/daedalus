@@ -1,13 +1,12 @@
-import { integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 import type { ProviderKind } from '../lib/providers/kinds'
 import type { ModelPolicies } from '../lib/providers/policy'
 import type { PowerWanted, ProviderPin } from './controller/generated'
-
 // Small keyed state the NixOS side does not consume: the operator's
 // preferences (the theme, the off-box project list, this box's provider
 // policy), drafts on their way to the site repo (site.json's), and the engine's
 // own bookkeeping (the last build sweep, failed GitHub reports, an in-flight
-// App creation, the local login's setup token and cookie secret).
+// App creation).
 // lib/repo/settings.ts `SETTING_KEYS` is the complete list.
 //
 // The dividing line matters and is the whole reason this table exists.
@@ -31,27 +30,9 @@ export const settings = pgTable('settings', {
 // The MCP tokens lived here until 6.9.5: they are the controller's now
 // (agent/store, ownership/mcp.rs), and 0038 dropped the table.
 
-// The break-glass local admins (core/local-login.ts).
-//
-// Dormant by construction: nothing reads or writes this table unless
-// site.json's `auth.localLogin` is true, and on a box behind Pocket ID it is
-// absent. When it is on, one row is one operator who can sign in with a
-// password instead of a passkey — the way back into the control plane when
-// the IdP is down, and the first door on a fresh install before an IdP
-// exists. A local admin is implicitly in `admins`.
-//
-// `passwordHash` is argon2id (the PHC string, parameters included), which is
-// the one place in this schema a real password hash is warranted: unlike an
-// MCP token the value WAS chosen by a person, so there is a dictionary to slow
-// down. `username` is the actor every write is recorded under, namespaced as
-// `local:<username>` so a record says which door it came through.
-export const localAdmins = pgTable('local_admins', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  username: text('username').notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
-})
+// The break-glass local admins lived here until 6.4.5, when the controller's
+// people and recovery replaced them; that wave's migration dropped
+// `local_admins`.
 
 // The machines the box has decided about (lib/repo/nodes.ts). A row is born
 // when an admin approves a key the controller holds pending — the agent on

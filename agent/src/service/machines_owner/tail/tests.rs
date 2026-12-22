@@ -261,7 +261,6 @@ fn the_box_providers_are_a_row_of_the_store() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut store = Store::open(&dir.join("core.sqlite")).unwrap();
     mirror::converge(&mut store).unwrap();
-    own_settings(&mut store).unwrap();
     let owner = store.machines_owner().unwrap().unwrap();
     let value = json!({"subgen": {"offer": true, "models": {"whisper": {"alias": "stt"}}}});
     assert!(!setting_holds(&store, "providers.box", &value).unwrap());

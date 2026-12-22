@@ -82,8 +82,8 @@ export function Off({ reason }: { reason?: string }) {
   if (reason !== undefined) return <p className={ERROR_NOTE}>{reason}</p>
   return (
     <p className={NOTE_SHOWN}>
-      This controller's own sign-in is not switched on. Sign in with the{' '}
-      <a href="/login">usual sign-in</a>.
+      This controller's own sign-in is not switched on, and it is the only one this control panel
+      has. Turn it on from the box over SSH.
     </p>
   )
 }

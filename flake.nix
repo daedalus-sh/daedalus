@@ -175,7 +175,6 @@
       };
 
       checks.${system} = {
-        history-capture = import ./nix/tests/history-capture.nix { inherit pkgs; };
         host-helper =
           let
             host = self.lib.mkHost {
@@ -263,23 +262,9 @@
             host.config.fleet.daedalus.callsTable.services."grocy.grocy".address == "grocy:80"
             && host.config.fleet.daedalus.callsTable.calls.metube ? history
             || throw "the declared calls are not in the modules reader's table";
-          # With the legacy sign-in off the controller checks the shotter's reader
-          # token itself (6.10.1); before, it is not handed the file.
-          assert
-            let
-              told =
-                h:
-                builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_READER_TOKEN_FILE=") h.config.systemd.services.daedalus-controller.serviceConfig.Environment;
-              sole = host.extendModules {
-                modules = [
-                  {
-                    fleet.daedalus.browserSignIn = nixpkgs.lib.mkForce "only";
-                    fleet.daedalus.dispatch."shell.login_shell" = "rust";
-                  }
-                ];
-              };
-            in
-            told sole && !(told host);
+          # The controller checks the shotter's reader token itself (6.10.1).
+          assert builtins.any (nixpkgs.lib.hasPrefix "DAEDALUS_READER_TOKEN_FILE=")
+            host.config.systemd.services.daedalus-controller.serviceConfig.Environment;
           assert builtins.deepSeq inventory true;
           pkgs.runCommand "all-modules-evaluate" { } (
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
@@ -322,7 +307,6 @@
                       "apply" = "node";
                       # Known to the catalog, its module off here: inactive.
                       "gaming.factorio.metrics" = "rust";
-                      "identity.login" = "rust";
                       # The app serves no MCP (6.9.5): a tool left beside it.
                       "mcp.engine.update" = "both";
                       "nope.nope" = "node";
@@ -343,21 +327,6 @@
                       # Its app handler is gone (6.7.7): no way back to it.
                       "updates.image_update_status" = "both";
                       "viewer.loki" = "both";
-                    };
-                  }
-                ];
-              }).config;
-            # The legacy panel sign-in beside the controller's, with the login
-            # page's read already moved.
-            alongside =
-              (host.extendModules {
-                modules = [
-                  {
-                    fleet.daedalus = {
-                      browserSignIn = nixpkgs.lib.mkForce "alongside";
-                      dispatch = nixpkgs.lib.mkForce {
-                        "shell.login_shell" = "rust";
-                      };
                     };
                   }
                 ];
@@ -435,7 +404,6 @@
           assert
             map (a: a.message) (builtins.filter (a: !a.assertion) refusing.assertions) == [
               "site/dispatch.json operations.apply: the app no longer serves this operation: rust is its only owner."
-              "site/dispatch.json operations.identity.login: a sign-in operation stays with the app."
               "site/dispatch.json operations.mcp.engine.update: the app no longer serves MCP (6.9.5): rust is its only owner."
               "site/dispatch.json operations.nope.nope: unknown operation: neither a browser operation, an MCP tool (mcp.<tool>), a phone operation (phone.<operation>) nor an input in agent/controller-core/catalog/inputs.json."
               "site/dispatch.json operations.phone.logs.search: has no Rust phone handler (agent/controller-core/catalog/rust-phone.json)."
@@ -448,10 +416,6 @@
               "site/dispatch.json operations.updates.image_update_status: the app no longer serves this operation: rust is its only owner."
               "site/dispatch.json operations.viewer.loki: the app no longer reads this input (6.0.5): rust is its only owner."
               "fleet.daedalus.browserSignIn = \"only\" needs site/dispatch.json operations.\"shell.login_shell\" = \"rust\": with the legacy panel sign-in off only the controller answers the login page's read to a visitor."
-            ];
-          assert
-            map (a: a.message) (builtins.filter (a: !a.assertion) alongside.assertions) == [
-              "site/dispatch.json operations.shell.login_shell: the login page's read moves only with the legacy panel sign-in off (fleet.daedalus.browserSignIn = \"only\", wave 6.4.5)."
             ];
           # An input whose module is off is kept, warned about and flagged, never refused.
           assert builtins.elem

@@ -47,9 +47,8 @@ const PHASE_KEYS: [(&str, &str); 13] = [
     ),
 ];
 const CHAMPIONS: &str = "/lol-champions/v1/owned-champions-minimal";
-/// ingest.ts `FRAME_GAMES` and `GAMES_KEPT`.
+/// ingest.ts `FRAME_GAMES`.
 const FRAME_GAMES: f64 = 3.0;
-const GAMES_KEPT: f64 = 200.0;
 
 /// What an item costs in full, by id (`Worth`).
 pub(super) type Worth = HashMap<u64, J>;
@@ -561,13 +560,7 @@ pub(super) async fn league_now(feeds: Option<&Path>) -> Reply {
     });
     let value = obj(vec![
         ("machines", J::Arr(out.into_iter().map(|m| m.0).collect())),
-        (
-            "policy",
-            obj(vec![
-                ("frameGames", J::Num(FRAME_GAMES)),
-                ("gamesKept", J::Num(GAMES_KEPT)),
-            ]),
-        ),
+        ("policy", obj(vec![("frameGames", J::Num(FRAME_GAMES))])),
     ]);
     RawValue::from_string(stringify(Some(&value))).map_err(|_| OpError::Failed)
 }

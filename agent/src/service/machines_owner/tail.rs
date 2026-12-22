@@ -895,8 +895,7 @@ pub(in crate::service) fn restart_session_host(api: &Api, actor: &str) -> Value 
 }
 
 /// The one setting a decision writes, `providers.box`: the row in the store,
-/// as the app's `settings` table spelled it, under the owner's fence. The
-/// store refuses it until its copy was taken over (`own_settings`).
+/// as the app's `settings` table spelled it, under the owner's fence.
 pub(in crate::service) fn write_setting(
     store: &mut Store,
     fence: Fence<'_>,
@@ -919,25 +918,6 @@ pub(in crate::service) fn setting_holds(store: &Store, key: &str, value: &Value)
     let row = store.game_row(Table::Settings, &json!({ "key": key }).to_string())?;
     let row: Option<Value> = row.as_deref().map(serde_json::from_str).transpose()?;
     Ok(row.is_some_and(|r| &r["value"] == value))
-}
-
-/// Take `providers.box` over from the app's table, once, on the row the
-/// capture's removal kept (`DAEDALUS_APP_SETTING`, history-capture.sh).
-pub(super) fn own_settings(store: &mut Store) -> Result<()> {
-    if store.settings_owned()? {
-        return Ok(());
-    }
-    let app = match std::env::var_os("DAEDALUS_APP_SETTING") {
-        None => None,
-        Some(file) => match std::fs::read_to_string(&file) {
-            Ok(row) => Some(row),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e).context("the app's providers.box"),
-        },
-    };
-    store.own_settings(app.as_deref())?;
-    tracing::info!("providers.box is the store's");
-    Ok(())
 }
 
 // ── the cleanup nothing does ────────────────────────────────────────────────

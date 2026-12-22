@@ -102,46 +102,6 @@ let
       runDir
     ];
   };
-
-  historyDb = config.fleet.appDatabases.daedalus or null;
-  # The change stream the app's `settings` fed the controller's store with
-  # is removed, and the row the store takes over is kept in `historyRow`
-  # (assets/history-capture.sh).
-  historyDir = "${config.fleet.machineState}/controller-history";
-  historyRow = "${historyDir}/providers-box.json";
-  capture = pkgs.writeShellApplication {
-    name = "daedalus-history-capture";
-    runtimeInputs = [
-      pkgs.podman
-      pkgs.coreutils
-    ];
-    runtimeEnv = {
-      DB = "daedalus";
-      ROLE = "daedalus_history";
-      PASSFILE = "${historyDir}/pgpass";
-      ROW = historyRow;
-    };
-    text = builtins.readFile ./assets/history-capture.sh;
-  };
-  # The role the Apply calls the publication fence with (wave 6.10.1).
-  machinesRole = "daedalus_machines";
-  machinesDir = "${config.fleet.machineState}/controller-machines";
-  machinesPassFile = "${machinesDir}/pgpass";
-  machinesWriter = pkgs.writeShellApplication {
-    name = "daedalus-machines-writer";
-    runtimeInputs = [
-      pkgs.podman
-      pkgs.coreutils
-      pkgs.gnugrep
-    ];
-    runtimeEnv = {
-      MODE = "install";
-      DB = "daedalus";
-      ROLE = machinesRole;
-      PASSFILE = machinesPassFile;
-    };
-    text = builtins.readFile ./assets/machines-writer.sh;
-  };
 in
 
 {
@@ -174,36 +134,6 @@ in
 
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
-      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        systemd.services.daedalus-machines-writer = {
-          description = "Converge the role the controller calls the Apply's publication fence with";
-          requires = [ "podman-pg.service" ];
-          after = [
-            "podman-pg.service"
-            "state-paths.service"
-            "app-db-daedalus-bootstrap.service"
-            "podman-app-daedalus.service"
-          ];
-          wantedBy = [
-            "multi-user.target"
-            "podman-pg.service"
-          ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            User = config.fleet.operator.user;
-            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
-            ExecStart = lib.getExe machinesWriter;
-            Restart = "on-failure";
-            RestartSec = "15s";
-          };
-          unitConfig.StartLimitIntervalSec = 0;
-        };
-        fleet.statePaths.${machinesDir}.mode = "0700";
-        fleet.monitoredJobs.daedalus-machines-writer = { };
-        fleet.daedalus.viewer.units = [ "daedalus-machines-writer" ];
-      })
-
       {
         # A machine that left still holding its token or tunnel is a fault:
         # where the controller does not hold enrollment, nothing removes
@@ -228,67 +158,6 @@ in
           };
         };
       }
-
-      # The controller's half: the fence's psql child, and the kept row.
-      # `wants`, not `requires`: neither unit may hold the controller down,
-      # which asks for the row again on every turn of the machines' owner.
-      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        systemd.services.daedalus-controller = {
-          wants = [
-            "daedalus-machines-writer.service"
-            "daedalus-history-capture.service"
-          ];
-          after = [
-            "daedalus-machines-writer.service"
-            "daedalus-history-capture.service"
-          ];
-          environment = {
-            DAEDALUS_APP_SETTING = historyRow;
-            DAEDALUS_MACHINES_PSQL = "${pkgs.postgresql}/bin/psql";
-            DAEDALUS_MACHINES_PASSFILE = machinesPassFile;
-            DAEDALUS_MACHINES_DSN = lib.concatStringsSep " " [
-              "host=postgres.${config.fleet.baseDomain}"
-              "port=5432"
-              "dbname=daedalus"
-              "user=${machinesRole}"
-              "sslmode=verify-full"
-              "sslnegotiation=direct"
-              "sslrootcert=${config.security.pki.caBundle}"
-              "connect_timeout=10"
-              "application_name=daedalus-machines"
-            ];
-          };
-        };
-      })
-
-      (lib.mkIf (config.fleet.modules.app-db.enable && historyDb != null) {
-        systemd.services.daedalus-history-capture = {
-          description = "Remove the history change stream from the control plane's database";
-          requires = [ "podman-pg.service" ];
-          after = [
-            "podman-pg.service"
-            "state-paths.service"
-            "app-db-daedalus-bootstrap.service"
-          ];
-          wantedBy = [
-            "multi-user.target"
-            "podman-pg.service"
-          ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            User = config.fleet.operator.user;
-            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
-            ExecStart = lib.getExe capture;
-            Restart = "on-failure";
-            RestartSec = "15s";
-          };
-          unitConfig.StartLimitIntervalSec = 0;
-        };
-        fleet.statePaths.${historyDir}.mode = "0700";
-        fleet.monitoredJobs.daedalus-history-capture = { };
-        fleet.daedalus.viewer.units = [ "daedalus-history-capture" ];
-      })
 
       {
         systemd.tmpfiles.rules = [ "d ${runDir} 0755 root root -" ];

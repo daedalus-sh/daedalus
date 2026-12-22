@@ -1,34 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ADMIN_GROUP, groupsOf, isAdmin, NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
+import { NO_ACTOR_REASON, NOT_ADMIN_REASON } from './auth'
 import { type Authorization, allow, assertMachineActor } from './authz'
 
 // `allow` is the whole authorization decision as a pure function, which is why
 // it is exported apart from the request-reading `authorize`: the interesting
-// cases are the combinations of (signed in?) x (admin?), and none of them
+// cases are the combinations of (signed in?) x (owner?), and none of them
 // should need a request to state.
-
-describe('reading the groups claim', () => {
-  it('keeps the strings of a list', () => {
-    expect(groupsOf([ADMIN_GROUP, 'family'])).toEqual([ADMIN_GROUP, 'family'])
-    expect(groupsOf(['family', 1, null, '  '])).toEqual(['family'])
-  })
-
-  it('reads every other shape as no groups at all', () => {
-    // A claim is the provider's to shape. All of these must be "not an admin",
-    // never an exception on a page that was only reading.
-    for (const raw of [undefined, null, '', 'admins', '["admins"]', { groups: ['admins'] }, 1]) {
-      expect(groupsOf(raw), String(raw)).toEqual([])
-      expect(isAdmin(groupsOf(raw)), String(raw)).toBe(false)
-    }
-  })
-
-  it('does not treat a lookalike group as the admin group', () => {
-    for (const g of ['admin', 'Admins', 'admins-readonly', 'superadmins']) {
-      expect(isAdmin([g]), g).toBe(false)
-    }
-    expect(isAdmin(['family', ADMIN_GROUP])).toBe(true)
-  })
-})
 
 /** A decision, spelled out so each test names only what it is about. */
 const decision = (o: Partial<Authorization>): Authorization => ({
@@ -48,14 +25,14 @@ describe('the decision', () => {
 
   it('answers "not signed in" ahead of "not an admin"', () => {
     // Both are wrong, but they send the operator to different places: one is
-    // a broken forward-auth gate, the other is a group they are not in.
+    // a broken gate, the other is a role they do not hold.
     const anonymous = { ok: false as const, reason: NO_ACTOR_REASON }
     expect(allow(decision({ actor: anonymous, admin: false }))).toEqual(anonymous)
   })
 })
 
 describe('the machine door', () => {
-  // A paired device has no session and no groups header. `assertMachineActor`
+  // A paired device has no session and no person. `assertMachineActor`
   // is the ONE place that authorises it, so it can never become the bypass
   // flag it exists instead of.
 

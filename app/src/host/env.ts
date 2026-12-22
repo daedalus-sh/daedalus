@@ -341,18 +341,6 @@ export const SCHEMA = {
       'What traefik sends as X-Proxy-Proof on every request it forwards here. Without it the request gate refuses the request (core/request-gate.ts).',
     source: 'modules/traefik, webApps.daedalus.proxyProof (/run/proxy-proof/app-daedalus.env)',
   },
-  PANEL_SIGNIN: {
-    kind: 'string',
-    about:
-      '`controller`: the legacy panel sign-in (Auth.js with Pocket ID, the break-glass local login) is off, and a request is signed in only as the controller says on its socket (core/controller-person.ts). Unset, both legacy doors answer as before.',
-    source: 'stacks/daedalus/access.nix, `fleet.daedalus.browserSignIn = "only"`',
-  },
-  AUTH_SECRET: {
-    kind: 'string',
-    secret: true,
-    about: 'Seals the sign-in session cookie (core/session.ts). Unset, nobody can sign in.',
-    source: 'modules/apps, generated once under <machineState>/apps/daedalus/env',
-  },
   OIDC_ISSUER_URL: {
     kind: 'string',
     about: 'The box’s own identity provider (core/oidc-config.ts).',
