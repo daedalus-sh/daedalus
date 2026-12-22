@@ -2,15 +2,28 @@
 //! No legacy fallback, cookies, browser authority or trust in the peer's
 //! network address. The original /api/agent/enroll belongs to the legacy
 //! writer until transfer. These are distinct, opt-in endpoints.
+//!
+//! A phone comes with a ticket first (daedalus_core::joining): `ask` proves the
+//! box's key to it, `claim` takes the ticket for good, `pickup` brings the
+//! invitation once the owner approved in the browser (phones.rs). Then the
+//! exchange a machine makes, and only for the approved key and tunnel key.
+//! Until the approval nothing here opens the store or calls the VPN.
 use super::{super::refuse, *};
 use crate::{
-    controller::{authority::Authority, enrollment::host::Host, vpn::Provider},
+    controller::{
+        authority::Authority,
+        enrollment::{host::Host, tickets::Tickets},
+        vpn::Provider,
+    },
     node::enroll::invited::Remote,
 };
 use anyhow::ensure;
 use daedalus_core::{
     identity::Identity,
     invitation::{Hello, Proof, Purpose},
+    joining::{
+        Ask, Claim, PickUp, ASK, CHALLENGE as PAIR_CHALLENGE, CLAIM, PICK_UP, REDEEM as PAIR_REDEEM,
+    },
 };
 use daedalus_store::{ownership::Executor, Store};
 use std::path::PathBuf;
@@ -18,14 +31,20 @@ use std::path::PathBuf;
 const CHALLENGE: &str = "/api/agent/enroll/challenge";
 const REDEEM: &str = "/api/agent/enroll/redeem";
 
-const PAIR_CHALLENGE: &str = "/api/device/pair/challenge";
-const PAIR_REDEEM: &str = "/api/device/pair/redeem";
-
 pub(super) fn owns(path: &str) -> bool {
-    matches!(path, CHALLENGE | REDEEM | PAIR_CHALLENGE | PAIR_REDEEM)
+    matches!(path, CHALLENGE | REDEEM) || pairs(path)
+}
+/// The phone's own: counted per address.
+fn pairs(path: &str) -> bool {
+    matches!(path, ASK | CLAIM | PICK_UP | PAIR_CHALLENGE | PAIR_REDEEM)
 }
 
 type Provision = dyn Fn(Purpose, &[u8; 32], &str) -> Result<Remote> + Send + Sync;
+type Remove = dyn Fn(&[u8; 32], &str) -> Result<()> + Send + Sync;
+struct Vpn {
+    provision: Box<Provision>,
+    remove: Box<Remove>,
+}
 
 pub(super) struct Enrollment {
     authority: PathBuf,
@@ -33,12 +52,16 @@ pub(super) struct Enrollment {
     file: PathBuf,
     identity: Identity,
     generation: i64,
-    provider: Option<Box<Provision>>,
+    provider: Option<Vpn>,
     slot: Semaphore,
+    tickets: Mutex<Tickets>,
 }
 
 enum Request {
     Probe,
+    Ask(Ask),
+    Claim(Claim),
+    PickUp(PickUp),
     Challenge(Purpose, Hello),
     Redeem(Purpose, Proof),
 }
@@ -74,22 +97,43 @@ fn parse(parts: &Parts, input: &[u8]) -> Result<Request> {
                 .is_some_and(|v| v == "application/json"),
         "expected JSON POST"
     );
+    match path {
+        ASK => return read(input).map(Request::Ask),
+        CLAIM => return read(input).map(Request::Claim),
+        PICK_UP => return read(input).map(Request::PickUp),
+        _ => {}
+    }
     let purpose = match path {
         PAIR_CHALLENGE | PAIR_REDEEM => Purpose::Device,
         CHALLENGE | REDEEM => Purpose::Machine,
         _ => anyhow::bail!("unknown enrollment route"),
     };
     match path {
-        CHALLENGE | PAIR_CHALLENGE => Ok(Request::Challenge(
-            purpose,
-            serde_json::from_slice(input).map_err(|_| anyhow::anyhow!("invalid hello"))?,
-        )),
-        REDEEM | PAIR_REDEEM => Ok(Request::Redeem(
-            purpose,
-            serde_json::from_slice(input).map_err(|_| anyhow::anyhow!("invalid proof"))?,
-        )),
+        CHALLENGE | PAIR_CHALLENGE => Ok(Request::Challenge(purpose, read(input)?)),
+        REDEEM | PAIR_REDEEM => Ok(Request::Redeem(purpose, read(input)?)),
         _ => anyhow::bail!("unknown enrollment route"),
     }
+}
+
+fn read<T: serde::de::DeserializeOwned>(input: &[u8]) -> Result<T> {
+    serde_json::from_slice(input).map_err(|_| anyhow::anyhow!("invalid request"))
+}
+
+/// The address Traefik took the connection from: the last one it wrote. It
+/// only counts requests; no address is ever a credential.
+fn address(parts: &Parts) -> String {
+    let last = parts.headers.get_all("x-forwarded-for").iter().next_back();
+    last.and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .map(|v| v.trim().chars().take(64).collect())
+        .unwrap_or_default()
+}
+
+/// Another writer held the witness: nothing was read, spent or changed, so
+/// the same request may come again.
+fn busy(e: &anyhow::Error) -> bool {
+    e.chain()
+        .any(|c| matches!(c.downcast_ref(), Some(std::fs::TryLockError::WouldBlock)))
 }
 
 fn answer<T: serde::Serialize>(body: &T) -> Result<Response<Body>> {
@@ -118,9 +162,14 @@ impl Enrollment {
         let identity =
             crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
         let provider = Provider::configured()?.map(|p| {
-            Box::new(move |purpose, exchange: &[u8; 32], peer: &str| {
-                p.provision(purpose, exchange, peer)
-            }) as Box<Provision>
+            let p = Arc::new(p);
+            let vpn = p.clone();
+            Vpn {
+                provision: Box::new(move |purpose, exchange, peer| {
+                    p.provision(purpose, exchange, peer)
+                }),
+                remove: Box::new(move |exchange, peer| vpn.remove(exchange, peer)),
+            }
         });
         Ok(Some(Arc::new(Self {
             authority: path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
@@ -130,10 +179,57 @@ impl Enrollment {
             generation,
             provider,
             slot: Semaphore::new(1),
+            tickets: Mutex::default(),
         })))
     }
 
-    fn execute(&self, req: Request, started: std::time::Instant) -> Result<Response<Body>> {
+    pub(super) fn tickets(&self) -> std::sync::MutexGuard<'_, Tickets> {
+        self.tickets.lock().unwrap()
+    }
+    pub(super) fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    pub(super) fn has_tunnels(&self) -> bool {
+        self.provider.is_some()
+    }
+    /// An owner's act: it waits a moment for a machine's report to let go of
+    /// the witness, where a device is told to ask again.
+    pub(super) fn patient<T>(&self, action: impl Fn(&mut Host<'_>) -> Result<T>) -> Result<T> {
+        let started = std::time::Instant::now();
+        loop {
+            match self.with_host(&action) {
+                Err(e) if busy(&e) && started.elapsed() < Duration::from_secs(3) => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                done => return done,
+            }
+        }
+    }
+    /// Every withdrawn peer, removed and confirmed absent by the provider.
+    pub(super) fn remove_peers(&self) -> Result<()> {
+        let vpn = self
+            .provider
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no tunnel provider"))?;
+        self.patient(|host| host.reconcile(|exchange, peer| (vpn.remove)(exchange, peer)))?;
+        Ok(())
+    }
+
+    /// What a ticket's requests need: this process and no store.
+    fn ticket(&self, req: &Request) -> Result<Response<Body>> {
+        let mut tickets = self.tickets();
+        match req {
+            Request::Ask(a) => {
+                ensure!(tickets.unclaimed(&a.ticket, now()), "no such ticket");
+                answer(&a.answer(&self.identity)?)
+            }
+            Request::Claim(c) => answer(&tickets.claim(c, &self.identity, now())?),
+            Request::PickUp(p) => answer(&tickets.pick_up(p, &self.identity, now())?),
+            _ => anyhow::bail!("not a ticket"),
+        }
+    }
+
+    fn with_host<T>(&self, action: impl FnOnce(&mut Host<'_>) -> Result<T>) -> Result<T> {
         // Store::open can create a new DB. A missing transferred store must
         // fail closed before any attempt to open it.
         ensure!(
@@ -141,18 +237,30 @@ impl Enrollment {
             "missing enrollment store"
         );
         let mut store = Store::open(&self.file)?;
-        let mut host = Host {
+        action(&mut Host {
             authority: &self.authority,
             witness: &self.witness,
             identity: &self.identity,
             generation: self.generation,
             store: &mut store,
-        };
+        })
+    }
+
+    fn execute(&self, req: Request, started: std::time::Instant) -> Result<Response<Body>> {
+        self.with_host(|host| self.exchange(host, req, started))
+    }
+
+    fn exchange(
+        &self,
+        host: &mut Host<'_>,
+        req: Request,
+        started: std::time::Instant,
+    ) -> Result<Response<Body>> {
         match req {
             Request::Probe => {
                 ensure!(self.provider.is_some(), "no tunnel provider");
                 let a = Authority::load(&self.authority, &self.identity)?;
-                store.with_current_sessions(
+                host.store.with_current_sessions(
                     &self.witness,
                     a.fence(Executor::Rust, self.generation),
                     |_| Ok(()),
@@ -164,6 +272,14 @@ impl Enrollment {
                     !hello.scope.remote || self.provider.is_some(),
                     "no tunnel provider"
                 );
+                // The owner approved this key with this tunnel key, just now.
+                ensure!(
+                    purpose == Purpose::Machine
+                        || self
+                            .tickets()
+                            .approved(&hello.scope.key, hello.peer.as_deref(), now()),
+                    "not approved"
+                );
                 answer(&host.challenge(hello, purpose)?)
             }
             Request::Redeem(purpose, proof) if proof.challenge.hello.scope.remote => {
@@ -171,23 +287,39 @@ impl Enrollment {
                     .provider
                     .as_ref()
                     .ok_or_else(|| anyhow::anyhow!("no tunnel provider"))?;
-                answer(&host.redeem_remote(proof, purpose, |exchange, peer| {
+                let key = proof.challenge.hello.scope.key;
+                let receipt = host.redeem_remote(proof, purpose, |exchange, peer| {
                     // The route fixed the purpose. Host checked it against the
                     // signed proof and the current invitation before this call.
-                    let result = provider(purpose, exchange, peer)?;
+                    let result = (provider.provision)(purpose, exchange, peer)?;
                     ensure!(
                         started.elapsed() < Duration::from_secs(8),
                         "late VPN readback"
                     );
                     Ok(result)
-                })?)
+                })?;
+                self.tickets().joined(&key);
+                answer(&receipt)
             }
-            Request::Redeem(purpose, proof) => answer(&host.redeem_local(proof, purpose)?),
+            Request::Redeem(purpose, proof) => {
+                let key = proof.challenge.hello.scope.key;
+                let receipt = host.redeem_local(proof, purpose)?;
+                self.tickets().joined(&key);
+                answer(&receipt)
+            }
+            _ => anyhow::bail!("not an exchange"),
         }
     }
 
     pub(super) async fn handle(self: &Arc<Self>, parts: Parts, body: Incoming) -> Response<Body> {
         let started = std::time::Instant::now();
+        if pairs(parts.uri.path()) {
+            let (current, from) = (self.clone(), address(&parts));
+            let admitted = blocking(move || Ok(current.tickets().admit(&from, now()))).await;
+            if !admitted.unwrap_or(false) {
+                return refuse(StatusCode::TOO_MANY_REQUESTS);
+            }
+        }
         let Ok(Ok(data)) = tokio::time::timeout(
             Duration::from_secs(3),
             Limited::new(body, BODY_LIMIT).collect(),
@@ -199,6 +331,19 @@ impl Enrollment {
         let Ok(request) = parse(&parts, &data.to_bytes()) else {
             return refuse(StatusCode::BAD_REQUEST);
         };
+        if matches!(
+            request,
+            Request::Ask(_) | Request::Claim(_) | Request::PickUp(_)
+        ) {
+            let current = self.clone();
+            return blocking(move || {
+                Ok(current
+                    .ticket(&request)
+                    .unwrap_or_else(|_| refuse(StatusCode::FORBIDDEN)))
+            })
+            .await
+            .unwrap_or_else(|_| refuse(StatusCode::SERVICE_UNAVAILABLE));
+        }
         let current = self.clone();
         blocking(move || {
             // Keep the permit until the blocking worker really exits, even
@@ -206,7 +351,10 @@ impl Enrollment {
             let Ok(_slot) = current.slot.try_acquire() else {
                 return Ok(refuse(StatusCode::SERVICE_UNAVAILABLE));
             };
-            current.execute(request, started)
+            match current.execute(request, started) {
+                Err(e) if busy(&e) => Ok(refuse(StatusCode::SERVICE_UNAVAILABLE)),
+                done => done,
+            }
         })
         .await
         .unwrap_or_else(|_| refuse(StatusCode::FORBIDDEN))
@@ -214,4 +362,4 @@ impl Enrollment {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

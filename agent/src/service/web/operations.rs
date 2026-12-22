@@ -394,16 +394,13 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::nodes::placement::withdraw_entry,
     ),
     // The doors the app answered last (stream G, 2026-12-21): site/doors.rs,
-    // site/enroll.rs, site/network_edit.rs and the module page's dots.
-    ("enroll.confirm_enroll", super::site::confirm_enroll_entry),
-    ("enroll.enroll_page", super::site::enroll_page_entry),
+    // site/network_edit.rs and the module page's dots.
     ("modules.probe_health", super::site::probe_health_entry),
     ("network.draft", super::site::network_draft_entry),
     (
         "network.save_network_edit",
         super::site::save_network_edit_entry,
     ),
-    ("nodes.add_phone", super::site::add_phone_entry),
     ("registry.images_tab", super::site::images_tab_entry),
     ("registry.packages_tab", super::site::packages_tab_entry),
     (

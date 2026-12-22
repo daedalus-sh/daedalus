@@ -11,7 +11,6 @@
 //! or a rule refused answers that way in the app too, and the page shows the
 //! thrown message it never receives: so the 500 is all there is to match).
 pub(super) mod doors;
-mod enroll;
 mod network_edit;
 mod profile;
 mod shell;
@@ -26,7 +25,6 @@ pub(super) use doors::{
     images_tab_entry, login_shell_entry, packages_tab_entry, probe_health_entry,
     restart_t3_code_entry, test_oidc_issuer_entry,
 };
-pub(super) use enroll::{add_phone_entry, confirm_enroll_entry, enroll_page_entry};
 pub(super) use network_edit::{network_draft_entry, save_network_edit_entry};
 pub(super) use profile::{
     account_entry, operator_entry, profile_entry, profile_picture, reset_profile_picture_entry,

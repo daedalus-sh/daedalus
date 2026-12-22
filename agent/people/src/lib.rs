@@ -118,7 +118,8 @@ impl Token {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-    fn digest(&self) -> [u8; 32] {
+    /// What the store keeps of it, and what an invitation is bound to.
+    pub fn digest(&self) -> [u8; 32] {
         sha256(self.0.as_bytes())
     }
 }

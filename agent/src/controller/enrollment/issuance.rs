@@ -5,7 +5,6 @@ use super::{host::Host, Approval, Invitation, Purpose, Role, Store};
 use crate::{controller::authority::open_people, identity};
 use anyhow::{anyhow, bail, ensure, Result};
 use daedalus_people::{People, Token, PASSWORD_MAX};
-use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     io::Write,
@@ -24,7 +23,7 @@ mod tests;
 /// The host revalidates the session, recipient and exact approved role
 /// inside the fenced write. No caller can supply the issuer's person ID.
 pub fn issue(host: &mut Host<'_>, token: &Token, approval: Approval) -> Result<Invitation> {
-    let digest: Zeroizing<[u8; 32]> = Zeroizing::new(Sha256::digest(token.as_str()).into());
+    let digest: Zeroizing<[u8; 32]> = Zeroizing::new(token.digest());
     host.issue(&digest, approval)
 }
 

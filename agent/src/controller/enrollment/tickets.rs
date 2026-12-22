@@ -292,4 +292,29 @@ impl Tickets {
 }
 
 #[cfg(test)]
+impl Tickets {
+    /// A claim already approved, for the tests of what comes after it.
+    pub fn approved_for_test(&mut self, key: [u8; 32], peer: String, expires: i64) {
+        let joiner = Joiner {
+            key,
+            peer,
+            name: "Phone".into(),
+            nonce: [0; 32],
+            digits: String::new(),
+        };
+        self.open.insert(
+            [0; 32],
+            Entry {
+                id: String::new(),
+                session: [0; 32],
+                person: 1,
+                role: Role::Owner,
+                level: Level::Look,
+                expires,
+                state: State::Approved(joiner, String::new()),
+            },
+        );
+    }
+}
+#[cfg(test)]
 mod tests;

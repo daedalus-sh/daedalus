@@ -140,15 +140,23 @@ export async function post(path: string, body: Record<string, string> = {}): Pro
   return res.ok && v !== null ? v : refusal(res.status, v)
 }
 
-/** Everyone, for an owner; the refusal for anyone else. */
-export async function people(): Promise<Person[] | Refused> {
-  const res = await fetch(`${API}people`, {
+/** One GET from the door: its answer, or the refusal to show. */
+export async function get(path: string): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, {
     credentials: 'same-origin',
     redirect: 'manual',
     cache: 'no-store',
   })
   const v = await json(res)
-  if (!res.ok || !isRecord(v) || !Array.isArray(v.people)) return refusal(res.status, v)
+  return res.ok && v !== null ? v : refusal(res.status, v)
+}
+
+/** Everyone, for an owner; the refusal for anyone else. */
+export async function people(): Promise<Person[] | Refused> {
+  const v = await get('people')
+  if (!isRecord(v) || !Array.isArray(v.people)) {
+    return isRecord(v) && v.ok === false ? (v as Refused) : refusal(200, v)
+  }
   return v.people.flatMap((p): Person[] =>
     isRecord(p) && typeof p.username === 'string' && isRole(p.role)
       ? [

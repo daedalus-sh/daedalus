@@ -7,6 +7,8 @@ use super::*;
 use crate::people::Timing;
 
 pub struct Consent<'a> {
+    /// A phone's level and name, as its owner approved them.
+    pub device: Option<(Level, &'a str)>,
     pub key: &'a [u8; 32],
     pub session: &'a [u8; 32],
     pub person: i64,
@@ -91,7 +93,6 @@ impl Store {
         c: Consent<'_>,
         now: i64,
         t: Timing,
-        device: Option<(Level, &str)>,
     ) -> Result<()> {
         let tx = self
             .0
@@ -111,7 +112,7 @@ impl Store {
         )?;
         ensure!(changed == 1, "invitation refused");
         ensure!(tx.execute("INSERT INTO invitation_keys(locator,subject) SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM enrollment_grants WHERE subject=?2 AND state!='ended')", params![locator,c.key])?==1,"key already enrolled");
-        if let Some((level, name)) = device {
+        if let Some((level, name)) = c.device {
             tx.execute(
                 "INSERT INTO enrollment_devices(locator,level,name) VALUES(?,?,?)",
                 params![locator, level.name(), name],

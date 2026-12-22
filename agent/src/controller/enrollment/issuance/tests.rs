@@ -2,6 +2,7 @@ use super::*;
 use crate::controller::authority::Authority;
 use daedalus_core::{identity::Identity, tunnel::wg_key};
 use daedalus_store::ownership::{enrollment::Snapshot, Executor};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Permissions},
     io::Read,

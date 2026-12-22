@@ -415,10 +415,7 @@ impl Web {
         if phone::endpoint(&parts.method, path) {
             return Ok(phone::door::serve(self, parts, body).await);
         }
-        Ok(match path {
-            "/api/node/pair" | "/api/agent/enroll" => sole::paused(body).await,
-            _ => refuse(StatusCode::NOT_FOUND),
-        })
+        Ok(refuse(StatusCode::NOT_FOUND))
     }
     /// The request an operation came in, checked against its route and this
     /// build of the page.

@@ -133,6 +133,7 @@ impl Controller<'_> {
             &invite.locator(),
             &invite.binding()?,
             Consent {
+                device,
                 key: &approval.key,
                 session,
                 person: approval.person,
@@ -141,7 +142,6 @@ impl Controller<'_> {
             },
             now,
             TIMING,
-            device,
         )?;
         Ok(invite)
     }

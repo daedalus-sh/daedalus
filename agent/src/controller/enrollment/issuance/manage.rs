@@ -62,7 +62,7 @@ fn revoke(
 }
 
 fn review(tty: &mut Terminal, _: &People, token: &Token, host: &mut Host<'_>) -> Result<()> {
-    let session: Zeroizing<[u8; 32]> = Zeroizing::new(Sha256::digest(token.as_str()).into());
+    let session: Zeroizing<[u8; 32]> = Zeroizing::new(token.digest());
     let rows = host.grants(&session)?;
     writeln!(
         tty.file,

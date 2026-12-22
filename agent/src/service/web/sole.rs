@@ -1,6 +1,5 @@
-//! What the controller answers in the app's place: the bootstrap, the
-//! reader channel's token and the retired join doors. The phone API's half is
-//! `phone/door.rs`.
+//! What the controller answers in the app's place: the bootstrap and the
+//! reader channel's token. The phone API's half is `phone/door.rs`.
 use super::*;
 
 /// The reader token's env file (`READER_TOKEN=…`), the one the shotter's
@@ -80,29 +79,6 @@ pub(super) async fn bootstrap(
             .insert("x-log-viewer", header::HeaderValue::from_static("1"));
     }
     Ok(response)
-}
-
-/// `POST /api/node/pair` and `POST /api/agent/enroll`: the joins from before
-/// the invitations. A machine or a phone joins through
-/// `/api/agent/enroll/{challenge,redeem}` now (access/enrollment.rs), and an
-/// old client hears what the app told it, in the same words.
-pub(super) async fn paused(body: Incoming) -> Response<Body> {
-    let (status, why) = match Limited::new(body, 4096).collect().await {
-        Err(e) if e.is::<http_body_util::LengthLimitError>() => {
-            (StatusCode::PAYLOAD_TOO_LARGE, "the body is too large")
-        }
-        Err(_) => (StatusCode::BAD_REQUEST, "the body could not be read"),
-        Ok(b) => {
-            let text = String::from_utf8_lossy(&b.to_bytes()).into_owned();
-            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-            if serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok() {
-                (StatusCode::SERVICE_UNAVAILABLE, "Enrollment is paused")
-            } else {
-                (StatusCode::BAD_REQUEST, "the body is not JSON")
-            }
-        }
-    };
-    said(status, &serde_json::json!({ "error": why }))
 }
 
 fn said(status: StatusCode, value: &serde_json::Value) -> Response<Body> {

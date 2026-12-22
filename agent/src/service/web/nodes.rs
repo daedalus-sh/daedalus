@@ -58,8 +58,6 @@ pub(super) struct Env {
     pub(super) export: Option<PathBuf>,
     /// The render the app mounts as `DHCP_HOSTS_PATH`.
     pub(super) dhcp: Option<PathBuf>,
-    /// The app binds a wg-easy and knows where its ports land.
-    pub(super) can_pair: bool,
     /// The feed reader's socket, for the vendors' lists.
     pub(super) feeds: Option<PathBuf>,
     /// The pages the box's browser reads for the app (`fleet.daedalus.boardsDir`).
@@ -71,7 +69,6 @@ impl Env {
             site: std::env::var_os("DAEDALUS_CONTROLLER_SITE").map(PathBuf::from),
             export: ctx.export.clone(),
             dhcp: std::env::var_os("DAEDALUS_CONTROLLER_DHCP_HOSTS").map(PathBuf::from),
-            can_pair: std::env::var("DAEDALUS_CONTROLLER_CAN_PAIR").as_deref() == Ok("1"),
             feeds: ctx.feeds.clone(),
             boards: std::env::var_os("DAEDALUS_CONTROLLER_BOARDS").map(PathBuf::from),
         }
@@ -749,7 +746,6 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
             .unwrap_or(J::Arr(vec![])),
         Err(_) => J::Arr(vec![]),
     };
-    let can_pair = env.can_pair;
     reply(&obj(vec![
         ("lanDomain", jstr(&domain)),
         ("controller", view),
@@ -763,7 +759,6 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
         ("sessionHost", session),
         ("machines", J::Arr(cards)),
         ("listError", list_error),
-        ("canPair", J::Bool(can_pair)),
         ("unknownRuns", unknown),
     ]))
 }
@@ -1521,7 +1516,6 @@ mod tests {
                 site: Some(site),
                 export: Some(export),
                 dhcp: Some(dhcp.clone()),
-                can_pair: case["canPair"].as_bool().unwrap_or(true),
                 feeds: None,
                 boards: Some(boards),
             };

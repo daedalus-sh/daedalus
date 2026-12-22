@@ -378,7 +378,6 @@ mod tests {
             site: None,
             export: None,
             dhcp: None,
-            can_pair: false,
             feeds: None,
             boards: None,
         };

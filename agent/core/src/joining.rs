@@ -29,6 +29,9 @@ use zeroize::{Zeroize, Zeroizing};
 pub const ASK: &str = "/api/device/pair/ask";
 pub const CLAIM: &str = "/api/device/pair/claim";
 pub const PICK_UP: &str = "/api/device/pair/pickup";
+/// Then the invitation's own two steps (invitation.rs).
+pub const CHALLENGE: &str = "/api/device/pair/challenge";
+pub const REDEEM: &str = "/api/device/pair/redeem";
 /// How long a ticket lives, from its making to the approval.
 pub const TICKET_SECONDS: i64 = 300;
 

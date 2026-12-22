@@ -23,6 +23,7 @@
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
+//! The phones have theirs beside these (access/phones.rs).
 //! The recovery key and the console code have their own endpoints beside
 //! these (recovery.rs, wave 6.4.4); the setup's answer also carries the
 //! first owner's recovery key, once.
@@ -388,14 +389,7 @@ impl Gate {
                     Err(res) => return Ok(res),
                 };
                 let (user, pass) = (field(&form, "username"), field(&form, "password"));
-                if let Some(wait) = self.waiting(&user) {
-                    let mut res = fail(
-                        StatusCode::TOO_MANY_REQUESTS,
-                        "waiting",
-                        &format!("Too many failed attempts. Try again in {wait} s."),
-                    );
-                    res.headers_mut()
-                        .insert(header::RETRY_AFTER, HeaderValue::from(wait));
+                if let Some(res) = self.must_wait(&user) {
                     return Ok(res);
                 }
                 let Ok(_slot) =
@@ -554,6 +548,8 @@ impl Gate {
                     Err(r) => refused(&r),
                 })
             }
+            #[cfg(target_os = "linux")]
+            (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
                 self.recovery(&parts, p, get, post, body, people).await
@@ -626,6 +622,17 @@ impl Gate {
         let wait = (1u64 << (n - FREE_FAILURES).min(10)).min(MAX_WAIT) as i64;
         let left = last + wait - now();
         (left > 0).then_some(left as u64)
+    }
+    fn must_wait(&self, user: &str) -> Option<Response<Body>> {
+        let wait = self.waiting(user)?;
+        let mut res = fail(
+            StatusCode::TOO_MANY_REQUESTS,
+            "waiting",
+            &format!("Too many failed attempts. Try again in {wait} s."),
+        );
+        res.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from(wait));
+        Some(res)
     }
     fn failed(&self, user: &str) {
         let mut failures = self.failures.lock().unwrap();
@@ -736,6 +743,8 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 
 #[cfg(target_os = "linux")]
 mod enrollment;
+#[cfg(target_os = "linux")]
+mod phones;
 mod recovery;
 #[cfg(test)]
 mod tests;
