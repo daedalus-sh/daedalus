@@ -1,9 +1,12 @@
 # The first portable deployment shape: a singleton HTTP application whose
 # only login is the platform gate. Reject other shapes before publishing.
+# The manifest becomes an entry in the plan (../plan/resolve.nix), and what
+# is built comes from the plan alone (../plan/nixos.nix).
 dir:
 {
   config,
   lib,
+  mkDotenvSecret,
   mkRootlessContainer,
   pinnedImage,
   ...
@@ -16,14 +19,9 @@ let
   web = m.services.web;
   run = m.runs.${web.run};
   image = m.components.${run.component};
-  state =
-    name:
-    if m.resources.${name} ? option then
-      cfg.${m.resources.${name}.option}
-    else
-      "${config.fleet.stateRoot}/${id}/${name}";
   managed = lib.filterAttrs (_: r: !(r ? native)) m.resources;
   groups = m.settings.${web.groups};
+  runner = import ../plan/nixos.nix { inherit lib; };
 in
 assert lib.assertMsg (
   ((web.isolated or false) == (m ? native))
@@ -75,43 +73,31 @@ assert lib.assertMsg (
         description = groups.label;
       };
     };
-  config = lib.mkIf cfg.enable {
-    fleet.networkRuns.${id}.attachments = lib.mkIf (!(web.isolated or false)) [ "traefik" ];
-    fleet.prometheusScrapes = lib.optional (m ? scrape) {
-      job_name = id;
-      metrics_path = m.scrape.path;
-      scrape_interval = m.scrape.interval;
-      static_configs = [ { targets = [ "${web.run}:${toString web.port}" ]; } ];
-    };
-    fleet.statePaths = lib.mapAttrs' (
-      name: resource:
-      lib.nameValuePair (state name) (lib.optionalAttrs (resource.uid != 0) { inherit (resource) uid; })
-    ) (lib.filterAttrs (_: r: !(r ? option)) managed);
-    fleet.webApps.${id} = {
-      sitePolicy = lib.mkIf (web.allowPublic or false) {
-        ownLogin = false;
-        boxLogin = true;
-        allowPublic = true;
-      };
-      authBypassRule = lib.mkIf (
-        web ? unauthenticatedGet
-      ) "Method(`GET`) && Path(`${web.unauthenticatedGet}`)";
-      serviceName = web.run;
-      inherit (web) port healthPath;
-      auth = "oidc";
-      authGroups = cfg.${web.groups};
-    };
-    fleet.ssoClients.${id} = {
-      displayName = lib.mkIf (!(web.isolated or false)) m.name;
-      inherit (web) description;
-      logo = lib.mkIf (builtins.pathExists (dir + "/${m.icon}")) (dir + "/${m.icon}");
-    };
-    virtualisation.oci-containers.containers.${web.run} = mkRootlessContainer {
-      image = pinnedImage image.pin image.repository;
-      volumes = map (name: "${state name}:${m.resources.${name}.target}") (
-        lib.filter (k: managed ? ${k}) run.mounts
-      );
-      inherit (run) environment;
-    };
-  };
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        fleet.planned.${id} = import ../plan/resolve.nix { inherit lib; } m {
+          image =
+            name:
+            let
+              component = m.components.${m.runs.${name}.component};
+            in
+            pinnedImage component.pin component.repository;
+          folder =
+            name:
+            if m.resources.${name} ? option then
+              cfg.${m.resources.${name}.option}
+            else
+              "${config.fleet.stateRoot}/${id}/${name}";
+          setting = name: cfg.${name};
+        };
+      }
+      (runner.render {
+        inherit mkRootlessContainer mkDotenvSecret;
+        secretPath = name: config.sops.secrets.${name}.path;
+        vault = config.fleet.site.moduleVault;
+        asset = file: dir + "/${file}";
+      } id config.fleet.plans.${config.networking.hostName}.apps.${id})
+    ]
+  );
 }

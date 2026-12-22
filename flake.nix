@@ -83,6 +83,7 @@
         "service-contracts.nix"
         "inbound.nix"
         "publishing.nix"
+        "runner/runner.nix"
         "site.nix"
         "smartd.nix"
         "sops.nix"
