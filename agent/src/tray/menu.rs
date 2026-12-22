@@ -191,6 +191,9 @@ pub(super) struct Ui {
     pub(super) traffic: MenuItem,
     pub(super) address: MenuItem,
     pub(super) endpoint: MenuItem,
+    /// "Reach the box away from home" (enroll.rs), while it has no tunnel.
+    #[cfg(unix)]
+    pub(super) tunnel: MenuItem,
     pub(super) own_key: Copyable,
     pub(super) box_key: Copyable,
     pub(super) claude: Submenu,
@@ -219,14 +222,14 @@ pub(super) struct Ui {
     pub(super) check_now: MenuItem,
     pub(super) open_status: MenuItem,
     pub(super) open_logs: MenuItem,
-    /// Log in / log out (a Mac), pair (elsewhere): one row whose words swap.
+    /// Pair with the box; once paired, a Mac's logs out.
     pub(super) account: IconMenuItem,
     #[cfg(target_os = "macos")]
     pub(super) uninstall: IconMenuItem,
     pub(super) quit: IconMenuItem,
     /// The settings as last read, for a click's next value.
     pub(super) settings: Option<View>,
-    /// Whether the account row logs out (a Mac logged in) rather than in.
+    /// Whether the account row logs out (a Mac paired) rather than pairs.
     #[cfg(target_os = "macos")]
     pub(super) logged_in: bool,
     /// When Login Items was last asked: at most once a minute, and only while
@@ -278,6 +281,8 @@ impl Ui {
             line("Tunnel address: …"),
             line("Endpoint: …"),
         );
+        #[cfg(unix)]
+        let tunnel = MenuItem::new("Reach the box away from home…", false, None);
         let own_key = Copyable::new()?;
         let box_key = Copyable::new()?;
         connection
@@ -291,6 +296,10 @@ impl Ui {
                 &own_key.menu,
                 &box_key.menu,
             ])
+            .context("building the menu")?;
+        #[cfg(unix)]
+        connection
+            .append_items(&[&PredefinedMenuItem::separator(), &tunnel])
             .context("building the menu")?;
 
         let claude = Submenu::new("Claude", true);
@@ -427,6 +436,8 @@ impl Ui {
             traffic,
             address,
             endpoint,
+            #[cfg(unix)]
+            tunnel,
             own_key,
             box_key,
             claude,
@@ -585,18 +596,7 @@ impl Ui {
         let switched_off = self.login_items_off(page.is_none());
         #[cfg(not(target_os = "macos"))]
         let switched_off = false;
-        #[allow(unused_mut)]
-        let mut head = header(page, switched_off, claude, claude_wanted);
-        // A log-in waiting for the browser says so, with this Mac's key to
-        // compare with the page's.
-        #[cfg(target_os = "macos")]
-        if let Some(note) = crate::os::tray::log_in_note() {
-            head = Header {
-                dot: Dot::Amber,
-                text: note,
-                login_items: false,
-            };
-        }
+        let head = header(page, switched_off, claude, claude_wanted);
 
         // The switches.
         let settings = page.map(|p| p.settings.clone());
@@ -633,6 +633,8 @@ impl Ui {
         self.traffic.set_text(&rows.traffic);
         self.address.set_text(&rows.address);
         self.endpoint.set_text(&rows.endpoint);
+        #[cfg(unix)]
+        self.tunnel.set_enabled(may && may_tunnel(link));
         self.own_key.show(&rows.own_key);
         self.box_key.show(&rows.box_key);
         let policy = page.map(|p| p.policy.clone()).unwrap_or_default();
@@ -688,7 +690,7 @@ impl Ui {
             None => "Updates: unknown".into(),
         });
 
-        // The account row: log in or out (a Mac), pair (elsewhere).
+        // The account row: pair, and once paired a Mac logs out.
         #[cfg(target_os = "macos")]
         {
             self.logged_in = page.is_some_and(|p| !logged_out(p));
@@ -737,10 +739,6 @@ pub(super) fn cmd(
     )
 }
 
-/// The entry that joins the box while the machine has not: a Mac logs in
-/// (enroll.rs, os/macos/tray.rs `join`), every other machine pairs
-/// (pair.rs, os/*/tray.rs `join`).
-#[cfg(target_os = "macos")]
-pub const JOIN_LABEL: &str = "Log in…";
-#[cfg(not(target_os = "macos"))]
+/// The entry that joins the box while the machine has not (pair.rs,
+/// os/*/tray.rs `join`).
 pub const JOIN_LABEL: &str = "Pair with the box…";

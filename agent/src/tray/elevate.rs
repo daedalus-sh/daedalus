@@ -6,9 +6,7 @@
 use std::path::PathBuf;
 
 /// The pairing dialog's title and prompt (os/*/tray.rs `join`).
-#[cfg(not(target_os = "macos"))]
 pub const PAIR_TITLE: &str = "Pair with the box";
-#[cfg(not(target_os = "macos"))]
 pub const PAIR_PROMPT: &str = "Paste the controller key from Settings › Machines on the box. \
      The whole pair or install line from that page works too.";
 
@@ -22,7 +20,6 @@ pub const PAIR_PROMPT: &str = "Paste the controller key from Settings › Machin
 /// (pair.rs `parse_pasted`): nothing malformed ever reaches the prompt,
 /// and only the checked key and address — a fingerprint and host:port —
 /// reach the command line.
-#[cfg(not(target_os = "macos"))]
 pub fn pair_pasted(text: &str) -> std::result::Result<String, String> {
     let (exe, args, p) = pair_command(text)?;
     crate::os::tray::pair_elevated(&exe, &args, &p)
@@ -30,7 +27,6 @@ pub fn pair_pasted(text: &str) -> std::result::Result<String, String> {
 
 /// The paste, checked, as the agent binary beside the tray and the `pair`
 /// arguments to run it with.
-#[cfg(not(target_os = "macos"))]
 pub(super) fn pair_command(
     text: &str,
 ) -> std::result::Result<(PathBuf, Vec<String>, crate::node::pair::Pairing), String> {
@@ -39,7 +35,6 @@ pub(super) fn pair_command(
 }
 
 /// `pair --pin KEY [--controller HOST:PORT]` for a checked pairing.
-#[cfg(not(target_os = "macos"))]
 pub fn pair_args(p: &crate::node::pair::Pairing) -> Vec<String> {
     let mut a = vec!["pair".to_string(), "--pin".to_string(), p.pin.clone()];
     if let Some(c) = &p.controller {
@@ -76,11 +71,11 @@ pub fn pkexec_argv(
 }
 
 /// macOS: osascript's arguments to run the agent as root behind the
-/// administrator prompt, which says `prompt` (the app's install, a
-/// log-in's `enroll-finish`, "Uninstall…"; os/macos/tray.rs). The script is
+/// administrator prompt, which says `prompt` (the app's install, `pair`,
+/// "Uninstall…"; os/macos/tray.rs). The script is
 /// fixed; the binary, its arguments and the prompt ride `argv`, and each
 /// word of the command is shell-quoted by AppleScript's `quoted form of`,
-/// so nothing the browser sent — nor an account's name — is ever spliced
+/// so nothing pasted — nor an account's name — is ever spliced
 /// into the script or the shell line. The binary comes first: an absolute
 /// path, so osascript reads every word after it as an argument, never an
 /// option; the prompt is the last.
@@ -146,6 +141,17 @@ pub fn windows_parameters(args: &[String]) -> String {
         line.push('"');
     }
     line
+}
+
+/// "Reach the box away from home": the tunnel asked for over the link
+/// (enroll.rs), and what the service answered.
+#[cfg(unix)]
+pub fn ask_tunnel() -> std::result::Result<String, String> {
+    crate::ipc::local::call_within::<String>(
+        &crate::ipc::local::LocalRequest::LinkTunnel,
+        crate::ipc::local::DEADLINE,
+    )
+    .map_err(|e| format!("No tunnel: {e}"))
 }
 
 /// Windows, whose dialogs are another program (PowerShell): ask on a thread

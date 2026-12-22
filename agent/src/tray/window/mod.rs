@@ -125,7 +125,7 @@ pub enum Action {
     OpenLogs,
     #[serde(rename = "open.claude_log")]
     OpenClaudeLog,
-    /// A page of the Daedalus app this machine logged in to.
+    /// A page of the Daedalus app of the box this machine is on.
     #[serde(rename = "open.app")]
     OpenApp {
         #[serde(default)]
@@ -141,8 +141,6 @@ pub enum Action {
     Copy { text: String },
     #[serde(rename = "prefs.set")]
     PrefsSet(Change),
-    #[serde(rename = "account.log_in")]
-    LogIn,
     #[serde(rename = "account.log_out")]
     LogOut,
     #[serde(rename = "account.pair")]

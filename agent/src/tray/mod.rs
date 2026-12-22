@@ -34,7 +34,7 @@
 //!   Updates: up to date · 10:00 ▸        Check for updates now
 //!   Troubleshoot ▸                       the status document, the logs
 //! ───
-//!   Log out of the box… / Log in…        (Pair with the box… off a Mac)
+//!   Pair with the box…                   (unpaired; a paired Mac: Log out of the box…)
 //!   Uninstall Daedalus Agent…            (a Mac)
 //!   Quit menu bar app       ⌘Q
 //! ```
@@ -444,7 +444,7 @@ impl Tray {
             A::OpenMachine => self.open_this_machine(),
             A::OpenUrl { url } if url.starts_with("https://") => open(&url),
             A::Copy { text } if !text.is_empty() => crate::os::tray::copy(&text),
-            A::LogIn | A::Pair => crate::os::tray::join(),
+            A::Pair => crate::os::tray::join(),
             #[cfg(target_os = "macos")]
             A::LogOut => crate::os::tray::log_out(),
             #[cfg(target_os = "macos")]
@@ -521,6 +521,9 @@ impl Tray {
                     continue;
                 }
                 crate::os::tray::join();
+            } else if cfg!(unix) && self.is_tunnel(id) {
+                #[cfg(unix)]
+                crate::os::tray::tunnel();
             } else if *id == ui.check_now.id() {
                 self.session.ask(Ask::CheckUpdates);
             } else if *id == ui.update_claude.id() {
@@ -539,6 +542,16 @@ impl Tray {
             }
         }
         Flow::Continue
+    }
+
+    #[cfg(unix)]
+    fn is_tunnel(&self, id: &tray_icon::menu::MenuId) -> bool {
+        *id == self.ui.tunnel.id()
+    }
+
+    #[cfg(not(unix))]
+    fn is_tunnel(&self, _: &tray_icon::menu::MenuId) -> bool {
+        false
     }
 
     #[cfg(unix)]

@@ -20,7 +20,7 @@
      ready · settings.set {key, value} · updates.check · claude.restart ·
      claude.update · status.show · open.logs · open.claude_log ·
      open.app {path} · open.machine · open.url {url} · copy {text} ·
-     prefs.set {menu_bar_icon?, theme?} · account.log_in · account.log_out ·
+     prefs.set {menu_bar_icon?, theme?} · account.log_out ·
      account.pair · uninstall · quit · window.drag · window.zoom (macOS) */
 
 (() => {
@@ -205,14 +205,14 @@
     const c = ST()?.controller;
     const box = c?.address ? `Box at ${c.address}` : "";
     if (!c || c.state === "unpaired")
-      return isMac()
-        ? { tone: "muted", title: "Not logged in", sub: "Log in to a Daedalus box to link this Mac." }
-        : { tone: "muted", title: "Not paired", sub: "Pair this PC with a Daedalus box to link it." };
+      return { tone: "muted", title: "Not paired", sub: "Pair this machine with a Daedalus box to link it." };
     switch (c.state) {
       case "connecting":
         return { tone: "warn", title: "Connecting to the box", sub: c.error || box };
       case "pending":
-        return { tone: "warn", title: "Waiting for approval", sub: "Approve this machine on the box, in Settings › Machines." };
+        return c.pairing_code
+          ? { tone: "warn", title: `Waiting for approval: ${c.pairing_code}`, sub: "In Daedalus, Settings › Machines, check the six digits are the same and approve." }
+          : { tone: "warn", title: "Waiting for approval", sub: "Approve this machine in Daedalus, Settings › Machines." };
       case "revoked":
         return { tone: "bad", title: "Removed from the box", sub: "The box no longer accepts this machine." };
       case "key-changed":
@@ -644,9 +644,7 @@
           S.p?.app_url && st?.controller?.state === "approved"
             ? btn("Open in Daedalus", "post", 'data-do="open.machine"', "primary", "external")
             : st?.controller?.state === "unpaired" || !st?.controller
-              ? isMac()
-                ? btn("Log in", "post", 'data-do="account.log_in"', "primary", "login")
-                : btn("Pair", "post", 'data-do="account.pair"', "primary", "login")
+              ? btn("Pair", "post", 'data-do="account.pair"', "primary", "login")
               : ""
         }</div></div>`,
       ),
@@ -796,7 +794,7 @@
                 ["Since", c.since ? esc(stamp(c.since)) : DASH],
                 c.error ? ["Last error", `<span class="bad-ink sel">${esc(c.error)}</span>`] : null,
               ])
-            : empty("Not linked", isMac() ? "Log in to a box from Settings." : "Pair with a box from Settings.", true),
+            : empty("Not linked", "Pair with a box from Settings.", true),
         ),
       ),
     );
@@ -1327,13 +1325,11 @@
     );
     const acct = !p?.ok
       ? ""
-      : isMac()
-      ? !c || c.state === "unpaired"
-        ? btn("Log in", "post", 'data-do="account.log_in"', "", "login")
-        : btn("Log out", "confirm", 'data-what="logout"', "", "logout")
       : !c || c.state === "unpaired"
         ? btn("Pair with a box", "post", 'data-do="account.pair"', "", "login")
-        : "";
+        : isMac()
+          ? btn("Log out", "confirm", 'data-what="logout"', "", "logout")
+          : "";
     blocks.push(
       B(
         "conn",
@@ -1575,7 +1571,7 @@
     },
     logout: {
       title: "Log out of the box?",
-      body: "This Mac stops reporting to the box and leaves its machine list. Log in again to link it.",
+      body: "This Mac stops reporting to the box and leaves its machine list. To link it again, pair it and have it approved.",
       ok: "Log out",
       send: "account.log_out",
       danger: true,

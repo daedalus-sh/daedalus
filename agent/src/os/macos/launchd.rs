@@ -237,7 +237,7 @@ pub fn install_with(cfg: &Config, opts: &Options) -> Result<()> {
         Some(who) => {
             write_installer(who)?;
             println!(
-                "santree's socket and the log-in serve {} (uid {}) and root",
+                "santree's socket and the log-out serve {} (uid {}) and root",
                 who.user, who.uid
             );
         }
@@ -384,7 +384,7 @@ pub fn uninstall_app() -> Result<()> {
         libc::setsid();
     }
     match crate::ipc::local::call_within::<String>(
-        &crate::ipc::local::LocalRequest::EnrollLeave,
+        &crate::ipc::local::LocalRequest::LinkLeave,
         crate::ipc::local::DEADLINE,
     ) {
         Ok(_) => println!("logged out of the box"),
@@ -544,7 +544,7 @@ pub fn start_tray(uid: u32) -> Result<bool> {
 
 /// Who installed the agent — the operator: the user `sudo` ran `install`
 /// for, or whom the app's first open installed for. santree's socket and
-/// the log-in serve that user and root, and nobody else
+/// the log-out serve that user and root, and nobody else
 /// (`super::operator_allowed`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Installer {

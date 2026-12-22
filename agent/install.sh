@@ -20,7 +20,7 @@
 #     /Library/Application Support/daedalus-agent (root's alone) and registers
 #     the service as a root LaunchDaemon and the menu bar app as a LaunchAgent
 #     in every user's session; it records the user who ran sudo
-#     (installer.json), the one user santree's socket and the log-in serve
+#     (installer.json), the one user santree's socket and the log-out serve
 #     besides root, and refuses to change a recorded one without
 #     --replace-operator. For a Mac with nobody at it (over ssh); with a
 #     person at it, the disk image is the same install.
@@ -41,20 +41,16 @@
 # Environment: DAEDALUS_REPO (owner/name), DAEDALUS_AGENT_VERSION (e.g. 0.5.0
 # instead of the newest).
 #
-# Logging in (macOS) — a Mac joins the box from its menu bar: "Log in…"
-# asks for the app's address, an admin confirms in the browser,
-# and the Mac gets a WireGuard tunnel of its own to the box (agent/README.md,
-# "Logging in"). No key is typed here, and --pin and --controller are
-# refused on a Mac. Nothing older than 0.24.0 is installed on one: the
-# Mac's agent is an app from 0.24 on.
-#
-# Pairing (Linux) — which controller key to trust. The machine trusts none
+# Pairing — which controller key to trust. The machine trusts none
 # it was not told of: installed without --pin it runs unpaired and connects to
 # nothing. At the end, with a terminal to ask on (/dev/tty, even under
 # `curl | sh`), the script asks for the key from Settings › Machines and
 # runs `daedalus-agent pair`; Enter, or no terminal, skips it and prints the
 # command for later (the tray's "Pair with the box…" does it too). Never
-# waits without a terminal. Settings › Machines also gives a line that pairs
+# waits without a terminal. A paired machine waits for approval: six digits
+# are printed here and shown in Settings › Machines, where an owner checks
+# they are the same and approves. Nothing older than 0.41.0 is installed on a
+# Mac: older ones do not pair. Settings › Machines also gives a line that pairs
 # at once, written to config.toml (also on a reinstall):
 #
 #   curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh -s -- \
@@ -122,8 +118,8 @@ api="https://api.github.com/repos/$REPO/releases?per_page=30"
 # The oldest release this script installs: the first whose machines trust
 # only a controller key they were given (a pin, or `pair` as root), never
 # the first that answers, and whose tray pairs only through an elevated
-# `pair` — and on a Mac the first that logs in from the menu bar (set
-# below). Nothing older is installed, by name or as the newest.
+# `pair` — and on a Mac the first that pairs at all (set below). Nothing
+# older is installed, by name or as the newest.
 MIN_VERSION="0.21.0"
 
 # at_least V: V is MIN_VERSION or newer, by the three numbers.
@@ -204,7 +200,6 @@ check_asset() {
 
 install_macos() {
   asset="daedalus-agent-universal-apple-darwin.app.zip"
-  [ -z "$LINK_ARGS" ] || die "a Mac logs in from its menu bar (\"Log in…\"): --pin and --controller are for Linux"
   macos="$(sw_vers -productVersion)"
   [ "${macos%%.*}" -ge 13 ] || die "Daedalus Agent needs macOS 13 or newer; this Mac runs $macos"
 
@@ -233,14 +228,13 @@ install_macos() {
   # The app's own `install`: it copies this bundle into its place as root,
   # checks it, swaps it in, and starts both jobs (and moves an older
   # install's files out of the way). SUDO_USER names the user it serves.
-  # shellcheck disable=SC2086 # empty, or the one flag
-  "$app/Contents/MacOS/daedalus-agent" install $REPLACE_OPERATOR
+  # shellcheck disable=SC2086 # empty, or flags checked above
+  "$app/Contents/MacOS/daedalus-agent" install $REPLACE_OPERATOR $LINK_ARGS
   echo
   echo "installed $tag. Status: daedalus-agent status"
   echo "logs: /Library/Application Support/daedalus-agent/logs (the service), ~/Library/Logs/daedalus-agent (the menu bar app)"
-  echo "nothing listens on the LAN; the box hears from this Mac through its own tunnel, once it logs in"
-  echo
-  echo "Log in from the menu bar: the daedalus mark › \"Log in…\"."
+  echo "nothing listens on the LAN; the box hears from this Mac over its link to the controller"
+  offer_pairing "/Library/Application Support/daedalus-agent/Daedalus Agent.app/Contents/MacOS/daedalus-agent"
 }
 
 install_linux() {
@@ -324,8 +318,8 @@ if [ "$(id -u)" != 0 ]; then
   [ "$os" = macos ] && die "run it with sudo: the service and the launchd jobs need root"
   die "run it with sudo: the service and its systemd units need root"
 fi
-# A Mac's agent is an app from 0.24.0 on: nothing older there.
-[ "$os" = macos ] && MIN_VERSION="0.24.0"
+# A Mac pairs from 0.41.0 on: nothing older there.
+[ "$os" = macos ] && MIN_VERSION="0.41.0"
 if [ -n "$VERSION" ] && ! at_least "$VERSION"; then
   die "agent $VERSION is older than $MIN_VERSION, the oldest this installer puts on a $os machine"
 fi

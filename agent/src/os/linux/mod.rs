@@ -107,7 +107,7 @@ pub fn local_allowed() -> crate::ipc::door::Allowed {
     crate::ipc::door::unix_allowed(super::unix::own_uid().unwrap_or(0), &session)
 }
 
-/// The operator: whom santree's socket (santree.rs) and a log-in
+/// The operator: whom santree's socket (santree.rs) and a log-out
 /// (enroll.rs) serve — root, the service's own uid, and the user `install`
 /// recorded (`session.json`), the one who ran it under `sudo`; the same set
 /// as the local socket's. A santree connection is a shell on the box, so it

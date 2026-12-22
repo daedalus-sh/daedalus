@@ -121,12 +121,11 @@ pub fn local_allowed() -> crate::ipc::door::Allowed {
     crate::ipc::door::unix_allowed(super::unix::own_uid().unwrap_or(0), &console)
 }
 
-/// The operator: whom santree's socket (santree.rs) and a log-in
-/// (enroll.rs) serve — root, the service's own uid, and the user who
+/// The operator: whom santree's socket (santree.rs), a tunnel and
+/// leaving the box (enroll.rs) serve — root, the service's own uid, and the user who
 /// installed the agent (`launchd::installer_uid`, recorded by `install`
 /// from `sudo`) — never whoever holds the console:
-/// a santree connection is a shell on the box, and a log-in hands the Mac
-/// to a box, so another account that fast-user-switches in gets
+/// a santree connection is a shell on the box, so another account that fast-user-switches in gets
 /// `forbidden`.
 pub fn operator_allowed() -> crate::ipc::door::Allowed {
     let installer: Vec<u32> = operator_uid().into_iter().collect();

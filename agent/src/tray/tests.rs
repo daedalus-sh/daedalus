@@ -80,6 +80,7 @@ fn linked_page() -> StatusDocument {
             ..Default::default()
         },
         controller: Some(LinkStatus {
+            pairing_code: None,
             address: Some("box.lan:7788".into()),
             found_via: None,
             state: Some(LinkState::Approved),
@@ -145,11 +146,7 @@ fn the_header_has_one_state_for_every_way_things_stand() {
     );
     // Not joined.
     let mut out = linked_page();
-    if cfg!(target_os = "macos") {
-        out.controller.as_mut().unwrap().tunnel = None;
-    } else {
-        out.controller.as_mut().unwrap().state = Some(LinkState::Unpaired);
-    }
+    out.controller.as_mut().unwrap().state = Some(LinkState::Unpaired);
     let (dot, text) = h(Some(&out), false, &r, true);
     assert_eq!(dot, Dot::Grey);
     assert_eq!(text, UNJOINED_HEADER);
@@ -170,6 +167,14 @@ fn the_header_has_one_state_for_every_way_things_stand() {
     assert_eq!(
         h(Some(&pending), false, &r, true),
         (Dot::Amber, "Waiting for approval in Daedalus".into())
+    );
+    let digits = with(&|l| {
+        l.state = Some(LinkState::Pending);
+        l.pairing_code = Some("123 456".into());
+    });
+    assert_eq!(
+        h(Some(&digits), false, &r, true),
+        (Dot::Amber, "Waiting for approval — 123 456".into())
     );
     let down = with(&|l| {
         l.connected = false;
@@ -356,27 +361,27 @@ fn the_connection_submenu_shortens_what_is_long_and_keeps_it_whole_for_copy() {
         connection_rows(Some(&l)).link,
         "Box: box.lan:7788 — waiting for approval"
     );
-    // Not joined: a Mac logs in, the others pair; nothing to copy.
+    l.pairing_code = Some("123 456".into());
+    assert_eq!(
+        connection_rows(Some(&l)).link,
+        "Box: box.lan:7788 — waiting for approval, 123 456"
+    );
+    // Not joined: nothing to copy.
     let mut l = p.controller.clone().unwrap();
-    if cfg!(target_os = "macos") {
-        l.tunnel = None;
-        assert_eq!(
-            connection_rows(Some(&l)).link,
-            "Box: not logged in — choose Log in…"
-        );
-        assert_eq!(connection_rows(Some(&l)).title, "Connection · logged out");
-    } else {
-        l.tunnel = None;
-        l.state = Some(LinkState::Unpaired);
-        l.controller_fingerprint = None;
-        let rows = connection_rows(Some(&l));
-        assert_eq!(rows.link, "Box: not paired — choose Pair with the box…");
-        assert_eq!(
-            rows.box_key,
-            ("Box's key: none trusted yet".into(), "—".into())
-        );
-        assert_eq!(rows.title, "Connection · direct");
-    }
+    l.tunnel = None;
+    #[cfg(unix)]
+    assert!(may_tunnel(Some(&l)) && !may_tunnel(p.controller.as_ref()) && !may_tunnel(None));
+    l.state = Some(LinkState::Unpaired);
+    l.controller_fingerprint = None;
+    #[cfg(unix)]
+    assert!(!may_tunnel(Some(&l)));
+    let rows = connection_rows(Some(&l));
+    assert_eq!(rows.link, "Box: not paired — choose Pair with the box…");
+    assert_eq!(
+        rows.box_key,
+        ("Box's key: none trusted yet".into(), "—".into())
+    );
+    assert_eq!(rows.title, "Connection · direct");
     assert_eq!(connection_rows(None).own_key.1, "—");
     assert_eq!(bytes(999), "999 B");
     assert_eq!(bytes(3_100), "3.1 KB");
@@ -442,7 +447,6 @@ fn claude_and_santree_say_what_runs_and_what_a_restart_ends() {
     );
 }
 
-#[cfg(not(target_os = "macos"))]
 #[test]
 fn the_tray_pairs_through_the_elevated_verb_with_checked_words_only() {
     let key = crate::identity::format_fingerprint(&[6; 32]);
@@ -494,19 +498,18 @@ fn the_tray_pairs_through_the_elevated_verb_with_checked_words_only() {
     assert_eq!(q(&["C:\\plain\\"]), "C:\\plain\\");
 }
 
-/// A log-in's last step runs as root behind the administrator prompt:
-/// a fixed script, the binary first after it, the words as arguments —
-/// nothing the browser sent inside any `-e`.
+/// macOS: the verb runs as root behind the administrator prompt: a fixed
+/// script, the binary first after it, the words as arguments — nothing
+/// pasted inside any `-e`.
 #[test]
-fn the_elevated_log_in_passes_its_words_as_arguments_only() {
+fn the_elevated_verb_passes_its_words_as_arguments_only() {
     let exe = Path::new(
         "/Library/Application Support/daedalus-agent/Daedalus Agent.app/Contents/MacOS/daedalus-agent",
     );
-    // What the callback brought back, as hostile as it may be, and a
-    // prompt naming an account that is.
-    let code = "c0de'; rm -rf / # box.example.org";
+    // A word as hostile as it may be, and a prompt naming an account that is.
+    let word = "c0de'; rm -rf / # box.example.org";
     let prompt = "It serves \"x\" & (do shell script \"id\")";
-    let a: Vec<String> = vec!["enroll-finish".into(), code.into()];
+    let a: Vec<String> = vec!["pair".into(), word.into()];
     let v = osascript_argv(exe, &a, prompt);
     let at = v.iter().position(|w| w == exe.as_os_str()).unwrap();
     assert_eq!(

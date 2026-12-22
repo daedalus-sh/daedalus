@@ -155,18 +155,16 @@ pub mod mac {
 pub use imp::window;
 
 /// The tray's platform side: the loop that drives `tray::Tray`, opening a
-/// URL or folder, joining the box — pairing (the key asked for, then `pair`
-/// elevated), or on a Mac logging in and out, uninstalling, and Login
-/// Items — and leaving for a new binary.
+/// URL or folder, joining the box (the key asked for, then `pair`
+/// elevated), on a Mac logging out, uninstalling and Login
+/// Items, and leaving for a new binary.
 #[cfg(feature = "tray")]
 pub mod tray {
     #[cfg(any(target_os = "macos", windows))]
     pub use super::imp::tray::copy;
-    #[cfg(not(target_os = "macos"))]
-    pub use super::imp::tray::pair_elevated;
-    pub use super::imp::tray::{join, open, relaunch_self, run};
+    #[cfg(unix)]
+    pub use super::imp::tray::tunnel;
+    pub use super::imp::tray::{join, open, pair_elevated, relaunch_self, run};
     #[cfg(target_os = "macos")]
-    pub use super::imp::tray::{
-        log_in_note, log_out, open_login_items, service_switched_off, uninstall,
-    };
+    pub use super::imp::tray::{log_out, open_login_items, service_switched_off, uninstall};
 }
