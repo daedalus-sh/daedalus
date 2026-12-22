@@ -666,6 +666,7 @@ in
         "cloudflare"
         "runners"
         "deploy"
+        "vpn"
         "reporter"
         "webhook"
       ]
@@ -682,6 +683,7 @@ in
               cloudflare = 64006;
               runners = 64008;
               deploy = 64009;
+              vpn = 64011;
               reporter = 64012;
               webhook = 64013;
             }

@@ -1,7 +1,7 @@
 //! 6.3.4: the machines family's owner, converged every few seconds
 //! (decisions/exec/mirror.rs `converge`). The owner is Rust on every host:
-//! the first tick of a fresh host enrolls the family and hands it to Rust
-//! from an empty registry, a crash half way through a handoff is finished,
+//! a store without enrollment gets an empty registry at the first tick,
+//! a crash half way through a handoff is finished,
 //! and every tick after settles the journal.
 //!
 //! At the start and once a day it deletes the games' old detail (`expire`).

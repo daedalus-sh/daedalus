@@ -324,11 +324,26 @@ rec {
     DATA_DIR = controllerDataDir;
     OPERATOR = config.fleet.operator.user;
     SITE = "https://${config.fleet.webApps.daedalus.hostname}";
-    # The controller's binding to the enrollment authority, as the host gave
-    # it: once enrollment is Rust's the store opens only under it.
-    BINDING = lib.filter (lib.hasPrefix "DAEDALUS_ENROLLMENT_") (
-      lib.toList (config.systemd.services.daedalus-controller.serviceConfig.Environment or [ ])
-    );
+    # What the controller binds its store to: it opens only under these.
+    BINDING = enrollmentEnv ++ lib.mapAttrsToList (n: v: "${n}=${v}") mcpTokenEnv;
+  };
+
+  # The enrollment authority and its witness (enrollment.nix), and the
+  # revoked MCP tokens' witness (mcp-tokens.nix). Constants here rather than
+  # read back from the controller's unit, whose first start needs them too.
+  enrollmentAuthority = "/var/lib/daedalus-enrollment/authority";
+  enrollmentWitness = "/var/lib/daedalus-enrollment-witness";
+  enrollmentEnv = [
+    "DAEDALUS_ENROLLMENT_AUTHORITY=${enrollmentAuthority}"
+    "DAEDALUS_ENROLLMENT_WITNESS=${enrollmentWitness}"
+    # Which writer of the family in the store this is. Not a setting: the
+    # store refuses any other.
+    "DAEDALUS_ENROLLMENT_GENERATION=2"
+  ];
+  mcpWitnessDir = "/var/lib/daedalus-mcp";
+  mcpTokenEnv = {
+    DAEDALUS_MCP_TOKEN_EPOCH = config.fleet.daedalus.mcpTokens.epoch;
+    DAEDALUS_MCP_TOKEN_WITNESS = "${mcpWitnessDir}/revoked";
   };
 
   # Its logs, Claude remote control's among them (claude-logs.nix ships them).

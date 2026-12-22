@@ -108,7 +108,38 @@ pub(super) fn installed(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// The family from an empty registry, the controller's at once.
+pub(super) fn begin(tx: &Connection, epoch: &str) -> Result<()> {
+    own(
+        tx,
+        Fence {
+            family: FAMILY,
+            epoch,
+            executor: Executor::Rust,
+            generation: 1,
+        },
+        &digest(&[])?,
+    )?;
+    schema(tx)
+}
+
 impl Store {
+    /// Start the family on a store that never held it. Refused on an enrolled
+    /// store: its machines were there from its first start (`found.rs`), so
+    /// their absence is a damaged or mixed store, not a new one.
+    pub fn begin_machines(&mut self, epoch: &str) -> Result<()> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ensure!(
+            !enrollment_witness(&tx)?,
+            "an enrolled store without its machines"
+        );
+        begin(&tx, epoch)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Whether enrollment holds a tunnel for machine `id`: the record stays
     /// until the cleanup has removed the peer. None where the store does not
     /// hold enrollment, so nothing here can say.

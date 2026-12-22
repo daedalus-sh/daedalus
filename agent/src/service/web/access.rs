@@ -637,15 +637,7 @@ impl Gate {
         (left > 0).then_some(left as u64)
     }
     fn must_wait(&self, user: &str) -> Option<Response<Body>> {
-        let wait = self.waiting(user)?;
-        let mut res = fail(
-            StatusCode::TOO_MANY_REQUESTS,
-            "waiting",
-            &format!("Too many failed attempts. Try again in {wait} s."),
-        );
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from(wait));
-        Some(res)
+        self.waiting(user).map(too_many)
     }
     fn failed(&self, user: &str) {
         let mut failures = self.failures.lock().unwrap();

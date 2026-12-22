@@ -2,6 +2,7 @@
 //! store. An interrupted operation leaves enrollment quarantined. Only an
 //! explicit reconciliation may recover it. Never reseed on startup.
 use super::*;
+pub mod found;
 pub mod repair;
 use std::{
     fs::{self, File, OpenOptions},
@@ -107,6 +108,18 @@ fn check(db: &Connection, f: Fence) -> Result<()> {
     require(db, f, false)
 }
 
+/// The store's half of the witness, holding `stamp`.
+fn install(tx: &Connection, stamp: [u8; 32]) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE enrollment_witness(
+            id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL CHECK(length(stamp)=32)
+        ) STRICT;",
+    )?;
+    enrollment::links::freeze(tx)?;
+    tx.execute("INSERT INTO enrollment_witness VALUES(1,?)", [stamp])?;
+    Ok(())
+}
+
 impl Store {
     /// Run once with the verified host epoch and the transferred Rust owner,
     /// before accepting any request. Neither side can be silently recreated.
@@ -117,14 +130,7 @@ impl Store {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         check(&tx, f)?;
-        tx.execute_batch(
-            "CREATE TABLE enrollment_witness(
-            id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL CHECK(length(stamp)=32)
-        ) STRICT;",
-        )?;
-        enrollment::links::freeze(&tx)?;
-        let stamp = lock.begin()?;
-        tx.execute("INSERT INTO enrollment_witness VALUES(1,?)", [stamp])?;
+        install(&tx, lock.begin()?)?;
         tx.commit()?;
         lock.publish()
     }

@@ -59,8 +59,8 @@ impl Gate {
         };
         // Read once a slot is held: guesses sent together wait too.
         let user = me.person.username.clone();
-        if let Some(wait) = self.waiting(&user) {
-            return Ok(too_many(wait));
+        if let Some(res) = self.must_wait(&user) {
+            return Ok(res);
         }
         let password = field(&form, "password");
         if !blocking(move || people.verify_own_password(&me, &password)).await? {

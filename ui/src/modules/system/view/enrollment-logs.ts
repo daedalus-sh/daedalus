@@ -4,24 +4,6 @@ import type { LogNeighbour } from '../../../components/logs'
 // requested on expansion and the applied log registry gates every read.
 export const ENROLLMENT: readonly LogNeighbour[] = [
   {
-    source: { unit: 'daedalus-authority-bootstrap.service' },
-    label: 'Enrollment authority',
-    role: 'initial setup',
-    note: 'Check here if the host could not verify the controller identity or save the first authority record.',
-  },
-  {
-    source: { unit: 'daedalus-authority-advance.service' },
-    label: 'Enrollment recovery',
-    role: 'invalidate old invitations',
-    note: 'Before a restore, verify that the host advanced its recovery generation while the controller was stopped.',
-  },
-  {
-    source: { units: 'daedalus-enrollment-(stage|activate|abort|return)\\.service' },
-    label: 'Enrollment handoff',
-    role: 'change the enrollment writer',
-    note: 'After the controller returns, check the staging, activation, abort and return results from the maintenance window.',
-  },
-  {
     source: { container: 'daedalus-vpn' },
     label: 'VPN broker',
     role: 'enrollment peer changes',

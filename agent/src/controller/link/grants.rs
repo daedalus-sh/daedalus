@@ -25,6 +25,8 @@ use {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Binding {
+    /// The link's own tests, which run without an authority.
+    #[cfg(test)]
     Unmigrated,
     /// Nothing decided: shown to the owner, and nothing else.
     #[cfg(target_os = "linux")]
@@ -34,10 +36,7 @@ pub(super) enum Binding {
     #[cfg(target_os = "linux")]
     Enrolled([u8; 32]),
     #[cfg(target_os = "linux")]
-    Device {
-        key: [u8; 32],
-        exchange: [u8; 32],
-    },
+    Device { key: [u8; 32], exchange: [u8; 32] },
 }
 
 impl Binding {
@@ -57,10 +56,25 @@ impl Binding {
     }
 }
 
-#[derive(Default)]
+#[cfg_attr(not(test), derive(Default))]
 pub(super) struct Guard {
     #[cfg(target_os = "linux")]
     pub(super) host: Option<HostConfig>,
+    /// The link's own tests run without an authority; `new` never does.
+    #[cfg(test)]
+    open: bool,
+}
+
+#[cfg(test)]
+impl Default for Guard {
+    fn default() -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            host: None,
+            #[cfg(test)]
+            open: true,
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -240,7 +254,11 @@ impl Guard {
                     a.fence(Executor::Rust, host.generation),
                     |_| Ok(()),
                 )?;
-                return Ok(Self { host: Some(host) });
+                return Ok(Self {
+                    host: Some(host),
+                    #[cfg(test)]
+                    open: false,
+                });
             }
             if let Some(file) = var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from) {
                 if file.try_exists()? {
@@ -251,7 +269,23 @@ impl Guard {
                 }
             }
         }
-        Ok(Self::default())
+        Ok(Self::none())
+    }
+    fn none() -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            host: None,
+            #[cfg(test)]
+            open: false,
+        }
+    }
+    /// The answer where the host names no enrollment authority: nobody links.
+    fn unguarded(&self) -> Result<Binding> {
+        #[cfg(test)]
+        if self.open {
+            return Ok(Binding::Unmigrated);
+        }
+        anyhow::bail!("no enrollment authority on this host")
     }
     pub(super) fn enabled(&self) -> bool {
         #[cfg(target_os = "linux")]
@@ -272,7 +306,7 @@ impl Guard {
         if let Some(h) = &self.host {
             return h.binding(_key, None).map(|v| v.0);
         }
-        Ok(Binding::Unmigrated)
+        self.unguarded()
     }
 
     // The greeting comes from the TLS client that proved this exact key.
@@ -313,7 +347,7 @@ impl Guard {
             }
             return Ok((binding, missing));
         }
-        Ok((Binding::Unmigrated, false))
+        Ok((self.unguarded()?, false))
     }
 
     /// The owner behind `session` approved the waiting `key`; the machine's
@@ -417,6 +451,7 @@ impl Guard {
     }
 
     pub(super) fn current(&self, key: &[u8; 32], binding: Binding) -> bool {
+        #[cfg(test)]
         if binding == Binding::Unmigrated {
             return true;
         }

@@ -9,6 +9,7 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.example-host` | The example host evaluates as a whole NixOS system â its `site.json` and non-empty `nodes.json` read by `platform/site.nix` â and every `apps.json` entry, at a version `registry-lib.nix` accepts, maps through `mkApp` | `example-host/` (`example-host/default.nix`) |
 | `checks.all-modules` | The same host with every catalog module on still evaluates, and its webhook, builds and deploys stay on without a database of the control plane's own | `example-host/` + `all-modules/leaves.nix`, `deploy-platform.nix` |
 | `checks.daedalus-minimal` | The control plane and the platform evaluate with the catalog off but for what the control plane needs (`apps`, `registry`, `traefik`; `gatus` for the example site), so neither reaches into a module a host may leave off | `example-host/` + `daedalus-minimal/` |
+| `checks.enrollment` | Joining is on wherever the control plane is, with nothing set for it: the authority, the first start, the MCP token family. The VPN broker comes with wg-easy alone, LAN discovery only where the box is the LAN's DNS and DHCP server; the host commands pass shellcheck | the three hosts above (`enrollment.nix`) |
 | `checks.host-scripts` | The root verbs' scripts, run in the sandbox against temp git repos with nixos-rebuild, curl and gpg stubbed: `site_commit` commits only the files it names; an Apply whose build fails restores its files and never switches; `as_operator` under a unit that is not root runs the command itself, never setpriv | `nix/stacks/daedalus/host/` (`host-scripts/test.sh`) |
 | `checks.agent-scripts` | Every host agent script mkAgent assembles from `nix/stacks/daedalus/host/` (and each app's deploy script) passes shellcheck: the scripts are BUILT, which is when `writeShellApplication` runs it. Only the scripts; their runtime inputs come from the binary cache | `example-host/` with the builder on (`agent-scripts/`) |
 
@@ -30,6 +31,9 @@ Run these VM tests separately from flake evaluation on a KVM host.
 Each uses its own rootless Podman instance.
 
 - `nix build --no-link -L .#vmtest-fence` checks tenant admission and owner recovery.
+- `nix build --no-link -L .#vmtest-first-start` starts the real controller unit over
+  empty directories: a first owner, an authority record and a working MCP token with
+  no command run by hand, then each missing part and an older database refused.
 - `nix build --no-link -L .#vmtest-observe` checks routed IPv4 accounting, traffic
   outside the list, same-bridge exclusion and sampling gaps.
 - `nix build --no-link -L .#vmtest-exit` boots a disposable WireGuard peer

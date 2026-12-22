@@ -96,7 +96,8 @@ async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Respon
 async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> String {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let (client, server) = UnixStream::pair().unwrap();
-    tokio::spawn(async move {
+    // In the caller's task: the gate's test settings are task-local.
+    let serve = async move {
         let service = service_fn(move |req| {
             let web = web.clone();
             async move {
@@ -106,19 +107,27 @@ async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> St
         let _ = hyper::server::conn::http1::Builder::new()
             .serve_connection(TokioIo::new(server), service)
             .await;
-    });
+        std::future::pending::<()>().await;
+    };
     let mut client = BufReader::new(client);
     let head = format!(
         "POST {path} HTTP/1.1\r\nhost: controller.invalid\r\ncontent-length: {length}\r\n\r\n"
     );
-    client.write_all(head.as_bytes()).await.unwrap();
-    client.write_all(&vec![b' '; sent]).await.unwrap();
-    let mut line = String::new();
-    timeout(Duration::from_secs(5), client.read_line(&mut line))
-        .await
-        .expect("no answer until the whole body is in")
-        .unwrap();
-    line
+    let ask = async move {
+        client.write_all(head.as_bytes()).await.unwrap();
+        client.write_all(&vec![b' '; sent]).await.unwrap();
+        let mut line = String::new();
+        client.read_line(&mut line).await.unwrap();
+        line
+    };
+    timeout(Duration::from_secs(5), async {
+        tokio::select! {
+            line = ask => line,
+            () = serve => unreachable!(),
+        }
+    })
+    .await
+    .expect("no answer until the whole body is in")
 }
 
 /// A stranger's body is refused before it is held: `/mcp` and the phone's
@@ -127,7 +136,8 @@ async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> St
 async fn a_large_body_is_refused_early() {
     let web = fixture();
     for (path, sent) in [("/mcp", 70 << 10), ("/api/v1/apply", 18 << 10)] {
-        let status = unfinished(web.clone(), path, 20 << 20, sent).await;
+        let status =
+            mcp::gate::tests::on_an_owned_site(unfinished(web.clone(), path, 20 << 20, sent)).await;
         assert!(status.starts_with("HTTP/1.1 401"), "{path}: {status}");
     }
 }

@@ -191,6 +191,15 @@ fn checkpoint(db: &Connection) -> Result<[u8; 32]> {
     checksum(&rows)
 }
 
+/// The family with nothing in it, the controller's at once.
+#[cfg(target_os = "linux")]
+pub(super) fn begin(tx: &Connection, f: Fence) -> Result<()> {
+    ensure!(f.family == FAMILY, "not the enrollment fence");
+    tx.execute_batch(include_str!("enrollment.sql"))?;
+    own(tx, f, &checkpoint(tx)?)?;
+    invitations::install(tx, f)
+}
+
 impl Store {
     /// Initial copy only. A failed comparison rolls back schema and rows.
     /// Never use a historical snapshot to refresh a store after consumption.

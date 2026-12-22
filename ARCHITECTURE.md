@@ -462,6 +462,16 @@ the signed invitation (`agent/core/src/invitation.rs`), which makes the tunnel
 and the API token. The device's level, "look" or "act", is stored with its
 grant and read at every request.
 
+**The box is its own authority on who joined.** Three parts must agree before
+the controller starts: a record only root can write
+(`/var/lib/daedalus-enrollment`), a stamp renewed with every grant and
+withdrawal (`/var/lib/daedalus-enrollment-witness`), and the store. The first
+two are outside every snapshot, so a restored store cannot bring back a right
+that was withdrawn. A new box makes all three at the controller's first start
+(`agent/src/controller/first_start.rs`), only when none of them exists; with
+some missing it stops, names them, and `daedalus-access-repair` is the way
+on. Without an authority no machine links.
+
 **Its data path is `/api/v1`** (`agent/src/service/web/phone.rs`), JSON over HTTPS
 through that tunnel: the third door onto the flows, beside the pages'
 operations and the agents' MCP tools, and an adapter like the MCP server —
