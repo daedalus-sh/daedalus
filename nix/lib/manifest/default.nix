@@ -195,6 +195,13 @@ let
         # Without a target it is a folder made ready and not mounted itself.
         && (if r ? target then pathOK r.target && !lib.hasInfix ":" r.target else r ? uid)
         && (!(r ? asset) || fileOK r.asset)
+        # One file of a public repository, at the commit `option` names.
+        && (r ? repository) == (r ? path)
+        && (
+          !(r ? repository)
+          ||
+            r ? option && builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" r.repository != null && fileOK r.path
+        )
         && (!(r ? peers) || r ? asset && lib.all id r.peers)
         &&
           lib.count (k: r ? ${k}) [
@@ -203,12 +210,21 @@ let
             "native"
             "text"
             "asset"
+            "repository"
           ] <= 1
         # A file of the app's own, read-only: these words.
-        && (!(r ? text || r ? asset) || !(r ? uid || r ? mode || r ? option))
+        && (!(r ? text || r ? asset || r ? repository) || !(r ? uid || r ? mode))
+        && (!(r ? text || r ? asset) || !(r ? option))
         && !(r ? uid && r ? native)
         # Without an owner, a data folder belongs to another app.
-        && (r ? uid || r ? text || r ? asset || r ? data || m ? native && (r ? state || r ? native))
+        && (
+          r ? uid
+          || r ? text
+          || r ? asset
+          || r ? repository
+          || r ? data
+          || m ? native && (r ? state || r ? native)
+        )
         && builtins.elem (r.mode or "rw") [
           "ro"
           "rw"
@@ -408,6 +424,14 @@ let
         m.services ? web
         && c.callbacks != [ ]
         && lib.all pathOK (c.callbacks ++ (c.logout or [ ]) ++ lib.optional (c ? launch) c.launch)
+        && (!(c ? groups) || (m.settings.${c.groups}.type or null) == "stringList")
+        # The run that signs in with it, and the variables it reads.
+        && (
+          !(c ? credentials)
+          ||
+            m.runs ? ${c.credentials.run}
+            && lib.all variableOK (lib.attrValues (removeAttrs c.credentials [ "run" ]))
+        )
       )
     );
     # Setup the operator does by hand, in order (wave 6.6.6): each step says

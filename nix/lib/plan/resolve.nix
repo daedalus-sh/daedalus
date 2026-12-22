@@ -10,6 +10,8 @@ m:
   folder,
   # setting ID -> chosen value
   setting,
+  # resource ID -> the commit (`rev`, `hash`) this site takes the file at
+  commit,
   # entered secret -> whether this site has it
   entered,
   # a word of the schema's `facts` -> what it is on this site
@@ -26,7 +28,7 @@ let
   # A native resource (a generated file, a socket) comes from the app's own
   # module, which `native` below asks the machine for.
   folders = lib.filterAttrs (_: r: r ? uid || r ? data) m.resources;
-  files = lib.filterAttrs (_: r: r ? text || r ? asset) m.resources;
+  files = lib.filterAttrs (_: r: r ? text || r ? asset || r ? repository) m.resources;
   # An entered secret the app can do without is left out where it is missing.
   secrets = lib.filterAttrs (
     name: s: s.source != "entered" || (s.required or true) || entered name
@@ -50,7 +52,15 @@ in
 }
 // when (files != { }) {
   files = lib.mapAttrs (
-    _: r: lib.filterAttrs (k: _: k == "text" || k == "asset" || k == "peers") r
+    name: r:
+    lib.getAttrs (lib.filter (k: r ? ${k}) [
+      "text"
+      "asset"
+      "peers"
+      "repository"
+      "path"
+    ]) r
+    // when (r ? repository) { inherit (commit name) rev hash; }
   ) files;
 }
 // when (secrets != { }) {
@@ -141,6 +151,9 @@ in
       inherit (c) name description;
       callbacks = map url c.callbacks;
     }
+    // when (c ? groups) { groups = setting c.groups; }
+    // when (c ? credentials) { inherit (c) credentials; }
+    // when (!(c.pkce or true)) { withoutPkce = true; }
     // when (c ? launch) { launch = url c.launch; }
     // when (c ? logout) { logout = map url c.logout; }
   ) m.clients;

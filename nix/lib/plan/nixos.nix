@@ -32,6 +32,10 @@
       "text"
       "asset"
       "peers"
+      "repository"
+      "path"
+      "rev"
+      "hash"
     ];
     secret = [
       "source"
@@ -108,6 +112,14 @@
       "launch"
       "callbacks"
       "logout"
+      "groups"
+      "credentials"
+      "withoutPkce"
+    ];
+    credentials = [
+      "run"
+      "id"
+      "secret"
     ];
     route = [
       "address"
@@ -135,6 +147,8 @@
       machineState,
       operator,
       baseDomain,
+      # a client -> the picture it has here
+      clientLogo,
       # run -> a service it was given a link to -> its address there
       peer,
       # the site's sealed files, one folder per app
@@ -203,6 +217,14 @@
         run: name: f:
         if f ? text then
           pkgs.writeText "${id}-${name}" f.text
+        else if f ? repository then
+          "${
+            pkgs.fetchFromGitHub {
+              owner = lib.head (lib.splitString "/" f.repository);
+              repo = lib.last (lib.splitString "/" f.repository);
+              inherit (f) rev hash;
+            }
+          }/${f.path}"
         else if f ? peers then
           pkgs.replaceVars (asset f.asset) (lib.genAttrs f.peers (peer run))
         else
@@ -301,6 +323,12 @@
           launchURL = lib.mkIf (c ? launch) c.launch;
           callbackURLs = c.callbacks;
           logoutCallbackURLs = c.logout or [ ];
+          pkce = lib.mkIf (c.withoutPkce or false) false;
+          allowedGroups = lib.mkIf (c ? groups) c.groups;
+          # Beside the gate's client it is the same app, with the same picture.
+          logo = lib.mkIf gate (clientLogo id);
+          consumers = lib.mkIf (c ? credentials) [ c.credentials.run ];
+          consumerEnv = removeAttrs (c.credentials or { }) [ "run" ];
         }) (app.clients or { });
       # `<app>-<name>` is the site's sealed file `<app>/<name>.sops`.
       sops.secrets = lib.mapAttrs' (

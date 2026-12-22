@@ -21,6 +21,10 @@ let
       folder = name: "/srv/${id}/${name}";
       setting = name: m.settings.${name}.default;
       entered = _: true;
+      commit = _: {
+        rev = lib.concatStrings (lib.replicate 40 "0");
+        hash = lib.fakeHash;
+      };
       fact = name: "a ${name}";
       service = other: (reader.load (../modules + "/${other}")).services.web;
       url = path: "https://${id}.example.org${lib.optionalString (path != "/") path}";
@@ -36,6 +40,7 @@ let
       "janitorr"
       "metube"
       "myspeed"
+      "n8n"
       "recyclarr"
       "seerr"
       "stirling-pdf"
@@ -57,6 +62,7 @@ let
         secretPath = name: "/run/secrets/${name}";
         machineState = "/state";
         baseDomain = "example.org";
+        clientLogo = _: null;
         operator = {
           user = "op";
           group = "op";

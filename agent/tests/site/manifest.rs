@@ -232,7 +232,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     }
     for (key, r) in m["resources"].as_object().unwrap() {
         ensure!(
-            ["native", "state", "data", "text", "asset"]
+            ["native", "state", "data", "text", "asset", "repository"]
                 .iter()
                 .filter(|k| r.get(**k).is_some())
                 .count()
@@ -244,7 +244,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                 && r.get("uid")
                     .is_none_or(|v| v.as_u64().is_some() && r.get("native").is_none())
                 && (r["uid"].is_number()
-                    || ["text", "asset", "data"]
+                    || ["text", "asset", "repository", "data"]
                         .iter()
                         .any(|k| r.get(*k).is_some())
                     || m.get("native").is_some()
@@ -260,6 +260,15 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                     .all(|x| !matches!(x, "" | "." | "..") && !x.contains(':'))))
                 && (r.get("gid").is_none() || r["uid"].is_number())
                 && r.get("asset").is_none_or(file)
+                && r.get("repository").is_some() == r.get("path").is_some()
+                && r.get("repository").is_none_or(|v| v
+                    .as_str()
+                    .unwrap()
+                    .split_once('/')
+                    .is_some_and(|(a, b)| id(a) && id(b))
+                    && file(&r["path"])
+                    && r.get("option").is_some()
+                    && r.get("uid").or(r.get("mode")).is_none())
                 && r.get("peers")
                     .is_none_or(|p| r["asset"].is_string() && strings(p).iter().all(|p| id(p)))
                 && match r.get("target") {
@@ -503,7 +512,13 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                 && !paths("callbacks").is_empty()
                 && paths("callbacks").into_iter().all(path)
                 && paths("logout").into_iter().all(path)
-                && c.get("launch").is_none_or(path),
+                && c.get("launch").is_none_or(path)
+                && c.get("groups")
+                    .is_none_or(|g| m["settings"][g.as_str().unwrap()]["type"] == "stringList")
+                && c.get("credentials")
+                    .is_none_or(|c| runs.contains_key(c["run"].as_str().unwrap())
+                        && variable(&c["secret"])
+                        && c.get("id").is_none_or(variable)),
             "root.clients.{key}"
         );
     }

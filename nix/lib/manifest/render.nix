@@ -43,7 +43,9 @@ assert lib.assertMsg (
     && m.components.${r.component} ? pin
   ) (lib.attrValues m.runs)
   && !m.multiple
-  && lib.all (r: !(r ? native) && (!(r ? option) || r.uid == 0)) (lib.attrValues m.resources)
+  && lib.all (r: !(r ? native) && (!(r ? option) || r ? repository || r.uid == 0)) (
+    lib.attrValues m.resources
+  )
   && removeAttrs m.services [ "web" ] == { }
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
@@ -53,11 +55,28 @@ assert lib.assertMsg (
 {
   options.fleet.modules.${id} =
     lib.genAttrs (lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources)) (
-      _:
-      lib.mkOption {
-        type = lib.types.str;
-        description = "Existing operator-owned directory for ${m.name}.";
-      }
+      option:
+      let
+        r = lib.findFirst (r: r.option or null == option) null (lib.attrValues m.resources);
+      in
+      if r ? repository then
+        {
+          rev = lib.mkOption {
+            type = lib.types.str;
+            example = "f2961d6…";
+            description = "The ${r.repository} commit ${m.name} takes ${r.path} from.";
+          };
+          hash = lib.mkOption {
+            type = lib.types.str;
+            example = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            description = "SRI hash of that commit's source tree.";
+          };
+        }
+      else
+        lib.mkOption {
+          type = lib.types.str;
+          description = "Existing operator-owned directory for ${m.name}.";
+        }
     )
     // lib.mapAttrs (
       _: s:
@@ -92,6 +111,7 @@ assert lib.assertMsg (
             else
               "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
           setting = name: cfg.${name};
+          commit = name: cfg.${m.resources.${name}.option};
           service = other: fleet.moduleDefinitions.${other}.services.web;
           fact =
             name:
@@ -126,6 +146,7 @@ assert lib.assertMsg (
         database = fleet.appDatabases.${id}.envFile;
         attached =
           run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
+        clientLogo = name: fleet.ssoClients.${name}.logo;
         inherit (fleet) machineState operator baseDomain;
         inherit (fleet.allocations) subnet;
         peer =

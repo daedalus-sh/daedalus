@@ -25,6 +25,7 @@ let
       limits = "limits";
       waitsFor = "wait";
     };
+    client.credentials = "credentials";
     address = {
       metrics = "metrics";
       healthKey = "healthKey";

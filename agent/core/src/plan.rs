@@ -98,6 +98,11 @@ pub struct File {
     /// Services the machine links it to: `@name@` in the file is the URL.
     #[serde(default)]
     pub peers: Vec<String>,
+    /// Or one file, `path`, of a public repository at a commit.
+    pub repository: Option<String>,
+    pub path: Option<String>,
+    pub rev: Option<String>,
+    pub hash: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -218,7 +223,7 @@ pub struct SignedInAs {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Client {
     pub name: String,
     pub description: String,
@@ -227,6 +232,22 @@ pub struct Client {
     pub callbacks: Vec<String>,
     #[serde(default)]
     pub logout: Vec<String>,
+    /// Who may use it; absent, everybody with an account.
+    pub groups: Option<Vec<String>>,
+    /// The run that holds its secret.
+    pub credentials: Option<Credentials>,
+    /// The app sends no code challenge, so none is asked for.
+    #[serde(default)]
+    pub without_pkce: bool,
+}
+
+/// The variables a run reads a client's ID and secret from.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credentials {
+    pub run: String,
+    pub id: Option<String>,
+    pub secret: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -307,6 +328,12 @@ impl Plan {
                         format!("apps.{id}.runs.{run} reads the secret {s}, which is not there")
                     })
             });
+            let holders = app.clients.iter().filter_map(|(client, c)| {
+                let run = &c.credentials.as_ref()?.run;
+                (!app.runs.contains_key(run)).then(|| {
+                    format!("apps.{id}.clients.{client} names the run {run}, which is not there")
+                })
+            });
             let runs = app
                 .addresses
                 .iter()
@@ -329,6 +356,7 @@ impl Plan {
                 .chain(mounts)
                 .chain(secrets)
                 .chain(runs)
+                .chain(holders)
                 .next();
             if let Some(why) = dangling {
                 return Err(format!("the plan is not valid: {why}"));
@@ -584,6 +612,11 @@ mod tests {
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",
                 "apps.myspeed.route.mayBePublic",
+                "apps.n8n.files",
+                "apps.n8n.secrets.database",
+                "apps.n8n.secrets.env",
+                "apps.n8n.secrets.mail",
+                "apps.n8n.clients",
                 "apps.recyclarr.files",
                 "apps.recyclarr.secrets.api-key",
                 "apps.recyclarr.secrets.env",
@@ -650,6 +683,8 @@ mod tests {
             .contains("apps.grocy.runs.grocy mounts the file auth-class"));
         assert!(refused("/apps/recyclarr/secrets", json!({}))
             .contains("apps.recyclarr.runs.recyclarr reads the secret env"));
+        assert!(refused("/apps/n8n/clients/n8n/credentials/run", json!("x"))
+            .contains("apps.n8n.clients.n8n names the run x"));
         assert!(refused("/apps/metube/addresses/web/run", json!("x"))
             .contains("apps.metube.addresses.web names the run x"));
     }

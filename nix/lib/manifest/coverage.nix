@@ -78,7 +78,18 @@ let
             map (k: {
               inherit (m.resources.${k}) target;
               mode =
-                m.resources.${k}.mode or (if m.resources.${k} ? text || m.resources.${k} ? asset then "ro" else "");
+                m.resources.${k}.mode or (
+                  if
+                    lib.any (w: m.resources.${k} ? ${w}) [
+                      "text"
+                      "asset"
+                      "repository"
+                    ]
+                  then
+                    "ro"
+                  else
+                    ""
+                );
             }) run.mounts
             ++ lib.optionals (run.externalRoots or false) (
               map (target: {
