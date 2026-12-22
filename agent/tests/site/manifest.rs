@@ -415,7 +415,12 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             w.get("signedInAs").is_none_or(|a| w["isolated"] == true
                 && header(&a["header"])
-                && (a.get("user").is_some() != a.get("setting").is_some())
+                && ["user", "setting", "claim"]
+                    .iter()
+                    .filter(|k| a.get(**k).is_some())
+                    .count()
+                    == 1
+                && a.get("claim").is_none_or(|c| c == "email")
                 && a.get("setting")
                     .is_none_or(|s| m["settings"][s.as_str().unwrap()]["type"] == "string")),
             "root.services.{key}.signedInAs"

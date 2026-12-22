@@ -202,6 +202,94 @@
         }
       }
     },
+    "healthchecks": {
+      "addresses": {
+        "web": {
+          "health": "/accounts/login/",
+          "isolated": true,
+          "port": 8000,
+          "run": "healthchecks",
+          "subnet": "10.89.253.0/24"
+        }
+      },
+      "folders": {
+        "data": {
+          "owner": 999,
+          "path": "/srv/healthchecks/data"
+        }
+      },
+      "icon": "icon-healthchecks.svg",
+      "name": "Healthchecks",
+      "route": {
+        "address": "web",
+        "host": "hc"
+      },
+      "runs": {
+        "healthchecks": {
+          "environment": {
+            "ALLOWED_HOSTS": "a host",
+            "DB": "postgres",
+            "DB_HOST": "a databaseHost",
+            "DB_NAME": "healthchecks",
+            "DB_PORT": "5432",
+            "DB_USER": "healthchecks",
+            "DEBUG": "False",
+            "DEFAULT_FROM_EMAIL": "a mailSender",
+            "EMAIL_HOST": "a mailHost",
+            "EMAIL_HOST_USER": "a mailSender",
+            "EMAIL_PORT": "a mailPort",
+            "EMAIL_USE_TLS": "True",
+            "REGISTRATION_OPEN": "False",
+            "REMOTE_USER_HEADER": "HTTP_X_FORWARDED_EMAIL",
+            "SECURE_PROXY_SSL_HEADER": "HTTP_X_FORWARDED_PROTO,https",
+            "SITE_NAME": "a boxName",
+            "SITE_ROOT": "https://healthchecks.example.org"
+          },
+          "image": "docker.io/healthchecks/healthchecks:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "data",
+              "target": "/data"
+            }
+          ],
+          "secrets": [
+            "env",
+            "database",
+            "mail"
+          ]
+        }
+      },
+      "secrets": {
+        "database": {
+          "source": "database"
+        },
+        "env": {
+          "source": "entered"
+        },
+        "mail": {
+          "source": "mail",
+          "variable": "EMAIL_HOST_PASSWORD"
+        }
+      },
+      "signIn": {
+        "address": "web",
+        "as": {
+          "claim": "email",
+          "header": "X-Forwarded-Email"
+        },
+        "description": "Cron / job dead-man's-switch",
+        "groups": [
+          "admins"
+        ],
+        "open": {
+          "prefixes": [
+            "/ping",
+            "/api",
+            "/badge"
+          ]
+        }
+      }
+    },
     "janitorr": {
       "addresses": {},
       "files": {

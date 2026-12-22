@@ -357,12 +357,15 @@ let
         || (
           (s.isolated or false)
           && headerOK s.signedInAs.header
-          # One account for everybody: always the same, or the site's choice.
+          # One account for everybody, always the same or the site's choice;
+          # or what the sign-in says of the person.
           &&
             lib.count (k: s.signedInAs ? ${k}) [
               "user"
               "setting"
+              "claim"
             ] == 1
+          && s.signedInAs.claim or "email" == "email"
           && (!(s.signedInAs ? setting) || (m.settings.${s.signedInAs.setting}.type or null) == "string")
         )
       )

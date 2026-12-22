@@ -32,6 +32,7 @@ let
       "calibre-web"
       "cleanuparr"
       "grocy"
+      "healthchecks"
       "janitorr"
       "metube"
       "myspeed"

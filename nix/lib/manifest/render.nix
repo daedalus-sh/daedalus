@@ -48,7 +48,6 @@ assert lib.assertMsg (
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
   && m.parts == [ ]
-  && m.provides == { }
   && !(m ? agent)
 ) "${id}: unsupported application shape";
 {

@@ -211,7 +211,10 @@ pub struct Open {
 #[serde(deny_unknown_fields)]
 pub struct SignedInAs {
     pub header: String,
-    pub user: String,
+    /// One account for everybody.
+    pub user: Option<String>,
+    /// Or what the sign-in says of the person: `email`.
+    pub claim: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -565,6 +568,13 @@ mod tests {
                 "apps.grocy.addresses.web.isolated",
                 "apps.grocy.signIn.open",
                 "apps.grocy.signIn.as",
+                "apps.healthchecks.secrets.database",
+                "apps.healthchecks.secrets.env",
+                "apps.healthchecks.secrets.mail",
+                "apps.healthchecks.addresses.web.isolated",
+                "apps.healthchecks.signIn.open",
+                "apps.healthchecks.signIn.as",
+                "apps.healthchecks.route.host",
                 "apps.janitorr.folders.data.given",
                 "apps.janitorr.files",
                 "apps.janitorr.secrets.env",

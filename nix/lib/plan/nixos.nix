@@ -100,6 +100,7 @@
     as = [
       "header"
       "user"
+      "claim"
     ];
     client = [
       "name"
@@ -269,7 +270,7 @@
           exposeRemotely = lib.mkIf (app.route.remote or false) true;
           authBypassRule = lib.mkIf (opened != "") opened;
           authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
-            ${app.signIn.as.header} = app.signIn.as.user;
+            ${app.signIn.as.header} = app.signIn.as.user or "{{ .claims.${app.signIn.as.claim} }}";
           };
           hostname = lib.mkIf (app.route ? host) (lib.mkDefault "${app.route.host}.${baseDomain}");
           # The prober fills the variable in; the key is never in the store.

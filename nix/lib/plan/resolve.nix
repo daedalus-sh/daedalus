@@ -125,8 +125,13 @@ in
   // when (web ? signedInAs) {
     as = {
       inherit (web.signedInAs) header;
-      user = web.signedInAs.user or (setting web.signedInAs.setting);
-    };
+    }
+    // (
+      if web.signedInAs ? claim then
+        { inherit (web.signedInAs) claim; }
+      else
+        { user = web.signedInAs.user or (setting web.signedInAs.setting); }
+    );
   };
 }
 // when (m.clients != { }) {

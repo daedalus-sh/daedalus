@@ -7,6 +7,73 @@
   "provides": {
     "heartbeats": "healthchecks"
   },
+  "settings": {
+    "authGroups": {
+      "type": "stringList",
+      "scope": "box",
+      "label": "Groups allowed through the box's sign-in.",
+      "default": ["admins"]
+    }
+  },
+  "components": {
+    "healthchecks": {
+      "project": "healthchecks/healthchecks",
+      "pin": "healthchecks",
+      "repository": "docker.io/healthchecks/healthchecks"
+    }
+  },
+  "secrets": {
+    "env": {"source": "entered"},
+    "database": {"source": "database"},
+    "mail": {"source": "mail", "variable": "EMAIL_HOST_PASSWORD"}
+  },
+  "runs": {
+    "healthchecks": {
+      "component": "healthchecks",
+      "mounts": ["data"],
+      "environment": {
+        "SECURE_PROXY_SSL_HEADER": "HTTP_X_FORWARDED_PROTO,https",
+        "REMOTE_USER_HEADER": "HTTP_X_FORWARDED_EMAIL",
+        "DEBUG": "False",
+        "REGISTRATION_OPEN": "False",
+        "DB": "postgres",
+        "DB_PORT": "5432",
+        "DB_NAME": "healthchecks",
+        "DB_USER": "healthchecks",
+        "EMAIL_USE_TLS": "True"
+      },
+      "environmentFrom": {
+        "SITE_ROOT": "url",
+        "SITE_NAME": "boxName",
+        "ALLOWED_HOSTS": "host",
+        "DB_HOST": "databaseHost",
+        "EMAIL_HOST": "mailHost",
+        "EMAIL_PORT": "mailPort",
+        "EMAIL_HOST_USER": "mailSender",
+        "DEFAULT_FROM_EMAIL": "mailSender"
+      },
+      "secrets": ["env", "database", "mail"]
+    }
+  },
+  "resources": {
+    "data": {"uid": 999, "target": "/data"}
+  },
+  "services": {
+    "web": {
+      "run": "healthchecks",
+      "port": 8000,
+      "host": "hc",
+      "healthPath": "/accounts/login/",
+      "reach": "home",
+      "isolated": true,
+      "subnet": "10.89.253.0/24",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Cron / job dead-man's-switch",
+      "signedInAs": {"header": "X-Forwarded-Email", "claim": "email"},
+      "open": {"prefixes": ["/ping", "/api", "/badge"]}
+    }
+  },
   "faces": {"pages": {
     "jobs": {"category": "monitoring", "order": 50, "probes": ["healthchecks"]}
   }}

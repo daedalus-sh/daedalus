@@ -7,7 +7,7 @@ let
   inv = (import ./inventory.nix { inherit lib; } host).modules;
   names = builtins.attrNames;
   same = a: b: lib.sort builtins.lessThan a == lib.sort builtins.lessThan b;
-  apps = lib.filterAttrs (_: m: m.kind == "app") fleet.moduleDefinitions;
+  apps = lib.filterAttrs (_: m: m.kind == "app" || m.runs != { }) fleet.moduleDefinitions;
   owned =
     id: option:
     lib.concatMap (
