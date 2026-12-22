@@ -11,7 +11,7 @@
 //! service/machines_owner/tail.rs (6.3.6: the app's step door is gone).
 //!
 //! While the family is Node's, or paused in a handoff, every one of these
-//! fails as the empty 500, as a request to an operation nobody serves.
+//! fails.
 use super::super::machines_owner::tail;
 use super::operations::{output, Context, OpError, Reply};
 use crate::api::wire::ApiRequest;
@@ -90,8 +90,7 @@ async fn provider_reply(id: &'static str, ctx: &Context, input: Value) -> Reply 
 /// One of the three lifecycle writes, as server/providers.ts answers it
 /// (`{ok, value: request}` or `{ok: false, reason}`; always-on's `value` is
 /// null), and the release an install pinned, which the MCP tool tells.
-/// While the machines are Node's, or paused in a handoff, it fails as the
-/// empty 500, as the decisions do.
+/// While the machines are paused in a handoff, it fails, as the decisions do.
 pub(super) async fn provider(
     id: &'static str,
     ctx: &Context,
@@ -100,8 +99,7 @@ pub(super) async fn provider(
     use crate::controller::providers::Operation;
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let api = super::machines::api().ok_or(OpError::Failed)?;
-    // Node's validator throws: the empty 500.
-    let op = Operation::decode(id, &input).map_err(|_| OpError::Failed)?;
+    let op = Operation::decode(id, &input).map_err(|_| OpError::Invalid)?;
     let (machine, install) = match &op {
         Operation::Install { machine, .. } => (machine.clone(), true),
         Operation::Power { machine, .. }
@@ -382,7 +380,7 @@ pub(super) fn gateway_sync_entry(_: &Context, _: Value) -> Entry<'_> {
 }
 
 /// One verb forwarded to the controller's own API, as Node forwards it:
-/// its answer, every refusal thrown (the empty 500).
+/// its answer, every refusal told by its kind.
 async fn verb(id: &'static str, input: Value) -> Reply {
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let api = super::machines::api().ok_or(OpError::Failed)?;
@@ -391,7 +389,7 @@ async fn verb(id: &'static str, input: Value) -> Reply {
         .map_err(|_| OpError::Failed)?;
     match answer {
         Ok(Some(value)) => output(&value),
-        Ok(None) => Err(OpError::Failed),
+        Ok(None) => Err(OpError::Refused),
         Err(error) => {
             tracing::warn!(operation = id, error = %format!("{error:#}"), "machine verb not run");
             Err(OpError::Failed)
@@ -476,8 +474,8 @@ async fn decide(id: &'static str, input: Value) -> Reply {
             .map_err(|_| OpError::Failed)?;
     match answer {
         Ok(Ok(value)) => output(&value),
-        // Node's refusal, thrown: its empty 500, logged by its name alone.
-        Ok(Err(())) => Err(OpError::Failed),
+        // Refused, and logged by its name alone.
+        Ok(Err(())) => Err(OpError::Refused),
         Err(error) => {
             tracing::warn!(operation = id, error = %format!("{error:#}"), "machine decision not run");
             Err(OpError::Failed)

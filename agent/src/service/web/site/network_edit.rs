@@ -13,7 +13,7 @@
 //! the app's `in` finds on `Object.prototype` is found here too.
 //!
 //! Every refusal of the app's is a thrown sentence, which the browser never
-//! receives: here it is the empty 500. The draft is written as the app wrote
+//! receives: here it is a failure with its reason. The draft is written as the app wrote
 //! it, under the actor `app`; the write runs only for the request Node
 //! granted, never beside it.
 use super::super::operations::{ignored, Context, OpError};

@@ -3,9 +3,11 @@
 //! anything.
 //!
 //! The reply is `{ version, requestId, value }`, keys in that order, and
-//! every failure is an empty 500. A handler returns its value already
-//! serialized, so a typed output keeps its key order, and an error carries
-//! no text: nothing from the input is echoed or logged.
+//! a failure is `{ error }`: one of the fixed sentences below, with its status.
+//! A handler returns its value already serialized, so a typed output keeps its
+//! key order. An error names its kind alone: nothing from the input, an
+//! upstream's answer or a path is echoed or logged.
+use crate::ipc::rpc::{ApiError, ErrorCode};
 use hyper::StatusCode;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{value::RawValue, Value};
@@ -14,16 +16,63 @@ use tokio::io::AsyncReadExt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OpError {
-    /// The input is not the handler's type.
+    /// The input is not the handler's type: nothing ran.
     Invalid,
+    /// The box said no to an input it understood.
+    Refused,
+    /// What it names is gone.
+    Missing,
+    /// Offered, but not now.
+    Unavailable,
     /// The handler could not produce its value.
     Failed,
 }
 impl OpError {
     pub(super) fn status(self) -> StatusCode {
         match self {
-            Self::Invalid | Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Invalid => StatusCode::BAD_REQUEST,
+            Self::Refused => StatusCode::CONFLICT,
+            Self::Missing => StatusCode::NOT_FOUND,
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
         }
+    }
+    /// What the person is told. Only `Invalid` says nothing was done: the
+    /// others may come from a handler that had begun.
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Self::Invalid => "The server did not accept this request, so nothing was done. Reload the page and try again.",
+            Self::Refused => "The server refused this. Reload the page and look at the current state before trying again.",
+            Self::Missing => "That is no longer there. Reload the page.",
+            Self::Unavailable => "The server cannot do that right now. Look at the current state, then try again in a minute.",
+            Self::Failed => "The server could not finish this. Look at the current state before trying again.",
+        }
+    }
+}
+/// The controller's own refusal, by its code alone: its message may quote what
+/// an upstream or the host said.
+impl From<ErrorCode> for OpError {
+    fn from(code: ErrorCode) -> Self {
+        match code {
+            ErrorCode::BadRequest | ErrorCode::TooLarge => Self::Invalid,
+            ErrorCode::NotFound => Self::Missing,
+            ErrorCode::Busy | ErrorCode::Unavailable => Self::Unavailable,
+            ErrorCode::Unsupported
+            | ErrorCode::Forbidden
+            | ErrorCode::Revoked
+            | ErrorCode::SantreeOff
+            | ErrorCode::HostKeyChanged
+            | ErrorCode::Refused => Self::Refused,
+            ErrorCode::Version
+            | ErrorCode::UnknownMethod
+            | ErrorCode::Internal
+            | ErrorCode::Unknown => Self::Failed,
+        }
+    }
+}
+impl From<ApiError> for OpError {
+    fn from(e: ApiError) -> Self {
+        e.code.into()
     }
 }
 pub(super) type Reply = Result<Box<RawValue>, OpError>;
@@ -670,7 +719,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn invalid_input_is_an_opaque_failure() {
+    async fn invalid_input_is_told_apart_and_nothing_is_echoed() {
         let ctx = Context {
             export: None,
             zoneinfo: "/nonexistent".into(),
@@ -693,6 +742,24 @@ mod tests {
         for value in [serde_json::json!({"secret": "x"}), serde_json::json!("x")] {
             assert!(zones(&ctx, value).await.is_ok());
         }
-        assert_eq!(OpError::Invalid.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(OpError::Invalid.status(), StatusCode::BAD_REQUEST);
+        // The controller's words stay in the controller: its code is all that
+        // reaches a page.
+        let said = ApiError {
+            code: ErrorCode::Unavailable,
+            msg: "open /run/secrets/x: denied".into(),
+            supported: None,
+        };
+        let told = OpError::from(said);
+        assert_eq!(told.status(), StatusCode::SERVICE_UNAVAILABLE);
+        for e in [
+            OpError::Invalid,
+            OpError::Refused,
+            OpError::Missing,
+            told,
+            OpError::Failed,
+        ] {
+            assert!(!e.reason().contains('/') && e.reason().len() < 200);
+        }
     }
 }

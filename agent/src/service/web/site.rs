@@ -7,9 +7,7 @@
 //! writes the module files (6.5.5).
 //!
 //! A refusal keeps the app's words: `{ ok: false, reason }` where the app
-//! answered so, and the empty 500 where its handler threw (a save the decoder
-//! or a rule refused answers that way in the app too, and the page shows the
-//! thrown message it never receives: so the 500 is all there is to match).
+//! answered so, and an `OpError`'s fixed sentence where its handler threw.
 pub(super) mod doors;
 mod enroll;
 mod network_edit;
@@ -22,6 +20,7 @@ use super::operations::{input, output, read_bounded, Context, OpError, Reply};
 use super::reports::{self, J};
 use crate::api::wire::ApiRequest;
 use crate::controller::api::apply::site_edit::{SaveChecks, SaveError, SiteEdit};
+use crate::ipc::rpc::ErrorCode;
 pub(super) use doors::{
     images_tab_entry, login_shell_entry, packages_tab_entry, probe_health_entry,
     restart_t3_code_entry, test_oidc_issuer_entry,
@@ -122,8 +121,7 @@ pub(super) fn preview_entry(_: &Context, input: Value) -> Boxed<'_> {
             machines::call(ApiRequest::ApplyPreview),
             super::deploy::reads::apply_status(),
         );
-        // The client's throw is the app's 500.
-        let preview = preview?.map_err(|_| OpError::Failed)?;
+        let preview = preview??;
         let preview = reports::parse(preview.get()).ok_or(OpError::Failed)?;
         let status = reports::parse(&status.compact()).ok_or(OpError::Failed)?;
         let changed = field(&preview, "changed").ok_or(OpError::Failed)?;
@@ -140,15 +138,15 @@ pub(super) fn preview_entry(_: &Context, input: Value) -> Boxed<'_> {
 /// shares (mcp/writes.rs `apply_flow`), for the digest of the plan the bar
 /// showed, worded as the button's `Result`. A plan that moved since comes
 /// back beside the reason, for the bar to show.
-pub(super) fn apply_entry(ctx: &Context, value: Value) -> Boxed<'_> {
+pub(super) fn apply_entry(_: &Context, value: Value) -> Boxed<'_> {
     Box::pin(async move {
         #[derive(Deserialize)]
         struct In {
             digest: Option<String>,
         }
-        let In { digest } = input(value).map_err(|_| OpError::Failed)?;
+        let In { digest } = input(value)?;
         let actor = actor()?;
-        let flow = super::mcp::apply_flow(ctx, actor, digest.unwrap_or_default()).await;
+        let flow = super::mcp::apply_flow(actor, digest.unwrap_or_default()).await;
         // An Apply may change what Settings › Integrations answers.
         super::deploy::site_state::invalidate_integrations();
         let flow = flow?;
@@ -160,8 +158,11 @@ pub(super) fn apply_entry(ctx: &Context, value: Value) -> Boxed<'_> {
                 ("reason", jstr(&reason)),
                 ("pending", now),
             ])),
-            // A throw in the app: its empty 500.
-            super::mcp::Flow::Threw(_) | super::mcp::Flow::Controller(..) => Err(OpError::Failed),
+            super::mcp::Flow::Threw(_) => Err(OpError::Failed),
+            super::mcp::Flow::Controller(code, _) => {
+                Err(serde_json::from_value::<ErrorCode>(code.into())
+                    .map_or(OpError::Failed, OpError::from))
+            }
         }
     })
 }
@@ -656,7 +657,7 @@ pub(super) fn zones_entry(_: &Context, input: Value) -> Boxed<'_> {
 }
 
 /// The edit as `saveSiteEdit` lays it, under the request's actor. A
-/// refusal is the app's throw: the empty 500.
+/// refusal is the app's throw: a failure with its reason.
 async fn save(
     ctx: &Context,
     patch: Map<String, Value>,
@@ -873,7 +874,7 @@ struct PlayerIn {
 /// `removePlayer` and `setPlayerOp`, checked as `server/players.ts` checks
 /// them: the uuid, the op flag, the module id, then whether it keeps a roster.
 async fn roster_edit(ctx: &Context, value: Value, set_op: bool) -> Reply {
-    let p: PlayerIn = input(value).map_err(|_| OpError::Failed)?;
+    let p: PlayerIn = input(value)?;
     let uuid_ok = p.uuid.as_str().is_some_and(uuid);
     let op = match (&p.op, set_op) {
         (Some(Value::Bool(b)), true) => Some(*b),
@@ -1036,7 +1037,7 @@ pub(super) fn set_project_shown_entry(ctx: &Context, value: Value) -> Boxed<'_> 
             root: Value,
             shown: Value,
         }
-        let In { root, shown } = input(value).map_err(|_| OpError::Failed)?;
+        let In { root, shown } = input(value)?;
         let root = root
             .as_str()
             .filter(|r| r.starts_with('/'))

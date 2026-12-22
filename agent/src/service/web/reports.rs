@@ -24,7 +24,7 @@ use tokio::io::AsyncReadExt;
 /// Four missed heartbeats (`REPORTING_MS` in both loaders).
 const REPORTING_MS: f64 = 120_000.0;
 /// Larger than either producer writes by two orders of magnitude. A larger
-/// file is a failed read (an empty 500), never a truncated answer.
+/// file is a failed read, never a truncated answer.
 pub(super) const MAX_FILE: u64 = 8 * 1024 * 1024;
 /// Nesting beyond this is a failed read. Neither document nests past 6.
 const MAX_DEPTH: usize = 256;
@@ -743,7 +743,7 @@ impl Report {
 /// The report, at `now` (milliseconds since the epoch), for the file at
 /// `path`; no path is a box that mounts none. `Err` only for a file this
 /// reader will not hold (larger than `MAX_FILE`, or unreadable after it
-/// opened): the reply is then Node's empty 500.
+/// opened): the reply is then a failure with its reason.
 pub(super) async fn read(report: Report, path: Option<&Path>, now: f64) -> Reply {
     let Some(path) = path else {
         return Ok(reply(None, None, false));

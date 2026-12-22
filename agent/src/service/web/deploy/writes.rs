@@ -207,7 +207,7 @@ pub(in crate::service::web) async fn manual_deploy(
 }
 
 /// `deploy.trigger` (`triggerDeploy`, lib/apps/deploy.ts `requestManualDeploy`):
-/// the request is the bare app name. A refusal is an empty 500; otherwise the
+/// the request is the bare app name. A refusal is a failure with its reason; otherwise the
 /// root helper's `deploy` verb runs.
 pub(in crate::service::web) fn deploy_trigger_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {

@@ -355,8 +355,7 @@ async fn perform(mut store: Store, id: i64, verb: String) -> Reply {
         payload: None,
         detach: None,
     }))
-    .await?
-    .map_err(|_| OpError::Failed)?;
+    .await??;
     let answer = from_root(&raw);
     let outcome = answer.outcome;
     tokio::task::spawn_blocking(move || store.finish_module_action(id, outcome))

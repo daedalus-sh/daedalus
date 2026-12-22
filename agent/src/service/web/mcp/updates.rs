@@ -50,9 +50,7 @@ pub(super) async fn entries(ctx: &Context) -> Result<Result<J, &'static str>, Op
     if !store_selected(ctx).await {
         return Err(OpError::Failed);
     }
-    let raw = machines::call(ApiRequest::UpdatesQueueRead)
-        .await?
-        .map_err(|_| OpError::Failed)?;
+    let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     Ok(items(&snap))
 }

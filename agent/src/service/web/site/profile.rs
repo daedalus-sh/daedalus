@@ -23,7 +23,7 @@
 //! when the read lacks one (a missing boolean decodes as false in Pocket ID,
 //! which would take the owner's admin rights); one PUT, never replayed; an
 //! LDAP-synced account refused. A read's refusal is `{ ok: false, reason }`
-//! in the app's words; a write's is its empty 500, where the app threw.
+//! in the app's words; a write's is a failure with its reason, where the app threw.
 use super::super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::Boxed;
 use daedalus_queries::services::account::{self, Op};

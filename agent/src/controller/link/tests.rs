@@ -1316,7 +1316,13 @@ fn the_api_steers_the_machines() {
     let info = call(r#"{"id":2,"m":"system.info"}"#.into());
     assert_eq!(
         info["ok"]["capabilities"],
-        serde_json::json!(["telemetry.full", "nodes", "controller", "site.draft", "apply.runner"])
+        serde_json::json!([
+            "telemetry.full",
+            "nodes",
+            "controller",
+            "site.draft",
+            "apply.runner"
+        ])
     );
     assert_eq!(info["ok"]["controller"]["fingerprint"], cid.fingerprint());
     assert_eq!(info["ok"]["role"]["node_listener"], true);

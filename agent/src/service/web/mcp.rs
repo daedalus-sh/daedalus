@@ -295,8 +295,7 @@ async fn one_answer(
         .result(),
         Kind::Tool { name, args } => run(ctx, catalog, &name, args, scope)
             .await
-            // The app words a tool that threw as its message; this one has none.
-            .unwrap_or_else(|_| Outcome::refuse("The controller could not answer this tool."))
+            .unwrap_or_else(|e| Outcome::refuse(e.reason()))
             .result(),
     };
     format!(

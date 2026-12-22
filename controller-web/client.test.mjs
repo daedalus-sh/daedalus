@@ -86,6 +86,16 @@ test('a controller that cannot say who asks does not end the session', async (t)
   assert.equal(await read(), 'dark')
   assert.equal(calls.length, 2)
 })
+test("a failed operation is told in the controller's sentence, and the session stays", async (t) => {
+  let body = { error: 'The server refused this.' }
+  const calls = await begin(t, () => Response.json(body, { status: 409 }))
+  await assert.rejects(save(), { code: 'refused', message: 'The server refused this.' })
+  await assert.rejects(read(), { code: 'refused', message: 'The server refused this.' })
+  // Anything else in a failure is not ours to show: a write is then unknown.
+  body = { error: { html: '<b>' } }
+  await assert.rejects(save(), { code: 'unknown' })
+  assert.equal(calls.length, 3)
+})
 test('lost write replies never trigger a replay', async (t) => {
   const calls = await begin(t, () => {
     throw new Error('lost')

@@ -303,18 +303,6 @@ async fn a_read_token_and_a_foreign_grant_change_nothing() {
 #[tokio::test]
 async fn apply_runs_the_controller_apply_and_answers_its_changes() {
     let b = tree();
-    // No controller Apply in the registry: refused, nothing sent.
-    let (out, plan) = run(&b, apply, json!({"digest":"ab12"}), true, nothing).await;
-    assert_eq!(
-        said(&out),
-        (
-            true,
-            "unavailable: The deployment registry requires controller Apply.".into()
-        )
-    );
-    assert!(plan.is_empty());
-
-    b.export("apply", 1, json!({"owner":"rust"}));
     b.status(
         "apply",
         json!({"id":"a1","state":"running","phase":"build"}),
@@ -365,7 +353,7 @@ async fn apply_runs_the_controller_apply_and_answers_its_changes() {
     let (out, plan) = run(&b, apply, json!({}), true, nothing).await;
     assert!(matches!(out, Err(OpError::Failed)) && plan.is_empty());
 
-    // The legacy Apply is the app's: not this door.
+    // No deploy generation: this box has no Apply.
     let mut legacy = tree();
     legacy.env.remove("DAEDALUS_DEPLOY_GENERATION");
     let (out, _) = run(&legacy, apply, json!({"digest":"ab12"}), true, nothing).await;

@@ -34,7 +34,7 @@ fn token_of(value: Value) -> Result<String, OpError> {
     struct In {
         token: Value,
     }
-    let In { token } = input(value).map_err(|_| OpError::Failed)?;
+    let In { token } = input(value)?;
     token.as_str().map(str::to_owned).ok_or(OpError::Failed)
 }
 

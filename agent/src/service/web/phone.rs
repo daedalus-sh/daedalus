@@ -519,7 +519,7 @@ impl Source for Live<'_> {
             let ran = match op {
                 "apply" => {
                     let digest = field("digest").ok_or_else(Fail::failed)?;
-                    w::apply_flow(ctx, actor, digest).await
+                    w::apply_flow(actor, digest).await
                 }
                 "image.update" => {
                     let targets = match get(&input, "targets") {
@@ -557,19 +557,6 @@ impl Source for Live<'_> {
     fn apply_bar(&self) -> Fut<'_, Result<J, Refusal>> {
         Box::pin(async move {
             use crate::api::wire::ApiRequest;
-            // `applyByController()`: the legacy planner's changes are the
-            // app's own (`currentChanges`), never read here.
-            let owner = match &self.0.export {
-                Some(dir) => super::feeds::snapshot(&dir.join("apply.json"), Some(&[1.0]), |v| {
-                    Some(v?.get("owner")?.as_str()? == "rust")
-                })
-                .await
-                .unwrap_or(false),
-                None => false,
-            };
-            if !owner {
-                return Err(Refusal::Failed);
-            }
             let (preview, status) = tokio::join!(
                 super::machines::call(ApiRequest::ApplyPreview),
                 super::deploy::reads::apply_status(),

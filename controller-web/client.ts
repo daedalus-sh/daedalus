@@ -9,31 +9,46 @@ type Mode = 'R' | 'W'
 type Session = { revision: string; allowed: ReadonlySet<string> }
 let session: Session | undefined
 export class ControllerError extends Error {
-  readonly code: 'sign-in' | 'denied' | 'stale' | 'unavailable' | 'unknown' | 'invalid'
-  constructor(code: ControllerError['code']) {
+  readonly code: 'sign-in' | 'denied' | 'stale' | 'unavailable' | 'unknown' | 'invalid' | 'refused'
+  /** `reason` is the controller's own sentence, for `refused` alone. */
+  constructor(code: ControllerError['code'], reason?: string) {
     super(
-      {
+      reason ?? {
         'sign-in': 'Sign in to continue.',
         denied: 'This account cannot perform that action.',
         stale: 'The controller has changed. Reload before continuing.',
         unavailable: 'The controller is unavailable.',
         unknown: 'The outcome is unknown. Check the current state before trying again.',
         invalid: 'The controller returned an unexpected response.',
+        refused: 'The controller refused this.',
       }[code],
     )
     this.code = code
   }
 }
-function check(response: Response) {
+// A failed operation says why in one fixed sentence (operations.rs `OpError`),
+// so a write it answered is not a write whose outcome is unknown.
+async function told(response: Response) {
+  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') return
+  const bytes = await readCapped(response.body, 1024)
+  if (!bytes) return
+  try {
+    const { error } = JSON.parse(new TextDecoder().decode(bytes))
+    if (typeof error === 'string' && error !== '') return new ControllerError('refused', error)
+  } catch {
+    // Not ours: the status alone speaks.
+  }
+}
+async function check(response: Response) {
   if (response.status === 401) throw new ControllerError('sign-in')
   if (response.status === 403) throw new ControllerError('denied')
   if (response.status === 412 || response.status === 426) throw new ControllerError('stale')
-  if (!response.ok) throw new ControllerError('unavailable')
+  if (!response.ok) throw (await told(response)) ?? new ControllerError('unavailable')
   if (response.headers.get('content-type')?.split(';')[0] !== 'application/json')
     throw new ControllerError('invalid')
 }
 async function json(response: Response, limit: number) {
-  check(response)
+  await check(response)
   const bytes = await readCapped(response.body, limit)
   if (!bytes) throw new ControllerError('invalid')
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
@@ -106,8 +121,8 @@ export function bind<F extends (...args: never[]) => Promise<unknown>>(
         throw new ControllerError('invalid')
       return result.value
     } catch (error) {
-      if (error instanceof ControllerError && ['sign-in', 'denied', 'stale'].includes(error.code)) {
-        if (error.code !== 'denied' && current === session) session = undefined
+      if (error instanceof ControllerError && ['sign-in', 'denied', 'stale', 'refused'].includes(error.code)) {
+        if (!['denied', 'refused'].includes(error.code) && current === session) session = undefined
         throw error
       }
       // No automatic retries or failover after a possibly committed write.

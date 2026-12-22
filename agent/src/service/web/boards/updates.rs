@@ -385,9 +385,7 @@ fn service_groups(stacks: &[(String, Vec<String>)], rows: &[Groupable], facts: &
 
 /// `readQueue(ctx)`: the store's queue, or the tab fails (`QueueMoving`).
 async fn queue() -> Load {
-    let raw = machines::call(ApiRequest::UpdatesQueueRead)
-        .await?
-        .map_err(|_| OpError::Failed)?;
+    let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     if snap["owner"] != "rust" || snap["paused"] != false {
         return Err(OpError::Failed);

@@ -249,33 +249,21 @@ async fn export<T>(
 
 // ── apply (host/apply-flow.ts runApply → controllerApply) ───────────────────
 
-pub(super) fn apply<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
+pub(super) fn apply<'a>(_: &'a Context, args: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("apply", write)?;
         let digest = text(get(&args, "digest")).ok_or(OpError::Failed)?;
-        apply_flow(ctx, actor, digest).await.map(Flow::tool)
+        apply_flow(actor, digest).await.map(Flow::tool)
     })
 }
 /// `runApply`, under the actor its door named, for the plan they were shown
 /// (`apply.preview`'s digest; empty when it had none).
 pub(in crate::service::web) async fn apply_flow(
-    ctx: &Context,
     actor: String,
     digest: String,
 ) -> Result<Flow, OpError> {
-    // The legacy Apply renders in the app; only the controller's is here.
     if env("DAEDALUS_DEPLOY_GENERATION").as_deref() != Some("rust") {
         return Err(OpError::Failed);
-    }
-    let owner = export(ctx, "apply", &[1.0], |d| {
-        Some(d?.get("owner").and_then(Value::as_str) == Some("rust"))
-    })
-    .await;
-    if owner != Some(true) {
-        return Ok(Flow::refused(
-            "unavailable",
-            "The deployment registry requires controller Apply.",
-        ));
     }
     let _chain = APPLY.lock().await;
     let status = status_of("apply").await?;
@@ -672,9 +660,7 @@ async fn held(ctx: &Context) -> Result<Result<(i64, Option<String>, Vec<Item>), 
     if !updates::store_selected(ctx).await {
         return Err(OpError::Failed);
     }
-    let raw = machines::call(ApiRequest::UpdatesQueueRead)
-        .await?
-        .map_err(|_| OpError::Failed)?;
+    let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     Ok(match updates::items(&snap) {
         Err(why) => Err(why.to_owned()),
@@ -893,9 +879,7 @@ pub(super) async fn run_reviewed(
     if !updates::store_selected(ctx).await {
         return Err(OpError::Failed);
     }
-    let raw = machines::call(ApiRequest::UpdatesQueueRead)
-        .await?
-        .map_err(|_| OpError::Failed)?;
+    let raw = machines::call(ApiRequest::UpdatesQueueRead).await??;
     let snap: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
     if snap["owner"] != "rust" || snap["paused"] != false || !snap["queue"].is_string() {
         return Ok(changed());

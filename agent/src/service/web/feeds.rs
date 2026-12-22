@@ -8,7 +8,7 @@
 //! its private socket with a typed request. Its reply is decoded into the
 //! wire types and encoded again, so the key order is Node's and nothing else
 //! reaches the browser. A reader that is down, late or wrong fails that one
-//! read with the empty 500, as a Node handler that threw.
+//! read as a failure with its reason.
 //!
 //! Known, deliberate differences from Node: a container curated by no feed
 //! module gets no notes (Node falls back to the image's OCI source label,
@@ -677,7 +677,7 @@ mod tests {
         ] {
             assert_eq!(changelog(&ctx, bad).await.err(), Some(OpError::Invalid));
         }
-        // No reader: the read fails, the browser sees Node's empty 500.
+        // No reader: the read fails, the browser sees a failure.
         let input = serde_json::json!({ "container": "grafana" });
         assert_eq!(changelog(&ctx, input).await.err(), Some(OpError::Failed));
         let nixos = handler("updates.nixos_release").unwrap();

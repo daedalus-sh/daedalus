@@ -63,6 +63,17 @@ fn refuse(status: StatusCode) -> Response<Body> {
         .body(full(""))
         .unwrap()
 }
+/// A failed operation: its status, and its fixed sentence for the page.
+fn told(error: operations::OpError) -> Response<Body> {
+    let body = serde_json::json!({ "error": error.reason() }).to_string();
+    let mut response = refuse(error.status());
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("application/json"),
+    );
+    *response.body_mut() = full(body);
+    response
+}
 /// What a request that ended in an error is answered: 503 when the people
 /// store could not say who asked, 502 for anything else.
 fn failed(e: &anyhow::Error) -> StatusCode {
@@ -507,7 +518,7 @@ impl Web {
             .and_then(|value| operations::envelope(&msg.request_id, &value))
         {
             Ok(body) => body,
-            Err(error) => return Ok(refuse(error.status())),
+            Err(error) => return Ok(told(error)),
         };
         let mut response = Response::builder()
             .header(header::CONTENT_TYPE, "application/json")

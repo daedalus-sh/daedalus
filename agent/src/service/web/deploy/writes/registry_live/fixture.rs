@@ -266,7 +266,7 @@ async fn mcp_deploy() -> Result<()> {
     );
     assert_eq!(
         invoke("invalid", "write", "browser", "demo").await,
-        error("The controller could not answer this tool.")
+        error("The server could not finish this. Look at the current state before trying again.")
     );
     assert_eq!(
         invoke("absent", "write", actor, "other").await,
@@ -426,6 +426,7 @@ async fn mcp_writes(ledger: &Ledger) -> Result<()> {
     for (key,args,reason) in [
         ("type",patch(json!({"postgres":1})),"postgres must be a boolean"),
         ("field",patch(json!({"actor":true})),"actor is not an editable field"),
+        ("off",patch(json!({"stage":"off","prometheus":true})),"Prometheus cannot reach an app that is off: turn its metrics off, or expose it"),
         ("empty",json!({"app":"missing","patch":{}}),"no app named missing"),
         ("collision",patch(json!({"hostname":"taken.example.test"})),"hostname taken.example.test is already published by something else on this box. Two traefik routers on one host is a build failure, not a race."),
     ]{
@@ -438,7 +439,7 @@ async fn mcp_writes(ledger: &Ledger) -> Result<()> {
     );
     assert_eq!(
         write("app.update", patch(json!({"description":"replay"})), "edit").await?,
-        "The controller could not answer this tool."
+        "The server could not finish this. Look at the current state before trying again."
     );
     assert_eq!(ledger.owned_apps()?[0].description, "via MCP");
     Ok(())
