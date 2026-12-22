@@ -142,6 +142,8 @@ final class Box {
         config.urlCredentialStorage = nil
         config.urlCache = nil
         config.timeoutIntervalForResource = 30
+        // The first request makes iOS ask about the local network: wait for that answer, do not fail on it.
+        config.waitsForConnectivity = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
     }
