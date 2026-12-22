@@ -603,13 +603,16 @@ impl Store {
     /// The machines' runs that ended `unknown`, newest first, at most
     /// `limit`: what the operator is shown to re-issue if needed. Any
     /// generation's, read without a fence (a page reads it).
+    /// Node's observed writes are left out: they carry no step and no date, and
+    /// their writer is gone, so there is nothing to re-issue.
     pub fn unknown_runs(&self, limit: u32) -> Result<Vec<UnknownRun>> {
         let tx = self.0.unchecked_transaction()?;
         installed(&tx)?;
         let mut stmt = tx.prepare(
             "SELECT r.id,r.principal,r.operation,r.target,d.step,coalesce(d.since,'')
              FROM runs r LEFT JOIN machine_doubts d ON d.run=r.id
-             WHERE r.family=? AND r.state='unknown' ORDER BY r.id DESC LIMIT ?",
+             WHERE r.family=? AND r.state='unknown'
+               AND r.operation<>'machines.write.observed' ORDER BY r.id DESC LIMIT ?",
         )?;
         let rows = stmt.query_map(params![FAMILY, limit], |r| {
             Ok((

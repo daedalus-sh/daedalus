@@ -433,6 +433,12 @@ mod machine_registry {
         let unknown = store.unknown_runs(8)?;
         assert_eq!(unknown.len(), 1);
         assert_eq!((unknown[0].run, unknown[0].target.as_str()), (two, B));
+        // Node's own record of a write is nothing to re-issue.
+        store.0.execute(
+            "UPDATE runs SET operation='machines.write.observed' WHERE id=?",
+            [two],
+        )?;
+        assert_eq!(store.unknown_runs(8)?, vec![]);
         let back = store.transfer(rust, Executor::Legacy, &source, &source)?;
         // A stale owner settles nothing.
         assert!(store.settle(rust, one, Settled::Cancelled).is_err());
