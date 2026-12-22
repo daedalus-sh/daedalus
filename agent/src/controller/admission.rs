@@ -13,7 +13,8 @@ pub(crate) enum Caller {
     Person(Role),
     /// The networkless browser that looks at the pages (`service/web/sole.rs`).
     Reader,
-    /// A paired device: its person's role, and the level an owner gave it.
+    /// A paired device, a phone or a computer's app: its person's role, and
+    /// the level an owner gave it. It has the phone's actions and the pages'.
     Device { role: Role, level: Option<Level> },
     /// A phone from before the invitations, which has no level. Goes with
     /// the last of them (wave 7.5).
@@ -29,11 +30,11 @@ pub(crate) fn admits(action: &Action, caller: Caller) -> bool {
         Caller::Person(role) => action.browser.is_some() && permits(role, action.who),
         Caller::Reader => action.browser.is_some() && reads && !action.secret,
         Caller::Device { role, level } => {
-            action.phone.is_some()
+            (action.phone.is_some() || action.browser.is_some())
                 && permits(role, action.who)
                 && match level {
                     Some(Level::Act) => true,
-                    Some(Level::Look) => reads,
+                    Some(Level::Look) => reads && !action.secret,
                     None => false,
                 }
         }

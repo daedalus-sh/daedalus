@@ -168,26 +168,26 @@ impl<'a> Controller<'a> {
         action: &Action,
         now: i64,
     ) -> Result<([u8; 32], [u8; 32])> {
-        let (key, exchange, caller) = self.device_caller(digest, now)?;
+        let (_, key, exchange, caller) = self.device_caller(digest, now)?;
         ensure!(admits(action, caller), "refused");
         Ok((key, exchange))
     }
 
-    /// Who holds a device's token now: its key, its grant, and what `admits`
-    /// is asked with.
+    /// Who holds a device's token now: its person, its key, its grant, and
+    /// what `admits` is asked with.
     pub(crate) fn device_caller(
         &mut self,
         digest: &[u8; 32],
         now: i64,
-    ) -> Result<([u8; 32], [u8; 32], Caller)> {
+    ) -> Result<(i64, [u8; 32], [u8; 32], Caller)> {
         let (key, exchange) = self.store.device_subject(self.epoch, digest)?;
         let link = Link {
             key,
             exchange,
             purpose: Purpose::Device,
         };
-        let (_, caller) = self.device(&link, now)?;
-        Ok((key, exchange, caller))
+        let (person, caller) = self.device(&link, now)?;
+        Ok((person, key, exchange, caller))
     }
 
     fn device(&mut self, link: &Link, now: i64) -> Result<(i64, Caller)> {

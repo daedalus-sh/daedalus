@@ -214,6 +214,18 @@ impl Server {
     }
 }
 
+/// The request an operation came in, checked against its route and, for a
+/// page, this build of it.
+fn envelope(id: &str, bytes: &[u8], page: Option<&str>) -> Result<Envelope, StatusCode> {
+    let msg: Envelope = serde_json::from_slice(bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if msg.id != id || !valid_uuid(&msg.request_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if msg.version != 1 || page.is_some_and(|page| msg.revision != page) {
+        return Err(StatusCode::PRECONDITION_FAILED);
+    }
+    Ok(msg)
+}
 fn nonce() -> String {
     use rand_core::{OsRng, RngCore};
     let mut random = [0; 16];
@@ -297,7 +309,7 @@ impl Web {
                 let Ok(bytes) = STANDARD.decode(encoded.as_bytes()) else {
                     return Ok(refuse(StatusCode::BAD_REQUEST));
                 };
-                let msg = match self.envelope(action.id, &bytes) {
+                let msg = match envelope(action.id, &bytes, Some(&self.revision)) {
                     Ok(msg) => msg,
                     Err(status) => return Ok(refuse(status)),
                 };
@@ -335,19 +347,24 @@ impl Web {
                 else {
                     return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
                 };
-                let msg = match self.envelope(action.id, &bytes) {
-                    Ok(msg) => msg,
-                    Err(status) => return Ok(refuse(status)),
-                };
                 let device = match self.device(headers).await {
                     Ok(device) => device,
                     Err(status) => return Ok(refuse(status)),
                 };
-                let actor = if let Some((caller, name)) = device {
-                    if !admits(action, caller) {
+                // A device brings its own screens: what the bootstrap
+                // offers is its contract, not this build of the page.
+                let page = device.is_none().then_some(self.revision.as_str());
+                let msg = match envelope(action.id, &bytes, page) {
+                    Ok(msg) => msg,
+                    Err(status) => return Ok(refuse(status)),
+                };
+                let person = device.as_ref().map(|d| d.person);
+                let actor = if let Some(device) = device {
+                    if !admits(action, device.caller) {
                         return Ok(refuse(StatusCode::FORBIDDEN));
                     }
-                    let actor = (action.mode == Mode::Write).then(|| format!("node:{name}"));
+                    let actor =
+                        (action.mode == Mode::Write).then(|| format!("node:{}", device.name));
                     if let Some(actor) = &actor {
                         tracing::info!("[audit] {actor} {}", action.id);
                     }
@@ -366,7 +383,7 @@ impl Web {
                 // The Profile operations' account: the person's Pocket ID
                 // link, looked up for them alone.
                 let who = if site::PROFILE_OPERATIONS.contains(&action.id) {
-                    gate.pocket_id_of(headers).await
+                    gate.pocket_id_of(headers, person).await
                 } else {
                     site::Who::Nobody
                 };
@@ -380,11 +397,11 @@ impl Web {
             }
         }
     }
-    /// The paired device behind a request, and its name; None for a page's.
+    /// The paired device behind a request; None for a page's.
     async fn device(
         &self,
         headers: &hyper::HeaderMap,
-    ) -> Result<Option<(Caller, String)>, StatusCode> {
+    ) -> Result<Option<access::Device>, StatusCode> {
         let Some(digest) = device_token(headers) else {
             return Ok(None);
         };
@@ -411,7 +428,11 @@ impl Web {
         // The signed-in person's Pocket ID picture: the account the people
         // store links to them (site/profile.rs).
         if path == "/api/profile-picture" {
-            let who = self.access.pocket_id_of(headers).await;
+            let person = match self.device(headers).await {
+                Ok(device) => device.map(|d| d.person),
+                Err(status) => return Ok(refuse(status)),
+            };
+            let who = self.access.pocket_id_of(headers, person).await;
             return Ok(site::profile_picture(&self.handlers, &who).await);
         }
         if path == "/settings/github/callback" {
@@ -454,18 +475,6 @@ impl Web {
             return Ok(phone::door::serve(self, parts, body).await);
         }
         Ok(refuse(StatusCode::NOT_FOUND))
-    }
-    /// The request an operation came in, checked against its route and this
-    /// build of the page.
-    fn envelope(&self, id: &str, bytes: &[u8]) -> Result<Envelope, StatusCode> {
-        let msg: Envelope = serde_json::from_slice(bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
-        if msg.id != id || !valid_uuid(&msg.request_id) {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        if msg.version != 1 || msg.revision != self.revision {
-            return Err(StatusCode::PRECONDITION_FAILED);
-        }
-        Ok(msg)
     }
     /// `/api/healthz`, answered here (6.10.1): 200 `{"status":"ok"}` while
     /// this front serves and the controller's store is readable, 503 with the

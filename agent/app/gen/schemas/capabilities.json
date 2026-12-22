@@ -1,0 +1,1 @@
+{"main":{"identifier":"main","description":"What the app's own page may call, and nothing of Tauri's.","local":true,"windows":["main"],"permissions":["allow-bootstrap","allow-act","allow-computer","allow-ask-computer","allow-join"]}}

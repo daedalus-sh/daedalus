@@ -296,7 +296,7 @@ fn pocket_id_links_are_an_owners_explicit_act() {
     let ben = |p: &People| p.sign_in("ben", PW, 1).unwrap().unwrap().1;
     p.add(&ana, "ben", Role::Member, PW, 1).unwrap().unwrap();
     let ben = ben(&p);
-    assert_eq!(p.link_of(&ben.person).unwrap(), None);
+    assert_eq!(p.link_of(ben.person.id).unwrap(), None);
     let id = "3f1c2b9e-0d4a-4c8e-9b1f-6a7d5e2c4b10";
     // A member cannot claim an account, their own or the owner's.
     assert_eq!(
@@ -317,7 +317,7 @@ fn pocket_id_links_are_an_owners_explicit_act() {
         Refusal::SubjectTaken
     );
     p.link(&ana, "ben", "ben-account", 3).unwrap().unwrap();
-    assert_eq!(p.link_of(&ana.person).unwrap().unwrap().subject, id);
+    assert_eq!(p.link_of(ana.person.id).unwrap().unwrap().subject, id);
     assert_eq!(p.links(&ana).unwrap().unwrap().len(), 2);
     // Ben drops his own, never Ana's.
     assert_eq!(
@@ -325,7 +325,7 @@ fn pocket_id_links_are_an_owners_explicit_act() {
         Refusal::Forbidden
     );
     p.unlink(&ben, "ben", 4).unwrap().unwrap();
-    assert_eq!(p.link_of(&ben.person).unwrap(), None);
+    assert_eq!(p.link_of(ben.person.id).unwrap(), None);
     assert_eq!(
         p.unlink(&ana, "nobody", 5).unwrap().unwrap_err(),
         Refusal::NotFound

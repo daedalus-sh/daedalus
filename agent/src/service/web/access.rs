@@ -125,6 +125,12 @@ impl std::fmt::Display for Down {
 }
 impl std::error::Error for Down {}
 
+/// The paired device behind a request, as its grant says now.
+pub(super) struct Device {
+    pub caller: Caller,
+    pub name: String,
+    pub person: i64,
+}
 /// What a request's session says about one Rust-served operation.
 #[derive(Debug, PartialEq)]
 pub(super) enum Decision {
@@ -293,14 +299,22 @@ impl Gate {
     /// Profile operations (site/profile.rs). The store is asked only for
     /// them, and never Pocket ID: a link is a row, so an IdP that is down
     /// changes nothing here.
-    pub(super) async fn pocket_id_of(&self, headers: &HeaderMap) -> super::site::Who {
+    pub(super) async fn pocket_id_of(
+        &self,
+        headers: &HeaderMap,
+        device: Option<i64>,
+    ) -> super::site::Who {
         use super::site::Who;
         let link: Result<Who> = async {
-            let Some(me) = self.principal(headers).await? else {
-                return Ok(Who::Nobody);
+            let person = match device {
+                Some(person) => person,
+                None => match self.principal(headers).await? {
+                    Some(me) => me.person.id,
+                    None => return Ok(Who::Nobody),
+                },
             };
             let people = self.people().await?;
-            let link = blocking(move || people.link_of(&me.person)).await?;
+            let link = blocking(move || people.link_of(person)).await?;
             Ok(link.map_or(Who::Unlinked, |l| Who::Linked(l.subject)))
         }
         .await;
@@ -317,17 +331,22 @@ impl Gate {
 
     /// The device a token's digest names and its owner's word for it, asked
     /// fresh; None on any doubt.
-    pub(super) async fn device(&self, digest: [u8; 32]) -> Option<(Caller, String)> {
+    pub(super) async fn device(&self, digest: [u8; 32]) -> Option<Device> {
         let enrollment = self.enrollment.clone()?;
         let asked = blocking(move || {
-            let (caller, name, exchange, due) = enrollment.patient(|host| {
+            let (device, exchange, due) = enrollment.patient(|host| {
                 host.inspect(|c, at| {
-                    let (_, exchange, caller) = c.device_caller(&digest, at)?;
+                    let (person, _, exchange, caller) = c.device_caller(&digest, at)?;
                     let (name, seen) = c
                         .store
                         .device_seen(&exchange)?
                         .context("missing device record")?;
-                    Ok((caller, name, exchange, seen.is_none_or(|t| at - t >= 60)))
+                    let device = Device {
+                        caller,
+                        name,
+                        person,
+                    };
+                    Ok((device, exchange, seen.is_none_or(|t| at - t >= 60)))
                 })
             })?;
             if due {
@@ -335,7 +354,7 @@ impl Gate {
                 let _ = enrollment
                     .patient(|host| host.inspect(|c, at| c.store.touch_device(&exchange, at)));
             }
-            Ok((caller, name))
+            Ok(device)
         });
         asked.await.ok()
     }

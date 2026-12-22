@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ask-computer"
+description = "Enables the ask_computer command without any pre-configured scope."
+commands.allow = ["ask_computer"]
+
+[[permission]]
+identifier = "deny-ask-computer"
+description = "Denies the ask_computer command without any pre-configured scope."
+commands.deny = ["ask_computer"]

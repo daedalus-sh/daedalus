@@ -320,7 +320,10 @@ and where it is offered (the browser, the phone, an AI). The browser's functions
 and their types, the AI's tool lists and the phone's names are made from it, and
 one function (`agent/src/controller/admission.rs`) decides every caller: a
 person, a device by its level, a token. `POST /operations/ID` takes a page's
-session or a paired device's token, each for what is offered to it. An action
+session or a paired device's token. A device has the pages' actions and the
+phone's: "look" reads what is no secret, "act" does what its person may. It
+brings its own screens, so `GET /operations/bootstrap` also tells it every
+action this box has (`offers`), and a screen needing another says to update. An action
 nobody gave a role does not compile. The pages decide nothing: `ui/src/host/boundary.test.ts` fails if
 one reaches a Node module, a database or an environment variable. Nothing about
 the box is in the built files; a page asks for it

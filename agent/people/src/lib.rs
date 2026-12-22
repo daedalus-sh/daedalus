@@ -515,8 +515,8 @@ impl People {
     }
 
     /// The person's own link, for the Profile operations: none without one.
-    pub fn link_of(&self, person: &Person) -> Result<Option<Link>> {
-        self.access(false, |s| s.pocket_id_link(person.id))
+    pub fn link_of(&self, person: i64) -> Result<Option<Link>> {
+        self.access(false, |s| s.pocket_id_link(person))
     }
 
     /// An owner links `username` to the Pocket ID account `subject`.

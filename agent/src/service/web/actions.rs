@@ -61,10 +61,9 @@ fn row(action: &Action) -> Value {
         }
     }
     assert_eq!(admits(action, Caller::Installed), action.phone.is_some());
+    row["device"] = json!(device);
     if let Some((method, path)) = action.phone {
-        row["phone"] = json!([{ "route": format!("{method} /api/v1{path}"), "may": device }]);
-    } else {
-        assert!(device.is_empty(), "{id}");
+        row["phone"] = json!(format!("{method} /api/v1{path}"));
     }
 
     let tokens: Vec<&str> = [("read", false), ("write", true)]
@@ -120,7 +119,7 @@ pub(crate) async fn table(of: Option<&'static str>) -> String {
 }
 
 #[tokio::test]
-async fn every_client_may_do_what_it_could_before() {
+async fn every_client_may_do_what_the_file_says() {
     let text = table(None).await;
     if std::env::var_os("DAEDALUS_ACTIONS_WRITE").is_some() {
         let file = concat!(

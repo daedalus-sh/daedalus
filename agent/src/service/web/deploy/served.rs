@@ -6,7 +6,7 @@
 //! What each route answers is `daedalus_deploy::icons`'; here are its
 //! sources (the owned ledger's apps, the box's identity, the off-box list,
 //! the shotter archive) and the gate: a
-//! signed-in browser, or the reader token on a GET.
+//! signed-in browser, a paired device, or the reader token on a GET.
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
@@ -19,6 +19,7 @@ use hyper::{header, HeaderMap, Response, StatusCode};
 
 use super::super::{full, refuse, sole, Body, Web};
 use super::{files, reader, reader::Reader, sites};
+use crate::controller::admission::Caller;
 
 /// Which of the three routes a path is, with its parts.
 #[derive(Debug, PartialEq, Eq)]
@@ -90,12 +91,17 @@ fn shotter() -> Option<PathBuf> {
     files::path("DAEDALUS_DEPLOY_SHOTTER")
 }
 
-/// A GET with the reader token, or a signed-in browser of any role.
+/// A GET with the reader token, a paired device's, or a signed-in browser of
+/// any role.
 async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> anyhow::Result<bool> {
     if reader_request {
         return Ok(sole::reader(headers));
     }
-    Ok(web.access.person(headers).await?.is_some())
+    match web.device(headers).await {
+        Ok(Some(device)) => Ok(!matches!(device.caller, Caller::Device { level: None, .. })),
+        Ok(None) => Ok(web.access.person(headers).await?.is_some()),
+        Err(_) => Ok(false),
+    }
 }
 
 /// The owned ledger's apps, by name; empty when it cannot be read.

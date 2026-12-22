@@ -2,7 +2,7 @@
 //! reader channel's token. The phone API's half is `phone/door.rs`.
 use super::*;
 use crate::controller::admission::{admits, Caller};
-use daedalus_controller_core::operations::all;
+use daedalus_controller_core::operations::{all, Action};
 
 /// The reader token's env file (`READER_TOKEN=…`), the one the shotter's
 /// browser is handed (nix `modules/shotter`).
@@ -17,8 +17,9 @@ pub(super) fn reader(headers: &hyper::HeaderMap) -> bool {
     all.next().is_none() && !token.is_empty() && mcp::gate::held(TOKEN, "READER_TOKEN=", token)
 }
 
-/// `GET /operations/bootstrap`: the page's revision and the operations it may
-/// call. Every one is authorized again when it is called; this list only
+/// `GET /operations/bootstrap`: the page's revision, the operations it may
+/// call, and for a device every operation this box has: its screens may be
+/// newer than the box, and one missing here means "update". Every one is authorized again when it is called; this list only
 /// spares the page asking for what it would be refused.
 pub(super) async fn bootstrap(
     web: &Web,
@@ -30,7 +31,7 @@ pub(super) async fn bootstrap(
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
     let device = match web.device(headers).await {
-        Ok(device) => device.map(|(caller, _)| caller),
+        Ok(device) => device.map(|d| d.caller),
         Err(status) => return Ok(refuse(status)),
     };
     let caller = if by_reader {
@@ -41,16 +42,20 @@ pub(super) async fn bootstrap(
         let person = gate.person(headers).await?;
         person.map_or(Caller::Stranger, |(_, role)| Caller::Person(role))
     };
-    let allowed: Vec<&str> = all()
-        .filter(|a| a.browser.is_some() && admits(a, caller))
-        .filter(|a| operations::handler(a.id).is_some())
-        .map(|a| a.id)
+    let offered: Vec<_> = all()
+        .filter(|a| a.browser.is_some() && operations::handler(a.id).is_some())
         .collect();
+    let ids = |may: &dyn Fn(&Action) -> bool| -> Vec<&str> {
+        offered.iter().filter(|a| may(a)).map(|a| a.id).collect()
+    };
     let mut value = serde_json::json!({
         "version": 1,
         "revision": web.revision,
-        "allowed": allowed,
+        "allowed": ids(&|a| admits(a, caller)),
     });
+    if device.is_some() {
+        value["offers"] = ids(&|_| true).into();
+    }
     if !by_reader {
         value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();
     }

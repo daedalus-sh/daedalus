@@ -283,7 +283,8 @@ async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
         tokens.push(token);
     }
     let ask = |token: String, id: &'static str, cookie: bool| {
-        let body = json!({"id": id, "version": 1, "revision": "one", "requestId": REQUEST_ID});
+        let body =
+            json!({"id": id, "version": 1, "revision": "another build", "requestId": REQUEST_ID});
         let mut b = Request::post(format!("/operations/{id}"))
             .header("host", HOST)
             .header("authorization", format!("Bearer {token}"))
@@ -296,13 +297,16 @@ async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
     };
     let (look, act) = (tokens[0].clone(), tokens[1].clone());
     let (read, write, pages) = ("apps.list", "updates.queue_clear", "registry.app_tab");
+    let secret = "apps.variable_reveal";
     let refused = |s: StatusCode| [401, 403].contains(&s.as_u16());
     assert!(!refused(ask(look.clone(), read, false).await.status()));
     assert_eq!(ask(look.clone(), write, false).await.status(), 403);
     assert!(!refused(ask(act.clone(), read, false).await.status()));
     assert!(!refused(ask(act.clone(), write, false).await.status()));
-    // What is offered to a page alone stays a page's.
-    assert_eq!(ask(act.clone(), pages, false).await.status(), 403);
+    // What the pages use, a device may too; a secret needs the right to act.
+    assert!(!refused(ask(look.clone(), pages, false).await.status()));
+    assert_eq!(ask(look.clone(), secret, false).await.status(), 403);
+    assert!(!refused(ask(act.clone(), secret, false).await.status()));
     // A token nobody holds, and one beside a cookie with no Origin.
     let nobody = format!("ddevice_{}", "n".repeat(43));
     assert_eq!(ask(nobody, read, false).await.status(), 401);
@@ -320,7 +324,9 @@ async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
         let allowed = said["allowed"].as_array().unwrap();
         assert!(said["signedIn"] == true && allowed.contains(&json!(read)));
         assert_eq!(allowed.contains(&json!(write)), writes);
-        assert!(!allowed.contains(&json!(pages)));
+        assert!(allowed.contains(&json!(pages)));
+        assert_eq!(allowed.contains(&json!(secret)), writes);
+        assert!(said["offers"].as_array().unwrap().contains(&json!(write)));
     }
 
     let list = f.list().await?;
