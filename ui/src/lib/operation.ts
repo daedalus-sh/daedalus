@@ -1,91 +1,58 @@
-// The browser's side of an action: `operation` is what every function in
-// server/ is, and the controller answers it (agent/src/service/web/operations.rs).
+// The page's side of an action: `operation` is what every function in
+// server/ is, and the controller answers it (agent/src/service/web/operations.rs),
+// asked through this page's client (client/types.ts).
 //
-// The session cookie never enters JavaScript. Bootstrap permissions inform
-// the UI only. The receiver must authorize each operation again.
-import { readCapped } from './read-capped.ts'
+// Bootstrap permissions inform the UI only. The receiver must authorize each
+// operation again.
+import { ControllerError } from './client/error.ts'
+import { client } from './client/index.ts'
+import type { Answer } from './client/types.ts'
+
+export { ControllerError } from './client/error.ts'
 
 const version = 1
 const timeout = 15_000
 type Mode = 'R' | 'W'
-type Session = { revision: string; allowed: ReadonlySet<string> }
+type Session = {
+  revision: string
+  allowed: ReadonlySet<string>
+  /** Everything this box has, said to an app: its screens may be newer. */
+  offers: ReadonlySet<string> | null
+}
 let session: Session | undefined
-export class ControllerError extends Error {
-  readonly code: 'sign-in' | 'denied' | 'stale' | 'unavailable' | 'unknown' | 'invalid' | 'refused'
-  /** `reason` is the controller's own sentence, for `refused` alone. */
-  constructor(code: ControllerError['code'], reason?: string) {
-    super(
-      reason ??
-        {
-          'sign-in': 'Sign in to continue.',
-          denied: 'This account cannot perform that action.',
-          stale: 'The controller has changed. Reload before continuing.',
-          unavailable: 'The controller is unavailable.',
-          unknown: 'The outcome is unknown. Check the current state before trying again.',
-          invalid: 'The controller returned an unexpected response.',
-          refused: 'The controller refused this.',
-        }[code],
-    )
-    this.code = code
+
+const field = (v: unknown, name: string): unknown =>
+  typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[name] : undefined
+
+/** The answer's body, or why there is none. */
+function read({ status, body }: Answer): unknown {
+  if (status === 401) throw new ControllerError('sign-in')
+  if (status === 403) throw new ControllerError('denied')
+  if (status === 412 || status === 426) throw new ControllerError('stale')
+  if (status < 200 || status > 299) {
+    // A failed operation says why in one fixed sentence (operations.rs
+    // `OpError`), so a write it answered is not one whose outcome is unknown.
+    const error = field(body, 'error')
+    if (typeof error === 'string' && error !== '') throw new ControllerError('refused', error)
+    throw new ControllerError('unavailable')
   }
+  if (body === undefined) throw new ControllerError('invalid')
+  return body
 }
-// A failed operation says why in one fixed sentence (operations.rs `OpError`),
-// so a write it answered is not a write whose outcome is unknown.
-async function told(response: Response): Promise<ControllerError | undefined> {
-  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') return undefined
-  const bytes = await readCapped(response.body, 1024)
-  if (!bytes) return undefined
-  try {
-    const { error } = JSON.parse(new TextDecoder().decode(bytes))
-    if (typeof error === 'string' && error !== '') return new ControllerError('refused', error)
-  } catch {
-    // Not ours: the status alone speaks.
-  }
-  return undefined
-}
-async function check(response: Response) {
-  if (response.status === 401) throw new ControllerError('sign-in')
-  if (response.status === 403) throw new ControllerError('denied')
-  if (response.status === 412 || response.status === 426) throw new ControllerError('stale')
-  if (!response.ok) throw (await told(response)) ?? new ControllerError('unavailable')
-  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json')
-    throw new ControllerError('invalid')
-}
-async function json(response: Response, limit: number) {
-  await check(response)
-  const bytes = await readCapped(response.body, limit)
-  if (!bytes) throw new ControllerError('invalid')
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-}
-const defaults = {
-  credentials: 'same-origin',
-  mode: 'same-origin',
-  cache: 'no-store',
-  redirect: 'error',
-} as const
+
+const names = (v: unknown): ReadonlySet<string> | null =>
+  Array.isArray(v) && v.every((k: unknown) => typeof k === 'string') ? new Set<string>(v) : null
+
 export async function bootstrap() {
   session = undefined
-  const response = await fetch('/operations/bootstrap', {
-    ...defaults,
-    signal: AbortSignal.timeout(timeout),
-  })
-  const info = await json(response, 64 * 1024)
-  if (info?.signedIn === false && !location.pathname.startsWith('/access'))
+  const info = read(await client.bootstrap(AbortSignal.timeout(timeout)))
+  if (field(info, 'signedIn') === false && !location.pathname.startsWith('/access'))
     throw new ControllerError('sign-in')
-  if (info?.version !== version) throw new ControllerError('stale')
-  if (
-    typeof info.revision !== 'string' ||
-    !info.revision ||
-    !Array.isArray(info.allowed) ||
-    !info.allowed.every((k: unknown) => typeof k === 'string')
-  )
-    throw new ControllerError('invalid')
-  if (typeof document !== 'undefined')
-    document.documentElement.toggleAttribute(
-      'data-log-viewer',
-      response.headers.get('x-log-viewer') === '1',
-    )
-  session = { revision: info.revision, allowed: new Set<string>(info.allowed) }
+  if (field(info, 'version') !== version) throw new ControllerError('stale')
+  const revision = field(info, 'revision')
+  const allowed = names(field(info, 'allowed'))
+  if (typeof revision !== 'string' || !revision || !allowed) throw new ControllerError('invalid')
+  session = { revision, allowed, offers: names(field(info, 'offers')) }
 }
 
 type Options<I> = { signal?: AbortSignal } & ([I] extends [undefined]
@@ -103,35 +70,25 @@ export function operation<I, O>(id: string, mode: Mode): Operation<I, O> {
     const options = args[0] ?? {}
     const current = session
     if (!current) throw new ControllerError('stale')
+    if (current.offers && !current.offers.has(id)) throw new ControllerError('update')
     if (!current.allowed.has(id)) throw new ControllerError('denied')
     options.signal?.throwIfAborted()
     const requestId = crypto.randomUUID()
     const deadline = AbortSignal.timeout(timeout)
     const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-    const body = JSON.stringify({
-      id,
-      version,
-      requestId,
-      revision: current.revision,
-      input: options.data,
-    })
     try {
-      const response = await fetch('/operations/' + id, {
-        ...defaults,
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      })
-      const result = await json(response, 8 * 1024 * 1024)
+      const { revision } = current
+      const result = read(
+        await client.ask({ id, version, requestId, revision, input: options.data }, signal),
+      )
       if (current !== session) throw new ControllerError(mode === 'W' ? 'unknown' : 'stale')
       if (
-        result?.version !== version ||
-        result.requestId !== requestId ||
-        !Object.hasOwn(result, 'value')
+        field(result, 'version') !== version ||
+        field(result, 'requestId') !== requestId ||
+        !Object.hasOwn(result as object, 'value')
       )
         throw new ControllerError('invalid')
-      return result.value
+      return field(result, 'value') as O
     } catch (error) {
       if (
         error instanceof ControllerError &&

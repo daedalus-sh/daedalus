@@ -1,6 +1,7 @@
 // The Shotter tab: the box's headless-browser lab — its runs, the newest
 // run's slices, and the Playwright pin under it.
 
+import { client } from '../../lib/client'
 import { cn } from '../../lib/cn'
 import type { ShotRun, ShotterTab } from '../../lib/dashboard/shotter'
 import { bytes, DASH, ms, num } from '../../lib/format'
@@ -24,7 +25,7 @@ const SHOT_IMG = 'block h-[150px] w-auto rounded-lg border border-hairline bg-fo
 const SHOT_LOG =
   'm-0 max-h-36 overflow-auto rounded-lg bg-foreground/[0.035] px-3 py-2 font-mono text-[0.72rem] leading-[1.5] whitespace-pre-wrap text-muted-foreground'
 
-const shotUrl = (run: string, file: string) => `/api/shot-run/${run}/${file}`
+const shotUrl = (run: string, file: string) => client.picture(`shot-run/${run}/${file}`)
 
 /**
  * The Shotter tab — the sessions' eyes, one tab over from the sessions.

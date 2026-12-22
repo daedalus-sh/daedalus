@@ -4,6 +4,7 @@
 
 import { useRouter } from '@tanstack/react-router'
 import { RotateCwIcon } from 'lucide-react'
+import { client } from '../../lib/client'
 import { DASH, since } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { triggerDeploy } from '../../server/registry'
@@ -67,7 +68,7 @@ export function PreviewBoard({
           cropped its sides. */}
       <a
         className="relative block aspect-16/10 overflow-hidden rounded-lg border border-hairline bg-foreground/[0.04]"
-        href={`/api/deploy-shot/${name}?v=${shot.v}`}
+        href={client.picture(`deploy-shot/${name}?v=${shot.v}`)}
         target="_blank"
         rel="noreferrer"
         title={
@@ -79,7 +80,7 @@ export function PreviewBoard({
       >
         <img
           className="absolute inset-0 block size-full object-cover object-top"
-          src={`/api/deploy-shot/${name}?v=${shot.v}`}
+          src={client.picture(`deploy-shot/${name}?v=${shot.v}`)}
           alt={`${name} right after its last deploy`}
           loading="lazy"
         />

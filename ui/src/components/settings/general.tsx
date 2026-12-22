@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BoxSettings, ZoneList } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
+import { client } from '../../lib/client'
 import type { ReservedLabels } from '../../lib/hostname'
 import { controlPlaneLabelError } from '../../lib/site-fields'
 import { groupZones } from '../../lib/timezones'
@@ -174,7 +175,7 @@ function ControlPlane({ edit, reserved }: { edit: SiteEdit; reserved: ReservedLa
   // the server render, so nothing here depends on it until hydration.
   const [here, setHere] = useState<string | null>(null)
   useEffect(() => {
-    setHere(window.location.hostname)
+    setHere(client.host())
   }, [])
   const current = was === null ? null : `${was.controlPlane}.${was.baseDomain}`
   const old =

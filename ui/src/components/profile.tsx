@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, LogOutIcon } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { OperatorAccount, Profile, ProfilePatch, ProfileRead } from '../core/settings/types'
+import { client } from '../lib/client'
 import { cn } from '../lib/cn'
 import {
   lengthError,
@@ -8,7 +9,6 @@ import {
   pictureFileError,
   usernameError,
 } from '../lib/profile-fields'
-
 import { mailAddressError } from '../lib/site-fields'
 import { resetProfilePictureFn, saveProfileFn, uploadProfilePictureFn } from '../server/profile'
 import {
@@ -175,10 +175,12 @@ function Account({ profile: p }: { profile: Profile }) {
             </a>
           )}
           {/* A full page load: this is a server route, not a page. */}
-          <a href="/api/auth/end" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            <LogOutIcon />
-            Sign out
-          </a>
+          {client.signOut !== null && (
+            <a href={client.signOut} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              <LogOutIcon />
+              Sign out
+            </a>
+          )}
         </div>
       </Section>
     </>
@@ -228,7 +230,7 @@ function Identity({
     <Card>
       <CardContent className="flex items-center gap-6 py-6 max-sm:flex-col max-sm:text-center">
         <img
-          src={`/api/profile-picture?v=${String(p.pictureVersion)}`}
+          src={client.picture(`profile-picture?v=${String(p.pictureVersion)}`)}
           alt={name}
           width={112}
           height={112}

@@ -1,4 +1,5 @@
 import type { NavigateOptions } from '@tanstack/react-router'
+import { client } from '../../lib/client'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import type { NavIconName } from '../nav-icon'
 
@@ -205,15 +206,16 @@ export function buildItems(
       keywords: 'rail navigation',
       action: { kind: 'run', verb: 'toggle-rail' },
     },
-    {
+  )
+  if (client.signOut !== null)
+    items.push({
       id: 'logout',
       group: 'Actions',
       label: 'Sign out',
       icon: 'logout',
       keywords: 'log out logout',
-      action: { kind: 'href', href: '/api/auth/end' },
-    },
-  )
+      action: { kind: 'href', href: client.signOut },
+    })
   return items
 }
 

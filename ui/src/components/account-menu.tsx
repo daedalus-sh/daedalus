@@ -13,6 +13,7 @@ import {
 import type { ReactNode } from 'react'
 
 import type { Account } from '../core/settings/types'
+import { client } from '../lib/client'
 import { cn } from '../lib/cn'
 import { useHydrated } from '../lib/hydrated'
 import { useSettled } from '../lib/settled'
@@ -119,10 +120,12 @@ function NativeMenu({
           <SettingsIcon />
           Settings
         </a>
-        <a href="/api/auth/end" className={NATIVE_ITEM}>
-          <LogOutIcon />
-          Sign out
-        </a>
+        {client.signOut !== null && (
+          <a href={client.signOut} className={NATIVE_ITEM}>
+            <LogOutIcon />
+            Sign out
+          </a>
+        )}
       </div>
     </>
   )
@@ -132,7 +135,7 @@ function Avatar({ account, size }: { account: Account | null; size: number }) {
   if (account === null) return <UserIcon />
   return (
     <img
-      src={`/api/profile-picture?v=${String(account.pictureVersion)}`}
+      src={client.picture(`profile-picture?v=${String(account.pictureVersion)}`)}
       alt=""
       width={size}
       height={size}
@@ -265,12 +268,14 @@ function Menu({
         )}
         {/* A full page load, not a router link: this is a server route, which
             clears the session and lands on the login page. */}
-        <DropdownMenuItem asChild>
-          <a href="/api/auth/end">
-            <LogOutIcon />
-            Sign out
-          </a>
-        </DropdownMenuItem>
+        {client.signOut !== null && (
+          <DropdownMenuItem asChild>
+            <a href={client.signOut}>
+              <LogOutIcon />
+              Sign out
+            </a>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -11,6 +11,7 @@ import { usePoll } from '../../../components/poll'
 import { MONO } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { useArmed } from '../../../components/use-armed'
+import { client } from '../../../lib/client'
 import { cn } from '../../../lib/cn'
 import { duration, num } from '../../../lib/format'
 import { errorText } from '../../../lib/redact'
@@ -54,8 +55,7 @@ export function RestartControl({
   // moment the app is serving again.
   usePoll(
     async () => {
-      const r = await fetch('/api/healthz', { cache: 'no-store' }).catch(() => null)
-      if (r?.ok !== true) {
+      if (!(await client.reachable())) {
         gone.current = true
         setSawDown(true)
         return

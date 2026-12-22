@@ -152,3 +152,14 @@ test('a late reply cannot populate a new session', async (t) => {
   await assert.rejects(first, { code: 'stale' })
   await assert.rejects(second, { code: 'unknown' })
 })
+test('an app newer than its box is told to update the box, not that it may not', async (t) => {
+  const calls = await begin(t, () => null, {
+    ...session,
+    allowed: ['settings.theme'],
+    offers: ['settings.theme'],
+  })
+  await assert.rejects(save(), { code: 'update' })
+  assert.equal(calls.length, 0)
+  await begin(t, () => null, { ...session, allowed: ['settings.theme'], offers: session.allowed })
+  await assert.rejects(save(), { code: 'denied' })
+})

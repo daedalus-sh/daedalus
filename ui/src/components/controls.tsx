@@ -1,3 +1,4 @@
+import { client } from '../lib/client'
 import { cn } from '../lib/cn'
 import { bytes } from '../lib/format'
 import { type Tone, toneStyle } from '../lib/tone'
@@ -89,7 +90,7 @@ export function AppIcon({
     // of cropped — these are logos, and a cropped logo is a different logo.
     <img
       className="block flex-none rounded-md object-contain"
-      src={`/api/app-icon/${encodeURIComponent(name)}`}
+      src={client.picture(`app-icon/${encodeURIComponent(name)}`)}
       alt=""
       width={size}
       height={size}
