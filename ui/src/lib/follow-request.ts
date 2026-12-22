@@ -3,7 +3,7 @@
 // provider, a Claude session resumed or stopped. The wait lives in the
 // browser — it can be interrupted, and no server request is held open for
 // it. The server side is two functions: one that sends and answers the id,
-// and one readFn that says how that request stands (the controller's
+// and one read that says how that request stands (the controller's
 // `actions.get`: one `ActionOutcome`, whichever document reports it), or
 // null while the document does not list it yet. components/verb-request.ts
 // is the hook.

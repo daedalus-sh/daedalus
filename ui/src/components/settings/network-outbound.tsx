@@ -1,10 +1,6 @@
 import { useState } from 'react'
-import {
-  type NetworkDraft,
-  type NetworkEdit,
-  type NetworkEffective,
-  saveNetworkEditFn,
-} from '../../server/connectivity'
+import type { NetworkDraft, NetworkEdit, NetworkEffective } from '../../lib/operation-types'
+import { saveNetworkEditFn } from '../../server/connectivity'
 import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'

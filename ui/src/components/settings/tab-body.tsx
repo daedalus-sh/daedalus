@@ -4,11 +4,15 @@ import type { SiteEdit, SiteState } from '../../core/site'
 import type { MachinesData } from '../../lib/dashboard/machines'
 import type { McpTokenRow } from '../../lib/mcp'
 import type { ModuleSwitch } from '../../lib/module-switch'
+import type {
+  Accounts as AccountsData,
+  Catalog,
+  NetworkDraft,
+  NetworkEffective,
+  Placement,
+  Roles,
+} from '../../lib/operation-types'
 import type { ThemeChoice } from '../../lib/theme'
-import type { Catalog } from '../../server/catalog'
-import type { NetworkDraft, NetworkEffective } from '../../server/connectivity'
-import type { Accounts as AccountsData, Roles } from '../../server/infrastructure'
-import type { Placement } from '../../server/placement'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'
 import { useAction } from '../use-action'

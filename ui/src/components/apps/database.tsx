@@ -1,5 +1,5 @@
 import { bytes, DASH } from '../../lib/format'
-import type { AppTabData } from '../../server/registry'
+import type { AppTabData } from '../../lib/operation-types'
 import { Bytes } from '../controls'
 import { CAPTION, FOOT } from '../tokens'
 import { BarList, Board, BoardGrid, Facts, Stat, StatStrip } from '../viz'

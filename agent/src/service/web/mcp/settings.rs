@@ -96,7 +96,7 @@ fn fresh() -> String {
 pub(in crate::service::web) fn mint_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
         let request: MintRequest = input(v)?;
-        // The admin's own grant: an `adminFn` reached through Node's gate.
+        // The owner's own grant.
         super::super::machine_writes::GRANT
             .try_with(|g| g.actor.clone())
             .ok()

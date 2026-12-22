@@ -1,5 +1,3 @@
-import type { Command } from '../../host/controller/generated'
-
 // What the box asks of a machine, as the machine hears it. The row's policy
 // (host/node-policy.ts `NodePolicy`) holds more than the agent is told — names,
 // hardware, which providers are offered and their models are the box's own
@@ -19,30 +17,6 @@ export const POLICY_DEFAULTS = {
   /** Not the agent's: the controller's, for Machine Link Down. */
   alertLinkDown: true,
 } as const
-
-/** A Unicode control character (Cc), which the controller refuses in a name. */
-export function hasControlChar(s: string): boolean {
-  for (const ch of s) {
-    const c = ch.codePointAt(0) ?? 0
-    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f)) return true
-  }
-  return false
-}
-
-/**
- * The one-shot instructions an admin can send a machine (link/wire.rs
- * `Command`, generated): its updater looks for a release now; its session
- * updates Claude Code, which interrupts nothing; its session restarts `claude
- * remote-control`, which ends every session under it — and resumes them by
- * itself once the server is back. A record over the generated union, so a
- * command the agent adds is a compile error here until it is listed.
- */
-const COMMANDS: Record<Command, true> = {
-  check_update: true,
-  claude_update: true,
-  claude_restart: true,
-}
-export const NODE_COMMANDS = Object.keys(COMMANDS) as Command[]
 
 /**
  * How long a controller key rotation serves both keys before the old one

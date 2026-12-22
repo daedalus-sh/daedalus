@@ -1,7 +1,9 @@
+// The browser's side of an action: `operation` is what every function in
+// server/ is, and the controller answers it (agent/src/service/web/operations.rs).
+//
 // The session cookie never enters JavaScript. Bootstrap permissions inform
 // the UI only. The receiver must authorize each operation again.
-import { readCapped } from './lib/read-capped.ts'
-import type { BrowserOperation, OperationRequest } from './operations'
+import { readCapped } from './read-capped.ts'
 
 const version = 1
 const timeout = 15_000
@@ -13,15 +15,16 @@ export class ControllerError extends Error {
   /** `reason` is the controller's own sentence, for `refused` alone. */
   constructor(code: ControllerError['code'], reason?: string) {
     super(
-      reason ?? {
-        'sign-in': 'Sign in to continue.',
-        denied: 'This account cannot perform that action.',
-        stale: 'The controller has changed. Reload before continuing.',
-        unavailable: 'The controller is unavailable.',
-        unknown: 'The outcome is unknown. Check the current state before trying again.',
-        invalid: 'The controller returned an unexpected response.',
-        refused: 'The controller refused this.',
-      }[code],
+      reason ??
+        {
+          'sign-in': 'Sign in to continue.',
+          denied: 'This account cannot perform that action.',
+          stale: 'The controller has changed. Reload before continuing.',
+          unavailable: 'The controller is unavailable.',
+          unknown: 'The outcome is unknown. Check the current state before trying again.',
+          invalid: 'The controller returned an unexpected response.',
+          refused: 'The controller refused this.',
+        }[code],
     )
     this.code = code
   }
@@ -78,18 +81,26 @@ export async function bootstrap() {
   )
     throw new ControllerError('invalid')
   if (typeof document !== 'undefined')
-    document.documentElement.toggleAttribute('data-log-viewer', response.headers.get('x-log-viewer') === '1')
+    document.documentElement.toggleAttribute(
+      'data-log-viewer',
+      response.headers.get('x-log-viewer') === '1',
+    )
   session = { revision: info.revision, allowed: new Set<string>(info.allowed) }
 }
 
-type Options = { data?: unknown; signal?: AbortSignal }
-export function bind<F extends (...args: never[]) => Promise<unknown>>(
-  id: BrowserOperation,
-  mode: Mode,
-) {
+type Options<I> = { signal?: AbortSignal } & ([I] extends [undefined]
+  ? { data?: undefined }
+  : { data: I })
+
+/** One action, as a page calls it. */
+type Operation<I, O> = (
+  ...args: [I] extends [undefined] ? [options?: Options<I>] : [options: Options<I>]
+) => Promise<O>
+
+export function operation<I, O>(id: string, mode: Mode): Operation<I, O> {
   if (!/^[a-z][a-z0-9_.]*$/.test(id)) throw new ControllerError('invalid')
-  return async (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>> => {
-    const options: Options = args[0] ?? {}
+  return async (...args) => {
+    const options = args[0] ?? {}
     const current = session
     if (!current) throw new ControllerError('stale')
     if (!current.allowed.has(id)) throw new ControllerError('denied')
@@ -103,7 +114,7 @@ export function bind<F extends (...args: never[]) => Promise<unknown>>(
       requestId,
       revision: current.revision,
       input: options.data,
-    } satisfies OperationRequest<unknown>)
+    })
     try {
       const response = await fetch('/operations/' + id, {
         ...defaults,
@@ -122,7 +133,10 @@ export function bind<F extends (...args: never[]) => Promise<unknown>>(
         throw new ControllerError('invalid')
       return result.value
     } catch (error) {
-      if (error instanceof ControllerError && ['sign-in', 'denied', 'stale', 'refused'].includes(error.code)) {
+      if (
+        error instanceof ControllerError &&
+        ['sign-in', 'denied', 'stale', 'refused'].includes(error.code)
+      ) {
         if (!['denied', 'refused'].includes(error.code) && current === session) session = undefined
         throw error
       }

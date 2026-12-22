@@ -1,5 +1,5 @@
 import { DASH } from '../../lib/format'
-import type { AppTabData } from '../../server/registry'
+import type { AppTabData } from '../../lib/operation-types'
 import { FOOT } from '../tokens'
 import { Board, BoardGrid, Facts, Stat, StatStrip } from '../viz'
 import { type AppRecord, LEDE } from './shared'

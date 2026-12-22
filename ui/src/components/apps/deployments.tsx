@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { rollUp } from '../../lib/activity-lines'
 import { cn } from '../../lib/cn'
 import { ms } from '../../lib/format'
-import type { AppTabData } from '../../server/registry'
+import type { AppTabData } from '../../lib/operation-types'
 import { When } from '../ago'
 import {
   CELL_MONO,

@@ -31,7 +31,7 @@ pub(super) const ACTIONS: &[Action] = &[
         ),
     // Ask the host to move one or more pins and rebuild onto them.
     write("image.update", Owner)
-        .takes("{ targets: { container: string; toTag?: string }[]; confirm: string[]; reviewed: { container: string; toTag: string | null; tag: string; lockstep: string[]; ceremony: string | null; typed: string }[] }")
+        .takes("{ targets: { container: string; toTag?: string }[]; confirm?: string[]; reviewed?: { container: string; toTag: string | null; tag: string; lockstep: string[]; ceremony: string | null; typed: string }[] }")
         .answers("UpdateOutcome")
         .browser("updates", "requestImageUpdateFn")
         .phone("POST", "/updates/run")
@@ -99,7 +99,7 @@ pub(super) const ACTIONS: &[Action] = &[
             ],
         ),
     write("updates.queue_clear", Owner)
-        .takes("{ completed: { container: string; toTag: string | null; tag: string; lockstep: string[]; ceremony: string | null; typed: string }[] }")
+        .takes("{ completed?: { container: string; toTag: string | null; tag: string; lockstep: string[]; ceremony: string | null; typed: string }[] }")
         .answers("QueueItem[]")
         .browser("updates", "clearUpdateQueueFn")
         .phone("POST", "/updates/queue")

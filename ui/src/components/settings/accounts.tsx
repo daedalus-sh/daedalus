@@ -1,7 +1,7 @@
 import type { BoxSettings, IntegrationStatus } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
+import type { Accounts as AccountsData } from '../../lib/operation-types'
 import { mailAddressError } from '../../lib/site-fields'
-import type { Accounts as AccountsData } from '../../server/infrastructure'
 import { Ago, When } from '../ago'
 import { CELL_QUIET } from '../table'
 import { Identified, ReplaceToken, Token } from './cloudflare'

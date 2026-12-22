@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Need, Provider } from '../../server/infrastructure'
+import type { Need, Provider } from '../operation-types'
 import { providerOf, switchPreview } from './infrastructure'
 
 const need = (module: string, missing: string, enabled = true): Need => ({

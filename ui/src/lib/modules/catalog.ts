@@ -12,8 +12,8 @@
  * something else needs stays, and the accepted edits land in one Apply.
  */
 
-import type { Catalog, CatalogEntry, CatalogNeed, SetupStep } from '../../server/catalog'
 import type { ModuleSwitch } from '../module-switch'
+import type { Catalog, CatalogEntry, CatalogNeed, SetupStep } from '../operation-types'
 
 export type Shelf = { id: string; entry: CatalogEntry }
 

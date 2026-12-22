@@ -15,6 +15,9 @@
 # generates now (a type changed and the app's copy did not). `gen` writes
 # them — then the tests run over what it wrote — and prints what changed
 # against git; commit them with the Rust change.
+# The browser's functions (ui/src/server/) and the phone's names are written
+# and checked the same way, from the action declarations
+# (controller-core/tests/generated.rs).
 # AGENT_GEN_DIR names another directory for them — a staged copy, while a
 # save under ui/ would be a live deploy (the dev server serves it): the gate
 # then checks and `gen` writes that copy, and the app's is left alone.
@@ -46,6 +49,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 what="${1:-all}"
 app_gen="$here/../ui/src/host/controller/generated"
+swift=Packages/DaedalusKit/Sources/DaedalusFeature/Core/PhoneOperation.swift
 gen="${AGENT_GEN_DIR:-$app_gen}"
 # The build directory is keyed by the state of the tree it builds: HEAD,
 # the uncommitted diff and every untracked file under the paths the crates
@@ -74,6 +78,7 @@ echo "--- target $AGENT_TARGET_DIR"
 set +e
 podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
   -v "$here/../ui":/w/ui:ro -v "$here/../example-host":/w/example-host:ro \
+  -v "$here/../ui/src/server":/w/ui/src/server -v "$here/../ios/$swift":"/w/ios/$swift" \
   -v /tmp/agent-cargo:/tmp/agent-cargo -v "$AGENT_TARGET_DIR":/tmp/agent-target \
   -v /tmp/agent-apt:/var/cache/apt/archives \
   -v "$gen":/gen -e DAEDALUS_TS_DIR=/gen \
@@ -99,6 +104,11 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../ses
     failed=0
     if [ "$what" = fmt ] || [ "$what" = all ]; then cargo fmt --all; fi
     if [ "$what" = gen ]; then
+      echo "--- generating what the clients take from the declarations"
+      if ! DAEDALUS_TS_WRITE=1 cargo test -p daedalus-controller-core --test generated > /tmp/gen.log 2>&1; then
+        failed=1
+        grep -E "^(error|warning)|panicked" -A12 /tmp/gen.log | head -60
+      fi
       echo "--- generating the app'"'"'s wire types"
       if ! DAEDALUS_TS_WRITE=1 cargo test --lib --features controller ts:: > /tmp/gen.log 2>&1; then
         failed=1
@@ -188,7 +198,7 @@ if [ "$what" = gen ] && [ "$gen" != "$app_gen" ]; then
   diff -rq "$app_gen" "$gen" || true
 elif [ "$what" = gen ] && command -v git >/dev/null 2>&1; then
   echo "--- the generated types against git (commit them with the Rust change)"
-  git -C "$here/.." status --short -- ui/src/host/controller/generated
+  git -C "$here/.." status --short -- ui/src/host/controller/generated ui/src/server ios
 fi
 if command -v git >/dev/null 2>&1 && [ -n "$(git -C "$here/.." status --porcelain -- session-host/interop/Cargo.lock)" ]; then
   echo "--- session-host/interop/Cargo.lock changed (commit it with the version bump)"

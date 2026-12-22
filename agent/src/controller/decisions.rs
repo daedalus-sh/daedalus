@@ -48,7 +48,7 @@ const MODEL_MODES: &[&str] = &[
     "image_edit",
     "decisions",
 ];
-/// `POLICY_KEYS` (lib/agent/policy-patch.ts): what a page may set or clear.
+/// What a page may set or clear.
 const POLICY_KEYS: &[&str] = &[
     "displayName",
     "name",
@@ -79,7 +79,7 @@ const NAME_MAX: usize = 40;
 const PATH_MAX: usize = 260;
 /// `BOX_PROVIDERS_KEY` (lib/providers/policy.ts): the settings row.
 pub const BOX_PROVIDERS_KEY: &str = "providers.box";
-/// `AGENT_PIN_FLOOR` (lib/agent/policy-patch.ts): the first agent release
+/// `AGENT_PIN_FLOOR` (lib/agent/release-version.ts): the first agent release
 /// that reads the box's apply (node/update/ `PIN_FLOOR`).
 const AGENT_PIN_FLOOR: [u64; 3] = [0, 39, 0];
 
@@ -290,7 +290,7 @@ fn chosen(v: Option<&Value>) -> Option<&Value> {
     }
 }
 
-/// `releaseVersion` (lib/agent/policy-patch.ts): `<major>.<minor>.<patch>`,
+/// `releaseVersion` (lib/agent/release-version.ts): `<major>.<minor>.<patch>`,
 /// each a number without a leading zero, as a release's tag names it.
 pub fn release_version(s: &str) -> Option<[u64; 3]> {
     if s.len() > 32 {
@@ -309,7 +309,7 @@ pub fn release_version(s: &str) -> Option<[u64; 3]> {
     Some([n(a)?, n(b)?, n(c)?])
 }
 
-/// `checkedPolicy` (lib/agent/policy-patch.ts): the checked values of the
+/// The checked values of the
 /// keys a page sent.
 fn checked_policy(o: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let mut policy = Map::new();

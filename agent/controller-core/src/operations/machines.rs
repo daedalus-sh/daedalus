@@ -25,12 +25,12 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("{ ok: boolean }")
         .browser("nodes", "saveNodePolicyFn"),
     read("machine.report", Owner)
-        .takes("{ id: string; board: boolean; browsers: boolean; macos: boolean; ios: boolean }")
+        .takes("{ id: string; board?: boolean; browsers?: boolean; macos?: boolean; ios?: boolean }")
         .answers("NodeSystemData | null")
         .browser("machines", "fetchNodeSystemFn"),
     // A phone's watch as the System page draws it.
     read("machines.accessory_system", Owner)
-        .takes("{ id: string; releases: boolean }")
+        .takes("{ id: string; releases?: boolean }")
         .answers("AccessorySystemData | null")
         .browser("machines", "fetchAccessorySystemFn"),
     // The strip above the box's own System tabs: its release, kernel and board.
@@ -91,7 +91,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("nodes", "runGatewaySyncFn"),
     // Name a phone's watch: the one thing about it the box holds.
     write("nodes.save_accessory_name", Owner)
-        .takes("{ id: string; phone: string; name: string }")
+        .takes("{ id: string; name: string }")
         .answers("Result<true>")
         .browser("nodes", "saveAccessoryNameFn"),
     write("nodes.save_box_providers", Owner)

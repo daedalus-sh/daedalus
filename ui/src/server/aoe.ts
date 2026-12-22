@@ -1,34 +1,27 @@
-import type { AoeGame, AoeList, AoeLive } from '../core/aoe/read'
-import { asValidator, int, literal, obj, str, withMessage } from '../lib/contract/decode'
-import { controllerOwned } from '../lib/controller-owned'
-import { adminFn, readFn } from './fn'
+// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
+import { operation } from '../lib/operation'
+import type {
+  AoeGame,
+  AoeList,
+  AoeLive,
+} from '../lib/operation-types'
 
-// The Age of Empires tab: the readers and the game being played, the kept
-// games, one game analysed, and a name taught for an id the datasets do not
-// know. Served by the controller since wave 6.3.6 (lib/controller-owned.ts).
-// The game's picture is the League tab's (server/league.ts
-// `fetchLeagueScreenFn`).
+export const fetchAoeGamesFn = operation<
+  undefined,
+  AoeList
+>('aoe.history', 'R')
 
-export const fetchAoeLiveFn = readFn.handler(
-  async (): Promise<AoeLive> => controllerOwned('aoe.now'),
-)
+export const fetchAoeGameFn = operation<
+  { key: string },
+  AoeGame | null
+>('aoe.match', 'R')
 
-export const fetchAoeGamesFn = readFn.handler(
-  async (): Promise<AoeList> => controllerOwned('aoe.history'),
-)
+export const teachAoeNameFn = operation<
+  { kind: 'unit' | 'building' | 'tech' | 'civ' | 'map'; id: number; name: string },
+  { ok: true }
+>('aoe.name', 'W')
 
-export const fetchAoeGameFn = readFn
-  .validator(asValidator(withMessage(obj({ key: str }), 'expected { key }')))
-  .handler(async (): Promise<AoeGame | null> => controllerOwned('aoe.match'))
-
-/** Say what an unknown id is ("tech 906"); an empty name forgets it. */
-export const teachAoeNameFn = adminFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({ kind: literal('unit', 'building', 'tech', 'civ', 'map'), id: int, name: str }),
-        'expected { kind, id, name }',
-      ),
-    ),
-  )
-  .handler(async (): Promise<{ ok: true }> => controllerOwned('aoe.name'))
+export const fetchAoeLiveFn = operation<
+  undefined,
+  AoeLive
+>('aoe.now', 'R')

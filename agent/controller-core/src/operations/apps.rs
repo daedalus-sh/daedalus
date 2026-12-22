@@ -72,7 +72,7 @@ pub(super) const ACTIONS: &[Action] = &[
             &[need("id", r#"{"type":"string","minLength":1,"description":"The site id, as apps.list names it under external."}"#)],
         ),
     read("registry.app_preflight", Owner)
-        .takes("{ name: string; image: string | null }")
+        .takes("{ name: string; image?: string | null }")
         .answers("AppPreflight")
         .browser("registry", "fetchAppPreflight"),
     read("registry.app_tab", Owner)

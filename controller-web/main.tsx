@@ -1,7 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { bootstrap, ControllerError } from './client'
 import { isAccessPage } from './lib/browser-sign-in'
+import { bootstrap, ControllerError } from './lib/operation'
 import { getRouter } from './router'
 
 async function start() {

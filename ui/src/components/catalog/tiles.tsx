@@ -6,7 +6,7 @@ import {
   removePreview,
   type Shelf,
 } from '../../lib/modules/catalog'
-import type { Catalog, CatalogNeed } from '../../server/catalog'
+import type { Catalog, CatalogNeed } from '../../lib/operation-types'
 import { CELL_QUIET } from '../table'
 
 // The catalog's three preview tiles: what installing an entry takes, what

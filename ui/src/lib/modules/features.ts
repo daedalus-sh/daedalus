@@ -14,16 +14,17 @@
  * their last reports, and when an Apply is what is missing.
  */
 
+import type { ModuleSwitch } from '../module-switch'
 import type {
   AliasView,
   FeatureDef,
   FeatureMachine,
+  NodePolicy,
   Placement,
   Target,
-} from '../../server/placement'
-import type { ModuleSwitch } from '../module-switch'
+} from '../operation-types'
 
-export type PolicyPatch = { id: string; set: Record<string, unknown>; unset: string[] }
+export type PolicyPatch = { id: string; set: Record<string, unknown>; unset: (keyof NodePolicy)[] }
 
 /** The provider key of model hosting. */
 const HOSTING = 'providers.lemonade.offer'
@@ -49,7 +50,7 @@ export function featurePatch(
     return { id: machine.id, set: { providers }, unset: [] }
   }
   return value === null
-    ? { id: machine.id, set: {}, unset: [feature.key] }
+    ? { id: machine.id, set: {}, unset: [feature.key as keyof NodePolicy] }
     : { id: machine.id, set: { [feature.key]: value }, unset: [] }
 }
 

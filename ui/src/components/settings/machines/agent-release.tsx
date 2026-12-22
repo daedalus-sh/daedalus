@@ -2,7 +2,11 @@
 // fetches, verifies and keeps the newest signed release on its own; it installs
 // one only when the box names it here, and never an older one than it runs.
 
-import { AGENT_PIN_FLOOR, compareVersions, releaseVersion } from '../../../lib/agent/policy-patch'
+import {
+  AGENT_PIN_FLOOR,
+  compareVersions,
+  releaseVersion,
+} from '../../../lib/agent/release-version'
 import type { Machine } from '../../../lib/dashboard/machines'
 import { saveNodePolicyFn } from '../../../server/nodes'
 import { Button } from '../../ui/button'

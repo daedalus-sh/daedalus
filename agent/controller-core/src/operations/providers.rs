@@ -64,7 +64,7 @@ pub(super) const ACTIONS: &[Action] = &[
         ),
     // Put a different model of the same kind into the slot.
     write("providers.load_provider_model", Owner)
-        .takes("{ pinned: boolean; replacing: string | null; kind: ProviderKind; machine: string; model: string }")
+        .takes("{ pinned: boolean; replacing?: string | null; kind: ProviderKind; machine: string; model: string }")
         .answers("ModelActionResult")
         .browser("providers", "loadProviderModelFn"),
     // How one residency request stands: its ending, or null while it is not listed yet.

@@ -1,163 +1,97 @@
-import type { CommandOk } from '../host/controller/generated'
-import type { SyncSummary } from '../host/gateway-sync'
-import type { RootAnswer } from '../host/root'
-import type { SessionHostLine } from '../host/session-host'
-import { accessoryNamePatch } from '../lib/agent/accessory'
-import { NODE_COMMANDS, ROTATION_GRACES } from '../lib/agent/policy'
-import { nodePolicyPatch } from '../lib/agent/policy-patch'
-import { asValidator, is, literal, obj, str, withMessage } from '../lib/contract/decode'
-import { nodeIdField } from '../lib/contract/fields'
-import { controllerOwned } from '../lib/controller-owned'
-import type { MachinesData } from '../lib/dashboard/machines'
-import type { ProviderModel } from '../lib/providers/kinds'
-import { isProviderKind } from '../lib/providers/kinds'
-import type { BoxProviderPolicy, ResolvedModel } from '../lib/providers/policy'
-import { modelPolicies } from '../lib/providers/policy'
-import type { Result } from '../lib/result'
-import { adminFn, readFn } from './fn'
+// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
+import { operation } from '../lib/operation'
+import type {
+  BoxProviderPolicy,
+  Command,
+  CommandOk,
+  MachinesData,
+  NodePolicy,
+  ProviderKind,
+  ProviderModel,
+  ResolvedModel,
+  Result,
+  RootAnswer,
+  SantreeGrant,
+  SessionHostLine,
+  SyncSummary,
+} from '../lib/operation-types'
 
-// Behind Settings › Machines: the decisions about a machine, its policy, the
-// one-shot commands, the session host and the gateway's provider models and sync.
+export const sendNodeCommandFn = operation<
+  { id: string; command: Command },
+  CommandOk
+>('machine.command', 'W')
 
-const nodeId = asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id'))
+export const fetchMachinesFn = operation<
+  undefined,
+  MachinesData
+>('machine.list', 'R')
 
-export const revokeNodeFn = adminFn
-  .validator(nodeId)
-  .handler(async (): Promise<{ ok: boolean }> => controllerOwned('nodes.revoke_node'))
+export const saveNodePolicyFn = operation<
+  { id: string; set: NodePolicy; unset: (keyof NodePolicy)[] },
+  { ok: boolean }
+>('machine.policy', 'W')
 
-export const forgetNodeFn = adminFn
-  .validator(nodeId)
-  .handler(async (): Promise<{ ok: boolean }> => controllerOwned('nodes.forget_node'))
+export const fetchBoxProvidersFn = operation<
+  undefined,
+  { present: boolean; policy: BoxProviderPolicy }
+>('nodes.box_providers', 'R')
 
-/**
- * One instruction to one machine: `claude_update` interrupts nothing;
- * `claude_restart` ends every session on the machine — the page names which.
- */
-export const sendNodeCommandFn = adminFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({ id: nodeIdField, command: literal(...NODE_COMMANDS) }),
-        'expected a node id and a command',
-      ),
-    ),
-  )
-  .handler(async (): Promise<CommandOk> => controllerOwned('machine.command'))
+export const forgetNodeFn = operation<
+  { id: string },
+  { ok: boolean }
+>('nodes.forget_node', 'W')
 
-/** Rotate the controller's key: both served for the grace, the old one retired after it. */
-export const rotateControllerKeyFn = adminFn
-  .validator(
-    asValidator(
-      withMessage(obj({ grace: literal(...ROTATION_GRACES) }), 'expected a grace period'),
-    ),
-  )
-  .handler(
-    async (): Promise<{ fingerprint: string; retiresAt: string | null }> =>
-      controllerOwned('nodes.rotate_controller_key'),
-  )
+export const fetchGatewaySyncFn = operation<
+  undefined,
+  SyncSummary | null
+>('nodes.gateway_sync', 'R')
 
-/** Settings › Machines' cards: every decided machine with its policy, and the keys waiting. */
-export const fetchMachinesFn = readFn.handler(
-  async (): Promise<MachinesData> => controllerOwned('machine.list'),
-)
+export const grantSantreeFn = operation<
+  { id: string; fingerprint: string },
+  SantreeGrant
+>('nodes.grant_santree', 'W')
 
-/** A change to a policy, recorded under who made it (the card's "Last changed by"). */
-export const saveNodePolicyFn = adminFn
-  .validator(nodePolicyPatch)
-  .handler(async (): Promise<{ ok: boolean }> => controllerOwned('machine.policy'))
+export const fetchNodesChangeFn = operation<
+  undefined,
+  string[]
+>('nodes.nodes_change', 'R')
 
-/** Name a phone's watch: the one thing about it the box holds. */
-export const saveAccessoryNameFn = adminFn
-  .validator(accessoryNamePatch)
-  .handler(async (): Promise<Result<true>> => controllerOwned('nodes.save_accessory_name'))
+export const fetchProviderModelsFn = operation<
+  { id: string; kind: ProviderKind },
+  { reachable: boolean; error: string | null; version: string | null; models: (ProviderModel & ResolvedModel & { loaded: boolean; defaultAlias: string })[] }
+>('nodes.provider_models', 'R')
 
-/** How a santree grant ended. */
-export type SantreeGrant = { ok: true; already: boolean } | { ok: false; reason: string }
+export const restartSessionHostFn = operation<
+  undefined,
+  RootAnswer
+>('nodes.restart_session_host', 'W')
 
-/**
- * Turn santree on for a machine: a shell on the box as its operator, who
- * has root through sudo, once an admin confirmed it on a page that showed
- * the machine and its key.
- */
-export const grantSantreeFn = adminFn
-  .validator(
-    asValidator(
-      withMessage(obj({ id: nodeIdField, fingerprint: str }), 'expected a node id and its key'),
-    ),
-  )
-  .handler(async (): Promise<SantreeGrant> => controllerOwned('nodes.grant_santree'))
+export const revokeNodeFn = operation<
+  { id: string },
+  { ok: boolean }
+>('nodes.revoke_node', 'W')
 
-/**
- * What an Apply would do about the machines: the fields the bar shows
- * ("gaming-pc offers lemonade"), or none when site/nodes.json already
- * holds what the table would render.
- */
-export const fetchNodesChangeFn = readFn.handler(
-  async (): Promise<string[]> => controllerOwned('nodes.nodes_change'),
-)
+export const rotateControllerKeyFn = operation<
+  { grace: '1d' | '7d' | '30d' },
+  { fingerprint: string; retiresAt: string | null }
+>('nodes.rotate_controller_key', 'W')
 
-/* ── the session host ─────────────────────────────────────────────────── */
+export const runGatewaySyncFn = operation<
+  undefined,
+  SyncSummary
+>('nodes.run_gateway_sync', 'W')
 
-/** The session host's line, afresh: what the restart's confirm counts. Null on a box without one. */
-export const fetchSessionHostFn = readFn.handler(
-  async (): Promise<SessionHostLine | null> => controllerOwned('nodes.session_host'),
-)
+export const saveAccessoryNameFn = operation<
+  { id: string; name: string },
+  Result<true>
+>('nodes.save_accessory_name', 'W')
 
-/** Restart the session host: every live terminal ends; the page names how many first. */
-export const restartSessionHostFn = adminFn.handler(
-  async (): Promise<RootAnswer> => controllerOwned('nodes.restart_session_host'),
-)
+export const saveBoxProvidersFn = operation<
+  { subgen: { offer: boolean; alias: string } },
+  { ok: boolean }
+>('nodes.save_box_providers', 'W')
 
-/* ── the gateway: providers' models and the sync ──────────────────────── */
-
-const nodeProvider = asValidator(
-  withMessage(
-    obj({
-      id: nodeIdField,
-      kind: withMessage(is(isProviderKind, 'a provider kind'), 'kind is not a provider kind'),
-    }),
-    'expected a node id',
-  ),
-)
-
-/** What a node's provider serves, with each model as the operator's policy leaves it. */
-export const fetchProviderModelsFn = readFn.validator(nodeProvider).handler(
-  async (): Promise<{
-    reachable: boolean
-    error: string | null
-    version: string | null
-    models: (ProviderModel & ResolvedModel & { loaded: boolean; defaultAlias: string })[]
-  }> => controllerOwned('nodes.provider_models'),
-)
-
-/** The last gateway sync's summary, for the line under the models table. */
-export const fetchGatewaySyncFn = readFn.handler(
-  async (): Promise<SyncSummary | null> => controllerOwned('nodes.gateway_sync'),
-)
-
-/** "Sync now": one reconcile, awaited, its summary returned. */
-export const runGatewaySyncFn = adminFn.handler(
-  async (): Promise<SyncSummary> => controllerOwned('nodes.run_gateway_sync'),
-)
-
-/** This box's own provider policy (subgen): offered or not, and its alias. */
-export const fetchBoxProvidersFn = readFn.handler(
-  async (): Promise<{ present: boolean; policy: BoxProviderPolicy }> =>
-    controllerOwned('nodes.box_providers'),
-)
-
-const boxProviders = (data: unknown): { subgen: { offer: boolean; alias: string } } => {
-  if (typeof data !== 'object' || data === null) throw new Error('expected a policy')
-  const s = (data as { subgen?: unknown }).subgen
-  if (typeof s !== 'object' || s === null) throw new Error('expected subgen')
-  const { offer, alias } = s as Record<string, unknown>
-  if (typeof offer !== 'boolean') throw new Error('subgen.offer must be true or false')
-  if (typeof alias !== 'string') throw new Error('subgen.alias must be text')
-  const a = alias.trim().toLowerCase()
-  const checked = modelPolicies({ whisper: { alias: a } })
-  return { subgen: { offer, alias: checked.whisper?.alias ?? '' } }
-}
-
-export const saveBoxProvidersFn = adminFn
-  .validator(boxProviders)
-  .handler(async (): Promise<{ ok: boolean }> => controllerOwned('nodes.save_box_providers'))
+export const fetchSessionHostFn = operation<
+  undefined,
+  SessionHostLine | null
+>('nodes.session_host', 'R')

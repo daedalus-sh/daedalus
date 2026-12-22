@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { NodePolicy } from '../../host/node-policy'
 import {
   accessoryIdOf,
-  accessoryNamePatch,
   accessoryOf,
   isAccessoryId,
   parseMachineId,
@@ -13,7 +12,6 @@ import {
   watchOf,
 } from './accessory'
 import type { DeviceAccessory } from './light'
-import { nodePolicyPatch } from './policy-patch'
 
 // A phone's watch as a machine: its id, its name, and when there is one. And
 // the other half of the promise — that it is a machine only where one is
@@ -127,29 +125,6 @@ describe('a watch’s display name', () => {
     const named = accessoryOf(phone({ policy: { watchName: 'Wrist' } }))
     expect([named?.name, named?.given]).toEqual(['Wrist', 'Wrist'])
   })
-
-  it('is edited by the watch’s id: one bounded line, empty to clear', () => {
-    const id = `${PHONE}.watch`
-    expect(accessoryNamePatch({ id, name: '  My   watch ' })).toEqual({
-      id,
-      phone: PHONE,
-      name: 'My watch',
-    })
-    expect(accessoryNamePatch({ id, name: '' }).name).toBe('')
-    expect(() => accessoryNamePatch({ id: PHONE, name: 'x' })).toThrow('watch’s id')
-    expect(() => accessoryNamePatch({ id: 'box', name: 'x' })).toThrow('watch’s id')
-    expect(() => accessoryNamePatch({ id, name: 7 })).toThrow('text')
-    expect(() => accessoryNamePatch({ id, name: 'x'.repeat(41) })).toThrow('longer')
-    expect(() => accessoryNamePatch({ id, name: 'a\u0007b' })).toThrow('control')
-    expect(() => accessoryNamePatch(null)).toThrow('watch’s id')
-  })
-
-  it('is no key of a machine’s policy patch', () => {
-    expect(() => nodePolicyPatch({ id: PHONE, set: { watchName: 'Wrist' } })).toThrow(
-      'watchName is not a policy key',
-    )
-    expect(() => nodePolicyPatch({ id: PHONE, unset: ['watchName'] })).toThrow('not a policy key')
-  })
 })
 
 describe('who can come by a watch', () => {
@@ -171,19 +146,16 @@ describe('who can come by a watch', () => {
     .map((f) => relative(SRC, f))
     .sort()
 
-  it('is the pages that draw one, and the name’s one writer', () => {
+  it('is the pages that draw one', () => {
     expect(importers).toEqual([
       // The phones list and the System picker and page.
       'components/machine-picker.tsx',
       'components/settings/machines/light.tsx',
       'components/settings/machines/phones.tsx',
       'components/settings/machines/watch.tsx',
-      // An id's decoder.
-      'lib/contract/fields.ts',
       // The watch's own page.
       'modules/system/view/node/device.tsx',
       'routes/c.$category.tsx',
-      'server/nodes.ts',
     ])
   })
 })

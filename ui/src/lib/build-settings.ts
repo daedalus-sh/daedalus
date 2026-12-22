@@ -2,14 +2,11 @@ import {
   BUILD_ENV_ENTRIES_MAX,
   BUILD_ENV_RAILPACK_RE,
   BUILD_ENV_VALUE_MAX,
-  BUILD_PUBLISH_MODES,
-  BUILD_STRATEGIES,
   type BuildPublish,
   type BuildStrategy,
   buildEnvNameRefusal,
   railpackValueRefusal,
 } from './builds'
-import { isAppName } from './hostname'
 
 // Apps › <name> › Settings › Builds: what a request may change. Engine-only
 // columns: nix never reads them, so a save here ships nothing
@@ -71,64 +68,4 @@ export function envMapError(entries: [string, string][]): string | null {
     seen.add(k)
   }
   return null
-}
-
-function envMap(field: string, v: unknown): Record<string, string> {
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) {
-    throw new Error(`${field} must be an object of names to values`)
-  }
-  const strings: [string, string][] = []
-  for (const [k, value] of Object.entries(v as Record<string, unknown>)) {
-    if (typeof value !== 'string') throw new Error(`${field}.${k} must be a string`)
-    strings.push([k, value])
-  }
-  const err = envMapError(strings)
-  if (err !== null) throw new Error(`${field}: ${err}`)
-  return Object.fromEntries(strings)
-}
-
-/**
- * A request body into an app name and a patch, or an error naming what was
- * wrong. Unknown keys are refused rather than dropped: a typo that saves
- * nothing would look like a save.
- */
-export function validateBuildSettings(input: unknown): { app: string; patch: BuildSettingsPatch } {
-  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-    throw new Error('expected build settings')
-  }
-  const { app, ...rest } = input as Record<string, unknown>
-  if (!isAppName(app)) throw new Error('expected an app name')
-
-  const patch: BuildSettingsPatch = {}
-  for (const [k, v] of Object.entries(rest)) {
-    switch (k) {
-      case 'buildOnBox':
-        if (typeof v !== 'boolean') throw new Error('buildOnBox must be true or false')
-        patch.buildOnBox = v
-        break
-      case 'buildStrategy':
-        if (!BUILD_STRATEGIES.includes(v as BuildStrategy)) {
-          throw new Error(`buildStrategy must be ${BUILD_STRATEGIES.join(' | ')}`)
-        }
-        patch.buildStrategy = v as BuildStrategy
-        break
-      case 'buildPublish':
-        if (!BUILD_PUBLISH_MODES.includes(v as BuildPublish)) {
-          throw new Error(`buildPublish must be ${BUILD_PUBLISH_MODES.join(' | ')}`)
-        }
-        patch.buildPublish = v as BuildPublish
-        break
-      case 'railpackEnv':
-        patch.railpackEnv = envMap(k, v)
-        break
-      default:
-        throw new Error(`${k} is not a build setting`)
-    }
-  }
-  if (Object.keys(patch).length === 0) throw new Error('nothing to change')
-  if (patch.buildOnBox === true) {
-    const refused = boxBuildRefusal(app)
-    if (refused !== null) throw new Error(refused)
-  }
-  return { app, patch }
 }

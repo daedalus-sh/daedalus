@@ -1,51 +1,28 @@
-import { asValidator, obj, withMessage } from '../lib/contract/decode'
-import { accessoryIdField, flagField, nodeIdField } from '../lib/contract/fields'
-import { controllerOwned } from '../lib/controller-owned'
-import { readFn } from './fn'
+// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
+import { operation } from '../lib/operation'
+import type {
+  AccessorySystemData,
+  BoxHead,
+  NodeRow,
+  NodeSystemData,
+} from '../lib/operation-types'
 
-// The machine picker's list and a node's System page. Read-only, and served
-// by the controller since wave 6.3.6 (lib/controller-owned.ts).
+export const fetchNodeSystemFn = operation<
+  { id: string; board?: boolean; browsers?: boolean; macos?: boolean; ios?: boolean },
+  NodeSystemData | null
+>('machine.report', 'R')
 
-/** Every approved node: what the pickers on System and Claude offer beside this box. */
-export const fetchMachineNodesFn = readFn.handler(
-  async (): Promise<import('../lib/repo/nodes').NodeRow[]> =>
-    controllerOwned('machines.machine_nodes'),
-)
+export const fetchAccessorySystemFn = operation<
+  { id: string; releases?: boolean },
+  AccessorySystemData | null
+>('machines.accessory_system', 'R')
 
-export const fetchNodeSystemFn = readFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({
-          id: nodeIdField,
-          board: flagField,
-          browsers: flagField,
-          macos: flagField,
-          ios: flagField,
-        }),
-        'expected a node id',
-      ),
-    ),
-  )
-  .handler(
-    async (): Promise<import('../lib/dashboard/node-system').NodeSystemData | null> =>
-      controllerOwned('machine.report'),
-  )
+export const fetchBoxHeadFn = operation<
+  undefined,
+  BoxHead
+>('machines.box_head', 'R')
 
-/** A phone's watch as the System page draws it. */
-export const fetchAccessorySystemFn = readFn
-  .validator(
-    asValidator(
-      withMessage(obj({ id: accessoryIdField, releases: flagField }), 'expected a watch id'),
-    ),
-  )
-  .handler(
-    async (): Promise<import('../lib/dashboard/accessory-system').AccessorySystemData | null> =>
-      controllerOwned('machines.accessory_system'),
-  )
-
-/** The strip above the box's own System tabs: its release, kernel and board. */
-export const fetchBoxHeadFn = readFn.handler(
-  async (): Promise<import('../lib/dashboard/box-head').BoxHead> =>
-    controllerOwned('machines.box_head'),
-)
+export const fetchMachineNodesFn = operation<
+  undefined,
+  NodeRow[]
+>('machines.machine_nodes', 'R')

@@ -1,6 +1,6 @@
 // The Tasks tab's row and draft shapes, shared by its card and its editor.
 
-import type { AppTabData } from '../../../server/registry'
+import type { AppTabData } from '../../../lib/operation-types'
 import type { AppRecord } from '../shared'
 
 export type TasksData = Extract<AppTabData, { kind: 'tasks' }>

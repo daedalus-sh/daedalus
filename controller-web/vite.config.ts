@@ -15,7 +15,7 @@ export default defineConfig({
           for (const id of Object.keys(chunk.modules)) {
             if (id.endsWith('/src/host/controller/generated/constants.ts')) continue
             if (
-              /\/src\/(legacy|host|lib\/repo)\/|node:|vite-browser-external|@tanstack\/react-start\//.test(
+              /\/src\/(host|lib\/repo)\/|node:|vite-browser-external|@tanstack\/react-start\//.test(
                 id,
               )
             )

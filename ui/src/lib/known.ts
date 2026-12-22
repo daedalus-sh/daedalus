@@ -42,8 +42,8 @@ export function attachRouter(r: Router): void {
 
 /**
  * A refusal of the caller rather than a failure of the read: the
- * controller client's `sign-in`, `denied` and `stale` (controller-web/
- * client.ts), matched by shape so this module stays free of it.
+ * controller client's `sign-in`, `denied` and `stale` (lib/operation.ts),
+ * matched by shape so this module stays free of it.
  */
 export function lostAccess(e: unknown): boolean {
   const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined

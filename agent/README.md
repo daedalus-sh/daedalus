@@ -905,7 +905,7 @@ no network until a service explicitly requires one.
 ### Operations
 
 The private web front (`src/service/web/`) answers every browser operation
-the catalog lists (`controller-core/catalog/browser.json`), on its two
+declared for it (`controller-core/src/operations/`), on its two
 channels: the browser's `POST /operations/<id>` and the reader's `GET`. The
 controller's own session (`src/service/web/access.rs`) decides each one: role,
 origin, content type, envelope and revision. Nothing is handed to the app; a

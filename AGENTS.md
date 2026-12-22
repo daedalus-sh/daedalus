@@ -57,8 +57,9 @@ What a change also needs:
 
 - `ui/package.json` → every package is a `devDependency`; a lockfile change
   also moves the `pnpmDeps` hash in `nix/pkgs/controller-assets.nix`.
-- a page's operation → its entry in `agent/controller-core/catalog`, then
-  `node controller-web/catalog.mjs --write`.
+- an action (a page's, the phone's, an AI's) → its one entry in
+  `agent/controller-core/src/operations/`, then `agent/gate.sh gen`, which
+  writes `ui/src/server/` and the phone's names.
 - routes added/renamed → `tsr generate` (the typecheck gate runs it).
   `ui/src/routeTree.gen.ts` is generated and gitignored.
 - `nix/` → `nix fmt` + `nix flake check`; `.claude/rules/nix-engine.md` loads on `nix/**`.

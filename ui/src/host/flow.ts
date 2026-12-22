@@ -16,12 +16,8 @@
 //
 // WHAT IS NOT HERE, on purpose.
 //
-// Who may call. The button's server function is an `adminFn` (server/fn.ts,
-// which runs core/authz `assertAdmin()`), the MCP tool asks
-// `assertMachineActor(proof)` — two different questions with one answer, the
-// actor, which every flow takes as input. Same argument as
-// core/builds/actions.ts: a flow that read the ambient request could not be
-// called from /mcp, which has none.
+// Who may call. The controller decides it before the flow runs (agent/src/controller/
+// admission.rs); a flow takes the actor as input.
 //
 // Waiting for the outcome. No flow waits: each returns the run's id the
 // moment it has started and the caller polls the status file (the button's

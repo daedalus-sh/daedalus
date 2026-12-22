@@ -70,7 +70,7 @@ pub(super) const ACTIONS: &[Action] = &[
         ),
     // The recent builds of one app, newest first.
     read("builds.list", Owner)
-        .takes("{ app: string; limit: number }")
+        .takes("{ app: string; limit?: number }")
         .answers("BuildSummary[] | null")
         .browser("builds", "fetchBuilds")
         .ai(
@@ -97,7 +97,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("builds", "retryReportFn"),
     // Apps › <name> › Settings › Builds.
     write("builds.set_build_settings", Owner)
-        .takes("{ app: string; patch: BuildSettingsPatch }")
+        .takes("{ app: string } & BuildSettingsPatch")
         .answers("BuildSettingsResult")
         .browser("builds", "setBuildSettingsFn"),
 ];

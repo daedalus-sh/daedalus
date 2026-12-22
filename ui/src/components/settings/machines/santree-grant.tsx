@@ -14,7 +14,7 @@ import { ERROR_NOTE, INSET, Mono, NOTE_SHOWN, Rows } from '../shared'
 // full key, and lib/repo/nodes.ts `grantSantree` checks the key shown here
 // against the row, the row's approval and the box's session host. The server
 // function is an admin's POST, which the app takes from its own pages alone
-// (TanStack Start's CSRF check: server/fn.ts). The buttons are not a form, so
+// (the controller's origin check). The buttons are not a form, so
 // a click before the page hydrated does nothing.
 
 export function SantreeGrant({

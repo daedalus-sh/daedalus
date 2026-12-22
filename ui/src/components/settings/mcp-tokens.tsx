@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { cn } from '../../lib/cn'
-import { MCP_TOOLS, type McpScope, type McpTokenRow } from '../../lib/mcp'
+import type { McpScope, McpTokenRow } from '../../lib/mcp'
+import { MCP_TOOLS } from '../../server/mcp-tools'
 import { mintMcpTokenFn, revokeMcpTokenFn } from '../../server/settings'
 import { When } from '../ago'
 import { CELL_QUIET, CELL_SUB, TABLE_HEAD, TABLE_ROW } from '../table'

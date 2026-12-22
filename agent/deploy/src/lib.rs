@@ -29,7 +29,6 @@ pub mod ledger;
 pub mod mirror;
 pub mod offbox;
 pub mod ojson;
-pub mod operations;
 pub mod projection;
 pub mod push;
 pub mod queue;

@@ -12,10 +12,10 @@ import {
   type TimelineStep,
 } from '../../lib/build-display'
 import { bytes, DASH, ms } from '../../lib/format'
+import type { BuildPageApp } from '../../lib/operation-types'
 import { useSite } from '../../lib/site-context'
 import { stageExposed } from '../../lib/stage'
 import type { Tone } from '../../lib/tone'
-import type { BuildPageApp } from '../../server/builds'
 import { requesterLabel } from '../apps/builds'
 import { GuardedAwait } from '../error'
 import { CAPTION, EMPTY } from '../tokens'

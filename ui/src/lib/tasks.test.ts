@@ -3,7 +3,6 @@ import {
   DEFAULT_TASK_TIMEOUT_SEC,
   describeSchedule,
   expandSchedule,
-  isTaskId,
   taskCommandError,
   taskIdError,
   taskMinute,
@@ -102,31 +101,6 @@ describe('describeSchedule', () => {
 })
 
 describe('taskId', () => {
-  it('accepts the contract’s charset and refuses everything else', () => {
-    for (const ok of ['digest', 'a', 'daily-digest', 'x9', 'a'.repeat(40)]) {
-      expect(isTaskId(ok), ok).toBe(true)
-    }
-    // Every one of these would either break a unit name apart or smuggle a
-    // second token into the command ROOT runs.
-    for (const bad of [
-      '',
-      '-lead',
-      'Digest',
-      'with.dot',
-      'with/slash',
-      'with space',
-      'with_underscore',
-      'a'.repeat(41),
-      'ünicode',
-      42,
-      null,
-      undefined,
-      ['digest'],
-    ]) {
-      expect(isTaskId(bad), JSON.stringify(bad)).toBe(false)
-    }
-  })
-
   it('taskIdError names the problem instead of just refusing', () => {
     expect(taskIdError('digest')).toBeNull()
     expect(taskIdError('')).toContain('pick an id')

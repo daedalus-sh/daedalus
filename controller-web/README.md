@@ -6,13 +6,10 @@ the client tests, generates routes, type-checks the browser entry and writes
 `ui/dist/controller`. It starts no server.
 
 The temporary tree reuses the existing pages, router, components and CSS.
-It replaces the document shell and generates browser functions with the
-original TypeScript signatures. The app's server functions supply types only.
-The build checks the function inventory and the separate HTTP handlers
-against operations.json and routes.json. Each operation records its module,
-export, access builder and read/write mode. Keep both access and mode
-explicit. A sensitive read can still require admin access. Streams, redirects,
-files, phone calls and webhooks keep their own HTTP contracts.
+It replaces the document shell. The browser's functions (`ui/src/server/`) are
+generated from the action declarations and call the controller through
+`ui/src/lib/operation.ts`. Streams, redirects, files, phone calls and webhooks
+keep their own HTTP contracts.
 
 ## Test protocol
 
@@ -30,15 +27,12 @@ and supplies synthetic data at controller.invalid. It needs no credentials.
 This exercises the rendered client. Live sign-in, integration routes and
 comparison with the running service require the private Rust adapter.
 
-## Operation catalog
+## Actions
 
-The operations are declared in `agent/controller-core/catalog`. Change
-them with the corresponding adapter. Run `node controller-web/catalog.mjs
---write` to refresh the browser bindings and Swift phone IDs. The same
-command without the flag checks regenerated files and compares endpoint
-names, methods and scopes to the existing phone and MCP implementations.
-The browser build checks the original server function signatures. The
-controller's handlers own domain validation.
+Every action is declared once, in `agent/controller-core/src/operations/`.
+`agent/gate.sh gen` writes the browser's functions and the phone's names from
+it; the controller's tests fail when they differ. The controller's handlers own
+domain validation.
 
 ## Private controller on NixOS
 

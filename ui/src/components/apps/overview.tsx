@@ -1,6 +1,6 @@
 import { cn } from '../../lib/cn'
 import { DASH, num } from '../../lib/format'
-import type { AppTabData } from '../../server/registry'
+import type { AppTabData } from '../../lib/operation-types'
 import { ExplainToggle } from '../explain'
 import { SECTION_TITLE } from '../table'
 import { Board, BoardGrid, Stat, StatStrip } from '../viz'

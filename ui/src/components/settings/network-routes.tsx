@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { type ModuleSwitch, webPublicAfter } from '../../lib/module-switch'
-import type { NetworkDraft, NetworkEffective } from '../../server/connectivity'
+import type { NetworkDraft, NetworkEffective } from '../../lib/operation-types'
 import { setModuleWebFn } from '../../server/modules'
 import { GuardedAwait } from '../error'
 import { BoardsSkeleton } from '../skeleton'

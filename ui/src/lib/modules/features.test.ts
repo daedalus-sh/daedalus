@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AliasView, FeatureDef, FeatureMachine, Placement } from '../../server/placement'
 import type { ModuleSwitch } from '../module-switch'
+import type { AliasView, FeatureDef, FeatureMachine, Placement } from '../operation-types'
 import { aliasState, assignable, featurePatch, servingOffer, whyNot } from './features'
 
 const feature = (id: string, key: string, dflt: boolean): FeatureDef => ({

@@ -23,8 +23,6 @@ import { LEMONADE_DEFAULT_PORT } from '../../host/controller/generated/constants
 
 export type ProviderKind = 'lemonade' | 'subgen'
 
-const PROVIDER_KINDS: readonly ProviderKind[] = ['lemonade', 'subgen']
-
 /** Where each kind answers unless a policy names another port: the agent's own for lemonade. */
 export const DEFAULT_PORT: Record<ProviderKind, number> = {
   lemonade: LEMONADE_DEFAULT_PORT,
@@ -44,10 +42,6 @@ export const PROVIDER_NAME: Record<ProviderKind, string> = {
  * is what puts it on the page and into a node's policy.
  */
 export const NODE_PROVIDER_KINDS: readonly ProviderKind[] = ['lemonade']
-
-export function isProviderKind(v: unknown): v is ProviderKind {
-  return typeof v === 'string' && (PROVIDER_KINDS as readonly string[]).includes(v)
-}
 
 /** LiteLLM's `model_info.mode` vocabulary, the subset providers here can fill. */
 export type ModelMode =

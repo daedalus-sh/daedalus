@@ -97,10 +97,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
 
-      - name: Verify browser, MCP and Swift operation contracts
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: node ../controller-web/catalog.mjs
-
   nix:
     name: Nix (format, lint, module shape)
     runs-on: ubuntu-latest

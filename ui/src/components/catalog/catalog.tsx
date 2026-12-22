@@ -9,7 +9,7 @@ import {
   shelves,
   stateOf,
 } from '../../lib/modules/catalog'
-import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../server/catalog'
+import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../lib/operation-types'
 import { fetchSetupSteps } from '../../server/catalog'
 import { setModuleEnabledFn } from '../../server/modules'
 import { ServiceSettingsButton } from '../service-settings'

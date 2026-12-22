@@ -7,6 +7,7 @@
       "!src/core/legacy.gen.ts",
       "!src/components/apps/world-map.json",
       "!src/host/controller/generated/**",
+      "!src/server/**",
       "!public/**",
       "!pnpm-lock.yaml",
       "!.pnpm-store/**",

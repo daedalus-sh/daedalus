@@ -1,12 +1,10 @@
 // The pure half of the scheduled-tasks contract: what an id may be, and what
 // the two schedule presets expand to.
 //
-// Pure, and in `lib/` rather than `lib/apps/`, because three different places
-// need the same answers and one of them is the browser: the server seam
-// validates a run request with `isTaskId`, registry validation and the
-// contract's field rules apply the rest, and the Tasks tab renders
-// `describeSchedule` next to the raw OnCalendar string. A second copy of the minute derivation anywhere would be
-// a task whose UI says :23 and whose timer fires at :41.
+// Pure, and in `lib/` rather than `lib/apps/`, because the browser needs it
+// too: the Tasks tab renders `describeSchedule` next to the raw OnCalendar
+// string. A second copy of the minute derivation anywhere would be a task
+// whose UI says :23 and whose timer fires at :41.
 //
 // ── why the app expands the presets, and nix never does ───────────────────
 //
@@ -25,10 +23,6 @@
  * turn one unit name into two.
  */
 const TASK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
-
-export function isTaskId(v: unknown): v is string {
-  return typeof v === 'string' && TASK_ID.test(v)
-}
 
 /** An operator-facing reason the id is unusable, or null. */
 export function taskIdError(id: string, taken: readonly string[] = []): string | null {

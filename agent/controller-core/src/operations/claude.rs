@@ -3,7 +3,7 @@ use super::{read, write, Access::Owner, Action};
 pub(super) const ACTIONS: &[Action] = &[
     // How one verb request went — or null while the roster does not list it yet.
     read("claude.action", Owner)
-        .takes("{ node: string | null; request: string }")
+        .takes("{ node?: string | null; request: string }")
         .answers("ActionOutcome | null")
         .browser("claude", "fetchClaudeActionFn")
         .phone("GET", "/claude/action"),
@@ -20,7 +20,7 @@ pub(super) const ACTIONS: &[Action] = &[
     // One verb on one Claude Code session — `resume`, `stop` or `remove` — on the box
     // (`node` null) or on a machine.
     write("claude.session", Owner)
-        .takes("{ node: string | null; action: SessionAction; session: string }")
+        .takes("{ node?: string | null; action: SessionAction; session: string }")
         .answers("Methods['claude.session'][1] | Methods['nodes.claude_session'][1]")
         .browser("claude", "claudeSessionFn")
         .phone("POST", "/claude/session"),

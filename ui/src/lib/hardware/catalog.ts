@@ -328,13 +328,3 @@ export function finishesFor(model: string | null | undefined): { id: string; nam
       p.match?.some((s) => m.includes(s.toLowerCase())) === true,
   ).map((p) => p.finish as { id: string; name: string })
 }
-
-/** Whether an id names a finish some machine in the catalog comes in. */
-export function isFinish(id: unknown): id is string {
-  return typeof id === 'string' && CATALOG.some((p) => p.finish?.id === id)
-}
-
-/** Whether an id names a part of the kind a setting may choose. */
-export function isChosenPart(kind: ChosenKind, id: unknown): id is string {
-  return typeof id === 'string' && CATALOG.some((p) => p.kind === kind && p.id === id)
-}

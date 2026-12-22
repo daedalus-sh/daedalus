@@ -1,70 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  boxBuildRefusal,
-  ENV_ENTRIES_MAX,
-  envEntryError,
-  envMapError,
-  validateBuildSettings,
-} from './build-settings'
+import { boxBuildRefusal, ENV_ENTRIES_MAX, envEntryError, envMapError } from './build-settings'
 
-describe('validateBuildSettings', () => {
-  it('accepts every field with a valid value', () => {
-    expect(
-      validateBuildSettings({
-        app: 'iris',
-        buildOnBox: true,
-        buildStrategy: 'dockerfile',
-        buildPublish: 'candidate',
-        railpackEnv: { RAILPACK_NODE_PLAYWRIGHT_INSTALL: 'true' },
-      }),
-    ).toEqual({
-      app: 'iris',
-      patch: {
-        buildOnBox: true,
-        buildStrategy: 'dockerfile',
-        buildPublish: 'candidate',
-        railpackEnv: { RAILPACK_NODE_PLAYWRIGHT_INSTALL: 'true' },
-      },
-    })
-  })
-
-  it('refuses the enums outside their sets', () => {
-    expect(() => validateBuildSettings({ app: 'iris', buildStrategy: 'nixpacks' })).toThrow(
-      'auto | railpack | dockerfile',
-    )
-    expect(() => validateBuildSettings({ app: 'iris', buildPublish: 'draft' })).toThrow(
-      'live | candidate',
-    )
-    expect(() => validateBuildSettings({ app: 'iris', buildOnBox: 'yes' })).toThrow('true or false')
-  })
-
-  it('refuses a bad app name, an unknown key and an empty patch', () => {
-    expect(() => validateBuildSettings({ app: '../x', buildOnBox: true })).toThrow('app name')
-    expect(() => validateBuildSettings({ app: 'iris', stage: 'live' })).toThrow(
-      'stage is not a build setting',
-    )
-    expect(() => validateBuildSettings({ app: 'iris', buildEnvPlaceholders: { A: 'x' } })).toThrow(
-      'buildEnvPlaceholders is not a build setting',
-    )
-    expect(() => validateBuildSettings({ app: 'iris' })).toThrow('nothing to change')
-    expect(() => validateBuildSettings(null)).toThrow('expected build settings')
-  })
-
-  it('holds Railpack keys to RAILPACK_*', () => {
-    expect(() =>
-      validateBuildSettings({ app: 'iris', railpackEnv: { NODE_VERSION: '24' } }),
-    ).toThrow('RAILPACK_')
-    expect(() => validateBuildSettings({ app: 'iris', railpackEnv: { RAILPACK_: '1' } })).toThrow(
-      'not a valid name',
-    )
-    expect(() =>
-      validateBuildSettings({ app: 'iris', railpackEnv: { RAILPACK_PRUNE_DEPS: 7 } }),
-    ).toThrow('must be a string')
-    expect(() => validateBuildSettings({ app: 'iris', railpackEnv: ['A'] })).toThrow(
-      'object of names',
-    )
-  })
-
+describe('build settings', () => {
   it('passes on only the known Railpack switches, and never a command', () => {
     for (const cmd of ['RAILPACK_START_CMD', 'RAILPACK_BUILD_CMD', 'RAILPACK_INSTALL_CMD']) {
       expect(envEntryError(cmd, 'node x.mjs')).toContain("repo's railpack.json")
@@ -103,15 +40,6 @@ describe('validateBuildSettings', () => {
   })
 
   it("refuses Build on this box for an app name with a '-', and only that", () => {
-    expect(() => validateBuildSettings({ app: 'my-app', buildOnBox: true })).toThrow(
-      "containing '-'",
-    )
-    expect(validateBuildSettings({ app: 'my-app', buildOnBox: false }).patch).toEqual({
-      buildOnBox: false,
-    })
-    expect(validateBuildSettings({ app: 'my-app', buildStrategy: 'railpack' }).patch).toEqual({
-      buildStrategy: 'railpack',
-    })
     expect(boxBuildRefusal('iris')).toBeNull()
     expect(boxBuildRefusal('my-app')).toContain('Rename the app')
   })

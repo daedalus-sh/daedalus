@@ -1,212 +1,66 @@
-import type { RootAnswer } from '../host/root'
-import {
-  arrayOf,
-  asValidator,
-  bool,
-  is,
-  nullable,
-  obj,
-  optional,
-  str,
-  withMessage,
-} from '../lib/contract/decode'
-import { moduleIdField } from '../lib/contract/fields'
-import { controllerOwned } from '../lib/controller-owned'
-import type { ModuleSwitch } from '../lib/module-switch'
-import type { ModuleTabs } from '../lib/modules/faces'
-import type { ModuleManifest } from '../lib/modules/manifest'
-import { adminFn, readFn } from './fn'
+// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
+import { operation } from '../lib/operation'
+import type {
+  ActionPreview,
+  ModuleManifest,
+  ModulePage,
+  ModulePayload,
+  ModuleSwitch,
+  ModuleTabs,
+  RootAnswer,
+} from '../lib/operation-types'
 
-// The server functions behind the module pages.
-//
-// One module and one tab per request: loading every tab and letting the
-// client pick would call every upstream of the module to render the one tab
-// on screen. The controller answers it (agent/src/service/web/boards.rs).
+export const previewModuleAction = operation<
+  { module: string; action: string },
+  ActionPreview | null
+>('modules.action_preview', 'R')
 
-/** What one boards request answers: the module it is for, and its resolved tab's data — or `off`: every nix module behind the tab is switched off, and the page draws the switch instead. */
-export type ModulePayload = {
-  kind: string
-  data: { tab: string }
-  off?: true
-  /** The modules whose pages ran: the browser draws those alone. */
-  pages?: string[]
-}
+export const runModuleAction = operation<
+  { module: string; action: string; binding: string },
+  RootAnswer
+>('modules.action_run', 'W')
 
-export const fetchModuleBoards = readFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({ module: moduleIdField, tab: withMessage(str, 'expected a tab') }),
-        'expected a module',
-      ),
-    ),
-  )
-  .handler(async (): Promise<ModulePayload> => controllerOwned('tab.read'))
+export const fetchActiveModules = operation<
+  undefined,
+  ModuleManifest[]
+>('modules.active_modules', 'R')
 
-/**
- * The modules the rail should offer, with the tabs each one still has.
- *
- * A tab fronts nix modules (`TabSpec.nix`); when the box has every one of
- * them disabled the tab is not offered, and a module with no tabs left leaves
- * the rail. The decision is the server's because it reads the box's export —
- * the browser only ever sees the outcome. Until the export exists every
- * module is active, so this is a no-op on a box that has not published it.
- *
- * A branded tab is named here too (`TabSpec.brand`): Email's relay tab after
- * the provider `/export/site.json` says the relay belongs to.
- */
-export const fetchActiveModules = readFn.handler(
-  async (): Promise<ModuleManifest[]> => controllerOwned('modules.active_modules'),
-)
+export const fetchModuleSwitchFn = operation<
+  { ids: string[] },
+  ModuleSwitch[]
+>('modules.module_switch', 'R')
 
-/**
- * The rail's pages by category, on or off, with the modules that front each
- * (lib/modules/faces.ts), from the host's faces export.
- */
-export const fetchModuleTabs = readFn.handler(
-  async (): Promise<ModuleTabs> => controllerOwned('modules.tabs'),
-)
+export const fetchModuleSwitches = operation<
+  undefined,
+  ModuleSwitch[]
+>('modules.module_switches', 'R')
 
-/* ── the generic module page and named actions (6.6.2) ────────────────── */
+export const fetchModulePage = operation<
+  { category: string; page: string },
+  ModulePage | null
+>('modules.page', 'R')
 
-// A manifest's ids (nix/lib/manifest/default.nix `id`): a module, a page, a
-// category or an action, never a path or a unit.
-const declaredId = withMessage(
-  is(
-    (v): v is string =>
-      typeof v === 'string' && v.length <= 64 && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(v),
-    'an id',
-  ),
-  'expected an id',
-)
+export const fetchProbeHealth = operation<
+  { probes: string[] },
+  Record<string, boolean | null>
+>('modules.probe_health', 'R')
 
-/** A setting's value as the manifest types it (`boolean`, `integer`, `string`, `enum`, `stringList`, `duration`). */
-export type SettingValue = string | number | boolean | string[] | null
+export const setModuleEnabledFn = operation<
+  { id: string; enabled: boolean },
+  { ok: true } | { ok: false; reason: string }
+>('modules.set_module_enabled', 'W')
 
-/** What a generic page shows (nix/lib/manifest/faces.nix `subject`). */
-export type ModuleSubject = {
-  name: string
-  icon: string
-  runs: string[]
-  services: { name: string; host: string; healthPath: string | null }[]
-  units: string[]
-  /** A setting's value on this host; null for a path or a reference, never sent. */
-  settings: Record<string, { label: string; type: string; value: SettingValue }>
-  setup: string[]
-}
+export const setModuleWebFn = operation<
+  { id: string; name: string; label?: string | null; public?: boolean | null },
+  { ok: true } | { ok: false; reason: string }
+>('modules.set_module_web', 'W')
 
-/** A generic page, as the controller answers it (module_page.rs). */
-export type ModulePage = {
-  module: string
-  /** False for a module switched off: the page offers its switch, and no action. */
-  enabled: boolean
-  subject: ModuleSubject
-  /** Its named actions, by name and label, on a module that is on. */
-  actions: { name: string; label: string }[]
-}
+export const fetchModuleTabs = operation<
+  undefined,
+  ModuleTabs
+>('modules.tabs', 'R')
 
-/** A generic page's subject, from the modules' manifests (module_page.rs). */
-export const fetchModulePage = readFn
-  .validator(
-    asValidator(
-      withMessage(obj({ category: declaredId, page: declaredId }), 'expected { category, page }'),
-    ),
-  )
-  .handler(async (): Promise<ModulePage | null> => controllerOwned('modules.page'))
-
-/** Each named probe's last three minutes (lib/dashboard/health.ts): up, down, or never seen. */
-export const fetchProbeHealth = readFn
-  .validator(
-    asValidator(withMessage(obj({ probes: arrayOf(declaredId) }), 'expected { probes: [id] }')),
-  )
-  .handler(
-    async (): Promise<Record<string, boolean | null>> => controllerOwned('modules.probe_health'),
-  )
-
-/** What a named action would do, and the binding its click must bring back. */
-export type ActionPreview = {
-  module: string
-  action: string
-  label: string
-  confirm: string
-  binding: string
-}
-
-const actionRef = withMessage(
-  obj({ module: declaredId, action: declaredId }),
-  'expected { module, action }',
-)
-
-/** A module's named action as its manifest declares it (module_page.rs). */
-export const previewModuleAction = readFn
-  .validator(asValidator(actionRef))
-  .handler(async (): Promise<ActionPreview | null> => controllerOwned('modules.action_preview'))
-
-/**
- * Run a named action: the controller recomputes the binding from the
- * manifests it reads at that moment and refuses any change since the preview.
- */
-export const runModuleAction = adminFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({
-          module: declaredId,
-          action: declaredId,
-          binding: withMessage(
-            is((v): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v), 'a binding'),
-            'expected a binding',
-          ),
-        }),
-        'expected { module, action, binding }',
-      ),
-    ),
-  )
-  .handler(async (): Promise<RootAnswer> => controllerOwned('modules.action_run'))
-
-/* ── switching a module off, and on ───────────────────────────────────── */
-
-/**
- * Every switch the box declares, with what a move would take. The
- * controller serves the switches since 6.5.6 (agent/src/service/web/site/
- * switches.rs): these keep their validators and their answers' shapes.
- */
-export const fetchModuleSwitches = readFn.handler(
-  async (): Promise<ModuleSwitch[]> => controllerOwned('modules.module_switches'),
-)
-
-/** The switches a page's tab fronts, by nix module id. */
-export const fetchModuleSwitchFn = readFn
-  .validator(asValidator(withMessage(obj({ ids: arrayOf(str) }), 'expected { ids: string[] }')))
-  .handler(async (): Promise<ModuleSwitch[]> => controllerOwned('modules.module_switch'))
-
-export const setModuleEnabledFn = adminFn
-  .validator(asValidator(withMessage(obj({ id: str, enabled: bool }), 'expected { id, enabled }')))
-  .handler(
-    async (): Promise<{ ok: true } | { ok: false; reason: string }> =>
-      controllerOwned('modules.set_module_enabled'),
-  )
-
-/** An absent field is `undefined` — "leave it" — and null clears the override. */
-const webPatch = withMessage(
-  obj({
-    id: str,
-    name: str,
-    label: withMessage(
-      optional<string | null | undefined>(nullable(str), undefined),
-      'label must be text or null',
-    ),
-    public: withMessage(
-      optional<boolean | null | undefined>(nullable(bool), undefined),
-      'public must be true, false or null',
-    ),
-  }),
-  'expected { id, name, label?, public? }',
-)
-
-export const setModuleWebFn = adminFn
-  .validator(asValidator(webPatch))
-  .handler(
-    async (): Promise<{ ok: true } | { ok: false; reason: string }> =>
-      controllerOwned('modules.set_module_web'),
-  )
+export const fetchModuleBoards = operation<
+  { module: string; tab: string },
+  ModulePayload
+>('tab.read', 'R')

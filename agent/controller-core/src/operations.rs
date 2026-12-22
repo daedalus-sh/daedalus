@@ -20,7 +20,7 @@
 //!   answer for a person, a device and a token;
 //! - the tool lists an AI reads ([`tools`]);
 //! - the browser's functions and their types (`ui/src/server/`), the tools
-//!   Settings lists (`ui/src/lib/mcp-tools.ts`) and the phone's names
+//!   Settings lists (`ui/src/server/mcp-tools.ts`) and the phone's names
 //!   (`PhoneOperation.swift`), written by `tests/generated.rs`.
 //!
 //! What it runs is in the agent (`service/web/operations.rs`,

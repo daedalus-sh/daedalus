@@ -222,12 +222,6 @@ export const DEFAULT_THEME: ThemeChoice = {
   scheme: 'dark',
 }
 
-export function isThemeChoice(v: unknown): v is ThemeChoice {
-  if (typeof v !== 'object' || v === null) return false
-  const o = v as Record<string, unknown>
-  return typeof o.presetId === 'string' && isScheme(o.scheme)
-}
-
 function block(selector: string, vars: ThemeVars): string {
   const decls = Object.entries(vars)
     .filter(([k, v]) => THEMEABLE_SET.has(k) && SAFE_VALUE.test(v))

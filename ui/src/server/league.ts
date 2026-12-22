@@ -1,50 +1,33 @@
-import type { GameDetail, GameList, LeagueBody, LeagueLive } from '../core/league/read'
-import { asValidator, int, nstr, obj, oneOf, str, withMessage } from '../lib/contract/decode'
-import { nodeIdField } from '../lib/contract/fields'
-import { controllerOwned } from '../lib/controller-owned'
-import { readFn } from './fn'
+// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
+import { operation } from '../lib/operation'
+import type {
+  GameDetail,
+  GameList,
+  LeagueBody,
+  LeagueLive,
+} from '../lib/operation-types'
 
-// The League tab's reads: the live picture, the kept games, one game
-// rebuilt, one key's whole body and a machine's newest picture of the game.
-// Served by the controller since wave 6.3.6 (lib/controller-owned.ts).
+export const fetchLeagueGamesFn = operation<
+  undefined,
+  GameList
+>('league.history', 'R')
 
-export const fetchLeagueLiveFn = readFn.handler(
-  async (): Promise<LeagueLive> => controllerOwned('league.now'),
-)
+export const fetchLeagueKeyFn = operation<
+  { node: string; kind: 'client' | 'lcu' | 'live'; key: string },
+  LeagueBody | null
+>('league.league_key', 'R')
 
-export const fetchLeagueGamesFn = readFn.handler(
-  async (): Promise<GameList> => controllerOwned('league.history'),
-)
+export const fetchLeagueGameFn = operation<
+  { gameId: number },
+  GameDetail | null
+>('league.match', 'R')
 
-export const fetchLeagueGameFn = readFn
-  .validator(asValidator(withMessage(obj({ gameId: int }), 'expected { gameId }')))
-  .handler(async (): Promise<GameDetail | null> => controllerOwned('league.match'))
+export const fetchLeagueLiveFn = operation<
+  undefined,
+  LeagueLive
+>('league.now', 'R')
 
-export const fetchLeagueKeyFn = readFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({ node: nodeIdField, kind: oneOf({ client: true, lcu: true, live: true }), key: str }),
-        'expected { node, kind, key }',
-      ),
-    ),
-  )
-  .handler(async (): Promise<LeagueBody | null> => controllerOwned('league.league_key'))
-
-/**
- * A machine's newest picture of the game, as a data URL — or null when it is
- * still the one taken at `since`.
- */
-export const fetchLeagueScreenFn = readFn
-  .validator(
-    asValidator(
-      withMessage(
-        obj({ node: nodeIdField, since: nstr, game: oneOf({ game: true, aoe: true }) }),
-        'expected { node, since, game }',
-      ),
-    ),
-  )
-  .handler(
-    async (): Promise<{ at: string; width: number; height: number; src: string } | null> =>
-      controllerOwned('league.screen'),
-  )
+export const fetchLeagueScreenFn = operation<
+  { node: string; since: string | null; game: 'game' | 'aoe' },
+  { at: string; width: number; height: number; src: string } | null
+>('league.screen', 'R')

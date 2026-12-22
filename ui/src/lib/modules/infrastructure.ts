@@ -8,7 +8,8 @@
  * says; the provider's own runs and units stop with it. This is a prediction
  * from manifests and provenance, shown apart from what an Apply restarted.
  */
-import type { Need, Provider } from '../../server/infrastructure'
+
+import type { Need, Provider } from '../operation-types'
 
 export type SwitchPreview = {
   /** Off: what stops. On: what starts. */

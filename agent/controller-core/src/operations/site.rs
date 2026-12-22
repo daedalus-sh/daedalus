@@ -109,7 +109,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("ThemeChoice")
         .browser("settings", "saveTheme"),
     write("settings.start_github_app", Owner)
-        .takes("{ name: string; replace: boolean }")
+        .takes("{ name: string; replace?: boolean }")
         .answers("GithubAppStart")
         .browser("settings", "startGithubAppFn"),
     // Settings › Sign-in's Test: asks the issuer's discovery document, and saves nothing.

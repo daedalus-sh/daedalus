@@ -1,5 +1,5 @@
 // What the browser bundle may hold. The app is a browser UI: the controller
-// answers every operation (server/fn.ts), so a value import that leads to a
+// answers every operation (lib/operation.ts), so a value import that leads to a
 // node builtin or `process.env` is a mistake.
 //
 // `import type` and `export type` are no edge: `verbatimModuleSyntax` erases

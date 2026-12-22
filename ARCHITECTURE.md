@@ -293,12 +293,12 @@ the system.
 flowchart TB
   subgraph client["the browser: static files from ui/, built by controller-web/"]
     Routes["src/routes, src/components<br/>src/modules/ID/view"]
-    Srv["src/server: each operation's types<br/>the build turns each into a call"]
+    Srv["src/server: one typed call per action<br/>generated from the declarations"]
   end
 
   subgraph ctl["the controller: agent/"]
     Web["src/service/web: sessions, roles, every operation<br/>/mcp, /api/v1, /api/healthz, icons and shots"]
-    Core["controller-core: the operation catalog<br/>deploy: the builder's queue and sweep"]
+    Core["controller-core: every action, declared once<br/>deploy: the builder's queue and sweep"]
     Store[("store: SQLite")]
     Root["src/controller/root: root.run"]
   end
@@ -314,10 +314,13 @@ flowchart TB
   Web --> Net
 ```
 
-An operation exists once, in `agent/controller-core/catalog`: its name, who may
-call it, and whether it reads or writes. The browser build refuses a page that
-calls anything else, and the controller refuses a caller the catalog does not
-let through. The pages decide nothing: `ui/src/host/boundary.test.ts` fails if
+An action is declared once, in `agent/controller-core/src/operations/`: its
+name, who may use it, whether it changes anything, what it takes and answers,
+and where it is offered (the browser, the phone, an AI). The browser's functions
+and their types, the AI's tool lists and the phone's names are made from it, and
+one function (`agent/src/controller/admission.rs`) decides every caller: a
+person, a device by its level, a token. An action nobody gave a role does not
+compile. The pages decide nothing: `ui/src/host/boundary.test.ts` fails if
 one reaches a Node module, a database or an environment variable. Nothing about
 the box is in the built files; a page asks for it
 ([controller-web/README.md](controller-web/README.md)).

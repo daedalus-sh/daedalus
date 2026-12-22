@@ -7,13 +7,8 @@ import {
   servingOffer,
   whyNot,
 } from '../../lib/modules/features'
-import {
-  type AliasView,
-  assignPlacementFn,
-  type Placement,
-  type Target,
-  withdrawPlacementFn,
-} from '../../server/placement'
+import type { AliasView, Placement, Target } from '../../lib/operation-types'
+import { assignPlacementFn, withdrawPlacementFn } from '../../server/placement'
 import { Ago } from '../ago'
 import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'

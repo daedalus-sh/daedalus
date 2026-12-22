@@ -7,8 +7,6 @@
 // the log `<id>.log` and stamps the status with it, and the queue matches the
 // status back to its row by that id.
 
-export const BUILD_SHA_RE = /^[0-9a-f]{40}$/
-
 export const BUILD_STRATEGIES = ['auto', 'railpack', 'dockerfile'] as const
 export const BUILD_PUBLISH_MODES = ['live', 'candidate'] as const
 export const BUILD_REQUESTERS = ['webhook', 'sweep', 'operator'] as const

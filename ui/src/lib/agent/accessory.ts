@@ -1,6 +1,5 @@
 import type { NodePolicy, NodeState } from '../../host/node-policy'
 import type { DeviceAccessory, DeviceFacts } from './light'
-import { hasControlChar } from './policy'
 
 // A phone's watch, shown as a machine of its own.
 //
@@ -106,22 +105,4 @@ export function accessoryOf(n: PhoneRow, facts?: DeviceAccessory | null): Access
     facts: a,
     phone: { id: n.id, name: n.name },
   }
-}
-
-const NAME_MAX = 40
-
-/**
- * A watch's display name from the page, checked the way a machine's is
- * (lib/agent/policy-patch.ts): `id` the watch's, `name` one bounded line,
- * empty to go back to the reported name.
- */
-export function accessoryNamePatch(data: unknown): { id: string; phone: string; name: string } {
-  const { id, name } = (data ?? {}) as { id?: unknown; name?: unknown }
-  const ref = parseMachineId(id)
-  if (ref === null || ref.kind !== 'accessory') throw new Error('expected a watch’s id')
-  if (typeof name !== 'string') throw new Error('name must be text')
-  const clean = name.trim().replace(/\s+/g, ' ')
-  if (clean.length > NAME_MAX) throw new Error(`name is longer than ${String(NAME_MAX)}`)
-  if (hasControlChar(clean)) throw new Error('name has a control character')
-  return { id: ref.id, phone: ref.phone, name: clean }
 }

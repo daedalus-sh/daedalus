@@ -52,12 +52,11 @@ files, the controller (`agent/`) serves them and answers every operation.
   operations, an agent's MCP tools, and the native app's `/api/v1` (whose
   contract is `ios/docs/api.md`). Each door authenticates its caller and calls
   the same code. No route is a "scriptable twin" of a button.
-- `src/server/` — the operations a page calls, one file per area. Each is
-  declared with `readFn`, `adminFn` or `publicFn` and holds types alone: the
-  browser build replaces it with a call. **Adding one:** its entry in
-  `agent/controller-core/catalog`, its answer in `agent/src/service/web/`, its
-  declaration here, then `node controller-web/catalog.mjs --write`. The build
-  fails on an operation only one side knows.
+- `src/server/` — the actions a page calls, one file per area. Generated: never
+  edit it. **Adding one:** its declaration in
+  `agent/controller-core/src/operations/`, its answer in
+  `agent/src/service/web/`, a type it names in `src/lib/operation-types.ts`,
+  then `agent/gate.sh gen`. A test fails on an action only one side knows.
 - **The dashboard modules — `src/modules/<id>/`**: one directory per category
   page, found by `import.meta.glob`, never listed. Each holds `manifest.ts`
   (label, lede, rail `order`, the tabs with the `nix` module ids each fronts),

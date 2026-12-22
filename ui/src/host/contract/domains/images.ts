@@ -1,5 +1,3 @@
-import { literal, obj, str } from '../../../lib/contract/decode'
-
 // /export/images.json — every container's image, from the two ends the flake
 // knows about.
 //
@@ -20,11 +18,9 @@ import { literal, obj, str } from '../../../lib/contract/decode'
 // base pinned in the configuration is also `updatable` — the Update button
 // moves it through the same agent, under the pin's id.
 
-const pinnedInShape = obj({
+export type PinnedIn = {
   /** Which repository holds the literal: the engine, or this box's configuration. */
-  repo: literal('engine', 'config'),
+  repo: 'engine' | 'config'
   /** Relative to that repository's root. */
-  path: str,
-})
-
-export type PinnedIn = ReturnType<typeof pinnedInShape>
+  path: string
+}

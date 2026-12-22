@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Catalog, CatalogEntry, CatalogNeed } from '../../server/catalog'
 import type { ModuleSwitch } from '../module-switch'
+import type { Catalog, CatalogEntry, CatalogNeed } from '../operation-types'
 import {
   dependentsOf,
   installPreview,

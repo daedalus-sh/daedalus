@@ -37,10 +37,6 @@ export function moduleById(id: string): ModuleManifest | undefined {
   return MODULES.find((m) => m.id === id)
 }
 
-export function isModuleId(id: unknown): id is string {
-  return typeof id === 'string' && MODULES.some((m) => m.id === id)
-}
-
 /** The tab a request for this module resolves to. '' for an unknown module. */
 export function resolveModuleTab(id: string, tab: string | undefined): string {
   const spec: PageSpec | undefined = moduleById(id)

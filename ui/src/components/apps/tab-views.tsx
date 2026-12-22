@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { AccessWindow } from '../../lib/access-window'
 import type { AppPatch } from '../../lib/apps/replies'
-import type { AppTabData } from '../../server/registry'
+import type { AppTabData } from '../../lib/operation-types'
 import { GuardedAwait } from '../error'
 import { ServiceLogs } from '../logs'
 import { BlockSkeleton, BoardsSkeleton, StripSkeleton } from '../skeleton'

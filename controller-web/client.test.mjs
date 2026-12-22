@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bind, bootstrap } from './client.ts'
-import operations from './operations.json' with { type: 'json' }
+import { bootstrap, operation } from './lib/operation.ts'
 
-const read = bind('settings.theme', 'R')
-const save = bind('settings.save_theme', 'W')
+const read = operation('settings.theme', 'R')
+const save = operation('settings.save_theme', 'W')
 const session = {
   version: 1,
   revision: 'fixture',
@@ -28,18 +27,8 @@ async function begin(t, respond, config = session) {
   await bootstrap()
   return requests
 }
-test('access, mode and operation name are independent', () => {
-  const exports = new Set()
-  for (const [id, [file, name, builder, mode]] of Object.entries(operations)) {
-    const key = file + '/' + name
-    assert.ok(!exports.has(key))
-    exports.add(key)
-    assert.equal(mode, builder === 'readFn' || id === 'apps.variable_reveal' ? 'R' : 'W')
-    // None since 6.4.5, when the legacy sign-in's identity.* went.
-    assert.notEqual(builder, 'publicFn', id)
-  }
-  assert.equal(operations['apps.variable_reveal'][2], 'adminFn')
-  assert.throws(() => bind('../settings', 'R'), { code: 'invalid' })
+test('an action is a name, never a path', () => {
+  assert.throws(() => operation('../settings', 'R'), { code: 'invalid' })
 })
 test('read and reversible change have distinct request identities', async (t) => {
   let theme = 'dark'
