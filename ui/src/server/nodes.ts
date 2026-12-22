@@ -19,9 +19,6 @@ import { adminFn, readFn } from './fn'
 // Behind Settings › Machines: the decisions about a machine, its policy, the
 // one-shot commands, the session host and the gateway's provider models and sync.
 
-/** A refusal with `retry` left what it was about as it was: the same page may try again. */
-type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string; retry?: true }
-
 const nodeId = asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id'))
 
 export const revokeNodeFn = adminFn
