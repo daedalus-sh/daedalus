@@ -74,9 +74,7 @@ fn a_token_is_read_from_one_bearer_header() {
 fn who_reads_the_logs_is_bound_to_the_credential() {
     let device = |digest: &str| Credential::Device {
         digest: digest.into(),
-        method: "GET".into(),
-        route: "/api/v1/logs".into(),
-        operation: None,
+        action: daedalus_controller_core::operations::find("logs.search").unwrap(),
     };
     let node = Credential::Node { digest: "a".into() };
     let id = "0123456789abcdef";

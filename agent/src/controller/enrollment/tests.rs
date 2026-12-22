@@ -481,7 +481,7 @@ fn grants_require_current_full_keys_and_fresh_consent_to_rejoin() -> Result<()> 
 
 #[test]
 fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
-    use daedalus_controller_core::operations::{Catalog, Endpoint, Mode};
+    use daedalus_controller_core::operations::{all, find, Mode};
     let db = Db::new()?;
     let (id, server) = (Identity::generate(), Identity::generate());
     let key = id.public_key().to_bytes();
@@ -503,13 +503,9 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
     let p = prove(&mut c, &id, invitation, Purpose::Device, None, 14)?;
     let digest = p.proof.challenge.hello.device_token_digest().unwrap();
     // The level is written with the invitation and gives nothing before the grant.
-    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
-    let me = Endpoint::Phone {
-        method: "GET".into(),
-        route: "/api/v1/me".into(),
-    };
-    let ask =
-        |c: &mut Controller, now| c.device_operation(&digest, &catalog, &me, "identity.me", now);
+    let offered = || all().filter(|a| a.phone.is_some());
+    let me = find("identity.me").unwrap();
+    let ask = |c: &mut Controller, now| c.device_operation(&digest, me, now);
     assert!(ask(&mut c, 14).is_err());
     c.enroll_local(p, || 14)?;
     let phone = c.open_link(key, Purpose::Device, 15)?;
@@ -517,40 +513,31 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
     assert!(c
         .machine_message(&phone, &key, grants::MachineMessage::Report, 15)
         .is_err());
-    assert!(c
-        .device_operation(&[0; 32], &catalog, &me, "identity.me", 15)
-        .is_err());
+    assert!(c.device_operation(&[0; 32], me, 15).is_err());
 
     // "Look" is every read of the phone's catalog and no write, "act" is all
     // of it, whatever the catalog says today.
     let allowed = |c: &mut Controller, now| -> Vec<Mode> {
-        catalog
-            .phone_operations()
-            .filter(|(e, op)| c.phone_operation(&phone, &catalog, e, op, now).is_ok())
-            .map(|(e, op)| catalog.lookup(e, op).unwrap().mode)
+        offered()
+            .filter(|a| c.phone_operation(&phone, a, now).is_ok())
+            .map(|a| a.mode)
             .collect()
     };
-    let all = catalog.phone_operations().count();
+    let every = offered().count();
     let reads = allowed(&mut c, 16);
-    assert!(!reads.is_empty() && reads.len() < all && reads.iter().all(|m| *m == Mode::Read));
+    assert!(!reads.is_empty() && reads.len() < every && reads.iter().all(|m| *m == Mode::Read));
     assert!(c
         .set_level(&[0; 32], &phone.exchange(), Level::Act, 16)
         .is_err());
     assert!(c.set_level(&OWNER, &[0; 32], Level::Act, 16).is_err());
     assert_eq!(allowed(&mut c, 16).len(), reads.len());
     c.set_level(&OWNER, &phone.exchange(), Level::Act, 16)?;
-    assert_eq!(allowed(&mut c, 17).len(), all);
+    assert_eq!(allowed(&mut c, 17).len(), every);
     c.set_level(&OWNER, &phone.exchange(), Level::Look, 17)?;
     assert_eq!(allowed(&mut c, 18).len(), reads.len());
-    // Never past the phone's own door.
-    for (endpoint, op) in [
-        (&Endpoint::Browser, "identity.me"),
-        (&me, "apply"),
-        (&me, "not.an.operation"),
-    ] {
-        assert!(c
-            .phone_operation(&phone, &catalog, endpoint, op, 18)
-            .is_err());
+    // Never past what is offered to a phone.
+    for action in all().filter(|a| a.phone.is_none()) {
+        assert!(c.phone_operation(&phone, action, 18).is_err());
     }
 
     assert!(c.store.device_seen(&phone.exchange())? == Some(("Phone".into(), None)));
@@ -574,7 +561,7 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
 
 #[test]
 fn a_phone_with_no_level_may_do_nothing_until_an_owner_chooses() -> Result<()> {
-    use daedalus_controller_core::operations::Catalog;
+    use daedalus_controller_core::operations::all;
     let db = Db::new()?;
     let (id, server) = (Identity::generate(), Identity::generate());
     let mut store = db.open()?;
@@ -583,11 +570,9 @@ fn a_phone_with_no_level_may_do_nothing_until_an_owner_chooses() -> Result<()> {
     let p = prove(&mut c, &id, invitation, Purpose::Device, None, 13)?;
     c.enroll_local(p, || 13)?;
     let phone = c.open_link(id.public_key().to_bytes(), Purpose::Device, 14)?;
-    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
     let allowed = |c: &mut Controller| {
-        catalog
-            .phone_operations()
-            .filter(|(e, op)| c.phone_operation(&phone, &catalog, e, op, 15).is_ok())
+        all()
+            .filter(|a| c.phone_operation(&phone, a, 15).is_ok())
             .count()
     };
     assert_eq!(allowed(&mut c), 0);

@@ -12,8 +12,7 @@ use std::{future::Future, pin::Pin};
 
 pub(super) type Run<'a> = Pin<Box<dyn Future<Output = Result<Outcome, OpError>> + Send + 'a>>;
 
-/// Every tool of `catalog/mcp.json` with a handler; both name the same
-/// tools (a test holds them equal).
+/// What each declared tool runs (a test holds the two to the same names).
 pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("alerts.recent", super::ops::alerts),
     ("aoe.history", aoe_history),

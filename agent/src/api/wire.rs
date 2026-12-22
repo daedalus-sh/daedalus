@@ -861,22 +861,6 @@ pub struct NodesFileWritten {
     pub run: Option<String>,
 }
 
-/// The device bearer stays in the HTTP adapter. This request cannot
-/// identify a legacy phone, browser session or machine.
-#[derive(Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EnrollmentDevice {
-    pub digest: String,
-    pub method: String,
-    pub route: String,
-    pub operation: Option<String>,
-}
-impl std::fmt::Debug for EnrollmentDevice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("EnrollmentDevice(..)")
-    }
-}
-
 /// `machines.unknown`: the machines' runs that ended `unknown`, newest
 /// first (store `unknown_runs`): sent without an answer and with nothing
 /// to inspect, so neither applied nor cancelled. Never sent again; the

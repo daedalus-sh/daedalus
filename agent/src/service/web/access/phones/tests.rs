@@ -604,21 +604,19 @@ async fn e2e_with_the_phones_library() -> Result<()> {
     assert_eq!(shown["key"], key);
     let mut digest = [0; 32];
     digest.copy_from_slice(&<sha2::Sha256 as sha2::Digest>::digest(token));
-    let catalog =
-        daedalus_controller_core::operations::Catalog::load().map_err(anyhow::Error::msg)?;
+    use daedalus_controller_core::operations::all;
+    let offered = || all().filter(|a| a.phone.is_some());
     let enrollment = f.gate.enrollment.as_ref().unwrap();
     let allowed = || {
-        let ops = catalog.phone_operations();
-        ops.filter(|(endpoint, op)| {
-            enrollment
-                .patient(|host| {
-                    host.inspect(|c, at| c.device_operation(&digest, &catalog, endpoint, op, at))
-                })
-                .is_ok()
-        })
-        .count()
+        offered()
+            .filter(|action| {
+                enrollment
+                    .patient(|host| host.inspect(|c, at| c.device_operation(&digest, action, at)))
+                    .is_ok()
+            })
+            .count()
     };
-    let all = catalog.phone_operations().count();
+    let all = offered().count();
     let look = allowed();
     assert!(look > 0 && look < all, "{look} of {all}");
     let row = f.list().await?["phones"][0].take();

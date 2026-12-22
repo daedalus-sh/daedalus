@@ -12,13 +12,12 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use daedalus_controller_core::operations::Access;
 use daedalus_deploy::apps::{App, Site};
 use daedalus_deploy::icons::{self, ExportHost, ExternalSite, IconRouteHost, Served, Workspace};
 use daedalus_deploy::ojson::OJson;
 use hyper::{header, HeaderMap, Response, StatusCode};
 
-use super::super::{access, full, refuse, sole, Body, Web};
+use super::super::{full, refuse, sole, Body, Web};
 use super::{files, reader, reader::Reader, sites};
 
 /// Which of the three routes a path is, with its parts.
@@ -96,10 +95,7 @@ async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> anyho
     if reader_request {
         return Ok(sole::reader(headers));
     }
-    Ok(matches!(
-        web.access.decide(headers, Access::SignIn).await?,
-        access::Decision::Allowed { .. }
-    ))
+    Ok(web.access.person(headers).await?.is_some())
 }
 
 /// The owned ledger's apps, by name; empty when it cannot be read.

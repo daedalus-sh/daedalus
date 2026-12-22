@@ -1,45 +1,73 @@
-//! The operation catalog: every operation, the doors it is reached by, its
-//! mode and who may call it. It proves nothing about a caller's identity.
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+//! Every action of the control plane, each declared once.
+//!
+//! An action is one entry in a domain's list (`operations/<domain>.rs`):
+//!
+//! ```text
+//! read("apps.get", Owner)                      its name, and who may use it
+//!     .takes("{ name: string }")               what it takes, in TypeScript
+//!     .answers("AppDetailData | null")         what it answers
+//!     .browser("registry", "fetchApp")         where it is offered
+//!     .ai(2, "One app: …", &[APP])
+//! ```
+//!
+//! `read` or `write` says whether it changes anything. Both ask who may use it,
+//! so an action nobody gave a role does not compile. A place it does not name
+//! does not offer it: the browser, the phone (`.phone`), an AI (`.ai`,
+//! `.game`), the command line (`.command`).
+//!
+//! What follows from the declaration and is written nowhere else:
+//! - who is let in: `admits` in `agent/src/controller/admission.rs`, the one
+//!   answer for a person, a device and a token;
+//! - the tool lists an AI reads ([`tools`]);
+//! - the browser's functions and their types (`ui/src/server/`), the tools
+//!   Settings lists (`ui/src/lib/mcp-tools.ts`) and the phone's names
+//!   (`PhoneOperation.swift`), written by `tests/generated.rs`.
+//!
+//! What it runs is in the agent (`service/web/operations.rs`,
+//! `service/web/mcp/tools.rs`); tests hold the two together. An AI's
+//! arguments are its own (`app` where the browser says `name`), so a tool
+//! carries its schema. The types name what `ui/src/lib/operation-types.ts`
+//! exports.
+use std::{collections::BTreeMap, sync::LazyLock};
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+mod apps;
+mod builds;
+mod claude;
+mod games;
+mod health;
+mod machines;
+mod modules;
+mod people;
+mod providers;
+mod site;
+mod updates;
+
+const DOMAINS: &[&[Action]] = &[
+    apps::ACTIONS,
+    builds::ACTIONS,
+    claude::ACTIONS,
+    games::ACTIONS,
+    health::ACTIONS,
+    machines::ACTIONS,
+    modules::ACTIONS,
+    people::ACTIONS,
+    providers::ACTIONS,
+    site::ACTIONS,
+    updates::ACTIONS,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    #[serde(rename = "R")]
     Read,
-    #[serde(rename = "W")]
     Write,
 }
+/// Who may use an action. It proves nobody's identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Policy {
-    SignIn,
-    Session,
-    Admin,
-    DeviceRead,
-    DeviceWrite,
-    TokenRead,
-    TokenWrite,
-}
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Endpoint {
-    Browser,
-    Phone { method: String, route: String },
-    Mcp { path: String, tool: String },
-}
-#[derive(Debug)]
-pub struct Adapter {
-    pub policy: Policy,
-    pub mode: Mode,
-}
-/// Minimum human access. Device, automation and MCP adapters remain
-/// separately scoped. Neither a transport nor a role proves identity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Access {
-    #[serde(rename = "signin")]
+    /// Anyone, signed in or not.
     SignIn,
-    #[serde(rename = "self")]
+    /// A member, for their own profile.
     OwnProfile,
-    #[serde(rename = "owner")]
     Owner,
 }
 impl Access {
@@ -51,215 +79,244 @@ impl Access {
         }
     }
 }
-pub struct Catalog {
-    access: BTreeMap<String, Access>,
-    rows: BTreeMap<Endpoint, BTreeMap<String, Adapter>>,
-    modes: BTreeMap<String, Mode>,
+
+/// One action. Built by [`read`] or [`write`], never by hand.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Action {
+    pub id: &'static str,
+    pub who: Access,
+    pub mode: Mode,
+    /// Its answer is a secret: a person's alone, never the networkless
+    /// reader's.
+    pub secret: bool,
+    /// TypeScript, empty when it takes nothing.
+    pub takes: &'static str,
+    pub answers: &'static str,
+    /// The page's module and function.
+    pub browser: Option<(&'static str, &'static str)>,
+    /// The phone's method and route under `/api/v1`. Actions that share one
+    /// are told apart by the body (`service/web/phone.rs`).
+    pub phone: Option<(&'static str, &'static str)>,
+    pub ai: Option<Tool>,
+    /// The command's words. No action has a command yet.
+    pub command: Option<&'static str>,
 }
-impl Catalog {
-    /// The browser's operations, by id.
-    pub fn browser(&self) -> impl Iterator<Item = (&str, &Adapter)> {
-        self.rows
-            .get(&Endpoint::Browser)
-            .into_iter()
-            .flatten()
-            .map(|(id, a)| (id.as_str(), a))
+/// An action as an AI is offered it.
+#[derive(Debug)]
+pub struct Tool {
+    /// The endpoint that lists it.
+    pub path: &'static str,
+    /// Its place in that list, whose order clients already read.
+    pub at: u8,
+    title: Option<&'static str>,
+    pub says: &'static str,
+    args: &'static [Arg],
+}
+/// One argument of a tool: its name and its JSON schema.
+#[derive(Debug)]
+pub struct Arg {
+    name: &'static str,
+    schema: &'static str,
+    needed: bool,
+}
+
+/// An action that changes nothing.
+///
+/// ```
+/// use daedalus_controller_core::operations::{read, Access};
+/// const LIST: daedalus_controller_core::operations::Action = read("apps.list", Access::Owner);
+/// assert_eq!(LIST.who, Access::Owner);
+/// ```
+///
+/// One nobody gave a role is no action:
+///
+/// ```compile_fail,E0061
+/// use daedalus_controller_core::operations::{read, Access};
+/// const LIST: daedalus_controller_core::operations::Action = read("apps.list");
+/// ```
+///
+/// Nor can one be written around it:
+///
+/// ```compile_fail,E0639
+/// use daedalus_controller_core::operations::{Access, Action, Mode};
+/// let action = Action {
+///     id: "apps.list", who: Access::Owner, mode: Mode::Read, secret: false, takes: "",
+///     answers: "", browser: None, phone: None, ai: None, command: None,
+/// };
+/// ```
+pub const fn read(id: &'static str, who: Access) -> Action {
+    Action {
+        id,
+        who,
+        mode: Mode::Read,
+        secret: false,
+        takes: "",
+        answers: "",
+        browser: None,
+        phone: None,
+        ai: None,
+        command: None,
     }
-    pub fn load() -> Result<Self, String> {
-        Self::with_roles(include_str!("../catalog/roles.json"))
+}
+/// An action that changes something.
+pub const fn write(id: &'static str, who: Access) -> Action {
+    Action {
+        mode: Mode::Write,
+        ..read(id, who)
     }
-    fn with_roles(roles: &str) -> Result<Self, String> {
-        let rows: Vec<(String, Access)> = serde_json::from_str(roles).map_err(|e| e.to_string())?;
-        let mut access = BTreeMap::new();
-        for (id, role) in rows {
-            if access.insert(id.clone(), role).is_some() {
-                return Err(format!("duplicate permission {id}"));
-            }
-        }
-        let mut catalog = Self {
-            access,
-            rows: BTreeMap::new(),
-            modes: BTreeMap::new(),
-        };
-        let browser: Vec<(String, String, String, String, Mode)> =
-            serde_json::from_str(include_str!("../catalog/browser.json"))
-                .map_err(|e| e.to_string())?;
-        let mut handlers = BTreeSet::new();
-        for (id, module, function, builder, mode) in browser {
-            if !handlers.insert((module, function)) {
-                return Err(format!("duplicate browser function {id}"));
-            }
-            let policy = match (builder.as_str(), id.as_str(), mode) {
-                // The sign-in page's shell. The legacy sign-in's four
-                // (identity.*) went in 6.4.5, with every publicFn.
-                ("readFn", "shell.login_shell", Mode::Read) => Policy::SignIn,
-                ("readFn", _, Mode::Read) => Policy::Session,
-                ("adminFn", _, _) => Policy::Admin,
-                _ => return Err(format!("invalid browser policy {id}")),
-            };
-            catalog.add(Endpoint::Browser, &id, mode, policy)?;
-        }
-        let phone: Vec<(String, String, String, Mode)> =
-            serde_json::from_str(include_str!("../catalog/phone.json"))
-                .map_err(|e| e.to_string())?;
-        for (method, route, targets, mode) in phone {
-            let policy = match (method.as_str(), mode) {
-                ("GET", Mode::Read) => Policy::DeviceRead,
-                ("POST", Mode::Write) => Policy::DeviceWrite,
-                _ => return Err(format!("invalid phone policy {route}")),
-            };
-            let endpoint = Endpoint::Phone { method, route };
-            if catalog.rows.contains_key(&endpoint) {
-                return Err("duplicate phone route".into());
-            }
-            for id in targets.split(" / ") {
-                catalog.add(endpoint.clone(), id, mode, policy)?;
-            }
-        }
-        let tools: Vec<(String, String, String, Mode)> =
-            serde_json::from_str(include_str!("../catalog/mcp.json")).map_err(|e| e.to_string())?;
-        for (path, tool, id, mode) in tools {
-            if !matches!(path.as_str(), "/mcp" | "/mcp/league" | "/mcp/aoe") {
-                return Err("unknown MCP endpoint".into());
-            }
-            let policy = match mode {
-                Mode::Read => Policy::TokenRead,
-                Mode::Write => Policy::TokenWrite,
-            };
-            let endpoint = Endpoint::Mcp { path, tool };
-            if catalog.rows.contains_key(&endpoint) {
-                return Err("duplicate MCP tool".into());
-            }
-            catalog.add(endpoint, &id, mode, policy)?;
-        }
-        if catalog.access.keys().ne(catalog.modes.keys()) {
-            return Err("operation permissions incomplete".into());
-        }
-        Ok(catalog)
+}
+impl Action {
+    pub const fn secret(mut self) -> Self {
+        self.secret = true;
+        self
     }
-    fn add(
-        &mut self,
-        endpoint: Endpoint,
-        id: &str,
-        mode: Mode,
-        policy: Policy,
-    ) -> Result<(), String> {
-        if !id.starts_with(|c: char| c.is_ascii_lowercase())
-            || !id
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.".contains(&c))
-        {
-            return Err(format!("invalid operation {id}"));
-        }
-        if *self.modes.entry(id.into()).or_insert(mode) != mode {
-            return Err(format!("conflicting modes {id}"));
-        }
-        let access = self
-            .access
-            .get(id)
-            .ok_or_else(|| format!("missing role {id}"))?;
-        if !matches!(
-            (access, policy, id),
-            (Access::SignIn, Policy::SignIn, _)
-                | (
-                    Access::OwnProfile,
-                    Policy::Session,
-                    "profile.account" | "profile.profile"
-                )
-                | (
-                    Access::Owner,
-                    Policy::Session
-                        | Policy::Admin
-                        | Policy::DeviceRead
-                        | Policy::DeviceWrite
-                        | Policy::TokenRead
-                        | Policy::TokenWrite,
-                    _
-                )
-        ) {
-            return Err(format!("incompatible role {id}"));
-        }
-        let row = Adapter { policy, mode };
-        if self
-            .rows
-            .entry(endpoint)
-            .or_default()
-            .insert(id.into(), row)
-            .is_some()
-        {
-            return Err(format!("duplicate operation {id}"));
-        }
-        Ok(())
+    pub const fn takes(mut self, types: &'static str) -> Self {
+        self.takes = types;
+        self
     }
-    /// The endpoint and adapter of the MCP tool `tool` (tool names are unique
-    /// across the three endpoints).
-    pub fn mcp_tool(&self, tool: &str) -> Option<(Endpoint, &Adapter)> {
-        self.rows.iter().find_map(|(endpoint, row)| match endpoint {
-            Endpoint::Mcp { tool: t, .. } if t == tool => {
-                row.values().next().map(|a| (endpoint.clone(), a))
-            }
-            _ => None,
-        })
+    pub const fn answers(mut self, types: &'static str) -> Self {
+        self.answers = types;
+        self
     }
-    /// Only phone routes have device scopes. Keep the operation id with its
-    /// method and route when the owner reviews the assignment.
-    pub fn phone_operations(&self) -> impl Iterator<Item = (&Endpoint, &str)> {
-        self.rows
+    pub const fn browser(mut self, module: &'static str, function: &'static str) -> Self {
+        self.browser = Some((module, function));
+        self
+    }
+    pub const fn phone(mut self, method: &'static str, route: &'static str) -> Self {
+        self.phone = Some((method, route));
+        self
+    }
+    pub const fn command(mut self, words: &'static str) -> Self {
+        self.command = Some(words);
+        self
+    }
+    /// A tool of `/mcp`.
+    pub const fn ai(mut self, at: u8, says: &'static str, args: &'static [Arg]) -> Self {
+        self.ai = Some(Tool {
+            path: "/mcp",
+            at,
+            title: None,
+            says,
+            args,
+        });
+        self
+    }
+    /// A tool of a game's own endpoint.
+    pub const fn game(
+        mut self,
+        path: &'static str,
+        at: u8,
+        title: &'static str,
+        says: &'static str,
+        args: &'static [Arg],
+    ) -> Self {
+        self.ai = Some(Tool {
+            path,
+            at,
+            title: Some(title),
+            says,
+            args,
+        });
+        self
+    }
+}
+const fn need(name: &'static str, schema: &'static str) -> Arg {
+    Arg {
+        name,
+        schema,
+        needed: true,
+    }
+}
+const fn may(name: &'static str, schema: &'static str) -> Arg {
+    Arg {
+        name,
+        schema,
+        needed: false,
+    }
+}
+
+static ALL: LazyLock<BTreeMap<&'static str, &'static Action>> = LazyLock::new(|| {
+    DOMAINS
+        .iter()
+        .flat_map(|d| d.iter())
+        .map(|a| (a.id, a))
+        .collect()
+});
+/// Every action, by name.
+pub fn all() -> impl Iterator<Item = &'static Action> {
+    ALL.values().copied()
+}
+pub fn find(id: &str) -> Option<&'static Action> {
+    ALL.get(id).copied()
+}
+/// The actions an AI is offered at `path`, in their order.
+pub fn offered(path: &str) -> Vec<(&'static Action, &'static Tool)> {
+    let mut list: Vec<_> = all()
+        .filter_map(|a| Some((a, a.ai.as_ref().filter(|t| t.path == path)?)))
+        .collect();
+    list.sort_by_key(|(_, tool)| tool.at);
+    list
+}
+/// The `tools` array of `path`, as `tools/list` answers it.
+pub fn tools(path: &str) -> String {
+    let each: Vec<String> = offered(path).iter().map(|(a, t)| t.json(a)).collect();
+    format!("[{}]", each.join(","))
+}
+fn quote(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+impl Tool {
+    fn json(&self, action: &Action) -> String {
+        let join = |each: Vec<String>| each.join(",");
+        let properties = join(
+            self.args
+                .iter()
+                .map(|a| format!("{}:{}", quote(a.name), a.schema))
+                .collect(),
+        );
+        let needed: Vec<String> = self
+            .args
             .iter()
-            .filter(|(endpoint, _)| matches!(endpoint, Endpoint::Phone { .. }))
-            .flat_map(|(endpoint, rows)| rows.keys().map(move |id| (endpoint, id.as_str())))
-    }
-    pub fn lookup(&self, endpoint: &Endpoint, id: &str) -> Option<&Adapter> {
-        self.rows.get(endpoint)?.get(id)
-    }
-    pub fn access(&self, id: &str) -> Option<Access> {
-        self.access.get(id).copied()
-    }
-    pub fn operation_count(&self) -> usize {
-        self.modes.len()
+            .filter(|a| a.needed)
+            .map(|a| quote(a.name))
+            .collect();
+        let required = if needed.is_empty() {
+            String::new()
+        } else {
+            format!(",\"required\":[{}]", join(needed))
+        };
+        let schema = format!(
+            "{{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{{{properties}}}{required}}}"
+        );
+        let (name, says) = (quote(action.id), quote(self.says));
+        let reads = action.mode == Mode::Read;
+        match self.title {
+            None => {
+                let destroys = if reads {
+                    ""
+                } else {
+                    ",\"destructiveHint\":true"
+                };
+                format!(
+                    "{{\"name\":{name},\"description\":{says},\"inputSchema\":{schema},\"annotations\":{{\"readOnlyHint\":{reads}{destroys},\"title\":{says}}},\"execution\":{{\"taskSupport\":\"forbidden\"}}}}"
+                )
+            }
+            // A game's one write saves a name, and saving it again changes nothing.
+            Some(title) => {
+                let again = if reads {
+                    ""
+                } else {
+                    ",\"destructiveHint\":false,\"idempotentHint\":true"
+                };
+                format!(
+                    "{{\"name\":{name},\"title\":{},\"description\":{says},\"inputSchema\":{schema},\"annotations\":{{\"readOnlyHint\":{reads}{again},\"openWorldHint\":false}},\"execution\":{{\"taskSupport\":\"forbidden\"}}}}",
+                    quote(title)
+                )
+            }
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn permissions_are_complete_and_closed() {
-        let raw = include_str!("../catalog/roles.json");
-        assert!(Catalog::with_roles("[]").is_err());
-        for invalid in [
-            raw.replace("apps.list", "other"),
-            raw.replace("apps.list", "apps.get"),
-            raw.replace("owner", "self"),
-            raw.replace("owner", "guest"),
-        ] {
-            assert!(Catalog::with_roles(&invalid).is_err());
-        }
-    }
-    #[test]
-    fn adapters_are_scoped_to_their_entry_point() {
-        let catalog = Catalog::load().unwrap();
-        assert_eq!(catalog.operation_count(), 177);
-        assert_eq!(catalog.rows.len(), 1 + 23 + 49);
-        assert_eq!(catalog.rows[&Endpoint::Browser].len(), 155);
-        let reveal = catalog
-            .lookup(&Endpoint::Browser, "apps.variable_reveal")
-            .unwrap();
-        assert_eq!((reveal.mode, reveal.policy), (Mode::Read, Policy::Admin));
-        assert!(catalog.lookup(&Endpoint::Browser, "aoe.screen").is_none());
-        let phone = Endpoint::Phone {
-            method: "POST".into(),
-            route: "/api/v1/updates/run".into(),
-        };
-        assert_eq!(
-            catalog.lookup(&phone, "image.update").unwrap().policy,
-            Policy::DeviceWrite
-        );
-        assert!(catalog.lookup(&phone, "apply").is_none());
-        let mcp = Endpoint::Mcp {
-            path: "/mcp/league".into(),
-            tool: "aoe.name".into(),
-        };
-        assert!(catalog.lookup(&mcp, "aoe.name").is_none());
-    }
-}
+mod tests;

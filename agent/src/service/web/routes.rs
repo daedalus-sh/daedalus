@@ -1,18 +1,19 @@
 //! Only named resources are served. No path
 //! normalization by the receiving server can expand this allow-list.
-use daedalus_controller_core::operations::{Catalog, Endpoint, Mode, Policy};
+use crate::controller::admission::{admits, Caller};
+use daedalus_controller_core::operations::{find, Action};
 use hyper::Method;
-#[derive(Debug, PartialEq)]
-pub(super) enum Route<'a> {
-    Operation(&'a str),
+#[derive(Debug)]
+pub(super) enum Route {
+    Operation(&'static Action),
     Bootstrap,
     Viewer,
-    Reader(&'a str),
+    Reader(&'static Action),
     Resource,
     Page,
     Missing,
 }
-pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Route<'a> {
+pub(super) fn route(method: &Method, path: &str) -> Route {
     use Route::*;
     if !path.starts_with('/')
         || path.contains("//")
@@ -25,17 +26,13 @@ pub(super) fn route<'a>(catalog: &Catalog, method: &Method, path: &'a str) -> Ro
         if method == Method::GET && id == "bootstrap" {
             return Bootstrap;
         }
-        if method == Method::GET
-            && catalog.lookup(&Endpoint::Browser, id).is_some_and(|a| {
-                a.mode == Mode::Read && matches!(a.policy, Policy::Session | Policy::SignIn)
-            })
-        {
-            return Reader(id);
-        }
-        if method == Method::POST && catalog.lookup(&Endpoint::Browser, id).is_some() {
-            return Operation(id);
-        }
-        return Missing;
+        return match find(id).filter(|a| a.browser.is_some()) {
+            Some(action) if method == Method::POST => Operation(action),
+            Some(action) if method == Method::GET && admits(action, Caller::Reader) => {
+                Reader(action)
+            }
+            _ => Missing,
+        };
     }
     if path == "/api/log-viewer" && method == Method::POST {
         return Viewer;

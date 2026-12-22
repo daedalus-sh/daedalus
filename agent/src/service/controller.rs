@@ -195,23 +195,11 @@ impl ControllerDoors {
         // (and started again by systemd), never a green unit behind a 502.
         // A panic on the adapter's thread aborts the process (the release
         // profile's `panic = "abort"`).
-        let web_configured = std::env::var_os("DAEDALUS_WEB_SOCKET").is_some();
-        let web = match daedalus_controller_core::operations::Catalog::load() {
-            Ok(catalog) => {
-                tracing::info!(
-                    operations = catalog.operation_count(),
-                    "operation catalog ready"
-                );
-                super::web::Server::start(catalog).context("the web adapter")?
-            }
-            Err(error) if web_configured => {
-                anyhow::bail!("the web adapter: operation catalog unavailable: {error}")
-            }
-            Err(error) => {
-                tracing::error!(%error, "operation catalog unavailable");
-                None
-            }
-        };
+        tracing::info!(
+            operations = daedalus_controller_core::operations::all().count(),
+            "operation catalog ready"
+        );
+        let web = super::web::Server::start().context("the web adapter")?;
         // A healthy page alone cannot acknowledge a new controller.
         // Invocation identity prevents reusing an earlier process's receipt.
         if ready && web.is_some() {

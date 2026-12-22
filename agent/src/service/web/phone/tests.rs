@@ -6,7 +6,6 @@ use super::*;
 use std::sync::Mutex;
 
 const FIXTURES: &str = include_str!("fixtures.json");
-const PHONE_JSON: &str = include_str!("../../../../controller-core/catalog/phone.json");
 const WRITES: &[&str] = &[
     "apply.discard",
     "machine.command",
@@ -259,7 +258,7 @@ fn call_of(case: &J) -> Call {
         None => json!({}),
     };
     Call {
-        op: selected(ROUTES[i].2, &body).unwrap(),
+        op: selected(&ROUTES[i].ops, &body).unwrap().id,
         params,
         query: query_of(&string(field(case, "query"))).unwrap(),
         body,
@@ -306,7 +305,7 @@ async fn every_fixture_answers_as_the_app_does() {
     // logs (`door.rs`).
     let want: std::collections::BTreeSet<_> = ROUTES
         .iter()
-        .flat_map(|(_, _, ops)| ops.iter().copied())
+        .flat_map(|r| r.ops.iter().map(|a| a.id))
         .filter(|op| !matches!(*op, "logs.search" | "errors.summary"))
         .collect();
     assert_eq!(seen, want);
@@ -458,28 +457,22 @@ async fn the_writes_name_their_targets_to_the_shared_operation() {
 }
 
 #[test]
-fn the_routes_are_the_catalog_s() {
-    let rows: Vec<(String, String, String, String)> = serde_json::from_str(PHONE_JSON).unwrap();
-    assert_eq!(rows.len(), ROUTES.len());
-    for ((m, path, ops, _), (method, route, these)) in rows.iter().zip(ROUTES) {
-        assert_eq!(m, method);
-        assert_eq!(path, &format!("{PREFIX}{route}"));
-        assert_eq!(ops, &these.join(" / "));
-    }
-}
-
-#[test]
 fn a_body_selects_among_a_routes_operations() {
+    let ask = |path: &str, body: Value| {
+        let (i, _) = matched("POST", &format!("{PREFIX}{path}")).unwrap();
+        selected(&ROUTES[i].ops, &body).map(|a| a.id)
+    };
+    let queue = |body| ask("/updates/queue", body);
+    assert_eq!(queue(json!({"add": {}})), Some("updates.queue_add"));
     assert_eq!(
-        selected(ROUTES[8].2, &json!({"remove": "gatus"})),
+        queue(json!({"remove": "gatus"})),
         Some("updates.queue_remove")
     );
-    assert_eq!(
-        selected(ROUTES[9].2, &json!({"targets": []})),
-        Some("image.update")
-    );
-    assert_eq!(selected(ROUTES[9].2, &json!({})), Some("updates.queue_run"));
-    assert_eq!(selected(ROUTES[9].2, &json!([])), None);
+    assert_eq!(queue(json!({"clear": true})), Some("updates.queue_clear"));
+    let run = |body| ask("/updates/run", body);
+    assert_eq!(run(json!({"targets": []})), Some("image.update"));
+    assert_eq!(run(json!({})), Some("updates.queue_run"));
+    assert_eq!(run(json!([])), None);
 }
 
 #[test]

@@ -1,6 +1,8 @@
 //! What the controller answers in the app's place: the bootstrap and the
 //! reader channel's token. The phone API's half is `phone/door.rs`.
 use super::*;
+use crate::controller::admission::{admits, Caller};
+use daedalus_controller_core::operations::all;
 
 /// The reader token's env file (`READER_TOKEN=…`), the one the shotter's
 /// browser is handed (nix `modules/shotter`).
@@ -13,18 +15,6 @@ pub(super) fn reader(headers: &hyper::HeaderMap) -> bool {
     let mut all = headers.get_all("x-reader-token").iter();
     let token = all.next().and_then(|v| v.to_str().ok()).unwrap_or_default();
     all.next().is_none() && !token.is_empty() && mcp::gate::held(TOKEN, "READER_TOKEN=", token)
-}
-
-/// Whether an operation is a reader's: a read whose policy is a session's.
-/// An administrator's read (a revealed variable) is a person's alone.
-fn reads(a: &daedalus_controller_core::operations::Adapter) -> bool {
-    use daedalus_controller_core::operations::{Mode, Policy};
-    a.mode == Mode::Read && matches!(a.policy, Policy::Session | Policy::SignIn)
-}
-
-/// Whether a reader may ask for `id` at all.
-pub(super) fn readable(catalog: &Catalog, id: &str) -> bool {
-    catalog.browser().any(|(row, a)| row == id && reads(a))
 }
 
 /// `GET /operations/bootstrap`: the page's revision and the operations it may
@@ -44,23 +34,14 @@ pub(super) async fn bootstrap(
     } else {
         gate.person(headers).await?
     };
-    let allowed: Vec<&str> = web
-        .catalog
-        .browser()
-        .filter(|(id, a)| {
-            if by_reader {
-                return reads(a);
-            }
-            let Some(access) = web.catalog.access(id) else {
-                return false;
-            };
-            access == Access::SignIn
-                || person
-                    .as_ref()
-                    .is_some_and(|(_, role)| daedalus_people::permits(*role, access))
-        })
-        .filter(|(id, _)| operations::handler(id).is_some())
-        .map(|(id, _)| id)
+    let caller = match &person {
+        _ if by_reader => Caller::Reader,
+        Some((_, role)) => Caller::Person(*role),
+        None => Caller::Stranger,
+    };
+    let allowed: Vec<&str> = all()
+        .filter(|a| admits(a, caller) && operations::handler(a.id).is_some())
+        .map(|a| a.id)
         .collect();
     let mut value = serde_json::json!({
         "version": 1,

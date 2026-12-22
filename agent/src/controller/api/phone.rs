@@ -1,5 +1,6 @@
 //! Which device or installed phone a phone API request comes from, read under
 //! the enrollment witness; grants nothing (service/web/phone/door.rs).
+use daedalus_controller_core::operations::Action;
 
 #[cfg(target_os = "linux")]
 fn preserved_by<T>(
@@ -48,13 +49,12 @@ pub(crate) fn preserved(_: &str) -> anyhow::Result<Option<(String, String, Strin
     Ok(None)
 }
 
-/// The paired phone its token digest names, allowed this operation now: its
-/// id, and the name its owner approved it under.
+/// The paired device its token's digest names, allowed this action now: its id,
+/// and the name its owner approved it under.
 #[cfg(target_os = "linux")]
-pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(String, String)> {
+pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, String)> {
     use crate::controller::enrollment::host::Host;
     use anyhow::{ensure, Context};
-    use daedalus_controller_core::operations::{Catalog, Endpoint};
     use daedalus_store::Store;
     use std::{env, path::PathBuf};
     let path = |name| {
@@ -63,25 +63,9 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
             .filter(|p| p.is_absolute())
             .context("missing enrollment path")
     };
-    ensure!(p.digest.len() == 64, "invalid device lookup");
+    ensure!(token.len() == 64, "invalid device lookup");
     let mut digest = [0; 32];
-    hex::decode_to_slice(&p.digest, &mut digest)?;
-    let catalog = Catalog::load().map_err(anyhow::Error::msg)?;
-    let endpoint = Endpoint::Phone {
-        method: p.method.clone(),
-        route: p.route.clone(),
-    };
-    let mut ops = catalog
-        .phone_operations()
-        .filter(|(e, _)| *e == &endpoint)
-        .map(|(_, op)| op);
-    let first = ops.next().context("unknown phone route")?;
-    let op = if ops.next().is_none() {
-        ensure!(p.operation.is_none(), "unexpected phone operation");
-        first
-    } else {
-        p.operation.as_deref().context("missing phone operation")?
-    };
+    hex::decode_to_slice(token, &mut digest)?;
     let identity =
         crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
     let file = path("DAEDALUS_CONTROLLER_STORE")?;
@@ -97,7 +81,7 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
         store: &mut store,
     };
     let (id, exchange, name, due) = host.inspect(|c, at| {
-        let (key, exchange) = c.device_operation(&digest, &catalog, &endpoint, op, at)?;
+        let (key, exchange) = c.device_operation(&digest, action, at)?;
         let (name, seen) = c
             .store
             .device_seen(&exchange)?
@@ -125,6 +109,6 @@ pub(crate) fn device(p: &super::wire::EnrollmentDevice) -> anyhow::Result<(Strin
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn device(_: &super::wire::EnrollmentDevice) -> anyhow::Result<(String, String)> {
+pub(crate) fn device(_: &str, _: &Action) -> anyhow::Result<(String, String)> {
     anyhow::bail!("no local enrollment")
 }

@@ -7,7 +7,7 @@ use super::{
     *,
 };
 use crate::{controller::authority::Authority, node::enroll::Remote};
-use daedalus_controller_core::operations::{Catalog, Endpoint};
+use daedalus_controller_core::operations::Action;
 use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::enrollment::grants::manager::Record;
 use std::{
@@ -136,14 +136,8 @@ impl Host<'_> {
     pub fn grants(&mut self, session: &[u8; 32]) -> Result<Vec<Record>> {
         self.inspect(|c, at| c.store.owner_grants(&c.authority(), session, at, TIMING))
     }
-    pub fn phone_operation(
-        &mut self,
-        link: &Link,
-        catalog: &Catalog,
-        endpoint: &Endpoint,
-        op: &str,
-    ) -> Result<i64> {
-        self.inspect(|c, at| c.phone_operation(link, catalog, endpoint, op, at))
+    pub fn phone_operation(&mut self, link: &Link, action: &Action) -> Result<i64> {
+        self.inspect(|c, at| c.phone_operation(link, action, at))
     }
     pub fn revoke(&mut self, session: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
         self.run(|c, at| c.revoke_enrollment(session, exchange, at))

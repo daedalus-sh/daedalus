@@ -607,17 +607,17 @@ mod tests {
 
     #[test]
     fn named_operations_are_bound_to_owner_only_handlers() {
-        use daedalus_controller_core::operations::{Access, Catalog, Endpoint};
-        let catalog = Catalog::load().unwrap();
+        use daedalus_controller_core::operations::{find, Access};
         for id in [
             "modules.tabs",
             "modules.page",
             "modules.action_preview",
             "modules.action_run",
         ] {
-            assert!(catalog.lookup(&Endpoint::Browser, id).is_some());
+            let action = find(id).unwrap();
+            assert!(action.browser.is_some());
             assert!(super::super::operations::handler(id).is_some());
-            assert_eq!(catalog.access(id), Some(Access::Owner));
+            assert_eq!(action.who, Access::Owner);
         }
     }
 

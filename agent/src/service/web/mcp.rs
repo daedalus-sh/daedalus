@@ -9,7 +9,8 @@
 //! under its own key of the request's grant.
 use super::reports::{self, J};
 use super::{operations, Body};
-use daedalus_controller_core::operations::{Catalog, Mode};
+use crate::controller::admission::{admits, Caller};
+use daedalus_controller_core::operations as declared;
 use hyper::{header, HeaderMap, Response, StatusCode};
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -44,9 +45,6 @@ pub(super) use writes::{
     Flow, PinRun,
 };
 
-/// The tool lists, as `tools/list` answers them: the catalog's copy, which 6.9.1's
-/// check holds equal to Node's.
-const LISTS: &str = include_str!("../../../controller-core/catalog/mcp-tools.json");
 /// Each endpoint's `initialize` result but its protocol version, as Node
 /// answers it (`mcp/protocol.json`, recorded from the app, holds it).
 const SERVERS: &str = include_str!("mcp/servers.json");
@@ -70,14 +68,12 @@ struct Server {
     schemas: BTreeMap<String, J>,
 }
 static DOOR: LazyLock<BTreeMap<&'static str, Server>> = LazyLock::new(|| {
-    let lists: BTreeMap<String, Box<RawValue>> =
-        serde_json::from_str(LISTS).expect("catalog/mcp-tools.json");
     let servers: BTreeMap<String, Box<RawValue>> =
         serde_json::from_str(SERVERS).expect("mcp/servers.json");
     PATHS
         .iter()
         .map(|path| {
-            let tools = lists[*path].get().to_owned();
+            let tools = declared::tools(path);
             let rest = servers[*path].get();
             let rest = rest
                 .strip_prefix('{')
@@ -249,23 +245,13 @@ pub(super) fn handler(tool: &str) -> Option<Tool> {
 }
 /// The reply to a call, for a token the gate proved with `scope` (`read` or
 /// `write`).
-pub(super) async fn answer(
-    ctx: &operations::Context,
-    catalog: &Catalog,
-    call: Call,
-    scope: &str,
-) -> Response<Body> {
+pub(super) async fn answer(ctx: &operations::Context, call: Call, scope: &str) -> Response<Body> {
     match call.kind {
-        Kind::Batch(calls) => batch::answer(ctx, catalog, calls, scope).await,
-        _ => json(&one_answer(ctx, catalog, call, scope).await),
+        Kind::Batch(calls) => batch::answer(ctx, calls, scope).await,
+        _ => json(&one_answer(ctx, call, scope).await),
     }
 }
-async fn one_answer(
-    ctx: &operations::Context,
-    catalog: &Catalog,
-    call: Call,
-    scope: &str,
-) -> String {
+async fn one_answer(ctx: &operations::Context, call: Call, scope: &str) -> String {
     let server = &DOOR[call.path];
     let result = match call.kind {
         Kind::Batch(_) => unreachable!("only individual requests have a reply"),
@@ -293,7 +279,7 @@ async fn one_answer(
             "MCP error -32602: Input validation error: Invalid arguments for tool {name}: {issues}"
         ))
         .result(),
-        Kind::Tool { name, args } => run(ctx, catalog, &name, args, scope)
+        Kind::Tool { name, args } => run(ctx, &name, args, scope)
             .await
             .unwrap_or_else(|e| Outcome::refuse(e.reason()))
             .result(),
@@ -307,19 +293,13 @@ async fn one_answer(
 /// token before any work, in the app's words (`lib/mcp.ts` `scopeRefusal`).
 async fn run(
     ctx: &operations::Context,
-    catalog: &Catalog,
     name: &str,
     args: J,
     scope: &str,
 ) -> Result<Outcome, operations::OpError> {
     let write = scope == "write";
-    let writes = catalog
-        .mcp_tool(name)
-        .ok_or(operations::OpError::Failed)?
-        .1
-        .mode
-        == Mode::Write;
-    if writes && !write {
+    let action = declared::find(name).ok_or(operations::OpError::Failed)?;
+    if !admits(action, Caller::Token { writes: write }) {
         return Ok(Outcome::refuse(format!(
             "{name} needs a write token; this token is read-only, so nothing was done."
         )));

@@ -635,15 +635,15 @@ mod tests {
     /// operation the catalog lacks.
     #[test]
     fn every_browser_operation_has_a_handler() {
-        let catalog = daedalus_controller_core::operations::Catalog::load().unwrap();
-        let without: Vec<&str> = catalog
-            .browser()
-            .map(|(id, _)| id)
+        use daedalus_controller_core::operations::{all, find};
+        let without: Vec<&str> = all()
+            .filter(|a| a.browser.is_some())
+            .map(|a| a.id)
             .filter(|id| handler(id).is_none())
             .collect();
         assert!(without.is_empty(), "{without:?}");
         for (id, _) in HANDLERS {
-            assert!(catalog.browser().any(|(row, _)| row == *id), "{id}");
+            assert!(find(id).is_some_and(|a| a.browser.is_some()), "{id}");
         }
     }
 

@@ -93,7 +93,6 @@ pub(super) fn refused() -> Response<Body> {
 /// admission key from the grant's nonce and stable ordinal, never user IDs.
 pub(super) async fn answer(
     ctx: &operations::Context,
-    catalog: &Catalog,
     calls: Vec<Call>,
     scope: &str,
 ) -> Response<Body> {
@@ -111,7 +110,7 @@ pub(super) async fn answer(
     }
     let mut replies = Vec::with_capacity(calls.len());
     for (index, call) in calls.into_iter().enumerate() {
-        let answer = one_answer(ctx, catalog, call, scope);
+        let answer = one_answer(ctx, call, scope);
         replies.push(if let Some(g) = &grant {
             GRANT
                 .scope(
@@ -246,13 +245,8 @@ mod tests {
             let Plan::Rust(call) = plan_for(batch) else {
                 panic!("batch not owned")
             };
-            let reply = super::super::answer(
-                &operations::Context::configured(),
-                &Catalog::load().unwrap(),
-                call,
-                "read",
-            )
-            .await;
+            let reply =
+                super::super::answer(&operations::Context::configured(), call, "read").await;
             let bytes = reply.into_body().collect().await.unwrap().to_bytes();
             assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), want);
         }
@@ -288,13 +282,7 @@ mod reads {
         let Plan::Rust(call) = plan_for(body) else {
             panic!("read escaped Rust")
         };
-        let response = super::super::answer(
-            &operations::Context::configured(),
-            &Catalog::load().unwrap(),
-            call,
-            "read",
-        )
-        .await;
+        let response = super::super::answer(&operations::Context::configured(), call, "read").await;
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
         serde_json::from_slice(&bytes).unwrap()
     }

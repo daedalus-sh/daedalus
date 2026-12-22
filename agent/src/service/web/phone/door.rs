@@ -12,6 +12,7 @@
 //! key or body field is a `bad_request`, and the sentences are those the app's
 //! schemas gave (`refusals.json`, written by the schemas themselves).
 use super::*;
+use crate::controller::admission::{admits, Caller};
 use crate::service::web::daily::diagnostics::{self, Input, Recheck};
 use sha2::{Digest, Sha256};
 
@@ -48,9 +49,7 @@ fn device(token: &str) -> bool {
 enum Credential {
     Device {
         digest: String,
-        method: String,
-        route: String,
-        operation: Option<String>,
+        action: &'static Action,
     },
     Node {
         digest: String,
@@ -59,23 +58,11 @@ enum Credential {
 impl Credential {
     /// The machine it proves now, asked fresh; None on any doubt.
     async fn who(&self) -> Option<Who> {
-        use crate::api::wire::EnrollmentDevice;
         use crate::controller::api::phone;
         let credential = self.clone();
         tokio::task::spawn_blocking(move || match credential {
-            Self::Device {
-                digest,
-                method,
-                route,
-                operation,
-            } => {
-                let (id, name) = phone::device(&EnrollmentDevice {
-                    digest,
-                    method,
-                    route,
-                    operation,
-                })
-                .ok()?;
+            Self::Device { digest, action } => {
+                let (id, name) = phone::device(&digest, action).ok()?;
                 machine_id(&id).then(|| Who {
                     name,
                     id,
@@ -160,24 +147,22 @@ async fn asked(
         // Refused alike, whatever was wrong: a device learns nothing of the
         // routes or of what a body lacks before it is known.
         let (i, _) = route.as_ref().ok_or_else(denied)?;
-        let (method, path, ops) = ROUTES[*i];
+        let Route { path, ops, .. } = &ROUTES[*i];
         if !device(&token) {
             return Err(denied().into());
         }
-        let operation = if ops.len() > 1 {
+        let action = if let [one] = ops.as_slice() {
+            one
+        } else {
             let read = read(body.take()).await.map_err(|_| denied())?;
             check_body(path, &read).map_err(|_| denied())?;
             let op = selected(ops, &read).ok_or_else(denied)?;
             early = Some(read);
-            Some(op.to_owned())
-        } else {
-            None
+            op
         };
         Credential::Device {
             digest: sha(&token),
-            method: method.into(),
-            route: format!("{PREFIX}{path}"),
-            operation,
+            action,
         }
     } else if token.starts_with("dnode_") {
         Credential::Node {
@@ -188,8 +173,8 @@ async fn asked(
     };
     let node = credential.who().await.ok_or_else(denied)?;
     let (i, params) = route.ok_or_else(|| Fail::new("not_found", "No such route."))?;
-    let (method, path, ops) = ROUTES[i];
-    let write = method == "POST";
+    let Route { method, path, ops } = &ROUTES[i];
+    let write = *method == "POST";
     check_params(&params)?;
     let query = query_of(parts.uri.query().unwrap_or_default())
         .map_err(|k| Fail::new("bad_request", format!("query: {k} is given twice")))?;
@@ -203,7 +188,11 @@ async fn asked(
         }
         None => json!({}),
     };
-    let op = selected(ops, &body).ok_or_else(Fail::failed)?;
+    let action = selected(ops, &body).ok_or_else(Fail::failed)?;
+    if matches!(credential, Credential::Node { .. }) && !admits(action, Caller::Installed) {
+        return Err(denied().into());
+    }
+    let op = action.id;
     let actor = write.then(|| {
         format!(
             "node:{}",

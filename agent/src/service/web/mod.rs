@@ -25,8 +25,8 @@ mod site;
 mod sole;
 mod tabs;
 mod viewer;
+use crate::controller::admission::{admits, Caller};
 use anyhow::{ensure, Context, Result};
-use daedalus_controller_core::operations::{Access, Catalog};
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -84,7 +84,6 @@ fn failed(e: &anyhow::Error) -> StatusCode {
     }
 }
 struct Web {
-    catalog: Arc<Catalog>,
     handlers: operations::Context,
     assets: PathBuf,
     metrics: daily::Inputs,
@@ -100,7 +99,7 @@ pub(super) struct Server {
     _stop: oneshot::Sender<()>,
 }
 impl Server {
-    pub(super) fn start(catalog: Catalog) -> Result<Option<Self>> {
+    pub(super) fn start() -> Result<Option<Self>> {
         use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
         let Some(path) = env::var_os("DAEDALUS_WEB_SOCKET").map(PathBuf::from) else {
             return Ok(None);
@@ -117,7 +116,6 @@ impl Server {
         let web = Arc::new(Web {
             access: access::Gate::configured(&origin)?,
             origin,
-            catalog: Arc::new(catalog),
             handlers: operations::Context::configured(),
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
             assets,
@@ -269,7 +267,7 @@ impl Web {
             && !headers.contains_key("x-proxy-proof")
             && !headers.contains_key(header::COOKIE)
             && !headers.contains_key(header::AUTHORIZATION);
-        match route(&self.catalog, &parts.method, path) {
+        match route(&parts.method, path) {
             Route::Viewer => viewer::handle(self, parts, body).await,
             Route::Page => self.page(path, parts.method == hyper::Method::HEAD).await,
             Route::Missing => Ok(refuse(StatusCode::NOT_FOUND)),
@@ -280,7 +278,7 @@ impl Web {
                 sole::bootstrap(self, gate, headers, reader).await
             }
             Route::Resource => self.resource(parts, body, reader).await,
-            Route::Reader(id) => {
+            Route::Reader(action) => {
                 use base64::{engine::general_purpose::STANDARD, Engine};
                 if !reader || parts.uri.query().is_some() || !sole::reader(headers) {
                     return Ok(refuse(StatusCode::FORBIDDEN));
@@ -292,20 +290,17 @@ impl Web {
                 let Ok(bytes) = STANDARD.decode(encoded.as_bytes()) else {
                     return Ok(refuse(StatusCode::BAD_REQUEST));
                 };
-                let msg = match self.envelope(id, &bytes) {
+                let msg = match self.envelope(action.id, &bytes) {
                     Ok(msg) => msg,
                     Err(status) => return Ok(refuse(status)),
                 };
-                if !sole::readable(&self.catalog, id) {
-                    return Ok(refuse(StatusCode::FORBIDDEN));
-                }
                 let grant = machine_writes::Grant::own(None, &msg.request_id);
                 let selection = daily::Selection::own(&self.metrics, &msg, headers);
                 machine_writes::GRANT
                     .scope(grant, self.answer(msg, selection))
                     .await
             }
-            Route::Operation(id) => {
+            Route::Operation(action) => {
                 if headers.get_all(header::ORIGIN).iter().count() != 1
                     || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
                         != Some(&self.origin)
@@ -331,15 +326,14 @@ impl Web {
                 else {
                     return Ok(refuse(StatusCode::PAYLOAD_TOO_LARGE));
                 };
-                let msg = match self.envelope(id, &bytes) {
+                let msg = match self.envelope(action.id, &bytes) {
                     Ok(msg) => msg,
                     Err(status) => return Ok(refuse(status)),
                 };
-                let access = self.catalog.access(id).context("missing operation role")?;
-                let actor = match gate.decide(headers, access).await? {
+                let actor = match gate.decide(headers, action).await? {
                     access::Decision::Allowed { actor } => actor,
                     // The login page's read is anyone's, signed in or not.
-                    access::Decision::Absent if access == Access::SignIn => None,
+                    access::Decision::Absent if admits(action, Caller::Stranger) => None,
                     access::Decision::Absent => return Ok(refuse(StatusCode::UNAUTHORIZED)),
                     access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
                 };
@@ -347,7 +341,7 @@ impl Web {
                 let grant = machine_writes::Grant::own(actor, &msg.request_id);
                 // The Profile operations' account: the person's Pocket ID
                 // link, looked up for them alone.
-                let who = if site::PROFILE_OPERATIONS.contains(&id) {
+                let who = if site::PROFILE_OPERATIONS.contains(&action.id) {
                     gate.pocket_id_of(headers).await
                 } else {
                     site::Who::Nobody
@@ -481,10 +475,7 @@ impl Web {
         daily::diagnostics::MCP
             .scope(
                 pending,
-                machine_writes::GRANT.scope(
-                    grant,
-                    mcp::answer(&self.handlers, &self.catalog, call, who.scope),
-                ),
+                machine_writes::GRANT.scope(grant, mcp::answer(&self.handlers, call, who.scope)),
             )
             .await
     }

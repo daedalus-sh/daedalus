@@ -1,5 +1,5 @@
 use super::*;
-use daedalus_controller_core::operations::Catalog;
+use daedalus_controller_core::operations::Mode;
 use http_body_util::BodyExt;
 use serde::Deserialize;
 
@@ -55,7 +55,7 @@ fn headers(sent: &Sent) -> HeaderMap {
 
 /// What the controller sends for one recorded request: a non-POST is the
 /// 405 before any token, a bad token the gate's 401, the rest the door's.
-async fn reply(ctx: &operations::Context, catalog: &Catalog, sent: &Sent) -> Response<Body> {
+async fn reply(ctx: &operations::Context, sent: &Sent) -> Response<Body> {
     if sent.method != "POST" {
         return not_post();
     }
@@ -64,7 +64,7 @@ async fn reply(ctx: &operations::Context, catalog: &Catalog, sent: &Sent) -> Res
     }
     match plan(&sent.path, &headers(sent), sent.body.as_bytes()) {
         Plan::Reply(status, body) => Plan::reply(status, body),
-        Plan::Rust(call) => answer(ctx, catalog, call, "read").await,
+        Plan::Rust(call) => answer(ctx, call, "read").await,
     }
 }
 
@@ -87,7 +87,6 @@ fn repeats_an_id(body: &str) -> bool {
 #[tokio::test]
 async fn the_door_answers_every_request_as_the_app_did() {
     let ctx = operations::Context::configured();
-    let catalog = Catalog::load().unwrap();
     let docs = std::env::temp_dir().join(format!("mcp-docs-{}", std::process::id()));
     std::fs::create_dir_all(&docs).unwrap();
     for (_, file) in door::DOCS {
@@ -98,9 +97,7 @@ async fn the_door_answers_every_request_as_the_app_did() {
     let total = all.len();
     for case in all {
         let sent = &case.request;
-        let ours = door::DOCS_AT
-            .scope(docs.clone(), reply(&ctx, &catalog, sent))
-            .await;
+        let ours = door::DOCS_AT.scope(docs.clone(), reply(&ctx, sent)).await;
         let what = format!("{} {} {}", sent.method, sent.path, sent.body);
         // The one difference, on purpose: the SDK runs every request of a
         // batch whose ids repeat and answers one of them; the door refuses
@@ -211,10 +208,7 @@ fn a_plan_needs_no_rows() {
 #[tokio::test]
 async fn a_read_token_cannot_write() {
     let ctx = operations::Context::configured();
-    let catalog = Catalog::load().unwrap();
-    let outcome = run(&ctx, &catalog, "aoe.name", J::Obj(vec![]), "read")
-        .await
-        .unwrap();
+    let outcome = run(&ctx, "aoe.name", J::Obj(vec![]), "read").await.unwrap();
     assert_eq!(
         outcome.result(),
         r#"{"content":[{"type":"text","text":"aoe.name needs a write token; this token is read-only, so nothing was done."}],"isError":true}"#
@@ -233,9 +227,11 @@ fn pretty_is_json_stringify_with_two_spaces() {
 /// Every tool of the catalog has a handler, and no handler is for another.
 #[test]
 fn every_catalog_tool_has_a_handler() {
-    let catalog = Catalog::load().unwrap();
     for (name, _) in tools::HANDLERS {
-        assert!(catalog.mcp_tool(name).is_some(), "{name}");
+        assert!(
+            declared::find(name).is_some_and(|a| a.ai.is_some()),
+            "{name}"
+        );
     }
     for door in DOOR.values() {
         for name in door.schemas.keys() {
@@ -247,29 +243,26 @@ fn every_catalog_tool_has_a_handler() {
 #[tokio::test]
 async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
     let ctx = operations::Context::configured();
-    let catalog = Catalog::load().unwrap();
     for (name, mode) in [
         ("site.get", Mode::Read),
         ("apply.preview", Mode::Read),
         ("apply.discard", Mode::Write),
     ] {
-        assert_eq!(catalog.mcp_tool(name).unwrap().1.mode, mode);
+        assert_eq!(declared::find(name).unwrap().mode, mode);
         assert!(DOOR["/mcp"].schemas.contains_key(name));
         assert!(!DOOR["/mcp/aoe"].schemas.contains_key(name));
         assert!(handler(name).is_some());
     }
-    let refused = run(&ctx, &catalog, "apply.discard", J::Obj(vec![]), "read")
+    let refused = run(&ctx, "apply.discard", J::Obj(vec![]), "read")
         .await
         .unwrap();
     assert!(refused
         .result()
         .contains("apply.discard needs a write token"));
     // Scope by itself cannot bypass the request-scoped actor and nonce.
-    assert!(
-        run(&ctx, &catalog, "apply.discard", J::Obj(vec![]), "write")
-            .await
-            .is_err()
-    );
+    assert!(run(&ctx, "apply.discard", J::Obj(vec![]), "write")
+        .await
+        .is_err());
 }
 
 /// What the endpoint `path` lists, for the actions' snapshot.
@@ -281,12 +274,9 @@ pub(in crate::service::web) fn names(path: &str) -> Vec<String> {
 }
 pub(in crate::service::web) async fn refused_to_a_read_token(
     ctx: &operations::Context,
-    catalog: &Catalog,
     tool: &str,
 ) -> String {
-    let out = run(ctx, catalog, tool, J::Obj(vec![]), "read")
-        .await
-        .unwrap();
+    let out = run(ctx, tool, J::Obj(vec![]), "read").await.unwrap();
     assert!(out.error);
     match out.content.as_slice() {
         [Content::Text(text)] => text.clone(),

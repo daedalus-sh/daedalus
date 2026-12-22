@@ -133,11 +133,11 @@ async fn a_busy_witness_never_says_signed_out(
     let mut headers = HeaderMap::new();
     let cookie = format!("{COOKIE_SECURE}={}", "A".repeat(43));
     headers.insert(header::COOKIE, cookie.parse()?);
-    let access = Access::SignIn;
-    assert_eq!(gate.decide(&headers, access).await?, Decision::Absent);
+    let action = daedalus_controller_core::operations::find("shell.login_shell").unwrap();
+    assert_eq!(gate.decide(&headers, action).await?, Decision::Absent);
     let hold = fs::File::open(witness)?;
     hold.lock()?;
-    let refused = gate.decide(&headers, access).await.unwrap_err();
+    let refused = gate.decide(&headers, action).await.unwrap_err();
     assert!(refused.is::<Down>());
     Ok(())
 }

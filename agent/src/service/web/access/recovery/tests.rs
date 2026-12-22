@@ -32,7 +32,6 @@ fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
     let people = Arc::new(People::open(&dir.join("core.sqlite")).unwrap());
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service/web/fixtures");
     let web = Arc::new(Web {
-        catalog: Arc::new(Catalog::load().unwrap()),
         handlers: operations::Context {
             export: Some(fixtures.join("export")),
             zoneinfo: fixtures.join("absent"),

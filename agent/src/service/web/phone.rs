@@ -12,52 +12,40 @@
 use super::mcp::{Flow, PinRun};
 use super::reports::{self, J};
 use super::*;
+use daedalus_controller_core::operations::{all, Action};
 use serde_json::{json, Value};
-use std::{collections::HashMap, future::Future, pin::Pin};
+use std::{collections::HashMap, future::Future, pin::Pin, sync::LazyLock};
 
 const PREFIX: &str = "/api/v1";
 /// A larger body is a 413.
 const MAX_BODY: usize = 16 * 1024;
 
-/// `catalog/phone.json`, as handle.ts matches it: method, route under the
-/// prefix, the operations its body selects among (a test holds them equal).
-const ROUTES: &[(&str, &str, &[&str])] = &[
-    ("GET", "/me", &["identity.me"]),
-    ("GET", "/overview", &["overview"]),
-    ("GET", "/alerts", &["alerts.recent"]),
-    ("GET", "/errors", &["errors.summary"]),
-    ("GET", "/logs", &["logs.search"]),
-    ("GET", "/updates", &["updates.pending"]),
-    ("GET", "/updates/status", &["updates.status"]),
-    ("GET", "/updates/changelog", &["updates.changelog"]),
-    (
-        "POST",
-        "/updates/queue",
-        &[
-            "updates.queue_add",
-            "updates.queue_remove",
-            "updates.queue_clear",
-        ],
-    ),
-    (
-        "POST",
-        "/updates/run",
-        &["updates.queue_run", "image.update"],
-    ),
-    ("POST", "/updates/engine", &["engine.update"]),
-    ("POST", "/updates/claude-code", &["claude_code.update"]),
-    ("GET", "/apply", &["apply.preview"]),
-    ("POST", "/apply", &["apply"]),
-    ("POST", "/apply/discard", &["apply.discard"]),
-    ("GET", "/machines", &["machine.list"]),
-    ("GET", "/machines/:id", &["machine.detail"]),
-    ("POST", "/machines/:id/command", &["machine.command"]),
-    ("GET", "/claude", &["claude.state"]),
-    ("POST", "/claude/restart", &["claude.restart"]),
-    ("POST", "/claude/session", &["claude.session"]),
-    ("GET", "/claude/action", &["claude.action"]),
-    ("GET", "/apps", &["apps.list"]),
-];
+/// A route, and the actions declared for it.
+struct Route {
+    method: &'static str,
+    path: &'static str,
+    ops: Vec<&'static Action>,
+}
+static ROUTES: LazyLock<Vec<Route>> = LazyLock::new(|| {
+    let mut routes: Vec<Route> = Vec::new();
+    for action in all() {
+        let Some((method, path)) = action.phone else {
+            continue;
+        };
+        match routes
+            .iter_mut()
+            .find(|r| (r.method, r.path) == (method, path))
+        {
+            Some(route) => route.ops.push(action),
+            None => routes.push(Route {
+                method,
+                path,
+                ops: vec![action],
+            }),
+        }
+    }
+    routes
+});
 
 /// A request the controller answers.
 pub(super) struct Call {
@@ -71,11 +59,11 @@ pub(super) struct Call {
 fn matched(method: &str, path: &str) -> Option<(usize, Vec<(String, String)>)> {
     let rest = path.strip_prefix(PREFIX).filter(|r| r.starts_with('/'))?;
     let got: Vec<&str> = rest.split('/').collect();
-    ROUTES.iter().enumerate().find_map(|(i, (m, route, _))| {
-        if *m != method {
+    ROUTES.iter().enumerate().find_map(|(i, route)| {
+        if route.method != method {
             return None;
         }
-        let want: Vec<&str> = route.split('/').collect();
+        let want: Vec<&str> = route.path.split('/').collect();
         if want.len() != got.len() {
             return None;
         }
@@ -92,31 +80,25 @@ fn matched(method: &str, path: &str) -> Option<(usize, Vec<(String, String)>)> {
     })
 }
 
-/// The operation a body selects on a multiplexed route, as handle.ts's
-/// `operation` does; None when the body is not one the app would accept.
-fn selected(ops: &'static [&'static str], body: &Value) -> Option<&'static str> {
-    match ops {
-        [one] => Some(one),
-        ["updates.queue_add", remove, clear] => {
-            let o = body.as_object()?;
-            Some(if o.contains_key("add") {
-                "updates.queue_add"
-            } else if o.contains_key("remove") {
-                remove
-            } else {
-                clear
-            })
-        }
-        ["updates.queue_run", image] => {
-            let o = body.as_object()?;
-            Some(if o.contains_key("targets") {
-                image
-            } else {
-                "updates.queue_run"
-            })
-        }
-        _ => None,
+/// The action a request means: a route several share is told apart by what
+/// its body names. None when the body is no object.
+fn selected(ops: &[&'static Action], body: &Value) -> Option<&'static Action> {
+    if let [one] = ops {
+        return Some(one);
     }
+    let body = body.as_object()?;
+    let named = [
+        ("add", "updates.queue_add"),
+        ("remove", "updates.queue_remove"),
+        ("targets", "image.update"),
+    ];
+    let op = |id: &str| ops.iter().copied().find(|a| a.id == id);
+    named
+        .iter()
+        .filter(|(key, _)| body.contains_key(*key))
+        .find_map(|(_, id)| op(id))
+        .or_else(|| op("updates.queue_clear"))
+        .or_else(|| op("updates.queue_run"))
 }
 
 /// Whether the request is the phone API's.

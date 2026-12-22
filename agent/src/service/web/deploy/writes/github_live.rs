@@ -4,10 +4,10 @@ use super::super::{files, hook, reader, reads, reporting, site};
 use super::{now_ms, owned, secret, OJson, Reply, Value};
 use crate::{
     controller::api::Api,
-    service::web::{self, access, machine_writes, machines},
+    service::web::{self, machine_writes, machines},
 };
 use anyhow::{Context, Result};
-use daedalus_controller_core::{operations::Access, vault};
+use daedalus_controller_core::vault;
 use daedalus_deploy::{
     github_app::{
         self as gh, Conversion, Credentials, Done, GithubAppHost, Installation, JsonReply, Key,
@@ -371,19 +371,12 @@ impl GithubAppHost for Host<'_> {
     }
 }
 
-async fn admin(web: &web::Web, headers: &HeaderMap) -> Result<Option<String>> {
-    Ok(match web.access.decide(headers, Access::Owner).await? {
-        access::Decision::Allowed { actor } => actor,
-        access::Decision::Denied | access::Decision::Absent => None,
-    })
-}
-
 pub(in crate::service::web) async fn callback(
     web: &web::Web,
     headers: &HeaderMap,
     query: &str,
 ) -> Result<Response<web::Body>> {
-    let location = if let Some(actor) = admin(web, headers).await? {
+    let location = if let Some(actor) = web.access.owner(headers).await? {
         let grant = machine_writes::Grant::own(Some(actor), &crate::util::mint_id());
         let query = query.to_owned();
         let answer = machine_writes::GRANT

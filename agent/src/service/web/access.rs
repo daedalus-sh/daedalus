@@ -44,9 +44,10 @@
 //! `X-Forwarded-For`, a Pocket ID cookie,
 //! a machine's or a phone's token. Only the setup code the host mints.
 use super::{full, Body};
+use crate::controller::admission::{admits, Caller};
 use anyhow::Result;
-use daedalus_controller_core::operations::Access;
-use daedalus_people::{permits, People, Principal, Refusal, Role, Token, TIMING};
+use daedalus_controller_core::operations::Action;
+use daedalus_people::{People, Principal, Refusal, Role, Token, TIMING};
 use http_body_util::{BodyExt, Limited};
 use hyper::{
     body::Incoming,
@@ -278,10 +279,10 @@ impl Gate {
     }
 
     /// The operation route's question, asked fresh on every request.
-    pub(super) async fn decide(&self, headers: &HeaderMap, access: Access) -> Result<Decision> {
+    pub(super) async fn decide(&self, headers: &HeaderMap, action: &Action) -> Result<Decision> {
         Ok(match self.principal(headers).await? {
             None => Decision::Absent,
-            Some(p) if permits(p.person.role, access) => Decision::Allowed {
+            Some(p) if admits(action, Caller::Person(p.person.role)) => Decision::Allowed {
                 actor: (p.person.role == Role::Owner).then(|| p.person.username.clone()),
             },
             Some(_) => Decision::Denied,

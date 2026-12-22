@@ -219,7 +219,6 @@ async fn foreground_writes(sock: &Path, ledger: &mut Ledger, row: &App) -> Resul
 
 async fn mcp_deploy() -> Result<()> {
     use crate::service::web::mcp;
-    use daedalus_controller_core::operations::Catalog;
     use http_body_util::BodyExt;
     use hyper::{header, HeaderMap};
     let invoke = |id: &'static str, scope: &'static str, label: &'static str, app: &'static str| async move {
@@ -236,12 +235,7 @@ async fn mcp_deploy() -> Result<()> {
         let reply = GRANT
             .scope(
                 Grant::own(Some(label.into()), id),
-                mcp::answer(
-                    &operations::Context::configured(),
-                    &Catalog::load().unwrap(),
-                    call,
-                    scope,
-                ),
+                mcp::answer(&operations::Context::configured(), call, scope),
             )
             .await;
         let bytes = reply.into_body().collect().await.unwrap().to_bytes();
@@ -291,12 +285,7 @@ async fn mcp_deploy() -> Result<()> {
     let reply = GRANT
         .scope(
             Grant::own(Some("mcp:fixture".into()), "batch"),
-            mcp::answer(
-                &operations::Context::configured(),
-                &Catalog::load().unwrap(),
-                batch,
-                "write",
-            ),
+            mcp::answer(&operations::Context::configured(), batch, "write"),
         )
         .await;
     let bytes = reply.into_body().collect().await.unwrap().to_bytes();
@@ -311,7 +300,6 @@ async fn mcp_deploy() -> Result<()> {
 
 async fn tool(name: &str, args: Value, scope: &str, key: &str) -> Result<Value> {
     use crate::service::web::mcp;
-    use daedalus_controller_core::operations::Catalog;
     use http_body_util::BodyExt;
     use hyper::{header, HeaderMap};
     let mut h = HeaderMap::new();
@@ -329,12 +317,7 @@ async fn tool(name: &str, args: Value, scope: &str, key: &str) -> Result<Value> 
     let reply = GRANT
         .scope(
             Grant::own(Some("mcp:fixture".into()), key),
-            mcp::answer(
-                &operations::Context::configured(),
-                &Catalog::load().unwrap(),
-                call,
-                scope,
-            ),
+            mcp::answer(&operations::Context::configured(), call, scope),
         )
         .await;
     let bytes = reply.into_body().collect().await.unwrap().to_bytes();

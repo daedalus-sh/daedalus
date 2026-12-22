@@ -8,6 +8,7 @@
 #[cfg(target_os = "linux")]
 pub mod access_repair;
 pub mod actions_watched;
+pub(crate) mod admission;
 pub mod api;
 pub mod apply_run;
 #[cfg(target_os = "linux")]

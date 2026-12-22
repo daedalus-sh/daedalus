@@ -2,8 +2,9 @@
 //! application key proved by the handshake. A link is a reference to one
 //! enrollment, never cached permission. Every use needs the current authority.
 use super::*;
+use crate::controller::admission::{admits, Caller};
 use crate::node::enroll::Remote;
-use daedalus_controller_core::operations::{Access, Catalog, Endpoint, Mode};
+use daedalus_controller_core::operations::Action;
 use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::enrollment::grants::{Authority, Claim, Grant};
 
@@ -33,52 +34,6 @@ pub enum MachineMessage {
     AcknowledgePolicy,
     AcceptAssignment,
     DeclineAssignment,
-}
-
-fn phone_access(catalog: &Catalog, endpoint: &Endpoint, op: &str) -> Result<(Access, Mode)> {
-    ensure!(
-        matches!(endpoint, Endpoint::Phone { .. }),
-        "not a phone route"
-    );
-    let mode = catalog
-        .lookup(endpoint, op)
-        .ok_or_else(|| anyhow::anyhow!("unknown device operation"))?
-        .mode;
-    let access = catalog
-        .access(op)
-        .filter(|a| *a != Access::SignIn)
-        .ok_or_else(|| anyhow::anyhow!("invalid device access"))?;
-    Ok((access, mode))
-}
-
-/// Whether a device of `role` at `level` may ask `op` of `endpoint`.
-pub(crate) fn admits(
-    catalog: &Catalog,
-    endpoint: &Endpoint,
-    op: &str,
-    role: Role,
-    level: Option<Level>,
-) -> Result<()> {
-    let (access, mode) = phone_access(catalog, endpoint, op)?;
-    ensure!(within(level, mode), "level refused");
-    ensure!(
-        matches!(
-            (access, role),
-            (Access::Owner, Role::Owner) | (Access::OwnProfile, Role::Owner | Role::Member)
-        ),
-        "role refused"
-    );
-    Ok(())
-}
-
-/// A level is read against the catalog compiled into this controller, at
-/// every use: a read added later is inside "look", a write never is.
-fn within(level: Option<Level>, mode: Mode) -> bool {
-    match level {
-        Some(Level::Act) => true,
-        Some(Level::Look) => mode == Mode::Read,
-        None => false,
-    }
 }
 
 impl<'a> Controller<'a> {
@@ -206,13 +161,11 @@ impl<'a> Controller<'a> {
             .set_device_level(&self.authority(), session, exchange, level, now, TIMING)
     }
 
-    /// The key and the grant behind a device's token, allowed `op` now.
+    /// The key and the grant behind a device's token, allowed `action` now.
     pub fn device_operation(
         &mut self,
         digest: &[u8; 32],
-        catalog: &Catalog,
-        endpoint: &Endpoint,
-        op: &str,
+        action: &Action,
         now: i64,
     ) -> Result<([u8; 32], [u8; 32])> {
         let (key, exchange) = self.store.device_subject(self.epoch, digest)?;
@@ -221,23 +174,20 @@ impl<'a> Controller<'a> {
             exchange,
             purpose: Purpose::Device,
         };
-        self.phone_operation(&link, catalog, endpoint, op, now)?;
+        self.phone_operation(&link, action, now)?;
         Ok((key, exchange))
     }
 
     /// Return only the subject id, never a browser session. Own-profile
     /// handlers must derive their target from this result.
-    pub fn phone_operation(
-        &mut self,
-        link: &Link,
-        catalog: &Catalog,
-        endpoint: &Endpoint,
-        op: &str,
-        now: i64,
-    ) -> Result<i64> {
+    pub fn phone_operation(&mut self, link: &Link, action: &Action, now: i64) -> Result<i64> {
         ensure!(link.purpose == Purpose::Device, "not a paired device");
         let g = self.current(link, now)?;
-        admits(catalog, endpoint, op, g.role, g.level)?;
+        let device = Caller::Device {
+            role: g.role,
+            level: g.level,
+        };
+        ensure!(admits(action, device), "refused");
         Ok(g.person)
     }
 

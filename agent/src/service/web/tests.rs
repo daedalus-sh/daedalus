@@ -4,7 +4,6 @@ use hyper::Method;
 fn fixture() -> Arc<Web> {
     let origin = "https://controller.invalid";
     Arc::new(Web {
-        catalog: Arc::new(Catalog::load().unwrap()),
         handlers: operations::Context::configured(),
         metrics: daily::Inputs::default(),
         revision: "one".into(),
@@ -19,10 +18,14 @@ fn fixture() -> Arc<Web> {
 #[test]
 fn routes_are_closed() {
     use routes::Route::*;
-    let c = Catalog::load().unwrap();
+    let route = |method: &Method, path: &str| match route(method, path) {
+        Operation(a) => format!("write {}", a.id),
+        Reader(a) => format!("read {}", a.id),
+        other => format!("{other:?}"),
+    };
     assert_eq!(
-        route(&c, &Method::GET, "/operations/apps.list"),
-        Reader("apps.list")
+        route(&Method::GET, "/operations/apps.list"),
+        "read apps.list"
     );
     for path in [
         "/operations/apps.variable_reveal",
@@ -36,20 +39,17 @@ fn routes_are_closed() {
         "/_serverFn/abc",
         "/operations/apply",
     ] {
-        assert_eq!(route(&c, &Method::GET, path), Missing, "{path}");
+        assert_eq!(route(&Method::GET, path), "Missing", "{path}");
     }
-    assert_eq!(route(&c, &Method::POST, "/operations/absent"), Missing);
-    assert_eq!(route(&c, &Method::POST, "/api/log-viewer"), Viewer);
-    assert_eq!(route(&c, &Method::GET, "/api/log-viewer"), Missing);
-    assert_eq!(
-        route(&c, &Method::POST, "/operations/apply"),
-        Operation("apply")
-    );
+    assert_eq!(route(&Method::POST, "/operations/absent"), "Missing");
+    assert_eq!(route(&Method::POST, "/api/log-viewer"), "Viewer");
+    assert_eq!(route(&Method::GET, "/api/log-viewer"), "Missing");
+    assert_eq!(route(&Method::POST, "/operations/apply"), "write apply");
     // The panel's legacy sign-in is gone (6.4.5): nothing under /api/auth.
     for method in [Method::GET, Method::POST] {
-        assert_eq!(route(&c, &method, "/api/auth/callback/pocket-id"), Missing);
+        assert_eq!(route(&method, "/api/auth/callback/pocket-id"), "Missing");
     }
-    assert_eq!(route(&c, &Method::GET, "/settings/network"), Page);
+    assert_eq!(route(&Method::GET, "/settings/network"), "Page");
 }
 
 async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Response<Incoming> {
