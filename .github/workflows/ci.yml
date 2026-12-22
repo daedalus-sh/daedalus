@@ -131,7 +131,7 @@ jobs:
         with:
           args: >-
             agent/install.sh agent/e2e-tunnel.sh agent/gate.sh
-            agent/macos/package.sh agent/macos/icons/render.sh
+            agent/macos/package.sh agent/ci-ubuntu-packages.sh agent/e2e-join.sh
             session-host/gate.sh
             ios/core/gate.sh ios/scripts/build-core.sh
 

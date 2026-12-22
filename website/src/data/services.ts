@@ -21,7 +21,8 @@
  * `module` is a catalog module id under nix/modules; the site build fails if a module directory has no
  * entry here or an entry names one that does not exist. `hidden` keeps a module covered without a tile
  * (the apps platform and cloudflared have no mark of their own apart from Daedalus and Cloudflare;
- * MeTube, the download tier and the helpers are left off the wall). */
+ * MeTube, the download tier and the helpers are left off the wall, and so is a game
+ * reader, which is a part of the agent and not a service). */
 
 export type IconSource = "app" | "di" | "si" | "sso";
 
@@ -67,6 +68,7 @@ export const SERVICES: Service[] = [
   cat("myspeed", "MySpeed", "sso", { module: "myspeed" }),
   cat("stirling-pdf", "Stirling PDF", "app", { module: "stirling-pdf" }),
   cat("intel-gpu", "Intel GPU exporter", "si", { module: "intel-gpu-exporter" }),
+  cat("age-of-empires", "Age of Empires II", "app", { module: "aoe", hidden: true }),
   cat("apps", "Apps platform", "app", { module: "apps", hidden: true }),
   cat("cloudflared", "cloudflared", "app", { module: "cloudflared", hidden: true }),
   cat("cleanuparr", "Cleanuparr", "app", { module: "cleanuparr", hidden: true }),
