@@ -205,6 +205,8 @@ pub struct ControllerInfo {
 #[derive(Clone, Debug, Serialize)]
 pub struct NodeSummary {
     pub id: String,
+    /// The whole key, hex: what an approval names.
+    pub public_key: String,
     pub fingerprint: String,
     pub state: NodeState,
     /// `light` when its hello or the app's set says so (link/wire.rs
@@ -216,6 +218,9 @@ pub struct NodeSummary {
     pub connected: bool,
     /// When the current connection opened; null while disconnected.
     pub since: Option<String>,
+    /// The six digits a machine waiting for its first approval shows too
+    /// (core `pairing_code`); null for every other.
+    pub pairing_code: Option<String>,
     /// The last line heard from it, RFC 3339 UTC.
     pub last_seen: Option<String>,
     pub hostname: Option<String>,
@@ -253,7 +258,6 @@ pub struct NodesList {
 pub struct NodeDetail {
     #[serde(flatten)]
     pub node: NodeSummary,
-    pub public_key: String,
     pub hello: Option<Hello>,
     pub telemetry: Option<Telemetry>,
     pub telemetry_at: Option<String>,
@@ -1350,45 +1354,6 @@ pub struct Queued {
     pub queued: bool,
 }
 
-// ── logging in (enroll.rs): the agent and the app, over HTTPS ─────────────
-
-/// What a machine's service sends to redeem its log-in: `POST
-/// <app>/api/agent/enroll` with this JSON, the one route past the app's
-/// forward-auth gate that a machine calls. `code` is what the app handed
-/// the browser for the machine's loopback, once; `code_verifier` the PKCE
-/// verifier (RFC 7636, S256) whose challenge the machine put in the page it
-/// opened — only the service that began the log-in holds it.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct EnrollRedeem {
-    pub code: String,
-    pub code_verifier: String,
-}
-
-/// The app's answer to a redeem: everything the machine needs to link
-/// through its own tunnel. Read leniently: a newer app may say more.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub struct EnrollRedeemed {
-    /// The node id the app approved: this machine's, or the log-in stops.
-    pub node: String,
-    pub controller: EnrollController,
-    pub wireguard: WireguardConfig,
-}
-
-/// The controller as a logged-in machine trusts and dials it.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct EnrollController {
-    /// Its key's fingerprint (`ControllerInfo::fingerprint`): the pin.
-    pub pin: String,
-    /// Its link inside the tunnel: the box's LAN address and the link's
-    /// port, `a.b.c.d:port` — the address must be the tunnel's AllowedIPs.
-    pub address: String,
-}
-
-pub use daedalus_core::wireguard::WireguardConfig;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1552,11 +1517,13 @@ mod tests {
     pub fn summary() -> NodeSummary {
         NodeSummary {
             id: "0123456789abcdef".into(),
+            public_key: "ab".repeat(32),
             fingerprint: "0123:4567".into(),
             state: NodeState::Approved,
             kind: NodeKind::Agent,
             connected: true,
             since: Some("2026-09-27T10:00:00Z".into()),
+            pairing_code: None,
             last_seen: Some("2026-09-27T10:00:15Z".into()),
             hostname: Some("PC".into()),
             os: Some("windows".into()),
@@ -1578,8 +1545,9 @@ mod tests {
     }
 
     const SUMMARY: &str = concat!(
-        r#""id":"0123456789abcdef","fingerprint":"0123:4567","state":"approved","kind":"agent","connected":true,"#,
-        r#""since":"2026-09-27T10:00:00Z","last_seen":"2026-09-27T10:00:15Z","hostname":"PC","#,
+        r#""id":"0123456789abcdef","public_key":"abababababababababababababababababababababababababababababababab","#,
+        r#""fingerprint":"0123:4567","state":"approved","kind":"agent","connected":true,"#,
+        r#""since":"2026-09-27T10:00:00Z","pairing_code":null,"last_seen":"2026-09-27T10:00:15Z","hostname":"PC","#,
         r#""os":"windows","arch":"x86_64","agent_version":"0.14.0","lan_ip":"192.168.0.120","#,
         r#""mac":"aa:bb:cc:dd:ee:ff","claude":{"state":"running","detail":null,"cli_version":null,"#,
         r#""server_version":null,"sessions":2,"started_at":null,"signed_in":true},"#,
@@ -1611,14 +1579,14 @@ mod tests {
         assert_eq!(
             wire(&unseen),
             concat!(
-                r#"{"id":"0123456789abcdef","fingerprint":"0123:4567","state":"unknown","kind":"agent","connected":false,"#,
-                r#""since":null,"last_seen":null,"hostname":null,"os":null,"arch":null,"agent_version":null,"#,
+                r#"{"id":"0123456789abcdef","public_key":"abababababababababababababababababababababababababababababababab","#,
+                r#""fingerprint":"0123:4567","state":"unknown","kind":"agent","connected":false,"#,
+                r#""since":null,"pairing_code":null,"last_seen":null,"hostname":null,"os":null,"arch":null,"agent_version":null,"#,
                 r#""lan_ip":null,"mac":null,"claude":null,"form":null,"model":null,"status":null,"status_at":null}"#
             )
         );
         let detail = NodeDetail {
             node: summary(),
-            public_key: "ab".repeat(32),
             hello: None,
             telemetry: None,
             telemetry_at: None,
@@ -1630,7 +1598,6 @@ mod tests {
             format!(
                 "{{{SUMMARY},{}}}",
                 concat!(
-                    r#""public_key":"abababababababababababababababababababababababababababababababab","#,
                     r#""hello":null,"#,
                     r#""telemetry":null,"telemetry_at":null,"providers":null,"providers_at":null"#
                 )

@@ -69,7 +69,7 @@
     };
     if (state === "disconnected")
       return { ...base, state: "approved", connected: false, error: "connection refused (os error 61)", tunnel: { ...base.tunnel, last_handshake_secs: 912 } };
-    if (state === "pending") return { ...base, state: "pending", connected: true };
+    if (state === "pending") return { ...base, state: "pending", connected: true, pairing_code: "123 456", tunnel: null };
     return { ...base, state: "approved", connected: true };
   }
 

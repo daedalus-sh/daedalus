@@ -171,6 +171,10 @@ pub struct LinkStatus {
     pub since: Option<String>,
     /// This machine's key.
     pub fingerprint: String,
+    /// The six digits the box's page shows for this machine too, while it
+    /// waits to be approved there; null otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pairing_code: Option<String>,
     /// The controller's key this machine trusts: config.toml's pin.
     pub controller_fingerprint: Option<String>,
     /// The last time a signed rotation moved the trusted controller key:

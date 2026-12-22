@@ -4,7 +4,6 @@
 use super::*;
 use crate::controller::decisions::{decode, plan, Row, View};
 use daedalus_store::ownership::machines::digest;
-use serde_json::Map;
 
 const A: &str = "0123456789abcdef";
 const B: &str = "fedcba9876543210";
@@ -22,13 +21,8 @@ struct Fake {
     on_forward: Option<Box<dyn FnMut()>>,
     asleep: bool,
     lost: bool,
-    pending: Option<Image>,
 }
 impl Effects for Fake {
-    fn pending(&mut self, id: &str) -> Result<Option<Image>> {
-        self.log.push(format!("pending {id}"));
-        Ok(self.pending.clone())
-    }
     fn sync_desired(&mut self) -> Result<()> {
         self.log.push("sync".into());
         if self.asleep {
@@ -276,45 +270,6 @@ fn one_policy_write_then_back_to_node_at_the_checkpoint() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_approval_enrolls_the_pending_key_once() -> Result<()> {
-    let (_d, mut store, rust) = owned("enroll", &[image(A, "approved")]);
-    let pending: Map<String, Value> =
-        json!({"public_key": "key-new", "hostname": "new", "os": "linux",
-        "arch": "x86_64", "agent_version": "1", "mac": null, "lan_ip": null})
-        .as_object()
-        .unwrap()
-        .clone();
-    let mut fx = Fake {
-        pending: Some(pending.clone()),
-        ..Fake::default()
-    };
-    let work = decided(&store, "nodes.approve_node", json!({"id": B}), B);
-    let reply = run(
-        &mut store,
-        &turn(rust, "nodes.approve_node", B, "k1"),
-        work,
-        &mut fx,
-    )?;
-    assert_eq!(reply, json!({"ok": true}));
-    assert_eq!(store.machine(B)?.unwrap()["approved_by"], "admin");
-    // A key that has a row already enrolls nothing.
-    let mut taken = pending;
-    taken.insert("public_key".into(), json!(format!("key-{A}")));
-    fx.pending = Some(taken);
-    let c = "1111111111111111";
-    let work = decided(&store, "nodes.approve_node", json!({"id": c}), c);
-    let reply = run(
-        &mut store,
-        &turn(rust, "nodes.approve_node", c, "k2"),
-        work,
-        &mut fx,
-    )?;
-    assert_eq!(reply, json!({"ok": false}));
-    assert_eq!(store.machines()?.len(), 2);
-    Ok(())
-}
-
 /// Evidence as Node's step door gives it: what was asked, and the answer.
 struct Seen {
     asked: Vec<Value>,
@@ -330,9 +285,6 @@ impl Inspect for Seen {
 /// An effect whose answer is lost: Node never says whether it ran.
 struct Silent(Fake);
 impl Effects for Silent {
-    fn pending(&mut self, id: &str) -> Result<Option<Image>> {
-        self.0.pending(id)
-    }
     fn sync_desired(&mut self) -> Result<()> {
         self.0.sync_desired()
     }

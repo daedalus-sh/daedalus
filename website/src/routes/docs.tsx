@@ -106,7 +106,7 @@ const SECTIONS: DocSection[] = [
       },
       {
         name: "Approve it on the box",
-        body: "A Mac logs in: Log in… in its menu bar opens the box’s page in your browser, where you sign in and confirm it. Windows and Linux pair with the key the box shows in Settings › Machines. The installer asks for it at its end, or Pair with the box… in the tray takes it later. The machine then waits until you approve it on that page, once you have compared the fingerprints both sides show.",
+        body: "Settings › Machines on the box shows one line that installs the app and pairs it. If the app is already there, Pair with the box… in its menu takes the key from the same page. The computer then shows six digits and appears on that page with the same six. Check that they match, type your password and approve it. Until then it can do nothing on the box.",
       },
     ],
   },

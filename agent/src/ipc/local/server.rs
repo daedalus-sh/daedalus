@@ -94,7 +94,7 @@ pub(super) fn handle(
             shared.update.request_check();
             Ok("checking".into())
         }
-        R::LinkReload => link_reload(shared, &crate::link::KeyFiles::here()),
+        R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
             Some(may_change(peer)),
@@ -115,24 +115,21 @@ pub(super) fn handle(
             shared.screen.post(*p).map_err(bad)?;
             Ok(Value::Null)
         }
-        R::EnrollBegin(_) | R::EnrollStage(_) | R::EnrollFinish(_) | R::EnrollLeave => {
-            enroll(shared, peer, req)
-        }
+        R::LinkTunnel | R::LinkLeave => enroll(shared, peer, req),
     }
 }
 
-/// `link.reload` against the link's keys in `files` (module doc).
-pub(super) fn link_reload(
-    shared: &Shared,
-    files: &crate::link::KeyFiles,
-) -> Result<Value, ApiError> {
+/// `link.reload` against the config.toml at `config` (module doc).
+pub(super) fn link_reload(shared: &Shared, config: &Path) -> Result<Value, ApiError> {
     if !shared.role.link {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
             "the controller has no link to reload",
         ));
     }
-    match crate::node::pair::reload(shared, files) {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    crate::node::enroll::drop_stale_tunnel(shared, &crate::node::enroll::Files::here());
+    match crate::node::pair::reload(shared, config) {
         Ok(true) => {
             tracing::info!("the link's keys changed in config.toml; connecting under them");
             Ok("the link follows config.toml's new keys now".into())
@@ -145,7 +142,7 @@ pub(super) fn link_reload(
 /// Whether `peer` may change this machine's settings (`settings.set`):
 /// on macOS and Linux the operator — root, the service's own uid, the user
 /// who installed the agent (`os::operator_allowed`, as santree's socket and
-/// a log-in); on Windows every user the socket admits, for the two settings
+/// a log-out); on Windows every user the socket admits, for the two settings
 /// there (neither grants anything on the box).
 fn may_change(peer: Option<&Peer>) -> bool {
     #[cfg(unix)]
@@ -202,8 +199,8 @@ pub(super) fn settings_set(
             .ok_or_else(|| {
                 ApiError::new(
                     ErrorCode::Unsupported,
-                    "turn santree on in Settings › Machines (this machine has not logged in \
-                     from its menu bar, so it knows no page to open)",
+                    "turn santree on in Settings › Machines (the box has not told this machine \
+                     its app's address, so it knows no page to open)",
                 )
             })?;
         let node = shared
@@ -231,64 +228,41 @@ pub(super) fn settings_set(
     value(&answer)
 }
 
-/// A log-in’s methods (enroll.rs): `begin`, `stage` and `leave` for the
-/// operator, `finish` for root alone — the tray runs it behind the
-/// administrator prompt.
+/// The operator's two words about this machine's place on the box
+/// (enroll.rs).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn enroll(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Value, ApiError> {
-    // Never race an invitation installation with browser login or logout.
-    static LOGIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = LOGIN
+    // One at a time: a tunnel never lands on a machine that is leaving.
+    static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = BUSY
         .try_lock()
-        .map_err(|_| ApiError::new(ErrorCode::Unavailable, "another login change is running"))?;
-    let who = || {
-        peer.map(ToString::to_string)
-            .unwrap_or_else(|| "a peer whose credentials could not be read".into())
-    };
-    let files = crate::node::enroll::Files::here();
-    if let LocalRequest::EnrollFinish(p) = req {
-        if !crate::node::enroll::may_finish(peer) {
-            return Err(ApiError::new(
-                ErrorCode::Forbidden,
-                format!(
-                    "{} may not finish a log-in: it names the box this machine trusts, so it \
-                     runs as root (the menu bar asks for an administrator's password)",
-                    who()
-                ),
-            ));
-        }
-        if p.code.starts_with(crate::node::enroll::invited::HANDLE) {
-            return crate::node::enroll::invited::confirm(shared, &files, peer, &p.code)
-                .map(Value::from);
-        }
-        return crate::node::enroll::finish(shared, &files, p, crate::node::enroll::redeem_https)
-            .map(Value::from);
-    }
+        .map_err(|_| ApiError::new(ErrorCode::Unavailable, "another change is running"))?;
     if !crate::node::enroll::may_enroll(peer) {
+        let who = peer
+            .map(ToString::to_string)
+            .unwrap_or_else(|| "a peer whose credentials could not be read".into());
         return Err(ApiError::new(
             ErrorCode::Forbidden,
             format!(
-                "{} may not log this machine in or out (root and the user who installed the \
-                 agent may)",
-                who()
+                "{who} may not change how this machine reaches the box (root and the user who \
+                 installed the agent may)"
             ),
         ));
     }
+    let files = crate::node::enroll::Files::here();
     match req {
-        LocalRequest::EnrollBegin(p) => value(&crate::node::enroll::begin(shared, &files, p)?),
-        LocalRequest::EnrollStage(p) => {
-            crate::node::enroll::invited::stage(shared, &files, p).map(Value::from)
-        }
-        _ => crate::node::enroll::leave(shared, &files).map(Value::from),
+        LocalRequest::LinkTunnel => crate::node::enroll::tunnel(shared, &files),
+        _ => crate::node::enroll::leave(shared, &files),
     }
+    .map(Value::from)
 }
 
-/// Windows has no log-in: a machine there is paired (pair.rs).
+/// Windows has no tunnel, and leaves by being forgotten on the box.
 #[cfg(windows)]
 fn enroll(_: &Shared, _: Option<&Peer>, _: LocalRequest) -> Result<Value, ApiError> {
     Err(ApiError::new(
         ErrorCode::Unsupported,
-        "no log-in on Windows: pair the machine (`daedalus-agent pair`)",
+        "not on Windows: this machine reaches the box at home only",
     ))
 }
 

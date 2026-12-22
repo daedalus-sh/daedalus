@@ -5,7 +5,7 @@
 use super::{super::refuse, *};
 use crate::{
     controller::{authority::Authority, enrollment::host::Host, vpn::Provider},
-    node::enroll::invited::Remote,
+    node::enroll::Remote,
 };
 use anyhow::ensure;
 use daedalus_core::{

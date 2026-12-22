@@ -1,0 +1,77 @@
+import { useId, useState } from 'react'
+
+import type { NodeSummary } from '../../../host/controller/generated'
+import { post } from '../../../lib/browser-sign-in'
+import { FIELD } from '../../access/frame'
+import { Button } from '../../ui/button'
+import { Input } from '../../ui/input'
+import { useAction } from '../../use-action'
+import { ERROR_NOTE, FIELD_LABEL, INSET, NOTE_SHOWN } from '../shared'
+
+// An owner lets a waiting computer in: their password, asked again, posted to
+// the controller's own door (agent/src/service/web/access/machine.rs) and to
+// nothing else. What is approved is the whole key this row held when the
+// step opened, never whatever waits under its name by the time it is sent.
+
+export function Approve({ p }: { p: NodeSummary }) {
+  const field = useId()
+  const [key, setKey] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const { run, busy, error, clear } = useAction()
+  const close = () => {
+    setKey(null)
+    setPassword('')
+    clear()
+  }
+
+  if (key === null) {
+    return (
+      <div>
+        <Button size="sm" onClick={() => setKey(p.public_key)}>
+          Approve…
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <form
+      className={INSET}
+      onSubmit={(e) => {
+        e.preventDefault()
+        run(() => post('machine/approve', { id: p.id, publicKey: key, password }), {
+          onDone: close,
+        })
+        setPassword('')
+      }}
+    >
+      <p className={NOTE_SHOWN}>
+        {p.pairing_code !== null
+          ? `Does ${p.hostname ?? 'the computer'} show ${p.pairing_code} now? If it does, approve it with your Daedalus password.`
+          : 'Do both keys match the ones it shows? If they do, approve it with your Daedalus password.'}
+      </p>
+      <div className={FIELD}>
+        <label className={FIELD_LABEL} htmlFor={field}>
+          Your password
+        </label>
+        <Input
+          id={field}
+          type="password"
+          value={password}
+          autoComplete="current-password"
+          autoFocus
+          className="max-w-xs"
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={busy || password === ''}>
+          Approve
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+      </div>
+      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+    </form>
+  )
+}

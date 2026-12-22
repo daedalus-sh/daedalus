@@ -1,8 +1,10 @@
-import { useSearch } from '@tanstack/react-router'
+import { useRouter, useSearch } from '@tanstack/react-router'
 import { Fragment } from 'react'
 import { accessoryOf } from '../../../lib/agent/accessory'
 import type { MachinesData } from '../../../lib/dashboard/machines'
+import { fetchMachinesFn } from '../../../server/nodes'
 import { Ago } from '../../ago'
+import { usePoll } from '../../poll'
 import { BoxProvider, GatewaySync } from '../provider-models'
 import { ASIDE, Band, Mono, NOTE_SHOWN, SECTIONS, Section } from '../shared'
 import { AddPhone } from './add-phone'
@@ -22,9 +24,8 @@ import { WatchRow } from './watch'
 //
 // Every machine keeps one link to the controller — the agent on this box —
 // and the page reads them all from it (lib/dashboard/machines.ts). A key
-// that connected and waits has a card with both fingerprints: the machine's,
-// which its tray shows beside the controller's, and the controller's, so the
-// two can be compared before approving. An approved machine's card carries
+// that connected and waits has a card with the six digits the machine shows
+// too, compared before approving. An approved machine's card carries
 // its policy; a machine that is not connected shows what the box last knew.
 //
 // The second kind of setting on this page: Postgres, not site/. A decision
@@ -34,7 +35,7 @@ import { WatchRow } from './watch'
 // once a machine is approved: the box sends no policy to a key it has not.
 //
 // This file is the tab: the machine table (./machine-section.tsx, its cells ./machine-cells.tsx); the trust buttons are
-// ./decision.tsx, the policy rows ./policy.tsx over ./use-policy-editor.ts (the agent release row and "apply to every machine" ./agent-release.tsx),
+// ./decision.tsx, letting a waiting one in ./approve.tsx, the policy rows ./policy.tsx over ./use-policy-editor.ts (the agent release row and "apply to every machine" ./agent-release.tsx),
 // the install lines ./install.tsx, a phone's code ./add-phone.tsx and its cells ./light.tsx, the controller's key rotation ./rotate.tsx, the
 // session host's line ./session-host.tsx.
 
@@ -45,10 +46,32 @@ function nameOf(d: MachinesData, target: string): string {
   return m?.node?.name ?? m?.pending?.hostname ?? target
 }
 
+/** Who waits, and who is linked: what moves while a computer joins. */
+const standing = (d: MachinesData) =>
+  JSON.stringify(
+    d.machines.map((m) => [
+      m.node?.id ?? m.pending?.id,
+      m.node?.state,
+      m.node?.connected,
+      m.pending?.pairing_code,
+    ]),
+  )
+
 export function Machines({ d }: { d: MachinesData }) {
   // A machine's own "santree on the box" opens this page at
   // `?tab=machines&node=<id>&santree=on` (agent settings.rs `confirm_url`).
   const search = useSearch({ from: '/settings' })
+  const router = useRouter()
+  // A computer that joins shows up by itself, and its card follows it: the
+  // page is loaded again only when that moved, so an open editor is left be.
+  usePoll(
+    async () => {
+      const next = await fetchMachinesFn().catch(() => null)
+      if (next !== null && standing(next) !== standing(d)) await router.invalidate()
+    },
+    4000,
+    true,
+  )
   const c = d.controller
   const sync = d.sync
   const waiting = d.machines.filter((m) => m.node === null).length

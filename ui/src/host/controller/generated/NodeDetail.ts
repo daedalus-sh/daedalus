@@ -13,7 +13,11 @@ import type { Telemetry } from "./Telemetry";
  * level) and its providers document — null otherwise, and null until the
  * machine has pushed one.
  */
-export type NodeDetail = { public_key: string, hello: Hello | null, telemetry: Telemetry | null, telemetry_at: string | null, providers: Array<ProviderReport> | null, providers_at: string | null, id: string, fingerprint: string, state: NodeState, 
+export type NodeDetail = { hello: Hello | null, telemetry: Telemetry | null, telemetry_at: string | null, providers: Array<ProviderReport> | null, providers_at: string | null, id: string, 
+/**
+ * The whole key, hex: what an approval names.
+ */
+public_key: string, fingerprint: string, state: NodeState, 
 /**
  * `light` when its hello or the app's set says so (link/wire.rs
  * `NodeKind`) or its OS is "ios" or "ipados", else `agent`. Of a light
@@ -26,6 +30,11 @@ kind: NodeKind, connected: boolean,
  * When the current connection opened; null while disconnected.
  */
 since: string | null, 
+/**
+ * The six digits a machine waiting for its first approval shows too
+ * (core `pairing_code`); null for every other.
+ */
+pairing_code: string | null, 
 /**
  * The last line heard from it, RFC 3339 UTC.
  */

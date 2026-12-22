@@ -270,14 +270,15 @@ fn join_mac(
     invitation: Invitation,
     site: &str,
 ) -> Result<()> {
-    use crate::node::enroll::invited::{exchange, Remote};
+    use crate::controller::enrollment::tests::exchange;
+    use crate::node::enroll::Remote;
     use daedalus_core::tunnel::{
         enrollment::{LocalKey, PeerConfig},
         testbox::{BOX, MACHINE},
     };
     let fingerprint = host.identity.fingerprint();
     let host = std::cell::RefCell::new(host);
-    let joined = exchange(
+    let (pin, ..) = exchange(
         machine,
         invitation,
         site,
@@ -301,6 +302,6 @@ fn join_mac(
                 })
         },
     )?;
-    ensure!(joined.controller.pin == fingerprint);
+    ensure!(pin == fingerprint);
     Ok(())
 }

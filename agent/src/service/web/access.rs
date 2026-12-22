@@ -20,6 +20,7 @@
 //! | `POST /access/api/people/disable` | owner: `{username}`, switched off: sessions, recovery key and enrollments end; never the last owner |
 //! | `POST /access/api/people/enable` | owner: `{username}`, may sign in again        |
 //! | `POST /access/api/password`      | anyone signed in: `{password, newPassword}`; their other sessions end |
+//! | `POST /access/api/machine/approve` | owner: `{id, publicKey, password}`, lets the machine that waits with that key in (machine.rs) |
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
@@ -167,6 +168,16 @@ fn unavailable() -> Response<Body> {
         "unavailable",
         "Sign-in is unavailable on this controller right now. Try again shortly.",
     )
+}
+fn too_many(wait: u64) -> Response<Body> {
+    let mut res = fail(
+        StatusCode::TOO_MANY_REQUESTS,
+        "waiting",
+        &format!("Too many failed attempts. Try again in {wait} s."),
+    );
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from(wait));
+    res
 }
 fn signed_out() -> Response<Body> {
     fail(StatusCode::UNAUTHORIZED, "signed-out", "Sign in first.")
@@ -389,14 +400,7 @@ impl Gate {
                 };
                 let (user, pass) = (field(&form, "username"), field(&form, "password"));
                 if let Some(wait) = self.waiting(&user) {
-                    let mut res = fail(
-                        StatusCode::TOO_MANY_REQUESTS,
-                        "waiting",
-                        &format!("Too many failed attempts. Try again in {wait} s."),
-                    );
-                    res.headers_mut()
-                        .insert(header::RETRY_AFTER, HeaderValue::from(wait));
-                    return Ok(res);
+                    return Ok(too_many(wait));
                 }
                 let Ok(_slot) =
                     tokio::time::timeout(Duration::from_secs(5), self.hashing.acquire()).await
@@ -554,6 +558,8 @@ impl Gate {
                     Err(r) => refused(&r),
                 })
             }
+            #[cfg(target_os = "linux")]
+            ("machine/approve", _, true) => self.approve_machine(&parts, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
                 self.recovery(&parts, p, get, post, body, people).await
@@ -736,6 +742,8 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 
 #[cfg(target_os = "linux")]
 mod enrollment;
+#[cfg(target_os = "linux")]
+mod machine;
 mod recovery;
 #[cfg(test)]
 mod tests;

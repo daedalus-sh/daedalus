@@ -67,15 +67,25 @@ pub struct Header {
 /// REJECT_AFTER_TIME); the tunnel's keepalive handshakes every two minutes.
 pub(super) const HANDSHAKE_STALE_SECS: u64 = 180;
 
-/// Whether the machine has not joined the box: unpaired — on a Mac, no
-/// tunnel config (it logs in rather than pairs, enroll.rs).
+/// Whether the machine trusts no box yet.
 pub(super) fn logged_out(p: &StatusDocument) -> bool {
-    if cfg!(target_os = "macos") {
-        p.controller.as_ref().is_some_and(|l| l.tunnel.is_none())
-    } else {
-        p.controller
-            .as_ref()
-            .is_some_and(|l| l.state == Some(LinkState::Unpaired))
+    p.controller
+        .as_ref()
+        .is_some_and(|l| l.state == Some(LinkState::Unpaired))
+}
+
+/// Whether it can ask the box for a tunnel (enroll.rs): approved, linked,
+/// without one.
+#[cfg(unix)]
+pub(super) fn may_tunnel(l: Option<&LinkStatus>) -> bool {
+    l.is_some_and(|l| l.connected && l.state == Some(LinkState::Approved) && l.tunnel.is_none())
+}
+
+/// A waiting machine's words, with the six digits the owner compares.
+fn waiting(l: &LinkStatus) -> String {
+    match &l.pairing_code {
+        Some(code) => format!("Waiting for approval — {code}"),
+        None => "Waiting for approval in Daedalus".into(),
     }
 }
 
@@ -112,7 +122,7 @@ pub fn header(
         match l.state {
             Some(LinkState::KeyChanged) => return h(Dot::Red, "The box's key changed — refused"),
             Some(LinkState::Revoked) => return h(Dot::Red, "Revoked by the box"),
-            Some(LinkState::Pending) => return h(Dot::Amber, "Waiting for approval in Daedalus"),
+            Some(LinkState::Pending) => return h(Dot::Amber, &waiting(l)),
             _ if !l.connected => {
                 return match &l.error {
                     Some(e) => h(Dot::Red, &format!("Disconnected — {}", brief(e, 40))),
@@ -146,9 +156,6 @@ pub fn header(
 }
 
 /// The header for a machine that has not joined the box.
-#[cfg(target_os = "macos")]
-pub(super) const UNJOINED_HEADER: &str = "Logged out — choose Log in…";
-#[cfg(not(target_os = "macos"))]
 pub(super) const UNJOINED_HEADER: &str = "Not paired — choose Pair with the box…";
 
 /// The top-level Updates row (the updater keeps the newest release ready and
@@ -309,15 +316,16 @@ pub fn connection_rows(link: Option<&LinkStatus>) -> ConnectionRows {
     };
     let at = l.address.as_deref().map(short);
     let at = at.as_deref().unwrap_or("not found yet");
-    let joined = !(cfg!(target_os = "macos") && l.tunnel.is_none());
     let link_line = match (l.state, l.error.as_deref()) {
-        _ if !joined => "Box: not logged in — choose Log in…".to_string(),
         (Some(LinkState::Unpaired), _) => "Box: not paired — choose Pair with the box…".into(),
         (Some(LinkState::Approved), _) if l.connected => match l.since.as_deref() {
             Some(t) => format!("Box: {at} — approved, linked {}", clock(t)),
             None => format!("Box: {at} — approved"),
         },
-        (Some(LinkState::Pending), _) => format!("Box: {at} — waiting for approval"),
+        (Some(LinkState::Pending), _) => match &l.pairing_code {
+            Some(code) => format!("Box: {at} — waiting for approval, {code}"),
+            None => format!("Box: {at} — waiting for approval"),
+        },
         (Some(LinkState::Revoked), _) => format!("Box: {at} — revoked by the box"),
         (Some(LinkState::KeyChanged), _) => format!("Box: {at} — KEY CHANGED, refused"),
         (_, Some(e)) => format!("Box: {at} — {}", brief(e, 40)),
@@ -353,16 +361,8 @@ pub fn connection_rows(link: Option<&LinkStatus>) -> ConnectionRows {
             )
         }
         None => (
-            if joined {
-                "Connection · direct".into()
-            } else {
-                "Connection · logged out".into()
-            },
-            if joined {
-                "VPN: none (direct to the box)".into()
-            } else {
-                "VPN: —".into()
-            },
+            "Connection · direct".into(),
+            "VPN: none (direct to the box)".into(),
             "Traffic: —".into(),
             "Tunnel address: —".into(),
             "Endpoint: —".into(),

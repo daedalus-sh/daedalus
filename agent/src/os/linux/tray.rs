@@ -163,7 +163,8 @@ pub fn join() {
             let spawned = std::thread::Builder::new()
                 .name("pair".into())
                 .spawn(move || {
-                    let said = crate::tray::elevate::pair_pasted(&text);
+                    let said = crate::tray::elevate::pair_pasted(&text)
+                        .map_err(|e| format!("Not paired: {e}"));
                     gtk::glib::MainContext::default().invoke(move || tell(said));
                 });
             if let Err(e) = spawned {
@@ -176,12 +177,21 @@ pub fn join() {
     dialog.show_all();
 }
 
-/// The pairing's outcome, as a message dialog on the tray's loop.
+/// "Reach the box away from home" (enroll.rs `tunnel`), on a thread: the
+/// box takes seconds.
+pub fn tunnel() {
+    let _ = std::thread::Builder::new().name("tunnel".into()).spawn(|| {
+        let said = crate::tray::elevate::ask_tunnel();
+        gtk::glib::MainContext::default().invoke(move || tell(said));
+    });
+}
+
+/// What came of it, as a message dialog on the tray's loop.
 fn tell(said: Result<String, String>) {
     use gtk::prelude::*;
     let (kind, said) = match said {
         Ok(said) => (gtk::MessageType::Info, said),
-        Err(e) => (gtk::MessageType::Warning, format!("Not paired: {e}")),
+        Err(e) => (gtk::MessageType::Warning, e),
     };
     let answer = gtk::MessageDialog::new(
         None::<&gtk::Window>,

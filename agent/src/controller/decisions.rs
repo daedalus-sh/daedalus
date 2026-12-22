@@ -496,9 +496,6 @@ pub fn keep_lifecycle(stored: Option<&Value>, set: &Value) -> Value {
 /// An operation's input, as Node's validator leaves it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Decoded {
-    Approve {
-        id: String,
-    },
     Revoke {
         id: String,
     },
@@ -539,7 +536,6 @@ pub enum Decoded {
 
 /// The operations of this file, by id.
 pub const OPERATIONS: &[&str] = &[
-    "nodes.approve_node",
     "nodes.revoke_node",
     "nodes.forget_node",
     "machine.policy",
@@ -555,11 +551,10 @@ pub const OPERATIONS: &[&str] = &[
 /// Node's refusal (the reply is then the empty 500).
 pub fn decode(id: &str, input: &Value) -> Result<Decoded, String> {
     match id {
-        "nodes.approve_node" | "nodes.revoke_node" | "nodes.forget_node" => {
+        "nodes.revoke_node" | "nodes.forget_node" => {
             let o = record(input).ok_or("expected a node id")?;
             let node = node_id(o.get("id"))?;
             Ok(match id {
-                "nodes.approve_node" => Decoded::Approve { id: node },
                 "nodes.revoke_node" => Decoded::Revoke { id: node },
                 _ => Decoded::Forget { id: node },
             })
@@ -734,12 +729,6 @@ pub enum Step {
     /// `dropNodeToken`: a phone's API token, the credential first. A table
     /// that cannot be written is logged and the decision goes on.
     DropToken { id: String },
-    /// `setApproved`: approved, by whom and when, `revokedAt` cleared.
-    SetApproved { id: String },
-    /// `nodes.get` of the key the controller holds pending, then
-    /// `insertEnrolled` from it: a new approved row, unless the key has one
-    /// (it answers false then).
-    Enroll { id: String },
     /// `setRevoked`.
     SetRevoked { id: String },
     /// `syncDesired`, its answer awaited: the machine hears it first.
@@ -785,9 +774,6 @@ pub enum Step {
 pub enum Reply {
     /// This value.
     Is(Value),
-    /// `{ ok }`, `ok` the answer of the write at this index of the steps
-    /// (whether it changed a row).
-    OkOf(usize),
     /// The own answer of the step at this index (the root helper's, the
     /// gateway sync's summary).
     AnswerOf(usize),
@@ -822,27 +808,6 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
     let exists = view.row.is_some();
     Ok(match op {
         Decoded::Answer(v) => Plan::answer(v),
-        Decoded::Approve { id } => {
-            // A revoke deleted a phone's tunnel and token: approval alone
-            // brings back neither.
-            if view.row.as_ref().is_some_and(|r| r.light) {
-                return Err("Pair the device again with “Add a phone or tablet”.".into());
-            }
-            let mut steps = vec![Step::SetApproved { id: id.clone() }, Step::AfterDecision];
-            // A row approves; with none, the key the controller holds
-            // pending becomes one, and whether it did is the answer.
-            let reply = if exists {
-                Reply::Is(ok(true))
-            } else {
-                steps.extend([Step::Enroll { id }, Step::AfterDecision]);
-                Reply::OkOf(2)
-            };
-            Plan {
-                steps,
-                reply,
-                if_gone: None,
-            }
-        }
         Decoded::Revoke { id } => {
             let mut steps = vec![
                 Step::DropToken { id: id.clone() },

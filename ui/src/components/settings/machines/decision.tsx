@@ -1,18 +1,18 @@
 import { cn } from '../../../lib/cn'
 import type { Machine } from '../../../lib/dashboard/machines'
 import { linkWords } from '../../../lib/node-link'
-import { approveNodeFn, forgetNodeFn, revokeNodeFn } from '../../../server/nodes'
+import { forgetNodeFn, revokeNodeFn } from '../../../server/nodes'
 import { Ago } from '../../ago'
 import { NodeCommandButton } from '../../node-command'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
 import { ERROR_NOTE, MONO, NOTE_SHOWN } from '../shared'
+import { Approve } from './approve'
 import { LightLink } from './light'
 
 // A machine's trust: waiting, approved or revoked, and the buttons that move
-// it between them. A waiting key is the controller's — it has no row until
-// it is approved — and its card is where the two fingerprints are compared
-// (./index.tsx).
+// it between them. A waiting key is the controller's: it has no row until
+// it is approved (./approve.tsx).
 
 /** The box's decision about the machine, and the buttons that change it. */
 export function Decision({ m }: { m: Machine }) {
@@ -34,7 +34,7 @@ export function Decision({ m }: { m: Machine }) {
             <Ago at={m.pending.since} />
           </>
         )}{' '}
-        and waiting for a decision. Approve it if this is your machine and the fingerprints match.
+        and waiting for you.
       </>
     ) : node.state === 'approved' ? (
       <>
@@ -45,18 +45,13 @@ export function Decision({ m }: { m: Machine }) {
     ) : node?.light === true ? (
       'Revoked; its tunnel and token are gone. Pair it again with “Add a phone or tablet”, or forget it.'
     ) : (
-      'Revoked; the controller turns its key away. Approve to trust it again, or forget it.'
+      'Revoked; the controller turns its key away. Forget it, and it can ask to join again.'
     )
 
   return (
     <div className="flex flex-col gap-2">
       <p className={NOTE_SHOWN}>{line}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {node?.state !== 'approved' && node?.light !== true && (
-          <Button size="sm" disabled={busy} onClick={() => act(approveNodeFn)}>
-            Approve
-          </Button>
-        )}
         {node?.state === 'approved' && (
           <>
             {/* A phone takes no commands: its app updates from the store. */}
@@ -84,6 +79,7 @@ export function Decision({ m }: { m: Machine }) {
           </span>
         )}
       </div>
+      {node === null && m.pending !== null && <Approve p={m.pending} />}
       {error !== null && <p className={ERROR_NOTE}>{error}</p>}
     </div>
   )

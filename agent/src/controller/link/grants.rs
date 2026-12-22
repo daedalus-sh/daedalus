@@ -2,6 +2,11 @@
 //! independent authority at admission, for every message and while idle.
 //! A legacy machine may keep exactly the right frozen at transfer. No error
 //! in the signed path can select the legacy path.
+//!
+//! A machine's key nothing was ever decided about waits (`Binding::Waiting`):
+//! its connection has no right at all, and ends as soon as the key is
+//! decided. Waiting is the store's answer (`unknown_machine`), never what a
+//! failure falls back to.
 use crate::identity::{node_id_of, Identity};
 use crate::service::faults;
 use anyhow::Result;
@@ -21,6 +26,9 @@ use {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Binding {
     Unmigrated,
+    /// Nothing decided: shown to the owner, and nothing else.
+    #[cfg(target_os = "linux")]
+    Waiting,
     #[cfg(target_os = "linux")]
     Preserved,
     #[cfg(target_os = "linux")]
@@ -36,6 +44,13 @@ impl Binding {
     pub(super) fn device(self) -> bool {
         #[cfg(target_os = "linux")]
         if matches!(self, Self::Device { .. }) {
+            return true;
+        }
+        false
+    }
+    pub(super) fn waits(self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self == Self::Waiting {
             return true;
         }
         false
@@ -115,6 +130,9 @@ impl HostConfig {
                     false,
                 ));
             }
+            if opening.is_some() && c.store.unknown_machine(c.fence, &node_id_of(key), key)? {
+                return Ok((Binding::Waiting, false));
+            }
             let link = c.open_link(*key, Purpose::Machine, now)?;
             let row = c.store.machine(&node_id_of(key))?;
             if let Some(row) = &row {
@@ -132,6 +150,11 @@ impl HostConfig {
             Ok((Binding::Enrolled(link.exchange()), row.is_none()))
         })
     }
+    fn waits(&self, key: &[u8; 32]) -> Result<bool> {
+        let mut store = Store::enrollment_reader(&self.file)?;
+        self.session(&mut store)
+            .inspect(|c, _| c.store.unknown_machine(c.fence, &node_id_of(key), key))
+    }
     pub(super) fn write(
         &self,
         store: &mut Store,
@@ -147,6 +170,50 @@ impl HostConfig {
             run,
             rows,
         )
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl HostConfig {
+    /// One decision about a machine, in the store that is there: never one
+    /// made for it.
+    fn decide(
+        &self,
+        write: impl FnOnce(
+            &mut Store,
+            &daedalus_store::ownership::enrollment::grants::Authority,
+        ) -> Result<()>,
+    ) -> Result<()> {
+        let a = Authority::load(&self.authority, &self.identity)?;
+        let scope = daedalus_store::ownership::enrollment::grants::Authority {
+            fence: a.fence(Executor::Rust, self.generation),
+            site: &a.site,
+            controller: self.identity.public_key().to_bytes(),
+        };
+        ensure!(
+            self.file.symlink_metadata()?.is_file(),
+            "missing machine store"
+        );
+        write(&mut Store::open(&self.file)?, &scope)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn facts<'a>(
+    exchange: [u8; 32],
+    key: &[u8; 32],
+    hello: &'a crate::link::wire::Hello,
+) -> daedalus_store::ownership::machines::join::Hello<'a> {
+    daedalus_store::ownership::machines::join::Hello {
+        exchange,
+        key: *key,
+        id: &hello.node_id,
+        hostname: &hello.hostname,
+        os: &hello.os,
+        arch: &hello.arch,
+        version: &hello.agent_version,
+        mac: hello.mac.as_deref(),
+        lan_ip: hello.lan_ip.as_deref(),
     }
 }
 
@@ -218,9 +285,6 @@ impl Guard {
         #[cfg(target_os = "linux")]
         if let Some(h) = &self.host {
             use crate::link::wire::NodeKind;
-            use daedalus_store::ownership::{
-                enrollment::grants::Authority as Scope, machines::join::Hello,
-            };
             let light = _hello.kind == Some(NodeKind::Light);
             ensure!(
                 _hello.node_id == node_id_of(_key)
@@ -235,44 +299,69 @@ impl Guard {
                     Purpose::Machine
                 }),
             )?;
-            if let Binding::Enrolled(exchange) = binding {
+            if matches!(binding, Binding::Enrolled(_) | Binding::Waiting) {
                 ensure!(
-                    _hello.node_id == node_id_of(_key)
-                        && matches!(_hello.kind, None | Some(NodeKind::Agent))
+                    matches!(_hello.kind, None | Some(NodeKind::Agent))
                         && matches!(_hello.os.as_str(), "macos" | "windows" | "linux"),
                     "wrong machine hello"
                 );
-                if missing {
-                    let a = Authority::load(&h.authority, &h.identity)?;
-                    let scope = Scope {
-                        fence: a.fence(Executor::Rust, h.generation),
-                        site: &a.site,
-                        controller: h.identity.public_key().to_bytes(),
-                    };
-                    ensure!(
-                        h.file.symlink_metadata()?.is_file(),
-                        "missing machine store"
-                    );
-                    Store::open(&h.file)?.join_machine(
-                        &h.witness,
-                        &scope,
-                        Hello {
-                            exchange,
-                            key: *_key,
-                            id: &_hello.node_id,
-                            hostname: &_hello.hostname,
-                            os: &_hello.os,
-                            arch: &_hello.arch,
-                            version: &_hello.agent_version,
-                            mac: _hello.mac.as_deref(),
-                            lan_ip: _hello.lan_ip.as_deref(),
-                        },
-                    )?;
-                }
+            }
+            if let (Binding::Enrolled(exchange), true) = (binding, missing) {
+                h.decide(|store, scope| {
+                    store.join_machine(&h.witness, scope, facts(exchange, _key, _hello))
+                })?;
             }
             return Ok((binding, missing));
         }
         Ok((Binding::Unmigrated, false))
+    }
+
+    /// The owner behind `session` approved the waiting `key`; the machine's
+    /// facts are the ones it said in its own hello. The store checks the
+    /// session, the key and that nothing was decided meanwhile.
+    #[cfg(target_os = "linux")]
+    pub(super) fn approve(
+        &self,
+        key: &[u8; 32],
+        hello: &crate::link::wire::Hello,
+        session: &[u8; 32],
+    ) -> Result<()> {
+        let h = self.host.as_ref().context("no machine authority")?;
+        let mut exchange = [0; 32];
+        rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut exchange);
+        let now = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs(),
+        )?;
+        h.decide(|store, scope| {
+            store.approve_machine(
+                &h.witness,
+                scope,
+                session,
+                facts(exchange, key, hello),
+                now,
+                daedalus_people::TIMING,
+            )
+        })
+    }
+
+    /// The six digits for a waiting connection of `key`, and the nonce they
+    /// come from: drawn now, so after the key was proved. Every connection
+    /// here was served this authority's own key (`serves`).
+    pub(super) fn pairing(&self, _key: &[u8; 32]) -> Option<(String, String)> {
+        #[cfg(target_os = "linux")]
+        if let Some(h) = &self.host {
+            let mut nonce = [0; 32];
+            rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut nonce);
+            let code = daedalus_core::pairing_code::pairing_code(
+                &h.identity.public_key().to_bytes(),
+                _key,
+                &nonce,
+            );
+            return Some((hex::encode(nonce), code));
+        }
+        None
     }
 
     #[cfg(target_os = "linux")]
@@ -292,6 +381,31 @@ impl Guard {
                 Ok(record.take().context("recorded already")?())
             })
         })
+    }
+
+    /// The tunnel an approved machine asks for over its link, for the
+    /// enrollment it was admitted under. A machine kept from before the
+    /// grants has none to hang a tunnel on.
+    #[cfg(target_os = "linux")]
+    pub(super) fn tunnel(
+        &self,
+        key: &[u8; 32],
+        binding: Binding,
+        peer: &str,
+    ) -> Result<crate::node::enroll::Remote> {
+        let h = self.host.as_ref().context("no machine authority")?;
+        let Binding::Enrolled(exchange) = binding else {
+            anyhow::bail!("not an enrolled machine");
+        };
+        let provider = crate::controller::vpn::Provider::configured()?
+            .context("the VPN is off on this box")?;
+        ensure!(
+            h.file.symlink_metadata()?.is_file(),
+            "missing machine store"
+        );
+        let mut db = Store::open(&h.file)?;
+        h.session(&mut db)
+            .machine_tunnel(key, &exchange, peer, &provider)
     }
 
     #[cfg(target_os = "linux")]
@@ -316,6 +430,17 @@ impl Guard {
                     return false;
                 }
                 self.device_report(key, &exchange, || binding)
+            }
+            #[cfg(target_os = "linux")]
+            Binding::Waiting => {
+                let host = || self.host.as_ref().context("no machine authority");
+                match patient(|| host()?.waits(key)) {
+                    Ok(true) => return true,
+                    // Decided meanwhile, either way: the link ends, and the
+                    // machine's next one is under what was decided.
+                    Ok(false) => return false,
+                    Err(e) => Err(e),
+                }
             }
             _ => patient(|| self.binding(key)),
         };

@@ -113,6 +113,8 @@ struct Conn {
     bucket: IpAddr,
     /// Commands sent and not yet acknowledged, by request id.
     acks: HashMap<u64, SyncSender<Result<(), ApiError>>>,
+    /// The six digits this waiting connection's machine shows.
+    code: Option<String>,
 }
 
 /// A machine, as observed.
@@ -231,6 +233,9 @@ pub(super) struct Reg {
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
+    /// When each approved machine last asked for a tunnel.
+    #[cfg(target_os = "linux")]
+    tunnels: HashMap<String, Instant>,
 }
 
 impl Reg {
@@ -289,11 +294,27 @@ impl Reg {
         {
             return NodeState::Approved;
         }
+        // A waiting connection has no right, whatever the set says of its
+        // key: approved, the machine comes back under its grant.
+        let waits = self
+            .nodes
+            .get(id)
+            .and_then(|e| e.conn.as_ref())
+            .is_some_and(|c| c.grant.waits());
         match self.decided(id).map(|d| d.state) {
+            Some(DesiredState::Approved) if waits => NodeState::Pending,
             Some(DesiredState::Approved) => NodeState::Approved,
             Some(DesiredState::Revoked) => NodeState::Revoked,
             None if self.nodes.get(id).is_some_and(|e| e.conn.is_some()) => NodeState::Pending,
             None => NodeState::Unknown,
+        }
+    }
+
+    fn close_waiting(&self, id: &str) {
+        if let Some(e) = self.nodes.get(id) {
+            if e.conn.as_ref().is_some_and(|c| c.grant.waits()) {
+                e.close();
+            }
         }
     }
 
@@ -325,6 +346,7 @@ impl Reg {
             .map(|(t, _)| &t.machine);
         NodeSummary {
             id: id.to_string(),
+            public_key: hex::encode(key),
             fingerprint: fingerprint(&key),
             state: self.state_of(id),
             kind: if self.light(id) {
@@ -334,6 +356,7 @@ impl Reg {
             },
             connected: e.is_some_and(|e| e.conn.is_some()),
             since: e.and_then(|e| e.conn.as_ref()).map(|c| c.since.clone()),
+            pairing_code: e.and_then(|e| e.conn.as_ref()).and_then(|c| c.code.clone()),
             last_seen: e.and_then(|e| e.last_seen.clone()),
             hostname: e.and_then(|e| e.hostname.clone()),
             os: h.map(|h| h.os.clone()),
@@ -642,36 +665,120 @@ impl Registry {
         let mut applied = self.apply.lock_ok();
         let (binding, created) = self.grants.opening(key, hello)?;
         if created {
-            let id = node_id_of(key);
-            applied.retain(|(_, d)| d.id != id);
-            if let Some(allow) = &self.allow {
-                allow.write(
-                    &applied
-                        .iter()
-                        .filter(|(b, d)| self.grants.binding(&d.public_key).is_ok_and(|g| g == *b))
-                        .map(|(_, d)| d.clone())
-                        .collect::<Vec<_>>(),
-                );
-            }
-            let mut reg = self.lock();
-            reg.queued.remove(&id);
-            reg.desired.insert(
-                id,
-                Desired {
-                    public_key: *key,
-                    state: DesiredState::Approved,
-                    policy: Policy {
-                        claude_remote_control: false,
-                        ..Policy::default()
-                    },
-                    kind: NodeKind::Agent,
-                    name: None,
-                    offer_lemonade: false,
-                    alert_link: false,
-                },
-            );
+            self.enter(&mut applied, key);
         }
         Ok(binding)
+    }
+
+    /// A machine's first approved entry, its row just written. A connection
+    /// that waited goes: the machine comes back under its grant.
+    fn enter(&self, applied: &mut Vec<(Binding, DesiredEntry)>, key: &[u8; 32]) {
+        let id = node_id_of(key);
+        applied.retain(|(_, d)| d.id != id);
+        if let Some(allow) = &self.allow {
+            allow.write(
+                &applied
+                    .iter()
+                    .filter(|(b, d)| self.grants.binding(&d.public_key).is_ok_and(|g| g == *b))
+                    .map(|(_, d)| d.clone())
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let mut reg = self.lock();
+        reg.queued.remove(&id);
+        reg.desired.insert(
+            id.clone(),
+            Desired {
+                public_key: *key,
+                state: DesiredState::Approved,
+                policy: Policy {
+                    claude_remote_control: false,
+                    ..Policy::default()
+                },
+                kind: NodeKind::Agent,
+                name: None,
+                offer_lemonade: false,
+                alert_link: false,
+            },
+        );
+        reg.close_waiting(&id);
+    }
+
+    /// The owner behind `session`, their password just asked, approves the
+    /// key they were shown. Only a key that waits here now, whole: false
+    /// when `id` waits with another key, or does not wait, and then nothing
+    /// is written.
+    #[cfg(target_os = "linux")]
+    pub fn approve(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
+        let mut applied = self.apply.lock_ok();
+        let hello = {
+            let reg = self.lock();
+            reg.nodes
+                .get(id)
+                .filter(|e| {
+                    e.public_key == *key && e.conn.as_ref().is_some_and(|c| c.grant.waits())
+                })
+                .and_then(|e| e.hello.clone())
+        };
+        let Some(hello) = hello else {
+            return Ok(false);
+        };
+        self.grants.approve(key, &hello, session)?;
+        self.enter(&mut applied, key);
+        tracing::info!(node = id, "link: a waiting machine was approved");
+        Ok(true)
+    }
+
+    /// A tunnel for the approved machine `id` (enroll.rs), for the WireGuard
+    /// key it sent. Once a minute each: the box holds the enrollment writer
+    /// while the VPN works.
+    #[cfg(target_os = "linux")]
+    pub(super) fn tunnel(
+        &self,
+        id: &str,
+        key: &[u8; 32],
+        grant: Binding,
+        p: Value,
+    ) -> Result<crate::node::enroll::Remote, ApiError> {
+        let ask: crate::link::wire::TunnelRequest = serde_json::from_value(p)
+            .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("tunnel: {e}")))?;
+        {
+            let mut reg = self.lock();
+            if reg.state_of(id) != NodeState::Approved {
+                return Err(ApiError::new(
+                    ErrorCode::Unavailable,
+                    "this machine is not approved",
+                ));
+            }
+            let now = Instant::now();
+            if reg
+                .tunnels
+                .get(id)
+                .is_some_and(|t| now.duration_since(*t) < Duration::from_secs(60))
+            {
+                return Err(busy("asked a moment ago; try again in a minute"));
+            }
+            reg.tunnels.insert(id.to_string(), now);
+        }
+        self.grants
+            .tunnel(key, grant, &ask.public_key)
+            .map_err(|e| {
+                tracing::warn!(node = id, error = %format!("{e:#}"), "link: no tunnel made");
+                ApiError::new(ErrorCode::Unavailable, "the box could not make a tunnel")
+            })
+    }
+
+    /// The digits of waiting connection `conn_id`, for the page.
+    pub(super) fn show_code(&self, id: &str, conn_id: u64, code: String) {
+        if let Some(c) = self
+            .lock()
+            .nodes
+            .get_mut(id)
+            .and_then(|e| e.conn.as_mut())
+            .filter(|c| c.id == conn_id)
+        {
+            c.code = Some(code);
+        }
     }
 
     pub(super) fn admit(
@@ -718,6 +825,10 @@ impl Registry {
                     ErrorCode::Revoked,
                     "revoked: the box has turned this machine's key away",
                 ))
+            }
+            // Decided between the store's answer and now: it comes back.
+            Some(_) if grant.waits() => {
+                return Admission::Refuse(busy("just decided; connect again"))
             }
             Some(_) => {
                 if full {
@@ -805,7 +916,7 @@ impl Registry {
             // connection wins.
             let _ = old.tx.send(Out::Close);
         }
-        if grant.device() || replaced_device {
+        if grant.device() || grant.waits() || replaced_device {
             // Never transfer documents from an earlier exchange.
             *entry = Entry::new(key);
         }
@@ -820,6 +931,7 @@ impl Registry {
             opened: Instant::now(),
             bucket,
             acks: HashMap::new(),
+            code: None,
         });
         entry.touch();
         drop(reg);
@@ -830,6 +942,8 @@ impl Registry {
                 state,
                 controller: self.me.clone(),
                 policy,
+                pairing: None,
+                app_url: None,
             }),
             id,
             conn_id,
@@ -1180,6 +1294,10 @@ impl Registry {
                 }
                 continue;
             }
+            if reg.desired.contains_key(&id) && now == NodeState::Pending {
+                reg.close_waiting(&id);
+                continue;
+            }
             if connected {
                 let queued = if now == NodeState::Approved && was != NodeState::Approved {
                     let grant = reg.nodes[&id].conn.as_ref().expect("connected").grant;
@@ -1356,13 +1474,8 @@ impl Registry {
         Self::known(&reg, id)?;
         let node = reg.summary(id);
         let e = reg.nodes.get(id);
-        let key = e
-            .map(|e| e.public_key)
-            .or_else(|| reg.desired.get(id).map(|d| d.public_key))
-            .unwrap_or([0; 32]);
         Ok(NodeDetail {
             node,
-            public_key: hex::encode(key),
             hello: e.and_then(|e| e.hello.clone()),
             telemetry: e
                 .and_then(|e| e.telemetry.as_ref())
@@ -1719,7 +1832,7 @@ impl Registry {
                 .into_iter()
                 .filter_map(|id| {
                     let d = reg.decided(id)?;
-                    if d.state != DesiredState::Approved {
+                    if reg.state_of(id) != NodeState::Approved {
                         return None;
                     }
                     let e = &reg.nodes[id];

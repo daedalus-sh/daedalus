@@ -41,10 +41,8 @@
 //! | `claude.update`  | —                | a sentence; refused where nix pins Claude      |
 //! | `update.check`   | —                | a sentence; the updater looks now              |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
-//! | `enroll.begin`   | `{app_url}`      | a log-in begun: key, fingerprint, challenge    |
-//! | `enroll.stage`   | `{app_url,invitation}` | a local confirmation handle, no grant |
-//! | `enroll.finish`  | `{code}`         | a sentence; redeemed, tunnel up (root alone)   |
-//! | `enroll.leave`   | —                | a sentence; logged out                         |
+//! | `link.tunnel`    | —                | a sentence; the link goes through its own tunnel |
+//! | `link.leave`     | —                | a sentence; logged out                         |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
 //! | `settings.set`   | `{key, value}`   | `{sent}`, `{unchanged}` or `{confirm_url}` (the operator) |
 //! | `dashboard`      | `{log_after}`    | the window's document (core/dashboard.rs)         |
@@ -59,9 +57,7 @@
 //! root or SYSTEM can write, and changes nothing unless the keys did). A
 //! pairing method here would let any user the socket serves hand a fresh
 //! machine, and with it the service's privileges, to a controller of their
-//! own. A log-in's last step does name it (`enroll.finish`, macOS and Linux,
-//! enroll.rs), which is why it is root's alone: the tray runs it behind the
-//! administrator prompt.
+//! own.
 //!
 //! A machine's own settings (settings.rs) are read by any peer the gate
 //! admits, and changed only by the operator — the user santree's socket
@@ -84,7 +80,7 @@ use crate::claude::{Report, Roster};
 use crate::ipc::rpc::methods;
 
 /// The whole exchange, from connect to the answer: room for the slowest
-/// method, a log-in's redeem at the app (enroll.rs `REDEEM_TIMEOUT`).
+/// method, a tunnel made by the box (enroll.rs `TUNNEL_WAIT`).
 pub const DEADLINE: Duration = Duration::from_secs(15);
 /// A client's whole exchange: short, since the session asks every poll
 /// and a tray's clicks wait behind it.
@@ -106,29 +102,13 @@ methods! {
         "claude.update" => ClaudeUpdate,
         "update.check" => UpdateCheck,
         "link.reload" => LinkReload,
-        "enroll.begin" => EnrollBegin(BeginParams),
-        "enroll.stage" => EnrollStage(InvitationParams),
-        "enroll.finish" => EnrollFinish(FinishParams),
-        "enroll.leave" => EnrollLeave,
+        "link.tunnel" => LinkTunnel,
+        "link.leave" => LinkLeave,
         "settings.get" => SettingsGet,
         "settings.set" => SettingsSet(SetParams),
         "dashboard" => Dashboard(crate::core::dashboard::DashboardParams),
         "screen.post" => ScreenPost(Box<crate::link::wire::ScreenPart>),
     }
-}
-
-/// `enroll.begin`'s parameters: the app the operator named.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BeginParams {
-    pub app_url: String,
-}
-
-/// `enroll.finish`'s parameters: the code the loopback took.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FinishParams {
-    pub code: String,
 }
 
 /// One method for the service's shared state (module doc's table), asked
@@ -157,22 +137,3 @@ pub struct SetAnswer {
 
 #[cfg(test)]
 mod tests;
-
-/// Only the operator can stage a pending invitation. Its secret is never
-/// included in a diagnostic or the administrator command line.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct InvitationParams {
-    pub app_url: String,
-    pub invitation: String,
-}
-impl std::fmt::Debug for InvitationParams {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("InvitationParams([redacted])")
-    }
-}
-impl Drop for InvitationParams {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.invitation);
-    }
-}

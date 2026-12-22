@@ -274,6 +274,17 @@ impl Api {
         }
     }
 
+    /// The registry's `approve`: an owner's decision on a machine that
+    /// waits, asked by the sign-in's door alone (web/access/machine.rs),
+    /// which has just read their password. No [`ApiRequest`] reaches it.
+    #[cfg(target_os = "linux")]
+    pub fn approve_machine(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
+        self.shared
+            .nodes()
+            .ok_or_else(|| anyhow::anyhow!("this controller takes no machines"))?
+            .approve(id, key, session)
+    }
+
     fn has(&self, capability: Capability) -> Result<(), ApiError> {
         if self.capabilities.contains(&capability) {
             Ok(())

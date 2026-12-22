@@ -80,6 +80,15 @@ impl Store {
     pub fn withdrawn_tunnels(&self, f: Fence) -> Result<Vec<LegacyTunnel>> {
         let tx = self.0.unchecked_transaction()?;
         invitations::ready(&tx, f)?;
+        // A box that never had a tunnel from before the grants has no list of
+        // them either (`bind_legacy_peers` made it): none to take away.
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='enrollment_legacy_peers')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Ok(vec![]);
+        }
         let mut q = tx.prepare(
             "SELECT b.node_id,b.identity,b.client_id,b.address,b.peer,b.created_at
            FROM enrollment_legacy_peers b JOIN enrollment_legacy_links l ON l.id=b.node_id

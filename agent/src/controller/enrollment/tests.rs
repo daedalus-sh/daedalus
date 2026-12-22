@@ -1,14 +1,44 @@
 use super::*;
-use crate::node::enroll::invited::{exchange, Remote};
+use crate::node::enroll::Remote;
 use daedalus_core::{
-    invitation::Receipt,
-    tunnel::{enrollment::PeerConfig, parse_wg_key, testbox::*, wg_key},
+    identity::parse_fingerprint,
+    invitation::{Challenge, Hello, Proof, Receipt},
+    tunnel::{
+        enrollment::{LocalKey, PeerConfig},
+        parse_wg_key,
+        testbox::*,
+        wg_key,
+    },
+    wireguard::WireguardConfig,
 };
 use daedalus_store::ownership::{
     enrollment::{Snapshot, FAMILY},
     Executor,
 };
-use std::{cell::RefCell, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
+
+/// The client's half of a machine invitation, for the box's half
+/// (service/web/access/enrollment.rs): the pin it proved, where its link is,
+/// and the tunnel.
+pub(super) fn exchange(
+    id: &Identity,
+    invite: Invitation,
+    site: &str,
+    installed_pin: Option<&str>,
+    mut clock: impl FnMut() -> i64,
+    challenge: impl FnOnce(Hello) -> Result<Challenge>,
+    redeem: impl FnOnce(Proof) -> Result<Receipt<Remote>>,
+) -> Result<(String, std::net::SocketAddrV4, WireguardConfig)> {
+    let pin = installed_pin.map(parse_fingerprint).transpose()?;
+    let key = LocalKey::generate();
+    let peer = Some(key.public_key());
+    let attempt = invite.begin(id, Purpose::Machine, site, pin.as_ref(), peer, clock())?;
+    let offered = challenge(attempt.hello())?;
+    let (proof, pending) = attempt.prove(id, offered, clock())?;
+    let (pin, remote) = pending.accept(redeem(proof)?, clock())?;
+    let wireguard = key.finish(remote.peer).map_err(anyhow::Error::msg)?;
+    Ok((pin, remote.address, wireguard))
+}
 
 const OWNER: [u8; 32] = [4; 32];
 const F: Fence = Fence {
@@ -76,130 +106,117 @@ fn copy<T: serde::Serialize + serde::de::DeserializeOwned>(v: &T) -> T {
 }
 
 #[test]
-fn mac_exchange_and_tunnel_with_controller_knowing_only_public_peer() -> Result<()> {
+fn an_approved_machine_gets_its_tunnel_over_the_link_and_revoking_takes_it() -> Result<()> {
     let db = Db::new()?;
-    use crate::node::enroll::{
-        invited::{finish, Login},
-        Files,
-    };
-    use std::os::unix::fs::PermissionsExt;
-    let files = Files {
-        identity: db.0.join("identity"),
-        tunnel: db.0.join("tunnel.toml"),
-        config: db.0.join("config.toml"),
-        policy: db.0.join("policy.json"),
-    };
-    let shared = crate::core::shared::Shared::new(
-        crate::core::role::Role::of(crate::core::config::Mode::Node),
-        crate::core::facts::Facts::default(),
-        crate::core::state::State::default(),
-        crate::link::wire::Policy::default(),
-        crate::util::Shutdown::new(),
-    );
-    let id = crate::identity::load_or_create_at(&files.identity)?;
-    let server = Identity::generate();
+    let (id, server) = (Identity::generate(), Identity::generate());
     let mut store = db.open()?;
-    let c = RefCell::new(ctrl(&mut store, &server));
-    let invite = c
-        .borrow_mut()
-        .issue(&OWNER, approval(&id, Purpose::Machine, true), 12)?;
+    let mut c = ctrl(&mut store, &server);
+    let key = id.public_key().to_bytes();
+    let invite = c.issue(&OWNER, approval(&id, Purpose::Machine, false), 12)?;
+    let attempt = invite.begin(&id, Purpose::Machine, SITE, None, None, 13)?;
+    let ch = c.challenge(attempt.hello(), Purpose::Machine, 13)?;
+    let (proof, _) = attempt.prove(&id, ch, 13)?;
+    let proven = c.redeem(proof, Purpose::Machine, 13)?;
+    c.enroll_local(proven, || 13)?;
+    let link = c.open_link(key, Purpose::Machine, 14)?;
+    let peer_of = |db: &Db| -> Option<String> {
+        rusqlite::Connection::open(db.0.join("db"))
+            .unwrap()
+            .query_row("SELECT peer FROM enrollment_grants", [], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(peer_of(&db), None);
+
+    // The provider fails: what it was asked for is on the grant already, so
+    // a revocation would remove it.
+    let lost = LocalKey::generate().public_key();
+    assert!(c
+        .machine_tunnel(
+            &link,
+            &lost,
+            15,
+            |_, _| panic!("nothing to remove"),
+            |exchange, peer| {
+                assert!(*exchange == link.exchange() && peer == lost);
+                assert_eq!(peer_of(&db).as_deref(), Some(lost.as_str()));
+                anyhow::bail!("lost")
+            },
+        )
+        .is_err());
+    assert_eq!(peer_of(&db).as_deref(), Some(lost.as_str()));
+
+    // Asked again with a new key: the old peer goes first, confirmed.
+    let mine = LocalKey::generate();
+    let wanted = mine.public_key();
+    assert!(c
+        .machine_tunnel(
+            &link,
+            &wanted,
+            16,
+            |_, _| anyhow::bail!("not confirmed"),
+            |_, _| panic!("made beside an old one"),
+        )
+        .is_err());
+    assert_eq!(peer_of(&db).as_deref(), Some(lost.as_str()));
+    let mut removed = None;
     let mut responder = None;
-    let login = || Login {
-        caller: Some(&crate::ipc::door::Peer::Uid(0)),
-        site: SITE,
-        app: "https://example.invalid",
-        invite: serde_json::from_str(&invite.encode().unwrap()).unwrap(),
-    };
-    let pin_config = |id: &Identity| format!("controller_pin = \"{}\"\n", id.fingerprint());
-    let other = pin_config(&Identity::generate());
-    std::fs::write(&files.config, &other)?;
-    assert!(finish(
-        &shared,
-        &files,
-        login(),
-        || 13,
-        |_| panic!("contacted with changed pin"),
-        |_| panic!()
-    )
-    .is_err());
-    assert!(!files.tunnel.exists() && std::fs::read_to_string(&files.config)? == other);
-    std::fs::write(&files.config, pin_config(&server))?;
-    assert!(finish(
-        &shared,
-        &files,
-        Login {
-            caller: None,
-            ..login()
+    let remote = c.machine_tunnel(
+        &link,
+        &wanted,
+        17,
+        |_, old| {
+            removed = Some(old.to_owned());
+            Ok(())
         },
-        || 13,
-        |_| panic!("anonymous local login"),
-        |_| panic!()
-    )
-    .is_err());
-    let result = finish(
-        &shared,
-        &files,
-        login(),
-        || 13,
-        |hello| c.borrow_mut().challenge(copy(&hello), Purpose::Machine, 13),
-        |proof| {
-            let p = c.borrow_mut().redeem(copy(&proof), Purpose::Machine, 13)?;
-            assert!(p.subject().key == id.public_key().to_bytes());
-            c.borrow_mut()
-                .enroll_remote(
-                    p,
-                    || 13,
-                    |_, peer| {
-                        let key = parse_wg_key(peer).unwrap();
-                        let b = spawn_for_peer(key.into(), 7788, 0);
-                        let remote = Remote {
-                            address: std::net::SocketAddrV4::new(BOX, 7788),
-                            peer: PeerConfig {
-                                client_public_key: wg_key(&key),
-                                address: MACHINE.into(),
-                                server_public_key: wg_key(&b.public),
-                                preshared_key: Some(wg_key(&b.psk)),
-                                endpoint: b.addr.to_string(),
-                                allowed_ips: vec![format!("{BOX}/32")],
-                            },
-                        };
-                        responder = Some(b);
-                        Ok(remote)
-                    },
-                )
-                .map(|signed| copy(&signed))
+        |_, peer| {
+            let key = parse_wg_key(peer).unwrap();
+            let b = spawn_for_peer(key.into(), 7788, 0);
+            let remote = Remote {
+                address: std::net::SocketAddrV4::new(BOX, 7788),
+                peer: PeerConfig {
+                    client_public_key: wg_key(&key),
+                    address: MACHINE.into(),
+                    server_public_key: wg_key(&b.public),
+                    preshared_key: Some(wg_key(&b.psk)),
+                    endpoint: b.addr.to_string(),
+                    allowed_ips: vec![format!("{BOX}/32")],
+                },
+            };
+            responder = Some(b);
+            Ok(remote)
         },
-    );
-    assert!(result.is_ok());
-    assert!(
-        crate::core::config::load_at(&files.config)?.controller_pin == Some(server.fingerprint())
-    );
-    assert_eq!(
-        std::fs::metadata(&files.tunnel)?.permissions().mode() & 0o777,
-        0o600
-    );
-    let crate::net::Dialer::Tunnel(t) = shared.link.dialer() else {
-        panic!("missing tunnel")
-    };
+    )?;
+    assert_eq!(removed, Some(lost));
+    assert_eq!(peer_of(&db), Some(wanted.clone()));
+    // The machine finishes it with the key only it holds, and it carries.
+    let wireguard = mine.finish(remote.peer).map_err(anyhow::Error::msg)?;
+    let settings = wireguard.checked().map_err(anyhow::Error::msg)?;
+    let t = crate::node::tunnel::Tunnel::start(settings).unwrap();
     let stream = t.connect(7788, Duration::from_secs(10)).unwrap();
     assert!(echo(&stream, b"joined") == b"joined");
-    let key = id.public_key().to_bytes();
-    let link = c.borrow_mut().open_link(key, Purpose::Machine, 14)?;
-    c.borrow_mut()
-        .machine_message(&link, &key, grants::MachineMessage::Report, 14)?;
-    c.borrow_mut()
-        .revoke_enrollment(&OWNER, &link.exchange(), 15)?;
+
+    // Revoked: nothing more is made for it, and its peer is taken down.
+    c.revoke_enrollment(&OWNER, &link.exchange(), 18)?;
+    let more = LocalKey::generate().public_key();
     assert!(c
-        .borrow_mut()
-        .machine_message(&link, &key, grants::MachineMessage::Report, 15)
+        .machine_tunnel(
+            &link,
+            &more,
+            19,
+            |_, _| panic!("revoked, and removed here"),
+            |_, _| panic!("revoked, and made"),
+        )
         .is_err());
+    let mut taken = Vec::new();
     assert_eq!(
-        c.borrow_mut().reconcile_enrollments(|_, _| {
+        c.reconcile_enrollments(|exchange, peer| {
+            taken.push((*exchange, peer.to_owned()));
             drop(responder.take());
             Ok(())
         })?,
         1
     );
+    assert_eq!(taken, [(link.exchange(), wanted)]);
     Ok(())
 }
 

@@ -23,9 +23,7 @@ fn main() {
         "install" => install(rest),
         "uninstall" => uninstall(rest),
         "pair" => pair(rest),
-        // The last step of a log-in (enroll.rs): the menu bar runs it as
-        // root, behind the administrator prompt.
-        "enroll-finish" => enroll_finish(rest),
+        "tunnel" => tunnel(rest),
         "run" => run_as_service(),
         "serve" => serve_foreground(),
         "status" => status_cmd(),
@@ -101,8 +99,8 @@ fn print_help() {
         "daedalus-agent {VERSION}\n\n\
          usage: daedalus-agent <verb>\n\n  \
          install [--pin FINGERPRINT] [--controller HOST:PORT]\n                       register and start the service and the tray (administrator);\n                       with --pin it is paired at once, without it it runs unpaired\n                       (macOS: from inside Daedalus Agent.app, which it puts in place;\n                       [--installer-uid UID] is the app's own, [--replace-operator]\n                       lets another user become the one it serves)\n  \
-         pair --pin FINGERPRINT [--controller HOST:PORT]\n                       trust the controller with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --controller where it is (else DNS). pair --check: exit 0 if paired\n                       (not on macOS: \"Log in…\" in the menu bar)\n  \
-         enroll-finish CODE   (macOS, Linux) a log-in's last step, as root; the menu bar runs it\n  \
+         pair --pin FINGERPRINT [--controller HOST:PORT]\n                       trust the controller with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --controller where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
+         tunnel               (macOS, Linux) once approved: a tunnel of its own to the box,\n                       to reach it away from home\n  \
          uninstall [--app]    stop and remove the service and the tray (administrator);\n                       macOS --app: log out, and remove the app too (the data stays)\n  \
          run                  service entry point; used by the Service Control Manager\n  \
          serve                run in the foreground, in this terminal\n  \
@@ -289,37 +287,46 @@ fn install(args: &[String]) -> Result<()> {
     install_os(args)
 }
 
-#[cfg(not(target_os = "macos"))]
 fn install_os(args: &[String]) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    let (opts, args) = mac_options(args)?;
+    #[cfg(target_os = "macos")]
+    let args = args.as_slice();
     // Without --pin the machine installs unpaired: it runs and dials nobody
     // until `pair` names the controller (pair.rs).
     let (pairing, controller) = daedalus_agent::node::pair::parse_args(args)?;
-    // Paired with another box: the last one's santree grant goes before the
+    // Paired with another box: what the last one gave goes before the
     // service starts again.
     if pairing.as_ref().is_some_and(|p| {
         daedalus_agent::node::pair::moves_pin(&daedalus_agent::core::paths::config_path(), &p.pin)
     }) {
-        daedalus_agent::core::paths::forget_santree();
+        daedalus_agent::node::pair::forget_last_box();
     }
     let cfg = config::Config {
         controller_pin: pairing.map(|p| p.pin),
         controller_address: controller,
         ..config::Config::default()
     };
+    #[cfg(not(target_os = "macos"))]
     os::svc::install(&cfg)?;
-    if !daedalus_agent::node::pair::paired_at(&daedalus_agent::link::KeyFiles::here())? {
+    #[cfg(target_os = "macos")]
+    os::mac::install_with(&cfg, &opts)?;
+    if let Some(pin) = &cfg.controller_pin {
+        say_standing(pin);
+    } else if !daedalus_agent::node::pair::paired_at(&daedalus_agent::core::paths::config_path())? {
         println!("\n{}", daedalus_agent::node::pair::unpaired_hint());
     }
     Ok(())
 }
 
-/// macOS: install from the bundle this binary is in (os/macos/launchd.rs)
-/// — no --pin or --controller: the Mac logs in from its menu bar
-/// (enroll.rs). `--installer-uid UID` is what the app's first open passes (the user who
-/// opened it); `--replace-operator` lets the recorded user change.
+/// macOS's own words of `install`, taken out of `args`: `--installer-uid UID`
+/// is what the app's first open passes (the user who opened it);
+/// `--replace-operator` lets the recorded user change. The bundle this
+/// binary is in is what gets installed (os/macos/launchd.rs).
 #[cfg(target_os = "macos")]
-fn install_os(args: &[String]) -> Result<()> {
+fn mac_options(args: &[String]) -> Result<(os::mac::Options, Vec<String>)> {
     let mut opts = os::mac::Options::default();
+    let mut rest = Vec::new();
     let mut words = args.iter();
     while let Some(w) = words.next() {
         match w.as_str() {
@@ -331,18 +338,10 @@ fn install_os(args: &[String]) -> Result<()> {
                 opts.installer_uid = Some(uid);
             }
             "--replace-operator" => opts.replace_operator = true,
-            "--pin" | "--controller" => bail!(
-                "a Mac logs in from its menu bar (\"Log in…\"); `install` takes no --pin or \
-                 --controller here"
-            ),
-            other => bail!("install: unknown option {other}"),
+            _ => rest.push(w.clone()),
         }
     }
-    os::mac::install_with(&config::Config::default(), &opts)?;
-    if !daedalus_agent::node::pair::paired_at(&daedalus_agent::link::KeyFiles::here())? {
-        println!("\n{}", daedalus_agent::node::pair::unpaired_hint());
-    }
-    Ok(())
+    Ok((opts, rest))
 }
 
 /// `pair --pin KEY [--controller HOST:PORT]`: name the controller this
@@ -352,12 +351,9 @@ fn install_os(args: &[String]) -> Result<()> {
 fn pair(args: &[String]) -> Result<()> {
     config::refuse_env_override("pair")?;
     role().allow_install("pair")?;
-    if cfg!(target_os = "macos") {
-        bail!("a Mac logs in from its menu bar instead (\"Log in…\")");
-    }
     let path = daedalus_agent::core::paths::config_path();
     if args.len() == 1 && args[0] == "--check" {
-        if daedalus_agent::node::pair::paired_at(&daedalus_agent::link::KeyFiles::here())? {
+        if daedalus_agent::node::pair::paired_at(&path)? {
             println!("paired");
             return Ok(());
         }
@@ -383,38 +379,54 @@ fn pair(args: &[String]) -> Result<()> {
         )
     })?;
     if moved {
-        daedalus_agent::core::paths::forget_santree();
+        daedalus_agent::node::pair::forget_last_box();
     }
     println!("paired: this machine trusts the controller key {}", p.pin);
     match daedalus_agent::ipc::local::call::<String>(&LocalRequest::LinkReload) {
-        Ok(_) => println!("the service connects now; `daedalus-agent status` shows the link"),
+        Ok(_) => say_standing(&p.pin),
         Err(e) => println!("the service did not answer ({e}); it reads config.toml when it starts"),
     }
     Ok(())
 }
 
-/// `enroll-finish CODE`: a log-in's last step — the code the browser brought
-/// back, handed to the service, which redeems it at the app with the PKCE
-/// verifier it kept (`enroll.finish`: root alone). The menu bar runs it
-/// behind the administrator prompt.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn enroll_finish(args: &[String]) -> Result<()> {
-    let [code] = args else {
-        bail!("usage: daedalus-agent enroll-finish CODE (the menu bar runs it)");
-    };
-    let said: String = daedalus_agent::ipc::local::call_within(
-        &LocalRequest::EnrollFinish(daedalus_agent::ipc::local::FinishParams {
-            code: code.clone(),
-        }),
-        daedalus_agent::ipc::local::DEADLINE,
-    )?;
-    println!("{said}");
-    Ok(())
+/// `tunnel`: ask the box, over the approved link, for this machine's own way
+/// to it from anywhere (enroll.rs). The operator's, no administrator.
+fn tunnel(args: &[String]) -> Result<()> {
+    if !args.is_empty() {
+        bail!("usage: daedalus-agent tunnel");
+    }
+    #[cfg(windows)]
+    bail!("no tunnel on Windows yet: this machine reaches the box at home");
+    #[cfg(unix)]
+    {
+        let said: String = daedalus_agent::ipc::local::call_within(
+            &LocalRequest::LinkTunnel,
+            daedalus_agent::ipc::local::DEADLINE,
+        )?;
+        println!("{said}");
+        Ok(())
+    }
 }
 
-#[cfg(windows)]
-fn enroll_finish(_args: &[String]) -> Result<()> {
-    bail!("no log-in on Windows: pair the machine (`daedalus-agent pair`)")
+/// After `install --pin` or `pair`: wait a moment for the link under `pin`
+/// and say where it stands, with the six digits an owner compares.
+fn say_standing(pin: &str) {
+    use daedalus_agent::core::status::StatusDocument;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while std::time::Instant::now() < until {
+        let said = daedalus_agent::ipc::local::call::<StatusDocument>(&LocalRequest::Status)
+            .ok()
+            .and_then(|doc| daedalus_agent::node::pair::standing(&doc.controller?, pin));
+        if let Some(said) = said {
+            println!("\n{said}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    println!(
+        "\nthe box has not answered yet; `daedalus-agent status` shows the link and, once it \
+         waits for approval, its six digits"
+    );
 }
 
 fn uninstall(args: &[String]) -> Result<()> {
@@ -440,8 +452,16 @@ fn status_cmd() -> Result<()> {
     let doc: daedalus_agent::core::status::StatusDocument =
         daedalus_agent::ipc::local::call(&LocalRequest::Status)?;
     println!("{}", serde_json::to_string_pretty(&doc)?);
-    if doc.controller.and_then(|c| c.state) == Some(daedalus_agent::link::LinkState::Unpaired) {
+    let Some(link) = doc.controller else {
+        return Ok(());
+    };
+    if link.state == Some(daedalus_agent::link::LinkState::Unpaired) {
         eprintln!("\n{}", daedalus_agent::node::pair::unpaired_hint());
+    } else if link.state == Some(daedalus_agent::link::LinkState::Pending) {
+        let pin = link.controller_fingerprint.as_deref().unwrap_or_default();
+        if let Some(said) = daedalus_agent::node::pair::standing(&link, pin) {
+            eprintln!("\n{said}");
+        }
     }
     Ok(())
 }

@@ -48,12 +48,10 @@ const LINUX = {
 } as const
 
 /**
- * The three install lines. Windows and Linux carry `--controller` and `--pin`
- * (`-Controller`, `-Pin`): the machine is paired as it installs, dials that
- * address and trusts only that key. A Mac takes neither (install.sh refuses
- * them there): it logs in from its menu bar afterwards, and its log-in pins
- * the controller. Without the controller's answer there is no key to give,
- * and no line is returned.
+ * The three install lines, each with `--controller` and `--pin` (Windows:
+ * `-Controller`, `-Pin`): the machine is paired as it installs, dials that
+ * address and trusts only that key. Without the controller's answer there is
+ * no key to give, and no line is returned.
  */
 export function installLines(controller: Controller | null): InstallLine[] {
   if (controller === null) return []
@@ -63,7 +61,7 @@ export function installLines(controller: Controller | null): InstallLine[] {
   const windows = `Set-ExecutionPolicy -Scope Process Bypass -Force; & ([scriptblock]::Create((irm ${INSTALL_SITE}/install.ps1))) -Controller ${psQuote(controller.address)} -Pin ${psQuote(controller.fingerprint)}`
   return [
     { ...WINDOWS, command: windows },
-    { ...MACOS, command: `curl -fsSL ${INSTALL_SITE}/install.sh | sudo sh` },
+    { ...MACOS, command: unix },
     { ...LINUX, command: unix },
   ]
 }
@@ -72,14 +70,15 @@ export function installLines(controller: Controller | null): InstallLine[] {
  * The `pair` lines, for a machine installed without a key (from the landing
  * page's line): it runs unpaired and dials nobody until this names the
  * controller and the key it trusts. Run as an administrator, like install.
- * Windows and Linux only: a Mac logs in instead, and `pair` refuses there.
  */
 export function pairLines(controller: Controller | null): InstallLine[] {
   if (controller === null) return []
   const args = `pair --pin ${shQuote(controller.fingerprint)} --controller ${shQuote(controller.address)}`
   const windows = `& ${WINDOWS_EXE} pair --pin ${psQuote(controller.fingerprint)} --controller ${psQuote(controller.address)}`
+  const unix = `sudo daedalus-agent ${args}`
   return [
     { ...WINDOWS, command: windows },
-    { ...LINUX, command: `sudo daedalus-agent ${args}` },
+    { ...MACOS, command: unix },
+    { ...LINUX, command: unix },
   ]
 }

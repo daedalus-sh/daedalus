@@ -1,6 +1,6 @@
 //! The controller never holds the provider password. Only an authenticated
 //! machine or device enrollment may request a confined peer from this adapter.
-use crate::node::enroll::invited::Remote;
+use crate::node::enroll::Remote;
 use anyhow::{ensure, Result};
 use daedalus_core::invitation::Purpose;
 use daedalus_core::tunnel::{parse_wg_key, wg_key};

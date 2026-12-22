@@ -164,7 +164,7 @@ src/
                      shared/ — what the service's threads share, one hub per concern, each its own lock —
                      and status.rs, the status document built from it
   ipc/               doors that know their callers (door.rs), the local socket (local/)
-  node/              a machine's side: the link (link.rs), a log-in (enroll.rs) and its tunnel's file (tunnel/),
+  node/              a machine's side: the link (link.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
                      pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
                      santree's door (santree.rs), self-update (update/)
   controller/        the box's side, feature `controller`, Linux only: api/, the machines' links (link/),
@@ -232,16 +232,25 @@ sixteen hex characters of the same digest.
 **Where it connects, and whom it trusts.** The address is config.toml's
 `controller_address`, else the SRV record `_daedalus-controller._tcp` under
 the search domains DHCP handed out (and `search_domains`). The key is
-config.toml's `controller_pin`, which `install --pin` or `pair` writes (a
-Mac's log-in) and nothing else supplies — nothing is trusted on first use.
+config.toml's `controller_pin`, which `install --pin` or `pair` writes
+and nothing else supplies — nothing is trusted on first use.
 A machine without a pin is **unpaired** and dials nobody. A controller that
 presents another key is refused, and the status page and the tray say
 **controller key changed**.
 
-**Enrollment.** A key the app has not approved waits PENDING: the machine
-shows both fingerprints to compare before an admin approves it on Settings
-› Machines; approval upgrades the open connection and sends the policy. A
-revoked key is told so and disconnected. Once approved the machine pushes
+**Enrollment.** A key the box knows nothing about waits PENDING, with no
+right: whatever it says but a heartbeat ends the link, and nothing of it is
+stored. Once each side has proven its key the box draws 32 random bytes for
+that connection and sends them; both sides make the same six digits from the
+two keys and those bytes (`core/src/pairing_code.rs`). The machine shows them
+in its tray, in `status` and at the end of `install` and `pair`; Settings ›
+Machines shows them beside it. An owner compares, types their Daedalus
+password and approves: one transaction writes the machine and its grant, for
+exactly the key shown. The waiting link ends and the machine comes back under
+its grant. An agent that sends no digits of its own still waits; the page
+then shows both fingerprints. A key that was revoked, or whose grant was
+withdrawn, is refused, and so is every key while the box cannot read its
+records. Once approved the machine pushes
 its status, telemetry, Claude report and roster, and providers document,
 each on change and at least every minute; the controller sends the policy
 and commands, each acknowledged at once.
@@ -266,37 +275,29 @@ written whole or not at all, never through a planted link
 (`util::write_atomic`). The key is its owner's alone — 0600 on unix, a
 protected DACL on Windows — set as it is created.
 
-## Logging in (macOS)
+## A tunnel, away from home
 
-A Mac does not pair: it **logs in**, from the menu bar's "Log in…", and
-gets a WireGuard tunnel of its own to the box — an ordinary client of the
-box's wg-easy — through which alone it reaches the controller's link and
-the session host, at home or away. A Mac with a pin but no tunnel config is
-logged out, and dials nobody. `src/node/enroll.rs` is the reference for the
-flow and who may run each step.
+A Mac or a Linux machine under its own approval may ask the box for a
+WireGuard tunnel of its own: `daedalus-agent tunnel`, or "Reach the box away
+from home…" in the tray (`src/node/enroll.rs`). The machine makes the
+WireGuard key pair and sends the public half over its approved link; the box
+makes the client (an ordinary one of its wg-easy) and answers with the
+address, the endpoint and the preshared key. The service checks the whole
+answer, keeps it in `tunnel.toml` (its own, 0600) with the private key,
+which never leaves the machine, and links through the tunnel from then on, at
+home or away. The box makes at most one a minute for a machine, records it on
+the machine's grant before it makes it, and takes it away with the grant. A
+machine kept from before the grants, one that waits and a Windows machine get
+none.
 
-1. "Log in…" asks for the app's address, and the service answers with the
-   Mac's key, fingerprint and a PKCE challenge; the verifier stays in the
-   service's memory.
-2. The browser opens the app's enroll page; the operator signs in, sees a
-   consent page naming the Mac and its full key, and confirms — or
-   declines, and nothing changes.
-3. The app approves the node, makes its wg-easy client and sends the
-   browser to a loopback callback with a single-use code. The menu bar asks
-   for an administrator's password once and runs `daedalus-agent
-   enroll-finish CODE` as root: the service redeems the code with its
-   verifier, keeps the client config in `tunnel.toml` (root's, 0600) and the
-   pin and the controller's in-tunnel address in config.toml, and links
-   through the tunnel.
-
-"Log out" tells the controller (the app deletes the wg-easy client) and
-forgets the log-in: pin and address out of config.toml, the tunnel down,
-`tunnel.toml` and the kept policy deleted. A Mac the box revokes forgets
-it the same way. On a Mac, Remote Control stays off after logout and
-before the first policy. At startup the tray asks the service for the
-effective policy, including local restrictions. If the service is unavailable,
-the tray waits with Remote Control off. It reports any existing unmanaged
-Claude job without stopping it.
+**Leaving.** "Log out of the box…" tells the controller, which ends the
+grant and deletes the client, and forgets the box here: pin and address out
+of config.toml, the tunnel down, `tunnel.toml` and the kept policy deleted. A
+machine the box revokes loses its tunnel with its grant. On a Mac, Remote
+Control stays off after leaving and before the first policy. At startup the
+tray asks the service for the effective policy, including local restrictions.
+If the service is unavailable, the tray waits with Remote Control off. It
+reports any existing unmanaged Claude job without stopping it.
 
 **The tunnel** (`core/src/tunnel/`) runs in the service: boringtun and
 smoltcp on one thread — no utun device, no route — reaching one address,
@@ -336,8 +337,8 @@ waiting for approval, an update restarting, the hold or Claude not
 running, a setting that did not take; red the service silent,
 disconnected, the box's key changed, revoked; grey logged out), the
 version, Dashboard… (macOS, Windows), Open Daedalus and this machine's page, the three switches, then
-Connection ▸, Claude ▸, santree ▸, Updates ▸, Troubleshoot ▸, and Log in…
-/ Pair with the box…, Uninstall… (a Mac) and Quit. A Mac's rows carry
+Connection ▸, Claude ▸, santree ▸, Updates ▸, Troubleshoot ▸, and Pair
+with the box… / (a Mac) Log out of the box…, Uninstall… (a Mac) and Quit. A Mac's rows carry
 Lucide glyphs (ISC, `assets/LICENSE-lucide`; `macos/icons/`); Windows draws
 no glyphs and has no santree rows. Quitting ends the menu alone.
 
@@ -401,7 +402,8 @@ On a Mac (macOS 13 or newer), as the user whose Claude Code should run
 there: download the disk image (the website's "Download for Mac", or the
 newest release's `daedalus-agent-macos.dmg`), drag **Daedalus Agent** into
 Applications and open it. One administrator prompt says what it installs
-and for whom; then "Log in…" joins the box. Its `install` copies the bundle
+and for whom; then "Pair with the box…" joins the box. The install line of
+Settings › Machines does the same from a terminal, pairing included. Its `install` copies the bundle
 into a staging folder only root can reach, makes it root's, checks its
 identifier, its version and that its service answers with that version,
 and only then exchanges it into `/Library/Application Support/daedalus-agent/`,
@@ -446,8 +448,7 @@ set. Neither installs a release older than `MIN_VERSION`.
 
 ### Pairing
 
-Windows and Linux pair; a Mac logs in. A machine installed without a pin
-is unpaired: the service, session and tray run, but it dials nobody
+A machine installed without a pin is unpaired: the service, session and tray run, but it dials nobody
 (`src/node/pair.rs`). Three ways to pair it, each with the key Settings ›
 Machines shows:
 
@@ -463,6 +464,9 @@ Machines shows:
   password, polkit's `pkexec` (`src/tray/elevate.rs`). Pairing asks what
   `install` asks because the controller a machine trusts commands its
   service.
+
+Each ends the same way: the machine shows six digits and waits for an owner
+to compare and approve them (Enrollment, above).
 
 ## Claude outside the agent
 
@@ -612,11 +616,11 @@ the `runners` capability). Nothing of the runner ships in the agent.
 ```
 daedalus-agent install [--controller HOST:PORT] [--pin FINGERPRINT]
                                     register and start the service, the session and the tray (administrator / sudo);
-                                    without --pin the machine runs unpaired. macOS: from inside Daedalus Agent.app,
-                                    no --pin (the Mac logs in); --installer-uid UID, --replace-operator
+                                    without --pin the machine runs unpaired. macOS: from inside Daedalus Agent.app;
+                                    --installer-uid UID, --replace-operator
 daedalus-agent pair --pin FINGERPRINT [--controller HOST:PORT]
-                                    trust that controller key (administrator / sudo); pair --check. Not on macOS
-daedalus-agent enroll-finish CODE   (macOS, Linux) a log-in's last step, as root; the menu bar runs it
+                                    trust that controller key (administrator / sudo); pair --check
+daedalus-agent tunnel               (macOS, Linux) once approved: a tunnel of its own to the box
 daedalus-agent uninstall [--app]    stop and remove them; macOS --app: log out and remove the app too
 daedalus-agent run                  the service's entry point (the SCM, launchd, systemd — and nix for the controller)
 daedalus-agent serve                the same in the foreground, in a terminal
@@ -659,7 +663,7 @@ macOS:
 /Library/Application Support/daedalus-agent/Daedalus Agent.app   what launchd runs (root's): the service, linked from /usr/local/bin, and the menu bar app
 /Library/Application Support/daedalus-agent/.update/             root's alone: stage/, old/ (until the new one proves itself), bad/
 /Library/Application Support/daedalus-agent/{config.toml,state.json,identity.key,policy.json,installer.json,agent.lock,logs/}
-/Library/Application Support/daedalus-agent/tunnel.toml          the log-in's WireGuard config (root's, 0600); absent: logged out
+/Library/Application Support/daedalus-agent/tunnel.toml          its WireGuard config (root's, 0600); absent: no tunnel
 /Library/Application Support/daedalus-agent/run/{agent,santree}.sock
 /Library/LaunchDaemons/me.toscanini.daedalus-agent.plist         the service's job
 /Library/LaunchAgents/me.toscanini.daedalus-agent-tray.plist     the menu bar app's job
@@ -704,7 +708,7 @@ updates = "self"          # self | report: install a newer release, or only say 
 # data_dir = "…"
 # controller_address = "…" # host:port; absent: DNS
 # controller_pin = "…"     # the controller key's fingerprint; absent: unpaired
-# app_url = "…"            # the app a Mac last logged in to
+# app_url = "…"            # the app of the box it is linked to, as the box says
 # allow = […]              # what the box may ask of this machine; absent: everything
 ```
 

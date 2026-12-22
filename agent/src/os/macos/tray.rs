@@ -1,6 +1,6 @@
 //! The menu bar app's macOS side: one instance per user (a file lock), the
 //! tao event loop AppKit requires, which drives `tray::Tray`, `open` as the
-//! opener, leaving through launchd, logging in and out (enroll.rs) and
+//! opener, leaving through launchd, pairing (pair.rs), logging out (enroll.rs) and
 //! uninstalling — AppleScript's dialogs through osascript, each on a thread
 //! of its own — and Login Items' word on the service.
 //!
@@ -18,7 +18,6 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -29,7 +28,6 @@ use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, EventLoopWindowT
 use super::window::{AppMenu, View};
 use crate::core::paths;
 use crate::ipc::local::LocalRequest;
-use crate::node::enroll::{Begin, Loopback, Outcome, LOG_IN_TIMEOUT};
 use crate::os::mac::bundle;
 use crate::tray::window::Dash;
 use crate::tray::{write_failure, Flow, Tray};
@@ -298,8 +296,8 @@ fn ring_when_up() {
 fn install_prompt(user: &str) -> String {
     format!(
         "Daedalus Agent is installing a background service that runs as root, and a menu \
-         bar item. It serves {user}: only that account can log this Mac in to your box and \
-         reach it through santree."
+         bar item. It serves {user}: only that account can change its settings, log it \
+         out of your box and reach it through santree."
     )
 }
 
@@ -386,22 +384,14 @@ pub fn open_login_items() {
     unsafe { objc2_service_management::SMAppService::openSystemSettingsLoginItems() }
 }
 
-// ── logging in and out (enroll.rs) ────────────────────────────────────────
+// ── joining and leaving the box ────────────────────────────────────────
 
-/// What the menu shows in the link's place while a log-in waits for the
-/// browser: this Mac's fingerprint, to compare with the app's page.
-static NOTE: Mutex<Option<String>> = Mutex::new(None);
-/// One log-in or log-out at a time.
+/// One of these at a time.
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 const TITLE: &str = "Daedalus";
 
-/// The note for the menu (tray.rs), while a log-in waits.
-pub fn log_in_note() -> Option<String> {
-    NOTE.lock_ok().clone()
-}
-
-/// Run `work` on a thread of its own — the dialogs and the browser wait on
+/// Run `work` on a thread of its own — the dialogs wait on
 /// a person, and the tray's loop never does — and show what it said. One at
 /// a time: a click while one runs does nothing.
 fn one_at_a_time(name: &str, work: fn() -> Result<Option<String>, String>) {
@@ -416,7 +406,6 @@ fn one_at_a_time(name: &str, work: fn() -> Result<Option<String>, String>) {
                 Ok(None) => {}
                 Err(e) => tell(&e, false),
             }
-            *NOTE.lock_ok() = None;
             BUSY.store(false, Ordering::SeqCst);
         });
     if spawned.is_err() {
@@ -424,116 +413,51 @@ fn one_at_a_time(name: &str, work: fn() -> Result<Option<String>, String>) {
     }
 }
 
-/// "Log in…" (enroll.rs): the app's address asked for (the last one
-/// offered), a log-in begun with the service (this Mac's key, a PKCE
-/// challenge), the app's page opened on it, the callback taken on loopback,
-/// then the code handed to the service — as root, behind the administrator
-/// prompt — which redeems it and links through the tunnel.
+/// "Pair with the box…": the pasted line checked, then `pair` run behind the
+/// administrator prompt (`pair_elevated`). What it answers holds the six
+/// digits the owner compares on the box.
 pub fn join() {
-    one_at_a_time("log-in", log_in);
+    one_at_a_time("pair", || {
+        let Some(text) = osascript(
+            "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
+             default answer \"\" buttons {\"Cancel\", \"Pair\"} \
+             default button \"Pair\" cancel button \"Cancel\")",
+            &[
+                crate::tray::elevate::PAIR_PROMPT,
+                crate::tray::elevate::PAIR_TITLE,
+            ],
+        ) else {
+            return Ok(None);
+        };
+        crate::tray::elevate::pair_pasted(&text)
+            .map(Some)
+            .map_err(|e| format!("Not paired: {e}"))
+    });
 }
 
-fn log_in() -> Result<Option<String>, String> {
-    let Some(choice) = osascript(
-        "button returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
-         buttons {\"Cancel\", \"Browser\", \"Invitation\"} default button \"Invitation\" cancel button \"Cancel\")",
-        &["Use a one-time invitation from the owner. Choose Browser for a controller that still uses browser login.", TITLE],
-    ) else {
-        return Ok(None);
-    };
-    if choice == "Invitation" {
-        return invitation_login();
-    }
-    if choice != "Browser" {
-        return Ok(None);
-    }
-    let last = crate::core::config::load_for_user()
-        .ok()
-        .and_then(|c| c.app_url)
-        .unwrap_or_default();
-    let Some(typed) = osascript(
-        "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
-         default answer (item 3 of argv) buttons {\"Cancel\", \"Continue\"} \
-         default button \"Continue\" cancel button \"Cancel\")",
-        &[
-            "The address of your Daedalus app (https://…). The page that opens asks an \
-             admin to confirm this Mac.",
-            TITLE,
-            &last,
-        ],
-    ) else {
-        return Ok(None);
-    };
-    let begin: Begin =
-        crate::ipc::local::call(&LocalRequest::EnrollBegin(crate::ipc::local::BeginParams {
-            app_url: typed,
-        }))
-        .map_err(|e| format!("Not logged in: {e}"))?;
-    let loopback = Loopback::new().map_err(|e| format!("Not logged in: {e}"))?;
-    *NOTE.lock_ok() = Some(format!(
-        "Confirm in your browser — this Mac is {}",
-        crate::util::short_fingerprint(&begin.fingerprint)
-    ));
-    open(&loopback.url(&begin));
-    let code = match loopback.wait(LOG_IN_TIMEOUT) {
-        Ok(Outcome::Code(c)) => c,
-        Ok(Outcome::Denied) => return Err("Not logged in: declined on the app's page.".into()),
-        Err(e) => return Err(format!("Not logged in: {e}")),
-    };
-    confirm_login(code)
-}
-
-fn invitation_login() -> Result<Option<String>, String> {
-    use crate::ipc::local::{call, BeginParams, InvitationParams};
-    *NOTE.lock_ok() = Some("Looking for the controller…".into());
-    let suggested = crate::node::enroll::discovery::suggest().unwrap_or_default();
-    let Some(app_url) = osascript(
-        "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
-         default answer (item 3 of argv) buttons {\"Cancel\", \"Continue\"} \
-         default button \"Continue\" cancel button \"Cancel\")",
-        &[
-            "Confirm the HTTPS address of your Daedalus app, or enter it manually.",
-            TITLE,
-            &suggested,
-        ],
-    ) else {
-        return Ok(None);
-    };
-    let begin: Begin = call(&LocalRequest::EnrollBegin(BeginParams { app_url }))
-        .map_err(|_| "Unable to start an invitation on this Mac.".to_owned())?;
-    *NOTE.lock_ok() = Some("Waiting for an invitation…".into());
-    let prompt=format!("Ask the owner to verify this Mac’s full public key.\n\n{}\n\nPaste the one-time invitation for this key.",begin.public_key);
-    let Some(invitation) = osascript(
-        "text returned of (display dialog (item 1 of argv) with title (item 2 of argv) \
-         default answer \"\" with hidden answer buttons {\"Cancel\", \"Join\"} \
-         default button \"Join\" cancel button \"Cancel\")",
-        &[&prompt, TITLE],
-    ) else {
-        return Ok(None);
-    };
-    let code: String = call(&LocalRequest::EnrollStage(InvitationParams {
-        app_url: begin.app_url,
-        invitation,
-    }))
-    .map_err(|_| {
-        "Unable to accept this invitation. Check the address and invitation.".to_owned()
-    })?;
-    confirm_login(code)
-}
-
-fn confirm_login(code: String) -> Result<Option<String>, String> {
-    *NOTE.lock_ok() = Some("Logging in — confirm with this Mac's password".into());
-    let exe = crate::tray::elevate::agent_exe()?;
+/// Run `pair` as root behind the administrator prompt.
+pub fn pair_elevated(
+    exe: &Path,
+    args: &[String],
+    p: &crate::node::pair::Pairing,
+) -> Result<String, String> {
     match elevated(
-        &exe,
-        &["enroll-finish".to_string(), code],
-        "Daedalus Agent is logging this Mac in to your box.",
+        exe,
+        args,
+        "Daedalus Agent is pairing this Mac with your box.",
     ) {
-        Elevated::Done(said) if said.is_empty() => Ok(Some("Logged in.".into())),
-        Elevated::Done(said) => Ok(Some(said)),
-        Elevated::Cancelled => Err("Not logged in: cancelled at the administrator prompt.".into()),
-        Elevated::Failed(e) => Err(format!("Not logged in: {e}")),
+        Elevated::Done(said) => Ok(said),
+        Elevated::Cancelled => Err("the administrator prompt was dismissed.".into()),
+        Elevated::Failed(e) => Err(format!(
+            "{e}\nIn a terminal:\n  {}",
+            crate::node::pair::command_line(&p.pin, p.controller.as_deref())
+        )),
     }
+}
+
+/// "Reach the box away from home" (enroll.rs `tunnel`).
+pub fn tunnel() {
+    one_at_a_time("tunnel", || crate::tray::elevate::ask_tunnel().map(Some));
 }
 
 /// "Log out": asked once, then the service logs this Mac out (enroll.rs
@@ -545,8 +469,8 @@ pub fn log_out() {
             "display dialog (item 1 of argv) with title (item 2 of argv) buttons \
              {\"Cancel\", \"Log out\"} default button \"Cancel\" cancel button \"Cancel\"",
             &[
-                "Log this Mac out of Daedalus? It stops reaching the box until it logs in \
-                 again, which an admin confirms.",
+                "Log this Mac out of Daedalus? It stops reaching the box. To come back it is \
+                 paired and approved again.",
                 TITLE,
             ],
         );
@@ -554,7 +478,7 @@ pub fn log_out() {
             return Ok(None);
         }
         crate::ipc::local::call_within::<String>(
-            &LocalRequest::EnrollLeave,
+            &LocalRequest::LinkLeave,
             crate::ipc::local::DEADLINE,
         )
         .map(Some)

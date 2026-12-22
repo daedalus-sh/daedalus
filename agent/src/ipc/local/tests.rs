@@ -84,11 +84,6 @@ fn no_one_pairs_through_the_socket_and_a_reload_follows_the_file() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.toml");
     let key = crate::identity::format_fingerprint(&[4; 32]);
-    // As a system that pairs has them (Windows, Linux: a pin alone).
-    let files = crate::link::KeyFiles {
-        config: path.clone(),
-        login: None,
-    };
     let s = shared(Mode::Node);
     // Pairing is an administrator's (`pair`, elevated): the socket has
     // no method for it, whoever asks and whatever the machine's state.
@@ -101,21 +96,21 @@ fn no_one_pairs_through_the_socket_and_a_reload_follows_the_file() {
         .unwrap()
         .write_at(&path)
         .unwrap();
-    assert!(link_reload(&s, &files)
+    assert!(link_reload(&s, &path)
         .unwrap()
         .as_str()
         .unwrap()
         .contains("new keys"));
     assert_eq!(s.link.keys().0.pin.as_deref(), Some(key.as_str()));
     // A reload with nothing new changes nothing.
-    assert!(link_reload(&s, &files)
+    assert!(link_reload(&s, &path)
         .unwrap()
         .as_str()
         .unwrap()
         .contains("in use"));
     // The controller has no link to reload.
     assert_eq!(
-        link_reload(&shared(Mode::Controller), &files)
+        link_reload(&shared(Mode::Controller), &path)
             .unwrap_err()
             .code,
         ErrorCode::Unsupported

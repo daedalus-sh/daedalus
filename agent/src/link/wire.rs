@@ -100,6 +100,8 @@ pub(crate) mod tests {
                 claude_workdir: Some("C:/p".into()),
                 ..Default::default()
             }),
+            pairing: None,
+            app_url: None,
         };
         assert_eq!(
             wire(&Response::ok(1, &welcome)),
@@ -115,6 +117,12 @@ pub(crate) mod tests {
             ..welcome
         };
         assert!(wire(&pending).ends_with(r#""state":"pending","controller":{"version":"0.14.0","hostname":"box","fingerprint":"3f2a:…"},"policy":null}"#));
+        let waiting = Welcome {
+            pairing: Some("00ff".into()),
+            app_url: None,
+            ..pending
+        };
+        assert!(wire(&waiting).ends_with(r#""policy":null,"pairing":"00ff"}"#));
         // A newer peer's extra fields are ignored both ways.
         let mut v = serde_json::to_value(hello()).unwrap();
         v["future"] = json!(1);

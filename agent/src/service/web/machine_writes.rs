@@ -6,7 +6,7 @@
 //! The view is read from the registry the controller now holds; the
 //! machine's tunnel from the store's enrollment records and the session host from the controller's own API. The plan runs in
 //! decisions/exec.rs. Its effects: the controller's own API for a forwarded
-//! verb and a pending key; the desired set, the DHCP lines, the runner
+//! verb; the desired set, the DHCP lines, the runner
 //! release, the session host and the `providers.box` setting in
 //! service/machines_owner/tail.rs (6.3.6: the app's step door is gone).
 //!
@@ -60,7 +60,6 @@ macro_rules! entries {
     };
 }
 entries! {
-    approve_entry => "nodes.approve_node",
     revoke_entry => "nodes.revoke_node",
     forget_entry => "nodes.forget_node",
     policy_entry => "machine.policy",
@@ -618,8 +617,7 @@ pub(super) fn write_box_subgen(
 /// The machine an operation names.
 fn target_of(op: &Decoded) -> Option<&str> {
     match op {
-        Decoded::Approve { id }
-        | Decoded::Revoke { id }
+        Decoded::Revoke { id }
         | Decoded::Forget { id }
         | Decoded::Policy { id, .. }
         | Decoded::GrantSantree { id, .. } => Some(id),
@@ -817,17 +815,6 @@ pub(in crate::service) fn reconcile_now(file: &std::path::Path) -> Result<usize>
 }
 
 impl Effects for Live {
-    fn pending(&mut self, id: &str) -> Result<Option<Image>> {
-        let d = self
-            .api
-            .call(ApiRequest::NodesGet(crate::api::wire::NodeGet {
-                id: id.to_owned(),
-                full: false,
-            }))
-            .map_err(|e| anyhow::anyhow!("nodes.get: {}", e.msg))?;
-        let d: Value = serde_json::from_str(d.get())?;
-        pending_image(&d).map(Some)
-    }
     fn sync_desired(&mut self) -> Result<()> {
         tail::sync_desired(&self.api, true).map(drop)
     }
@@ -922,42 +909,6 @@ impl Effects for Live {
     }
 }
 
-/// `enrollValues(nodes.get)`: the columns of a new row from the key the
-/// controller holds pending and its hello.
-fn pending_image(d: &Value) -> Result<Image> {
-    ensure!(
-        d["state"] == "pending",
-        "the controller does not hold this key pending"
-    );
-    let key = d["public_key"]
-        .as_str()
-        .context("no key")?
-        .to_ascii_lowercase();
-    ensure!(
-        key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
-        "the controller's key is not 64 hex characters"
-    );
-    let h = &d["hello"];
-    let hostname = h["hostname"].as_str().unwrap_or("");
-    ensure!(!hostname.is_empty(), "no hello yet; wait for it to connect");
-    let mut i = Image::new();
-    i.insert("public_key".into(), json!(key));
-    i.insert("hostname".into(), json!(hostname));
-    for (col, k) in [
-        ("os", "os"),
-        ("arch", "arch"),
-        ("agent_version", "agent_version"),
-    ] {
-        i.insert(
-            col.into(),
-            json!(h[k].as_str().context("a hello without its facts")?),
-        );
-    }
-    i.insert("mac".into(), h["mac"].clone());
-    i.insert("lan_ip".into(), h["lan_ip"].clone());
-    Ok(i)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1004,25 +955,6 @@ mod tests {
         assert!(
             pinned(&json!({"url": "https://example.com/v1/x", "size": 1, "sha256": sha})).is_none()
         );
-    }
-
-    #[test]
-    fn a_pending_key_becomes_the_columns_node_writes() {
-        let d = json!({"id": "0123456789abcdef", "state": "pending",
-            "public_key": "AB".repeat(32),
-            "hello": {"hostname": "mac", "os": "macos", "arch": "aarch64",
-                      "agent_version": "0.40.0", "mac": null, "lan_ip": "192.0.2.4"}});
-        let i = pending_image(&d).unwrap();
-        assert_eq!(i["public_key"], json!("ab".repeat(32)));
-        assert_eq!(i["agent_version"], json!("0.40.0"));
-        assert_eq!(i["lan_ip"], json!("192.0.2.4"));
-        assert_eq!(i["mac"], Value::Null);
-        let mut approved = d.clone();
-        approved["state"] = json!("approved");
-        assert!(pending_image(&approved).is_err());
-        let mut silent = d;
-        silent["hello"]["hostname"] = json!("");
-        assert!(pending_image(&silent).is_err());
     }
 
     #[test]
