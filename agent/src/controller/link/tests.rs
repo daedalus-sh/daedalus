@@ -1701,6 +1701,7 @@ fn a_rotation_the_trusted_key_did_not_sign_is_refused() {
             state: NodeState::Pending,
             controller: ControllerId::default(),
             policy: None,
+            pairing: None,
         };
         t.send(&serde_json::to_string(&Response::ok(1, &welcome)).unwrap())
             .unwrap();

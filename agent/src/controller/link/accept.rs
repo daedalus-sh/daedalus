@@ -268,6 +268,12 @@ fn serve_connection(
         } => {
             tracing::info!(%peer, node = %id, state = welcome.state.as_str(), "link: machine connected");
             welcome.controller.fingerprint = served.fingerprint.clone();
+            if grant.waits() {
+                if let Some((nonce, code)) = registry.grants.pairing(&key) {
+                    registry.show_code(&id, conn_id, code);
+                    welcome.pairing = Some(nonce);
+                }
+            }
             if !current()
                 || tls
                     .send(
@@ -401,6 +407,18 @@ fn converse(
                 }
                 heard = Instant::now();
                 let incoming = Incoming::parse(&line);
+                if _grant.waits() {
+                    // It may show it is alive and answer the rotation of the
+                    // key it pins. Nothing else it says is read.
+                    match incoming {
+                        Ok(Incoming::Event { e, .. }) if e == name::HB => {}
+                        Ok(Incoming::Answer { id: Some(req), .. })
+                            if rotation_sent == Some(req) => {}
+                        _ => return "not a waiting machine's message",
+                    }
+                    registry.record(id, conn_id, name::HB, Value::Null);
+                    continue;
+                }
                 #[cfg(target_os = "linux")]
                 if let super::grants::Binding::Device { key, exchange } = _grant {
                     // The iOS light client reports its own documents and can

@@ -213,6 +213,7 @@ mod tests {
             kind: NodeKind::Agent,
             connected: true,
             since: None,
+            pairing_code: None,
             last_seen: Some(v["last_seen"].as_str().unwrap().into()),
             hostname: None,
             os: None,

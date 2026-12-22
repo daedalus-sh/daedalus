@@ -83,6 +83,25 @@ pub struct Opened {
     pub controller_key: [u8; 32],
 }
 
+impl Opened {
+    /// The six digits to compare with the box's page while this device
+    /// waits: made here from the box key this connection proved and this
+    /// device's own `key`, never taken from the wire. None from a box that
+    /// sent no nonce, or for a device that does not wait.
+    pub fn pairing_code(&self, key: &[u8; 32]) -> Option<String> {
+        if self.welcome.state != NodeState::Pending {
+            return None;
+        }
+        let mut nonce = [0; 32];
+        hex::decode_to_slice(self.welcome.pairing.as_deref()?, &mut nonce).ok()?;
+        Some(crate::pairing_code::pairing_code(
+            &self.controller_key,
+            key,
+            &nonce,
+        ))
+    }
+}
+
 /// Connect to `address` through `dialer`, accept the controller only by
 /// `pin` (the SHA-256 of its key), say `hello` and read its answer — each
 /// step within `HANDSHAKE_TIMEOUT`.
@@ -668,6 +687,7 @@ mod tests {
                                         fingerprint: String::new(),
                                     },
                                     policy: None,
+                                    pairing: None,
                                 };
                                 t.send(&serde_json::to_string(&Response::ok(r.id, &w)).unwrap())
                                     .unwrap();

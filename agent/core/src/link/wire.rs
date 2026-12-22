@@ -627,6 +627,11 @@ pub struct Welcome {
     pub controller: ControllerId,
     #[serde(default)]
     pub policy: Option<Policy>,
+    /// For a machine that waits for its first approval: 32 random bytes, hex,
+    /// drawn after it proved its key. Both sides make the six digits to
+    /// compare from it (`pairing_code`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<String>,
 }
 
 /// What the box wants of a machine: the app's decision, sent by the

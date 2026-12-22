@@ -33,8 +33,9 @@
 //!
 //! **The connection.** `hello` first (wire.rs): who the machine is. The
 //! answer says where it stands. PENDING: the machine sends heartbeats only
-//! and waits — the page shows "waiting for approval" with both fingerprints
-//! — until a `state` event upgrades it in place. APPROVED: the policy
+//! and waits, showing the six digits the box's page shows for it
+//! (`pairing_code`). The box ends that connection when it decides, and the
+//! next one says what was decided. APPROVED: the policy
 //! applies (the awake hold, Claude, providers: wire.rs `Policy`), commands
 //! are taken and acknowledged at once, and the machine pushes:
 //!
@@ -482,11 +483,7 @@ pub fn connect_once(
     let keys_at = shared.link.keys().1;
     // Direct, or through this machine's tunnel alone (net.rs): the dial,
     // both keys proved, hello and its answer.
-    let daedalus_core::link::client::Opened {
-        mut tls,
-        welcome,
-        controller_key,
-    } = match daedalus_core::link::client::open(
+    let opened = match daedalus_core::link::client::open(
         &shared.link.dialer(),
         client,
         &target.address,
@@ -496,6 +493,12 @@ pub fn connect_once(
         Ok(o) => o,
         Err(e) => return e,
     };
+    let code = opened.pairing_code(client.key());
+    let daedalus_core::link::client::Opened {
+        mut tls,
+        welcome,
+        controller_key,
+    } = opened;
     // Every line from here on is counted for the window (traffic.rs); the
     // hello and its answer are not.
     tls.set_meter(shared.traffic.clone());
@@ -515,6 +518,7 @@ pub fn connect_once(
         l.connected = true;
         l.since = Some(now_rfc3339());
         l.state = Some(welcome.state.into());
+        l.pairing_code = code;
         l.error = None;
     });
     // Where a rotation re-pins: config.toml, where the pin is (module doc).
@@ -538,6 +542,7 @@ pub fn connect_once(
     shared.link.set_status(|l| {
         l.connected = false;
         l.since = None;
+        l.pairing_code = None;
     });
     ended
 }
@@ -1147,7 +1152,10 @@ fn converse(
                         "link: the controller says where this machine stands"
                     );
                     state = s.state;
-                    shared.link.set_status(|l| l.state = Some(state.into()));
+                    shared.link.set_status(|l| {
+                        l.state = Some(state.into());
+                        l.pairing_code = None;
+                    });
                     match state {
                         NodeState::Approved => pushed = Pushed::default(),
                         NodeState::Revoked => {

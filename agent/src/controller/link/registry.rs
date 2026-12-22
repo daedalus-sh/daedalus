@@ -113,6 +113,8 @@ struct Conn {
     bucket: IpAddr,
     /// Commands sent and not yet acknowledged, by request id.
     acks: HashMap<u64, SyncSender<Result<(), ApiError>>>,
+    /// The six digits this waiting connection's machine shows.
+    code: Option<String>,
 }
 
 /// A machine, as observed.
@@ -289,11 +291,27 @@ impl Reg {
         {
             return NodeState::Approved;
         }
+        // A waiting connection has no right, whatever the set says of its
+        // key: approved, the machine comes back under its grant.
+        let waits = self
+            .nodes
+            .get(id)
+            .and_then(|e| e.conn.as_ref())
+            .is_some_and(|c| c.grant.waits());
         match self.decided(id).map(|d| d.state) {
+            Some(DesiredState::Approved) if waits => NodeState::Pending,
             Some(DesiredState::Approved) => NodeState::Approved,
             Some(DesiredState::Revoked) => NodeState::Revoked,
             None if self.nodes.get(id).is_some_and(|e| e.conn.is_some()) => NodeState::Pending,
             None => NodeState::Unknown,
+        }
+    }
+
+    fn close_waiting(&self, id: &str) {
+        if let Some(e) = self.nodes.get(id) {
+            if e.conn.as_ref().is_some_and(|c| c.grant.waits()) {
+                e.close();
+            }
         }
     }
 
@@ -334,6 +352,7 @@ impl Reg {
             },
             connected: e.is_some_and(|e| e.conn.is_some()),
             since: e.and_then(|e| e.conn.as_ref()).map(|c| c.since.clone()),
+            pairing_code: e.and_then(|e| e.conn.as_ref()).and_then(|c| c.code.clone()),
             last_seen: e.and_then(|e| e.last_seen.clone()),
             hostname: e.and_then(|e| e.hostname.clone()),
             os: h.map(|h| h.os.clone()),
@@ -642,36 +661,81 @@ impl Registry {
         let mut applied = self.apply.lock_ok();
         let (binding, created) = self.grants.opening(key, hello)?;
         if created {
-            let id = node_id_of(key);
-            applied.retain(|(_, d)| d.id != id);
-            if let Some(allow) = &self.allow {
-                allow.write(
-                    &applied
-                        .iter()
-                        .filter(|(b, d)| self.grants.binding(&d.public_key).is_ok_and(|g| g == *b))
-                        .map(|(_, d)| d.clone())
-                        .collect::<Vec<_>>(),
-                );
-            }
-            let mut reg = self.lock();
-            reg.queued.remove(&id);
-            reg.desired.insert(
-                id,
-                Desired {
-                    public_key: *key,
-                    state: DesiredState::Approved,
-                    policy: Policy {
-                        claude_remote_control: false,
-                        ..Policy::default()
-                    },
-                    kind: NodeKind::Agent,
-                    name: None,
-                    offer_lemonade: false,
-                    alert_link: false,
-                },
-            );
+            self.enter(&mut applied, key);
         }
         Ok(binding)
+    }
+
+    /// A machine's first approved entry, its row just written. A connection
+    /// that waited goes: the machine comes back under its grant.
+    fn enter(&self, applied: &mut Vec<(Binding, DesiredEntry)>, key: &[u8; 32]) {
+        let id = node_id_of(key);
+        applied.retain(|(_, d)| d.id != id);
+        if let Some(allow) = &self.allow {
+            allow.write(
+                &applied
+                    .iter()
+                    .filter(|(b, d)| self.grants.binding(&d.public_key).is_ok_and(|g| g == *b))
+                    .map(|(_, d)| d.clone())
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let mut reg = self.lock();
+        reg.queued.remove(&id);
+        reg.desired.insert(
+            id.clone(),
+            Desired {
+                public_key: *key,
+                state: DesiredState::Approved,
+                policy: Policy {
+                    claude_remote_control: false,
+                    ..Policy::default()
+                },
+                kind: NodeKind::Agent,
+                name: None,
+                offer_lemonade: false,
+                alert_link: false,
+            },
+        );
+        reg.close_waiting(&id);
+    }
+
+    /// The owner behind `session`, their password just asked, approves the
+    /// key they were shown. Only a key that waits here now, whole: false
+    /// when `id` waits with another key, or does not wait, and then nothing
+    /// is written.
+    #[cfg(target_os = "linux")]
+    pub fn approve(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
+        let mut applied = self.apply.lock_ok();
+        let hello = {
+            let reg = self.lock();
+            reg.nodes
+                .get(id)
+                .filter(|e| {
+                    e.public_key == *key && e.conn.as_ref().is_some_and(|c| c.grant.waits())
+                })
+                .and_then(|e| e.hello.clone())
+        };
+        let Some(hello) = hello else {
+            return Ok(false);
+        };
+        self.grants.approve(key, &hello, session)?;
+        self.enter(&mut applied, key);
+        tracing::info!(node = id, "link: a waiting machine was approved");
+        Ok(true)
+    }
+
+    /// The digits of waiting connection `conn_id`, for the page.
+    pub(super) fn show_code(&self, id: &str, conn_id: u64, code: String) {
+        if let Some(c) = self
+            .lock()
+            .nodes
+            .get_mut(id)
+            .and_then(|e| e.conn.as_mut())
+            .filter(|c| c.id == conn_id)
+        {
+            c.code = Some(code);
+        }
     }
 
     pub(super) fn admit(
@@ -718,6 +782,10 @@ impl Registry {
                     ErrorCode::Revoked,
                     "revoked: the box has turned this machine's key away",
                 ))
+            }
+            // Decided between the store's answer and now: it comes back.
+            Some(_) if grant.waits() => {
+                return Admission::Refuse(busy("just decided; connect again"))
             }
             Some(_) => {
                 if full {
@@ -805,7 +873,7 @@ impl Registry {
             // connection wins.
             let _ = old.tx.send(Out::Close);
         }
-        if grant.device() || replaced_device {
+        if grant.device() || grant.waits() || replaced_device {
             // Never transfer documents from an earlier exchange.
             *entry = Entry::new(key);
         }
@@ -820,6 +888,7 @@ impl Registry {
             opened: Instant::now(),
             bucket,
             acks: HashMap::new(),
+            code: None,
         });
         entry.touch();
         drop(reg);
@@ -830,6 +899,7 @@ impl Registry {
                 state,
                 controller: self.me.clone(),
                 policy,
+                pairing: None,
             }),
             id,
             conn_id,
@@ -1178,6 +1248,10 @@ impl Registry {
                 if let Some(e) = reg.nodes.get(&id) {
                     e.close();
                 }
+                continue;
+            }
+            if reg.desired.contains_key(&id) && now == NodeState::Pending {
+                reg.close_waiting(&id);
                 continue;
             }
             if connected {
@@ -1719,7 +1793,7 @@ impl Registry {
                 .into_iter()
                 .filter_map(|id| {
                     let d = reg.decided(id)?;
-                    if d.state != DesiredState::Approved {
+                    if reg.state_of(id) != NodeState::Approved {
                         return None;
                     }
                     let e = &reg.nodes[id];

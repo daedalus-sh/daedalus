@@ -85,9 +85,24 @@ fn join(cfg: &HostConfig, db: &mut Store, client: &Identity, purpose: Purpose) -
     Ok(host.open_link(key, purpose)?.exchange())
 }
 
-#[test]
-fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> Result<()> {
-    let dir = Dir(scratch("wit"));
+/// A controller whose machines and enrollment are Rust's, with one owner
+/// signed in (`OWNER`) and `kept` approved before the transfer. None when
+/// not root: the authority record must be root's.
+struct Site {
+    ctl: Ctl,
+    db: Store,
+    machines: Fence<'static>,
+    record: PathBuf,
+    allow: PathBuf,
+    dir: Dir,
+}
+impl Site {
+    fn cfg(&self) -> &HostConfig {
+        self.ctl.registry.grants.host.as_ref().unwrap()
+    }
+}
+fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
+    let dir = Dir(scratch(name));
     let config = HostConfig {
         authority: dir.0.join("authority"),
         file: dir.0.join("controller"),
@@ -118,7 +133,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     fs::set_permissions(&record, fs::Permissions::from_mode(0o644))?;
     if fs::metadata(&dir.0)?.uid() != 0 {
         assert!(Authority::load(&config.authority, &config.identity).is_err());
-        return Ok(());
+        return Ok(None);
     }
     let a = Authority::load(&config.authority, &config.identity)?;
     let mut db = Store::open(&config.file)?;
@@ -126,7 +141,6 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     db.people_enable()?;
     db.setup_code_mint(&[2; 32], at, 600)?;
     db.setup_first_owner(&[2; 32], "fixture", "$argon2id$fixture", &OWNER, at, TIMING)?;
-    let (old, other, phone, new) = (id(31), id(32), id(33), id(34));
     let mf = Fence {
         family: "machines",
         executor: Executor::Legacy,
@@ -135,7 +149,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     };
     db.enroll_family(mf)?;
     db.pause(mf)?;
-    let initial = [image(&old, "approved"), image(&other, "approved")];
+    let initial: Vec<_> = kept.iter().map(|n| image(n, "approved")).collect();
     let hash = db.import_machines(mf, &initial)?;
     let machines = db.transfer(mf, Executor::Rust, &hash, &hash)?;
     db.resume(machines, &hash)?;
@@ -163,10 +177,35 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     let registry = Arc::new(registry.with_allow_list(allow.clone()));
     let ctl = Ctl {
         listener: listen("127.0.0.1:0".parse()?, &server, registry.clone())?,
-        registry: registry.clone(),
+        registry,
         id: server,
         events,
     };
+    Ok(Some(Site {
+        ctl,
+        db,
+        machines,
+        record,
+        allow,
+        dir,
+    }))
+}
+
+#[test]
+fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> Result<()> {
+    let (old, other, phone, new) = (id(31), id(32), id(33), id(34));
+    let Some(Site {
+        ctl,
+        mut db,
+        machines,
+        record,
+        allow,
+        dir,
+    }) = site("wit", &[&old, &other])?
+    else {
+        return Ok(());
+    };
+    let registry = ctl.registry.clone();
     let cfg = registry.grants.host.as_ref().unwrap();
     let desired = || {
         vec![&old, &other, &phone, &new]
@@ -191,7 +230,9 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(reply.contains(r#""state":"approved""#));
     let (_second, reply) = raw(&ctl, &other)?;
     assert!(reply.contains(r#""state":"approved""#));
-    assert!(raw(&ctl, &new)?.1.contains("enrollment unavailable"));
+    // The set names it, and nothing was ever decided in the store: neither
+    // approved nor waiting.
+    assert!(raw(&ctl, &new)?.1.contains("just decided"));
     assert!(prior == stamp());
     assert!(join(cfg, &mut db, &old, Purpose::Device).is_err());
     let pid = phone.node_id();
@@ -349,6 +390,7 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     wait_for("signed link to expire", 3, || {
         !summary(&ctl, &old).unwrap().connected
     });
+    // Forgotten here, still in the last set: not approved from it.
     assert!(raw(&ctl, &old)?.1.contains("enrollment unavailable"));
     assert!(summary(&ctl, &other).unwrap().connected);
     // Forget preserves the machine's application identity on the Mac.
@@ -425,5 +467,180 @@ fn live_links_follow_witnessed_revocations_and_never_replay_old_approvals() -> R
     assert!(registry
         .command(&other.node_id(), Command::CheckUpdate)
         .is_err());
+    Ok(())
+}
+
+/// The digits as the machine makes them, from the answer to its hello.
+fn digits(ctl: &Ctl, node: &Identity, answer: &str) -> Result<String> {
+    let v: serde_json::Value = serde_json::from_str(answer)?;
+    ensure!(v["ok"]["state"] == "pending", "{answer}");
+    let mut nonce = [0; 32];
+    hex::decode_to_slice(v["ok"]["pairing"].as_str().unwrap_or_default(), &mut nonce)?;
+    Ok(daedalus_core::pairing_code::pairing_code(
+        &ctl.id.public_key().to_bytes(),
+        &node.public_key().to_bytes(),
+        &nonce,
+    ))
+}
+
+fn gone(ctl: &Ctl, node: &Identity) {
+    wait_for("the waiting link to end", 3, || {
+        !summary(ctl, node).unwrap().connected
+    });
+}
+
+#[test]
+fn an_unknown_machine_waits_with_no_right_until_its_key_is_approved() -> Result<()> {
+    let (kept, new, other) = (id(41), id(42), id(43));
+    let Some(mut s) = site("wait", &[&kept])? else {
+        return Ok(());
+    };
+    let registry = s.ctl.registry.clone();
+    let stamp = |s: &Site| fs::read(s.cfg().witness.join("current")).unwrap();
+    let before = (stamp(&s), s.db.mirror_position()?);
+    let (nid, key) = (new.node_id(), new.public_key().to_bytes());
+
+    // It waits; both sides show the same digits, other ones each time.
+    let (first, answer) = raw(&s.ctl, &new)?;
+    let code = digits(&s.ctl, &new, &answer)?;
+    let row = summary(&s.ctl, &new).unwrap();
+    assert_eq!(row.state, NodeState::Pending);
+    assert_eq!(row.pairing_code.as_deref(), Some(code.as_str()));
+    drop(first);
+    // Whatever it says but a heartbeat ends the link, and none is kept.
+    for line in [
+        wire::event(name::STATUS, &serde_json::json!({})),
+        wire::event(name::TELEMETRY, &Telemetry::default()),
+        wire::event(name::CLAUDE_ROSTER, &serde_json::json!(null)),
+        wire::request(2, name::LEAVE, &serde_json::json!({})),
+        wire::request(2, name::POLICY_REQUEST, &serde_json::json!({})),
+    ] {
+        let (mut peer, _) = raw(&s.ctl, &new)?;
+        peer.send(wire::HB_LINE)?;
+        peer.send(&line)?;
+        gone(&s.ctl, &new);
+        let d = registry.get(&nid, true).unwrap();
+        assert!(d.telemetry.is_none() && d.node.status.is_none(), "{line}");
+    }
+    let (_peer, answer) = raw(&s.ctl, &new)?;
+    assert_ne!(digits(&s.ctl, &new, &answer)?, code);
+    assert!(registry.command(&nid, Command::CheckUpdate).is_err());
+    assert_eq!(registry.queued_commands(), 0);
+    assert!(registry.grants.binding(&key).is_err());
+    assert!(!registry.metrics().contains(&nid));
+    // A phone's key does not wait here.
+    assert!(raw_hello(&s.ctl, &other, |h| {
+        h.os = "ios".into();
+        h.kind = Some(wire::NodeKind::Light);
+    })?
+    .1
+    .contains("enrollment unavailable"));
+    // None of it was written anywhere.
+    assert!(s.db.machine(&nid)?.is_none());
+    assert!(before == (stamp(&s), s.db.mirror_position()?));
+
+    // The page named another key than the one that waits under this id, or a
+    // machine that does not wait: nothing is approved.
+    let wrong = other.public_key().to_bytes();
+    assert!(!registry.approve(&nid, &wrong, &OWNER)?);
+    assert!(!registry.approve(&other.node_id(), &wrong, &OWNER)?);
+    assert!(!registry.approve(&kept.node_id(), kept.public_key().as_bytes(), &OWNER)?);
+    // Nor by a session that is not an owner's.
+    assert!(registry.approve(&nid, &key, &[8; 32]).is_err());
+    assert!(s.db.machine(&nid)?.is_none());
+    assert!(summary(&s.ctl, &new).unwrap().connected);
+
+    // Approved: the waiting link ends, and the next is under the grant.
+    assert!(registry.approve(&nid, &key, &OWNER)?);
+    gone(&s.ctl, &new);
+    let saved = s.db.machine(&nid)?.unwrap();
+    assert_eq!(saved["public_key"], new.public_key_hex());
+    assert_eq!(
+        (&saved["state"], &saved["approved_by"]),
+        (&"approved".into(), &"fixture".into())
+    );
+    let (mut linked, answer) = raw(&s.ctl, &new)?;
+    assert!(answer.contains(r#""state":"approved""#) && !answer.contains("pairing"));
+    assert_eq!(summary(&s.ctl, &new).unwrap().pairing_code, None);
+    assert!(!registry.approve(&nid, &key, &OWNER)?);
+    linked.send(&wire::event(name::TELEMETRY, &Telemetry::default()))?;
+    wait_for("the approved machine's telemetry", 3, || {
+        registry
+            .get(&nid, true)
+            .is_ok_and(|d| d.telemetry.is_some())
+    });
+
+    // Revoked: turned away, never back to waiting.
+    let m = s.machines;
+    let cfg = s.ctl.registry.grants.host.as_ref().unwrap();
+    write(
+        cfg,
+        &mut s.db,
+        m,
+        &new,
+        "revoke",
+        Some(image(&new, "revoked")),
+    )?;
+    gone(&s.ctl, &new);
+    assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
+    assert!(registry.approve(&nid, &key, &OWNER).is_ok_and(|done| !done));
+    // Forgotten: it may ask again, and the old grant does not come back.
+    write(cfg, &mut s.db, m, &new, "forget", None)?;
+    registry.set_desired(vec![]);
+    let (_again, answer) = raw(&s.ctl, &new)?;
+    digits(&s.ctl, &new, &answer)?;
+    assert!(registry.approve(&nid, &key, &OWNER)?);
+    gone(&s.ctl, &new);
+    let (_linked, answer) = raw(&s.ctl, &new)?;
+    assert!(answer.contains(r#""state":"approved""#));
+
+    // The approver loses the role: the machine's grant ends with it.
+    rusqlite::Connection::open(&cfg.file)?
+        .execute("UPDATE people SET disabled_at=1 WHERE id=1", [])?;
+    gone(&s.ctl, &new);
+    assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
+    Ok(())
+}
+
+#[test]
+fn a_waiting_link_is_never_approved_by_the_set_and_no_failure_reads_as_unknown() -> Result<()> {
+    let (new, withdrawn) = (id(44), id(45));
+    let Some(mut s) = site("wait2", &[])? else {
+        return Ok(());
+    };
+    let registry = s.ctl.registry.clone();
+    let (_peer, answer) = raw(&s.ctl, &new)?;
+    digits(&s.ctl, &new, &answer)?;
+    // The set approves its key while it waits: no state, no policy, no
+    // command on that link. It ends.
+    let ok = approve(&registry, &new, claude_policy());
+    assert!(ok.approved.is_empty() && ok.policy.is_empty());
+    assert!(registry
+        .command(&new.node_id(), Command::CheckUpdate)
+        .is_err());
+    gone(&s.ctl, &new);
+    registry.set_desired(vec![]);
+
+    // A grant withdrawn before its machine ever connected is a decision.
+    let cfg = registry.grants.host.as_ref().unwrap();
+    let exchange = join(cfg, &mut s.db, &withdrawn, Purpose::Machine)?;
+    Host {
+        authority: &cfg.authority,
+        witness: &cfg.witness,
+        generation: cfg.generation,
+        identity: &cfg.identity,
+        store: &mut s.db,
+    }
+    .revoke(&OWNER, &exchange)?;
+    assert!(raw(&s.ctl, &withdrawn)?
+        .1
+        .contains("enrollment unavailable"));
+
+    // A record that does not read: refused, and the waiting link ends.
+    let (_peer, answer) = raw(&s.ctl, &new)?;
+    digits(&s.ctl, &new, &answer)?;
+    fs::write(&s.record, b"corrupt")?;
+    gone(&s.ctl, &new);
+    assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
     Ok(())
 }

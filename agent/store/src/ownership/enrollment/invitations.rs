@@ -18,7 +18,7 @@ pub struct Reservation<'a> {
     pub exchange: &'a [u8; 32],
 }
 
-pub(super) fn ready(tx: &Connection, f: Fence) -> Result<()> {
+pub(in crate::ownership) fn ready(tx: &Connection, f: Fence) -> Result<()> {
     active(tx, f)?;
     // People 2 only adds the optional Pocket ID links beside the people.
     for (area, newest) in [("people", 2), ("invitations", 1), ("enrollment_grants", 1)] {

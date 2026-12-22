@@ -216,6 +216,9 @@ pub struct NodeSummary {
     pub connected: bool,
     /// When the current connection opened; null while disconnected.
     pub since: Option<String>,
+    /// The six digits a machine waiting for its first approval shows too
+    /// (core `pairing_code`); null for every other.
+    pub pairing_code: Option<String>,
     /// The last line heard from it, RFC 3339 UTC.
     pub last_seen: Option<String>,
     pub hostname: Option<String>,
@@ -1568,6 +1571,7 @@ mod tests {
             kind: NodeKind::Agent,
             connected: true,
             since: Some("2026-09-27T10:00:00Z".into()),
+            pairing_code: None,
             last_seen: Some("2026-09-27T10:00:15Z".into()),
             hostname: Some("PC".into()),
             os: Some("windows".into()),
@@ -1590,7 +1594,7 @@ mod tests {
 
     const SUMMARY: &str = concat!(
         r#""id":"0123456789abcdef","fingerprint":"0123:4567","state":"approved","kind":"agent","connected":true,"#,
-        r#""since":"2026-09-27T10:00:00Z","last_seen":"2026-09-27T10:00:15Z","hostname":"PC","#,
+        r#""since":"2026-09-27T10:00:00Z","pairing_code":null,"last_seen":"2026-09-27T10:00:15Z","hostname":"PC","#,
         r#""os":"windows","arch":"x86_64","agent_version":"0.14.0","lan_ip":"192.168.0.120","#,
         r#""mac":"aa:bb:cc:dd:ee:ff","claude":{"state":"running","detail":null,"cli_version":null,"#,
         r#""server_version":null,"sessions":2,"started_at":null,"signed_in":true},"#,

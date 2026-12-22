@@ -123,6 +123,7 @@ pub enum ConnectError {
 /// The machine's side of the link, built once per identity.
 pub struct Client {
     fingerprint: String,
+    key: [u8; 32],
     config: Arc<ClientConfig>,
     verifier: Arc<PinnedController>,
     /// One attempt at a time: the verifier is armed per attempt.
@@ -135,6 +136,7 @@ impl Client {
         let config = client_config(id, Arc::clone(&verifier) as Arc<dyn ServerCertVerifier>)?;
         Ok(Self {
             fingerprint: id.fingerprint(),
+            key: id.public_key().to_bytes(),
             config,
             verifier,
             attempt: Mutex::new(()),
@@ -144,6 +146,11 @@ impl Client {
     /// This machine's fingerprint.
     pub fn fingerprint(&self) -> &str {
         &self.fingerprint
+    }
+
+    /// This machine's key.
+    pub fn key(&self) -> &[u8; 32] {
+        &self.key
     }
 
     /// Connect over `sock` (TCP, or a stream in the machine's tunnel:
