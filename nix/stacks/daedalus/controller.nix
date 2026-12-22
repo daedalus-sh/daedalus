@@ -552,15 +552,6 @@ let
       advertise = [ "${config.fleet.wanHost}:${toString port}" ];
     }
     // {
-      # The writer of site/nodes.json (daedalus-nodes.nix): `nodes.write_file`.
-      nodes_file = true;
-      # The site draft, the Apply and the module keys' writer (daedalus-site.nix,
-      # wave 6.5.6): the controller holds the draft, plans
-      # and starts every Apply (`apply.*`) and writes the module keys to their
-      # own files, never site.json.
-      site_draft = true;
-      apply_runner = true;
-      modules_writer = true;
       # The update family in the store (updates-plan.nix): `updates.*`, and
       # the update verbs admitted there; their status files are read here.
       updates.verbs_dir = verbsDir;

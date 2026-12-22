@@ -504,19 +504,25 @@ mod tests {
             secrets_moved: &moved,
             machines: &empty,
             nodes_file: NodesFile::Read(b"private-machine"),
-            writer: preview::Writer::Legacy,
+            built: preview::Built {
+                sha: None,
+                nodes: &empty,
+                bindings: None,
+            },
             running: Some("building"),
             modules: None,
             network: preview::Network::Unchanged,
-            module_keys: preview::ModuleKeys::Unchanged,
-            keys_in: preview::KeysIn::Site,
+            module_keys: preview::ModuleKeys::Moved(&[]),
+            network_file: None,
         };
         let result = apply(snapshot()).unwrap();
         assert_eq!(result.site, ["mail.sender"]);
         assert_eq!(result.changed.len(), 2);
         assert_eq!(result.changed[0].name, "site");
         assert_eq!(result.changed[1].name, "nodes");
-        assert!(result.changed[1].fields[0].starts_with("Invalid or unsupported"));
+        assert!(
+            result.changed[1].fields[0].starts_with("nodes.json does not hold the machines yet")
+        );
         assert_eq!(
             result.blocked.as_deref(),
             Some("an apply is already running (building)")

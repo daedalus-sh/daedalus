@@ -1042,7 +1042,6 @@ fn render_as(wanted: &[Wanted], bindings: Option<&Bindings>) -> String {
 /// The `nodes.json` export (host/contract/domains/nodes.ts): who writes
 /// site/nodes.json, and the file the running generation was built from.
 struct Export {
-    core: bool,
     sha256: Option<String>,
     nodes: J,
     /// The bindings the running generation was built with (nodes.nix;
@@ -1051,14 +1050,8 @@ struct Export {
 }
 fn nodes_export(v: Option<&Value>) -> Option<Export> {
     let o = v?.as_object()?;
-    let core = match o.get("writer") {
-        None => false,
-        Some(Value::String(w)) if w == "legacy" => false,
-        Some(Value::String(w)) if w == "core" => true,
-        Some(_) => return None,
-    };
     let (sha256, nodes) = match o.get("built") {
-        None => (None, J::Arr(vec![])),
+        None => return None,
         Some(b) => {
             let b = b.as_object()?;
             let sha = match b.get("sha256")? {
@@ -1075,13 +1068,12 @@ fn nodes_export(v: Option<&Value>) -> Option<Export> {
         }
     };
     // A key this reader cannot type is no bindings: never a reason to lose
-    // the writer.
+    // the machines.
     let bindings = o
         .get("bindings")
         .and_then(|b| serde_json::from_value(b.clone()).ok())
         .unwrap_or_default();
     Some(Export {
-        core,
         sha256,
         nodes,
         bindings,
@@ -1211,45 +1203,22 @@ fn change(
     let as_table = committed.as_deref() == Some(text.as_str())
         || committed.as_deref() == Some(render_v1(&wanted).as_str())
         || (committed.is_none() && wanted.is_empty());
-    let before_nodes = if export.core {
-        if !as_table {
-            return Some(vec![NOT_YET.into()]);
-        }
-        let sha = committed
-            .as_ref()
-            .map(|t| hex::encode(Sha256::digest(t.as_bytes())));
-        if export.sha256 == sha {
-            return Some(vec![]);
-        }
-        Some(export.nodes.clone())
-    } else {
-        if as_table {
-            return Some(vec![]);
-        }
-        match &committed {
-            None => Some(J::Arr(vec![])),
-            // `JSON.parse(text).nodes`, null when that throws.
-            Some(t) => match parse(t) {
-                Some(J::Obj(f)) => member(&f, "nodes").cloned(),
-                Some(J::Null) | None => Some(J::Null),
-                Some(_) => None,
-            },
-        }
-    };
-    let mut wrapped = vec![(s16("schemaVersion"), J::Num(1.0))];
-    if let Some(n) = before_nodes {
-        wrapped.push((s16("nodes"), n));
+    if !as_table {
+        return Some(vec![NOT_YET.into()]);
     }
+    let sha = committed
+        .as_ref()
+        .map(|t| hex::encode(Sha256::digest(t.as_bytes())));
+    if export.sha256 == sha {
+        return Some(vec![]);
+    }
+    let wrapped = vec![
+        (s16("schemaVersion"), J::Num(1.0)),
+        (s16("nodes"), export.nodes.clone()),
+    ];
     let Some(before) = parse_nodes_file(&J::Obj(wrapped)) else {
         return Some(vec![INVALID.into()]);
     };
-    if !export.core {
-        if let Some(t) = &committed {
-            if parse(t).as_ref().and_then(parse_nodes_file).is_none() {
-                return Some(vec![INVALID.into()]);
-            }
-        }
-    }
     // A Map: a repeated id keeps its first place and its last value.
     let mut map: Vec<FileNode> = vec![];
     for (id, name, kinds) in before {
@@ -1297,27 +1266,25 @@ fn change(
             fields.push(format!("{was_name} left"));
         }
     }
-    if export.core {
-        // The bindings against the ones the running generation was built
-        // with, in the controller's words.
-        let now: Vec<(&str, String)> = wanted
-            .iter()
-            .filter_map(|n| match &n.name {
-                J::Str(s) => Some((n.id.as_str(), String::from_utf16_lossy(s))),
-                _ => None,
-            })
-            .collect();
-        let mut names: std::collections::BTreeMap<&str, &str> = map
-            .iter()
-            .map(|(id, n, _)| (id.as_str(), n.as_str()))
-            .collect();
-        names.extend(now.iter().map(|(id, n)| (*id, n.as_str())));
-        fields.extend(render_nodes::binding_fields(
-            &export.bindings,
-            &bindings,
-            &names,
-        ));
-    }
+    // The bindings against the ones the running generation was built
+    // with, in the controller's words.
+    let now: Vec<(&str, String)> = wanted
+        .iter()
+        .filter_map(|n| match &n.name {
+            J::Str(s) => Some((n.id.as_str(), String::from_utf16_lossy(s))),
+            _ => None,
+        })
+        .collect();
+    let mut names: std::collections::BTreeMap<&str, &str> = map
+        .iter()
+        .map(|(id, n, _)| (id.as_str(), n.as_str()))
+        .collect();
+    names.extend(now.iter().map(|(id, n)| (*id, n.as_str())));
+    fields.extend(render_nodes::binding_fields(
+        &export.bindings,
+        &bindings,
+        &names,
+    ));
     if fields.is_empty() {
         fields.push(format!("{} nodes", wanted.len()));
     }
@@ -1331,12 +1298,7 @@ pub(super) async fn nodes_change(env: &Env, value: Value) -> Reply {
         Some(dir) => snapshot(&dir.join("nodes.json"), Some(&[1.0]), nodes_export).await,
         None => None,
     }
-    .unwrap_or(Export {
-        core: false,
-        sha256: None,
-        nodes: J::Arr(vec![]),
-        bindings: Bindings::new(),
-    });
+    .ok_or(OpError::Failed)?;
     let rows = rows().await?;
     let committed = match tokio::fs::read(site.join("nodes.json")).await {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
@@ -1486,7 +1448,7 @@ mod tests {
         std::fs::write(&dhcp, f["dhcp"].as_str().unwrap()).unwrap();
 
         let cases = f["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 67);
+        assert_eq!(cases.len(), 60);
         for (n, case) in cases.iter().enumerate() {
             let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
             let root = dir.join(format!("case-{n}"));

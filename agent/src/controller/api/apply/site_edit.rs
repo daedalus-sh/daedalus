@@ -19,7 +19,7 @@
 use super::*;
 use daedalus_controller_core::apply::executor::EDITABLE;
 use daedalus_controller_core::render::preview::{
-    self as pv, KeysIn, ModuleKeys, Network, NodesFile, Snapshot, Writer,
+    self as pv, Built, ModuleKeys, Network, NodesFile, Snapshot,
 };
 use daedalus_store::draft::Write;
 use serde_json::{json, Map};
@@ -83,12 +83,10 @@ fn set_field(doc: &mut Value, field: &str, value: Value) -> Option<()> {
 }
 
 /// The site.json bytes an Apply would write for `doc`: without the module
-/// keys once their own files hold them.
-pub(crate) fn rendered(doc: &Value, modules_writer: bool) -> Option<String> {
+/// keys, which their own files hold.
+pub(crate) fn rendered(doc: &Value) -> Option<String> {
     let mut doc = doc.clone();
-    if modules_writer {
-        doc.as_object_mut()?.remove("modules");
-    }
+    doc.as_object_mut()?.remove("modules");
     String::from_utf8(render::site(&doc)?).ok()
 }
 
@@ -119,18 +117,16 @@ impl Api {
                     secrets_moved: &moved,
                     machines: &empty,
                     nodes_file: NodesFile::Missing,
-                    writer: Writer::Legacy,
+                    built: Built {
+                        sha: None,
+                        nodes: &empty,
+                        bindings: None,
+                    },
                     running: None,
                     modules: read.modules.as_ref(),
                     network: Network::Unchanged,
-                    module_keys: ModuleKeys::Unchanged,
-                    keys_in: if self.modules_writer {
-                        KeysIn::Files {
-                            network: network.as_ref(),
-                        }
-                    } else {
-                        KeysIn::Site
-                    },
+                    module_keys: ModuleKeys::Moved(&[]),
+                    network_file: network.as_ref(),
                 })
                 .ok_or_else(invalid)?;
                 let words = preview
@@ -151,7 +147,7 @@ impl Api {
             .as_ref()
             .and_then(|b| String::from_utf8(b.clone()).ok())
             .filter(|_| read.committed.is_some());
-        let after = rendered(&desired, self.modules_writer).ok_or_else(invalid)?;
+        let after = rendered(&desired).ok_or_else(invalid)?;
         Ok(SiteEdit {
             committed: read.committed.clone(),
             desired,
@@ -165,7 +161,7 @@ impl Api {
     /// `siteEdit`: committed, desired and the difference.
     pub(crate) fn site_edit(&self) -> Result<SiteEdit, ApiError> {
         self.has(Capability::SiteDraft)?;
-        let read = read_site(self.site_dir()?, self.modules_writer)?;
+        let read = read_site(self.site_dir()?)?;
         let store = open_store()?;
         let (draft, _) = draft_revision(&store)?;
         self.edit_from(&read, document(draft.as_ref()).as_ref())
@@ -186,7 +182,7 @@ impl Api {
             }
         }
         for _ in 0..SAVE_ATTEMPTS {
-            let read = read_site(self.site_dir()?, self.modules_writer)?;
+            let read = read_site(self.site_dir()?)?;
             let mut store = open_store()?;
             let (stored, revision) = draft_revision(&store)?;
             let current = self.edit_from(&read, document(stored.as_ref()).as_ref())?;
@@ -214,14 +210,10 @@ impl Api {
                 .and_then(Option::as_ref)
                 .and_then(|b| serde_json::from_slice::<Value>(b).ok());
             let unchanged = match &current.committed {
-                Some(c) => pv::unchanged_site(
-                    c,
-                    &next,
-                    self.modules_writer,
-                    read.modules.as_ref(),
-                    network_file.as_ref(),
-                )
-                .ok_or_else(|| refuse("the site document does not decode"))?,
+                Some(c) => {
+                    pv::unchanged_site(c, &next, read.modules.as_ref(), network_file.as_ref())
+                        .ok_or_else(|| refuse("the site document does not decode"))?
+                }
                 None => false,
             };
             let member = stored.as_ref().and_then(|d| d.get(NETWORK_MEMBER)).cloned();

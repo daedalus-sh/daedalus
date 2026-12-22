@@ -1,5 +1,5 @@
 use super::*;
-use crate::render::preview::{NodesFile, Writer};
+use crate::render::preview::{Built, NodesFile};
 
 /// render.rs's fixture: the shape `site/site.json` has on a host.
 fn committed() -> Value {
@@ -36,6 +36,7 @@ struct Fixture {
     moved: BTreeSet<String>,
     machines: Value,
     built: Value,
+    running: Running,
 }
 
 impl Fixture {
@@ -50,9 +51,10 @@ impl Fixture {
             moved: BTreeSet::new(),
             machines: json!([]),
             built: json!([]),
+            running: Running::new(),
         }
     }
-    fn inputs<'a>(&'a self, writer: Writer<'a>, running: Option<&'a str>) -> Inputs<'a> {
+    fn inputs<'a>(&'a self, running: Option<&'a str>) -> Inputs<'a> {
         Inputs {
             committed: Some(&self.committed),
             running_site: &self.committed,
@@ -63,11 +65,15 @@ impl Fixture {
             secrets_moved: &self.moved,
             machines: &self.machines,
             nodes_file: NodesFile::Missing,
-            writer,
+            built: Built {
+                sha: None,
+                nodes: &self.built,
+                bindings: None,
+            },
             running,
             modules: None,
             network: crate::apply::network::Committed::Missing,
-            module_keys: crate::apply::modules::Writer::Legacy,
+            module_keys: self.running.core(),
         }
     }
 }
@@ -131,7 +137,7 @@ fn the_overlay_is_siteedit() {
 fn the_preview_names_the_site_field() {
     let mut f = Fixture::new();
     f.draft = Some(mail_draft());
-    let p = preview(&f.inputs(Writer::Legacy, None)).unwrap();
+    let p = preview(&f.inputs(None)).unwrap();
     let shown = serde_json::to_value(&p.preview).unwrap();
     assert_eq!(
         shown,
@@ -146,11 +152,7 @@ fn empty_registry_preserves_the_managed_format() {
     f.registry =
         String::from_utf8(registry::managed_document(Default::default()).unwrap()).unwrap();
     let (b, facts) = (base(), facts());
-    let result = plan(
-        &f.inputs(Writer::Legacy, None),
-        &binding("op", &b, &facts, true),
-    )
-    .unwrap();
+    let result = plan(&f.inputs(None), &binding("op", &b, &facts, true)).unwrap();
     assert_eq!(result.files["apps.json"], f.registry);
 }
 
@@ -159,43 +161,29 @@ fn a_plan_carries_the_apps_files_and_binds_them() {
     let mut f = Fixture::new();
     f.draft = Some(mail_draft());
     let (b, facts) = (base(), facts());
-    for (writer, nodes) in [
-        (Writer::Legacy, true),
-        (
-            Writer::Core {
-                built_sha: None,
-                built: &f.built,
-                built_bindings: None,
-            },
-            false,
-        ),
-    ] {
-        let planned = plan(&f.inputs(writer, None), &binding("op", &b, &facts, true)).unwrap();
-        assert_eq!(planned.summary, "mail.sender");
-        let keys: Vec<_> = planned.files.keys().copied().collect();
-        let mut want = vec!["README.md", "apps.json", "daedalus.json", "site.json"];
-        if nodes {
-            want.push("nodes.json");
-            want.sort_unstable();
-        }
-        assert_eq!(keys, want);
-        let site: Value = serde_json::from_str(&planned.files["site.json"]).unwrap();
-        assert_eq!(site["mail"]["sender"], "c@example.test");
-        let stamp: Value = serde_json::from_str(&planned.files["daedalus.json"]).unwrap();
-        assert_eq!(stamp["writtenBy"], json!({"actor":"op","door":"apply"}));
-        let body: Value = serde_json::from_str(
-            &payload(
-                &planned,
-                &binding("op", &b, &facts, true),
-                "0123456789abcdef",
-            )
-            .unwrap(),
+    let planned = plan(&f.inputs(None), &binding("op", &b, &facts, true)).unwrap();
+    assert_eq!(planned.summary, "mail.sender");
+    let keys: Vec<_> = planned.files.keys().copied().collect();
+    assert_eq!(
+        keys,
+        ["README.md", "apps.json", "daedalus.json", "site.json"]
+    );
+    let site: Value = serde_json::from_str(&planned.files["site.json"]).unwrap();
+    assert_eq!(site["mail"]["sender"], "c@example.test");
+    let stamp: Value = serde_json::from_str(&planned.files["daedalus.json"]).unwrap();
+    assert_eq!(stamp["writtenBy"], json!({"actor":"op","door":"apply"}));
+    let body: Value = serde_json::from_str(
+        &payload(
+            &planned,
+            &binding("op", &b, &facts, true),
+            "0123456789abcdef",
         )
-        .unwrap();
-        assert_eq!(body["operation"], "0123456789abcdef");
-        assert_eq!(body["base"]["files"]["nodes.json"], "absent");
-        assert_eq!(body["commit"], true);
-    }
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["operation"], "0123456789abcdef");
+    assert_eq!(body["base"]["files"]["nodes.json"], "absent");
+    assert_eq!(body["commit"], true);
 }
 
 #[test]
@@ -204,12 +192,9 @@ fn the_digest_moves_with_every_binding() {
     f.draft = Some(mail_draft());
     let (b, facts) = (base(), facts());
     let digest = |actor, b: &Base, commit| {
-        plan(
-            &f.inputs(Writer::Legacy, None),
-            &binding(actor, b, &facts, commit),
-        )
-        .unwrap()
-        .digest
+        plan(&f.inputs(None), &binding(actor, b, &facts, commit))
+            .unwrap()
+            .digest
     };
     let first = digest("op", &b, true);
     assert_eq!(first, digest("op", &b, true));
@@ -225,8 +210,7 @@ fn a_review_is_the_plan_whoever_applies_it_and_moves_with_everything_it_shows() 
     let mut f = Fixture::new();
     f.draft = Some(mail_draft());
     let (b, facts) = (base(), facts());
-    let review =
-        |f: &Fixture, bind: Binding| plan(&f.inputs(Writer::Legacy, None), &bind).unwrap().review;
+    let review = |f: &Fixture, bind: Binding| plan(&f.inputs(None), &bind).unwrap().review;
     let first = review(&f, binding("op", &b, &facts, true));
     // Who applies, and when, is not what was reviewed.
     let later = Binding {
@@ -266,18 +250,14 @@ fn refusals_are_the_apps() {
     let mut f = Fixture::new();
     // Nothing to carry.
     assert_eq!(
-        plan(
-            &f.inputs(Writer::Legacy, None),
-            &binding("op", &b, &facts, true)
-        )
-        .err(),
+        plan(&f.inputs(None), &binding("op", &b, &facts, true)).err(),
         Some(Refusal::Noop)
     );
     f.draft = Some(mail_draft());
     // Busy, with the phase.
     assert_eq!(
         plan(
-            &f.inputs(Writer::Legacy, Some("building")),
+            &f.inputs(Some("building")),
             &binding("op", &b, &facts, true)
         )
         .err(),
@@ -290,10 +270,7 @@ fn refusals_are_the_apps() {
     wrong.draft = Some(mail_draft());
     wrong.registry.push(' ');
     assert!(matches!(
-        plan(
-            &wrong.inputs(Writer::Legacy, None),
-            &binding("op", &b, &facts, true)
-        ),
+        plan(&wrong.inputs(None), &binding("op", &b, &facts, true)),
         Err(Refusal::Invalid(_))
     ));
     // The controller has not committed the machines yet.
@@ -301,10 +278,9 @@ fn refusals_are_the_apps() {
     pending.draft = Some(mail_draft());
     pending.machines =
         json!([{"id":"0000000000000000","name":"desktop","os":"linux","providers":{}}]);
-    let built = json!([]);
     assert_eq!(
         plan(
-            &pending.inputs(Writer::Core { built_sha: None, built: &built, built_bindings: None }, None),
+            &pending.inputs(None),
             &binding("op", &b, &facts, true)
         )
         .err(),
@@ -315,22 +291,20 @@ fn refusals_are_the_apps() {
 }
 
 #[test]
-fn the_core_writer_measures_from_the_built_file() {
+fn the_apply_measures_from_the_built_file() {
     let rows = json!([{"id":"0000000000000000","name":"desktop","os":"linux","providers":{}}]);
-    let text = nodes::render(&rows).unwrap();
+    let text = crate::render::nodes::render(&rows).unwrap();
     let mut f = Fixture::new();
     f.machines = rows;
     let sha = crate::nodes_file::sha256_hex(&text);
     let inputs = |built_sha, built| Inputs {
         nodes_file: NodesFile::Read(&text),
-        ..f.inputs(
-            Writer::Core {
-                built_sha,
-                built,
-                built_bindings: None,
-            },
-            None,
-        )
+        built: Built {
+            sha: built_sha,
+            nodes: built,
+            bindings: None,
+        },
+        ..f.inputs(None)
     };
     // Built from these bytes: nothing.
     let built = json!([{"id":"0000000000000000","name":"desktop","os":"linux","providers":{}}]);
@@ -361,7 +335,7 @@ fn a_network_edit_rides_the_apply_as_its_own_file() {
     let (b, facts) = (base(), facts());
     let inputs = Inputs {
         network: crate::apply::network::Committed::Read(file.as_bytes()),
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     let p = preview(&inputs).unwrap();
     assert!(p.preview.site.is_empty());
@@ -375,7 +349,7 @@ fn a_network_edit_rides_the_apply_as_its_own_file() {
     // A file that cannot be read blocks, with its reason as the entry.
     let blocked = Inputs {
         network: crate::apply::network::Committed::Unreadable,
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     assert_eq!(
         plan(&blocked, &binding("op", &b, &facts, false)).err(),
@@ -383,13 +357,6 @@ fn a_network_edit_rides_the_apply_as_its_own_file() {
             crate::apply::network::UNREADABLE.into()
         ))
     );
-    // No member: the file is not read at all.
-    f.draft = Some(committed());
-    let untouched = Inputs {
-        network: crate::apply::network::Committed::Unreadable,
-        ..f.inputs(Writer::Legacy, None)
-    };
-    assert!(preview(&untouched).unwrap().preview.blocked.is_none());
 }
 
 /// modules.json as the box commits it, and what the running system says.
@@ -413,8 +380,8 @@ impl Running {
             switches: &self.switches,
         })
     }
-    fn core(&self) -> crate::apply::modules::Writer<'_> {
-        crate::apply::modules::Writer::Core {
+    fn core(&self) -> crate::apply::modules::Keys<'_> {
+        crate::apply::modules::Keys {
             modules: crate::apply::network::Committed::Read(MODULES.as_bytes()),
             facts: self.core_facts(),
         }
@@ -429,19 +396,13 @@ fn holding() -> Value {
 }
 
 #[test]
-fn the_core_writer_moves_the_keys_site_json_holds_on_the_first_apply() {
+fn the_apply_moves_the_keys_site_json_holds_on_the_first_apply() {
     let mut f = Fixture::new();
     f.committed = holding();
     let (b, facts, running) = (base(), facts(), Running::new());
-    // The legacy writer: nothing to apply, as before the switch.
-    let legacy = f.inputs(Writer::Legacy, None);
-    assert_eq!(
-        plan(&legacy, &binding("op", &b, &facts, false)).err(),
-        Some(Refusal::Noop)
-    );
     let inputs = Inputs {
         module_keys: running.core(),
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     let p = preview(&inputs).unwrap().preview;
     assert!(p.site.is_empty() && p.blocked.is_none());
@@ -473,7 +434,7 @@ fn the_core_writer_moves_the_keys_site_json_holds_on_the_first_apply() {
 }
 
 #[test]
-fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
+fn the_apply_puts_an_edit_in_modules_json_and_leaves_site_json() {
     let mut f = Fixture::new();
     let mut draft = committed();
     draft["modules"] = json!({"enabled": {"n8n": false}});
@@ -481,7 +442,7 @@ fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
     let (b, facts, running) = (base(), facts(), Running::new());
     let inputs = Inputs {
         module_keys: running.core(),
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     let p = preview(&inputs).unwrap().preview;
     assert_eq!(p.site, ["modules.enabled"]);
@@ -491,15 +452,6 @@ fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
     assert!(!planned.files.contains_key("site.json"));
     let modules: Value = serde_json::from_str(&planned.files["modules.json"]).unwrap();
     assert_eq!(modules["modules"]["n8n"]["enabled"], false);
-    // The legacy writer writes the same edit into site.json.
-    let legacy = plan(
-        &f.inputs(Writer::Legacy, None),
-        &binding("op", &b, &facts, false),
-    )
-    .unwrap();
-    assert!(legacy.files["site.json"].contains("\"modules\""));
-    assert!(!legacy.files.contains_key("modules.json"));
-    assert_ne!(legacy.digest, planned.digest);
 
     // A field of site.json's own beside it: site.json without the member.
     let mut both = mail_draft();
@@ -507,7 +459,7 @@ fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
     f.draft = Some(both);
     let inputs = Inputs {
         module_keys: running.core(),
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     let planned = plan(&inputs, &binding("op", &b, &facts, false)).unwrap();
     assert!(planned.files["site.json"].contains("c@example.test"));
@@ -516,20 +468,20 @@ fn the_core_writer_puts_an_edit_in_modules_json_and_leaves_site_json() {
 }
 
 #[test]
-fn the_core_writer_blocks_on_what_it_cannot_read() {
+fn the_apply_blocks_on_what_it_cannot_read() {
     let mut f = Fixture::new();
     f.committed = holding();
     let (b, facts) = (base(), facts());
     for (writer, reason) in [
         (
-            crate::apply::modules::Writer::Core {
+            crate::apply::modules::Keys {
                 modules: crate::apply::network::Committed::Read(MODULES.as_bytes()),
                 facts: None,
             },
             crate::apply::modules::NO_FACTS,
         ),
         (
-            crate::apply::modules::Writer::Core {
+            crate::apply::modules::Keys {
                 modules: crate::apply::network::Committed::Unreadable,
                 facts: None,
             },
@@ -538,7 +490,7 @@ fn the_core_writer_blocks_on_what_it_cannot_read() {
     ] {
         let inputs = Inputs {
             module_keys: writer,
-            ..f.inputs(Writer::Legacy, None)
+            ..f.inputs(None)
         };
         let p = preview(&inputs).unwrap().preview;
         assert_eq!(p.blocked.as_deref(), Some(reason));
@@ -549,11 +501,11 @@ fn the_core_writer_blocks_on_what_it_cannot_read() {
     }
     let running = Running::new();
     let unreadable = Inputs {
-        module_keys: crate::apply::modules::Writer::Core {
+        module_keys: crate::apply::modules::Keys {
             modules: crate::apply::network::Committed::Unreadable,
             facts: running.core_facts(),
         },
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     assert_eq!(
         preview(&unreadable).unwrap().preview.blocked.as_deref(),
@@ -562,7 +514,7 @@ fn the_core_writer_blocks_on_what_it_cannot_read() {
 }
 
 #[test]
-fn the_core_writer_puts_a_moved_label_back_to_the_host_s_word() {
+fn the_apply_puts_a_moved_label_back_to_the_host_s_word() {
     // After the move: site.json holds no modules member, n8n's label lives
     // in modules.json, and the cog's reset names it null in the draft.
     const LABELLED: &str = "{\"managedBy\":\"daedalus\",\"version\":1,\n  \"modules\": {\n    \"n8n\": {\n      \"enabled\": true,\n      \"parts\": {},\n      \"settings\": {\n        \"label\": \"flows\"\n      }\n    }\n  }\n}\n";
@@ -572,11 +524,11 @@ fn the_core_writer_puts_a_moved_label_back_to_the_host_s_word() {
     f.draft = Some(draft);
     let (b, facts, running) = (base(), facts(), Running::new());
     let inputs = Inputs {
-        module_keys: crate::apply::modules::Writer::Core {
+        module_keys: crate::apply::modules::Keys {
             modules: crate::apply::network::Committed::Read(LABELLED.as_bytes()),
             facts: running.core_facts(),
         },
-        ..f.inputs(Writer::Legacy, None)
+        ..f.inputs(None)
     };
     let p = preview(&inputs).unwrap().preview;
     let entry = p.changed.iter().find(|c| c.name == "modules").unwrap();
@@ -619,11 +571,11 @@ fn a_draft_the_move_left_holding_the_moved_keys_is_no_change() {
         Inputs {
             modules: Some(modules),
             network: crate::apply::network::Committed::Read(NETWORK.as_bytes()),
-            module_keys: crate::apply::modules::Writer::Core {
+            module_keys: crate::apply::modules::Keys {
                 modules: crate::apply::network::Committed::Read(MOVED.as_bytes()),
                 facts: running.core_facts(),
             },
-            ..f.inputs(Writer::Legacy, None)
+            ..f.inputs(None)
         }
     }
     let p = preview(&on_files(&f, &modules, &running)).unwrap().preview;

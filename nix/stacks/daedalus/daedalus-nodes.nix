@@ -159,12 +159,8 @@ in
       {
         systemd.tmpfiles.rules = [ "d ${runDir} 0755 root root -" ];
 
-        # Who writes site/nodes.json, and the file this generation was built
-        # from (app host/contract/domains/nodes.ts).
-        fleet.export.domains.nodes.data = {
-          writer = "core";
-          built = builtNodes;
-        };
+        # The site/nodes.json this generation was built from.
+        fleet.export.domains.nodes.data.built = builtNodes;
 
         # Once at boot, after the resolver, so the lines the last run kept are
         # in place when the first lease asks: the kept copy (in verbsDir, which

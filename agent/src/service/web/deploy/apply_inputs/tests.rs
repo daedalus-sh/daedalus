@@ -9,25 +9,31 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn the_nodes_export_falls_back_as_the_app_did() {
-    let legacy = json!({"writer": "legacy", "built": {"sha256": null, "nodes": []}});
-    assert_eq!(nodes_export(None), legacy);
-    assert_eq!(nodes_export(Some(json!([]))), legacy);
-    assert_eq!(nodes_export(Some(json!({"writer": "node"}))), legacy);
-    assert_eq!(
-        nodes_export(Some(json!({"writer": "core", "built": {"sha256": 3}}))),
-        legacy
-    );
-    assert_eq!(
-        nodes_export(Some(json!({"writer": "core"}))),
-        json!({"writer": "core", "built": {"sha256": null, "nodes": []}})
-    );
-    assert_eq!(
-        nodes_export(Some(
-            json!({"writer": "core", "built": {"sha256": "ab", "nodes": [{"id": "x"}], "extra": 1}})
-        )),
-        json!({"writer": "core", "built": {"sha256": "ab", "nodes": [{"id": "x"}]}})
-    );
+fn an_unreadable_nodes_export_stops_the_apply() {
+    for bad in [
+        None,
+        Some(json!([])),
+        Some(json!({})),
+        Some(json!({"built": null})),
+        Some(json!({"built": {"sha256": 3, "nodes": []}})),
+        Some(json!({"built": {"nodes": []}})),
+        Some(json!({"built": {"sha256": "ab"}})),
+        Some(json!({"built": {"sha256": "ab", "nodes": {}}})),
+    ] {
+        assert_eq!(built_nodes(bad.clone()), None, "{bad:?}");
+    }
+    for (built, want) in [
+        (
+            json!({"sha256": null, "nodes": []}),
+            json!({"sha256": null, "nodes": []}),
+        ),
+        (
+            json!({"sha256": "ab", "nodes": [{"id": "x"}], "extra": 1}),
+            json!({"sha256": "ab", "nodes": [{"id": "x"}]}),
+        ),
+    ] {
+        assert_eq!(built_nodes(Some(json!({"built": built}))), Some(want));
+    }
 }
 
 #[test]

@@ -9,7 +9,7 @@
 //! Each step mirrors the app's (host/apply-flow.ts, core/site/index.ts), so
 //! the preview and the files are the app's, byte for byte.
 use super::files::{Approval, ChangeSet, Rendered};
-use crate::render::{self, nodes, preview, registry};
+use crate::render::{self, preview, registry};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -141,16 +141,14 @@ pub struct Inputs<'a> {
     /// The machines' rows (the app's `nodesForFile`).
     pub machines: &'a Value,
     pub nodes_file: preview::NodesFile<'a>,
-    pub writer: preview::Writer<'a>,
+    pub built: preview::Built<'a>,
     /// The phase of an Apply under way, already reconciled; None when idle.
     pub running: Option<&'a str>,
     /// `modules.json` as committed (`preview::Snapshot::modules`).
     pub modules: Option<&'a Value>,
     /// `network.json` as read, for a draft that edits it.
     pub network: super::network::Committed<'a>,
-    /// Who writes the module keys (wave 6.5.5): `site.json`, or their own
-    /// files.
-    pub module_keys: super::modules::Writer<'a>,
+    pub module_keys: super::modules::Keys<'a>,
 }
 
 /// The preview and the document it was measured against.
@@ -159,8 +157,7 @@ pub struct Previewed {
     pub preview: preview::Preview,
     /// network.json as the Apply would write it, when the draft changes it.
     pub network: Option<super::network::Planned>,
-    /// Where the module keys go, with the controller as their writer; None
-    /// with the legacy writer, or when they cannot be planned (the bar says
+    /// Where the module keys go; None when they cannot be planned (the bar says
     /// why).
     pub modules: Option<super::modules::Split>,
 }
@@ -174,24 +171,19 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
     // The module keys leave the document for their files, over the draft's
     // own network edit when there is one: the legacy value wins there, as it
     // does in the build (platform/lib/http-policy.nix).
-    let split = match input.module_keys {
-        super::modules::Writer::Legacy => None,
-        super::modules::Writer::Core { modules, facts } => {
-            let site = render::site(&desired)?;
-            let over = match &network {
-                Ok(Some(p)) => super::network::Committed::Read(p.render.as_bytes()),
-                _ => input.network,
-            };
-            Some(super::modules::split(
-                &desired,
-                &site,
-                input.committed,
-                modules,
-                over,
-                facts.as_ref(),
-            ))
-        }
+    let site = render::site(&desired)?;
+    let over = match &network {
+        Ok(Some(p)) => super::network::Committed::Read(p.render.as_bytes()),
+        _ => input.network,
     };
+    let split = super::modules::split(
+        &desired,
+        &site,
+        input.committed,
+        input.module_keys.modules,
+        over,
+        input.module_keys.facts.as_ref(),
+    );
     // The committed network.json, whose reach is in force where the document
     // is silent; an unreadable or undecodable one holds nothing to compare.
     let network_in_force = match input.network {
@@ -206,7 +198,7 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
         secrets_moved: input.secrets_moved,
         machines: input.machines,
         nodes_file: input.nodes_file,
-        writer: input.writer,
+        built: input.built,
         running: input.running,
         modules: input.modules,
         network: match &network {
@@ -215,22 +207,16 @@ pub fn preview(input: &Inputs<'_>) -> Option<Previewed> {
             Err(reason) => preview::Network::Blocked(reason),
         },
         module_keys: match &split {
-            None => preview::ModuleKeys::Unchanged,
-            Some(Ok(s)) => preview::ModuleKeys::Moved(&s.moved),
-            Some(Err(reason)) => preview::ModuleKeys::Blocked(reason),
+            Ok(s) => preview::ModuleKeys::Moved(&s.moved),
+            Err(reason) => preview::ModuleKeys::Blocked(reason),
         },
-        keys_in: match input.module_keys {
-            super::modules::Writer::Legacy => preview::KeysIn::Site,
-            super::modules::Writer::Core { .. } => preview::KeysIn::Files {
-                network: network_in_force.as_ref(),
-            },
-        },
+        network_file: network_in_force.as_ref(),
     })?;
     Some(Previewed {
         desired,
         preview,
         network: network.ok().flatten(),
-        modules: split.and_then(Result::ok),
+        modules: split.ok(),
     })
 }
 
@@ -331,29 +317,15 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
     if apps != input.registry.as_bytes() {
         return Err(Refusal::Invalid("the app's apps.json is not its rows"));
     }
-    let nodes_text = match input.writer {
-        preview::Writer::Legacy => {
-            Some(nodes::render(input.machines).ok_or(Refusal::Invalid("the machines' rows"))?)
-        }
-        preview::Writer::Core { .. } => None,
-    };
-    let site = match &split {
-        None if preview.site.is_empty() => None,
-        None => Some(render::site(&desired).ok_or(Refusal::Invalid("the desired site"))?),
-        // The module keys' own files: site.json is written when a field of
-        // its own moved, or to let the keys it still holds leave it.
-        Some(s) => {
-            let own = preview.site.iter().any(|f| !f.starts_with("modules."));
-            let held = input.committed.is_some_and(|c| c.get("modules").is_some());
-            (own || held).then(|| s.site.clone())
-        }
-    };
-    let (modules_text, moved_network) = match split {
-        Some(s) => (s.modules, s.network),
-        None => (None, None),
-    };
+    // Never None beside an unblocked preview: one that cannot be split blocks.
+    let split = split.ok_or(Refusal::Invalid("the module keys"))?;
+    // site.json is written when a field of its own moved, or to let the
+    // module keys it still holds leave it.
+    let own = preview.site.iter().any(|f| !f.starts_with("modules."));
+    let held = input.committed.is_some_and(|c| c.get("modules").is_some());
+    let site = (own || held).then_some(split.site);
     // The move's network.json is laid over the draft's edit already.
-    let network_text = moved_network.or(network.map(|n| n.render));
+    let network_text = split.network.or(network.map(|n| n.render));
     let readme = render::readme(&desired).ok_or(Refusal::Invalid("the desired site"))?;
     let mut stamp_input = binding.facts.clone();
     let facts = stamp_input
@@ -368,26 +340,15 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
 
     let summary = preview::summary(&preview.changed);
     let rendered = Rendered {
-        change: ChangeSet::Registry {
-            apps: &apps,
-            nodes: nodes_text.as_deref(),
-        },
+        change: ChangeSet::Registry { apps: &apps },
         site: site.as_deref(),
         network: network_text.as_deref().map(str::as_bytes),
-        modules: modules_text.as_deref().map(str::as_bytes),
+        modules: split.modules.as_deref().map(str::as_bytes),
         readme: &readme,
         stamp: &stamp,
     };
-    let mut policy = json!({
-        "commit": binding.commit,
-        "nodes": matches!(input.writer, preview::Writer::Core { .. }),
-    });
-    // Named only with the controller as their writer, so the legacy plan's
-    // bytes, and its digest, are the ones 6.5.4 made.
-    if matches!(input.module_keys, super::modules::Writer::Core { .. }) {
-        policy["modules"] = json!(true);
-    }
-    let policy = serde_json::to_vec(&policy).map_err(|_| Refusal::Invalid("the policy"))?;
+    let policy = serde_json::to_vec(&json!({"commit": binding.commit}))
+        .map_err(|_| Refusal::Invalid("the policy"))?;
     let consequences = serde_json::to_vec(&json!({
         "summary": summary,
         "changed": preview.changed,
@@ -421,16 +382,13 @@ pub fn plan(input: &Inputs<'_>, binding: &Binding<'_>) -> Result<Planned, Refusa
         ("README.md", text(&readme)?),
         ("daedalus.json", text(&stamp)?),
     ]);
-    if let Some(n) = nodes_text {
-        files.insert("nodes.json", text(&n)?);
-    }
     if let Some(s) = site {
         files.insert("site.json", text(&s)?);
     }
     if let Some(n) = network_text {
         files.insert("network.json", n);
     }
-    if let Some(m) = modules_text {
+    if let Some(m) = split.modules {
         files.insert("modules.json", m);
     }
     Ok(Planned {

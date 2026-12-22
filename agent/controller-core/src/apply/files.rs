@@ -9,9 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum ChangeSet<'a> {
     Registry {
         apps: &'a [u8],
-        /// None with the controller as the writer of nodes.json: an Apply
-        /// never carries it then.
-        nodes: Option<&'a [u8]>,
     },
     Rotation {
         input: &'a vault::Input<'a>,
@@ -25,8 +22,7 @@ pub struct Rendered<'a> {
     pub site: Option<&'a [u8]>,
     /// network.json, when the draft changes it (apply/network.rs).
     pub network: Option<&'a [u8]>,
-    /// modules.json, with the controller as the writer of the module keys
-    /// (apply/modules.rs, wave 6.5.5).
+    /// modules.json, when a module key changes (apply/modules.rs).
     pub modules: Option<&'a [u8]>,
     pub readme: &'a [u8],
     pub stamp: &'a [u8],
@@ -58,11 +54,8 @@ impl Rendered<'_> {
             expected.insert("modules.json", modules);
         }
         match &self.change {
-            ChangeSet::Registry { apps, nodes } => {
+            ChangeSet::Registry { apps } => {
                 expected.insert("apps.json", *apps);
-                if let Some(nodes) = nodes {
-                    expected.insert("nodes.json", *nodes);
-                }
             }
             ChangeSet::Rotation {
                 input,
@@ -167,17 +160,14 @@ mod tests {
     #[test]
     fn all_and_only_rendered_bytes() {
         let ordinary = Rendered {
-            change: ChangeSet::Registry {
-                apps: b"a",
-                nodes: Some(b"n"),
-            },
+            change: ChangeSet::Registry { apps: b"a" },
             site: None,
-            network: None,
+            network: Some(b"n"),
             modules: None,
             readme: b"r\n",
             stamp: b"s",
         };
-        let wire = r#"{"nodes.json":"n","apps.json":"a","daedalus.json":"s","README.md":"r\n"}"#;
+        let wire = r#"{"network.json":"n","apps.json":"a","daedalus.json":"s","README.md":"r\n"}"#;
         let approval = Approval {
             actor: "operator",
             target: "box",
@@ -236,11 +226,11 @@ mod tests {
         for bad in [
             wire.replace("r\\n", "r"),
             wire.replace("\"n\"", "null"),
-            wire.replace("nodes.json", "../nodes.json"),
-            wire.replace("nodes.json", "vault/apps/demo-env.sops"),
-            wire.replace("\"nodes.json\":\"n\",", ""),
-            wire.replace('{', r#"{"nodes.json":"n","#),
-            wire.replace('{', r#"{"nodes\u002ejson":"n","#),
+            wire.replace("network.json", "../network.json"),
+            wire.replace("network.json", "vault/apps/demo-env.sops"),
+            wire.replace("\"network.json\":\"n\",", ""),
+            wire.replace('{', r#"{"network.json":"n","#),
+            wire.replace('{', r#"{"network\u002ejson":"n","#),
             wire.replace('{', r#"{"site.json":null,"#),
             wire.replace('{', r#"{"vault/github-app.sops":"a","#),
             format!("{wire}{{}}"),

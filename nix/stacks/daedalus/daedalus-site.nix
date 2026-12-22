@@ -51,17 +51,12 @@ in
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
       {
-        # Who plans and starts an Apply, and where it writes the module keys:
-        # the controller, into their own files. What the Apply needs to move
-        # them (wave 6.5.5): the web apps whose reach network.json may set.
-        # Each module's switch as built is the modules export.
-        fleet.export.domains.apply.data = {
-          owner = "rust";
-          modules = {
-            writer = "core";
-            http = builtins.attrNames (lib.filterAttrs (_: w: w.sitePolicy != null) config.fleet.webApps);
-          };
-        };
+        # What the controller's Apply needs to write the module keys to their
+        # own files: the web apps whose reach network.json may set. Each
+        # module's switch as built is the modules export.
+        fleet.export.domains.apply.data.modules.http = builtins.attrNames (
+          lib.filterAttrs (_: w: w.sitePolicy != null) config.fleet.webApps
+        );
       }
 
       # Asked only by the controller's `apply.run`, before it plans an Apply

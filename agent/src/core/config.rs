@@ -203,25 +203,6 @@ pub struct ControllerConfig {
     /// (session_host.rs). Absent means there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_host: Option<SessionHostConfig>,
-    /// Write `site/nodes.json` from the app's rows (`nodes.write_file`,
-    /// wave 6.3.3) through the root helper's `nodes-file` verb. Off unless
-    /// nix says so: an Apply writes it then.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub nodes_file: bool,
-    /// Keep the site draft in the controller's store (wave 6.5.3).
-    /// Off unless nix says so: nothing keeps it then.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub site_draft: bool,
-    /// Run Apply here (`apply.run`, wave 6.5.4): plan, approve and start the
-    /// root helper's `apply` verb. Off unless nix says so: no Apply runs then.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub apply_runner: bool,
-    /// Write the module keys (switches, rosters, hidden lists, labels,
-    /// reach) to `modules.json` and `network.json` in the Apply, never to
-    /// `site.json` (wave 6.5.5, controller-core `apply::modules`). Off unless
-    /// nix says so: an Apply keeps them in `site.json` then.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub modules_writer: bool,
     /// Keep the update queue, the update runs and the update lists in the
     /// controller's store (`updates.*`, wave 6.7.3). Absent unless nix says
     /// so: there is no update family then.

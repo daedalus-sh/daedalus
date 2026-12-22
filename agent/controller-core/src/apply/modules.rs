@@ -30,17 +30,12 @@ pub const INVALID: &str = "Invalid modules.json or network.json. Check the files
 pub const LAYOUT: &str =
     "site.json or its module keys are not in the shape Daedalus writes. Write it again from Settings › Site.";
 
-/// Who writes the module keys.
+/// What the module keys are planned from: the committed `modules.json` and
+/// what the running system says (None when it cannot be read).
 #[derive(Clone, Copy)]
-pub enum Writer<'a> {
-    /// `site.json`, as before 6.5.5.
-    Legacy,
-    /// `modules.json` and `network.json`: the committed `modules.json` and
-    /// what the running system says (None when it cannot be read).
-    Core {
-        modules: Committed<'a>,
-        facts: Option<Facts<'a>>,
-    },
+pub struct Keys<'a> {
+    pub modules: Committed<'a>,
+    pub facts: Option<Facts<'a>>,
 }
 
 /// What an Apply writes for the module keys.

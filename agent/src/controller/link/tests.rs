@@ -1316,7 +1316,7 @@ fn the_api_steers_the_machines() {
     let info = call(r#"{"id":2,"m":"system.info"}"#.into());
     assert_eq!(
         info["ok"]["capabilities"],
-        serde_json::json!(["telemetry.full", "nodes", "controller"])
+        serde_json::json!(["telemetry.full", "nodes", "controller", "site.draft", "apply.runner"])
     );
     assert_eq!(info["ok"]["controller"]["fingerprint"], cid.fingerprint());
     assert_eq!(info["ok"]["role"]["node_listener"], true);
@@ -2783,8 +2783,6 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
 
 #[cfg(target_os = "linux")]
 mod load;
-
-mod placement;
 
 #[cfg(target_os = "linux")]
 mod grants;

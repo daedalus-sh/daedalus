@@ -3,11 +3,9 @@
 //! arbitrary URL, raw job logs, credentials or workflow file contents here.
 pub mod minutes;
 pub mod tabs;
-mod workflow;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-pub use workflow::Workflow as WorkflowFile;
 
 const LIMIT: usize = 4 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

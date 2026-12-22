@@ -64,9 +64,7 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if controller && cfg.controller.root_socket.is_some() {
         c.push(Capability::Root);
         // The writer of site/nodes.json goes through the same helper.
-        if cfg.controller.nodes_file {
-            c.push(Capability::NodesFile);
-        }
+        c.push(Capability::NodesFile);
     }
     if controller && serves.santree {
         c.push(Capability::Santree);
@@ -74,14 +72,9 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if controller && serves.keys {
         c.push(Capability::Controller);
     }
-    // The draft lives in the controller's store (wave 6.5.3), only where nix
-    // asked for it.
-    if controller && cfg.controller.site_draft {
-        c.push(Capability::SiteDraft);
-    }
-    // Apply runs here (wave 6.5.4), only where nix made the controller its owner.
-    if controller && cfg.controller.apply_runner {
-        c.push(Capability::ApplyRunner);
+    // The site draft lives in the controller's store, and Apply runs here.
+    if controller {
+        c.extend([Capability::SiteDraft, Capability::ApplyRunner]);
     }
     // The update queue, runs and lists live in the store (wave 6.7.3), only
     // where nix moved them.
@@ -142,47 +135,51 @@ mod tests {
         let on = "mode = \"controller\"\n[controller]\nclaude_remote_control = true\n";
         assert_eq!(
             capabilities(&cfg(on), Serves::default()),
-            ["claude.remote_control", "claude.sessions", "telemetry.full"]
+            [
+                "claude.remote_control",
+                "claude.sessions",
+                "telemetry.full",
+                "site.draft",
+                "apply.runner"
+            ]
         );
         assert_eq!(
             capabilities(&cfg("mode = \"controller\""), Serves::default()),
-            ["telemetry.full"]
+            ["telemetry.full", "site.draft", "apply.runner"]
         );
         assert_eq!(
             capabilities(
                 &cfg("mode = \"controller\"\ntelemetry = \"minimal\""),
                 nodes
             ),
-            ["telemetry.minimal", "nodes"]
+            ["telemetry.minimal", "nodes", "site.draft", "apply.runner"]
         );
         assert_eq!(
             capabilities(
                 &cfg(&format!("telemetry = \"off\"\n{on}")),
                 Serves::default()
             ),
-            ["claude.remote_control", "claude.sessions"]
+            [
+                "claude.remote_control",
+                "claude.sessions",
+                "site.draft",
+                "apply.runner"
+            ]
         );
-        // `root` only on the controller, and only with the helper's socket.
+        // `root`, and `nodes.file` beside it, only on the controller and only
+        // with the helper's socket.
         let root = "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nroot_socket = \"/run/r.sock\"\n";
-        assert_eq!(capabilities(&cfg(root), Serves::default()), ["root"]);
-        let node_root = "telemetry = \"off\"\n[controller]\nroot_socket = \"/run/r.sock\"\n";
-        assert!(!capabilities(&cfg(node_root), Serves::default()).contains(&"root".to_string()));
-        // `nodes.file` only where nix turned the writer on, beside `root`.
         assert_eq!(
-            capabilities(
-                &cfg(&format!("{root}nodes_file = true\n")),
-                Serves::default()
-            ),
-            ["root", "nodes.file"]
+            capabilities(&cfg(root), Serves::default()),
+            ["root", "nodes.file", "site.draft", "apply.runner"]
         );
-        let no_helper =
-            "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nnodes_file = true\n";
-        assert!(capabilities(&cfg(no_helper), Serves::default()).is_empty());
-        assert!(!capabilities(
-            &cfg(&format!("{node_root}nodes_file = true\n")),
-            Serves::default()
-        )
-        .contains(&"nodes.file".to_string()));
+        let node_root = "telemetry = \"off\"\n[controller]\nroot_socket = \"/run/r.sock\"\n";
+        assert!(capabilities(&cfg(node_root), Serves::default())
+            .iter()
+            .all(|c| !matches!(
+                c.as_str(),
+                "root" | "nodes.file" | "site.draft" | "apply.runner"
+            )));
         // `santree` and `controller` where the controller follows a session
         // host and holds its link key; a node offers neither.
         let all = Serves {
@@ -192,7 +189,13 @@ mod tests {
         };
         assert_eq!(
             capabilities(&cfg("mode = \"controller\"\ntelemetry = \"off\""), all),
-            ["nodes", "santree", "controller"]
+            [
+                "nodes",
+                "santree",
+                "controller",
+                "site.draft",
+                "apply.runner"
+            ]
         );
         assert!(capabilities(&cfg("telemetry = \"off\""), all)
             .iter()

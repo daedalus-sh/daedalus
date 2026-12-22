@@ -13,7 +13,8 @@ pub mod pantry;
 mod projection;
 pub mod reader;
 pub mod registries;
-pub mod registry;
+#[cfg(test)]
+mod registry;
 pub mod routes;
 pub mod seerr;
 pub mod wanted;

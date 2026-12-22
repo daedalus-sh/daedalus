@@ -57,7 +57,6 @@ fn pending(names: impl Iterator<Item = String>) -> Option<String> {
 
 fn trust_document(
     read: &SiteRead,
-    files: bool,
     current: Option<&Value>,
     list: &[TrustedAccount],
 ) -> Result<Option<String>, ApiError> {
@@ -80,14 +79,8 @@ fn trust_document(
             .map(serde_json::from_slice::<Value>)
             .transpose()
             .map_err(|_| refused())?;
-        if preview::unchanged_site(
-            committed,
-            &desired,
-            files,
-            read.modules.as_ref(),
-            net.as_ref(),
-        )
-        .ok_or_else(refused)?
+        if preview::unchanged_site(committed, &desired, read.modules.as_ref(), net.as_ref())
+            .ok_or_else(refused)?
         {
             return Ok(None);
         }
@@ -98,7 +91,7 @@ fn trust_document(
 impl Api {
     pub(crate) fn github_committed(&self) -> Result<Option<SiteGithub>, ApiError> {
         self.has(Capability::SiteDraft)?;
-        let read = read_site(self.site_dir()?, self.modules_writer)?;
+        let read = read_site(self.site_dir()?)?;
         read.committed
             .map(|v| github(&v).ok_or_else(refused))
             .transpose()
@@ -128,13 +121,13 @@ impl Api {
         if now != revision {
             return Ok(false);
         }
-        let read = read_site(self.site_dir()?, self.modules_writer)?;
+        let read = read_site(self.site_dir()?)?;
         let committed = read.committed.as_ref().ok_or_else(refused)?;
         let desired = executor::desired(committed, current.as_ref()).ok_or_else(refused)?;
         if github(&desired).as_ref() != Some(expected) {
             return Ok(false);
         }
-        let document = trust_document(&read, self.modules_writer, current.as_ref(), list)?;
+        let document = trust_document(&read, current.as_ref(), list)?;
         let written = store
             .draft_write(revision, document.as_deref().map(str::as_bytes), actor)
             .map_err(|_| refused())?;
@@ -330,7 +323,7 @@ mod tests {
             login: "team".into(),
             id: 7,
         };
-        let raw = trust_document(&read, true, Some(&draft), std::slice::from_ref(&account))
+        let raw = trust_document(&read, Some(&draft), std::slice::from_ref(&account))
             .unwrap()
             .unwrap();
         let saved: Value = serde_json::from_str(&raw).unwrap();
@@ -338,10 +331,9 @@ mod tests {
         assert_eq!(saved["github"]["trustedAccounts"][0]["id"], 7);
         assert_eq!(saved["identity"]["timezone"], "Etc/UTC");
         assert_eq!(saved[network::MEMBER], draft[network::MEMBER]);
-        assert!(trust_document(&read, true, Some(&draft), &[account.clone(), account]).is_err());
+        assert!(trust_document(&read, Some(&draft), &[account.clone(), account]).is_err());
         assert!(trust_document(
             &read,
-            true,
             Some(&draft),
             &[TrustedAccount {
                 login: "operator".into(),
@@ -349,7 +341,7 @@ mod tests {
             }]
         )
         .is_err());
-        assert!(trust_document(&read, true, None, &[]).unwrap().is_none());
+        assert!(trust_document(&read, None, &[]).unwrap().is_none());
     }
     #[test]
     fn github_secret_changes_are_standalone() {

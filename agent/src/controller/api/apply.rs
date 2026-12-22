@@ -1,6 +1,5 @@
-//! `apply.preview`, `apply.site` and `apply.run` (wave 6.5.4): the Apply
-//! planned, approved and started by the controller, behind
-//! `fleet.daedalus.applyOwner = "rust"` (the `apply.runner` capability).
+//! `apply.preview`, `apply.site` and `apply.run`: the Apply planned, approved
+//! and started by the controller.
 //!
 //! What the app once handed over on its socket (`GET
 //! /api/controller/apply-inputs`, until wave 6.10.1) is read by this
@@ -64,26 +63,13 @@ struct Fetched {
     manifest: Value,
     moved: BTreeSet<String>,
     rows: Value,
-    nodes: NodesExport,
+    built: Built,
     status: Status,
     facts: Value,
     site: Value,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NodesExport {
-    writer: WriterName,
-    built: Built,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-enum WriterName {
-    Legacy,
-    Core,
-}
-
+/// The nodes.json the running generation was built from (the nodes export).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Built {
@@ -131,15 +117,12 @@ struct SiteRead {
     /// `network.json`, for a draft that edits it (apply::network): its
     /// bytes, or None when absent; Err when it cannot be read.
     network: Result<Option<Vec<u8>>, ()>,
-    /// `modules.json` as bytes, for the module keys' own writer (wave
-    /// 6.5.5): None when absent; Err when it cannot be read.
+    /// `modules.json` as bytes, for the module keys: None when absent; Err when it cannot be read.
     modules_file: Result<Option<Vec<u8>>, ()>,
     base: Base,
 }
 
-/// `modules_writer`: modules.json is a file the Apply writes (wave 6.5.5),
-/// so its digest is part of the base the host rechecks under the lock.
-fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
+fn read_site(site: &Path) -> Result<SiteRead, ApiError> {
     let file = |name: &str| match std::fs::read(site.join(name)) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -161,10 +144,8 @@ fn read_site(site: &Path, modules_writer: bool) -> Result<SiteRead, ApiError> {
         files.insert("network.json", digest(n));
     }
     let modules_file = file("modules.json");
-    if modules_writer {
-        if let Ok(m) = &modules_file {
-            files.insert("modules.json", digest(m));
-        }
+    if let Ok(m) = &modules_file {
+        files.insert("modules.json", digest(m));
     }
     let committed = site_bytes
         .clone()
@@ -235,11 +216,11 @@ fn draft(store: &Store) -> Result<(Option<Value>, String), ApiError> {
     Ok((doc, format!("draft {}.{}", d.generation, d.revision)))
 }
 
-/// What the running system says, for the module keys' own writer
+/// What the running system says, for the module keys
 /// (controller-core `site_modules::Facts`).
 struct ModuleFacts {
     /// The web apps `network.json` may set the reach of: the apply export's
-    /// `modules.http` (daedalus-site.nix, only while the writer is on).
+    /// `modules.http` (daedalus-site.nix).
     http: BTreeSet<String>,
     /// Every declared module and the switch it runs with: the modules export.
     switches: std::collections::BTreeMap<String, bool>,
@@ -285,9 +266,8 @@ fn module_facts() -> Option<ModuleFacts> {
 struct Gathered {
     fetched: Fetched,
     read: SiteRead,
-    /// Some while the module keys go to their own files: the running
-    /// system's facts, None inside when they cannot be read.
-    modules: Option<Option<ModuleFacts>>,
+    /// The running system's module facts; None when they cannot be read.
+    modules: Option<ModuleFacts>,
     draft: Option<Value>,
     /// The model bindings the running generation was built with (the nodes
     /// export's `bindings`, `{}` when it has none); None when the export
@@ -316,13 +296,10 @@ impl Gathered {
                 Ok(None) => preview::NodesFile::Missing,
                 Err(()) => preview::NodesFile::Unreadable,
             },
-            writer: match f.nodes.writer {
-                WriterName::Legacy => preview::Writer::Legacy,
-                WriterName::Core => preview::Writer::Core {
-                    built_sha: f.nodes.built.sha256.as_deref(),
-                    built: &f.nodes.built.nodes,
-                    built_bindings: self.built_bindings.as_ref(),
-                },
+            built: preview::Built {
+                sha: f.built.sha256.as_deref(),
+                nodes: &f.built.nodes,
+                bindings: self.built_bindings.as_ref(),
             },
             running: self.running.as_deref(),
             modules: self.read.modules.as_ref(),
@@ -331,19 +308,16 @@ impl Gathered {
                 Ok(None) => network::Committed::Missing,
                 Err(()) => network::Committed::Unreadable,
             },
-            module_keys: match &self.modules {
-                None => modules::Writer::Legacy,
-                Some(facts) => modules::Writer::Core {
-                    modules: match &self.read.modules_file {
-                        Ok(Some(b)) => network::Committed::Read(b),
-                        Ok(None) => network::Committed::Missing,
-                        Err(()) => network::Committed::Unreadable,
-                    },
-                    facts: facts.as_ref().map(|f| Facts {
-                        http: &f.http,
-                        switches: &f.switches,
-                    }),
+            module_keys: modules::Keys {
+                modules: match &self.read.modules_file {
+                    Ok(Some(b)) => network::Committed::Read(b),
+                    Ok(None) => network::Committed::Missing,
+                    Err(()) => network::Committed::Unreadable,
                 },
+                facts: self.modules.as_ref().map(|f| Facts {
+                    http: &f.http,
+                    switches: &f.switches,
+                }),
             },
         }
     }
@@ -446,14 +420,14 @@ impl Api {
                     unavailable("the managed apps.json is invalid or its public settings changed")
                 })?;
         }
-        let read = read_site(site, self.modules_writer)?;
+        let read = read_site(site)?;
         let (draft, epoch) = draft(store)?;
         let running = (fetched.status.state == "running" && !self.ended(&fetched.status))
             .then(|| fetched.status.phase.clone());
         Ok(Gathered {
             fetched,
             read,
-            modules: self.modules_writer.then(module_facts),
+            modules: module_facts(),
             draft,
             built_bindings: export_data("nodes.json").map(|d| {
                 d.get("bindings")
@@ -525,7 +499,7 @@ impl Api {
     pub(super) fn apply_site(&self) -> Result<wire::ApplySiteDocument, ApiError> {
         let store = open_store()?;
         let site = self.site_dir()?;
-        let read = read_site(site, self.modules_writer)?;
+        let read = read_site(site)?;
         let (draft, _) = draft(&store)?;
         let base = match &read.committed {
             Some(c) => c.clone(),
@@ -546,18 +520,16 @@ impl Api {
         self.has(Capability::SiteDraft)?;
         self.has(Capability::ApplyRunner)?;
         let f = fetch()?;
-        let read = read_site(self.site_dir()?, self.modules_writer)?;
+        let read = read_site(self.site_dir()?)?;
         let (draft, _) = draft(&open_store()?)?;
         let base = read.committed.as_ref().unwrap_or(&f.site);
         let invalid = || unavailable("the site document cannot be rendered");
         let mut desired = executor::desired(base, draft.as_ref()).ok_or_else(invalid)?;
         let readme = render::readme(&desired).ok_or_else(invalid)?;
-        if self.modules_writer {
-            desired
-                .as_object_mut()
-                .ok_or_else(invalid)?
-                .remove("modules");
-        }
+        desired
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove("modules");
         let site = render::site(&desired).ok_or_else(invalid)?;
         Ok((
             f.site,

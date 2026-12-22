@@ -92,7 +92,7 @@ pub struct Snapshot<'a> {
     pub secrets_moved: &'a BTreeSet<String>,
     pub machines: &'a Value,
     pub nodes_file: NodesFile<'a>,
-    pub writer: Writer<'a>,
+    pub built: Built<'a>,
     /// Phase from an already reconciled running status, None otherwise.
     pub running: Option<&'a str>,
     /// `modules.json` as committed, or None when there is none: the rosters
@@ -103,34 +103,20 @@ pub struct Snapshot<'a> {
     /// (`apply::network::plan`): nothing, the planned file, or why it cannot
     /// be planned.
     pub network: Network<'a>,
-    /// The module keys, with the controller as their writer (wave 6.5.5,
-    /// `apply::modules`): the moves of the keys site.json still holds, or why
+    /// The module keys (`apply::modules`): the moves of the keys site.json still holds, or why
     /// they cannot be planned.
     pub module_keys: ModuleKeys<'a>,
-    /// Where the module keys are in force beside the document.
-    pub keys_in: KeysIn<'a>,
-}
-
-/// Where the module keys are in force beside the document.
-#[derive(Clone, Copy)]
-pub enum KeysIn<'a> {
-    /// `site.json` holds them (the legacy writer): the document is compared
-    /// as written.
-    Site,
-    /// Their own files hold them (wave 6.5.5): where the document is silent,
-    /// `modules.json`'s switches and labels and `network.json`'s reach (the
-    /// committed file, None when there is none) are in force, as the build
-    /// reads them, and the comparison is of what is in force. A draft that
-    /// still holds the keys a migrating Apply moved, with the values it
-    /// moved, is then no change.
-    Files { network: Option<&'a Value> },
+    /// `network.json` as committed, None when there is none. Where the
+    /// document is silent, `modules.json`'s switches and labels and this
+    /// file's reach are in force, as the build reads them, and the comparison
+    /// is of what is in force: a draft that still holds a key with the value
+    /// its own file has is no change.
+    pub network_file: Option<&'a Value>,
 }
 
 /// The modules.json entry on the bar.
 #[derive(Clone, Copy)]
 pub enum ModuleKeys<'a> {
-    /// The legacy writer, or nothing site.json still holds.
-    Unchanged,
     /// The words of each key site.json holds, moving to its own file.
     Moved(&'a [String]),
     Blocked(&'static str),
@@ -144,21 +130,16 @@ pub enum Network<'a> {
     Blocked(&'static str),
 }
 
-/// Who writes nodes.json, and so what the machines are measured from.
+/// The nodes.json the running generation was built from, which the committed
+/// file is measured against (the controller commits it, never an Apply): its
+/// digest (None when there was none), its machines and its model bindings
+/// (None when not known: a binding change is then only "model bindings"), as
+/// the export holds them.
 #[derive(Clone, Copy)]
-pub enum Writer<'a> {
-    /// Every Apply renders the file from the table and writes it.
-    Legacy,
-    /// The controller commits it (wave 6.3.3). An Apply measures the file
-    /// against the one the running generation was built from: its digest
-    /// (None when there was none), its machines and its model bindings (None
-    /// when not known: a binding change is then only "model bindings"), as
-    /// the export holds them.
-    Core {
-        built_sha: Option<&'a str>,
-        built: &'a Value,
-        built_bindings: Option<&'a Value>,
-    },
+pub struct Built<'a> {
+    pub sha: Option<&'a str>,
+    pub nodes: &'a Value,
+    pub bindings: Option<&'a Value>,
 }
 
 #[derive(Serialize)]
@@ -280,17 +261,12 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
     let mut site = Vec::new();
     if let Some(committed) = input.committed {
         let mut before = decode_site(committed)?;
-        if let KeysIn::Files { network } = input.keys_in {
-            for s in [&mut before, &mut after] {
-                held(s, input.modules, network);
-                in_force(s, input.modules);
-            }
+        for s in [&mut before, &mut after] {
+            held(s, input.modules, input.network_file);
+            in_force(s, input.modules);
         }
         site = fields(&before, &after);
         if !site.is_empty() {
-            // The words are of what is in force with either writer.
-            in_force(&mut before, input.modules);
-            in_force(&mut after, input.modules);
             changed.push(Change {
                 name: "site".into(),
                 fields: labels::bar(&before, &after, &site),
@@ -317,7 +293,6 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
     };
 
     let mod_warning = match input.module_keys {
-        ModuleKeys::Unchanged => None,
         ModuleKeys::Moved([]) => None,
         ModuleKeys::Moved(words) => {
             changed.push(Change {
@@ -340,23 +315,18 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         NodesFile::Missing | NodesFile::Unreadable => None,
     };
     // Err(None): the rows themselves are bad, and nothing is compared.
-    let comparison = match input.writer {
-        Writer::Legacy => nodes::compare(input.machines, file).map_err(|e| match e {
-            nodes::Invalid::Desired => None,
-            nodes::Invalid::Committed => Some(INVALID),
-        }),
-        Writer::Core {
-            built_sha,
-            built,
-            built_bindings,
-        } => nodes::compare_built(input.machines, file, built_sha, built, built_bindings).map_err(
-            |e| match e {
-                nodes::Core::Desired => None,
-                nodes::Core::Pending => Some(PENDING),
-                nodes::Core::Built => Some(INVALID),
-            },
-        ),
-    };
+    let comparison = nodes::compare_built(
+        input.machines,
+        file,
+        input.built.sha,
+        input.built.nodes,
+        input.built.bindings,
+    )
+    .map_err(|e| match e {
+        nodes::Core::Desired => None,
+        nodes::Core::Pending => Some(PENDING),
+        nodes::Core::Built => Some(INVALID),
+    });
     let warning = match comparison {
         Err(None) => return None,
         _ if matches!(input.nodes_file, NodesFile::Unreadable) => Some(UNREADABLE),
@@ -398,17 +368,14 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
 pub fn unchanged_site(
     before: &Value,
     after: &Value,
-    files: bool,
     modules: Option<&Value>,
     network: Option<&Value>,
 ) -> Option<bool> {
     let mut before = decode_site(before)?;
     let mut after = decode_site(after)?;
-    if files {
-        for site in [&mut before, &mut after] {
-            held(site, modules, network);
-            in_force(site, modules);
-        }
+    for site in [&mut before, &mut after] {
+        held(site, modules, network);
+        in_force(site, modules);
     }
     Some(fields(&before, &after).is_empty())
 }

@@ -286,7 +286,7 @@ pub fn same_as_table(rows: &Value, file: &[u8]) -> bool {
 }
 
 /// The file the rows render with no bindings: what an engine with no
-/// bindings in its hands writes (the legacy Apply). A committed file's
+/// bindings in its hands writes. A committed file's
 /// bindings are carried by `render_with`.
 pub fn render(rows: &Value) -> Option<Vec<u8>> {
     render_with(rows, &Bindings::new())
@@ -308,7 +308,7 @@ pub struct Preview {
 /// the caller. A rejected input yields no replacement bytes, even on an
 /// unrelated Apply. The committed file's bindings are carried.
 pub fn preview(rows: &Value, committed: Option<&[u8]>) -> Option<Preview> {
-    compare(rows, committed).ok()
+    preview_with(rows, &carried(rows, committed), committed)
 }
 
 /// The same with the bindings the write will hold (`nodes_file::plan`).
@@ -322,25 +322,11 @@ pub fn preview_with(
     diff(wanted, text, committed)
 }
 
-/// Separate bad resolved inputs (no comparison possible) from a committed
-/// file that cannot be replaced (report a blocker in the combined preview).
-pub(super) enum Invalid {
-    Desired,
-    Committed,
-}
-
 /// The committed file's bindings as the rows carry them; a file that is not
 /// a document has none to carry (and is refused by the comparison).
 fn carried(rows: &Value, committed: Option<&[u8]>) -> Bindings {
     let held = committed.and_then(bindings_of).unwrap_or_default();
     carry(&held, rows)
-}
-
-pub(super) fn compare(rows: &Value, committed: Option<&[u8]>) -> Result<Preview, Invalid> {
-    let wanted = Document::desired(rows, &carried(rows, committed)).ok_or(Invalid::Desired)?;
-    let text =
-        String::from_utf8(wanted.bytes().ok_or(Invalid::Desired)?).map_err(|_| Invalid::Desired)?;
-    diff(wanted, text, committed).ok_or(Invalid::Committed)
 }
 
 fn diff(wanted: Document, text: String, committed: Option<&[u8]>) -> Option<Preview> {
@@ -507,8 +493,7 @@ pub(super) enum Core {
     Built,
 }
 
-/// With the controller as the writer of nodes.json (wave 6.3.3): the
-/// committed file must BE the table rendered (with its own bindings, or as
+/// The committed file must BE the table rendered (with its own bindings, or as
 /// schema 1 bytes until the controller's next write migrates it), and the
 /// change is measured from the file the running generation was built from
 /// (`built_sha`, the export's digest, None when there was none, its

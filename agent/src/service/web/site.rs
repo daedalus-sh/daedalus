@@ -112,29 +112,12 @@ pub(super) fn status_entry(_: &Context, input: Value) -> Boxed<'_> {
     })
 }
 
-/// Whether the controller plans the Apply (`applyByController`: the apply
-/// export's `owner`). Since 6.5.6 the only planner; a host that has not
-/// published the export yet is refused, never answered from a guess.
-async fn controller_plans(ctx: &Context) -> bool {
-    match &ctx.export {
-        Some(dir) => super::feeds::snapshot(&dir.join("apply.json"), Some(&[1.0]), |v| {
-            Some(v?.get("owner")?.as_str()? == "rust")
-        })
-        .await
-        .unwrap_or(false),
-        None => false,
-    }
-}
-
 /// `apply.preview` (`fetchPendingApply` → `pendingApply`): the controller's
 /// preview's `changed` and the digest naming it, beside the status, as the
 /// bar on every page reads it.
-pub(super) fn preview_entry(ctx: &Context, input: Value) -> Boxed<'_> {
+pub(super) fn preview_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::operations::ignored(input);
-        if !controller_plans(ctx).await {
-            return Err(OpError::Failed);
-        }
         let (preview, status) = tokio::join!(
             machines::call(ApiRequest::ApplyPreview),
             super::deploy::reads::apply_status(),

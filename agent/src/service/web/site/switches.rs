@@ -174,36 +174,6 @@ async fn exports(ctx: &Context) -> Exports {
     }
 }
 
-/// `moduleKeysInSite`: site.json holds the module keys (the apply export's
-/// `modules.writer` is `legacy`, its fallback).
-async fn keys_in_site(ctx: &Context) -> bool {
-    let Some(dir) = ctx.export.as_deref() else {
-        return true;
-    };
-    let writer = crate::service::web::feeds::snapshot(&dir.join("apply.json"), Some(&[1.0]), |v| {
-        let v = v?;
-        v.as_object()?;
-        if let Some(o) = v.get("owner") {
-            matches!(o.as_str()?, "node" | "rust").then_some(())?;
-        }
-        match v.get("modules") {
-            None => Some("legacy".to_owned()),
-            Some(m) => {
-                m.as_object()?;
-                match m.get("writer") {
-                    None => Some("legacy".to_owned()),
-                    Some(w) => {
-                        let w = w.as_str()?;
-                        matches!(w, "legacy" | "core").then(|| w.to_owned())
-                    }
-                }
-            }
-        }
-    })
-    .await;
-    writer.as_deref() != Some("core")
-}
-
 /// `movedFiles`: modules.json and the committed network.json, each parsed
 /// (null when absent or not JSON).
 fn moved_files(site: &Path) -> (Value, Value) {
@@ -324,15 +294,13 @@ fn modules_member<'a>(doc: Option<&'a Value>, key: &str) -> Option<&'a Map<Strin
 /// `moduleSwitches`: every switch the box declares, in `localeCompare` order.
 fn switches(
     ex: &Exports,
-    committed: Option<&Value>,
     desired: &Value,
-    moved: Option<&(Value, Value)>,
+    (modules, network): &(Value, Value),
     domain: &str,
 ) -> Vec<Switch> {
     let empty = Map::new();
     let enabled = modules_member(Some(desired), "enabled").unwrap_or(&empty);
     let desired_web = modules_member(Some(desired), "web").unwrap_or(&empty);
-    let committed_web = modules_member(committed, "web").unwrap_or(&empty);
     let mut ids: Vec<(&String, &bool)> = ex.running.iter().collect();
     ids.sort_by(|(a, _), (b, _)| locale_compare(a, b));
     ids.into_iter()
@@ -358,24 +326,15 @@ fn switches(
                             .is_some_and(|s| containers.contains(s) || s == id)
                 })
                 .map(|(name, w)| {
-                    let in_files = moved.map(|(m, n)| moved_web(m, n, name));
+                    let in_files = moved_web(modules, network, name);
                     Web {
                         name: name.clone(),
                         hostname: w.hostname.clone(),
                         label: label_of(&w.hostname, domain),
                         public: w.expose_remotely,
                         aliases: w.aliases.clone(),
-                        committed: in_files.clone().unwrap_or_else(|| {
-                            committed_web
-                                .get(name)
-                                .map(Override::of)
-                                .unwrap_or_default()
-                        }),
-                        desired: desired_web
-                            .get(name)
-                            .map(Override::of)
-                            .or(in_files)
-                            .unwrap_or_default(),
+                        committed: in_files.clone(),
+                        desired: desired_web.get(name).map(Override::of).unwrap_or(in_files),
                     }
                 })
                 .collect();
@@ -397,35 +356,23 @@ fn switches(
 struct Read {
     ex: Exports,
     edit: crate::controller::api::apply::site_edit::SiteEdit,
-    moved: Option<(Value, Value)>,
-    keys_in_site: bool,
+    moved: (Value, Value),
     domain: String,
 }
 async fn read(ctx: &Context) -> Result<Read, OpError> {
-    let (ex, keys_in_site) = tokio::join!(exports(ctx), keys_in_site(ctx));
+    let ex = exports(ctx).await;
     let edit = api(|a| a.site_edit()).await?.map_err(|_| OpError::Failed)?;
-    let moved = match (keys_in_site, site_dir()) {
-        (true, _) => None,
-        (false, Some(dir)) => Some(moved_files(&dir)),
-        (false, None) => Some((Value::Null, Value::Null)),
-    };
+    let moved = site_dir().map_or((Value::Null, Value::Null), |dir| moved_files(&dir));
     Ok(Read {
         ex,
         edit,
         moved,
-        keys_in_site,
         domain: identity(|n| std::env::var(n).ok()).base_domain,
     })
 }
 impl Read {
     fn all(&self) -> Vec<Switch> {
-        switches(
-            &self.ex,
-            self.edit.committed.as_ref(),
-            &self.edit.desired,
-            self.moved.as_ref(),
-            &self.domain,
-        )
+        switches(&self.ex, &self.edit.desired, &self.moved, &self.domain)
     }
 }
 
@@ -617,10 +564,10 @@ pub(in crate::service::web) fn set_module_web_entry(ctx: &Context, input: Value)
         let mut web = modules_member(Some(&r.edit.desired), "web")
             .cloned()
             .unwrap_or_default();
-        // Under the controller's writer a value the moved files hold leaves
-        // them only on a null the draft names.
+        // A value modules.json or network.json holds leaves it only on a null
+        // the draft names.
         let held = w.committed != Override::default();
-        if next == Override::default() && (!held || r.keys_in_site) {
+        if next == Override::default() && !held {
             web.remove(name);
         } else {
             web.insert(name.into(), next.value());
@@ -678,7 +625,7 @@ mod tests {
             json!({"modules": {"immich": {"settings": {"label": "pics"}}}}),
             json!({"overrides": {"http": {"pihole": {"reach": "home"}}}}),
         );
-        let all = switches(&ex, None, &desired, Some(&moved), "example.test");
+        let all = switches(&ex, &desired, &moved, "example.test");
         let ids: Vec<&str> = all.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["app-db", "immich", "pihole", "traefik"]);
         let text = stringify(Some(&J::Arr(all.iter().map(Switch::j).collect())));

@@ -45,6 +45,11 @@ pub(crate) fn read() -> Result<Value, String> {
     managed_registry(site_dir().as_deref(), &node::policy(&apps))?;
     let manifest = manifest(&apps)?;
     let rows = machine_rows()?;
+    let built =
+        built_nodes(files::snapshot(files::export("nodes.json"), &[1.0]).map(|d| d.value()))
+            .ok_or(
+                "what the running system says of its machines (the nodes export) cannot be read",
+            )?;
     Ok(node::wire(json!({
         "version": 2,
         "records": null,
@@ -52,7 +57,7 @@ pub(crate) fn read() -> Result<Value, String> {
         "manifest": manifest,
         "moved": secret_changes(&apps, site_dir().as_deref()),
         "rows": rows,
-        "nodes": nodes_export(files::snapshot(files::export("nodes.json"), &[1.0]).map(|d| d.value())),
+        "built": built,
         "status": raw_status(files::path("DAEDALUS_DEPLOY_VERBS").as_deref()),
         "facts": stamp_facts(),
         "site": site_state::running_site().value(),
@@ -244,41 +249,16 @@ fn secret_changes(apps: &Snap, site: Option<&Path>) -> BTreeSet<String> {
     moved
 }
 
-/// `nodesExport()`: who writes site/nodes.json and the file the running
-/// generation was built from; the fallback (`legacy`, nothing built) when
-/// the export is missing or does not decode.
-fn nodes_export(data: Option<Value>) -> Value {
-    let fallback = || json!({"writer": "legacy", "built": {"sha256": null, "nodes": []}});
-    let Some(data) = data else {
-        return fallback();
-    };
-    let decoded = (|| {
-        let o = data.as_object()?;
-        let writer = match o.get("writer") {
-            None => "legacy",
-            Some(Value::String(w)) if w == "legacy" || w == "core" => w.as_str(),
-            Some(_) => return None,
-        };
-        let built = match o.get("built") {
-            None => json!({"sha256": null, "nodes": []}),
-            Some(b) => {
-                let b = b.as_object()?;
-                let sha = match b.get("sha256")? {
-                    Value::Null => Value::Null,
-                    Value::String(s) => Value::String(s.clone()),
-                    _ => return None,
-                };
-                let nodes = match b.get("nodes") {
-                    None => json!([]),
-                    Some(n @ Value::Array(_)) => n.clone(),
-                    Some(_) => return None,
-                };
-                json!({"sha256": sha, "nodes": nodes})
-            }
-        };
-        Some(json!({"writer": writer, "built": built}))
-    })();
-    decoded.unwrap_or_else(fallback)
+/// The nodes.json the running generation was built from, as its export says.
+/// None when the export is missing or does not decode: the machines cannot be
+/// measured then, and the Apply stops.
+fn built_nodes(data: Option<Value>) -> Option<Value> {
+    let data = data?;
+    let built = data.get("built")?;
+    let sha = built.get("sha256")?;
+    let nodes = built.get("nodes")?;
+    ((sha.is_null() || sha.is_string()) && nodes.is_array())
+        .then(|| json!({"sha256": sha, "nodes": nodes}))
 }
 
 /// The Apply's status file as the host wrote it (`rawStatus`), idle when

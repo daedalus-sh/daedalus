@@ -319,65 +319,16 @@
   },
   {
    "op": "nodes.nodes_change",
-   "name": "legacyEqual",
+   "name": "exportMissing",
    "committed": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"0123456789abcdef\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"1111222233334444\",\n      \"name\": \"someones-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"5555666677778888\",\n      \"name\": \"shared-name\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 8000\n        }\n      }\n    },\n    {\n      \"id\": \"9999000011112222\",\n      \"name\": \"zeta\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n",
    "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyChanged",
-   "committed": "{\"schemaVersion\":1,\"nodes\":[{\"id\":\"0123456789abcdef\",\"name\":\"old-name\",\"os\":\"windows\",\"providers\":{}},{\"id\":\"5555666677778888\",\"name\":\"shared-name\",\"os\":\"linux\",\"providers\":{\"lemonade\":{\"port\":8000},\"vllm\":{\"port\":1}}},{\"id\":\"ffff000011112222\",\"name\":\"departed\",\"os\":\"linux\"}]}",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"someones-macbook-pro-2 joined\",\"old-name renamed gaming-pc\",\"gaming-pc offers lemonade\",\"shared-name stops offering vllm\",\"zeta joined\",\"departed left\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyMissing",
-   "committed": null,
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"someones-macbook-pro-2 joined\",\"gaming-pc joined (offers lemonade)\",\"shared-name joined (offers lemonade)\",\"zeta joined\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyGarbage",
-   "committed": "{\"schemaVersion\":1,\"nodes\":[{\"id\":1}]}",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Invalid or unsupported nodes.json. Check the file and engine version before applying.\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyNotJson",
-   "committed": "not json",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Invalid or unsupported nodes.json. Check the file and engine version before applying.\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyNullNodes",
-   "committed": "{\"schemaVersion\":1,\"nodes\":null}",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Invalid or unsupported nodes.json. Check the file and engine version before applying.\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyBadName",
-   "committed": "{\"schemaVersion\":1,\"nodes\":[{\"id\":\"a\",\"name\":\"Bad Name\",\"os\":\"linux\"}]}",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Invalid or unsupported nodes.json. Check the file and engine version before applying.\"]}"
-  },
-  {
-   "op": "nodes.nodes_change",
-   "name": "legacyVersion2",
-   "committed": "{\"schemaVersion\":2,\"nodes\":[]}",
-   "export": null,
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Invalid or unsupported nodes.json. Check the file and engine version before applying.\"]}"
+   "reply": null
   },
   {
    "op": "nodes.nodes_change",
    "name": "unreadable",
    "committed": "dir",
-   "export": null,
+   "export": "{\"daedalusExport\":1,\"schemaVersion\":1,\"generatedAt\":\"x\",\"data\":{\"writer\":\"core\",\"built\":{\"sha256\":\"5bbd69705226830998bb0a3b22d914087a5f2d60d040ef18091625043c3c116b\",\"nodes\":[]}}}",
    "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"Cannot read nodes.json. Check file access before applying.\"]}"
   },
   {
@@ -413,14 +364,14 @@
    "name": "exportUndecodable",
    "committed": "{\"schemaVersion\":1,\"nodes\":[{\"id\":\"0123456789abcdef\",\"name\":\"old-name\",\"os\":\"windows\",\"providers\":{}},{\"id\":\"5555666677778888\",\"name\":\"shared-name\",\"os\":\"linux\",\"providers\":{\"lemonade\":{\"port\":8000},\"vllm\":{\"port\":1}}},{\"id\":\"ffff000011112222\",\"name\":\"departed\",\"os\":\"linux\"}]}",
    "export": "{\"daedalusExport\":1,\"schemaVersion\":1,\"generatedAt\":\"x\",\"data\":{\"writer\":\"other\"}}",
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[\"someones-macbook-pro-2 joined\",\"old-name renamed gaming-pc\",\"gaming-pc offers lemonade\",\"shared-name stops offering vllm\",\"zeta joined\",\"departed left\"]}"
+   "reply": null
   },
   {
    "op": "nodes.nodes_change",
    "name": "exportVersion",
    "committed": "{\n  \"schemaVersion\": 1,\n  \"nodes\": [\n    {\n      \"id\": \"0123456789abcdef\",\n      \"name\": \"gaming-pc\",\n      \"os\": \"windows\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 13305\n        }\n      }\n    },\n    {\n      \"id\": \"1111222233334444\",\n      \"name\": \"someones-macbook-pro-2\",\n      \"os\": \"macos\",\n      \"providers\": {}\n    },\n    {\n      \"id\": \"5555666677778888\",\n      \"name\": \"shared-name\",\n      \"os\": \"linux\",\n      \"providers\": {\n        \"lemonade\": {\n          \"port\": 8000\n        }\n      }\n    },\n    {\n      \"id\": \"9999000011112222\",\n      \"name\": \"zeta\",\n      \"os\": \"linux\",\n      \"providers\": {}\n    }\n  ]\n}\n",
    "export": "{\"daedalusExport\":1,\"schemaVersion\":9,\"data\":{\"writer\":\"core\"}}",
-   "reply": "{\"version\":1,\"requestId\":\"7d2e9a40-1c3b-4f5e-8a6d-0b9c8e7f6a51\",\"value\":[]}"
+   "reply": null
   },
   {
    "op": "machine.report",

@@ -243,8 +243,6 @@ pub struct Api {
     /// Where the update verbs write their status files, once the update
     /// family lives in the store (wave 6.7.3).
     updates_verbs: Option<std::path::PathBuf>,
-    /// The module keys go to their own files in the Apply (wave 6.5.5).
-    modules_writer: bool,
 }
 
 impl Api {
@@ -273,7 +271,6 @@ impl Api {
                 .updates
                 .as_ref()
                 .map(|u| u.verbs_dir.to_path_buf()),
-            modules_writer: cfg.controller.modules_writer,
         }
     }
 
@@ -1420,8 +1417,7 @@ mod tests {
 
     /// `nodes.write_file` renders here and hands the helper the bytes, the
     /// base and the digest; an unchanged file costs no root run, a stale
-    /// base none either; the verb is never `root.run`'s; without
-    /// `nodes_file` the method is not offered.
+    /// base none either; the verb is never `root.run`'s.
     #[cfg(unix)]
     #[test]
     fn nodes_write_file_renders_here_and_commits_through_the_helper() {
@@ -1449,7 +1445,7 @@ mod tests {
             asked
         });
         let text = format!(
-            "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nroot_socket = {:?}\nnodes_file = true\n",
+            "mode = \"controller\"\ntelemetry = \"off\"\n[controller]\nroot_socket = {:?}\n",
             sock.display().to_string()
         );
         let cfg: Config = toml::from_str(&text).unwrap();
@@ -1549,19 +1545,6 @@ mod tests {
             ErrorCode::BadRequest
         );
         let _ = std::fs::remove_dir_all(dir);
-
-        let off: Config = toml::from_str(&text.replace("nodes_file = true\n", "")).unwrap();
-        let api = Api::new(shared, &off);
-        assert_eq!(
-            ask_api(
-                &api,
-                "nodes.write_file",
-                serde_json::json!({"rows": [], "base": "absent", "actor": "admin"})
-            )
-            .unwrap_err()
-            .code,
-            ErrorCode::Unsupported
-        );
     }
 
     #[test]

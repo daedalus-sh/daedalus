@@ -1,11 +1,7 @@
-//! The declared-call registry: every service read a module may declare in its
-//! manifest's `reads`, as reviewed. A declaration that names an operation,
-//! path, input or field missing here is refused, and so is any method but GET.
-//!
-//! A manifest supplies what is the box's own: the binding (which published
-//! app, service or gateway the reader dials) and the credential slot. This
-//! table supplies what is reviewed code: the fixed path, its typed inputs,
-//! the projection's fields and, for a handshake, the adapter.
+//! The reviewed table of every service read, which the readers' own table is
+//! tested against (reader.rs): the fixed path, its typed inputs, the
+//! projection's fields and, for a handshake, the adapter. A read missing here
+//! fails the build's tests.
 
 /// How a binding is resolved. The address itself comes from the host's
 /// publishing export, never from the manifest or the caller.
@@ -21,34 +17,6 @@ pub enum Binding {
     Tunnel,
     /// A service in the host's own network namespace, `host:<port>`.
     Host,
-}
-
-impl Binding {
-    pub fn parse(s: &str) -> Option<(Self, &str)> {
-        let id = |v: &str| {
-            !v.is_empty()
-                && v.len() <= 64
-                && v.bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        };
-        if s == "gateway" {
-            return Some((Self::Gateway, ""));
-        }
-        let (kind, rest) = s.split_once(':')?;
-        let kind = match kind {
-            "web" => Self::Web,
-            "service" => Self::Service,
-            "tunnel" => Self::Tunnel,
-            "host" => Self::Host,
-            _ => return None,
-        };
-        let ok = if kind == Self::Host {
-            rest.parse::<u16>().is_ok_and(|p| p > 0) && !rest.starts_with('0')
-        } else {
-            id(rest)
-        };
-        ok.then_some((kind, rest))
-    }
 }
 
 #[derive(Debug)]
@@ -158,124 +126,16 @@ reads! {
 /// the only write a reader makes, and only through one of these.
 pub const ADAPTERS: &[&str] = &["qbittorrent.session.v1"];
 
-/// The registered read a declaration names, if it matches exactly: same
-/// operation and path, a binding of the registered kind, the same inputs and
-/// only registered fields.
-pub fn check(
-    operation: &str,
-    path: &str,
-    binding: &str,
-    inputs: &[&str],
-    fields: &[&str],
-    adapter: Option<&str>,
-) -> Result<&'static Read, String> {
-    let read = READS
-        .iter()
-        .find(|r| r.operation == operation && r.path == path)
-        .ok_or_else(|| format!("{operation} {path}: not a registered read"))?;
-    let (kind, _) =
-        Binding::parse(binding).ok_or_else(|| format!("{operation}: binding {binding:?}"))?;
-    if kind != read.binding {
-        return Err(format!("{operation} {path}: binding kind {kind:?}"));
-    }
-    if inputs != read.inputs {
-        return Err(format!("{operation} {path}: inputs {inputs:?}"));
-    }
-    if fields.is_empty() || fields.iter().any(|f| !read.fields.contains(f)) {
-        return Err(format!("{operation} {path}: fields {fields:?}"));
-    }
-    if adapter != read.adapter {
-        return Err(format!("{operation} {path}: adapter {adapter:?}"));
-    }
-    Ok(read)
-}
-
-/// Every read a module manifest declares, checked against the registry.
-/// Returns how many it declares.
-pub fn check_manifest(manifest: &serde_json::Value) -> Result<usize, String> {
-    let id = manifest["id"].as_str().unwrap_or("?");
-    let Some(reads) = manifest.get("reads") else {
-        return Ok(0);
-    };
-    let reads = reads
-        .as_object()
-        .ok_or_else(|| format!("{id}: reads is not an object"))?;
-    let strings = |v: &serde_json::Value, what: &str| -> Result<Vec<String>, String> {
-        match v {
-            serde_json::Value::Null => Ok(vec![]),
-            serde_json::Value::Array(a) => a
-                .iter()
-                .map(|x| x.as_str().map(str::to_owned))
-                .collect::<Option<_>>()
-                .ok_or_else(|| format!("{id}: {what}")),
-            _ => Err(format!("{id}: {what}")),
-        }
-    };
-    for (name, r) in reads {
-        let s = |k: &str| r[k].as_str().ok_or_else(|| format!("{id}.{name}: {k}"));
-        let inputs = strings(&r["inputs"], name)?;
-        let fields = strings(&r["fields"], name)?;
-        if let Some(slot) = r.get("slot") {
-            let ok = slot.as_str().is_some_and(|s| {
-                !s.is_empty()
-                    && s.split(':').count() <= 2
-                    && s.split(':').all(|p| {
-                        p.starts_with(|c: char| c.is_ascii_uppercase())
-                            && p.bytes()
-                                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-                    })
-            });
-            if !ok {
-                return Err(format!("{id}.{name}: slot"));
-            }
-        }
-        let inputs: Vec<&str> = inputs.iter().map(String::as_str).collect();
-        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
-        let adapter = match r.get("adapter") {
-            None => None,
-            Some(a) => Some(a.as_str().ok_or_else(|| format!("{id}.{name}: adapter"))?),
-        };
-        check(
-            s("operation")?,
-            s("path")?,
-            s("binding")?,
-            &inputs,
-            &fields,
-            adapter,
-        )
-        .map_err(|e| format!("{id}.{name}: {e}"))?;
-    }
-    Ok(reads.len())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The engine's catalog declares only registered reads.
-    #[test]
-    fn catalog_reads() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/modules");
-        let mut declared = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path().join("module.json");
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let m: serde_json::Value = serde_json::from_str(&text).unwrap();
-            declared += check_manifest(&m).unwrap();
-        }
-        assert!(declared >= 7, "{declared}");
-        let bad = serde_json::json!({"id": "x", "reads": {"a": {
-            "operation": "health.pantry.grocy.v1", "binding": "web:grocy", "path": "/api/stock",
-            "slot": "grocy key", "fields": ["inStock"]}}});
-        assert!(check_manifest(&bad).is_err());
-    }
     #[test]
     fn closed_registry() {
         for r in READS {
             assert!(r.path.starts_with('/') && !r.path.contains(".."), "{r:?}");
             assert!(r.operation.ends_with(".v1"));
+            assert!(!r.fields.is_empty(), "{r:?}");
             for i in r.inputs {
                 assert!(i.bytes().all(|b| b.is_ascii_alphanumeric()));
             }
@@ -288,34 +148,5 @@ mod tests {
                 1
             );
         }
-        assert!(check(
-            "health.pantry.grocy.v1",
-            "/api/stock",
-            "web:grocy",
-            &[],
-            &["inStock"],
-            None
-        )
-        .is_ok());
-        for (path, binding, fields) in [
-            ("/api/stock", "service:grocy", &["inStock"][..]),
-            ("/api/stock", "web:grocy", &["product"][..]),
-            ("/api/stock?x=1", "web:grocy", &["inStock"][..]),
-            ("/api/stock", "web:Grocy", &["inStock"][..]),
-            ("/api/stock", "host:0", &["inStock"][..]),
-        ] {
-            assert!(check("health.pantry.grocy.v1", path, binding, &[], fields, None).is_err());
-        }
-        assert!(check(
-            "media.downloads.qbittorrent.v1",
-            "/api/v2/torrents/info",
-            "service:qbittorrent",
-            &[],
-            &["counts"],
-            None
-        )
-        .is_err());
-        assert_eq!(Binding::parse("host:8123"), Some((Binding::Host, "8123")));
-        assert_eq!(Binding::parse("host:08123"), None);
     }
 }
