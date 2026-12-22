@@ -10,6 +10,7 @@ import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { AliasRow } from './feature-aliases'
+import { Histories } from './feature-histories'
 import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from './shared'
 
 // Settings › Features (wave 6.6.6). What each machine may offer: the fleet's
@@ -98,7 +99,9 @@ function reported(
     case 'gameReaders':
       return p.game_readers
     default:
-      return undefined
+      return key?.startsWith('integrations.')
+        ? (p.integrations ?? []).includes(key.slice('integrations.'.length))
+        : undefined
   }
 }
 
@@ -213,6 +216,7 @@ export function Features({
           </ul>
         }
       />
+      <Histories kept={placement.kept} />
       <Section
         title="Model aliases"
         description="Which machine serves each model name through the box's gateway."

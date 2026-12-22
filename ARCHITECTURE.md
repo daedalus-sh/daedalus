@@ -330,8 +330,8 @@ the box is in the built files; a page asks for it
 
 ## The MCP server
 
-The third door, beside the pages and the `api.*` routes: `POST /mcp` (and the
-game servers at `/mcp/league` and `/mcp/aoe`), Streamable HTTP, answered by the
+The third door, beside the pages and the `api.*` routes: `POST /mcp` (and one
+game server each at `/mcp/league` and `/mcp/<integration>`), Streamable HTTP, answered by the
 controller's web front (`agent/src/service/web/mcp/`), so an agent acts
 through the control plane rather than around it.
 

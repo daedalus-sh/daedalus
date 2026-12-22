@@ -1,7 +1,6 @@
 import { defineViews } from '../../../lib/modules/tabs'
 import type { Tabs } from '../data'
 import { manifest } from '../manifest'
-import { AoeView } from './aoe'
 import { LeagueView } from './league'
 import { MinecraftView } from './minecraft'
 
@@ -24,8 +23,9 @@ import { MinecraftView } from './minecraft'
 // the answer ("current").
 
 // Factorio is drawn by its module's own page (nix/modules/factorio/page/, D19).
+// An integration's page is its module's too, and its tab is not listed here.
 export const views = defineViews<typeof manifest, Tabs, 'factorio'>(
   manifest,
-  { minecraft: MinecraftView, league: LeagueView, aoe: AoeView },
+  { minecraft: MinecraftView, league: LeagueView },
   ['factorio'],
 )

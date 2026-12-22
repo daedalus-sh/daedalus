@@ -110,7 +110,7 @@ mod tests {
         let mut rate = Rate::default();
         let mut take = |p: Option<&Policy>, m| accept("m", p, &mut rate, now, m);
         assert!(take(Some(&asked(&[ID])), message(ID, 1, body())).is_ok());
-        for off in [None, Some(&asked(&[])), Some(&asked(&["aoe"]))] {
+        for off in [None, Some(&asked(&[])), Some(&asked(&["other"]))] {
             let why = take(off, message(ID, 1, body())).unwrap_err();
             assert_eq!(why, "sample is off for this machine");
         }

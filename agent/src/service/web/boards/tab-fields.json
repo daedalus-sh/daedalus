@@ -256,17 +256,6 @@
     "metric": null,
     "inputs": []
   },
-  "gaming.aoe": {
-    "pages": null,
-    "off": false,
-    "keys": [
-      "games",
-      "live",
-      "storage"
-    ],
-    "metric": null,
-    "inputs": []
-  },
   "health.record": {
     "pages": [
       "getbased"

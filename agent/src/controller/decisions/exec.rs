@@ -3,7 +3,7 @@
 //! The registry is the store's (daedalus_store::ownership::machines): the
 //! only copy, every write journalled. Everything else
 //! is an effect, behind `Effects`, run in the plan's order outside any
-//! transaction: the controller's own API, the root verbs, the AoE names in
+//! transaction: the controller's own API, the root verbs, an integration's rows in
 //! the store, the settings row through the machines role, and the token and
 //! tunnel the enrollment cleanup owns (skipped here where it holds them).
 //!

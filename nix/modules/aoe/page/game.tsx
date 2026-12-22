@@ -1,20 +1,26 @@
-import { useState } from 'react'
-import { NUM_CELL } from '../../../components/modules/parts'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '../../../components/table'
+import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
 import {
   CAPTION,
   FOOT,
   SEGMENT_ITEM,
   SEGMENT_ITEM_ON,
   SEGMENT_TRACK,
-} from '../../../components/tokens'
-import { BarList, Board, Chip, Measures } from '../../../components/viz'
-import type { AoeGame } from '../../../core/aoe/read'
-import { type AgeName, clockText, type PlayerLine } from '../../../lib/aoe/analysis'
-import { cn } from '../../../lib/cn'
-import { compact } from '../../../lib/format'
-import { Dot, EconomyBoard, MapBoard } from './aoe-charts'
-import { UnnamedBoard } from './aoe-names'
+} from '@daedalus/ui/components/tokens'
+import { BarList, Board, Chip, Measures } from '@daedalus/ui/components/viz'
+import { cn } from '@daedalus/ui/lib/cn'
+import { compact } from '@daedalus/ui/lib/format'
+import { useState } from 'react'
+import { type AgeName, clockText, type PlayerLine } from './analysis'
+import { Dot, EconomyBoard, MapBoard } from './charts'
+import { UnnamedBoard } from './names'
+import type { AoeGame } from './read'
 
 // One Age of Empires game as the recording tells it: who is ahead and since
 // when, what each player asked for, where they built, and what the game told

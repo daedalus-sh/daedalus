@@ -16,6 +16,10 @@ const HEADER: &str =
 const SERVER: &str = "ui/src/server";
 const PHONE: &str = "ios/Packages/DaedalusKit/Sources/DaedalusFeature/Core/PhoneOperation.swift";
 
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
 /// The types a signature names, all of them `operation-types.ts`'s.
 fn named(text: &str) -> BTreeSet<&str> {
     // A quoted word is a value: every second part between quotes.
@@ -52,16 +56,30 @@ fn browser() -> BTreeMap<String, String> {
     }
     let file = |(module, (types, body)): (&str, (BTreeSet<&str>, String))| {
         let types: Vec<_> = types.into_iter().collect();
+        // An integration's functions live with its page, and take their types there.
+        let folder = format!("nix/modules/{module}");
+        let own = root().join(&folder).join("actions.rs").exists();
+        let (path, lib, from) = match own {
+            true => (
+                format!("{folder}/page/server.ts"),
+                "@daedalus/ui/lib",
+                "./read",
+            ),
+            false => (
+                format!("{SERVER}/{module}.ts"),
+                "../lib",
+                "../lib/operation-types",
+            ),
+        };
         let import = match types.as_slice() {
             [] => String::new(),
             types => format!(
-                "import type {{\n  {},\n}} from '../lib/operation-types'\n",
+                "import type {{\n  {},\n}} from '{from}'\n",
                 types.join(",\n  ")
             ),
         };
-        let text =
-            format!("{HEADER}import {{ operation }} from '../lib/operation'\n{import}{body}");
-        (format!("{SERVER}/{module}.ts"), text)
+        let text = format!("{HEADER}import {{ operation }} from '{lib}/operation'\n{import}{body}");
+        (path, text)
     };
     modules.into_iter().map(file).collect()
 }
@@ -96,7 +114,7 @@ fn phone() -> String {
 
 #[test]
 fn the_clients_files_are_what_the_declarations_say() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let mut files = browser();
     files.insert(format!("{SERVER}/mcp-tools.ts"), tools());
     files.insert(PHONE.to_owned(), phone());

@@ -81,7 +81,7 @@ ed25519-dalek = { version = "2", features = ["std", "rand_core"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
 # Age of Empires II recordings: the header, whose layout moves with every
-# patch (node/aoe/rec.rs). Pure Rust: binrw and flate2 on zlib-rs.
+# patch (its integration's machine half). Pure Rust: binrw and flate2 on zlib-rs.
 aoe2rec = "0.11"
 png = "0.18"
 semver = "1"

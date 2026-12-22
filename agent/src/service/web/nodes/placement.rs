@@ -34,7 +34,7 @@
 //! machine serves until the new one answers from the gateway.
 use super::super::feeds::snapshot;
 use super::super::machine_writes::{write_box_subgen, write_model_policy, Grant, GRANT};
-use super::super::machines::{api, call};
+use super::super::machines::{api, call, with_reader};
 use super::super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::box_providers::value_of;
 use super::gateway::{inputs, site_dir, stored_bindings, with_store, Http, Inputs};
@@ -130,7 +130,7 @@ const FEATURES: &[Feature] = &[
     },
     Feature {
         id: "game-readers",
-        label: "Game readers",
+        label: "League of Legends",
         key: Some(Cow::Borrowed("gameReaders")),
         default: true,
         entries: &["league"],
@@ -192,6 +192,8 @@ struct MachineOut {
     features: BTreeMap<&'static str, MachineFeature>,
     /// Its policy's `providers`, for a page that patches one of them.
     providers: Value,
+    /// And its `integrations`, for the same.
+    integrations: Value,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -281,6 +283,37 @@ struct Out {
     machines: Vec<MachineOut>,
     gateway: GatewayOut,
     aliases: Vec<AliasOut>,
+    kept: Vec<Kept>,
+}
+
+/// What the box holds of one integration, on or off: the owner deletes it.
+#[derive(Serialize)]
+struct Kept {
+    id: &'static str,
+    name: &'static str,
+    rows: u64,
+}
+
+async fn kept() -> Result<Vec<Kept>, OpError> {
+    with_reader(|r| {
+        let read = r.read(|v| {
+            ALL.iter()
+                .map(|i| {
+                    let mut rows = 0;
+                    for t in i.controller.tables {
+                        rows += v.size(*t)?.0;
+                    }
+                    Ok(Kept {
+                        id: i.id,
+                        name: &i.declared().name,
+                        rows,
+                    })
+                })
+                .collect()
+        });
+        read.ok().flatten().ok_or(OpError::Failed)
+    })
+    .await
 }
 
 /// Everything one read sees, for the view and for a write's checks.
@@ -452,6 +485,10 @@ fn machines(seen: &Seen, nodes: &[super::NodeRec]) -> Vec<MachineOut> {
                 features,
                 providers: policy
                     .get("providers")
+                    .cloned()
+                    .unwrap_or_else(|| json!({})),
+                integrations: policy
+                    .get("integrations")
                     .cloned()
                     .unwrap_or_else(|| json!({})),
             }
@@ -641,6 +678,7 @@ pub(in super::super) fn get_entry(
                 last_sync: slot::last(),
             },
             aliases: aliases(&seen),
+            kept: kept().await?,
         })
     })
 }

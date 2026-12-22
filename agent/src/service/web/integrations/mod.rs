@@ -63,6 +63,14 @@ pub struct Part {
     /// (controller/decisions.rs).
     pub(crate) writes: &'static [(&'static str, WriteOp)],
     pub(crate) door: Option<Door>,
+    pub(crate) page: Option<Page>,
+}
+
+/// The page its folder draws (`page/<category>.<tab>.page.tsx`) and what it reads.
+pub(crate) struct Page {
+    pub(crate) category: &'static str,
+    pub(crate) tab: &'static str,
+    pub(crate) read: Handler,
 }
 
 /// Writes one integration's history.
@@ -137,6 +145,12 @@ pub(super) fn operation(id: &str) -> Option<Handler> {
         .flat_map(|i| i.controller.operations)
         .find(|(n, _)| *n == id)
         .map(|(_, h)| *h)
+}
+
+/// What the module's own page on this tab reads, when it is an integration's.
+pub(super) fn page(module: &str, category: &str, tab: &str) -> Option<Handler> {
+    let page = find(module)?.controller.page.as_ref()?;
+    (page.category == category && page.tab == tab).then_some(page.read)
 }
 
 // ── the writes ──────────────────────────────────────────────────────────────

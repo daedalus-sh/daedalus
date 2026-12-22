@@ -2,8 +2,8 @@
 // what they queued, placed and researched, the market, their pace and the
 // state the game's own checksum carries; for the recording player also what
 // the game told them (units created, buildings finished, attacks). Pure:
-// the operations are the agent's (agent/src/node/aoe/rec.rs), the names a
-// `Names` the caller fetched (core/aoe/catalogue.ts).
+// the operations are the agent's (../machine/rec.rs), the names a
+// `Names` the caller fetched (../datasets.rs).
 //
 // A recording holds commands, not outcomes. `queued` and `placed` count
 // clicks: a unit queued may have been cancelled, a building placed may
@@ -104,7 +104,7 @@ export type Analysis = {
   unnamed: Unnamed[]
 }
 
-/** The kinds of id a name can be taught for (core/aoe/catalogue.ts `teach`). */
+/** The kinds of id a name can be taught for (../controller/keep.rs `teach`). */
 export const NAME_KINDS = ['unit', 'building', 'tech', 'civ', 'map'] as const
 export type NameKind = (typeof NAME_KINDS)[number]
 export type Unnamed = { kind: NameKind; id: number; label: string }

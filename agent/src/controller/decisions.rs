@@ -1,9 +1,8 @@
 //! The decisions about a machine that no other planner here takes:
 //! approve, revoke and forget a machine, change its policy, name a phone's
 //! watch, turn santree on, restart the session host, run the gateway sync,
-//! save this box's own provider policy, and teach a name to the Age of
-//! Empires catalogue. Node takes them today (`server/nodes.ts`,
-//! `server/aoe.ts`, `core/nodes.ts`); the controller runs them from 6.3.4.
+//! save this box's own provider policy, and an integration's own actions.
+//! Node took them (`server/nodes.ts`, `core/nodes.ts`); the controller runs them from 6.3.4.
 //!
 //! Pure, like `machines.rs` and `providers.rs`: `decode` reads an operation's
 //! input exactly as Node's validator does (the recorded cases in

@@ -5,11 +5,13 @@
 //!
 //! A host module's data file is the host's own code: the controller cannot
 //! run it, so a tab one runs on fails closed (`Failed`).
+use super::super::integrations;
 use super::super::operations::OpError;
 use super::super::reports::J;
 use super::{arr, b, empty_gap, n, o, pending_gap, s, Facts, Load, NULL};
 
 /// The slices [`slice`] writes, as (module, category, tab).
+/// An integration's page is read by its folder.
 pub(super) const SLICES: [(&str, &str, &str); 12] = [
     ("calibre-web", "media", "calibre"),
     ("getbased", "health", "record"),
@@ -25,7 +27,15 @@ pub(super) const SLICES: [(&str, &str, &str); 12] = [
     ("tv", "media", "wanted"),
 ];
 
+/// Whether [`slice`] answers for this page.
+pub(super) fn written(module: &str, category: &str, tab: &str) -> bool {
+    SLICES.contains(&(module, category, tab)) || integrations::page(module, category, tab).is_some()
+}
+
 pub(super) async fn slice(f: &Facts, module: &str, category: &str, tab: &str) -> Load {
+    if let Some(read) = integrations::page(module, category, tab) {
+        return super::gaming::answer(f, read).await;
+    }
     Ok(match (module, category, tab) {
         ("calibre-web", "media", "calibre") => calibre(f),
         ("getbased", "health", "record") => record(f).await,

@@ -37,6 +37,13 @@ pub(crate) const PART: Part = Part {
         server: r#"{"serverInfo":{"name":"sample","version":"1"}}"#,
         tools: &[],
     }),
+    page: Some(Page {
+        category: "gaming",
+        tab: "sample",
+        read: |_, _| {
+            Box::pin(async { super::super::operations::output(&json!({"last": heard()})) })
+        },
+    }),
 };
 
 fn row(text: &str) -> J {

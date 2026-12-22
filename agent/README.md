@@ -30,7 +30,8 @@ beside it where there is a desktop. It
   last policy is kept in `policy.json`, so a restart starts from it. What
   the box may ask is bounded by the machine's own `allow` (see "What the
   machine accepts");
-- **reads League of Legends and Age of Empires II** while they are played,
+- **reads the games it has a reader for** (League of Legends, and one per
+  integration folder, `src/integrations/`) while they are played,
   and takes a picture of the game's window every five seconds, for the
   box's Gaming pages and their MCP tools — each unless `allow` leaves it
   out, and none with `telemetry = "off"`;
@@ -726,7 +727,7 @@ the link writes it. `src/core/allow.rs` is the reference.
 
 ```toml
 allow = ["claude_sessions", "remote_control", "runners", "providers",
-         "santree", "league", "aoe", "screenshots"]
+         "santree", "league", "<integration id>", "screenshots"]
 ```
 
 | entry             | what the box may do here |
@@ -737,7 +738,7 @@ allow = ["claude_sessions", "remote_control", "runners", "providers",
 | `providers`       | model hosting: the providers' policy, their residency, install and power verbs; the providers are not read at all without it |
 | `santree`         | turn santree on |
 | `league`          | run the League of Legends reader |
-| `aoe`             | run the Age of Empires II reader |
+| an integration's ID | run that reader; an ID this agent has no reader for is refused |
 | `screenshots`     | take and send pictures of a game's window |
 
 Keeping awake, telemetry (its own key), the update check and a controller

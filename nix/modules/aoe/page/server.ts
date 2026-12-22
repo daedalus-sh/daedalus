@@ -1,10 +1,10 @@
 // Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.
-import { operation } from '../lib/operation'
+import { operation } from '@daedalus/ui/lib/operation'
 import type {
   AoeGame,
   AoeList,
   AoeLive,
-} from '../lib/operation-types'
+} from './read'
 
 export const fetchAoeGamesFn = operation<
   undefined,

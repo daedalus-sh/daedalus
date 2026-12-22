@@ -7,7 +7,6 @@ import type { Result } from './result'
 // (agent/controller-core/src/operations/). The generated files in server/ take
 // their types from here, and so does a page that names one.
 
-export type { AoeGame, AoeList, AoeLive } from '../core/aoe/read'
 export type { GameDetail, GameList, LeagueBody, LeagueLive } from '../core/league/read'
 export type {
   Account,
@@ -333,6 +332,8 @@ export type FeatureMachine = {
   features: Record<string, MachineFeature>
   /** Its policy's providers, for a patch of one of them. */
   providers: Record<string, { [k: string]: Json }>
+  /** And its integrations, for the same. */
+  integrations: Record<string, boolean>
 }
 
 /** A JSON value, as the controller sends it. */
@@ -390,6 +391,8 @@ export type Placement = {
     lastSync: GatewaySync | null
   }
   aliases: AliasView[]
+  /** What the box holds of each integration, on or off. */
+  kept: { id: string; name: string; rows: number }[]
 }
 
 export type PlacementAnswer =

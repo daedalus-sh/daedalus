@@ -25,8 +25,8 @@ export function ScreenBoard({
   alt = 'The League of Legends game window',
 }: {
   m: Pick<LeagueMachine, 'id' | 'screen'>
-  /** Which game's picture (core/league/screen.ts). */
-  game?: 'game' | 'aoe'
+  /** Whose picture: League's, or an integration's by its id. */
+  game?: string
   alt?: string
 }) {
   const [shot, setShot] = useState<Shot | null>(null)

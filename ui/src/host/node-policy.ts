@@ -79,11 +79,16 @@ export type NodePolicy = {
    */
   alertLinkDown?: boolean
   /**
-   * The game readers on this machine: League of Legends, Age of Empires II
-   * and the picture of the game window (Daedalus 1.0 wave 6.3.7). Unset is
-   * on; the machine's own `allow` list can still refuse each.
+   * The League of Legends reader on this machine and the picture of its
+   * window (Daedalus 1.0 wave 6.3.7). Unset is on; the machine's own `allow`
+   * list can still refuse it.
    */
   gameReaders?: boolean
+  /**
+   * The integrations read on this machine, by module id. One left out follows
+   * its manifest's default (`settings.machines`).
+   */
+  integrations?: Record<string, boolean>
   /**
    * The agent release the box applies on this machine, `<major>.<minor>.<patch>`
    * (Daedalus 1.0 wave 6.3.8). The agent keeps the newest signed release ready

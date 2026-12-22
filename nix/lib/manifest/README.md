@@ -24,6 +24,15 @@ image versions and addresses in the site or runtime.
   and modes too. Keep host ports and private network allocation in the
   existing network plan. Route auth describes the proxy gate only. A value
   of none can mean the app handles authentication itself.
+* An integration reads something on the owner's machines (a game, a player).
+  Its folder holds the manifest, the reader the agent runs (`machine/`), what
+  the Controller does with it (`controller/`), the shapes both sides share and
+  its pages. In the manifest `agent` says which systems it runs on, `tools`
+  the connector the gateway shows for `/mcp/<id>`, and `keeps` its tables:
+  their keys, and for a detail table whose detail it is and for how many days.
+  One line per side registers it: `agent/src/integrations/mod.rs`,
+  `agent/controller-core/src/operations.rs` and
+  `agent/edge/src/feed/datasets.rs`.
 
 Before rendering, compare required effects with target support using
 the reader's unsupported function. An empty difference alone cannot prove

@@ -66,11 +66,11 @@ export function policyAlert(ed: PolicyEditor): Row[] {
   ]
 }
 
-/** Whether the agent runs the game readers (wave 6.3.7). */
+/** Whether the agent runs the League reader (wave 6.3.7). */
 export function policyGames(ed: PolicyEditor): Row[] {
   return [
     {
-      k: 'Game readers',
+      k: 'League of Legends',
       v: (
         <Stack>
           <span className="inline-flex items-center gap-3">
@@ -78,14 +78,14 @@ export function policyGames(ed: PolicyEditor): Row[] {
               checked={ed.games}
               disabled={ed.busy}
               onCheckedChange={ed.setGames}
-              aria-label="Game readers"
+              aria-label="League of Legends"
             />
             <span className="text-[0.82rem]">{ed.games ? 'reading' : 'off'}</span>
           </span>
           <span className={HINT}>
-            On, the agent reads League of Legends and Age of Empires II while they run, with a
-            picture of the game window every 5 seconds. Off, it reads nothing and takes no picture.
-            The machine's own allow list can still refuse either.
+            On, the agent reads the game while it runs, with a picture of its window every 5
+            seconds. Off, it reads nothing and takes no picture. The machine's own allow list can
+            still refuse it. The integrations are set per machine under Features.
           </span>
         </Stack>
       ),

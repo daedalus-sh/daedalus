@@ -28,6 +28,8 @@ export type PolicyPatch = { id: string; set: Record<string, unknown>; unset: (ke
 
 /** The provider key of model hosting. */
 const HOSTING = 'providers.lemonade.offer'
+/** Before the id, in an integration's key. */
+const INTEGRATION = 'integrations.'
 
 /**
  * The patch that sets `feature` on `machine` to `value`, or resets it
@@ -48,6 +50,13 @@ export function featurePatch(
     else lemonade.offer = value
     providers.lemonade = lemonade
     return { id: machine.id, set: { providers }, unset: [] }
+  }
+  if (feature.key.startsWith(INTEGRATION)) {
+    const { [feature.id]: _was, ...rest } = machine.integrations
+    const integrations = value === null ? rest : { ...rest, [feature.id]: value }
+    return Object.keys(integrations).length === 0
+      ? { id: machine.id, set: {}, unset: ['integrations'] }
+      : { id: machine.id, set: { integrations }, unset: [] }
   }
   return value === null
     ? { id: machine.id, set: {}, unset: [feature.key as keyof NodePolicy] }

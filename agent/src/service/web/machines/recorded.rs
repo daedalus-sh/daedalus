@@ -1,4 +1,4 @@
-//! The recorded replies (fixtures/{machines,frames,aoe}.json) beside this
+//! The recorded replies (fixtures/{machines,frames}.json and each integration's own) beside this
 //! code's: the fields each source answers for itself, left out when a test
 //! compares the two.
 
@@ -8,12 +8,10 @@ use super::*;
 /// the data, so each side's is its own (spec 4: volatile fields, listed
 /// with their reason):
 ///
-/// - `league.history` `storage` (2026-12-17): the size and row count of the
-///   League tables. Node reads PostgreSQL's (`pg_total_relation_size`,
+/// - a game's `*.history` `storage` (2026-12-17): the size and row count of
+///   its tables. Node reads PostgreSQL's (`pg_total_relation_size`,
 ///   `n_live_tup`, an estimate); the controller its store's copy. Every
 ///   other byte is compared; the two lists must name the same tables.
-/// - `aoe.history` `storage` (2026-12-17): the same, for the Age of Empires
-///   tables (aoe_clients, aoe_games, aoe_ops).
 /// - `league.match` `keys` (2026-12-17): how many frames each key of the
 ///   game has, and their bytes. Node groups them in PostgreSQL, in no
 ///   order, and sizes each body as PostgreSQL stores it
@@ -25,7 +23,7 @@ pub(crate) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
     if id == "league.match" {
         return frame_keys(rust, legacy);
     }
-    if id != "league.history" && id != "aoe.history" {
+    if !id.ends_with(".history") {
         return false;
     }
     const TAG: &[u8] = br#","storage":["#;

@@ -1,11 +1,11 @@
+import { CAPTION, FOOT } from '@daedalus/ui/components/tokens'
+import { Board } from '@daedalus/ui/components/viz'
 import { useEffect, useRef } from 'react'
-import { CAPTION, FOOT } from '../../../components/tokens'
-import { Board } from '../../../components/viz'
-import type { AoeGame } from '../../../core/aoe/read'
-import type { PlayerLine } from '../../../lib/aoe/analysis'
+import type { PlayerLine } from './analysis'
+import type { AoeGame } from './read'
 
 // The two drawings of an Age of Empires game: the game's own figures over
-// its clock, and its map with every building placed (aoe-game.tsx lays the
+// its clock, and its map with every building placed (game.tsx lays the
 // boards out).
 
 /** The game's eight player colours, by `color_id`. */

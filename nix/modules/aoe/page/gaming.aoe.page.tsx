@@ -1,29 +1,35 @@
+import { When } from '@daedalus/ui/components/ago'
+import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
+import { usePoll } from '@daedalus/ui/components/poll'
+import { ServiceHead } from '@daedalus/ui/components/service-head'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
+import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
+import { Board, BoardGrid, Chip, Facts, type Tone } from '@daedalus/ui/components/viz'
+import { cn } from '@daedalus/ui/lib/cn'
+import { ago, bytes, compact } from '@daedalus/ui/lib/format'
+import { ScreenBoard } from '@daedalus/ui/modules/gaming/view/league-screen'
 import { Fragment, useState } from 'react'
-import { When } from '../../../components/ago'
-import { NUM_CELL } from '../../../components/modules/parts'
-import { usePoll } from '../../../components/poll'
-import { ServiceHead } from '../../../components/service-head'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '../../../components/table'
-import { CAPTION, FOOT, MONO } from '../../../components/tokens'
-import { Board, BoardGrid, Chip, Facts, type Tone } from '../../../components/viz'
-import type { AoeGame, AoeListItem, AoeMachine } from '../../../core/aoe/read'
-import { clockText } from '../../../lib/aoe/analysis'
-import { cn } from '../../../lib/cn'
-import { ago, bytes, compact } from '../../../lib/format'
-import { fetchAoeGameFn, fetchAoeGamesFn, fetchAoeLiveFn } from '../../../server/aoe'
-import type { GamingData } from '../data'
-import { GameBoards } from './aoe-game'
-import { ScreenBoard } from './league-screen'
+import { clockText } from './analysis'
+import { GameBoards } from './game'
+import type { Data } from './gaming.aoe.data'
+import type { AoeGame, AoeListItem, AoeMachine } from './read'
+import { fetchAoeGameFn, fetchAoeGamesFn, fetchAoeLiveFn } from './server'
 
 /**
  * Age of Empires II: Definitive Edition, as the machines' agents read it
  * from the recording the game writes while a game is played
- * (agent/src/node/aoe/). During a game the page leads with the picture of
+ * (../machine/). During a game the page leads with the picture of
  * the screen and the game so far; otherwise with the kept games, each opened
  * in place. It reads the live half every three seconds — the game is a slow
  * one, and its recording grows every few — and the list every fifteen.
  */
-export function AoeView({ data }: { data: Extract<GamingData, { tab: 'aoe' }> }) {
+export default function AoeView({ data }: { data: Data }) {
   const [live, setLive] = useState(data.live)
   const [games, setGames] = useState({ games: data.games, storage: data.storage })
   usePoll(
@@ -47,8 +53,8 @@ export function AoeView({ data }: { data: Extract<GamingData, { tab: 'aoe' }> })
       <Head m={m} game={live.game} />
       {m === null && (
         <p className={CAPTION}>
-          No machine has reported Age of Empires yet. A Windows or macOS machine running agent 0.35
-          or later looks for the game's recordings by itself; this page fills when it finds them.
+          No machine has reported Age of Empires yet. A Windows or macOS machine running the agent
+          looks for the game's recordings by itself; this page fills when it finds them.
         </p>
       )}
       <BoardGrid>

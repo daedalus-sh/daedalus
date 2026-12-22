@@ -503,9 +503,9 @@ mod tests {
         );
         // Out of order: the picture being gathered is dropped, the last kept.
         for l in [
-            part(2, 0, 3, "x", "aoe"),
-            part(2, 2, 3, "z", "aoe"),
-            part(2, 1, 3, "y", "aoe"),
+            part(2, 0, 3, "x", "sample"),
+            part(2, 2, 3, "z", "sample"),
+            part(2, 1, 3, "y", "sample"),
         ] {
             m.take(&l, now);
         }

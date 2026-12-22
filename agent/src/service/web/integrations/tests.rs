@@ -66,6 +66,14 @@ fn a_machine_is_asked_by_its_system_and_its_row() {
     assert!(wanted(&[], "macos", &said(true)).is_empty());
 }
 
+/// Its page is found by the module, the category and the tab.
+#[test]
+fn a_page_is_its_own_modules() {
+    assert!(page(ID, "gaming", "sample").is_some());
+    assert!(page(ID, "gaming", "league").is_none());
+    assert!(page("nobody", "gaming", "sample").is_none());
+}
+
 /// No export says it runs, so its door is closed.
 #[test]
 fn a_door_is_open_only_while_its_module_runs() {

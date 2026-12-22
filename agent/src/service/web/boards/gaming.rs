@@ -2,9 +2,8 @@
 //! release feeds are the controller's inputs; Node writes the skeletons,
 //! the pins nix hands it, the address players dial (`wanHost`), the
 //! Minecraft roster (as committed and as the next Apply writes it), the
-//! update statuses and rows the Updates board reads too, and the League and
-//! Age of Empires reads the controller already answers (`league.now`,
-//! `league.history`, `aoe.now`, `aoe.history`).
+//! update statuses and rows the Updates board reads too, and the League reads
+//! the controller already answers (`league.now`, `league.history`).
 use super::super::operations::{Handler, OpError};
 use super::super::reports;
 use super::{arr, b, field, n, o, opt, s, Facts, Load, J, NULL};
@@ -19,14 +18,6 @@ pub(super) async fn load(f: &Facts, tab: &str) -> Load {
                 f,
                 super::super::frames::league_now_entry,
                 super::super::machines::league_history_entry,
-            )
-            .await
-        }
-        "aoe" => {
-            games(
-                f,
-                super::super::integrations::operation("aoe.now").ok_or(OpError::Failed)?,
-                super::super::integrations::operation("aoe.history").ok_or(OpError::Failed)?,
             )
             .await
         }
@@ -209,7 +200,7 @@ async fn minecraft_roster() -> Load {
     ))
 }
 
-/// `loadLeague` / `loadAoe`: `{ live, games, storage }`.
+/// `loadLeague`: `{ live, games, storage }`.
 async fn games(f: &Facts, now: Handler, history: Handler) -> Load {
     let live = answer(f, now).await?;
     let read = answer(f, history).await?;

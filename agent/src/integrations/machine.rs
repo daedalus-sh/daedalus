@@ -259,11 +259,11 @@ mod tests {
     fn a_refused_integration_is_never_started() {
         let refuses = Allow::of(Some(&["league".to_string(), "remote_control".to_string()]));
         assert!(startable(&refuses).is_empty());
-        let s = shared(refuses, &[sample::ID, "aoe", "nothing_here"]);
+        let s = shared(refuses, &[sample::ID, "other", "nothing_here"]);
         assert!(s.settings.policy().integrations.is_empty());
         assert_eq!(
             s.settings.allow_view().policy_refused,
-            [sample::ID, "aoe", "nothing_here"]
+            [sample::ID, "other", "nothing_here"]
         );
         // Even a thread started by mistake reads nothing.
         let stop = Shutdown::new();
@@ -320,11 +320,11 @@ mod tests {
             version,
             body: serde_json::json!({ "key": "the client's", "ask": "size" }),
         };
-        let s = shared(Allow::all(), &[sample::ID, "aoe"]);
+        let s = shared(Allow::all(), &[sample::ID, "other"]);
         let got = answer(&s, &ask(sample::ID, 1)).unwrap();
         assert_eq!(got["key"], "the client's");
         assert!(answer(&s, &ask(sample::ID, 2)).is_err());
-        assert!(answer(&s, &ask("aoe", 1)).is_err());
+        assert!(answer(&s, &ask("other", 1)).is_err());
         assert!(answer(&s, &ask("nothing_here", 1)).is_err());
         let off = shared(Allow::all(), &[]);
         assert!(answer(&off, &ask(sample::ID, 1)).is_err());

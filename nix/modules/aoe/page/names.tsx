@@ -1,19 +1,19 @@
+import { CELL_NAME, CELL_SUB } from '@daedalus/ui/components/table'
+import { FOOT, INPUT_FORM, NOTE } from '@daedalus/ui/components/tokens'
+import { Button } from '@daedalus/ui/components/ui/button'
+import { Input } from '@daedalus/ui/components/ui/input'
+import { useAction } from '@daedalus/ui/components/use-action'
+import { Board } from '@daedalus/ui/components/viz'
+import { cn } from '@daedalus/ui/lib/cn'
 import { type FormEvent, useState } from 'react'
-import { CELL_NAME, CELL_SUB } from '../../../components/table'
-import { FOOT, INPUT_FORM, NOTE } from '../../../components/tokens'
-import { Button } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
-import { useAction } from '../../../components/use-action'
-import { Board } from '../../../components/viz'
-import type { AoeGame } from '../../../core/aoe/read'
-import { type Analysis, clockText, type Unnamed } from '../../../lib/aoe/analysis'
-import { cn } from '../../../lib/cn'
-import { teachAoeNameFn } from '../../../server/aoe'
+import { type Analysis, clockText, type Unnamed } from './analysis'
+import type { AoeGame } from './read'
+import { teachAoeNameFn } from './server'
 
 // The ids in this game that no dataset names yet ("tech 906"), each with
 // where it first shows up, so the player can tell what it was and say so.
 // A name saved here (or with the aoe.name tool) applies to every game, old
-// ones included (core/aoe/catalogue.ts).
+// ones included (../controller/keep.rs).
 
 /** Where a label first appears in the game, said in a few words. */
 function firstSeen(a: Analysis, label: string): string | null {

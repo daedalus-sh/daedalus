@@ -131,23 +131,47 @@ assert reject { faces.page = "home/tools"; };
 # whose it is, by what and for how long.
 assert
   let
-    aoe = reader.load ../modules/aoe;
-    refused = changes: fails (reader.read aoe.id (builtins.toJSON (aoe // changes)));
-    detail = aoe.keeps.aoe_ops;
+    sample = {
+      version = 1;
+      id = "sample";
+      kind = "feature";
+      name = "Sample";
+      icon = "sample.svg";
+      agent = {
+        capability = "sample";
+        protocol = 1;
+        systems = [ "linux" ];
+        scope = "machine";
+      };
+      keeps = {
+        games.key = [ "key" ];
+        moves = {
+          key = [
+            "key"
+            "first"
+          ];
+          detailOf = "games";
+          by = "key";
+          days = 90;
+        };
+      };
+    };
+    refused = changes: fails (reader.read sample.id (builtins.toJSON (sample // changes)));
+    detail = sample.keeps.moves;
     keeps =
       d:
       refused {
-        keeps = aoe.keeps // {
-          aoe_ops = d;
+        keeps = sample.keeps // {
+          moves = d;
         };
       };
   in
-  !(fails (reader.read aoe.id (builtins.toJSON aoe)))
+  !(fails (reader.read sample.id (builtins.toJSON sample)))
   && keeps (detail // { detailOf = "nothing"; })
   && keeps (detail // { days = 0; })
   && keeps (removeAttrs detail [ "by" ])
   && keeps (detail // { key = [ ]; })
-  && fails (reader.read aoe.id (builtins.toJSON (removeAttrs aoe [ "agent" ])));
+  && fails (reader.read sample.id (builtins.toJSON (removeAttrs sample [ "agent" ])));
 # Across modules: one owner per page, and a joined page must have one.
 assert
   let

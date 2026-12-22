@@ -228,7 +228,6 @@ fn gateway_without_a_gateway_is_nodes_not_configured() {
 /// where named, by a test above.
 const ASKS_THE_CONTROLLER: &[&str] = &[
     "ai.providers",     // the registry, nodes.providers, nodes.get
-    "gaming.aoe",       // aoe.now, aoe.history: the agents' frames
     "gaming.factorio",  // version.status
     "gaming.league",    // league.now, league.history
     "gaming.minecraft", // the roster and version.status

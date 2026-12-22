@@ -23,6 +23,7 @@ const machine: FeatureMachine = {
   allow: null,
   features: {},
   providers: { lemonade: { port: 8000, offer: true, pin: { version: 'v1' } } },
+  integrations: { other: false },
 }
 
 const target = (machine: string) => ({ machine, kind: 'lemonade', model: 'Qwen3-8B-GGUF' })
@@ -66,6 +67,21 @@ const litellm = (desired: boolean): ModuleSwitch => ({
 })
 
 describe('a feature override', () => {
+  it('sets one integration and leaves the others', () => {
+    const one = feature('sample', 'integrations.sample', true)
+    expect(featurePatch(one, machine, false)).toEqual({
+      id: machine.id,
+      set: { integrations: { other: false, sample: false } },
+      unset: [],
+    })
+    const only = { ...machine, integrations: { sample: false } }
+    expect(featurePatch(one, only, null)).toEqual({
+      id: machine.id,
+      set: {},
+      unset: ['integrations'],
+    })
+  })
+
   it('sets and resets a policy key', () => {
     expect(featurePatch(feature('runners', 'runners', false), machine, true)).toEqual({
       id: machine.id,

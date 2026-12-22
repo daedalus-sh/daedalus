@@ -4,7 +4,7 @@
 use crate::service::web::integrations::*;
 use daedalus_queries::release::wire::VendorQuery;
 use daedalus_store::history::Table;
-use serde_json::{json, Value};
+use serde_json::{json, value::RawValue, Value};
 
 mod heard;
 mod keep;
@@ -52,6 +52,11 @@ pub const PART: Part = Part {
         server: include_str!("door.json"),
         tools: tools::TOOLS,
     }),
+    page: Some(Page {
+        category: "gaming",
+        tab: "aoe",
+        read: page,
+    }),
 };
 
 /// The question the edge answers with `datasets.rs`'s tables.
@@ -59,6 +64,18 @@ fn datasets() -> VendorQuery {
     VendorQuery::Datasets {
         integration: "aoe".into(),
     }
+}
+
+/// `{ live, games, storage }`: both reads in one.
+fn page(ctx: &Context, _: Value) -> Answer<'_> {
+    Box::pin(async move {
+        let feeds = ctx.feeds.as_deref();
+        let live = reads::aoe_now(feeds).await?;
+        let games = reads::aoe_history(feeds).await?;
+        let rest = games.get().strip_prefix('{').ok_or(OpError::Failed)?;
+        RawValue::from_string(format!(r#"{{"live":{},{rest}"#, live.get()))
+            .map_err(|_| OpError::Failed)
+    })
 }
 
 fn now(ctx: &Context, v: Value) -> Answer<'_> {

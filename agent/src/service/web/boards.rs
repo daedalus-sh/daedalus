@@ -189,7 +189,6 @@ pub(super) const CATEGORIES: &[Category] = &[
             t("factorio", &["factorio"]),
             t("minecraft", &["minecraft"]),
             t("league", &[]),
-            t("aoe", &[]),
         ],
         aliases: &[],
     },
@@ -332,7 +331,7 @@ impl Inventory {
             files.sort();
             for file in &files {
                 if let Some((c, t)) = page_name(file, ".page.tsx") {
-                    if pages::SLICES.contains(&(module, &c, &t)) {
+                    if pages::written(module, &c, &t) {
                         out.data
                             .entry(format!("{c}/{t}"))
                             .or_default()
@@ -594,7 +593,8 @@ pub(super) async fn load_module(f: &Facts, pages: &Inventory, c: &Category, tab:
     // A loader exists for every category (`modules/<id>/data/index.ts`); it
     // resolves a tab it does not have to its first (`defineLoader`).
     let id = spec.map_or(c.tabs[0].id, |s| s.id);
-    let covers = !PAGED_ONLY.contains(&(c.id, id));
+    // A tab the category does not list is its module's page alone.
+    let covers = spec.is_some() && !PAGED_ONLY.contains(&(c.id, id));
     if paged.is_empty() && pages.drawn_by(c.id, tab).is_empty() {
         if !covers {
             // `module <id> has no loader for tab <tab>`.

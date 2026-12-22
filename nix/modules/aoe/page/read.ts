@@ -1,5 +1,14 @@
-import type { Analysis, GameSummary, Lobby } from '../../lib/aoe/analysis'
-import type { Status } from './ingest'
+import type { Analysis, GameSummary, Lobby } from './analysis'
+
+export type Status = {
+  live: boolean
+  ended: boolean
+  clock: number
+  ops: number
+  bytes: number
+  holding: boolean
+  lost: string | null
+}
 
 export type AoeMachine = {
   id: string
