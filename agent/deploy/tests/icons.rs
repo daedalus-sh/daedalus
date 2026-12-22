@@ -200,7 +200,7 @@ fn every_recorded_icon_exchange_replays() {
                         )
                     })
                     .collect();
-                let w = icons::write_icons(&dir, &want).unwrap();
+                let w = icons::write_icons(&dir, &want, &[]).unwrap();
                 let v =
                     json!({ "written": w.written, "removed": w.removed, "after": listing(&dir) });
                 fs::remove_dir_all(&dir).unwrap();
@@ -390,5 +390,19 @@ fn one_export_writes_the_workspaces_icons() {
     // Unchanged bytes are not written again.
     let again = icons::export_once(&mut net, &dir).unwrap().unwrap();
     assert!(again.written.is_empty() && again.removed.is_empty());
+    // Just after a restart nothing answers and no site is known: every icon stays.
+    let mut down = Net::with(&json!({}));
+    down.apps = net.apps.clone();
+    down.workspaces = net.workspaces.clone();
+    let kept = icons::export_once(&mut down, &dir).unwrap().unwrap();
+    assert!(kept.written.is_empty() && kept.removed.is_empty());
+    assert_eq!(listing(&dir).len(), 2);
+    // A workspace that is gone takes its icon with it.
+    down.workspaces
+        .as_mut()
+        .unwrap()
+        .retain(|w| w.name != "iris");
+    let gone = icons::export_once(&mut down, &dir).unwrap().unwrap();
+    assert_eq!(gone.removed, ["iris"]);
     fs::remove_dir_all(&dir).unwrap();
 }

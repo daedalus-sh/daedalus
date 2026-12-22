@@ -453,12 +453,14 @@ pub struct Written {
 
 /// `writeIcons`: make `dir` hold exactly these icons, each written through a
 /// temp file only when its bytes differ, every other `.icon` (and a crash's
-/// `.icon.tmp`) removed. Icons santree may not be handed are left out.
-pub fn write_icons(dir: &Path, icons: &[(String, Icon)]) -> io::Result<Written> {
+/// `.icon.tmp`) removed. Icons santree may not be handed are left out. A
+/// workspace in `known` with no icon this time keeps the file it has: just after
+/// a restart no site answers yet, which does not mean it has none.
+pub fn write_icons(dir: &Path, icons: &[(String, Icon)], known: &[String]) -> io::Result<Written> {
     use std::os::unix::fs::OpenOptionsExt;
     fs::create_dir_all(dir)?;
     let mut out = Written::default();
-    let mut keep = BTreeSet::new();
+    let mut keep: BTreeSet<String> = known.iter().map(|n| format!("{n}{SUFFIX}")).collect();
     for (name, icon) in icons {
         if !plain_name(name) || !servable(icon) {
             continue;
@@ -563,5 +565,6 @@ pub fn export_once(host: &mut impl ExportHost, dir: &Path) -> io::Result<Option<
             resolved.push((name, icon));
         }
     }
-    write_icons(dir, &resolved).map(Some)
+    let known: Vec<String> = workspaces.into_iter().map(|w| w.name).collect();
+    write_icons(dir, &resolved, &known).map(Some)
 }
