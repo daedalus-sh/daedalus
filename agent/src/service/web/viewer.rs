@@ -207,7 +207,9 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use daedalus_people::People;
+    #[cfg(unix)]
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     fn session(dir: &Path, gate: access::Gate, headers: HeaderMap) -> Session {
         let source = Source::Container("demo".into());
@@ -225,6 +227,7 @@ mod tests {
             },
         }
     }
+    #[cfg(unix)]
     async fn reply(listener: &UnixListener, end: u64) {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut header = [0; 16];
@@ -238,6 +241,7 @@ mod tests {
     }
     /// The owner is asked again at every page: signed out, or no longer an
     /// owner, the next page is refused.
+    #[cfg(unix)]
     #[tokio::test]
     async fn recheck_after_read_and_disconnect_while_waiting() {
         let dir = std::env::temp_dir().join(format!("log-{}", OsRng.next_u64()));

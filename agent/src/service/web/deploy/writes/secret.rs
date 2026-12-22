@@ -120,5 +120,5 @@ pub(in crate::service::web) fn encrypt(
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod fixture;

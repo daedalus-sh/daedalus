@@ -1,15 +1,16 @@
-// Linux host authority. Caller holds the shared lock through each store
+// The host's authority. Caller holds the shared lock through each store
 // transaction. No database lookup can supply or refresh this authority.
 use anyhow::{ensure, Result};
 use daedalus_core::identity::Identity;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{File, OpenOptions},
-    io::Read,
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    fs::File,
     path::{Path, PathBuf},
 };
+
+#[cfg_attr(not(target_os = "linux"), path = "authority/no_host.rs")]
+mod host;
 
 // Alphabetical fields match the writer's canonical encoding.
 #[derive(Deserialize, Serialize)]
@@ -42,7 +43,7 @@ pub(super) fn new_record(
 ) -> Result<String> {
     let random = || -> Result<String> {
         let mut bytes = [0; 16];
-        File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        rand_core::RngCore::try_fill_bytes(&mut rand_core::OsRng, &mut bytes)?;
         Ok(hex::encode(bytes))
     };
     let body = serde_json::to_string(&Record {
@@ -56,41 +57,7 @@ pub(super) fn new_record(
 }
 impl Authority {
     pub fn load(root: &Path, identity: &Identity) -> Result<Self> {
-        // O_NOFOLLOW and O_NONBLOCK on Linux. Check the protected parent
-        // before traversing it. The parent itself lives under /var/lib.
-        let parent = root
-            .parent()
-            .ok_or_else(|| anyhow::anyhow!("missing parent"))?
-            .symlink_metadata()?;
-        ensure!(
-            parent.is_dir() && parent.uid() == 0 && parent.mode() & 0o7777 == 0o755,
-            "untrusted parent"
-        );
-        let open = |p: &Path| {
-            OpenOptions::new()
-                .read(true)
-                .custom_flags(0o400000 | 0o4000)
-                .open(p)
-        };
-        let guard = open(root)?;
-        let dir = guard.metadata()?;
-        ensure!(
-            dir.is_dir() && dir.uid() == 0 && dir.mode() & 0o7777 == 0o755,
-            "untrusted directory"
-        );
-        guard.try_lock_shared()?;
-        let input = open(&root.join("record"))?;
-        let m = input.metadata()?;
-        ensure!(
-            m.is_file()
-                && m.uid() == 0
-                && m.mode() & 0o7777 == 0o644
-                && m.nlink() == 1
-                && m.len() <= 1024,
-            "untrusted record"
-        );
-        let mut bytes = Vec::new();
-        input.take(1025).read_to_end(&mut bytes)?;
+        let (guard, bytes) = host::open(root)?;
         let mut lines = bytes.split(|&b| b == b'\n');
         let body = lines.next().unwrap_or_default();
         let checksum = hex::encode(Sha256::digest(body));

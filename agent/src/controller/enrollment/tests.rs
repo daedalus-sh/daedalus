@@ -1,5 +1,5 @@
 use super::*;
-use crate::node::enroll::Remote;
+use daedalus_core::wireguard::Remote;
 use daedalus_core::{
     identity::parse_fingerprint,
     invitation::{Challenge, Hello, Proof, Receipt},

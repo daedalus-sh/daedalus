@@ -4,17 +4,12 @@
 //! read (`network/data/`: `dns-resolver.ts`, `general.ts`, `dhcp.ts`), over
 //! the closed projection the reader answers with (`daedalus_queries::host`).
 use super::{put, Path, Result, Value};
+use crate::os::neighbours::{neighbour, UnixStream};
 use anyhow::{ensure, Context};
 use daedalus_queries::host::{Read, REPLY};
 use serde_json::json;
-use std::{
-    os::unix::fs::MetadataExt,
-    time::{SystemTime, UNIX_EPOCH},
-};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
-};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// One read, from the reader serving `socket`. The reader runs as a dynamic
 /// user, so its uid is not bound ahead: it is the owner of the socket's
@@ -25,15 +20,9 @@ pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
 }
 async fn read_frame(socket: &Path, frame: [u8; 16]) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing host socket");
-    let dir = socket.parent().context("no host directory")?;
-    let owner = tokio::fs::metadata(dir).await?.uid();
-    let own = tokio::fs::metadata("/proc/self").await?.uid();
+    let owner = neighbour(socket).context("unexpected host peer")?;
     let mut reader = UnixStream::connect(socket).await?;
-    let peer = reader.peer_cred()?.uid();
-    ensure!(
-        owner != 0 && owner != own && peer == owner,
-        "unexpected host peer"
-    );
+    ensure!(reader.peer_cred()?.uid() == owner, "unexpected host peer");
     reader.write_all(&frame).await?;
     let mut body = Vec::new();
     reader.take(REPLY as u64 + 1).read_to_end(&mut body).await?;
@@ -657,6 +646,7 @@ mod tests {
         assert_eq!(merge_devices(&Value::Null, &Value::Null, 1.0), json!([]));
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_reader_owned_by_this_uid_is_refused() {
         let dir = std::env::temp_dir().join(format!("host-read-{}", std::process::id()));

@@ -2,7 +2,6 @@
 //! the enrollment witness; grants nothing (service/web/phone/door.rs).
 use daedalus_controller_core::operations::Action;
 
-#[cfg(target_os = "linux")]
 fn preserved_by<T>(
     read: impl FnOnce(&mut daedalus_store::Store, &str) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
@@ -29,7 +28,6 @@ fn preserved_by<T>(
 
 /// The machine an installed phone's token digest names, as the phone API
 /// shows it: its id, its display name (or hostname) and its system.
-#[cfg(target_os = "linux")]
 pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, String)>> {
     let machine = preserved_by(|s, epoch| s.preserved_machine(epoch, digest))?;
     Ok(machine.and_then(|m| {
@@ -44,14 +42,9 @@ pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, 
         Some((text("id")?.into(), name.into(), text("os")?.into()))
     }))
 }
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn preserved(_: &str) -> anyhow::Result<Option<(String, String, String)>> {
-    Ok(None)
-}
 
 /// The paired device its token's digest names, allowed this action now: its id,
 /// and the name its owner approved it under.
-#[cfg(target_os = "linux")]
 pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, String)> {
     use crate::controller::enrollment::host::Host;
     use anyhow::{ensure, Context};
@@ -106,9 +99,4 @@ pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, St
         }
     }
     Ok((id, name))
-}
-
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn device(_: &str, _: &Action) -> anyhow::Result<(String, String)> {
-    anyhow::bail!("no local enrollment")
 }

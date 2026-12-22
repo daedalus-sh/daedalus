@@ -272,5 +272,5 @@ fn the_box_providers_are_a_row_of_the_store() {
     ));
     assert!(write_setting(&mut store, "theme", &value).is_err());
     assert!(setting_holds(&store, "theme", &value).is_err());
-    std::fs::remove_dir_all(&dir).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -62,7 +62,6 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     }
     let mut registry = link::Registry::new(Arc::clone(&shared.events), link::Limits::default());
     registry = registry.with_enrollment_guard(parts.keys.forward())?;
-    #[cfg(target_os = "linux")]
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
     if let Some(host) = &cfg.controller.session_host {
         registry = registry.with_allow_list(host.allow_list.to_path_buf());

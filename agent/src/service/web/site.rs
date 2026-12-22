@@ -572,7 +572,9 @@ async fn zone_list() -> Result<Vec<(String, String, String)>, &'static str> {
         .filter(|p| p.is_absolute())
         .ok_or(NO_TOKEN)?;
     let ask = async {
-        let mut s = tokio::net::UnixStream::connect(&socket).await.ok()?;
+        let mut s = crate::os::neighbours::UnixStream::connect(&socket)
+            .await
+            .ok()?;
         let peer = crate::service::edge::adapter_uid("CLOUDFLARE");
         if peer.is_none() || Some(s.peer_cred().ok()?.uid()) != peer {
             return None;

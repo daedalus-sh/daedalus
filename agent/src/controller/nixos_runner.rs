@@ -7,9 +7,19 @@
 //! plan was read from: nix resolves the document and builds from it in one
 //! evaluation, and refuses it by the same rule (nix/lib/plan/check.nix).
 use super::apply_run::{ask, Reply, Steps};
+use daedalus_controller_core::Unsupported;
 use daedalus_core::plan::{Checked, Need, Observed, Plan, Probe, Runner};
 use serde::Deserialize;
 use serde_json::{json, Value};
+
+/// Whether this system can be a NixOS host at all.
+pub fn here() -> Result<(), Unsupported> {
+    if cfg!(target_os = "linux") {
+        Ok(())
+    } else {
+        Err(Unsupported("run a NixOS host's update"))
+    }
+}
 
 /// How a generation is made live here.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -5,14 +5,12 @@
 //! `wireguard.ts`), and Network › DNS's zone, DNSSEC and records
 //! (`dns-zone.ts`, with the rules of `lib/dns-zone.ts` in `zone.rs`).
 use super::{feed, put, services::num, Path, Result, Value};
+use crate::os::neighbours::UnixStream;
 use anyhow::ensure;
 use daedalus_queries::cloudflare::{Read, REPLY};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
-};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(super) mod sample;
 mod zone;

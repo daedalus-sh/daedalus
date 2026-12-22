@@ -27,6 +27,7 @@ mod sole;
 mod tabs;
 mod viewer;
 use crate::controller::admission::{admits, Caller};
+use crate::os::neighbours::{self, UnixListener, UnixStream};
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::Mode;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
@@ -47,7 +48,6 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    net::{UnixListener, UnixStream},
     sync::{oneshot, Semaphore},
     time::timeout,
 };
@@ -102,7 +102,6 @@ pub(super) struct Server {
 }
 impl Server {
     pub(super) fn start() -> Result<Option<Self>> {
-        use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
         let Some(path) = env::var_os("DAEDALUS_WEB_SOCKET").map(PathBuf::from) else {
             return Ok(None);
         };
@@ -133,28 +132,7 @@ impl Server {
         let edge = super::edge::adapter_uid("EDGE")
             .ok_or_else(|| anyhow::anyhow!("invalid DAEDALUS_EDGE_UID"))?;
         let shared = edge != uid;
-        let closed = if shared { 0o067 } else { 0o077 };
-        let dir = std::fs::symlink_metadata(path.parent().unwrap())?;
-        ensure!(
-            dir.is_dir() && dir.uid() == uid && dir.mode() & closed == 0,
-            "unsafe web socket directory"
-        );
-        if let Ok(meta) = std::fs::symlink_metadata(&path) {
-            ensure!(
-                meta.file_type().is_socket() && meta.uid() == uid,
-                "unsafe web socket"
-            );
-            match std::os::unix::net::UnixStream::connect(&path) {
-                Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                    std::fs::remove_file(&path)?
-                }
-                _ => anyhow::bail!("web socket occupied"),
-            }
-        }
-        let listener = std::os::unix::net::UnixListener::bind(&path)?;
-        let mode = if shared { 0o666 } else { 0o600 };
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))?;
-        listener.set_nonblocking(true)?;
+        let listener = neighbours::bind_private(&path, shared).context("the web socket")?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .max_blocking_threads(4)

@@ -12,10 +12,7 @@ use anyhow::{bail, Context, Result};
 pub fn run(print: bool) -> Result<()> {
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
         .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
-    #[cfg(target_os = "linux")]
     let people = super::authority::open_people(file.as_ref())?;
-    #[cfg(not(target_os = "linux"))]
-    let people = daedalus_people::People::open(file.as_ref())?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;
@@ -102,6 +99,6 @@ mod tests {
         assert_eq!(super::standing(&people, true, until).unwrap(), None);
         let restored = people.recover_with_console(&code, "ana", pw, 5);
         assert!(restored.unwrap().is_ok());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

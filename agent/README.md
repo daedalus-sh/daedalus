@@ -55,12 +55,16 @@ behaviour; each module's header is the reference for its protocol.
 `mode` in config.toml says what the agent is, and `src/core/role.rs` holds
 the one table of what runs for each. A **node** — every machine that joins
 the network — runs all of the above. The **controller** is the box itself:
-NixOS, the same Linux code built with the `controller` feature (no node's
+NixOS, the same code built with the `controller` feature (no node's
 release carries it) and configured by nix. It runs the local socket,
 telemetry, the session (inside the service), the control plane's web front, the
 listener for the machines' links and the metrics page — and no link of its
 own, self-update, keep-awake, app or installer (`install` and `uninstall`
-refuse there). A node's build refuses `mode = "controller"`.
+refuse there). A node's build refuses `mode = "controller"`. The feature builds
+on macOS and Windows too, where nothing runs it yet: what only NixOS has is
+behind the runner (`src/controller/nixos_runner.rs`), what only Linux or unix
+has behind a module that refuses (`none.rs`, `no_*.rs`), always with a typed
+"this system cannot ..." and never a pass.
 
 ## Controller mode
 
@@ -168,7 +172,7 @@ src/
   node/              a machine's side: the link (link.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
                      pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
                      santree's door (santree.rs), self-update (update/)
-  controller/        the box's side, feature `controller`, Linux only: api/, the machines' links (link/),
+  controller/        the box's side, feature `controller`: api/, the machines' links (link/),
                      key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
   api/               the app↔controller contract both sides share: wire.rs, the version, capabilities
   link/              the keys the service follows and their files; wire.rs, the golden tests of the messages
@@ -854,7 +858,8 @@ agent on its version.
 ## Developing
 
 [`gate.sh`](gate.sh) runs, in a throwaway rust container, fmt, clippy for
-Linux with the controller and without it, the app on Linux, Windows (`x86_64-pc-windows-gnu`) and macOS
+Linux with the controller and without it, the app on Linux, the node and the
+controller for Windows (`x86_64-pc-windows-gnu`) and macOS
 (`aarch64-apple-darwin`, with zig as ring's C compiler), the shared crate
 for iOS (`aarch64-apple-ios`, the same zig), the tests with the
 controller's, and the static musl build: `agent/gate.sh

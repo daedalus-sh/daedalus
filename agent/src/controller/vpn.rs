@@ -1,14 +1,14 @@
 //! The controller never holds the provider password. Only an authenticated
 //! machine or device enrollment may request a confined peer from this adapter.
-use crate::node::enroll::Remote;
+use crate::os::neighbours::blocking::UnixStream;
 use anyhow::{ensure, Result};
 use daedalus_core::invitation::Purpose;
-use daedalus_core::tunnel::{parse_wg_key, wg_key};
+use daedalus_core::wireguard::Remote;
+use daedalus_core::wireguard::{parse_wg_key, wg_key};
 use daedalus_store::{ownership::enrollment::preserved::bindings::LegacyPeer, Store};
 use std::{
     io::{Read, Write},
     net::{Shutdown, SocketAddrV4},
-    os::unix::net::UnixStream,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -71,7 +71,7 @@ impl Provider {
         ensure!(!left.is_zero(), "no time left for the VPN");
         let mut pipe = UnixStream::connect(&self.socket)?;
         ensure!(
-            crate::os::peer_uid(&pipe) == Some(self.uid),
+            crate::os::neighbours::peer_uid(&pipe) == Some(self.uid),
             "wrong VPN adapter"
         );
         pipe.set_read_timeout(Some(left))?;
@@ -170,15 +170,9 @@ impl Provider {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use daedalus_store::ownership::{
-        enrollment::Snapshot,
-        machines::{Settled, FAMILY},
-        Admission, Request,
-    };
-    use serde_json::json;
     use std::{
         fs,
         os::unix::{
@@ -230,8 +224,15 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_lost_answer_never_acknowledges_a_legacy_removal() -> Result<()> {
+        use daedalus_store::ownership::{
+            enrollment::Snapshot,
+            machines::{Settled, FAMILY},
+            Admission, Request,
+        };
+        use serde_json::json;
         let root = std::env::temp_dir().join(format!("vpn-adapter-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         let witness = root.join("witness");

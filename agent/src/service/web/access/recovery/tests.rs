@@ -7,7 +7,6 @@
 use super::super::super::*;
 use super::super::*;
 use hyper::Request;
-use tokio::net::UnixStream;
 
 const HOST: &str = "controller.invalid";
 const ORIGIN: &str = "https://controller.invalid";
@@ -52,7 +51,7 @@ fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
 }
 
 async fn send(web: Arc<Web>, req: Request<Body>) -> Response<Incoming> {
-    let (client, server) = UnixStream::pair().unwrap();
+    let (client, server) = tokio::io::duplex(65_536);
     tokio::spawn(async move {
         let service = service_fn(move |req| {
             let web = web.clone();

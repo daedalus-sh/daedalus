@@ -12,7 +12,6 @@ use crate::service::faults;
 use anyhow::Result;
 use daedalus_store::{ownership::machines::Image, Store};
 use serde_json::Value;
-#[cfg(target_os = "linux")]
 use {
     super::device::{device_facts, same_device},
     crate::controller::{authority::Authority, enrollment::host::Host},
@@ -31,36 +30,26 @@ pub(super) enum Binding {
     #[cfg(any(test, feature = "testing"))]
     Unmigrated,
     /// Nothing decided: shown to the owner, and nothing else.
-    #[cfg(target_os = "linux")]
     Waiting,
-    #[cfg(target_os = "linux")]
     Preserved,
-    #[cfg(target_os = "linux")]
     Enrolled([u8; 32]),
-    #[cfg(target_os = "linux")]
-    Device { key: [u8; 32], exchange: [u8; 32] },
+    Device {
+        key: [u8; 32],
+        exchange: [u8; 32],
+    },
 }
 
 impl Binding {
     pub(super) fn device(self) -> bool {
-        #[cfg(target_os = "linux")]
-        if matches!(self, Self::Device { .. }) {
-            return true;
-        }
-        false
+        matches!(self, Self::Device { .. })
     }
     pub(super) fn waits(self) -> bool {
-        #[cfg(target_os = "linux")]
-        if self == Self::Waiting {
-            return true;
-        }
-        false
+        self == Self::Waiting
     }
 }
 
 #[cfg_attr(not(any(test, feature = "testing")), derive(Default))]
 pub(super) struct Guard {
-    #[cfg(target_os = "linux")]
     pub(super) host: Option<HostConfig>,
     /// The link's own tests run without an authority; `new` never does.
     #[cfg(any(test, feature = "testing"))]
@@ -71,7 +60,6 @@ pub(super) struct Guard {
 impl Default for Guard {
     fn default() -> Self {
         Self {
-            #[cfg(target_os = "linux")]
             host: None,
             #[cfg(any(test, feature = "testing"))]
             open: true,
@@ -79,7 +67,6 @@ impl Default for Guard {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(super) struct HostConfig {
     pub(super) authority: PathBuf,
     pub(super) witness: PathBuf,
@@ -87,7 +74,6 @@ pub(super) struct HostConfig {
     pub(super) identity: Identity,
 }
 
-#[cfg(target_os = "linux")]
 impl HostConfig {
     fn configured(identity: Identity) -> Result<Self> {
         let path = |name: &str| {
@@ -177,7 +163,6 @@ impl HostConfig {
     }
 }
 
-#[cfg(target_os = "linux")]
 impl HostConfig {
     /// One decision about a machine, in the store that is there: never one
     /// made for it.
@@ -202,7 +187,6 @@ impl HostConfig {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn facts<'a>(
     exchange: [u8; 32],
     key: &[u8; 32],
@@ -221,14 +205,12 @@ fn facts<'a>(
     }
 }
 
-#[cfg(target_os = "linux")]
 fn rfc3339(at: i64) -> Result<String> {
     Ok(chrono::DateTime::from_timestamp(at, 0)
         .context("a time out of range")?
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
 }
 
-#[cfg(target_os = "linux")]
 fn phone_row(p: &daedalus_store::ownership::enrollment::grants::facts::Phone) -> Result<Value> {
     let facts: Value = serde_json::from_str(&p.facts)?;
     Ok(json!({
@@ -254,7 +236,6 @@ fn phone_row(p: &daedalus_store::ownership::enrollment::grants::facts::Phone) ->
     }))
 }
 
-#[cfg(target_os = "linux")]
 fn configured() -> bool {
     [
         "DAEDALUS_ENROLLMENT_AUTHORITY",
@@ -265,37 +246,33 @@ fn configured() -> bool {
 }
 
 impl Guard {
-    pub(super) fn new(_identity: Identity) -> Result<Self> {
-        #[cfg(target_os = "linux")]
-        {
-            if configured() {
-                let host = HostConfig::configured(_identity)?;
-                let a = Authority::load(&host.authority, &host.identity)?;
-                Store::enrollment_reader(&host.file)?.with_current_sessions(
-                    &host.witness,
-                    a.epoch(),
-                    |_| Ok(()),
-                )?;
-                return Ok(Self {
-                    host: Some(host),
-                    #[cfg(any(test, feature = "testing"))]
-                    open: false,
-                });
-            }
-            if let Some(file) = var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from) {
-                if file.try_exists()? {
-                    ensure!(
-                        !Store::enrollment_reader(&file)?.has_enrollment_witness()?,
-                        "missing machine authority"
-                    );
-                }
+    pub(super) fn new(identity: Identity) -> Result<Self> {
+        if configured() {
+            let host = HostConfig::configured(identity)?;
+            let a = Authority::load(&host.authority, &host.identity)?;
+            Store::enrollment_reader(&host.file)?.with_current_sessions(
+                &host.witness,
+                a.epoch(),
+                |_| Ok(()),
+            )?;
+            return Ok(Self {
+                host: Some(host),
+                #[cfg(any(test, feature = "testing"))]
+                open: false,
+            });
+        }
+        if let Some(file) = var_os("DAEDALUS_CONTROLLER_STORE").map(PathBuf::from) {
+            if file.try_exists()? {
+                ensure!(
+                    !Store::enrollment_reader(&file)?.has_enrollment_witness()?,
+                    "missing machine authority"
+                );
             }
         }
         Ok(Self::none())
     }
     fn none() -> Self {
         Self {
-            #[cfg(target_os = "linux")]
             host: None,
             #[cfg(any(test, feature = "testing"))]
             open: false,
@@ -310,23 +287,16 @@ impl Guard {
         anyhow::bail!("no enrollment authority on this host")
     }
     pub(super) fn enabled(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        if self.host.is_some() {
-            return true;
-        }
-        false
+        self.host.is_some()
     }
-    pub(super) fn serves(&self, _fingerprint: &str) -> bool {
-        #[cfg(target_os = "linux")]
-        if let Some(h) = &self.host {
-            return h.identity.fingerprint() == _fingerprint;
-        }
-        true
+    pub(super) fn serves(&self, fingerprint: &str) -> bool {
+        self.host
+            .as_ref()
+            .is_none_or(|h| h.identity.fingerprint() == fingerprint)
     }
-    pub(super) fn binding(&self, _key: &[u8; 32]) -> Result<Binding> {
-        #[cfg(target_os = "linux")]
+    pub(super) fn binding(&self, key: &[u8; 32]) -> Result<Binding> {
         if let Some(h) = &self.host {
-            return h.binding(_key, None).map(|v| v.0);
+            return h.binding(key, None).map(|v| v.0);
         }
         self.unguarded()
     }
@@ -335,20 +305,19 @@ impl Guard {
     // Ordinary grant checks, including queued commands, cannot create a row.
     pub(super) fn opening(
         &self,
-        _key: &[u8; 32],
-        _hello: &crate::link::wire::Hello,
+        key: &[u8; 32],
+        hello: &crate::link::wire::Hello,
     ) -> Result<(Binding, bool)> {
-        #[cfg(target_os = "linux")]
         if let Some(h) = &self.host {
             use crate::link::wire::NodeKind;
-            let light = _hello.kind == Some(NodeKind::Light);
+            let light = hello.kind == Some(NodeKind::Light);
             ensure!(
-                _hello.node_id == node_id_of(_key)
-                    && light == matches!(_hello.os.as_str(), "ios" | "ipados"),
+                hello.node_id == node_id_of(key)
+                    && light == matches!(hello.os.as_str(), "ios" | "ipados"),
                 "wrong link greeting"
             );
             let (binding, missing) = h.binding(
-                _key,
+                key,
                 Some(if light {
                     Purpose::Device
                 } else {
@@ -357,14 +326,14 @@ impl Guard {
             )?;
             if matches!(binding, Binding::Enrolled(_) | Binding::Waiting) {
                 ensure!(
-                    matches!(_hello.kind, None | Some(NodeKind::Agent))
-                        && matches!(_hello.os.as_str(), "macos" | "windows" | "linux"),
+                    matches!(hello.kind, None | Some(NodeKind::Agent))
+                        && matches!(hello.os.as_str(), "macos" | "windows" | "linux"),
                     "wrong machine hello"
                 );
             }
             if let (Binding::Enrolled(exchange), true) = (binding, missing) {
                 h.decide(|store, scope| {
-                    store.join_machine(&h.witness, scope, facts(exchange, _key, _hello))
+                    store.join_machine(&h.witness, scope, facts(exchange, key, hello))
                 })?;
             }
             return Ok((binding, missing));
@@ -375,7 +344,6 @@ impl Guard {
     /// The owner behind `session` approved the waiting `key`; the machine's
     /// facts are the ones it said in its own hello. The store checks the
     /// session, the key and that nothing was decided meanwhile.
-    #[cfg(target_os = "linux")]
     pub(super) fn approve(
         &self,
         key: &[u8; 32],
@@ -405,14 +373,13 @@ impl Guard {
     /// The six digits for a waiting connection of `key`, and the nonce they
     /// come from: drawn now, so after the key was proved. Every connection
     /// here was served this authority's own key (`serves`).
-    pub(super) fn pairing(&self, _key: &[u8; 32]) -> Option<(String, String)> {
-        #[cfg(target_os = "linux")]
+    pub(super) fn pairing(&self, key: &[u8; 32]) -> Option<(String, String)> {
         if let Some(h) = &self.host {
             let mut nonce = [0; 32];
             rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut nonce);
             let code = daedalus_core::pairing_code::pairing_code(
                 &h.identity.public_key().to_bytes(),
-                _key,
+                key,
                 &nonce,
             );
             return Some((hex::encode(nonce), code));
@@ -420,7 +387,6 @@ impl Guard {
         None
     }
 
-    #[cfg(target_os = "linux")]
     pub(super) fn device_report<T>(
         &self,
         key: &[u8; 32],
@@ -441,7 +407,6 @@ impl Guard {
 
     /// What the phone behind this exact grant last said, kept for its page,
     /// and when it was heard. `detail` is the registry's (`NodeDetail`).
-    #[cfg(target_os = "linux")]
     pub(super) fn keep_phone(&self, exchange: &[u8; 32], detail: &Value) -> Result<()> {
         let h = self.host.as_ref().context("no device authority")?;
         patient(|| {
@@ -476,7 +441,6 @@ impl Guard {
     /// machines table reads, so one page draws both. It is no row of that
     /// table: nothing that decides or sends anything for a machine sees it.
     pub(super) fn phones(&self) -> Result<Vec<Value>> {
-        #[cfg(target_os = "linux")]
         if let Some(h) = &self.host {
             return patient(|| {
                 let mut db = Store::enrollment_reader(&h.file)?;
@@ -493,13 +457,12 @@ impl Guard {
     /// The tunnel an approved machine asks for over its link, for the
     /// enrollment it was admitted under. A machine kept from before the
     /// grants has none to hang a tunnel on.
-    #[cfg(target_os = "linux")]
     pub(super) fn tunnel(
         &self,
         key: &[u8; 32],
         binding: Binding,
         peer: &str,
-    ) -> Result<crate::node::enroll::Remote> {
+    ) -> Result<daedalus_core::wireguard::Remote> {
         let h = self.host.as_ref().context("no machine authority")?;
         let Binding::Enrolled(exchange) = binding else {
             anyhow::bail!("not an enrolled machine");
@@ -515,7 +478,6 @@ impl Guard {
             .machine_tunnel(key, &exchange, peer, &provider)
     }
 
-    #[cfg(target_os = "linux")]
     pub(super) fn leave_device(&self, key: &[u8; 32], exchange: &[u8; 32]) -> Result<()> {
         let h = self.host.as_ref().context("no device authority")?;
         ensure!(h.file.symlink_metadata()?.is_file(), "missing device store");
@@ -529,7 +491,6 @@ impl Guard {
             return true;
         }
         let checked = match binding {
-            #[cfg(target_os = "linux")]
             Binding::Device {
                 key: peer,
                 exchange,
@@ -539,7 +500,6 @@ impl Guard {
                 }
                 self.device_report(key, &exchange, || binding)
             }
-            #[cfg(target_os = "linux")]
             Binding::Waiting => {
                 let host = || self.host.as_ref().context("no machine authority");
                 match patient(|| host()?.waits(key)) {
@@ -595,7 +555,6 @@ pub(crate) fn write_machines(
     run: i64,
     rows: &[(String, Option<Image>)],
 ) -> Result<()> {
-    #[cfg(target_os = "linux")]
     if configured() {
         let id =
             crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;

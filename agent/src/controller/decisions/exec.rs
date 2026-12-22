@@ -213,7 +213,6 @@ pub fn run(
         effects.refresh_runner_pins();
         effects.after_decision();
     }
-    #[cfg(target_os = "linux")]
     if steps
         .iter()
         .any(|step| matches!(step, Step::DeleteNode { .. } | Step::SetRevoked { .. }))

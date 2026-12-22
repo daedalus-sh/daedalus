@@ -74,7 +74,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

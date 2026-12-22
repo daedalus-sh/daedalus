@@ -489,7 +489,9 @@ fn an_empty_value_is_null() {
     assert_eq!(non_empty(Some(&J::str("26.11"))), json!("26.11"));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
+// Linux: other file systems refuse a name that is not UTF-8.
 fn a_secret_file_s_name_is_read_as_readdir_gave_it_to_the_app() {
     use std::os::unix::ffi::OsStrExt;
     let dir = scratch("lossy-names");

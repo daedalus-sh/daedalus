@@ -51,7 +51,7 @@ fn detail_ends_by_the_manifest_and_the_owner_deletes_the_rest() -> Result<()> {
     assert_eq!(rows(&store, ROWS)?, 0);
     assert!(heard().is_none() && forgotten() > before);
     assert!(forget(&mut store, "nobody").is_err());
-    std::fs::remove_dir_all(dir)?;
+    let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
 

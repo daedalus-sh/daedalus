@@ -93,9 +93,12 @@ pub mod runs;
 
 #[cfg(target_os = "linux")]
 pub mod helper;
-
+#[cfg(not(target_os = "linux"))]
+pub mod none;
 #[cfg(target_os = "linux")]
 pub mod outcome;
+#[cfg(not(target_os = "linux"))]
+pub use none::{self as helper, self as outcome};
 
 /// The longest request line read: the largest payload, JSON-escaped, and
 /// room for the rest.

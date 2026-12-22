@@ -5,13 +5,12 @@
 use super::*;
 use daedalus_updates::{claude, version};
 use serde_json::Value;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 mod candidate;
 mod engine;
 pub mod site_migration;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
 struct Run<S> {
@@ -36,11 +35,7 @@ fn create_journal(dir: &Path, header: &Header, stamp: &str) -> Result<File> {
     if !crate::controller::root::valid_id(id) {
         bail!("invalid update run ID");
     }
-    let mut journal = File::options()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(dir.join(format!("maintenance-{id}.jsonl")))
+    let mut journal = crate::os::create_private(&dir.join(format!("maintenance-{id}.jsonl")))
         .context("cannot start update journal, check for a previous attempt")?;
     append(&mut journal, &json!({"header":header,"stamp":stamp}))?;
     File::open(dir)?.sync_all()?;
@@ -59,13 +54,7 @@ impl<S: Steps> Run<S> {
     fn workspace(&mut self) -> Result<()> {
         // The shell creates this file as the operator. Keep a non-following,
         // read-only fd for the full mutation, across every shell callback.
-        let file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(self.workspaces.join(".lock"))?;
-        if !file.metadata()?.is_file() {
-            bail!("invalid lock file");
-        }
+        let file = crate::os::neighbours::open_plain(&self.workspaces.join(".lock"))?;
         let since = Instant::now();
         loop {
             match file.try_lock() {
@@ -151,16 +140,8 @@ impl<S: Steps> Host for Run<S> {
         }
         if matches!(effect, Effect::FlakeUpdate { .. }) && self.site_lock.is_none() {
             let path = std::env::var_os("SITE_LOCK").ok_or(Lost)?;
-            let file = File::options()
-                .read(true)
-                .write(true)
-                .truncate(false)
-                .create(true)
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(path)
-                .map_err(|_| Lost)?;
-            if !file.metadata().map_err(|_| Lost)?.is_file() || file.try_lock().is_err() {
+            let file = crate::os::neighbours::open_lock(path.as_ref()).map_err(|_| Lost)?;
+            if file.try_lock().is_err() {
                 return Ok(Reply::Err("the site is being edited".into()));
             }
             self.site_lock = Some(file);

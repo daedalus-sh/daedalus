@@ -53,7 +53,7 @@ fn routes_are_closed() {
 }
 
 async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Response<Incoming> {
-    let (client, server) = UnixStream::pair().unwrap();
+    let (client, server) = tokio::io::duplex(65_536);
     tokio::spawn(async move {
         let service = service_fn(move |req| {
             let web = web.clone();
@@ -93,9 +93,10 @@ async fn send(web: Arc<Web>, host: &str, origin: &str, revision: &str) -> Respon
 
 /// `sent` of a body announced as `length` long: the status line, though the
 /// rest of the body never comes.
+#[cfg(target_os = "linux")]
 async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> String {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let (client, server) = UnixStream::pair().unwrap();
+    let (client, server) = tokio::io::duplex(65_536);
     // In the caller's task: the gate's test settings are task-local.
     let serve = async move {
         let service = service_fn(move |req| {
@@ -132,6 +133,7 @@ async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> St
 
 /// A stranger's body is refused before it is held: `/mcp` and the phone's
 /// door ask for the token first.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_large_body_is_refused_early() {
     let web = fixture();

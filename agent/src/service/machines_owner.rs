@@ -68,7 +68,6 @@ fn run(config: &Config, stop: &AtomicBool) {
     let mut last: Option<String> = None;
     let mut store: Option<Store> = None;
     let mut doubt: Option<String> = None;
-    #[cfg(target_os = "linux")]
     let mut refreshed = 0;
     let mut ticks = tail::Ticks::default();
     let mut expired: Option<Instant> = None;
@@ -95,7 +94,6 @@ fn run(config: &Config, stop: &AtomicBool) {
                 store = Some(Store::open(&config.store)?);
             }
             let s = store.as_mut().expect("opened above");
-            #[cfg(target_os = "linux")]
             let joined = if s.has_enrollment_witness()? {
                 // Whether a join landed since the last refresh.
                 Some(s.journalled_join(refreshed)?)
@@ -110,7 +108,6 @@ fn run(config: &Config, stop: &AtomicBool) {
                     tracing::info!(rows, "game detail past its 90 days deleted");
                 }
             }
-            #[cfg(target_os = "linux")]
             if let Some(joined) = joined {
                 refresh(&mut refreshed, joined, || {
                     let api = super::web::machines::api()
@@ -147,7 +144,6 @@ fn run(config: &Config, stop: &AtomicBool) {
 
 /// Re-read the desired set only after a join landed in the journal. A controller
 /// restart repeats this idempotent sync; it never repeats a machine write.
-#[cfg(target_os = "linux")]
 fn refresh(
     last: &mut i64,
     (head, joined): (i64, bool),
@@ -160,7 +156,6 @@ fn refresh(
     Ok(())
 }
 
-#[cfg(all(test, target_os = "linux"))]
 #[test]
 fn desired_refresh_waits_for_a_join_and_retries_only_the_read() -> anyhow::Result<()> {
     let mut last = 0;

@@ -3,20 +3,20 @@
 //! patch paths come from the candidate. Nix still validates the resolved
 //! options, private settings, effective network plan and vault references.
 //! Commit these changes and flake.lock together or discard the entire copy.
+use crate::os::neighbours::open_plain;
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
+    fs,
     io::{ErrorKind, Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
 
 mod schema;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 mod unique;
 
@@ -111,16 +111,11 @@ fn directory(path: &Path) -> Result<()> {
 }
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>> {
-    let file = match File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let file = match open_plain(path) {
         Ok(f) => f,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
     };
-    ensure!(file.metadata()?.is_file(), "expected a regular site file");
     let mut bytes = Vec::new();
     file.take(LIMIT + 1).read_to_end(&mut bytes)?;
     ensure!(bytes.len() as u64 <= LIMIT, "oversized site input");
@@ -343,11 +338,7 @@ pub fn migrate(candidate_engine: &Path, staged_checkout: &Path) -> Result<Migrat
     for c in &plan.changes {
         let path = staged_checkout.join(c.file.path());
         let tmp = path.with_extension("json.migrating");
-        let mut out = File::options()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        let mut out = crate::os::create_private(&tmp)?;
         out.write_all(&c.after)?;
         out.sync_all()?;
         fs::rename(tmp, path)?;

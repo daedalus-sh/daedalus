@@ -165,7 +165,7 @@ pub(in crate::service::web) fn own(
 }
 
 /// A recheck answering `principals` in turn, then None (a revoked token).
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(in crate::service::web) fn answering(principals: Vec<Option<String>>) -> Recheck {
     let left = std::sync::Arc::new(std::sync::Mutex::new(principals.into_iter()));
     std::sync::Arc::new(move || {

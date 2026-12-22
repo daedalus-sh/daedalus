@@ -1,15 +1,12 @@
 //! Absence of the socket setting disables just the hook, independently
 //! of the scheduler, passive copy and ownership transfer.
 use super::serve;
+use crate::os::neighbours;
 use anyhow::{ensure, Context, Result};
 use daedalus_deploy::{ledger::Ledger, webhook::owned};
 use std::{
     env,
-    os::unix::{
-        fs::{FileTypeExt, MetadataExt, PermissionsExt},
-        net::{UnixListener, UnixStream},
-    },
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Condvar, Mutex},
     time::Duration,
 };
@@ -73,31 +70,6 @@ impl Writer {
     }
 }
 
-fn bind(path: &Path, uid: u32) -> Result<UnixListener> {
-    ensure!(path.is_absolute(), "absolute webhook path required");
-    let dir = std::fs::symlink_metadata(path.parent().context("webhook directory")?)?;
-    ensure!(
-        dir.is_dir() && dir.uid() == uid && dir.mode() & 0o067 == 0,
-        "unsafe webhook socket directory"
-    );
-    if let Ok(meta) = std::fs::symlink_metadata(path) {
-        ensure!(
-            meta.file_type().is_socket() && meta.uid() == uid,
-            "unsafe webhook socket"
-        );
-        match UnixStream::connect(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                std::fs::remove_file(path)?
-            }
-            _ => anyhow::bail!("webhook socket occupied"),
-        }
-    }
-    let listener = UnixListener::bind(path)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
-    listener.set_nonblocking(true)?;
-    Ok(listener)
-}
-
 pub(in crate::service) struct Server {
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -130,7 +102,7 @@ pub(in crate::service) fn start(ready: bool) -> Result<Option<Server>> {
             .into(),
     };
     writer.ready()?;
-    let listener = bind(Path::new(&path), uid)?;
+    let listener = neighbours::bind_private(path.as_ref(), true).context("the webhook socket")?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .max_blocking_threads(4)
@@ -140,7 +112,7 @@ pub(in crate::service) fn start(ready: bool) -> Result<Option<Server>> {
         .name("deploy-webhook".into())
         .spawn(move || {
             let result: Result<()> = rt.block_on(async move {
-                let listener = tokio::net::UnixListener::from_std(listener)?;
+                let listener = neighbours::UnixListener::from_std(listener)?;
                 let probe=writer.clone();
                 let delivery = move |e| writer.deliver(e);
                 tokio::select! {_=&mut done=>Ok(()),r=serve(listener,peer,delivery,move||probe.ready())=>r}

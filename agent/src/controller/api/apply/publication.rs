@@ -332,6 +332,58 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn a_registration_is_the_file_and_its_base() {
+        let req = apps::RegisterRequest {
+            apps_json: "fixture".into(),
+            actor: "operator".into(),
+            summary: "add".into(),
+            commit: true.into(),
+        };
+        let wire: Value = serde_json::from_str(&registration_payload(&req, "head", "sha")).unwrap();
+        assert_eq!(wire["files"]["apps.json"], "fixture");
+        assert_eq!(wire["base"], json!({"head":"head","apps":"sha"}));
+        assert!(wire.get("appsJson").is_none());
+    }
+
+    fn app(name: &str, id: &str) -> String {
+        json!({
+            "id": id, "name": name, "stage": "lab", "awaiting_image": false,
+            "managed_in_nix": false, "source_mode": "registry", "image": null,
+            "hostname": null, "postgres": true, "object_storage": false, "litellm": false,
+            "prometheus": false, "mail": false, "deploy_enable": true, "auth_mode": "none",
+            "auth_health_path": null, "auth_isolated": false, "auth_allowed_groups": ["admins"],
+            "auth_bypass_rule": null, "egress_container": null, "egress_host_port": null,
+            "limit_cpus": 1.5, "limit_memory_mb": 512, "limit_pids": null, "description": "",
+            "notes": {"b": "2", "aa": "1"}, "github_repo_id": 42, "build_strategy": "auto",
+            "build_publish": "live", "railpack_env": {}, "build_on_box": true,
+            "created_at": "2026-12-01T10:00:00.123456+00:00",
+            "updated_at": "2026-12-02T10:00:00.987654+00:00"
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn owned_records_render_the_same_managed_bytes_without_storage_metadata() {
+        let apps = daedalus_deploy::projection::registry(
+            &[app("demo", "6f0d1c1e-0000-4000-8000-000000000001")],
+            &[],
+            &[],
+        )
+        .unwrap();
+        let (records, text) = render(&apps, &Default::default()).unwrap();
+        assert!(records[0].get("id").is_none());
+        assert!(records[0].get("githubRepoId").is_none());
+        assert!(text.starts_with(render::registry::MANAGED));
+        assert_eq!(render::registry::render(&records).unwrap(), text.as_bytes());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod settled {
+    use super::*;
+    use serde_json::json;
+
     const RUN: &str = "0123456789abcdef";
     const NEXT: &str = "fedcba9876543210";
     const NEW: &str = "the registry with the new app";
@@ -341,7 +393,7 @@ mod tests {
     /// reads its paths from the environment.
     #[test]
     fn a_registration_nobody_saw_end_is_settled() {
-        let name = "controller::api::apply::publication::tests::settles_in_its_own_process";
+        let name = "controller::api::apply::publication::settled::settles_in_its_own_process";
         let dir = std::env::temp_dir().join(format!("registration-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
@@ -495,51 +547,5 @@ mod tests {
         assert_eq!(open(), None);
         assert_eq!(written(b"the old registry", &sha), Observation::NotApplied);
         assert_eq!(written(NEW.as_bytes(), &sha), Observation::Applied);
-    }
-
-    #[test]
-    fn a_registration_is_the_file_and_its_base() {
-        let req = apps::RegisterRequest {
-            apps_json: "fixture".into(),
-            actor: "operator".into(),
-            summary: "add".into(),
-            commit: true.into(),
-        };
-        let wire: Value = serde_json::from_str(&registration_payload(&req, "head", "sha")).unwrap();
-        assert_eq!(wire["files"]["apps.json"], "fixture");
-        assert_eq!(wire["base"], json!({"head":"head","apps":"sha"}));
-        assert!(wire.get("appsJson").is_none());
-    }
-
-    fn app(name: &str, id: &str) -> String {
-        json!({
-            "id": id, "name": name, "stage": "lab", "awaiting_image": false,
-            "managed_in_nix": false, "source_mode": "registry", "image": null,
-            "hostname": null, "postgres": true, "object_storage": false, "litellm": false,
-            "prometheus": false, "mail": false, "deploy_enable": true, "auth_mode": "none",
-            "auth_health_path": null, "auth_isolated": false, "auth_allowed_groups": ["admins"],
-            "auth_bypass_rule": null, "egress_container": null, "egress_host_port": null,
-            "limit_cpus": 1.5, "limit_memory_mb": 512, "limit_pids": null, "description": "",
-            "notes": {"b": "2", "aa": "1"}, "github_repo_id": 42, "build_strategy": "auto",
-            "build_publish": "live", "railpack_env": {}, "build_on_box": true,
-            "created_at": "2026-12-01T10:00:00.123456+00:00",
-            "updated_at": "2026-12-02T10:00:00.987654+00:00"
-        })
-        .to_string()
-    }
-
-    #[test]
-    fn owned_records_render_the_same_managed_bytes_without_storage_metadata() {
-        let apps = daedalus_deploy::projection::registry(
-            &[app("demo", "6f0d1c1e-0000-4000-8000-000000000001")],
-            &[],
-            &[],
-        )
-        .unwrap();
-        let (records, text) = render(&apps, &Default::default()).unwrap();
-        assert!(records[0].get("id").is_none());
-        assert!(records[0].get("githubRepoId").is_none());
-        assert!(text.starts_with(render::registry::MANAGED));
-        assert_eq!(render::registry::render(&records).unwrap(), text.as_bytes());
     }
 }

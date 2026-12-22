@@ -6,10 +6,10 @@
 //! /repos/<account>/<name>/actions/runs/<id>`. Without it the job waits, as
 //! Node's does with no token.
 use super::{Judged, RunFacts};
+use crate::os::neighbours::blocking::UnixStream;
 use daedalus_queries::runners::REPLY;
 use daedalus_queries::runners::{Answer, Ask};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 /// The reader's own four seconds, and slack.
@@ -26,7 +26,7 @@ pub(super) fn judge(repo: &str, run: i64) -> Judged {
         let mut s = UnixStream::connect(&socket).ok()?;
         // The reader is the adapter nix names, never whoever took the path.
         let uid: u32 = std::env::var("DAEDALUS_RUNNERS_UID").ok()?.parse().ok()?;
-        if crate::os::peer_uid(&s) != Some(uid) {
+        if crate::os::neighbours::peer_uid(&s) != Some(uid) {
             return None;
         }
         s.set_read_timeout(Some(WAIT)).ok()?;

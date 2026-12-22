@@ -152,7 +152,10 @@ async fn a_missing_document_says_where_it_was_looked_for() {
             door::read("daedalus://docs/builds"),
         )
         .await;
-    assert!(text.contains("BUILDS.md is not readable at /nonexistent/BUILDS.md."));
+    let at = std::path::Path::new("/nonexistent").join("BUILDS.md");
+    let at = serde_json::to_string(&at).unwrap();
+    let at = format!("BUILDS.md is not readable at {}.", at.trim_matches('"'));
+    assert!(text.contains(&at));
     assert!(text.starts_with(
         r#"{"contents":[{"uri":"daedalus://docs/builds","mimeType":"text/markdown","text":"#
     ));

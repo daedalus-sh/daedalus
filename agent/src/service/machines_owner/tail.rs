@@ -650,8 +650,8 @@ pub(super) fn pin_held(held: Option<&Value>, pin: &Value) -> bool {
 fn ask_feeds(socket: &Path, request: &daedalus_queries::release::wire::Request) -> Option<Value> {
     use std::io::{Read, Write};
     let limit = daedalus_queries::release::wire::MAX_REPLY;
-    let mut s = std::os::unix::net::UnixStream::connect(socket).ok()?;
-    let peer = crate::os::peer_uid(&s)?;
+    let mut s = crate::os::neighbours::blocking::UnixStream::connect(socket).ok()?;
+    let peer = crate::os::neighbours::peer_uid(&s)?;
     (Some(peer) == crate::service::edge::adapter_uid("FEEDS")).then_some(())?;
     s.set_read_timeout(Some(Duration::from_secs(32))).ok()?;
     s.set_write_timeout(Some(Duration::from_secs(32))).ok()?;

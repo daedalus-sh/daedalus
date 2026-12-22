@@ -28,9 +28,10 @@ name = "daedalus-agent"
 path = "src/bin/daedalus-agent.rs"
 
 [features]
-# The controller: the agent on the box (controller/), Linux only. Nix builds
-# it with this; a node's release does not.
-controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder"]
+# The controller: the agent on the box (controller/). It builds on every
+# system and refuses by name what one cannot do yet; Nix builds it for the box
+# with this, and a node's release has none of it.
+controller = ["dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder", "dep:webpki-roots", "dep:subtle"]
 # Registries that link machines without an enrollment authority, for a test
 # crate outside this one (session-host/interop). Never in a build that ships.
 testing = []
@@ -43,6 +44,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"], opti
 hyper = { version = "1", features = ["http1", "server", "client"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 http-body-util = { version = "0.1", optional = true }
+# Its web door: tokens compared in constant time.
+subtle = { version = "2", optional = true }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "fs", "macros", "io-util"], optional = true }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
 daedalus-controller-core = { path = "controller-core", optional = true }
@@ -91,14 +94,12 @@ regex-automata = { version = "0.4", default-features = false, features = ["std",
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 zeroize = "1"
 
-[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-# The controller's web door: tokens compared in constant time.
-subtle = "2"
-
 # Windows and macOS: the OS's own TLS (SChannel, Security.framework) rather
 # than rustls: the machine's trust store decides, and no C crypto library
 # has to be cross-compiled to check a target from another OS.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+# The controller's own TLS client (service/web/nodes/gateway/http.rs).
+webpki-roots = { version = "0.26", optional = true }
 ureq = { version = "2", default-features = false, features = ["json", "gzip", "native-tls"] }
 native-tls = "0.2"
 
@@ -182,8 +183,6 @@ webpki-roots = "0.26"
 # stand behind this crate's.
 daedalus-core = { path = "core", features = ["ts", "testing"] }
 ts-rs = { version = "12", default-features = false, features = ["serde-compat", "serde-json-impl", "no-serde-warnings"] }
-
-[target.'cfg(target_os = "linux")'.dev-dependencies]
 # Another connection holding the store, for the link's test of waiting it out.
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Enrollment rows staged for the joining tests; the shipped store cannot.

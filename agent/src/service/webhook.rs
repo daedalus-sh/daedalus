@@ -1,5 +1,6 @@
 //! Dedicated edge socket for 6.8.4. The caller binds a private socket and
 //! supplies the controller's single deploy writer. No fallback to Node.
+use crate::os::neighbours::{UnixListener, UnixStream};
 use anyhow::{ensure, Result};
 use daedalus_deploy::webhook::{accept::Envelope, Answer};
 use daedalus_edge_protocol::webhook::{HELLO, MAX_FRAME, MAX_REPLY, READY};
@@ -10,7 +11,6 @@ pub(super) use server::{start, wake_scheduler, Server};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
     sync::Mutex,
     time::timeout,
 };
@@ -90,7 +90,7 @@ where
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use serde_json::Value;

@@ -239,7 +239,6 @@ fn log_tail(dir: Option<&std::path::Path>, id: &str) -> OJson {
 }
 pub(super) fn log_tail_bytes(dir: Option<&std::path::Path>, id: &str, limit: u64) -> OJson {
     use std::io::{Read, Seek, SeekFrom};
-    use std::os::unix::fs::OpenOptionsExt;
     let none = || {
         OJson::obj(vec![
             ("available", OJson::Bool(false)),
@@ -254,15 +253,8 @@ pub(super) fn log_tail_bytes(dir: Option<&std::path::Path>, id: &str, limit: u64
         return none();
     };
     let read = || -> std::io::Result<(Vec<u8>, u64, u64)> {
-        let mut file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(dir.join(format!("{id}.log")))?;
-        let meta = file.metadata()?;
-        if !meta.is_file() {
-            return Err(std::io::ErrorKind::InvalidInput.into());
-        }
-        let size = meta.len();
+        let mut file = crate::os::neighbours::open_plain(&dir.join(format!("{id}.log")))?;
+        let size = file.metadata()?.len();
         let length = size.min(limit.clamp(1, 1_048_576));
         let start = size - length;
         file.seek(SeekFrom::Start(start))?;
@@ -304,6 +296,7 @@ mod tests {
         assert_eq!(tail["sizeBytes"], log.len());
         // A link is never followed, and an id that could name anything else
         // is never opened.
+        #[cfg(unix)]
         std::os::unix::fs::symlink(dir.join(format!("{id}.log")), dir.join("aa.log")).unwrap();
         assert_eq!(log_tail(Some(&dir), "aa").value()["available"], false);
         assert_eq!(log_tail(Some(&dir), "../x").value()["available"], false);

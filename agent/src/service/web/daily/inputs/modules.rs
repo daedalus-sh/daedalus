@@ -10,14 +10,11 @@
 //! what its own failed read gives while the controller names the input
 //! (`controllerInput`), as every input does (`inputs.rs`).
 use super::{feed, put, without_partial, Path, Result, Spec, Value};
+use crate::os::neighbours::{neighbour, UnixStream};
 use anyhow::{ensure, Context};
 use daedalus_queries::service::reader::{Read, Request, REPLY};
 use daedalus_queries::service::routes;
-use std::os::unix::fs::MetadataExt;
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
-};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// One read, from the reader serving `socket`: the projection's `data`. The
 /// container runs as the modules adapter's uid (`DAEDALUS_MODULES_UID`); the
@@ -30,10 +27,7 @@ pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
     let mut reader = UnixStream::connect(socket).await?;
     let uid = reader.peer_cred()?.uid();
     let expected = if read.on_host() {
-        let dir = socket.parent().context("no modules directory")?;
-        let owner = tokio::fs::metadata(dir).await?.uid();
-        let own = tokio::fs::metadata("/proc/self").await?.uid();
-        (owner != 0 && owner != own).then_some(owner)
+        Some(neighbour(socket)?)
     } else {
         crate::service::edge::adapter_uid("MODULES")
     };

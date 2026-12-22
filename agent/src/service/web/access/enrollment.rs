@@ -10,13 +10,10 @@
 //! device that asks for no tunnel reaches the box on its own network alone.
 //! Until the approval nothing here opens the store or calls the VPN.
 use super::{super::refuse, *};
-use crate::{
-    controller::{
-        authority::Authority,
-        enrollment::{host::Host, tickets::Tickets},
-        vpn::Provider,
-    },
-    node::enroll::Remote,
+use crate::controller::{
+    authority::Authority,
+    enrollment::{host::Host, tickets::Tickets},
+    vpn::Provider,
 };
 use anyhow::ensure;
 use daedalus_core::{
@@ -25,6 +22,7 @@ use daedalus_core::{
     joining::{
         Ask, Claim, PickUp, ASK, CHALLENGE as PAIR_CHALLENGE, CLAIM, PICK_UP, REDEEM as PAIR_REDEEM,
     },
+    wireguard::Remote,
 };
 use daedalus_store::Store;
 use std::path::PathBuf;
@@ -383,5 +381,39 @@ impl Enrollment {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod requests {
+    use super::*;
+    use hyper::Request as Http;
+
+    #[test]
+    fn no_browser_credentials_or_query_or_legacy_callback() {
+        assert!(!owns("/api/agent/enroll"));
+        assert!(!owns("/api/agent/enroll/redeem/"));
+        for header in [
+            "origin",
+            "sec-fetch-site",
+            "authorization",
+            "cookie",
+            "content-encoding",
+            "x-reader-token",
+        ] {
+            let req = Http::head(CHALLENGE)
+                .header(header, "present")
+                .body(())
+                .unwrap();
+            assert!(parse(&req.into_parts().0, &[]).is_err());
+        }
+        for req in [
+            Http::get(CHALLENGE),
+            Http::head(REDEEM),
+            Http::head(format!("{CHALLENGE}?other")),
+            Http::post(REDEEM),
+        ] {
+            assert!(parse(&req.body(()).unwrap().into_parts().0, &[]).is_err());
+        }
+    }
+}

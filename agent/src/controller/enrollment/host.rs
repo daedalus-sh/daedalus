@@ -1,4 +1,4 @@
-//! Linux endpoint boundary. The host config supplies the authority's paths
+//! Endpoint boundary. The host config supplies the authority's paths
 //! and the controller identity. Each call independently
 //! checks the outside record and holds both locks through the entire action.
 //! A failure does not fall back to local transport or a previous decision.
@@ -6,9 +6,9 @@ use super::{
     grants::{Link, MachineMessage},
     *,
 };
-use crate::{controller::authority::Authority, node::enroll::Remote};
+use crate::controller::authority::Authority;
 use daedalus_controller_core::operations::Action;
-use daedalus_core::invitation::Receipt;
+use daedalus_core::{invitation::Receipt, wireguard::Remote};
 use daedalus_store::ownership::enrollment::grants::manager::Record;
 use std::{
     path::Path,

@@ -4,11 +4,11 @@
 use super::{host::Host, Approval, Invitation, Purpose, Role, Store};
 use crate::{controller::authority::open_people, identity};
 use anyhow::{anyhow, bail, ensure, Result};
+use daedalus_controller_core::Unsupported;
 use daedalus_people::{People, Token, PASSWORD_MAX};
 use std::{
-    env, fs,
+    env,
     io::Write,
-    os::unix::fs::MetadataExt,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -16,8 +16,9 @@ use terminal::Terminal;
 use zeroize::Zeroizing;
 
 pub mod manage;
+#[cfg_attr(not(target_os = "linux"), path = "issuance/terminal/none.rs")]
 mod terminal;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;
 
 /// The host revalidates the session, recipient and exact approved role
@@ -40,9 +41,17 @@ fn path(name: &str) -> Result<PathBuf> {
     Ok(p)
 }
 
+fn own_terminal() -> Result<Terminal> {
+    Terminal::open().map_err(|e| {
+        if e.is::<Unsupported>() {
+            return e;
+        }
+        anyhow!("use your own interactive SSH terminal without redirection")
+    })
+}
+
 pub fn run_ssh() -> Result<()> {
-    let mut tty = Terminal::open()
-        .map_err(|_| anyhow!("use your own interactive SSH terminal without redirection"))?;
+    let mut tty = own_terminal()?;
     with_session(&mut tty, confirm).map_err(|_| anyhow!("invitation refused or interrupted"))
 }
 
@@ -51,8 +60,7 @@ fn with_session(
     action: impl FnOnce(&mut Terminal, &People, &Token, &mut Host<'_>) -> Result<()>,
 ) -> Result<()> {
     let file = path("DAEDALUS_CONTROLLER_STORE")?;
-    let meta = file.symlink_metadata()?;
-    ensure!(meta.is_file() && meta.uid() == fs::metadata("/proc/self")?.uid());
+    ensure!(crate::os::neighbours::is_own_file(&file)?);
     let authority = path("DAEDALUS_ENROLLMENT_AUTHORITY")?;
     let witness = path("DAEDALUS_ENROLLMENT_WITNESS")?;
     let identity =

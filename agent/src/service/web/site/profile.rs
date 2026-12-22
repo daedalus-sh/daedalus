@@ -137,7 +137,7 @@ async fn pocket_host(ctx: &Context) -> Option<String> {
 /// One request through the reader's account door.
 async fn door(socket: &Path, request: &account::Request) -> anyhow::Result<account::Reply> {
     anyhow::ensure!(socket.is_absolute(), "missing services socket");
-    let mut reader = tokio::net::UnixStream::connect(socket).await?;
+    let mut reader = crate::os::neighbours::UnixStream::connect(socket).await?;
     let peer = crate::service::edge::adapter_uid("SERVICES");
     anyhow::ensure!(
         peer.is_some() && Some(reader.peer_cred()?.uid()) == peer,

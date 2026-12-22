@@ -42,23 +42,27 @@ fn main() {
         // The image machine running an image update (wave 6.7.4): root's
         // unit, through host/image-run.sh, never a person.
         #[cfg(feature = "controller")]
-        "image-update" => match daedalus_agent::controller::image_update::run(rest) {
+        "image-update" => match on_nixos(daedalus_agent::controller::image_update::run, rest) {
             Ok(0) => Ok(()),
             Ok(code) => std::process::exit(code),
             Err(e) => Err(e),
         },
         #[cfg(feature = "controller")]
-        "engine-migrate" => {
-            daedalus_agent::controller::image_update::maintenance::site_migration::run(rest)
-        }
+        "engine-migrate" => on_nixos(
+            daedalus_agent::controller::image_update::maintenance::site_migration::run,
+            rest,
+        ),
         #[cfg(feature = "controller")]
-        "maintenance-update" => daedalus_agent::controller::image_update::maintenance::run(rest),
+        "maintenance-update" => on_nixos(
+            daedalus_agent::controller::image_update::maintenance::run,
+            rest,
+        ),
         #[cfg(feature = "controller")]
-        "planned-restart" => daedalus_agent::controller::image_update::restart::run(rest),
+        "planned-restart" => on_nixos(daedalus_agent::controller::image_update::restart::run, rest),
         // The Apply's NixOS adapter (wave 6.5.6): root's unit, through
         // host/apply-run.sh, never a person.
         #[cfg(feature = "controller")]
-        "apply-run" => daedalus_agent::controller::apply_run::run(rest),
+        "apply-run" => on_nixos(daedalus_agent::controller::apply_run::run, rest),
         "update" => update_cmd(rest),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts
@@ -120,6 +124,13 @@ fn print_help() {
     );
 }
 
+/// A step of a NixOS host's own units: refused by name anywhere else.
+#[cfg(feature = "controller")]
+fn on_nixos<T>(run: fn(&[String]) -> Result<T>, args: &[String]) -> Result<T> {
+    daedalus_agent::controller::nixos_runner::here()?;
+    run(args)
+}
+
 #[cfg(feature = "controller")]
 fn root_helper(args: &[String]) -> Result<()> {
     daedalus_agent::controller::root::helper::main(args)
@@ -141,7 +152,6 @@ fn outcome(args: &[String]) -> Result<()> {
 /// is off: the switch, not this verb, creates the people tables.
 #[cfg(feature = "controller")]
 fn access_cmd(args: &[String]) -> Result<()> {
-    #[cfg(target_os = "linux")]
     if let [cmd, action] = args {
         // The MCP tokens' revocation witness, written again.
         if cmd == "mcp" && action == "reseal" {
@@ -156,7 +166,6 @@ fn access_cmd(args: &[String]) -> Result<()> {
             return daedalus_agent::controller::access_repair::run(action);
         }
     }
-    #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "grants") {
         return daedalus_agent::controller::enrollment::issuance::manage::run_ssh();
     }
@@ -169,7 +178,6 @@ fn access_cmd(args: &[String]) -> Result<()> {
             _ => bail!("usage: daedalus-agent access console [print]"),
         }
     }
-    #[cfg(target_os = "linux")]
     if matches!(args, [v] if v == "invite") {
         return daedalus_agent::controller::enrollment::issuance::run_ssh();
     }
@@ -178,10 +186,7 @@ fn access_cmd(args: &[String]) -> Result<()> {
     }
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
         .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
-    #[cfg(target_os = "linux")]
     let people = daedalus_agent::controller::authority::open_people(file.as_ref())?;
-    #[cfg(not(target_os = "linux"))]
-    let people = daedalus_people::People::open(file.as_ref())?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;

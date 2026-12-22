@@ -737,6 +737,7 @@ mod tests {
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
         assert!(!r.headers().contains_key(CHALLENGE));
     }
+    #[cfg(unix)]
     #[tokio::test]
     async fn compose_only_one_granted_read() {
         let path = env::temp_dir().join(format!("daily-{}.sock", OsRng.next_u64()));
@@ -856,6 +857,7 @@ mod tests {
         );
         assert_eq!(label(&chrono::Utc, &p).unwrap().to_string(), "2026-01-01");
     }
+    #[cfg(unix)]
     #[tokio::test]
     async fn an_invalid_projection_fails_closed() {
         let (core, mut edge) = UnixStream::pair().unwrap();
@@ -871,6 +873,7 @@ mod tests {
         );
         job.await.unwrap();
     }
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_reader_that_hangs_up_first_is_metrics_unavailable() {
         // Closed before reading the grant (the reader found no metrics and

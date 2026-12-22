@@ -67,7 +67,7 @@ mod tests {
             converge(&mut store)?;
             assert!(store.machines()?.is_empty());
         }
-        std::fs::remove_dir_all(&dir)?;
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

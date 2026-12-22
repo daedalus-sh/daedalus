@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::json;
 use std::path::PathBuf;
+#[cfg(unix)]
 use tokio::net::UnixListener;
 
 tokio::task_local! {
@@ -42,6 +43,7 @@ fn ctx(export: Option<PathBuf>) -> Context {
 
 /// A stand-in services reader: answers each request with the next reply
 /// and hands back every request it took.
+#[cfg(unix)]
 async fn reader(
     dir: &Path,
     replies: Vec<account::Reply>,
@@ -70,6 +72,7 @@ async fn reader(
     });
     (socket, rx)
 }
+#[cfg(unix)]
 fn answered(status: u16, body: Value) -> account::Reply {
     account::Reply::Answered {
         status,
@@ -84,6 +87,7 @@ async fn run<F: std::future::Future<Output = Reply>>(
     SOCKET.scope(socket, WHO.scope(who, f)).await
 }
 
+#[cfg(unix)]
 fn user(id: &str) -> Value {
     json!({
         "id": id, "username": "ana", "email": "ana@example.org", "emailVerified": true,
@@ -134,6 +138,7 @@ async fn nobody_and_an_unlinked_person_are_told_so_and_pocket_id_is_never_asked(
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_linked_person_reads_their_account_in_the_apps_shape() {
     let _turn = CACHE.lock().await;
@@ -169,6 +174,7 @@ async fn a_linked_person_reads_their_account_in_the_apps_shape() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn pocket_id_down_or_missing_is_a_reason_on_this_page_alone() {
     let _turn = CACHE.lock().await;
@@ -242,6 +248,7 @@ async fn pocket_id_down_or_missing_is_a_reason_on_this_page_alone() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_save_resends_the_three_booleans_as_read_and_reads_back() {
     let _turn = CACHE.lock().await;
@@ -284,6 +291,7 @@ async fn a_save_resends_the_three_booleans_as_read_and_reads_back() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_save_is_refused_before_it_could_reset_a_flag_or_touch_ldap() {
     let _turn = CACHE.lock().await;
@@ -396,6 +404,7 @@ async fn a_picture_is_png_or_jpeg_base64_of_at_most_5_mb() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_picture_upload_and_reset_go_to_the_linked_account_and_bump_its_version() {
     let _turn = CACHE.lock().await;
@@ -478,6 +487,7 @@ async fn the_operator_is_the_identity_exports_or_blank() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
 async fn picture(
     c: &Context,
     socket: Option<PathBuf>,
@@ -495,6 +505,7 @@ async fn picture(
     (status, headers, body)
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn the_picture_is_the_linked_accounts_or_a_bare_404() {
     let _turn = CACHE.lock().await;

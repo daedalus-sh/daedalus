@@ -4,6 +4,7 @@ use super::*;
 use crate::core::config::Mode;
 use crate::core::role::Role;
 use crate::link::LinkState;
+use daedalus_core::wireguard::PeerConfig;
 
 fn fp(n: u8) -> String {
     crate::identity::format_fingerprint(&[n; 32])

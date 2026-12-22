@@ -5,7 +5,7 @@
 //! as CI's container does.
 use super::*;
 use std::fs;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 
 struct Dir(PathBuf);
 impl Drop for Dir {

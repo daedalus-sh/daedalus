@@ -3,9 +3,9 @@
 //! enrollment, never cached permission. Every use needs the current authority.
 use super::*;
 use crate::controller::admission::{admits, Caller};
-use crate::node::enroll::Remote;
 use daedalus_controller_core::operations::Action;
 use daedalus_core::invitation::Receipt;
+use daedalus_core::wireguard::Remote;
 use daedalus_store::ownership::enrollment::grants::{Authority, Claim, Grant};
 
 pub struct Link {
@@ -82,13 +82,12 @@ impl<'a> Controller<'a> {
     /// The serialized provider adapter must read back the configured peer
     /// and confinement before returning. A mismatched peer never gets a
     /// receipt or an application grant.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub fn enroll_remote(
         &mut self,
         p: Proven,
         clock: impl FnMut() -> i64,
-        configure: impl FnOnce(&[u8; 32], &str) -> Result<crate::node::enroll::Remote>,
-    ) -> Result<Receipt<crate::node::enroll::Remote>> {
+        configure: impl FnOnce(&[u8; 32], &str) -> Result<daedalus_core::wireguard::Remote>,
+    ) -> Result<Receipt<daedalus_core::wireguard::Remote>> {
         ensure!(p.tunnel_peer().is_some(), "local enrollment forbids VPN");
         let exchange = p.proof.challenge.exchange()?;
         self.provision(p, clock, |peer| {

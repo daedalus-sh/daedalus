@@ -128,7 +128,7 @@ pub fn start(identity: Identity, stop: &Shutdown) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) fn poll_without_provider(host: &super::host::Host<'_>, file: PathBuf) -> Result<()> {
     Worker {
         authority: host.authority.to_owned(),

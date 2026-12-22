@@ -99,7 +99,7 @@ mod tests {
             usize::from(answer.is_some())
         );
         assert!(data.lines().count() >= host.steps.1.len());
-        fs::remove_dir_all(dir).unwrap();
+        let _ = fs::remove_dir_all(dir);
         (answer, host.steps.1)
     }
     #[test]

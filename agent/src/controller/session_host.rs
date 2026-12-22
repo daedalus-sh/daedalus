@@ -231,12 +231,8 @@ impl AllowList {
         if !meta.file_type().is_file() || meta.len() != bytes.len() as u64 {
             return false;
         }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if Some(meta.uid()) != crate::os::own_uid() || meta.mode() & 0o777 != 0o600 {
-                return false;
-            }
+        if !crate::os::neighbours::is_private(&meta) {
+            return false;
         }
         std::fs::read(&self.path).is_ok_and(|have| have == bytes)
     }
@@ -303,15 +299,8 @@ fn look(path: &Path) -> Look {
     if let Err(e) = crate::private::check_owner(path) {
         return unread(format!("{e:#}"));
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if meta.mode() & 0o022 != 0 {
-            return unread(format!(
-                "mode {:o} is group/other-writable",
-                meta.mode() & 0o777
-            ));
-        }
+    if let Err(e) = crate::os::neighbours::closed_to_others(&meta) {
+        return unread(e.to_string());
     }
     let written = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     match std::fs::read(path) {

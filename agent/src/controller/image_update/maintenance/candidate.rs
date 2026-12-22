@@ -2,7 +2,6 @@
 //! against the Nix registry and compare the complete request, including
 //! unchanged fields. This covers the browser, MCP and direct root requests.
 use super::*;
-use std::os::unix::fs::MetadataExt;
 
 pub(super) struct Guard {
     source: version::Candidate,
@@ -51,18 +50,7 @@ impl Guard {
         if !path.is_absolute() {
             bail!("invalid candidate path")
         }
-        let file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
-            .open(path)?;
-        let meta = file.metadata()?;
-        if !meta.is_file()
-            || meta.uid() != self.source.uid
-            || meta.mode() & 0o022 != 0
-            || meta.len() > MAX
-        {
-            bail!("untrusted candidate");
-        }
+        let file = crate::os::neighbours::open_plain_of(path, self.source.uid)?;
         let mut bytes = Vec::new();
         file.take(MAX + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MAX {

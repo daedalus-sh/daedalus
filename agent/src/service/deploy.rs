@@ -46,7 +46,7 @@ pub(super) struct Door {
 
 static DOOR: OnceLock<Arc<Door>> = OnceLock::new();
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(super) fn fixture_door(store: PathBuf) {
     assert!(DOOR.set(Arc::new(Door { store })).is_ok());
 }

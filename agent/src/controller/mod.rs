@@ -5,23 +5,19 @@
 //! (session_host.rs), the relay to the root helper and the helper itself
 //! (root/), and the metrics page Prometheus scrapes (metrics_page.rs).
 
-#[cfg(target_os = "linux")]
 pub mod access_repair;
 pub mod actions_watched;
 pub(crate) mod admission;
 pub mod api;
 pub mod apply_run;
-#[cfg(target_os = "linux")]
 pub mod authority;
 pub mod console_code;
 pub mod decisions;
 pub mod enrollment;
-#[cfg(target_os = "linux")]
 pub mod first_start;
 pub mod image_update;
 pub mod link;
 pub mod machines;
-#[cfg(target_os = "linux")]
 pub mod mcp_reseal;
 pub mod metrics_page;
 pub mod nixos_runner;
@@ -30,5 +26,4 @@ pub mod root;
 pub mod roster;
 pub mod rotation;
 pub mod session_host;
-#[cfg(target_os = "linux")]
 pub mod vpn;

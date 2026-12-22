@@ -4,11 +4,14 @@ use daedalus_core::{identity::Identity, tunnel::wg_key};
 use daedalus_store::ownership::enrollment::Snapshot;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{File, Permissions},
+    fs::{self, File, Permissions},
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd},
-        unix::{fs::PermissionsExt, process::CommandExt},
+        unix::{
+            fs::{MetadataExt, PermissionsExt},
+            process::CommandExt,
+        },
     },
     process::{Child, Command, Stdio},
     ptr::null_mut,
@@ -259,11 +262,11 @@ fn join_mac(
     site: &str,
 ) -> Result<()> {
     use crate::controller::enrollment::tests::exchange;
-    use crate::node::enroll::Remote;
     use daedalus_core::tunnel::{
         enrollment::{LocalKey, PeerConfig},
         testbox::{BOX, MACHINE},
     };
+    use daedalus_core::wireguard::Remote;
     let fingerprint = host.identity.fingerprint();
     let host = std::cell::RefCell::new(host);
     let (pin, ..) = exchange(

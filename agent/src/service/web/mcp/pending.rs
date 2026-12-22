@@ -178,10 +178,6 @@ pub(super) fn updates_pending(ctx: &Context, _: J, _: bool) -> Run<'_> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use tokio::{
-        io::{AsyncReadExt, AsyncWriteExt},
-        net::UnixListener,
-    };
     #[test]
     fn missing_snapshots_do_not_manufacture_current_versions() {
         let queue = reports::parse(r#"[{"container":"z"},{"container":"a"}]"#).unwrap();
@@ -198,9 +194,14 @@ mod tests {
             r#"{"version":"2","release":"1","codeName":"sample","revision":null,"kernel":"3","stateVersion":"4"}"#
         );
     }
+    #[cfg(unix)]
     #[tokio::test]
     async fn claude_asks_the_fixed_feed_for_the_running_server() -> anyhow::Result<()> {
         use std::os::unix::fs::DirBuilderExt;
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::UnixListener,
+        };
         let dir = std::env::temp_dir().join(format!("mcp-pending-{}", std::process::id()));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
         let socket = dir.join("feed");

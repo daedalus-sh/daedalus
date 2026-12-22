@@ -256,15 +256,8 @@ mod tests {
 #[cfg(test)]
 mod reads {
     use super::*;
-    use crate::service::web::daily::diagnostics;
-    use daedalus_queries::loki::diagnostics::{Reply, Request as Query, INPUT};
     use http_body_util::BodyExt;
     use serde_json::{json, Value};
-    use std::{os::unix::fs::DirBuilderExt, time::Duration};
-    use tokio::{
-        io::{AsyncReadExt, AsyncWriteExt},
-        net::UnixListener,
-    };
 
     fn read(id: u8) -> Value {
         json!({"jsonrpc":"2.0","method":"tools/call","id":id,"params":{"name":"logs.search","arguments":{"container":"demo"}}})
@@ -305,8 +298,16 @@ mod reads {
             );
         }
     }
+    #[cfg(unix)]
     #[tokio::test]
     async fn log_grant_is_checked_before_and_after_each_query() -> anyhow::Result<()> {
+        use crate::service::web::daily::diagnostics;
+        use daedalus_queries::loki::diagnostics::{Reply, Request as Query, INPUT};
+        use std::{os::unix::fs::DirBuilderExt, time::Duration};
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::UnixListener,
+        };
         let denied = "Diagnostic authorization unavailable.";
         let batch = json!([read(1), read(2)]);
         let absent = answer(batch.clone()).await;

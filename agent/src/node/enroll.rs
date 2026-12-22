@@ -31,8 +31,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-
 use crate::core::config::Config;
 use crate::core::paths;
 use crate::core::shared::Shared;
@@ -40,21 +38,13 @@ use crate::ipc::door::Peer;
 use crate::ipc::rpc::{ApiError, ErrorCode};
 use crate::net::Dialer;
 use crate::node::tunnel::{Settings, Tunnel};
-use daedalus_core::tunnel::enrollment::{LocalKey, PeerConfig};
+use daedalus_core::tunnel::enrollment::LocalKey;
+pub use daedalus_core::wireguard::Remote;
 
 /// How long a leaving machine waits for the controller's acknowledgement.
 pub const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// How long the box has to make a tunnel (controller/vpn.rs allows 7 s).
 const TUNNEL_WAIT: Duration = Duration::from_secs(10);
-
-/// The box's end of a tunnel: where its link is inside it, and the peer it
-/// made for the key it was sent. Holds a preshared key: never logged.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Remote {
-    pub address: std::net::SocketAddrV4,
-    pub peer: PeerConfig,
-}
 
 /// The files that say which box this machine is on and how it gets there:
 /// the data directory's (`Files::here`), or a test's.

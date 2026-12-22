@@ -245,7 +245,6 @@ pub(super) struct Reg {
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
     /// When each approved machine last asked for a tunnel.
-    #[cfg(target_os = "linux")]
     tunnels: HashMap<String, Instant>,
 }
 
@@ -723,7 +722,6 @@ impl Registry {
     /// key they were shown. Only a key that waits here now, whole: false
     /// when `id` waits with another key, or does not wait, and then nothing
     /// is written.
-    #[cfg(target_os = "linux")]
     pub fn approve(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
         let mut applied = self.apply.lock_ok();
         let hello = {
@@ -747,7 +745,6 @@ impl Registry {
     /// "Not mine": the waiting link of this exact key ends, and its address
     /// brings no unknown key for `TURNED_AWAY`. Nothing is written, and no
     /// decided machine there is touched. False when that key waits no more.
-    #[cfg(target_os = "linux")]
     pub fn turn_away(&self, id: &str, key: &[u8; 32]) -> bool {
         let mut reg = self.lock();
         let Some(bucket) = reg
@@ -775,14 +772,13 @@ impl Registry {
     /// A tunnel for the approved machine `id` (enroll.rs), for the WireGuard
     /// key it sent. Once a minute each: the box holds the enrollment writer
     /// while the VPN works.
-    #[cfg(target_os = "linux")]
     pub(super) fn tunnel(
         &self,
         id: &str,
         key: &[u8; 32],
         grant: Binding,
         p: Value,
-    ) -> Result<crate::node::enroll::Remote, ApiError> {
+    ) -> Result<daedalus_core::wireguard::Remote, ApiError> {
         let ask: crate::link::wire::TunnelRequest = serde_json::from_value(p)
             .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("tunnel: {e}")))?;
         {
@@ -1253,7 +1249,6 @@ impl Registry {
     /// Keep what a phone paired with a code last said (grants.rs). It
     /// decides nothing, so a write that fails never ends the link: the next
     /// report writes it.
-    #[cfg(target_os = "linux")]
     pub(super) fn keep_phone(&self, id: &str, exchange: &[u8; 32]) {
         let kept = self
             .get(id, true)

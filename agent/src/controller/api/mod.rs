@@ -268,7 +268,6 @@ impl Api {
     /// The registry's `approve`: an owner's decision on a machine that
     /// waits, asked by the sign-in's door alone (web/access/machine.rs),
     /// which has just read their password. No [`ApiRequest`] reaches it.
-    #[cfg(target_os = "linux")]
     pub fn approve_machine(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
         self.shared
             .nodes()
@@ -277,7 +276,6 @@ impl Api {
     }
 
     /// The registry's `turn_away`, asked by the same door.
-    #[cfg(target_os = "linux")]
     pub fn turn_away_machine(&self, id: &str, key: &[u8; 32]) -> Result<bool> {
         Ok(self
             .shared

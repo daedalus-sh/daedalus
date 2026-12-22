@@ -31,7 +31,6 @@ use std::{
     env,
     fs::Metadata,
     io::ErrorKind,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -104,9 +103,9 @@ impl Site {
     }
 
     fn state(&self) -> Result<State> {
-        if let Some(m) = present(&self.marker())? {
+        if present(&self.marker())?.is_some() {
             ensure!(
-                m.is_file() && m.uid() == 0,
+                crate::os::neighbours::is_file_of(&self.marker(), 0)?,
                 "the first-start marker is not root's"
             );
             return Ok(State::Resume);
@@ -212,5 +211,5 @@ impl Site {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

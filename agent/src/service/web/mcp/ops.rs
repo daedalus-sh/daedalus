@@ -695,7 +695,7 @@ mod tests {
             said.starts_with(r#"[{"table":"league_games","rows":0,"bytes":0},{"table":"league_frames","rows":1,"bytes":19},"#),
             "{said}"
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

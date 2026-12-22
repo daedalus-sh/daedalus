@@ -1,7 +1,7 @@
 use super::*;
 use daedalus_core::{
     joining::{Ticket, Waiting},
-    tunnel::wg_key,
+    wireguard::wg_key,
 };
 
 const ME: [u8; 32] = [4; 32];

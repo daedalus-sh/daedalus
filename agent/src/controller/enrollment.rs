@@ -15,12 +15,9 @@ use daedalus_store::{
     Store,
 };
 
-#[cfg(target_os = "linux")]
 pub mod cleanup;
 pub mod grants;
-#[cfg(target_os = "linux")]
 pub mod host;
-#[cfg(target_os = "linux")]
 pub mod issuance;
 pub mod tickets;
 
@@ -61,16 +58,12 @@ impl Proven {
 }
 /// A WireGuard key in its one spelling, and not the application key again.
 fn check_peer(peer: &str, key: &[u8; 32]) -> Result<()> {
-    ensure!(peer.len() == 44, "invalid tunnel peer");
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        use daedalus_core::tunnel::{parse_wg_key, wg_key};
-        let bytes = parse_wg_key(peer).map_err(|_| anyhow::anyhow!("invalid tunnel peer"))?;
-        ensure!(
-            wg_key(&bytes) == *peer && bytes != [0; 32] && bytes != *key,
-            "invalid tunnel peer"
-        );
-    }
+    use daedalus_core::wireguard::{parse_wg_key, wg_key};
+    let bytes = parse_wg_key(peer).map_err(|_| anyhow::anyhow!("invalid tunnel peer"))?;
+    ensure!(
+        wg_key(&bytes) == *peer && bytes != [0; 32] && bytes != *key,
+        "invalid tunnel peer"
+    );
     Ok(())
 }
 impl Controller<'_> {
@@ -190,5 +183,6 @@ impl Controller<'_> {
         Ok(Proven { proof })
     }
 }
+// They run a real tunnel, which Windows has not.
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests;

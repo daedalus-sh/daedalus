@@ -6,12 +6,11 @@ use super::*;
 use crate::controller::vpn::Provider;
 use daedalus_store::ownership::enrollment::grants::manager::Record;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(super) mod tests;
 
 pub fn run_ssh() -> Result<()> {
-    let mut tty = Terminal::open()
-        .map_err(|_| anyhow!("use your own interactive SSH terminal without redirection"))?;
+    let mut tty = own_terminal()?;
     with_session(&mut tty, review)
         .map_err(|_| anyhow!("grant action refused or interrupted; check the current list"))
 }

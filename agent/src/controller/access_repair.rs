@@ -16,21 +16,18 @@
 //! What was revoked after an older store was written is nowhere on record,
 //! so `list` shows what stands and since when; the operator revokes again.
 use super::authority::{self, Authority};
+use crate::os::neighbours::is_own_file;
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{ownership::witness::repair::Standing, Store};
-use std::{env, fmt::Write, fs::File, os::unix::fs::MetadataExt, path::PathBuf};
+use std::{env, fmt::Write, fs::File, path::PathBuf};
 
 pub fn run(step: &str) -> Result<()> {
     let file = env::var_os("DAEDALUS_CONTROLLER_STORE")
         .map(PathBuf::from)
         .context("DAEDALUS_CONTROLLER_STORE names the controller's store")?;
-    let meta = file
-        .symlink_metadata()
+    let own = is_own_file(&file)
         .with_context(|| format!("no store at {}: restore it first", file.display()))?;
-    ensure!(
-        meta.is_file() && meta.uid() == std::fs::metadata("/proc/self")?.uid(),
-        "the store is not this user's own file"
-    );
+    ensure!(own, "the store is not this user's own file");
     let (root, witness) =
         authority::binding()?.context("this host names no enrollment authority")?;
     let mut store = Store::open(&file)?;

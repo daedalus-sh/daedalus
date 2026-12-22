@@ -27,8 +27,9 @@
 //!   the verbs — a unix socket, a named pipe on Windows — with the peer the
 //!   kernel names and whom it may serve (ipc/local/); and the controller's API,
 //!   a unix socket served to this process's own uid
-//!   by its peer credentials, made and cleaned up (api/; unix.rs — Windows
-//!   is never a controller and refuses);
+//!   by its peer credentials, made and cleaned up (api/; unix.rs), and the
+//!   sockets it shares with its neighbours (neighbours.rs; no_neighbours.rs
+//!   refuses on Windows);
 //! - Claude Code: the command's file names, whether the login is in the
 //!   keychain, a live session's process (its CPU, memory and command line
 //!   on every OS — /proc, libproc, the process's own counters on Windows —
@@ -98,9 +99,10 @@ pub use imp::{connect_local, local_allowed, local_socket_path, serve_local, Loca
 pub use self::unix::user_name;
 #[cfg(unix)]
 pub use imp::{operator_allowed, operator_uid};
-// who is on the other end of a blocking unix socket (controller/api/apply.rs)
-#[cfg(unix)]
-pub use self::unix::peer_uid;
+// the controller's neighbours: sockets whose peer the kernel names, files whose owner counts
+#[cfg(feature = "controller")]
+#[cfg_attr(windows, path = "no_neighbours.rs")]
+pub mod neighbours;
 // Claude Code
 pub use imp::{claude_holder, claude_keychain_login, process_stats, CLAUDE_CLI_NAMES};
 

@@ -37,7 +37,6 @@ const WAITING_WINDOW: Duration = Duration::from_secs(10);
 /// the same ones.
 const CODE_DRAWS: usize = 8;
 /// How often a phone that only says it is there is written down as heard.
-#[cfg(target_os = "linux")]
 const KEEP_EVERY: Duration = Duration::from_secs(60);
 
 /// The listener: accepting until dropped.
@@ -351,11 +350,11 @@ fn converse(
     served: &Served,
     stop: &AtomicBool,
     current: impl Fn() -> bool,
-    _key: &[u8; 32],
-    _grant: super::grants::Binding,
+    key: &[u8; 32],
+    grant: super::grants::Binding,
 ) -> &'static str {
     const EXPIRED: &str = "machine enrollment no longer current";
-    let waits = _grant.waits();
+    let waits = grant.waits();
     let mut checked: Option<Instant> = None;
     let mut current = || {
         if waits && checked.is_some_and(|at| at.elapsed() < WAITING_CHECK) {
@@ -386,7 +385,6 @@ fn converse(
     let mut heard = Instant::now();
     let mut said = Instant::now();
     let mut rotation_sent: Option<u64> = None;
-    #[cfg(target_os = "linux")]
     let mut kept: Option<Instant> = None;
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -471,8 +469,7 @@ fn converse(
                     registry.record(id, conn_id, name::HB, Value::Null);
                     continue;
                 }
-                #[cfg(target_os = "linux")]
-                if let super::grants::Binding::Device { key, exchange } = _grant {
+                if let super::grants::Binding::Device { key, exchange } = grant {
                     // The iOS light client reports its own documents and can
                     // leave. Never forward device traffic to machine handlers.
                     match incoming {
@@ -551,9 +548,8 @@ fn converse(
                         }
                         said = Instant::now();
                     }
-                    #[cfg(target_os = "linux")]
                     Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::TUNNEL => {
-                        let line = match registry.tunnel(id, _key, _grant, p) {
+                        let line = match registry.tunnel(id, key, grant, p) {
                             Ok(remote) => Response::ok(rid, &remote),
                             Err(e) => Response::err(Some(rid), e),
                         };

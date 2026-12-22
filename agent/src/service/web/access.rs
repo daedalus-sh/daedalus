@@ -101,7 +101,6 @@ pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str
 }
 
 pub(super) struct Gate {
-    #[cfg(target_os = "linux")]
     enrollment: Option<Arc<enrollment::Enrollment>>,
     /// Empty while the store would not open: each request that needs it
     /// tries again, and answers 503 until it does.
@@ -213,7 +212,6 @@ impl Gate {
             file,
             ..Self::new(people, origin)
         };
-        #[cfg(target_os = "linux")]
         let gate = Self {
             enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
                 tracing::error!("enrollment unavailable");
@@ -227,7 +225,6 @@ impl Gate {
         Self {
             people: OnceCell::new_with(people),
             file: PathBuf::new(),
-            #[cfg(target_os = "linux")]
             enrollment: None,
             secure: origin.starts_with("https://"),
             origin: origin.into(),
@@ -375,7 +372,6 @@ impl Gate {
     }
 
     async fn answer(&self, parts: Parts, body: Incoming) -> Result<Response<Body>> {
-        #[cfg(target_os = "linux")]
         if enrollment::owns(parts.uri.path()) {
             let Some(enrollment) = self.enrollment.as_ref() else {
                 return Ok(super::refuse(StatusCode::NOT_FOUND));
@@ -591,12 +587,10 @@ impl Gate {
                     Err(r) => refused(&r),
                 })
             }
-            #[cfg(target_os = "linux")]
             ("machine/approve" | "machine/refuse", _, true) => {
                 self.decide_machine(&parts, body, people, path == "machine/approve")
                     .await
             }
-            #[cfg(target_os = "linux")]
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
@@ -817,7 +811,6 @@ pub(super) fn retired(path: &str) -> Option<Response<Body>> {
 /// Whether the path is this door's. The pages
 /// beside it (`/access`, `/access/sign-in`, …) are the app's.
 pub(super) fn owns(path: &str) -> bool {
-    #[cfg(target_os = "linux")]
     if enrollment::owns(path) {
         return true;
     }
@@ -837,11 +830,8 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
     form.get(name).cloned().unwrap_or_default()
 }
 
-#[cfg(target_os = "linux")]
 mod enrollment;
-#[cfg(target_os = "linux")]
 mod machine;
-#[cfg(target_os = "linux")]
 mod phones;
 mod recovery;
 #[cfg(test)]

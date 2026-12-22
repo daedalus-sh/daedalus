@@ -731,6 +731,6 @@ mod tests {
             rust.as_bytes(),
             fewer.as_bytes()
         ));
-        std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

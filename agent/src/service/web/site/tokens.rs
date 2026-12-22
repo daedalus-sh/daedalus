@@ -47,7 +47,9 @@ async fn check_cloudflare(token: String) -> Result<Vec<String>, String> {
         .filter(|p| p.is_absolute())
         .ok_or(NO_ANSWER)?;
     let ask = async {
-        let mut s = tokio::net::UnixStream::connect(&socket).await.ok()?;
+        let mut s = crate::os::neighbours::UnixStream::connect(&socket)
+            .await
+            .ok()?;
         let peer = crate::service::edge::adapter_uid("CLOUDFLARE");
         if peer.is_none() || Some(s.peer_cred().ok()?.uid()) != peer {
             return None;
@@ -90,8 +92,8 @@ fn check_vercel(token: String) -> Result<String, String> {
             .ok()?
             .parse()
             .ok()?;
-        let mut s = std::os::unix::net::UnixStream::connect(socket).ok()?;
-        if crate::os::peer_uid(&s) != Some(uid) {
+        let mut s = crate::os::neighbours::blocking::UnixStream::connect(socket).ok()?;
+        if crate::os::neighbours::peer_uid(&s) != Some(uid) {
             return None;
         }
         s.set_read_timeout(Some(VC_WAIT)).ok()?;

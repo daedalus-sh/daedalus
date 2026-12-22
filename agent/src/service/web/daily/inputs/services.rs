@@ -5,6 +5,7 @@
 //! the closed projections the reader answers with
 //! (`daedalus_queries::services`).
 use super::{put, without_partial, Path, Result, Value};
+use crate::os::neighbours::UnixStream;
 use anyhow::ensure;
 use daedalus_queries::services::{Read, REPLY};
 use serde_json::json;
@@ -14,7 +15,6 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
     sync::Semaphore,
 };
 
@@ -304,6 +304,7 @@ mod tests {
 
     /// A reader of four slots, as `edge/src/listener.rs` keeps them, asked
     /// more at once than it holds: every read is answered.
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_page_never_asks_more_at_once_than_the_reader_serves() -> Result<()> {
         let socket = std::env::temp_dir().join(format!("services-{}.sock", std::process::id()));

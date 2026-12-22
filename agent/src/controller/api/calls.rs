@@ -41,11 +41,9 @@ pub(crate) fn declared(
     ask(&request, service.on_host)
 }
 
-#[cfg(target_os = "linux")]
 fn ask(request: &CallRequest, on_host: bool) -> Option<serde_json::Value> {
+    use crate::os::neighbours::{blocking::UnixStream, neighbour, peer_uid};
     use std::io::{Read, Write};
-    use std::os::unix::fs::MetadataExt;
-    use std::os::unix::net::UnixStream;
     use std::time::Duration;
     let socket = std::env::var_os(if on_host {
         "DAEDALUS_MODULES_HOST_SOCKET"
@@ -53,10 +51,8 @@ fn ask(request: &CallRequest, on_host: bool) -> Option<serde_json::Value> {
         "DAEDALUS_MODULES_SOCKET"
     })?;
     let socket = std::path::PathBuf::from(socket);
-    let own = std::fs::metadata("/proc/self").ok()?.uid();
     let expected = if on_host {
-        let owner = std::fs::metadata(socket.parent()?).ok()?.uid();
-        (owner != 0 && owner != own).then_some(owner)?
+        neighbour(&socket).ok()?
     } else {
         match std::env::var("DAEDALUS_MODULES_UID") {
             Ok(v) => v.parse().ok().filter(|u| *u != 0)?,
@@ -80,31 +76,4 @@ fn ask(request: &CallRequest, on_host: bool) -> Option<serde_json::Value> {
         return None;
     }
     serde_json::from_slice(&body).ok()
-}
-
-#[cfg(target_os = "linux")]
-fn peer_uid(stream: &std::os::unix::net::UnixStream) -> Option<u32> {
-    use std::os::fd::AsRawFd;
-    let mut cred = libc::ucred {
-        pid: 0,
-        uid: 0,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: SO_PEERCRED fills a ucred of the length given.
-    let rc = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&mut cred as *mut libc::ucred).cast(),
-            &mut len,
-        )
-    };
-    (rc == 0).then_some(cred.uid)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn ask(_: &CallRequest, _: bool) -> Option<serde_json::Value> {
-    None
 }

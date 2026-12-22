@@ -105,6 +105,7 @@ mod tests {
     // A real pair of fills against a disposable local reader. The tunnel
     // socket fails before a release feed can be requested. A second config
     // read would receive a refusal instead of the first list of names.
+    #[cfg(unix)]
     #[tokio::test]
     async fn independent_dispatch_and_tunnel_failure_keep_the_first_config() {
         use super::super::super::{configured, fill_direct};

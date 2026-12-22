@@ -221,7 +221,7 @@ pub(in crate::service::web) async fn populate(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     #[tokio::test]

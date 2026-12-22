@@ -403,7 +403,9 @@ pub(super) fn decode_site(v: Option<&Value>) -> Option<NixosQuery> {
 pub(super) async fn ask<T: DeserializeOwned>(socket: &Path, request: &Request) -> Option<T> {
     let body = serde_json::to_vec(request).ok()?;
     let exchange = async {
-        let mut stream = tokio::net::UnixStream::connect(socket).await.ok()?;
+        let mut stream = crate::os::neighbours::UnixStream::connect(socket)
+            .await
+            .ok()?;
         // The reader runs as a user of its own (`DAEDALUS_FEEDS_UID`): a
         // socket served by anyone else is not answered.
         let peer = stream.peer_cred().ok()?.uid();
@@ -518,7 +520,7 @@ pub(super) async fn nixos_release(ctx: &Context, value: Value) -> Reply {
     output(&release)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     //! Against Node, with the edge reader's frozen fixture (`agent/edge/src/
     //! feed/fixtures/feeds.json`, recorded until 6.2.4 removed Node's readers):
@@ -702,6 +704,11 @@ mod tests {
         assert_eq!(changelog(&ctx, input).await.err(), Some(OpError::Failed));
         let _ = std::fs::remove_file(socket);
     }
+}
+
+#[cfg(test)]
+mod versions {
+    use super::*;
 
     #[test]
     fn versions_read_as_node_reads_them() {

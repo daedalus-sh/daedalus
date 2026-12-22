@@ -7,9 +7,9 @@
 //!
 //! With no reader configured (`fleet.daedalus.deployReader.enable` off),
 //! every source answers as [`Unsourced`] does.
+use crate::os::neighbours::blocking::UnixStream;
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use daedalus_deploy::create::RepoFile;
@@ -69,7 +69,7 @@ pub(super) fn ask(a: &Ask) -> Option<Answer> {
         .ok()?;
     let mut s = UnixStream::connect(socket).ok()?;
     // The reader is the adapter nix names, never whoever took the path.
-    if crate::os::peer_uid(&s) != Some(uid) {
+    if crate::os::neighbours::peer_uid(&s) != Some(uid) {
         return None;
     }
     let wait = if matches!(a, Ask::GithubOwner { retry: true, .. }) {

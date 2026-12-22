@@ -14,6 +14,7 @@ fn summary_keeps_ties_and_only_removes_whole_reset_windows() {
         vec!["b <id>", "a"]
     );
 }
+#[cfg(unix)]
 #[tokio::test]
 async fn direct_tool_needs_same_principal_before_and_after_query() {
     use daedalus_queries::loki::diagnostics::INPUT;

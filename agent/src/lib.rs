@@ -67,9 +67,6 @@ pub mod procfs;
 pub mod time;
 pub mod util;
 
-#[cfg(all(feature = "controller", not(target_os = "linux")))]
-compile_error!("the controller runs on the box: the `controller` feature builds for Linux only");
-
 // The app's TypeScript wire types, generated from the types above (a test
 // of the controller's build: the contract's constants are the server's).
 #[cfg(all(test, feature = "controller"))]

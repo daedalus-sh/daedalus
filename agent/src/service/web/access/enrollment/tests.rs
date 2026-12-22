@@ -27,7 +27,7 @@ pub(in crate::service::web::access) async fn send(
     req: Http<Body>,
 ) -> Result<(StatusCode, Vec<u8>)> {
     assert!(super::super::owns(req.uri().path()));
-    let (client, server) = tokio::net::UnixStream::pair()?;
+    let (client, server) = tokio::io::duplex(65_536);
     tokio::spawn(async move {
         let service = service_fn(move |req: Http<Incoming>| {
             let gate = gate.clone();
@@ -58,34 +58,6 @@ pub(in crate::service::web::access) fn post<T: serde::Serialize>(
         .header("content-type", "application/json")
         .body(full(serde_json::to_vec(input).unwrap()))
         .unwrap()
-}
-
-#[test]
-fn no_browser_credentials_or_query_or_legacy_callback() {
-    assert!(!owns("/api/agent/enroll"));
-    assert!(!owns("/api/agent/enroll/redeem/"));
-    for header in [
-        "origin",
-        "sec-fetch-site",
-        "authorization",
-        "cookie",
-        "content-encoding",
-        "x-reader-token",
-    ] {
-        let req = Http::head(CHALLENGE)
-            .header(header, "present")
-            .body(())
-            .unwrap();
-        assert!(parse(&req.into_parts().0, &[]).is_err());
-    }
-    for req in [
-        Http::get(CHALLENGE),
-        Http::head(REDEEM),
-        Http::head(format!("{CHALLENGE}?other")),
-        Http::post(REDEEM),
-    ] {
-        assert!(parse(&req.body(()).unwrap().into_parts().0, &[]).is_err());
-    }
 }
 
 #[tokio::test]

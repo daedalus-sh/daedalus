@@ -3,6 +3,7 @@
 //! lock. Release it before talking to GitHub or asking the helper to publish.
 use super::super::{files, hook, reads, settlement};
 use super::{now_ms, owned, registry, OJson, OpError, Reply, Value};
+use crate::os::neighbours::open_plain;
 use anyhow::{ensure, Context, Result};
 use daedalus_deploy::{
     apps::{self, App, RegisterHost, RegisterRequest, RetryHost},
@@ -14,9 +15,8 @@ use daedalus_deploy::{
 };
 use std::{
     collections::BTreeMap,
-    fs::{File, OpenOptions},
+    fs::File,
     io::{ErrorKind, Read},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
     sync::Mutex,
 };
@@ -25,18 +25,8 @@ use std::{
 // must not let a new app inherit an earlier create request's first build.
 static EDIT: Mutex<()> = Mutex::new(());
 
-fn regular(path: &Path) -> std::io::Result<File> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(ErrorKind::InvalidData.into());
-    }
-    Ok(file)
-}
 fn lock(path: &Path) -> Result<File> {
-    let file = regular(path)?;
+    let file = open_plain(path)?;
     file.try_lock()?;
     Ok(file)
 }
@@ -58,7 +48,7 @@ fn names(site: &Path, name: &str) -> Result<Vec<String>> {
             Err(_) => anyhow::bail!("unreadable vault directory"),
         }
     }
-    let file = match regular(&dir.join(format!("{name}-env.sops"))) {
+    let file = match open_plain(&dir.join(format!("{name}-env.sops"))) {
         Ok(f) => f,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
         Err(_) => anyhow::bail!("unreadable encrypted environment"),
@@ -348,6 +338,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn read_only_valid_encrypted_key_names_and_reject_links() -> Result<()> {
         let site = std::env::temp_dir().join(crate::util::mint_id());
@@ -368,5 +359,5 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod fixture;

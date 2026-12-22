@@ -1,6 +1,7 @@
 //! GitHub reporting, in the Rust generation only. The scheduler's poll
 //! and an operator retry serialize here. No transaction spans a socket call.
 use super::{files, github, reader};
+use crate::os::neighbours::blocking::UnixStream;
 use anyhow::{ensure, Context, Result};
 use daedalus_deploy::{
     apps::{self, App},
@@ -17,7 +18,6 @@ use std::{
     collections::HashMap,
     env,
     io::{Read, Write},
-    os::unix::net::UnixStream,
     sync::{LazyLock, Mutex},
     time::Duration,
 };
@@ -51,7 +51,7 @@ pub(super) fn reporter_socket() -> Option<UnixStream> {
         .filter(|u| *u != 0 && Some(*u) != crate::os::own_uid())?;
     let s = UnixStream::connect(path).ok()?;
     let wait = Some(Duration::from_secs(16));
-    if crate::os::peer_uid(&s) != Some(uid)
+    if crate::os::neighbours::peer_uid(&s) != Some(uid)
         || s.set_read_timeout(wait).is_err()
         || s.set_write_timeout(wait).is_err()
     {

@@ -70,7 +70,9 @@ async fn cloudflare_read(read: daedalus_queries::cloudflare::Read) -> Option<Val
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())?;
     let ask = async {
-        let mut s = tokio::net::UnixStream::connect(&socket).await.ok()?;
+        let mut s = crate::os::neighbours::UnixStream::connect(&socket)
+            .await
+            .ok()?;
         let peer = crate::service::edge::adapter_uid("CLOUDFLARE");
         if peer.is_none() || Some(s.peer_cred().ok()?.uid()) != peer {
             return None;

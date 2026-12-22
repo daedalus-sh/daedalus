@@ -307,5 +307,61 @@ pub(super) async fn revoke(id: String, now: i64) -> Result<bool, ()> {
     .await
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(in crate::service::web) mod tests;
+
+#[cfg(test)]
+mod bearers {
+    use super::*;
+
+    pub(super) fn headers(value: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(header::AUTHORIZATION, value.parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn a_bearer_reads_as_the_regex_and_trim_read_it() {
+        assert_eq!(bearer(&headers("Bearer dmcp_x")).as_deref(), Some("dmcp_x"));
+        assert_eq!(
+            bearer(&headers("bearer   dmcp_x  ")).as_deref(),
+            Some("dmcp_x")
+        );
+        assert_eq!(
+            bearer(&headers("BEARER\tdmcp_x")).as_deref(),
+            Some("dmcp_x")
+        );
+        for refused in [
+            "Bearer",
+            "Bearer ",
+            "Bearerdmcp_x",
+            "Basic dmcp_x",
+            "Bearer ddevice_x",
+            "Bearer    ",
+        ] {
+            assert_eq!(bearer(&headers(refused)), None, "{refused:?}");
+        }
+        let mut two = headers("Bearer a");
+        two.append(header::AUTHORIZATION, "Bearer b".parse().unwrap());
+        assert_eq!(bearer(&two), None);
+        assert_eq!(bearer(&HeaderMap::new()), None);
+
+        let who = Who {
+            id: "gateway".into(),
+            label: "gateway".into(),
+            scope: "write",
+        };
+        assert_eq!(who.actor().as_deref(), Some("mcp:gateway"));
+        // sha256('["mcp","gateway","write"]'), as diagnostics.ts writes it.
+        assert_eq!(
+            who.principal(),
+            hex::encode(Sha256::digest(br#"["mcp","gateway","write"]"#))
+        );
+        let read = Who {
+            id: "x".into(),
+            label: " a ".into(),
+            scope: "read",
+        };
+        assert_eq!(read.actor(), None);
+    }
+}

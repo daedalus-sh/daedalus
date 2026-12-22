@@ -186,7 +186,7 @@ mod tests {
             answer(true, read.as_ref()).unwrap().get(),
             r#"{"present":true,"policy":{"subgen":{"offer":true,"models":{}}}}"#
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
