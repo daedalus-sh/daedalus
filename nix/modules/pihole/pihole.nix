@@ -39,6 +39,25 @@ let
   localOnlyHostnames = map (e: lib.elemAt (lib.splitString " " e) 1) hostEntries;
 
   haveReservations = builtins.pathExists (config.fleet.site.moduleVault + "/pihole/dhcp-hosts.sops");
+
+  # 6.9.1 fixes a crash anyone who reaches the web port can cause without a
+  # login (GHSA-x9cg-8x46-m9cp): it stops DNS and DHCP for the whole house.
+  # Dropped by itself once the pinned nixpkgs carries 6.9.1 or later.
+  ftl =
+    if lib.versionOlder pkgs.pihole-ftl.version "6.9.1" then
+      pkgs.pihole-ftl.overrideAttrs (
+        final: _: {
+          version = "6.9.1";
+          src = pkgs.fetchFromGitHub {
+            owner = "pi-hole";
+            repo = "FTL";
+            tag = "v${final.version}";
+            hash = "sha256-7HfcOKGCzHBjU3/06kwLBA0ssaZ7HGWn9aJCos26U1o=";
+          };
+        }
+      )
+    else
+      pkgs.pihole-ftl;
 in
 {
   options.fleet.modules.pihole = {
@@ -205,6 +224,7 @@ in
     };
     services.pihole-ftl = {
       enable = true;
+      package = ftl;
       openFirewallDNS = false; # 53 TCP + UDP
       openFirewallDHCP = false; # 67 UDP
       # 8080 (admin web UI) is NOT opened to the LAN. traefik reaches
