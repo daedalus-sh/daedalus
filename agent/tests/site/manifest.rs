@@ -659,6 +659,27 @@ fn shared_forms_and_setting_bounds() {
     }
 }
 
+/// Each word refused where it makes no sense: the list nix/tests/manifest.nix
+/// reads too, so both readers refuse the same.
+#[test]
+fn every_word_is_refused_where_it_makes_no_sense() -> Result<()> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nix");
+    let cases: Vec<(String, Vec<String>, Value)> =
+        serde_json::from_str(include_str!("../../../nix/tests/manifest-refusals.json"))?;
+    for (folder, path, value) in cases {
+        let file = root.join("modules").join(&folder).join("module.json");
+        let mut m: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
+        let (last, parents) = path.split_last().unwrap();
+        let parent = parents.iter().fold(&mut m, |v, key| &mut v[key.as_str()]);
+        parent[last.as_str()] = value.clone();
+        assert!(
+            read(&folder, m).is_err(),
+            "accepted: {folder} {path:?} {value}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn an_integration_says_what_it_keeps() {
     let sample = || -> Value {

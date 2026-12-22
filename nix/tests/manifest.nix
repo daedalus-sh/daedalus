@@ -70,6 +70,22 @@ assert import ./service-contracts.nix { inherit lib; };
 assert import ./manifest-resolution.nix { inherit lib; };
 assert lib.all check (lib.importJSON ../lib/manifest/cases.json);
 assert pdf.settings.authGroups.default == [ "admins" ] && pdf.resources.training-data.uid == 0;
+# Each word refused where it makes no sense: one list, read by the agent's
+# reader too (agent/tests/site/manifest.rs).
+assert lib.all (
+  c:
+  let
+    folder = builtins.elemAt c 0;
+    m = reader.load (../modules + "/${folder}");
+    changed = lib.updateManyAttrsByPath [
+      {
+        path = builtins.elemAt c 1;
+        update = _: builtins.elemAt c 2;
+      }
+    ] m;
+  in
+  lib.assertMsg (fails (reader.read folder (builtins.toJSON changed))) "accepted: ${builtins.toJSON c}"
+) (lib.importJSON ./manifest-refusals.json);
 assert reject { unknown = true; } && reject { version = 2; } && reject { id = "other"; };
 assert reject { runs = { }; } && reject { settings = { }; } && reject { components = { }; };
 assert reject {

@@ -9,9 +9,10 @@ image versions and addresses in the site or runtime.
   MySpeed also declares a scrape. MeTube uses an operator-supplied directory
   and an explicit exception for one unauthenticated GET path. Publication
   still needs site policy.
-* A native entry must declare its required effects with reasons. Grocy
-  imports the shared renderer and adds its isolated login integration.
-  Factorio uses native game hosting. A native-only service can declare
+* An app whose folder holds a manifest and no Nix is data: the resolver below
+  builds it from its words, listed under "The words".
+* A native entry must declare its required effects with reasons, and runs
+  only on NixOS. Shelfmark shares the VPN exit's network; Factorio uses native game hosting. A native-only service can declare
   system units without inventing an always-running container.
 * Choose one component source per run. A pin references the site's existing
   update record. A build names a local image built by the host. A run's
@@ -45,6 +46,60 @@ evaluated host and an evaluation enabling disabled apps. This compares
 ownership in both directions, including helpers, routes, probes, database
 and secret references. Pass PRIVATE_MODULES to the Rust site test to
 validate a separate directory of manifests without copying it into the engine.
+
+## The words
+
+A word joins the manifest when two apps need it; what one app needs stays in
+its Nix file. There are no conditions and no templates. The shapes are in
+[schema.json](schema.json), what is refused in
+[manifest-refusals.json](../../tests/manifest-refusals.json).
+
+**A service** (`services.web`), beside its run, port, `healthPath` and reach:
+
+| Word | What it says |
+| --- | --- |
+| `signIn` | `box`: the platform's gate, with `groups` (the setting that says who passes) and `description`. `own`: the app signs people in itself. |
+| `isolated`, `subnet` | Only the proxy reaches it, on a network of its own with this range. |
+| `open` | What passes the gate without a sign-in, because the app checks it: `prefixes`, `paths`, `headers`. |
+| `signedInAs` | The `header` that tells the app who passed: always one `user`, the account a `setting` names, or the person's `claim` (`email`). Needs `isolated`. |
+| `remote` | The boolean setting that publishes it outside the house. |
+| `host` | The first label of its address, when that is not the app's ID. |
+| `healthKey` | The probe's own key: `header`, `scheme`, and the `variable` the prober holds. |
+
+**A run**:
+
+| Word | What it says |
+| --- | --- |
+| `secrets` | Which of the app's secrets it reads, in order: a later one wins. |
+| `environmentFrom` | Variables the site answers: a fact (`facts` in the schema) or `url/<path>` on the app. |
+| `limits` | `memoryMb`, `swapMb`, `cpus`, `pids`. |
+| `waitsFor` | Another app's `module` and a GET `path` that answers before this one starts; two minutes at most. |
+| `waitsForSignIn` | It reads the box's sign-in once, at its start. |
+
+**A secret** (`secrets.<id>`) names a `source`, never a value. `entered` is
+the sealed file `<app>/<id>.sops`; `required: false` lets the app run
+without it, `restarts` restarts the app when it changes. `generated` is made
+once on the box, `database` is the app's own database on the shared cluster,
+`mail` the relay's password. `generated` and `mail` say the `variable` the app
+reads.
+
+**A resource** has at most one source. `state` is a folder of the app's own
+and `data` a shared one; `uid` and `gid` own it, and a `data` folder without
+`uid` belongs to somebody else. Without a `target` the folder is made and not
+mounted. Read-only files are `text`, `asset` (a file of the app's folder,
+where `@name@` becomes the address of each of its `peers`), or `repository`
+with `path` (one file of a public repository, at the commit the setting in
+`option` names).
+
+**The app itself**:
+
+| Word | What it says |
+| --- | --- |
+| `clients` | Its clients at the box's sign-in: `callbacks`, `logout` and `launch` as paths on its web service, `groups`, and in `credentials` the run and the variables that receive the ID and the secret. |
+| `calls` | What the control plane may GET from it, with whose key, and the fields that cross. |
+| `scrape` | Its metrics: on the web service, or on a `run` and `port` nothing else reaches. |
+| `dashboards` | A `file` of the app's folder and the `folder` it shows in. |
+| `metricInputs` | The variable of a page and the reading that fills it. |
 
 ## The plan
 
