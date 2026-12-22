@@ -365,4 +365,4 @@ pub(super) async fn revoke(id: String, now: i64) -> Result<Option<bool>, ()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::service::web) mod tests;

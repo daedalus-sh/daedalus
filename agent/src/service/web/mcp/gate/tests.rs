@@ -93,6 +93,12 @@ async fn scoped<T>(t: &Tree, f: impl Future<Output = T>) -> T {
 }
 use std::future::Future;
 
+/// `f` on a site whose tokens Rust owns, for the tests of the whole door.
+pub(in crate::service::web) async fn on_an_owned_site<T>(f: impl Future<Output = T>) -> T {
+    let _one = SERIAL.lock().await;
+    scoped(&tree(&[], true), f).await
+}
+
 #[test]
 fn a_bearer_reads_as_the_regex_and_trim_read_it() {
     assert_eq!(bearer(&headers("Bearer dmcp_x")).as_deref(), Some("dmcp_x"));
