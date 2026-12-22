@@ -326,7 +326,8 @@ fn schema(s: &Store) -> Result<std::collections::BTreeMap<String, String>> {
 #[test]
 fn a_migrated_store_and_a_new_one_have_the_same_tables() -> Result<()> {
     let d = Dir::new("schema");
-    let old = Store::open(&d.v1(""))?;
+    let mut old = Store::open(&d.v1(""))?;
+    old.devices_upgrade()?;
     let witness = d.0.join("witness");
     fs::DirBuilder::new().mode(0o700).create(&witness)?;
     let mut new = Store::open(&d.0.join("new"))?;
@@ -355,6 +356,66 @@ fn a_migrated_store_and_a_new_one_have_the_same_tables() -> Result<()> {
         assert_eq!(sql, &new[name], "{name}");
     }
     assert!(!new.contains_key("owners"));
+    Ok(())
+}
+
+/// A store of the engine before the phones' facts (7.6): the table joins it
+/// where it is, and the version stays, so that engine still opens it.
+#[test]
+fn the_phones_facts_join_a_store_that_is_there_and_go_with_the_grant() -> Result<()> {
+    let d = Dir::new("facts");
+    let file = d.v1("");
+    let mut s = Store::open(&file)?;
+    let before = schema(&s)?;
+    assert!(!before.contains_key("enrollment_device_facts"));
+    s.devices_upgrade()?;
+    s.devices_upgrade()?;
+    assert_eq!(s.schema_version()?, 2);
+    let mut after = schema(&s)?;
+    for new in ["enrollment_device_facts", "forget_device_facts"] {
+        assert!(after.remove(new).is_some(), "{new}");
+    }
+    assert_eq!(after, before);
+
+    let (exchange, now) = ([0x99; 32], 1_790_000_600);
+    let (site, controller): (String, [u8; 32]) = s.0.query_row(
+        "SELECT site,controller FROM enrollment_grants WHERE exchange=?",
+        [exchange],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let a = Authority {
+        epoch: EPOCH,
+        site: &site,
+        controller,
+    };
+    assert!(s.reported_phones(&a, now)?.is_empty());
+    s.keep_phone_facts(&a, &exchange, r#"{"os":"ios"}"#, now)?;
+    s.keep_phone_facts(&a, &exchange, r#"{"os":"ipados"}"#, now)?;
+    assert!(s.keep_phone_facts(&a, &exchange, "not json", now).is_err());
+    assert!(s.keep_phone_facts(&a, &[1; 32], "{}", now).is_err());
+    drop(s);
+    let mut s = Store::open(&file)?;
+    let phones = s.reported_phones(&a, now)?;
+    assert_eq!(phones.len(), 1);
+    assert_eq!(phones[0].subject, [0xdd; 32]);
+    assert_eq!(phones[0].name, "New phone");
+    assert_eq!(phones[0].facts, r#"{"os":"ipados"}"#);
+    let other = Authority {
+        site: "another",
+        ..a
+    };
+    assert!(s.reported_phones(&other, now)?.is_empty());
+
+    // However it ends, by its owner, by itself or with its person.
+    s.0.execute(
+        "UPDATE people SET disabled_at=1 WHERE id=(SELECT person FROM invitations WHERE exchange=?)",
+        [exchange],
+    )?;
+    assert!(s.reported_phones(&a, now)?.is_empty());
+    assert_eq!(s.phone_facts(&exchange)?, None);
+    // A report still on its way brings nothing back.
+    assert!(s.keep_phone_facts(&a, &exchange, "{}", now).is_err());
+    assert_eq!(s.phone_facts(&exchange)?, None);
     Ok(())
 }
 

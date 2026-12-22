@@ -3,6 +3,7 @@
 //! no lookup by node id, network address, browser identity or tunnel key.
 mod device;
 pub mod devices;
+pub mod facts;
 pub mod manager;
 use super::{invitations::ready, *};
 use crate::people::{Role, Timing};
