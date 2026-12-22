@@ -5,7 +5,7 @@
  * this file; nothing on the page prints a count. Each entry carries the official mark vendored under
  * src/assets/icons/<id>.<ext> and where that file came from (`src`), which is also the credits table:
  *
- *   app   the engine's own app/public/icon-<x> (the mark the control plane shows for the service)
+ *   app   the engine's own ui/public/icon-<x> (the mark the control plane shows for the service)
  *   di    homarr-labs/dashboard-icons (Apache-2.0; the marks belong to their owners)
  *   si    simple-icons (CC0; the marks belong to their owners), filled in the brand colour
  *   sso   the reference host's SSO logo set (the service's own logo)

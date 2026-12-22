@@ -2,7 +2,7 @@
 //! AI › Providers read them (6.1.2):
 //!
 //! - `routes`: LiteLLM's `/model/info` as `gatewayRoutes` decodes it
-//!   (`app/src/host/providers/gateway.ts`): `{configured, routes, error}`,
+//!   (`ui/src/host/providers/gateway.ts`): `{configured, routes, error}`,
 //!   every route projected to the seven fields the pages read, and a reply
 //!   that does not decode answered with no routes and the decoder's own
 //!   sentence (`lib/contract/decode.ts`, which names the path that failed).

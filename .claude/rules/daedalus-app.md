@@ -1,6 +1,6 @@
 ---
 paths:
-  - "app/**"
+  - "ui/**"
 ---
 
 # daedalus — developing the control-plane app
@@ -34,7 +34,7 @@ changes a service:
   with a `role` and a `note` saying when you would come looking there.
 - **Health and state:** what the service itself reports (metrics, its own
   API), never inferred from a green unit.
-- **Identity:** its icon in `app/public/` + `ICON_FILES`/`LABELS` in
+- **Identity:** its icon in `ui/public/` + `ICON_FILES`/`LABELS` in
   `lib/dashboard/service-groups.ts`, so System › Updates and every list
   show its face.
 

@@ -1,5 +1,5 @@
 //! Network › Proxy: Traefik's own API, `/api/version` and `/api/overview`
-//! (`app/src/modules/network/data/proxy.ts`, `loadTraefik`). A fixed frame
+//! (`ui/src/modules/network/data/proxy.ts`, `loadTraefik`). A fixed frame
 //! per path and a closed projection: the three version strings, and the
 //! total and error count of each of the three HTTP tables. A Traefik that
 //! does not answer, or answers no JSON, is `null`, as `getJson` gives.

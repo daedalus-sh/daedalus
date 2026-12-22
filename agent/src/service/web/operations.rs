@@ -501,7 +501,7 @@ fn t3_restart_confirm_entry(
 ) -> Pin<Box<dyn Future<Output = Reply> + Send + 'static>> {
     Box::pin(t3_restart_confirm(input))
 }
-/// `t3code.t3_restart_confirm` (`app/src/server/t3code.ts`): what the Restart
+/// `t3code.t3_restart_confirm` (`ui/src/server/t3code.ts`): what the Restart
 /// confirm says, from T3 Code's status file read now (`reports::t3`). The
 /// file is the host path of the app's `T3CODE_STATUS_FILE`; none is a box
 /// that mounts none, which is no reading. Node declares no input.
@@ -518,7 +518,7 @@ async fn t3_restart_confirm(value: Value) -> Reply {
     output(&super::reports::t3::restart_confirm(bytes.as_deref(), now))
 }
 /// `communications.bridge_report` and `communications.matrix_report`
-/// (`app/src/server/communications.ts`): the status file, read now. Node
+/// (`ui/src/server/communications.ts`): the status file, read now. Node
 /// declares no input, as for the time zones.
 async fn report(
     path: Option<&std::path::Path>,
@@ -560,7 +560,7 @@ pub(super) async fn read_bounded(path: &std::path::Path, limit: u64) -> Option<V
     file.take(limit + 1).read_to_end(&mut bytes).await.ok()?;
     (bytes.len() as u64 <= limit).then_some(bytes)
 }
-/// `parseZoneTab` (`app/src/lib/timezones.ts`), to the code unit: JavaScript's
+/// `parseZoneTab` (`ui/src/lib/timezones.ts`), to the code unit: JavaScript's
 /// `trim` (which strips U+FEFF and keeps U+0085, unlike `str::trim`) and its
 /// UTF-16 sort.
 pub(super) fn parse_zone_tab(body: &str) -> Vec<String> {

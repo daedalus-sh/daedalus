@@ -8,7 +8,7 @@
 // run by shot-board-pages.service for every page daedalus asked for in
 // <apply>/boards/request.json, and each page becomes <run>/<id>.json, which
 // the unit copies to <apply>/boards/<id>.json for daedalus to read
-// (app/src/lib/dashboard/board-releases.ts).
+// (ui/src/lib/dashboard/board-releases.ts).
 //
 // Args: `<id>=<url>` per page. Writes one file per page, error included,
 // so a page that refused still leaves a document saying so.

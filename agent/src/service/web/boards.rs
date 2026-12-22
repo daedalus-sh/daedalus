@@ -127,7 +127,7 @@ pub(super) fn pending_gap(installed: J) -> J {
 }
 pub(super) const PENDING: &str = "the release feed did not answer";
 
-// ── the categories (app/src/modules/*/manifest.ts) ──────────────────────────
+// ── the categories (ui/src/modules/*/manifest.ts) ──────────────────────────
 
 /// One manifest tab: its id and the nix modules it fronts (`TabSpec.nix`).
 pub(super) struct Spec {

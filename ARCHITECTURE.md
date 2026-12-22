@@ -18,7 +18,7 @@ repository, commit it, and run `nixos-rebuild switch`. The system's real source
 of truth is that repository, not daedalus's database. daedalus is an editor for
 it that happens to have a dashboard attached.
 
-No Node process runs. The pages are static files built from `app/` with the
+No Node process runs. The pages are static files built from `ui/` with the
 engine, and the control plane has no image.
 
 - **[BUILDS.md](BUILDS.md)** — how a `git push` becomes a running container.
@@ -291,7 +291,7 @@ the system.
 
 ```mermaid
 flowchart TB
-  subgraph client["the browser: static files from app/, built by controller-web/"]
+  subgraph client["the browser: static files from ui/, built by controller-web/"]
     Routes["src/routes, src/components<br/>src/modules/ID/view"]
     Srv["src/server: each operation's types<br/>the build turns each into a call"]
   end
@@ -317,7 +317,7 @@ flowchart TB
 An operation exists once, in `agent/controller-core/catalog`: its name, who may
 call it, and whether it reads or writes. The browser build refuses a page that
 calls anything else, and the controller refuses a caller the catalog does not
-let through. The pages decide nothing: `app/src/host/boundary.test.ts` fails if
+let through. The pages decide nothing: `ui/src/host/boundary.test.ts` fails if
 one reaches a Node module, a database or an environment variable. Nothing about
 the box is in the built files; a page asks for it
 ([controller-web/README.md](controller-web/README.md)).
@@ -334,7 +334,7 @@ through the control plane rather than around it.
 **It is an adapter, not a second implementation.** Every read tool answers
 with the read the corresponding page makes; every write tool goes through the
 same operation and root verb the button does. So an MCP call can do nothing the UI cannot, and an MCP answer
-cannot disagree with the page that mirrors it. The tools (`app/src/lib/mcp.ts` is the whole catalogue):
+cannot disagree with the page that mirrors it. The tools (`ui/src/lib/mcp.ts` is the whole catalogue):
 
 | | |
 |---|---|
@@ -403,7 +403,7 @@ started and stopped by it on the controller's verbs (`nodes.provider_install`,
 through LiteLLM's own API, and an unread catalog keeps them as they are.
 
 The wire types are defined once, in Rust: `agent/gate.sh gen` generates the
-TypeScript the pages read into `app/src/host/controller/generated/`.
+TypeScript the pages read into `ui/src/host/controller/generated/`.
 [agent/README.md](agent/README.md) is the agent's own
 mechanics; [session-host/README.md](session-host/README.md) is santree's
 remote projects, which ride the same keys.
@@ -415,7 +415,7 @@ remote projects, which ride the same keys.
 A phone or tablet running the native app (`ios/`) is a node like the others:
 its own ed25519 key, a row among the nodes, one link to the controller, a card on
 Settings › Machines and a place in the System picker. It is a *light* one
-(`app/src/lib/agent/light.ts`; what makes it so is its OS, `ios` or `ipados`).
+(`ui/src/lib/agent/light.ts`; what makes it so is its OS, `ios` or `ipados`).
 It runs no Claude, no provider and no session host, the box holds it to a
 policy of nothing (`lightPolicy`), and it is connected only while its app is
 open. So for it "not connected" is the normal state: the pages say when it
@@ -434,7 +434,7 @@ document, and the box keeps them in the phone's row with the rest
 watch is a phone without one.
 
 **It is drawn as a machine all the same**, and only drawn
-(`app/src/lib/agent/accessory.ts`). Its id is its phone's with `.watch`
+(`ui/src/lib/agent/accessory.ts`). Its id is its phone's with `.watch`
 after it — one watch per phone, the first a sample lists — and it exists
 exactly while the phone is approved and its kept facts list a watch. The
 three places a machine is shown derive it from the phone's row they already

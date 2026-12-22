@@ -264,7 +264,7 @@ struct RunIn {
     binding: String,
 }
 
-/// The root helper's answer (`RootAnswer`, `app/src/host/root.ts`).
+/// The root helper's answer (`RootAnswer`, `ui/src/host/root.ts`).
 #[derive(Serialize, Debug, PartialEq)]
 struct Answer {
     outcome: &'static str,

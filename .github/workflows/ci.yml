@@ -13,7 +13,7 @@
 #   shell      shellcheck over the shell scripts nix never wraps
 #   workflows  actionlint and zizmor over every file in .github/workflows
 #   advisories cargo audit over the four Cargo.lock files and pnpm audit --prod
-#              over app/ and website/ (weekly and by hand only)
+#              over ui/ and website/ (weekly and by hand only)
 #   codeql     CodeQL's JavaScript/TypeScript and Actions queries; findings land
 #              in the Security tab rather than failing the run
 #
@@ -56,22 +56,22 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: app
+        working-directory: ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Reads the pnpm version from app/package.json's packageManager.
+      # Reads the pnpm version from ui/package.json's packageManager.
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          package_json_file: app/package.json
+          package_json_file: ui/package.json
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
+          cache-dependency-path: ui/pnpm-lock.yaml
 
       # pnpm-workspace.yaml names npmjs already; the flag says so here as well,
       # where a reader looks first. What pins a tarball is the lockfile's
@@ -200,7 +200,7 @@ jobs:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
         run: |
           failed=0
-          for dir in app website; do
+          for dir in ui website; do
             echo "::group::$dir"
             (cd "$dir" && corepack pnpm audit --prod --registry https://registry.npmjs.org/) || failed=1
             echo "::endgroup::"

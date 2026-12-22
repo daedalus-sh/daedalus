@@ -1,6 +1,6 @@
 # `nix/` — the engine, as NixOS modules
 
-This tree is the operating-system half of daedalus. The app in `app/` is
+This tree is the operating-system half of daedalus. The app in `ui/` is
 the control plane you look at; this is what it stands on and what it
 drives.
 

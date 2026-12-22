@@ -1,4 +1,4 @@
-//! Network (app/src/modules/network/data/): every service read is the
+//! Network (ui/src/modules/network/data/): every service read is the
 //! controller's input (`network.*`); what Node writes is each tab's skeleton
 //! and the facts the exports carry (the web apps' hostnames, the LAN names,
 //! the DHCP pool and its reservations, the VPN exits).

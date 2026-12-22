@@ -1,4 +1,4 @@
-//! `versionGap` and `commitsSince` (`app/src/lib/dashboard/github.ts`) as
+//! `versionGap` and `commitsSince` (`ui/src/lib/dashboard/github.ts`) as
 //! Node computes them, over a page the reader already validated. These are
 //! the values the browser renders, so Node's quirks are kept: a running
 //! version is compared segment by segment as JavaScript numbers, and one

@@ -111,7 +111,7 @@ in
           # root (Shotter's pointers are its module's to name).
           DAEDALUS_DEPLOY_VERBS = verbsDir;
           # The engine version the Apply stamps on its commit: this rev's.
-          DAEDALUS_ENGINE_VERSION = (lib.importJSON ../../../app/package.json).version;
+          DAEDALUS_ENGINE_VERSION = (lib.importJSON ../../../ui/package.json).version;
           DAEDALUS_DEPLOY_STATE = "/var/lib/app-deploy";
           DAEDALUS_DEPLOY_WORKSPACES = "${workspacesDir}/workspaces.json";
           DAEDALUS_DEPLOY_WORKSPACE_ROOT = workspaceRoot;

@@ -29,7 +29,7 @@ assert catalog.daedalus.manifest.kind == "core";
 assert lib.all (
   m:
   builtins.pathExists (catalog.${m.id}.dir + "/${m.icon}")
-  || builtins.pathExists (../../app/public + "/${m.icon}")
+  || builtins.pathExists (../../ui/public + "/${m.icon}")
 ) definitions;
 assert read (lib.reverseList roots) == catalog;
 assert !(builtins.tryEval (read (roots ++ roots))).success;

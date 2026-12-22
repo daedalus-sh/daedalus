@@ -152,7 +152,7 @@ impl Service {
     pub fn parse(id: &str) -> Option<Self> {
         SERVICES.into_iter().find(|s| s.id() == id)
     }
-    /// The credential, as Node's loader sends it (`app/src/modules/*/data`).
+    /// The credential, as Node's loader sends it (`ui/src/modules/*/data`).
     pub const fn auth(self) -> Auth {
         match self {
             Self::Grocy => Auth::Header("grocy-api-key"),

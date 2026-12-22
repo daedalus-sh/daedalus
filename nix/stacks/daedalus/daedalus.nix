@@ -106,7 +106,7 @@ in
       The host's own modules' pages by module id: each module's `page/`
       folder in the config repo (D19). Set by `lib.mkHost` from the modules
       it discovers; the engine's own pages are found beside its modules. The
-      browser files are built with both (app/scripts/module-pages.mjs).
+      browser files are built with both (ui/scripts/module-pages.mjs).
     '';
   };
 
@@ -171,7 +171,7 @@ in
       Where the System › Motherboard tab asks for the vendor pages it cannot
       read itself and finds them answered: it writes `request.json` (the pages
       it wants), and a host's own job, run as the operator, answers each as
-      `<id>.json` (app/src/lib/dashboard/board-releases.ts has the shapes).
+      `<id>.json` (ui/src/lib/dashboard/board-releases.ts has the shapes).
       Nothing root reads lives here.
     '';
   };

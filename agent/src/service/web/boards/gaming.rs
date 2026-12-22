@@ -1,4 +1,4 @@
-//! Gaming (app/src/modules/gaming/data/): the servers' logs, metrics and
+//! Gaming (ui/src/modules/gaming/data/): the servers' logs, metrics and
 //! release feeds are the controller's inputs; Node writes the skeletons,
 //! the pins nix hands it, the address players dial (`wanHost`), the
 //! Minecraft roster (as committed and as the next Apply writes it), the

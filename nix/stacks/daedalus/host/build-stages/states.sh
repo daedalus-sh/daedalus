@@ -6,7 +6,7 @@
 # 0-request.sh: the request's id), by its reaper (host/build-reaper.sh: only
 # an in-flight run is marked interrupted) and by the cancel verb
 # (host/build-cancel.sh: only an in-flight run is stopped). The engine's copies
-# are ACTIVE_BUILD_STATES and BUILD_ID_RE in app/src/lib/builds.ts:
+# are ACTIVE_BUILD_STATES and BUILD_ID_RE in ui/src/lib/builds.ts:
 # builds.test.ts reads BUILD_ID_RE out of this file and fails on any
 # difference, and a state added to one list is added to the other.
 BUILD_ACTIVE_STATES='cloning detecting checking building publishing'

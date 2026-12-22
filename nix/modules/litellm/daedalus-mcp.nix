@@ -84,7 +84,7 @@ in
       authType = "bearer_token";
       authValue = "os.environ/MCP_GATEWAY_TOKEN";
       description = "Age of Empires II: the game being played (ages, armies, economy, alerts) and past games, read from the player's own recordings";
-      logoUrl = "https://cdn.jsdelivr.net/gh/daedalus-sh/daedalus@main/app/public/icon-age-of-empires.svg";
+      logoUrl = "https://cdn.jsdelivr.net/gh/daedalus-sh/daedalus@main/ui/public/icon-age-of-empires.svg";
       exposeRemotely = true;
     };
 

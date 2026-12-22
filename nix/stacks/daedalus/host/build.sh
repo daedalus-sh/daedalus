@@ -26,7 +26,7 @@
 #
 # ── in and out ────────────────────────────────────────────────────────────
 #
-#   the run file's payload         the engine's request (app/src/lib/builds.ts
+#   the run file's payload         the engine's request (ui/src/lib/builds.ts
 #                                  buildRequestDecoder, with the `buildEnv`
 #                                  field described below), handed over by the
 #                                  root helper (host/lib.sh take_request)
@@ -173,7 +173,7 @@ PUBLISH_SECS=900
 
 # ── the Railpack switches ─────────────────────────────────────────────────
 #
-# The engine's rule too (app/src/lib/builds.ts), refused here on its own
+# The engine's rule too (ui/src/lib/builds.ts), refused here on its own
 # because the container can write a request without the engine: a request
 # this host accepts is exactly one the engine's decoder accepts.
 # builds.test.ts reads the assignment out of this file (it sits in the same

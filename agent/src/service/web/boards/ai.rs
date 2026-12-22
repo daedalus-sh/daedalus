@@ -1,4 +1,4 @@
-//! Ai (app/src/modules/ai/data/): the gateway's skeleton (`loadLitellm`,
+//! Ai (ui/src/modules/ai/data/): the gateway's skeleton (`loadLitellm`,
 //! with the routes and the machines' names), the apps and agents that hold
 //! a gateway key, and Hermes Agent's pins, client and jobs. The figures are
 //! the controller's metric inputs. Providers is answered whole

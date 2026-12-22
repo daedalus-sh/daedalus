@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import operations from './operations.json' with { type: 'json' }
 
-const app = resolve(import.meta.dirname, '../app')
+const app = resolve(import.meta.dirname, '../ui')
 const ts = createRequire(join(app, 'package.json'))('typescript')
 const stage = mkdtempSync(join(app, '.controller-'))
 const src = join(stage, 'src')

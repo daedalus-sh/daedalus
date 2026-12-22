@@ -10,7 +10,7 @@ const catalog = (name) => JSON.parse(text('agent/controller-core/catalog/' + nam
 const browser = catalog('browser')
 const phone = catalog('phone')
 const tools = catalog('mcp')
-const app = (path) => text('app/src/' + path)
+const app = (path) => text('ui/src/' + path)
 const rows = (source, re) => Array.from(source.matchAll(re), (m) => m.slice(1))
 const compare = (actual, expected) => assert.deepEqual(actual.sort(), expected.sort())
 

@@ -722,14 +722,14 @@ mod tests {
     #[test]
     fn every_binding_is_in_the_catalog() {
         let docs = [
-            include_str!("../../../../../../app/src/lib/feeds.json"),
-            include_str!("../../../../../../app/src/lib/dashboard/feeds.json"),
-            include_str!("../../../../../../app/src/modules/ai/feeds.json"),
-            include_str!("../../../../../../app/src/modules/communications/feeds.json"),
-            include_str!("../../../../../../app/src/modules/health/feeds.json"),
-            include_str!("../../../../../../app/src/modules/home/feeds.json"),
-            include_str!("../../../../../../app/src/modules/media/feeds.json"),
-            include_str!("../../../../../../app/src/modules/network/feeds.json"),
+            include_str!("../../../../../../ui/src/lib/feeds.json"),
+            include_str!("../../../../../../ui/src/lib/dashboard/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/ai/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/communications/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/health/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/home/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/media/feeds.json"),
+            include_str!("../../../../../../ui/src/modules/network/feeds.json"),
         ];
         let mut catalog = serde_json::Map::new();
         for doc in docs {

@@ -1,4 +1,4 @@
-//! System › Registry's two tabs (`app/src/lib/apps/registries.ts`): zot's
+//! System › Registry's two tabs (`ui/src/lib/apps/registries.ts`): zot's
 //! catalog, split into the apps built here and the pull-through cache, and
 //! the Verdaccio package mirror's counts. Their versions and the metrics are
 //! other inputs'.

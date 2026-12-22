@@ -4,7 +4,7 @@
 //! worth of counts and, per target that is not up, its job, instance and
 //! error. Labels, URLs and discovered metadata stay in the reader.
 //!
-//! The projection is `loadTargets` (`app/src/modules/monitoring/data/
+//! The projection is `loadTargets` (`ui/src/modules/monitoring/data/
 //! metrics.ts`) value for value, so the controller can drop it into the
 //! tab where Node's own read would have gone.
 use serde_json::{json, Value};

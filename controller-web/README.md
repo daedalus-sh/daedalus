@@ -1,9 +1,9 @@
 # Controller browser build
 
-With Node 24 and the frozen dependencies installed in app, run
+With Node 24 and the frozen dependencies installed in ui, run
 `node controller-web/build.mjs` from the repository root. The command runs
 the client tests, generates routes, type-checks the browser entry and writes
-`app/dist/controller`. It starts no server.
+`ui/dist/controller`. It starts no server.
 
 The temporary tree reuses the existing pages, router, components and CSS.
 It replaces the document shell and generates browser functions with the
@@ -24,7 +24,7 @@ The controller additionally enforces payload validation, origin and session chec
 authorization and revision checks before dispatch. Never use the browser
 permission list as proof of access. Never replay an uncertain write.
 
-Run `node controller-web/browser.mjs app/dist/controller` in a test environment
+Run `node controller-web/browser.mjs ui/dist/controller` in a test environment
 with Playwright and Chromium available. It intercepts the browser's requests
 and supplies synthetic data at controller.invalid. It needs no credentials.
 This exercises the rendered client. Live sign-in, integration routes and

@@ -44,7 +44,7 @@ const SKIP_DIRS = new Set([
 ])
 const EXEMPT = [/^website\//]
 /** Generated in the tree by a build or a dev server, not tracked. */
-const GENERATED = new Set(['app/src/routeTree.gen.ts'])
+const GENERATED = new Set(['ui/src/routeTree.gen.ts'])
 const BINARY = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|pdf|zip|gz|car|mp4|mov|webm|bin)$/i
 
 function walk(dir: string, out: string[] = []): string[] {

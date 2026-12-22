@@ -9,15 +9,15 @@
 //
 // Three builds fill it:
 //   - a checkout (CI, a laptop, the throwaway check containers): this script,
-//     from the engine's `nix/modules/` and `nix/stacks/` beside `app/`, and from
+//     from the engine's `nix/modules/` and `nix/stacks/` beside `ui/`, and from
 //     $PRIVATE_MODULES (a config repo's `modules/`) when set;
 //   - the box's own image (`fleet.daedalus.source = "local"`): nix, which
 //     puts the engine's and the private modules' pages in the context
-//     (nix/stacks/daedalus/daedalus.nix), where no `nix/` sits beside `app/`;
+//     (nix/stacks/daedalus/daedalus.nix), where no `nix/` sits beside `ui/`;
 //   - the published image: the image workflow runs this script before the
 //     build, so it carries the engine's pages and no others.
 //
-// So with no `nix/modules` beside `app/` the script leaves the folder alone:
+// So with no `nix/modules` beside `ui/` the script leaves the folder alone:
 // it is inside an image build, and what is there is what nix put. Otherwise
 // the folder is derived (gitignored) and rebuilt whole every run.
 

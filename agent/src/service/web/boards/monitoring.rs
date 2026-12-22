@@ -1,4 +1,4 @@
-//! Monitoring (app/src/modules/monitoring/data/): every tab's readings are
+//! Monitoring (ui/src/modules/monitoring/data/): every tab's readings are
 //! the controller's (`monitoring.<tab>.*`); what Node writes is the skeleton
 //! under the selection the controller attached. A tab whose own reads are
 //! still Node's (no selection for them) fails closed here.

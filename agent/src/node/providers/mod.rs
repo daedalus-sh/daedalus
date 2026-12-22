@@ -32,7 +32,7 @@
 //!
 //! Lemonade is the one kind the agent detects. Ollama is deliberately not
 //! one: Lemonade's installer brings it along, so detecting it would list
-//! every Lemonade machine twice (app/src/lib/providers/kinds.ts says more).
+//! every Lemonade machine twice (ui/src/lib/providers/kinds.ts says more).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

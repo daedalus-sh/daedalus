@@ -1,9 +1,9 @@
 ---
 paths:
-  - "app/src/components/**"
-  - "app/src/routes/**"
-  - "app/src/modules/**"
-  - "app/src/*.css"
+  - "ui/src/components/**"
+  - "ui/src/routes/**"
+  - "ui/src/modules/**"
+  - "ui/src/*.css"
 ---
 
 # daedalus — the UI layer

@@ -1,4 +1,4 @@
-//! The legacy decoders' error words (app/src/lib/contract/decode.ts), so a
+//! The legacy decoders' error words (ui/src/lib/contract/decode.ts), so a
 //! refusal reads the same from Rust as from Node: `<path>: <message>`, with
 //! `$` for the root, and a value's kind as JavaScript's `typeof` names it.
 use serde_json::Value;

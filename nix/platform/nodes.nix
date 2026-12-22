@@ -192,7 +192,7 @@ in
   # A provider with a window of its own (Lemonade's web UI) is published per
   # node that offers it, as `<kind>-<name>.<baseDomain>`: HTTPS on the LAN
   # through traefik, behind the sign-in gate, never through the tunnel. The
-  # app links it and spells the same name (app/src/lib/providers/kinds.ts
+  # app links it and spells the same name (ui/src/lib/providers/kinds.ts
   # `providerUiHost`), and tells the node's agent to accept it as an origin.
   # The probe is Lemonade's unauthenticated liveness path, in the `machines`
   # probe group: a machine that is off fails it by design, and "Machine Link

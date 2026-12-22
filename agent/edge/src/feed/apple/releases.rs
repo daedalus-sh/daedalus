@@ -1,5 +1,5 @@
 //! The pieces of `macosReleases` and `iosReleases`
-//! (`app/src/lib/dashboard/{macos,ios}-releases.ts`) that read no network:
+//! (`ui/src/lib/dashboard/{macos,ios}-releases.ts`) that read no network:
 //! the running version, version order, the version feed's builds, the
 //! security page's count and the list row's line. The reader's
 //! `Live::apple` (`feed/live/vendors.rs`) puts them together over its own

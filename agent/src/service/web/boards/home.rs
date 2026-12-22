@@ -1,4 +1,4 @@
-//! Home (app/src/modules/home/data/): house, photos and files are their
+//! Home (ui/src/modules/home/data/): house, photos and files are their
 //! modules' pages alone; signin and tools are the category's.
 use super::super::operations::OpError;
 use super::pages::{local_day, now_ms};

@@ -22,7 +22,7 @@ enum Format {
 }
 
 /// Where a binding's versions are read when it is not a forge's release
-/// list (`ReleaseKind` in `app/src/lib/dashboard/github.ts`).
+/// list (`ReleaseKind` in `ui/src/lib/dashboard/github.ts`).
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Kind {
@@ -71,18 +71,18 @@ pub(super) const GARAGE: &str = "git.deuxfleurs.fr/Deuxfleurs/garage";
 // hostname, project, credential or request path comes from the caller.
 // A service dependency is eligible by explicit upstream only. Its ID does
 // not prove that a container of the same name runs that dependency.
-const SERVICES: &str = include_str!("../../../../app/src/lib/feeds.json");
+const SERVICES: &str = include_str!("../../../../ui/src/lib/feeds.json");
 const CONTAINERS: &[&str] = &[
-    include_str!("../../../../app/src/lib/dashboard/feeds.json"),
-    include_str!("../../../../app/src/modules/ai/feeds.json"),
-    include_str!("../../../../app/src/modules/communications/feeds.json"),
-    include_str!("../../../../app/src/modules/database/feeds.json"),
-    include_str!("../../../../app/src/modules/gaming/feeds.json"),
-    include_str!("../../../../app/src/modules/health/feeds.json"),
-    include_str!("../../../../app/src/modules/home/feeds.json"),
-    include_str!("../../../../app/src/modules/media/feeds.json"),
-    include_str!("../../../../app/src/modules/monitoring/feeds.json"),
-    include_str!("../../../../app/src/modules/network/feeds.json"),
+    include_str!("../../../../ui/src/lib/dashboard/feeds.json"),
+    include_str!("../../../../ui/src/modules/ai/feeds.json"),
+    include_str!("../../../../ui/src/modules/communications/feeds.json"),
+    include_str!("../../../../ui/src/modules/database/feeds.json"),
+    include_str!("../../../../ui/src/modules/gaming/feeds.json"),
+    include_str!("../../../../ui/src/modules/health/feeds.json"),
+    include_str!("../../../../ui/src/modules/home/feeds.json"),
+    include_str!("../../../../ui/src/modules/media/feeds.json"),
+    include_str!("../../../../ui/src/modules/monitoring/feeds.json"),
+    include_str!("../../../../ui/src/modules/network/feeds.json"),
 ];
 
 pub(super) fn inventory() -> io::Result<std::collections::BTreeMap<String, Source>> {
@@ -266,7 +266,7 @@ impl Source {
         self.same_major
     }
 
-    /// Node's `GapOptions.tag` (`app/src/lib/release-sources.ts`) applied to
+    /// Node's `GapOptions.tag` (`ui/src/lib/release-sources.ts`) applied to
     /// a tag: the version it captures. JavaScript's `\d` is ASCII and its
     /// `$` the end of input, so each is a plain scan.
     pub(super) fn node_tag<'a>(&self, tag: &'a str) -> Option<&'a str> {

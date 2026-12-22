@@ -19,7 +19,7 @@ const PEM = `${BEGIN}\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo\n4lgOEePzNm0tRgeLezV
 describe('the build rules, identical in the host scripts', () => {
   // host/build.sh and host/build-stages/states.sh sit in this same repository
   // (nix/stacks/daedalus/host/), so their RAILPACK_KNOBS and BUILD_ID_RE are read straight out of them and the engine's are held to that
-  // text. In the dev container app/ is mounted alone at /app and the whole
+  // text. In the dev container ui/ is mounted alone at /app and the whole
   // engine read-only at /engine, so that is looked at next — a missing file
   // fails, never skips.
   function hostFile(rel: string): string {

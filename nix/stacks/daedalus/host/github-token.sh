@@ -23,7 +23,7 @@
 # (tmpfiles), so write_json_atomic takes its root branch and nothing the
 # container controls can be planted at the name. The file is 0400 and the
 # operator's, which is what lets the rootless container read it through its
-# read-only /github-token mount. The shape is app/src/host/github-token.ts's
+# read-only /github-token mount. The shape is ui/src/host/github-token.ts's
 # decoder in the engine: version, state ok|not-installed|error, reason,
 # installationId, account, repositorySelection, token, expiresAt,
 # missingPermissions (what $PERMISSIONS names that the installation was not
@@ -87,7 +87,7 @@ PERMISSIONS='{"permissions":{"contents":"read","metadata":"read","checks":"write
 # is how a workflow-built Pages site records each publish.
 OTHER_PERMISSIONS='{"permissions":{"contents":"read","metadata":"read","actions":"read","pages":"read","deployments":"read"}}'
 MIN_INTERVAL=60
-# = TOKEN_MIN_REMAINING_MS in the engine's app/src/host/github-token.ts: a
+# = TOKEN_MIN_REMAINING_MS in the engine's ui/src/host/github-token.ts: a
 # token with less left than this is one the engine will not use anyway.
 TOKEN_MIN_REMAINING=300
 

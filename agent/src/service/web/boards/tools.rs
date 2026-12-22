@@ -1,4 +1,4 @@
-//! System › Claude, Shotter and T3 Code (app/src/lib/dashboard/claude.ts,
+//! System › Claude, Shotter and T3 Code (ui/src/lib/dashboard/claude.ts,
 //! shotter.ts, t3code.ts): the controller's Remote Control report and
 //! roster, the shot runner's ledger on disk, and T3 Code's status file.
 use super::super::machines;

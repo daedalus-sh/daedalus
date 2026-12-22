@@ -1,4 +1,4 @@
-//! `app/src/lib/dns-zone.ts` over the records the Cloudflare reader gives:
+//! `ui/src/lib/dns-zone.ts` over the records the Cloudflare reader gives:
 //! which records point home, which are mail, which are debris, and what no
 //! rule claimed; and `loadZone`'s assembly of them into Network › DNS's zone.
 //! Names sort as the app's `localeCompare` sorts them (`locale_cmp`).

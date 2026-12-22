@@ -1,7 +1,7 @@
 //! `communications.bridge_report` and `communications.matrix_report`: the
 //! status files the Proton Mail Bridge supervisor and the Matrix stack's
 //! helper write, read as the app reads them (`readBridge` and `readMatrix` in
-//! `app/src/modules/communications/data/`, through `readSnapshot` in
+//! `ui/src/modules/communications/data/`, through `readSnapshot` in
 //! `app/src/host/contract/snapshot.ts`).
 //!
 //! The reply must be the bytes Node writes. Node parses the file with
@@ -950,7 +950,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 // ── T3 Code's status file ────────────────────────────────────────────────────
 
 /// `t3code.t3_restart_confirm` (`app/src/host/t3code.ts`, `restartConfirm` in
-/// `app/src/lib/dashboard/t3code.ts`): what the Restart confirm says, from the
+/// `ui/src/lib/dashboard/t3code.ts`): what the Restart confirm says, from the
 /// status file the T3 Code stack's timer writes. The file decodes whole, as
 /// the app's `t3Status` decodes it, or it is no reading.
 pub(super) mod t3 {

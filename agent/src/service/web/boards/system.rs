@@ -1,4 +1,4 @@
-//! System (app/src/modules/system/data/): the host snapshot's tabs, and the
+//! System (ui/src/modules/system/data/): the host snapshot's tabs, and the
 //! vitals the controller's metric selections fill (`host`, `memory`,
 //! `disks`, `build`). Without its selection a vitals tab would query
 //! Prometheus from Node: that fails closed here.

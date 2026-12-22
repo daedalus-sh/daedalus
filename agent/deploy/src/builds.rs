@@ -1,6 +1,6 @@
 //! The root helper's `build` verb as data: the request this side writes, the
 //! status the host writes back, and the vocabularies both speak. Ported from
-//! app/src/lib/builds.ts; the host's copy of each rule is
+//! ui/src/lib/builds.ts; the host's copy of each rule is
 //! nix/stacks/daedalus/host/build.sh, which refuses on its own whatever this
 //! refuses.
 use crate::decode::{self, err, field, js_len, kind, DecodeError};

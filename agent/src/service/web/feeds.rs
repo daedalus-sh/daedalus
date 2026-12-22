@@ -2,7 +2,7 @@
 //!
 //! What runs here is read the way Node reads it (`loadUpdateNotes`,
 //! `imageVersion`, `siteIdentity` and the snapshot decoders under
-//! `app/src/host/contract/`): the export's `images.json` and `site.json`,
+//! `ui/src/host/contract/`): the export's `images.json` and `site.json`,
 //! and the image labels. The network half is the feed reader's
 //! (`daedalus-edge --feed-reader`, `agent/edge/src/feed/live.rs`), asked over
 //! its private socket with a typed request. Its reply is decoded into the
@@ -12,7 +12,7 @@
 //!
 //! Known, deliberate differences from Node: a container curated by no feed
 //! module gets no notes (Node falls back to the image's OCI source label,
-//! which names the publisher's repository: `app/src/lib/dashboard/
+//! which names the publisher's repository: `ui/src/lib/dashboard/
 //! image-repos.ts` says why that is a guess); a container name that is a
 //! member of `Object.prototype` (`constructor`, `toString`) is an ordinary
 //! name here; a snapshot that fails to decode is read as Node reads it the

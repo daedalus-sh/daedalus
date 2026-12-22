@@ -5,14 +5,14 @@
 //! `default` with `skip_serializing_if` for an optional key). One file per
 //! type, an `index.ts` naming them all, `Methods.ts` (each method's
 //! parameters and answer, from `ApiRequest`'s one list) and `constants.ts` (the
-//! numbers the UI must agree with), in `app/src/host/controller/generated/`,
+//! numbers the UI must agree with), in `ui/src/host/controller/generated/`,
 //! which nothing but this writes.
 //!
 //! This is a test, so ts-rs is a dev-dependency and no release binary
 //! carries it. It compares what the types generate with the files there and
 //! fails when they differ — a Rust type changed and the app's copy did not;
 //! `DAEDALUS_TS_WRITE=1` writes them instead (`agent/gate.sh gen`). The
-//! directory is `DAEDALUS_TS_DIR`, else `../app/src/host/controller/generated`
+//! directory is `DAEDALUS_TS_DIR`, else `../ui/src/host/controller/generated`
 //! beside this crate (the gate mounts it into its container; CI checks the
 //! repository out whole).
 //!
@@ -203,7 +203,7 @@ fn target() -> PathBuf {
     std::env::var_os("DAEDALUS_TS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/host/controller/generated")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/host/controller/generated")
         })
 }
 

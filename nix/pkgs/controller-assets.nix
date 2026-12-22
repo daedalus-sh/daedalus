@@ -11,19 +11,19 @@ let
     inherit root;
     fileset = lib.fileset.unions (
       map (file: root + "/${file}") [
-        "app/package.json"
-        "app/pnpm-lock.yaml"
-        "app/pnpm-workspace.yaml"
-        "app/tsconfig.json"
-        "app/tsr.config.json"
-        "app/public"
-        "app/src"
+        "ui/package.json"
+        "ui/pnpm-lock.yaml"
+        "ui/pnpm-workspace.yaml"
+        "ui/tsconfig.json"
+        "ui/tsr.config.json"
+        "ui/public"
+        "ui/src"
         "controller-web"
       ]
     );
   };
-  # Each page folder at app/src/module-pages/<id>/, where the UI finds it
-  # (app/src/lib/modules/pages.ts), copied the way the image's context is.
+  # Each page folder at ui/src/module-pages/<id>/, where the UI finds it
+  # (ui/src/lib/modules/pages.ts), copied the way the image's context is.
   src =
     if pages == { } then
       files
@@ -48,11 +48,11 @@ pkgs.stdenvNoCC.mkDerivation (final: {
   pname = "daedalus-controller-assets";
   version = "1";
   inherit src;
-  pnpmRoot = "app";
+  pnpmRoot = "ui";
   pnpmDeps = pkgs.fetchPnpmDeps {
     pnpm = pnpm_11;
     inherit (final) pname version;
-    src = final.src + "/app";
+    src = final.src + "/ui";
     fetcherVersion = 4;
     hash = "sha256-iBfCbNz7JfLlrqGkwZAhhHm3aRCNKA7+EiwUyFiI1cM=";
   };
@@ -62,5 +62,5 @@ pkgs.stdenvNoCC.mkDerivation (final: {
     pkgs.pnpmConfigHook
   ];
   buildPhase = "node controller-web/build.mjs";
-  installPhase = "mv app/dist/controller $out";
+  installPhase = "mv ui/dist/controller $out";
 })

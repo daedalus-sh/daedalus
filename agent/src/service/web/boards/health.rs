@@ -1,4 +1,4 @@
-//! Health (app/src/modules/health/data/): record is getbased's page alone;
+//! Health (ui/src/modules/health/data/): record is getbased's page alone;
 //! pantry is the category's.
 use super::super::operations::OpError;
 use super::{empty_gap, o, pending_gap, Facts, Load, NULL};

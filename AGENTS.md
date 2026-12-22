@@ -6,7 +6,7 @@ path-scoped rules load as you touch files.
 ## What this repo is
 
 - **The control plane** (`agent/`, Rust: the controller serves the pages and
-  answers every operation), its browser UI (`app/`, React 19 + TanStack
+  answers every operation), its browser UI (`ui/`, React 19 + TanStack
   Router + Tailwind v4 + shadcn, built to static files by `controller-web/`)
   and its public landing site (`website/`, a
   standalone pnpm project deployed to GitHub Pages by
@@ -42,7 +42,7 @@ This repo has exactly ONE branch, `main`, always. Never create another.
 
 The operator's box builds the controller and the UI's files from the engine
 rev its configuration locks. No Node process runs and there is no image.
-Nothing in this checkout is live: `app/` and `nix/` alike reach the box
+Nothing in this checkout is live: `ui/` and `nix/` alike reach the box
 only through a commit.
 
 1. Edit, run the gates below, commit on `main` (as `santiago`; stage by
@@ -55,12 +55,12 @@ only through a commit.
 
 What a change also needs:
 
-- `app/package.json` → every package is a `devDependency`; a lockfile change
+- `ui/package.json` → every package is a `devDependency`; a lockfile change
   also moves the `pnpmDeps` hash in `nix/pkgs/controller-assets.nix`.
 - a page's operation → its entry in `agent/controller-core/catalog`, then
   `node controller-web/catalog.mjs --write`.
 - routes added/renamed → `tsr generate` (the typecheck gate runs it).
-  `app/src/routeTree.gen.ts` is generated and gitignored.
+  `ui/src/routeTree.gen.ts` is generated and gitignored.
 - `nix/` → `nix fmt` + `nix flake check`; `.claude/rules/nix-engine.md` loads on `nix/**`.
 
 ## Verify before calling it done
@@ -70,8 +70,8 @@ the clone's installed `node_modules` (an overlay, so nothing is written to
 it); a `package.json` change needs that install refreshed first:
 
 ```
-podman run --rm -v <clone>:/w -v <clone>/app/node_modules:/w/app/node_modules:O \
-  -w /w/app -e CI=true docker.io/library/node:24 bash -c \
+podman run --rm -v <clone>:/w -v <clone>/ui/node_modules:/w/ui/node_modules:O \
+  -w /w/ui -e CI=true docker.io/library/node:24 bash -c \
   'node_modules/.bin/biome check . && node_modules/.bin/tsr generate && node_modules/.bin/tsc --noEmit && node_modules/.bin/vitest run'
 ```
 
@@ -91,7 +91,7 @@ is zero page errors.
 
 ## The rules are the guides
 
-- `.claude/rules/daedalus-app.md` (loads on `app/**`): the architecture
+- `.claude/rules/daedalus-app.md` (loads on `ui/**`): the architecture
   map, the data-flow rules, the style rule.
 - `.claude/rules/daedalus-ui.md` (loads on components, routes, module
   views and the stylesheets): how to write a component.

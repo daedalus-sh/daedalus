@@ -1,4 +1,4 @@
-//! Media (app/src/modules/media/data/): jellyfin and calibre are their
+//! Media (ui/src/modules/media/data/): jellyfin and calibre are their
 //! modules' pages alone; the rest are the category's, each a skeleton the
 //! controller's inputs fill (`media.<tab>.*`).
 use super::super::operations::OpError;

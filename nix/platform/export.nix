@@ -12,7 +12,7 @@
 # each domain renders to a store-path JSON document wrapped in the shared
 # envelope, and a publisher oneshot installs them under /run/daedalus-export
 # with a generatedAt stamp. The container mounts that directory read-only at
-# /export and decodes each file through app/src/host/contract/ — one
+# /export and decodes each file through ui/src/host/contract/ — one
 # mechanism, versioned and stamped, instead of per-fact env variables and
 # JSON blobs.
 #

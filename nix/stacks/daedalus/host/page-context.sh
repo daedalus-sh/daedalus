@@ -3,8 +3,8 @@
 #
 # The browser build's source with the module pages in it (D19, wave
 # 6.6.3): <context> (the engine files the build reads) copied to <out>,
-# and each module's page/ folder copied to app/src/module-pages/<id>/, where
-# the UI build finds it (app/scripts/module-pages.mjs, app/src/lib/modules/
+# and each module's page/ folder copied to ui/src/module-pages/<id>/, where
+# the UI build finds it (ui/scripts/module-pages.mjs, ui/src/lib/modules/
 # pages.ts). Run at build time by nix/pkgs/controller-assets.nix.
 set -euo pipefail
 
@@ -13,7 +13,7 @@ out=$2
 shift 2
 
 cp -r --no-preserve=mode "$context" "$out"
-pages="$out/app/src/module-pages"
+pages="$out/ui/src/module-pages"
 rm -rf "$pages"
 mkdir -p "$pages"
 for pair in "$@"; do

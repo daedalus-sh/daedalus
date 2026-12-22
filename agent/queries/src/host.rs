@@ -1,5 +1,5 @@
 //! The host reader's reads: Pi-hole's FTL API on the host's loopback and the
-//! LAN router's onboarding page (`app/src/modules/network/data/`:
+//! LAN router's onboarding page (`ui/src/modules/network/data/`:
 //! `dns-resolver.ts`, `general.ts`'s `loadAsked` and `loadRouter`,
 //! `dhcp.ts`). A fixed frame per read, a fixed path, and a closed
 //! projection: each answer cut to the fields the app's loaders read, with

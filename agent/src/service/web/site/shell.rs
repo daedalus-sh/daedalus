@@ -1,6 +1,6 @@
 //! The document shell's reads (Daedalus 1.0, wave 6.5.6): `modules.
 //! active_modules`, `shell.shell`, `shell.palette` and `shell.rail_badges`
-//! (app/src/server/{modules,shell}.ts, host/rail-badges.ts).
+//! (ui/src/server/{modules,shell}.ts, host/rail-badges.ts).
 //!
 //! The rail is drawn from the UI's module manifests (src/modules/*/
 //! manifest.ts). They are data, so the controller holds them as JSON,

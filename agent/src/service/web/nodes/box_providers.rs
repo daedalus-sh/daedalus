@@ -1,4 +1,4 @@
-//! `nodes.box_providers` (`fetchBoxProvidersFn`, app/src/server/nodes.ts):
+//! `nodes.box_providers` (`fetchBoxProvidersFn`, ui/src/server/nodes.ts):
 //! whether this box runs the `tv` module, whose subgen is its own provider,
 //! and the policy stored for it under the settings key `providers.box`.
 //!

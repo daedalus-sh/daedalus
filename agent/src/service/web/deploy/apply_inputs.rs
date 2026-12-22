@@ -378,7 +378,7 @@ fn stamp_facts() -> Value {
     })
 }
 
-/// The engine's version: the locked engine's app/package.json, evaluated by
+/// The engine's version: the locked engine's ui/package.json, evaluated by
 /// nix; null where it is missing or empty.
 fn engine_version(built: Option<String>) -> Option<String> {
     built.filter(|v| !v.is_empty())

@@ -1,6 +1,6 @@
 //! Settings › Developer's MCP tokens once the store holds them (wave 6.9.4):
 //! `fetchMcpTokens`, `mintMcpTokenFn`, `revokeMcpTokenFn`
-//! (`app/src/server/settings.ts` over `host/mcp/tokens.ts`), with their
+//! (`ui/src/server/settings.ts` over `host/mcp/tokens.ts`), with their
 //! words and shapes. Before the handoff these refuse (`Failed`) rather than
 //! write a second copy.
 use super::super::operations::{input, output, Context, OpError, Reply};

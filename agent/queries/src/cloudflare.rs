@@ -1,4 +1,4 @@
-//! The Cloudflare reader's reads (`app/src/modules/network/data/`:
+//! The Cloudflare reader's reads (`ui/src/modules/network/data/`:
 //! `dns-zone.ts` for the zone, its records and DNSSEC; `general.ts` and
 //! `wireguard.ts` for the tunnel and its ingress rules). The token can edit
 //! the whole zone, so the reader that holds it is a container of its own

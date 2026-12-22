@@ -5,9 +5,9 @@
 //! Node writes and nothing the reader adds reaches the page.
 //!
 //! Node's shapes: `UpdateNotes`, `VersionGap`, `ReleaseNote` and `CommitGap`
-//! (`app/src/lib/dashboard/{update-rows,github}.ts`), `NixosRelease`
-//! (`app/src/core/settings/types.ts`) with `NixosCycle`, `Support` and
-//! `NixosNotes` (`app/src/lib/nixos.ts`). Field order below IS the wire.
+//! (`ui/src/lib/dashboard/{update-rows,github}.ts`), `NixosRelease`
+//! (`ui/src/core/settings/types.ts`) with `NixosCycle`, `Support` and
+//! `NixosNotes` (`ui/src/lib/nixos.ts`). Field order below IS the wire.
 use serde::{Deserialize, Serialize};
 
 /// One request, at most this long. A container name, two version strings
@@ -105,7 +105,7 @@ pub enum InstallerKind {
 }
 
 /// `versionGap(repo, running, opts)` for one release binding of the catalog
-/// (`app/src/**/feeds.json`), named by its key: the binding carries the
+/// (`ui/src/**/feeds.json`), named by its key: the binding carries the
 /// repo and the options Node passes, so the reader never reads a repository
 /// the caller spells. A binding that follows a branch has no version gap.
 /// The reply is a `VersionGap`.

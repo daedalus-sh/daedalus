@@ -1,6 +1,6 @@
 # New features wait for the Rust backend
 
-The Node backend in `app/` is being replaced, one area at a time, by the
+The Node backend in `ui/` is being replaced, one area at a time, by the
 box's Rust agent (`PLAN.md`, "The phases", phase 6). A feature added to
 Node now is built twice: once here, and again days later in Rust. So until
 Node is removed:

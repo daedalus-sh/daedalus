@@ -87,12 +87,12 @@ pub(super) async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, Ap
 
 // ── actions.get ─────────────────────────────────────────────────────────────
 
-/// `NODE_ID` in `app/src/lib/contract/fields.ts`, as the API checks it too.
+/// `NODE_ID` in `ui/src/lib/contract/fields.ts`, as the API checks it too.
 pub(super) fn node_id(id: &str) -> bool {
     crate::api::wire::valid_node_id(id)
 }
 
-/// `claude.action` (`app/src/server/claude.ts`): `{ node?: id | null,
+/// `claude.action` (`ui/src/server/claude.ts`): `{ node?: id | null,
 /// request }`, null node being the box's own session.
 pub(super) async fn claude_action(value: Value) -> Reply {
     #[derive(Deserialize)]
@@ -108,7 +108,7 @@ pub(super) async fn claude_action(value: Value) -> Reply {
     action(call(ApiRequest::ActionsGet(ActionQuery { node, request })).await?)
 }
 
-/// `providers.provider_action` (`app/src/server/providers.ts`): `{ machine,
+/// `providers.provider_action` (`ui/src/server/providers.ts`): `{ machine,
 /// request }`, the request not blank.
 pub(super) async fn provider_action(value: Value) -> Reply {
     #[derive(Deserialize)]
@@ -145,14 +145,14 @@ pub(super) fn js_space(c: char) -> bool {
 
 // ── santree.status ──────────────────────────────────────────────────────────
 
-/// `nodes.session_host` (`app/src/server/nodes.ts`, `readSessionHost`).
+/// `nodes.session_host` (`ui/src/server/nodes.ts`, `readSessionHost`).
 /// Node declares no input.
 pub(super) async fn session_host(value: Value) -> Reply {
     ignored(value);
     session_host_line(call(ApiRequest::SantreeStatus).await?)
 }
 
-/// `sessionHostLine` and `readSessionHost` (`app/src/host/session-host.ts`):
+/// `sessionHostLine` and `readSessionHost` (`ui/src/host/session-host.ts`):
 /// null where the box has no session host, a line saying why when the
 /// controller could not read it.
 pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Reply {
@@ -254,7 +254,7 @@ const GAMES_LISTED: usize = 50;
 /// The champion list whose names fill a game named by id alone.
 const CHAMPIONS: &str = "/lol-champions/v1/owned-champions-minimal";
 
-/// `league.history` (`app/src/server/league.ts` → `core/league/read.ts`
+/// `league.history` (`ui/src/server/league.ts` → `core/league/read.ts`
 /// `readGames`). Node declares no input.
 pub(super) async fn league_history(value: Value) -> Reply {
     ignored(value);

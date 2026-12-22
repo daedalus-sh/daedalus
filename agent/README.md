@@ -871,7 +871,7 @@ source. Commands whose output is captured under a deadline go through
 
 The pages' TypeScript types for what the controller answers are generated from the Rust types by
 [ts-rs](https://github.com/Aleph-Alpha/ts-rs) into
-`app/src/host/controller/generated/` (`src/ts.rs`, a test of the
+`ui/src/host/controller/generated/` (`src/ts.rs`, a test of the
 controller's build, so no release binary carries it). The test fails when
 the files there are not what the Rust generates now, and `agent/gate.sh gen`
 writes them. A change to a wire type

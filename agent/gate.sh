@@ -10,13 +10,13 @@
 # Usage: agent/gate.sh [fmt|check|test|musl|gen|all]   (default all)
 #
 # The app's TypeScript wire types are generated from the Rust (src/ts.rs)
-# into app/src/host/controller/generated/, which is mounted into the
+# into ui/src/host/controller/generated/, which is mounted into the
 # container: the tests FAIL when the files there are not what the Rust
 # generates now (a type changed and the app's copy did not). `gen` writes
 # them — then the tests run over what it wrote — and prints what changed
 # against git; commit them with the Rust change.
 # AGENT_GEN_DIR names another directory for them — a staged copy, while a
-# save under app/ would be a live deploy (the dev server serves it): the gate
+# save under ui/ would be a live deploy (the dev server serves it): the gate
 # then checks and `gen` writes that copy, and the app's is left alone.
 #
 # Every mode also brings session-host/interop/Cargo.lock to this crate's
@@ -25,8 +25,8 @@
 # behind fails the session host's CI. It says when it changed the lock;
 # commit it with the bump.
 #
-# The edge crate compiles the feed catalogue in from app/src (feed/catalog.rs),
-# so app/ is mounted read-only beside the agent.
+# The edge crate compiles the feed catalogue in from ui/src (feed/catalog.rs),
+# so ui/ is mounted read-only beside the agent.
 #
 # The Linux tray links GTK, so the container gets GTK's and AppIndicator's
 # development packages (cached in /tmp/agent-apt between runs), and
@@ -45,7 +45,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 what="${1:-all}"
-app_gen="$here/../app/src/host/controller/generated"
+app_gen="$here/../ui/src/host/controller/generated"
 gen="${AGENT_GEN_DIR:-$app_gen}"
 # The build directory is keyed by the state of the tree it builds: HEAD,
 # the uncommitted diff and every untracked file under the paths the crates
@@ -57,8 +57,8 @@ root="$here/.."
 if [ -z "${AGENT_TARGET_DIR:-}" ]; then
   key=$(cd "$root" && {
     git rev-parse HEAD
-    git diff HEAD --binary -- agent nix session-host app/src
-    git ls-files -o --exclude-standard -z -- agent nix session-host app/src | xargs -0r sha256sum
+    git diff HEAD --binary -- agent nix session-host ui/src
+    git ls-files -o --exclude-standard -z -- agent nix session-host ui/src | xargs -0r sha256sum
   } | sha256sum | cut -c1-16)
   AGENT_TARGET_DIR=/tmp/agent-targets/$key
   # Only prune this gate's hexadecimal cache directories. Do not follow links.
@@ -73,7 +73,7 @@ touch "$AGENT_TARGET_DIR"
 echo "--- target $AGENT_TARGET_DIR"
 set +e
 podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
-  -v "$here/../app":/w/app:ro -v "$here/../example-host":/w/example-host:ro \
+  -v "$here/../ui":/w/ui:ro -v "$here/../example-host":/w/example-host:ro \
   -v /tmp/agent-cargo:/tmp/agent-cargo -v "$AGENT_TARGET_DIR":/tmp/agent-target \
   -v /tmp/agent-apt:/var/cache/apt/archives \
   -v "$gen":/gen -e DAEDALUS_TS_DIR=/gen \
@@ -188,7 +188,7 @@ if [ "$what" = gen ] && [ "$gen" != "$app_gen" ]; then
   diff -rq "$app_gen" "$gen" || true
 elif [ "$what" = gen ] && command -v git >/dev/null 2>&1; then
   echo "--- the generated types against git (commit them with the Rust change)"
-  git -C "$here/.." status --short -- app/src/host/controller/generated
+  git -C "$here/.." status --short -- ui/src/host/controller/generated
 fi
 if command -v git >/dev/null 2>&1 && [ -n "$(git -C "$here/.." status --porcelain -- session-host/interop/Cargo.lock)" ]; then
   echo "--- session-host/interop/Cargo.lock changed (commit it with the version bump)"

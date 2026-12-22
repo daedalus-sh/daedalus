@@ -4,7 +4,7 @@
 //! token instead.
 //!
 //! Only JSON here: the pages (`/access`, `/access/sign-in`,
-//! `/access/setup`) are the app's (app/src/routes/access*.tsx), which call
+//! `/access/setup`) are the app's (ui/src/routes/access*.tsx), which call
 //! these from the browser.
 //!
 //! | endpoint                         | what                                               |

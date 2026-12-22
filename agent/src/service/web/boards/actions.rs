@@ -1,4 +1,4 @@
-//! Actions (app/src/modules/actions/data/): Runs, Workflows and Minutes are
+//! Actions (ui/src/modules/actions/data/): Runs, Workflows and Minutes are
 //! the skeletons the controller's GitHub reads fill (6.1.6). Runners is
 //! answered whole (`runners.rs`): the collection and GitHub's runner lists
 //! come from the feed reader, the runners this box runs from its own store.

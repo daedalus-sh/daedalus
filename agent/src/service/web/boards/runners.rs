@@ -1,4 +1,4 @@
-//! Actions › Runners (app/src/modules/actions/data/runners.ts `loadRunners`):
+//! Actions › Runners (ui/src/modules/actions/data/runners.ts `loadRunners`):
 //! the machines on this network as the runners they could be, against the
 //! images the workflows ask for, and `here`, the runners this box starts.
 //!

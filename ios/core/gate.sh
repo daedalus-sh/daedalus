@@ -8,7 +8,7 @@
 #
 # The repository's root is mounted, read-write: the crate builds the shared
 # crate by path (agent/core), and cargo writes this crate's Cargo.lock.
-# Nothing under app/ is touched.
+# Nothing under ui/ is touched.
 #
 # The iOS checks build C: the tunnel's boringtun uses ring, whose build
 # compiles C and assembly for the target, and Debian has no compiler for

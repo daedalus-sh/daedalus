@@ -14,7 +14,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 set +e
 mkdir -p /tmp/session-host-cargo /tmp/session-host-target
 # The crate, and the agent read-only: interop/ builds it as a path dependency.
-# Nothing else of the repository is mounted (a save under app/ is a deploy).
+# Nothing else of the repository is mounted (a save under ui/ is a deploy).
 podman run --rm -v "$here":/w/session-host -v "$here/../agent":/w/agent:ro -w /w/session-host \
   -v /tmp/session-host-cargo:/tmp/session-host-cargo \
   -v /tmp/session-host-target:/tmp/session-host-target \

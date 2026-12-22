@@ -34,7 +34,7 @@ registry_entry() {
 
 # stdin → stdout with credentials cut out, one line at a time and flushed, so
 # the build page's live tail sees each line as it happens. The same patterns
-# as the engine's second layer (redactBuildLog in app/src/lib/builds.ts),
+# as the engine's second layer (redactBuildLog in ui/src/lib/builds.ts),
 # applied here first because the log file is the one copy on disk. Terminal
 # escapes go first: a colour code inside a token would end the match early.
 redact() {

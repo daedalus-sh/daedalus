@@ -1,4 +1,4 @@
-//! Communications (app/src/modules/communications/data/): the relay's month,
+//! Communications (ui/src/modules/communications/data/): the relay's month,
 //! Proton Bridge's and Matrix's metrics and logs are the controller's inputs;
 //! Node writes the skeletons, the mail identity, the jobs that mail on
 //! failure, the apps that send mail, and the two status files Bridge's and

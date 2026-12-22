@@ -1,4 +1,4 @@
-//! Database (app/src/modules/database/data/): both tabs are skeletons, every
+//! Database (ui/src/modules/database/data/): both tabs are skeletons, every
 //! reading the controller's (`database.postgres.*`, `database.garage.*`).
 use super::super::operations::OpError;
 use super::{arr, empty_gap, n, o, s, Facts, Load, NULL};

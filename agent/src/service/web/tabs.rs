@@ -12,7 +12,7 @@
 //!
 //! The answer is ids and states only. How a page looks, and the code that
 //! draws it, is the UI's reviewed release code, selected by the page id
-//! (`app/src/lib/modules/faces.ts`).
+//! (`ui/src/lib/modules/faces.ts`).
 //!
 //! A page that selects the generic view (6.6.2) carries that view's id, and
 //! the name and mark from its subject, so the rail can label it before the

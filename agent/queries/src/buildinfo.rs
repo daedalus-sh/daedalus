@@ -1,6 +1,6 @@
 //! The version a monitoring server reports about its own binary, from its
 //! HTTP API: Prometheus's and Loki's `status/buildinfo`
-//! (`app/src/modules/monitoring/data/{metrics,logs}.ts`). A fixed frame per
+//! (`ui/src/modules/monitoring/data/{metrics,logs}.ts`). A fixed frame per
 //! server, a fixed path, and a closed projection: the version string alone,
 //! or `null` where the server did not answer one, as `getJson` and the
 //! loaders' `?.version ?? null` give.

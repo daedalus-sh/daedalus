@@ -1,4 +1,4 @@
-//! The Actions tabs as Node assembles them (`app/src/modules/actions/data/
+//! The Actions tabs as Node assembles them (`ui/src/modules/actions/data/
 //! {runs,workflows,minutes}.ts`), from one collection the feed reader makes
 //! with its read-only `actions` grant (`edge/src/feed/live/actions.rs`).
 //!

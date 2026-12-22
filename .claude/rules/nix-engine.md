@@ -189,10 +189,10 @@ them (§7).
 ## 5. The dev loop
 
 This repo has exactly ONE branch, `main`, always — `nix/`, `flake.nix`,
-`flake.lock` and `statix.toml` sit at its root beside `app/`, and it is
+`flake.lock` and `statix.toml` sit at its root beside `ui/`, and it is
 published. Never create another branch. Nothing in the checkout is live —
 the control plane is built from the locked rev too — so the loop
-below is how `app/` reaches a box as well. Stage by path, never
+below is how `ui/` reaches a box as well. Stage by path, never
 `git add -A`.
 
 1. Edit here. `git add` new files — a flake sees only TRACKED files, in
@@ -265,7 +265,7 @@ this tree has.)
 - **`host/*.sh` are the privileged half.** A root verb's script runs
   when the root helper starts its unit (`fleet.daedalus.rootVerbs`,
   `root-helper.nix`); timers run the snapshots. The app's side of each
-  verb is in `app/src/host/`; both ship in the same engine rev, so a
+  verb is in `ui/src/host/`; both ship in the same engine rev, so a
   verb's contract changes in both places in one commit.
 - **Every commit moves the whole input.** A host sees this repo as one
   store path, and a module that embeds a path into it (`${./host/x.sh}`,

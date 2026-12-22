@@ -1,5 +1,5 @@
 //! `nixosRelease` (`app/src/core/settings/nixos.ts`) and the pure half it
-//! renders through (`app/src/lib/nixos.ts`), as Node computes them: the
+//! renders through (`ui/src/lib/nixos.ts`), as Node computes them: the
 //! same three upstreams, the same notes, the same sentences. The operator
 //! check in `feed/nixos.rs` reads the newer calendar API and refuses more;
 //! this is the value the page has always shown.
