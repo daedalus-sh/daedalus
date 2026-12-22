@@ -8,6 +8,7 @@
       "!src/components/apps/world-map.json",
       "!src/host/controller/generated/**",
       "!src/server/**",
+      "!src/module-pages/*/server.ts",
       "!public/**",
       "!pnpm-lock.yaml",
       "!.pnpm-store/**",

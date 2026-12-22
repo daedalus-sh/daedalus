@@ -208,6 +208,8 @@ describe('the modules’ manifests', () => {
     const { missing } = composeModules(
       resolve(defs, () => true),
       MODULES,
+      [],
+      (c, t) => drawnBy(c, t).length > 0,
     )
     expect(missing).toEqual([])
   })
