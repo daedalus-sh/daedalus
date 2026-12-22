@@ -1250,6 +1250,26 @@ impl Registry {
         }
     }
 
+    /// Keep what a phone paired with a code last said (grants.rs). It
+    /// decides nothing, so a write that fails never ends the link: the next
+    /// report writes it.
+    #[cfg(target_os = "linux")]
+    pub(super) fn keep_phone(&self, id: &str, exchange: &[u8; 32]) {
+        let kept = self
+            .get(id, true)
+            .map_err(|e| anyhow::anyhow!(e.msg))
+            .and_then(|d| Ok(serde_json::to_value(d)?))
+            .and_then(|d| self.grants.keep_phone(exchange, &d));
+        if let Err(e) = kept {
+            tracing::warn!(node = id, error = %format!("{e:#}"), "link: a phone's facts were not kept");
+        }
+    }
+
+    /// The phones paired with a code (grants.rs `phones`).
+    pub fn phones(&self) -> Result<Vec<Value>> {
+        self.grants.phones()
+    }
+
     /// Connection `conn_id` of machine `id` ended.
     pub(super) fn detach(&self, id: &str, conn_id: u64) {
         let mut reg = self.lock();

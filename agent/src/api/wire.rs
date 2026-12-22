@@ -54,6 +54,9 @@ api_methods! {
     /// How a verb request stands, from the document that reports it.
     "actions.get" => ActionsGet(ActionQuery): Option<ActionOutcome>,
     "nodes.list" => NodesList: NodesList,
+    /// The phones paired with a code that have reported, each as a row of
+    /// the machines table reads, with `paired`.
+    "phones.list" => PhonesList: MachineRows,
     "nodes.get" => NodesGet(NodeGet): NodeDetail,
     "nodes.providers" => NodesProviders(NodeId): NodeProviders,
     "nodes.claude" => NodesClaude(NodeId): NodeClaude,

@@ -581,3 +581,37 @@ fn the_envelope_is_the_app_s() {
     assert_eq!(Fail::unanswered().status().as_u16(), 503);
     assert_eq!(Fail::failed().status().as_u16(), 500);
 }
+
+/// The phone API over the pages' own answers (`nodes.rs`'s paired phone):
+/// `GET /machines`, then the machine's and its watch's, as `id` reads them.
+pub(in crate::service::web) async fn over(
+    id: &str,
+    list: Value,
+    report: Value,
+    watch: Value,
+) -> [Value; 3] {
+    let fx: Value = serde_json::from_str(FIXTURES).unwrap();
+    let case = fx["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "the machines, the box first and a phone's watch after it");
+    let mut sources = case.unwrap()["sources"].clone();
+    sources["ops"]["machine.list"] = list;
+    sources["ops"]["machine.report"] = report;
+    sources["ops"]["machines.accessory_system"] = watch;
+    let fake = Fake::new(
+        reports::parse(&sources.to_string()).unwrap(),
+        J::Arr(vec![]),
+    );
+    let me = Who {
+        id: id.to_owned(),
+        ..who_of(&fixtures())
+    };
+    let read = |r: Result<J, Fail>| -> Value { serde_json::from_str(&body_of(&r).1).unwrap() };
+    [
+        read(views::machines(&fake, &me).await),
+        read(views::machine_detail(&fake, id, &me).await),
+        read(views::machine_detail(&fake, &format!("{id}.watch"), &me).await),
+    ]
+}

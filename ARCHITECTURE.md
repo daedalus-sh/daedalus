@@ -417,7 +417,7 @@ remote projects, which ride the same keys.
 ## Phones and tablets
 
 A phone or tablet running the native app (`ios/`) is a node like the others:
-its own ed25519 key, a row among the nodes, one link to the controller, a card on
+its own ed25519 key, one link to the controller, a card on
 Settings › Machines and a place in the System picker. It is a *light* one
 (`ui/src/lib/agent/light.ts`; what makes it so is its OS, `ios` or `ipados`).
 It runs no Claude, no provider and no session host, the box holds it to a
@@ -425,16 +425,28 @@ policy of nothing (`lightPolicy`), and it is connected only while its app is
 open. So for it "not connected" is the normal state: the pages say when it
 was last seen, Machine Link Down never fires for it (`alert_link` is always
 off), nothing nix builds reads it (it is left out of `site/nodes.json`), and
-the box keeps what it last said about itself in its row (`nodes.device`),
-because the controller forgets everything on a restart.
+the box keeps what it last said about itself, because the controller forgets
+everything else on a restart.
+
+**One that joined with a code is no row of the machines table**, so nothing
+that decides, hosts or sends for a machine can see it. Its last facts are kept
+beside its grant (`enrollment_device_facts`, written on each report), and
+leave with it: revoking or leaving deletes them. The controller hands them out
+as rows of the same shape (`phones.list`, `link/grants.rs`), and the web lists
+those after the machines (`service/web/nodes.rs`), so the list, the page, the
+System picker, the watch and `/api/v1` are the ones an older phone has. Whoever
+sees the machines sees it; its level and its Revoke are an owner's, from their
+own list (`access/phones.rs`). It has no `policy`: it goes by the name it was
+approved with, and its watch by the name it reports. A phone from before codes
+is a machines row still, its facts in `nodes.device`.
 
 **Its watch is not a node.** An Apple Watch holds no key, no tunnel and no
 link: its watchOS app hands its facts to the iPhone app, which reports them
 inside its own telemetry sample (`Telemetry.accessories`: kind, name, model,
 watchOS version and build, battery, storage, and when the watch read
 them). The controller keeps at most four per sample, with the phone's
-document, and the box keeps them in the phone's row with the rest
-(`nodes.device.accessories`); a sample lists them whole, so one without the
+document, and the box keeps them with the phone's other facts
+(`device.accessories`); a sample lists them whole, so one without the
 watch is a phone without one.
 
 **It is drawn as a machine all the same**, and only drawn

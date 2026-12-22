@@ -792,3 +792,85 @@ fn without_an_authority_nobody_links() -> Result<()> {
         .is_err());
     Ok(())
 }
+
+/// A phone paired with a code, from its recorded report on: its row for the
+/// pages, while it is away and after the controller started again, until its
+/// grant ends. The web's own test reads the same file (service/web/nodes.rs).
+#[test]
+fn a_paired_phone_is_kept_for_its_page_until_its_grant_ends() -> Result<()> {
+    let phone = id(41);
+    let Some(Site {
+        ctl, mut db, dir, ..
+    }) = site("kept", &[])?
+    else {
+        return Ok(());
+    };
+    let registry = ctl.registry.clone();
+    let cfg = registry.grants.host.as_ref().unwrap();
+    let key = phone.public_key().to_bytes();
+    let pid = phone.node_id();
+    join(cfg, &mut db, &phone, Purpose::Device)?;
+    assert!(registry.phones()?.is_empty(), "it has said nothing yet");
+    let battery = |r: &Registry| -> Option<serde_json::Value> {
+        Some(r.phones().ok()?.first()?["device"]["battery"]["percent"].clone())
+    };
+
+    let (link, stop, thread) = spawn_light(&ctl, &phone);
+    link.report(&phone_telemetry()).unwrap();
+    wait_for("the report kept", 5, || {
+        battery(&registry).is_some_and(|b| b == 82.0)
+            && !registry.phones().unwrap()[0]["device"]["osVersion"].is_null()
+    });
+    let row = registry.phones()?.remove(0);
+    let mut want: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../service/web/fixtures/paired-phone.json"
+    ))?;
+    for time in ["first_seen_at", "last_seen_at", "approved_at"] {
+        assert!(chrono::DateTime::parse_from_rfc3339(row[time].as_str().unwrap()).is_ok());
+        want[time] = row[time].clone();
+    }
+    want["device"]["at"] = row["device"]["at"].clone();
+    want["lan_ip"] = row["lan_ip"].clone();
+    assert_eq!(row, want, "{row:#}");
+
+    // Away: the link holds nothing of it, and its page still does.
+    stop.stop();
+    thread.join().unwrap();
+    wait_for("the phone gone", 5, || registry.get(&pid, true).is_err());
+    assert_eq!(registry.phones()?[0]["device"], row["device"]);
+    // The controller started again, over the same store.
+    let mut fresh = Registry::new(events(), fast());
+    fresh.grants.host = Some(HostConfig {
+        authority: cfg.authority.clone(),
+        witness: cfg.witness.clone(),
+        file: cfg.file.clone(),
+        identity: cfg.identity.clone(),
+    });
+    assert_eq!(fresh.phones()?[0]["device"], row["device"]);
+    // No machine: no row, no place in the desired set, no command.
+    assert!(db.machines()?.is_empty());
+    assert!(fresh.list().is_empty());
+    assert!(registry.command(&pid, Command::CheckUpdate).is_err());
+
+    let exchange = cfg
+        .session(&mut db)
+        .open_link(key, Purpose::Device)?
+        .exchange();
+    cfg.session(&mut db).revoke(&OWNER, &exchange)?;
+    assert!(registry.phones()?.is_empty());
+    assert_eq!(db.phone_facts(&exchange)?, None);
+    // A report on its way when it was revoked brings nothing back.
+    let late = serde_json::json!({"os": "ios", "status": {"os_version": "27.0"}});
+    assert!(registry.grants.keep_phone(&exchange, &late).is_err());
+    assert_eq!(db.phone_facts(&exchange)?, None);
+
+    // Paired again, then it leaves by itself.
+    let again = join(cfg, &mut db, &phone, Purpose::Device)?;
+    registry.grants.keep_phone(&again, &late)?;
+    assert_eq!(registry.phones()?.len(), 1);
+    registry.grants.leave_device(&key, &again)?;
+    assert!(registry.phones()?.is_empty());
+    assert_eq!(db.phone_facts(&again)?, None);
+    drop(dir);
+    Ok(())
+}

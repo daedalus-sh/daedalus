@@ -1,0 +1,41 @@
+{
+  "agent_version": "1.0.0",
+  "approved_at": "2026-12-22T10:00:05.000Z",
+  "approved_by": null,
+  "arch": "aarch64",
+  "device": {
+    "accessories": [
+      {
+        "at": "2026-11-12T09:58:30Z",
+        "battery": { "charging": false, "percent": 64.0 },
+        "kind": "watch",
+        "model": "Watch7,5",
+        "name": "Santiago’s Apple Watch",
+        "osBuild": "23S37",
+        "osVersion": "26.1",
+        "storage": { "freeBytes": 41000000000, "totalBytes": 64000000000 }
+      }
+    ],
+    "appVersion": "1.0.0",
+    "at": "2026-12-22T10:01:00.000Z",
+    "battery": { "charging": true, "percent": 82.0 },
+    "memoryBytes": 8000000000,
+    "model": "iPhone17,1",
+    "osVersion": "27.0",
+    "storage": { "freeBytes": 100000000000, "totalBytes": 256000000000 }
+  },
+  "first_seen_at": "2026-12-22T10:00:00.000Z",
+  "hostname": "Phone",
+  "id": "f31f5d967197f885",
+  "lan_ip": null,
+  "last_seen_at": "2026-12-22T10:01:00.000Z",
+  "mac": null,
+  "os": "ios",
+  "paired": true,
+  "policy": {},
+  "policy_changed_at": null,
+  "policy_changed_by": null,
+  "public_key": "fa4834147f6e690c3693eff61336046403cd8ae2a14f31b3c407358569239565",
+  "revoked_at": null,
+  "state": "approved"
+}

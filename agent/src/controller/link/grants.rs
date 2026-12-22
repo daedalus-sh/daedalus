@@ -11,11 +11,14 @@ use crate::identity::{node_id_of, Identity};
 use crate::service::faults;
 use anyhow::Result;
 use daedalus_store::{ownership::machines::Image, Store};
+use serde_json::Value;
 #[cfg(target_os = "linux")]
 use {
+    super::device::{device_facts, same_device},
     crate::controller::{authority::Authority, enrollment::host::Host},
     anyhow::{ensure, Context},
     daedalus_core::invitation::Purpose,
+    serde_json::json,
     std::{env::var_os, path::PathBuf},
 };
 
@@ -100,7 +103,7 @@ impl HostConfig {
             file: path("DAEDALUS_CONTROLLER_STORE")?,
         })
     }
-    fn session<'a>(&'a self, store: &'a mut Store) -> Host<'a> {
+    pub(super) fn session<'a>(&'a self, store: &'a mut Store) -> Host<'a> {
         Host {
             authority: &self.authority,
             witness: &self.witness,
@@ -216,6 +219,39 @@ fn facts<'a>(
         mac: hello.mac.as_deref(),
         lan_ip: hello.lan_ip.as_deref(),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn rfc3339(at: i64) -> Result<String> {
+    Ok(chrono::DateTime::from_timestamp(at, 0)
+        .context("a time out of range")?
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+}
+
+#[cfg(target_os = "linux")]
+fn phone_row(p: &daedalus_store::ownership::enrollment::grants::facts::Phone) -> Result<Value> {
+    let facts: Value = serde_json::from_str(&p.facts)?;
+    Ok(json!({
+        "id": node_id_of(&p.subject),
+        "public_key": hex::encode(p.subject),
+        "state": "approved",
+        "paired": true,
+        "hostname": p.name,
+        "os": facts["os"],
+        "arch": facts["arch"],
+        "agent_version": facts["agent_version"],
+        "mac": null,
+        "lan_ip": facts["lan_ip"],
+        "first_seen_at": rfc3339(p.started)?,
+        "last_seen_at": rfc3339(p.seen.unwrap_or(p.activated))?,
+        "approved_at": rfc3339(p.activated)?,
+        "approved_by": null,
+        "revoked_at": null,
+        "policy": {},
+        "policy_changed_by": null,
+        "policy_changed_at": null,
+        "device": facts["device"],
+    }))
 }
 
 #[cfg(target_os = "linux")]
@@ -401,6 +437,57 @@ impl Guard {
                 Ok(record.take().context("recorded already")?())
             })
         })
+    }
+
+    /// What the phone behind this exact grant last said, kept for its page,
+    /// and when it was heard. `detail` is the registry's (`NodeDetail`).
+    #[cfg(target_os = "linux")]
+    pub(super) fn keep_phone(&self, exchange: &[u8; 32], detail: &Value) -> Result<()> {
+        let h = self.host.as_ref().context("no device authority")?;
+        patient(|| {
+            ensure!(h.file.symlink_metadata()?.is_file(), "missing device store");
+            let mut db = Store::open(&h.file)?;
+            h.session(&mut db).inspect(|c, now| {
+                let prior = match c.store.phone_facts(exchange)? {
+                    Some(text) => serde_json::from_str(&text)?,
+                    None => Value::Null,
+                };
+                let kept = prior.get("device");
+                if let Some(device) = device_facts(detail, kept, &rfc3339(now)?) {
+                    let facts = json!({
+                        "os": detail["os"],
+                        "arch": detail["arch"],
+                        "agent_version": detail["agent_version"],
+                        "lan_ip": detail["lan_ip"],
+                        "device": kept.filter(|_| same_device(&device, kept)).unwrap_or(&device),
+                    });
+                    if facts != prior {
+                        let a = c.authority();
+                        c.store
+                            .keep_phone_facts(&a, exchange, &facts.to_string(), now)?;
+                    }
+                }
+                c.store.touch_device(exchange, now)
+            })
+        })
+    }
+
+    /// Every phone paired with a code that has reported, as a row of the
+    /// machines table reads, so one page draws both. It is no row of that
+    /// table: nothing that decides or sends anything for a machine sees it.
+    pub(super) fn phones(&self) -> Result<Vec<Value>> {
+        #[cfg(target_os = "linux")]
+        if let Some(h) = &self.host {
+            return patient(|| {
+                let mut db = Store::enrollment_reader(&h.file)?;
+                let phones = h.session(&mut db).inspect(|c, now| {
+                    let a = c.authority();
+                    c.store.reported_phones(&a, now)
+                })?;
+                phones.iter().map(phone_row).collect()
+            });
+        }
+        Ok(vec![])
     }
 
     /// The tunnel an approved machine asks for over its link, for the

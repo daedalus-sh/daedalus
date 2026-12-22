@@ -36,6 +36,9 @@ const WAITING_WINDOW: Duration = Duration::from_secs(10);
 /// How often the digits are drawn again when another waiting machine shows
 /// the same ones.
 const CODE_DRAWS: usize = 8;
+/// How often a phone that only says it is there is written down as heard.
+#[cfg(target_os = "linux")]
+const KEEP_EVERY: Duration = Duration::from_secs(60);
 
 /// The listener: accepting until dropped.
 pub struct Listener {
@@ -383,6 +386,8 @@ fn converse(
     let mut heard = Instant::now();
     let mut said = Instant::now();
     let mut rotation_sent: Option<u64> = None;
+    #[cfg(target_os = "linux")]
+    let mut kept: Option<Instant> = None;
     loop {
         if stop.load(Ordering::Relaxed) {
             return "the controller is stopping";
@@ -474,6 +479,7 @@ fn converse(
                         Ok(Incoming::Event { e, p })
                             if matches!(e.as_str(), name::STATUS | name::TELEMETRY | name::HB) =>
                         {
+                            let said_more = e != name::HB;
                             if registry
                                 .grants
                                 .device_report(&key, &exchange, || {
@@ -482,6 +488,10 @@ fn converse(
                                 .is_err()
                             {
                                 return EXPIRED;
+                            }
+                            if said_more || kept.is_none_or(|t| t.elapsed() >= KEEP_EVERY) {
+                                kept = Some(Instant::now());
+                                registry.keep_phone(id, &exchange);
                             }
                         }
                         Ok(Incoming::Request(Request { id: rid, m, .. })) if m == name::LEAVE => {

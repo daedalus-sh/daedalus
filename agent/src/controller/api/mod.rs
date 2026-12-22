@@ -17,6 +17,7 @@
 //! | `claude.session`   | `SessionQueued`: one verb `{action, id}` queued for the session; its roster's `actions` reports it under `request` | `claude.sessions` |
 //! | `actions.get`      | `ActionOutcome` or null: how one verb request `{request, node?}` stands — the roster's `actions` (a session verb) or the providers' (a provider verb) of that machine, or of the controller's own session | `nodes`, or `claude.sessions` without `node` |
 //! | `nodes.list`       | `NodesList`: every machine known, its standing, connection, shape and status document | `nodes` |
+//! | `phones.list`      | `MachineRows`: the phones paired with a code that have reported, each as a machines-table row reads | `nodes` |
 //! | `nodes.get`        | `NodeDetail`: one machine's key and hello; with `full`, its telemetry and providers document too `{id, full?}` | `nodes` |
 //! | `nodes.providers`  | `NodeProviders`: its providers document `{id}`        | `nodes`                 |
 //! | `nodes.claude`     | `NodeClaude`: its full Claude report `{id}`            | `nodes`                 |
@@ -484,6 +485,21 @@ impl Api {
             R::NodesList => to_value(&wire::NodesList {
                 nodes: self.nodes()?.list(),
             }),
+            R::PhonesList => {
+                let failed =
+                    |e: String| ApiError::new(ErrorCode::Internal, format!("`phones.list`: {e}"));
+                let phones = self
+                    .nodes()?
+                    .phones()
+                    .map_err(|e| failed(format!("{e:#}")))?;
+                let rows = phones
+                    .into_iter()
+                    .map(|p| {
+                        RawValue::from_string(p.to_string()).map_err(|e| failed(e.to_string()))
+                    })
+                    .collect::<Result<_, _>>()?;
+                to_value(&wire::MachineRows { rows })
+            }
             R::NodesGet(p) => to_value(&self.nodes()?.get(checked_id(&p.id)?, p.full)?),
             R::NodesProviders(p) => to_value(&self.nodes()?.providers(checked_id(&p.id)?)?),
             R::NodesClaude(p) => to_value(&self.nodes()?.claude(checked_id(&p.id)?)?),

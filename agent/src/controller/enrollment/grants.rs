@@ -37,7 +37,7 @@ pub enum MachineMessage {
 }
 
 impl<'a> Controller<'a> {
-    pub(super) fn authority(&self) -> Authority<'a> {
+    pub(in crate::controller) fn authority(&self) -> Authority<'a> {
         Authority {
             epoch: self.epoch,
             site: self.site,

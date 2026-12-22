@@ -1086,4 +1086,4 @@ pub(super) mod door;
 mod views;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -64,6 +64,7 @@ export type Methods = {
   'claude.session': [ClaudeSessionParams, SessionQueued]
   'actions.get': [ActionQueryParams, ActionOutcome | null]
   'nodes.list': [null, NodesList]
+  'phones.list': [null, MachineRows]
   'nodes.get': [NodeGetParams, NodeDetail]
   'nodes.providers': [NodeIdParams, NodeProvidersOk]
   'nodes.claude': [NodeIdParams, NodeClaudeOk]

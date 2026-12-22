@@ -203,6 +203,8 @@ impl Enrollment {
                 let facts = g.device_facts.as_ref();
                 json!({
                     "id": hex::encode(g.exchange),
+                    // Its row in machine.list, once it has reported.
+                    "node": crate::identity::node_id_of(&g.subject),
                     "username": g.username,
                     "name": facts.map_or("Phone", |f| &f.name),
                     "level": facts.map(|f| f.level.name()),

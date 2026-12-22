@@ -99,6 +99,8 @@ pub(crate) struct NodeRec {
     policy_changed_by: J,
     policy_changed_at: J,
     device: J,
+    /// A phone paired with a code: a grant, and no row of the machines table.
+    paired: bool,
 }
 
 fn text(v: Option<&J>) -> Option<String> {
@@ -165,6 +167,7 @@ impl NodeRec {
             policy_changed_by: nullable_text(at("policy_changed_by"))?,
             policy_changed_at: date(at("policy_changed_at"))?,
             device: at("device")?.clone(),
+            paired: matches!(at("paired"), Some(J::Bool(true))),
         })
     }
 }
@@ -186,6 +189,31 @@ pub(crate) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
             .then_with(|| a.id.cmp(&b.id))
     });
     Ok(rows)
+}
+
+/// The phones paired with a code, as rows (`phones.list`), or the
+/// controller's message when it could not be asked. Beside `rows`, never in
+/// it: what decides, places or sends for a machine reads that one.
+async fn paired_phones() -> Result<Result<Vec<NodeRec>, String>, OpError> {
+    let raw = match call(ApiRequest::PhonesList).await? {
+        Ok(raw) => raw,
+        Err(e) => return Ok(Err(e.msg)),
+    };
+    let Some(J::Arr(rows)) = prop(Some(&json(&raw)?), "rows").cloned() else {
+        return Err(OpError::Failed);
+    };
+    rows.iter()
+        .map(|r| NodeRec::of_image(&stringify(Some(r))).ok_or(OpError::Failed))
+        .collect::<Result<_, _>>()
+        .map(Ok)
+}
+
+/// The same, for a list that goes on without them.
+async fn phones_or_none() -> Result<Vec<NodeRec>, OpError> {
+    Ok(paired_phones().await?.unwrap_or_else(|error| {
+        tracing::warn!(error, "the paired phones could not be read");
+        vec![]
+    }))
 }
 
 /// The rows, read on the store's thread.
@@ -351,7 +379,7 @@ fn node_row(
         }
         _ => return Err(OpError::Failed),
     };
-    Ok(obj(vec![
+    let mut row = vec![
         ("id", jstr(&n.id)),
         ("publicKey", jstr(&n.public_key)),
         ("fingerprint", jstr(&fingerprint(&n.public_key))),
@@ -397,7 +425,13 @@ fn node_row(
         ("lastSeenAgo", J::Num((now_ms - last_seen) / 1000.0)),
         ("light", J::Bool(light(&n.os))),
         ("device", device),
-    ]))
+    ];
+    // Its level and its revocation are an owner's, in the phones' list
+    // (access/phones.rs): none of a machine's decisions is for it.
+    if n.paired {
+        row.push(("paired", J::Bool(true)));
+    }
+    Ok(obj(row))
 }
 pub(super) fn light(os: &str) -> bool {
     matches!(os, "ios" | "ipados")
@@ -457,12 +491,21 @@ pub(in crate::service::web) async fn listed(
     ctx: &super::operations::Context,
 ) -> Result<Vec<J>, OpError> {
     let seen = controller_list().await.ok().and_then(Result::ok);
-    list_nodes(&Env::of(ctx), seen.as_deref()).await
+    let phones = phones_or_none().await?;
+    list_nodes(&Env::of(ctx), seen.as_deref(), phones).await
 }
 
-/// `listNodes(ctx, seen)`: every decided machine.
-async fn list_nodes(env: &Env, seen: Option<&[J]>) -> Result<Vec<J>, OpError> {
-    let (rows, household) = (rows().await?, household(env).await);
+/// `listNodes(ctx, seen)`: every decided machine, then the phones paired
+/// with a code (none, when the controller could not be asked: `phones`).
+async fn list_nodes(
+    env: &Env,
+    seen: Option<&[J]>,
+    phones: Vec<NodeRec>,
+) -> Result<Vec<J>, OpError> {
+    let (mut rows, household) = (rows().await?, household(env).await);
+    // A key revoked as a machine and paired again since is that phone.
+    rows.retain(|r| !phones.iter().any(|p| p.id == r.id));
+    rows.extend(phones);
     let seen = seen.map(by_id);
     let now = now_ms();
     rows.iter()
@@ -476,7 +519,8 @@ async fn list_nodes(env: &Env, seen: Option<&[J]>) -> Result<Vec<J>, OpError> {
 pub(super) async fn machine_nodes(env: &Env, value: Value) -> Reply {
     ignored(value);
     let seen = controller_list().await?.ok();
-    let list = list_nodes(env, seen.as_deref()).await?;
+    let phones = phones_or_none().await?;
+    let list = list_nodes(env, seen.as_deref(), phones).await?;
     let approved = list
         .into_iter()
         .filter(|n| matches!(prop(Some(n), "state"), Some(J::Str(s)) if *s == s16("approved")))
@@ -644,11 +688,15 @@ fn network_facts(v: Option<&Value>) -> Option<String> {
 pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
     ignored(value);
     let listed = controller_list().await?;
-    let (seen, list_error) = match &listed {
+    let (seen, mut list_error) = match &listed {
         Ok(list) => (list.as_slice(), J::Null),
         Err(msg) => (&[][..], jstr(msg)),
     };
-    let rows = list_nodes(env, listed.as_ref().ok().map(Vec::as_slice)).await?;
+    let phones = paired_phones().await?.unwrap_or_else(|msg| {
+        list_error = jstr(&msg);
+        vec![]
+    });
+    let rows = list_nodes(env, listed.as_ref().ok().map(Vec::as_slice), phones).await?;
     let domain = lan_domain(env.export.as_deref()).await;
     let view = controller_view().await?;
     let session = json(&session_host_line(call(ApiRequest::SantreeStatus).await?)?)?;
@@ -799,10 +847,15 @@ pub(super) async fn get_node(
     detail: Option<&J>,
     answered: bool,
 ) -> Result<Option<J>, OpError> {
-    let (rows, household) = (rows().await?, household(env).await);
+    let mut rows = rows().await?;
+    if !rows.iter().any(|n| n.id == id && n.state == "approved") {
+        let phones = paired_phones().await?.map_err(|_| OpError::Failed)?;
+        rows.splice(0..0, phones);
+    }
     let Some(n) = rows.iter().find(|n| n.id == id) else {
         return Ok(None);
     };
+    let household = household(env).await;
     let seen = match detail {
         Some(d) => Some(HashMap::from([(id.to_owned(), d.clone())])),
         None if answered => Some(HashMap::new()),
@@ -1386,6 +1439,10 @@ mod tests {
     fn controller(answers: Value) -> impl Fn(&ApiRequest) -> Result<Box<RawValue>, ApiError> {
         move |request| {
             let (method, id) = match request {
+                // Node knew none.
+                ApiRequest::PhonesList => {
+                    return Ok(RawValue::from_string(r#"{"rows":[]}"#.into()).unwrap())
+                }
                 ApiRequest::NodesList => ("nodes.list", None),
                 ApiRequest::SystemInfo => ("system.info", None),
                 ApiRequest::SantreeStatus => ("santree.status", None),
@@ -1528,6 +1585,123 @@ mod tests {
                 String::from_utf8_lossy(node),
             );
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A phone paired with a code, its rows as the link kept them
+    /// (link/tests/grants.rs checks the same file): the page, the Watch and
+    /// the phone API's list, with the phone away and the controller fresh.
+    #[tokio::test]
+    async fn a_paired_phone_has_the_page_an_older_one_has() {
+        use super::system::{accessory_system, machine_report};
+        let row: Value = serde_json::from_str(include_str!("fixtures/paired-phone.json")).unwrap();
+        let id = row["id"].as_str().unwrap().to_owned();
+        let dir = std::env::temp_dir().join(format!("paired-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("core.sqlite");
+        // The same key was a machine once, revoked: the phone is listed once.
+        let mut old = row.clone();
+        old["state"] = "revoked".into();
+        old.as_object_mut().unwrap().remove("paired");
+        let mut store = daedalus_store::Store::open(&file).unwrap();
+        crate::controller::decisions::exec::upkeep::registry_for_tests(
+            &mut store,
+            &[&old.to_string()],
+        )
+        .unwrap();
+        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &[]).unwrap();
+        drop(store);
+        let env = || Env {
+            site: None,
+            export: None,
+            dhcp: None,
+            feeds: Some(dir.join("feeds")),
+            boards: None,
+        };
+        let fake = |phones: Vec<Value>| {
+            let phones = serde_json::json!({ "rows": phones }).to_string();
+            Fake {
+                answer: Box::new(move |r| match r {
+                    ApiRequest::PhonesList => Ok(RawValue::from_string(phones.clone()).unwrap()),
+                    ApiRequest::NodesList => {
+                        Ok(RawValue::from_string(r#"{"nodes":[]}"#.into()).unwrap())
+                    }
+                    ApiRequest::NodesGet(_) => Err(ApiError::new(ErrorCode::NotFound, "away")),
+                    _ => Err(ApiError::new(ErrorCode::Unsupported, "not here")),
+                }),
+                vendor: Box::new(|asked| {
+                    // Apple's lists, for what the phone and its Watch last ran.
+                    let asked = serde_json::to_string(asked).unwrap();
+                    assert!(
+                        asked.contains(r#""os":"ios","os_version":"27.0"#)
+                            || asked.contains(r#""os":"watchos","os_version":"26.1"#),
+                        "{asked}"
+                    );
+                    Some(r#"{"os":"asked","releases":[]}"#.into())
+                }),
+                store: file.clone(),
+            }
+        };
+        let read = |r: Reply| -> Value { serde_json::from_str(r.unwrap().get()).unwrap() };
+        let ask = serde_json::json!({"id": id, "ios": true, "watch": true});
+        let watch = serde_json::json!({"id": format!("{id}.watch"), "releases": true});
+        FAKE.scope(fake(vec![row.clone()]), async {
+            let list = read(machine_list(&env(), Value::Null).await);
+            assert_eq!(list["machines"].as_array().unwrap().len(), 1);
+            let node = &list["machines"][0]["node"];
+            assert_eq!(node["state"], "approved");
+            assert_eq!(node["light"], true);
+            assert_eq!(node["paired"], true);
+            assert_eq!(node["connected"], false);
+            assert_eq!(node["name"], row["hostname"]);
+            assert_eq!(
+                node["device"]["accessories"][0]["name"],
+                "Santiago’s Apple Watch"
+            );
+            let picked = read(machine_nodes(&env(), Value::Null).await);
+            assert_eq!(picked[0]["id"], *id);
+
+            let page = read(machine_report(&env(), ask).await);
+            assert_eq!(page["node"]["device"]["battery"]["percent"], 82);
+            assert_eq!(page["node"]["device"]["osVersion"], "27.0");
+            assert_eq!(page["telemetry"], Value::Null);
+            assert!(page["ios"].is_object(), "Apple's list is asked for");
+            assert_eq!(page["accessories"][0]["model"], "Watch7,5");
+            let watch_page = read(accessory_system(&env(), watch.clone()).await);
+            assert_eq!(watch_page["name"], "Santiago’s Apple Watch");
+            assert_eq!(watch_page["accessory"]["battery"]["percent"], 64);
+            assert_eq!(watch_page["phone"]["id"], *id);
+
+            // The phone API answers from the same three.
+            let [all, one, its_watch] =
+                super::super::phone::tests::over(&id, list, page, watch_page).await;
+            let all = all["machines"].as_array().unwrap();
+            let ids: Vec<_> = all[1..].iter().map(|m| &m["id"]).collect();
+            assert_eq!(
+                ids,
+                [
+                    &watch["id"].as_str().unwrap()[..16],
+                    watch["id"].as_str().unwrap()
+                ]
+            );
+            assert_eq!(all[1]["self"], true);
+            assert_eq!(all[1]["battery"]["percent"], 82);
+            assert_eq!(one["machine"]["id"], *id);
+            assert_eq!(its_watch["machine"]["via"]["id"], *id);
+
+            // What decides or hosts reads the machines table alone.
+            let rows = rows().await.unwrap();
+            assert!(rows.iter().all(|r| !r.paired && r.state == "revoked"));
+        })
+        .await;
+        // Revoked, it is no longer there: only the machine it once was.
+        FAKE.scope(fake(vec![]), async {
+            let list = read(machine_list(&env(), Value::Null).await);
+            assert_eq!(list["machines"][0]["node"]["state"], "revoked");
+            assert_eq!(read(accessory_system(&env(), watch).await), Value::Null);
+        })
+        .await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 

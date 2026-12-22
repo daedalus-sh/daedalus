@@ -6,7 +6,8 @@
 //! **Observed and desired.** The registry holds OBSERVED state in memory
 //! only — per machine the last hello, status document, telemetry, Claude
 //! report and providers, when it connected and when it was last heard —
-//! and nothing on disk: after a restart the machines reconnect and fill
+//! and nothing on disk but what a phone paired with a code last said
+//! (grants.rs `keep_phone`): after a restart the machines reconnect and fill
 //! it again. DESIRED state is the app's: `nodes.set_desired` hands over
 //! the complete set of decided keys with their standing (approved or
 //! revoked) and policies, and the registry applies the difference to the
@@ -81,6 +82,7 @@
 //! desired set before its policy events go out, one set at a time.
 
 mod accept;
+pub(crate) mod device;
 mod grants;
 pub(crate) use grants::write_machines;
 mod registry;
