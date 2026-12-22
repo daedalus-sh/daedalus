@@ -820,6 +820,7 @@ in
       "daedalus-boot-quiet"
       "daedalus-build@"
       "daedalus-claude-rc"
+      "daedalus-controller"
       "daedalus-host-reader"
       "daedalus-image-snapshot"
       "daedalus-switch-quiet"

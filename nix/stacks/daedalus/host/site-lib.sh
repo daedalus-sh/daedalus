@@ -157,6 +157,22 @@ site_stage() {
   done
 }
 
+# Who asked, as a commit names them: `alice`, `Kitchen iPad (device)`,
+# `laptop (MCP)`. The value a verb carries (`node:…`, `mcp:…`) is a key for
+# the code; this is for a person. One line, and nothing from an `@` on: a
+# token's or a phone's name is free text, and a commit is pushed. The same
+# rule as agent/updates/src/lib.rs `asked_by`.
+commit_actor() {
+  local who="$1" kind=""
+  case "$who" in
+  node:*) who="${who#node:}" kind=" (device)" ;;
+  mcp:*) who="${who#mcp:}" kind=" (MCP)" ;;
+  esac
+  who="${who//[[:cntrl:]]/ }"
+  who="${who%%@*}"
+  printf '%s%s' "${who:-unnamed}" "$kind"
+}
+
 # Commit the named site files ($3…), and nothing else. The index and the work
 # tree are shared with a person and with the other agents that write here: a
 # commit of everything under $SITE_DIR swept an uncommitted Apply's
@@ -183,7 +199,7 @@ site_commit() {
   local -a trailer=()
   [ -z "${SITE_TRAILER-}" ] || trailer=(-m "$SITE_TRAILER")
   git_op "$top" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-    commit -q -m "$summary" -m "Applied from daedalus by $actor." "${trailer[@]}" -- "${changed[@]}" || return 1
+    commit -q -m "$summary" -m "Applied from daedalus by $(commit_actor "$actor")." "${trailer[@]}" -- "${changed[@]}" || return 1
   git_op "$SITE_DIR" rev-parse --short HEAD || return 1
   if git_op "$SITE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
     git_op "$SITE_DIR" push -q >/dev/null 2>&1 || echo "site: push failed (the commit is local only)" >&2

@@ -20,7 +20,7 @@
 //! ```
 use crate::engine;
 use crate::policy::{self, Site};
-use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
+use crate::{asked_by, Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};
 
 pub const MANIFEST_REL: &str = "nix/platform/claude-code/manifest.zst.json";
@@ -238,7 +238,7 @@ impl Pin {
                 "The release manifest for {}, signature-verified against\n{RELEASE_FPR} before it was written.",
                 self.to
             ),
-            format!("Pinned from daedalus by {}.", self.request.actor),
+            format!("Pinned from daedalus by {}.", asked_by(&self.request.actor)),
         ]
     }
 }

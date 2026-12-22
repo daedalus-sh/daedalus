@@ -19,7 +19,7 @@ import type { Tone } from '../../../lib/tone'
 import type { SystemData } from '../data'
 import { ENROLLMENT } from './enrollment-logs'
 import { RestartControl } from './restart'
-import { HOST_READERS, PARTS } from './shared'
+import { CONTROLLER, HOST_READERS, PARTS } from './shared'
 
 /* ── Host ─────────────────────────────────────────────────────────────── */
 
@@ -373,7 +373,7 @@ function HostJournalBoard() {
     <LogBoard
       source={{ unit: 'init.scope' }}
       title="Host journal"
-      neighbours={[...HOST_READERS, ...ENROLLMENT]}
+      neighbours={[CONTROLLER, ...HOST_READERS, ...ENROLLMENT]}
       foot={
         <p className={FOOT}>
           PID 1&rsquo;s own stream: unit starts, stops and failures for the whole box. Systemd files

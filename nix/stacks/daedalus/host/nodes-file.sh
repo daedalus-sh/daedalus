@@ -137,7 +137,7 @@ if ! git_op "$TOP" add -- "$REL"; then
   exit 1
 fi
 if ! git_op "$TOP" -c "user.name=$(commit_name)" -c "user.email=$(commit_email)" \
-  commit -q -m "nodes: $SUMMARY" -m "Written by daedalus for $ACTOR." -- "$REL"; then
+  commit -q -m "nodes: $SUMMARY" -m "Written by daedalus for $(commit_actor "$ACTOR")." -- "$REL"; then
   undo
   echo "nodes-file: git commit failed; the previous bytes are back" >&2
   exit 1

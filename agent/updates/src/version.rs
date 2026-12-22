@@ -15,7 +15,7 @@
 //! prune older snapshots ─▶ push (failure logged) ─▶ done/complete
 //! ```
 use crate::policy::{self, Site};
-use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
+use crate::{asked_by, Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -271,7 +271,10 @@ impl VersionUpdate {
             .join(", ");
         vec![
             format!("versions: {}: {summary}", self.request.target),
-            format!("Applied from daedalus by {}.", self.request.actor),
+            format!(
+                "Applied from daedalus by {}.",
+                asked_by(&self.request.actor)
+            ),
         ]
     }
 

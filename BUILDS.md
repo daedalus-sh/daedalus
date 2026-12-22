@@ -12,7 +12,7 @@ by a GitHub App that can read the repository and write checks, and by nothing
 else.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) first if you have not — the root helper
-is how the unprivileged engine gets a privileged build to happen at all.
+is how the unprivileged controller gets a privileged build to happen at all.
 
 ---
 
@@ -65,8 +65,7 @@ The webhook is the one part the internet reaches: a container of its own behind
 the tunnel's hooks hostname, which holds the webhook secret and no database. It
 checks the signature and the body's shape and hands the controller a typed push,
 never the raw request. The queue, the deliveries and the history are the
-controller's, in its SQLite store. The app holds none of this: its pages ask the
-controller.
+controller's, in its SQLite store; the pages and the MCP tools ask it.
 
 Three things in that diagram are load-bearing and not obvious.
 
@@ -121,9 +120,9 @@ stateDiagram-v2
 ```
 
 `interrupted` and `timed out` are **not** states. They are the `error` text on a
-`failed` row, written by the engine when the host stopped saying anything — a
+`failed` row, written by the controller when the host stopped saying anything — a
 guess, which a later host status for the same id may overturn. Cancellation is
-deliberately not an engine verdict either: the host cannot tell a requested stop
+deliberately not its verdict either: the host cannot tell a requested stop
 from a crash, so the row is marked cancelled once the host answers that it
 stopped the build — taking over the `interrupted` its reaper published for that
 stop, and nothing else — and that is terminal so nothing can relabel it
@@ -144,10 +143,10 @@ GitHub hears `cancelled` for both `cancelled` and `superseded`.
 | `building` | build the image | 30 min |
 | `publishing` | push `sha-<sha>` and `latest` (or the candidate tag) | 15 min |
 
-A status file is rewritten every 20 seconds as a heartbeat. The engine treats a
+A status file is rewritten every 20 seconds as a heartbeat. The controller treats a
 status older than 90 seconds as a dead build, which is why the heartbeat exists
 at all: without it every long build would be declared interrupted. Before the
-first status the controller has the word: the engine follows the build's run
+first status it has only the unit's word: it follows the build's run
 (`root.follow`) until the status names the build, so a start the unit never got
 past — the egress fence missing — fails the build with the unit's own words
 rather than as `interrupted` a minute and a half later.
@@ -205,19 +204,29 @@ contexts differ and that difference has produced real bugs.
 
 The whole list, so nobody has to infer it:
 
-- **The App's private key never enters a container.** It is root-only on the
-  host. Root units sign with it and mint installation tokens, each dead within
-  the hour. No token can push code, change settings or merge anything.
-- **The installation token** (`daedalus-github-token`) is the widest:
-  `contents:read`, `metadata:read`, `actions:read`, `pages:read`,
-  `checks:write`, `deployments:write`, on the owner's installation. The app's
-  container has it read-only; the other containers get tokens cut to their job.
+- **The App's private key never enters a container, nor the controller.** It is
+  root-only on the host. Root units sign with it and mint installation tokens,
+  each dead within the hour. No token can push code or merge anything.
+- **The installation token** (`daedalus-github-token`) is the widest that is
+  kept: `contents:read`, `metadata:read`, `actions:read`, `pages:read`,
+  `checks:write`, `deployments:write`, on the owner's installation. It is a file
+  only the operator can read, and a copy goes to the reader of the Actions runs
+  (`daedalus-runners`). Another account's token is `read` alone.
 - **The deploy reader's tokens** (`daedalus-deploy-reader`: the App's status, a
   repository's tip, its Pages) carry `metadata`, `contents`, `pages` and
   `deployments`, all `read`, one per account the box trusts.
+- **The feed reader's tokens** (`daedalus-feeds`) are `read` alone: `metadata`
+  and `contents` on one public repository for release notes, and `actions` and
+  `metadata` on the watched repositories.
 - **The reporter's token** (`daedalus-deploy-reporter`) carries `checks:write`,
   `deployments:write` and `metadata:read`. It is the one that writes back.
 - **The build's token** is narrower still: one repository, `contents:read` and
   `metadata:read`, and it is revoked before repository code runs.
+- **The runner's token** (`daedalus-runner-github`) is the strongest:
+  `administration:write`, which GitHub asks for to register a runner and which
+  could also change that repository's settings. It covers one repository, is
+  used by root for one runner, and is revoked before the unit ends. No
+  container and no page ever sees it.
 - **What daedalus writes back**: a check run named `daedalus` whose details link
-  to the build page, and a Deployment with the app's URL. Nothing else.
+  to the build page, a Deployment with the app's URL, and a runner for one job.
+  Nothing else.

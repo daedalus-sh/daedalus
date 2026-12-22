@@ -85,6 +85,19 @@ check "the commit holds the named file" '[ "$(git -C "$R" show --name-only --for
 check "the other staged file is still staged, uncommitted" \
   '[ "$(git -C "$R" diff --cached --name-only)" = "site/apps.json" ]'
 
+# agent/updates/src/tests.rs holds `asked_by` to the same table.
+echo "# commit_actor: who asked, in one line and never an address"
+named() (
+  # shellcheck disable=SC1091
+  source "$HOST/site-lib.sh"
+  [ "$(commit_actor "$1")" = "$2" ]
+)
+check "a person is named as they sign in" 'named alice alice && named daedalus daedalus'
+check "a device and an MCP token are named as such" \
+  'named "node:Kitchen iPad" "Kitchen iPad (device)" && named mcp:laptop "laptop (MCP)" && named "mcp:a: b" "a: b (MCP)"'
+check "no address is written" 'named mcp:me@example.org "me (MCP)" && named @example.org unnamed && named node: "unnamed (device)"'
+check "a name cannot add a line to the message" 'named "mcp:x"$'"'"'\n'"'"'"Apply: 9" "x Apply: 9 (MCP)"'
+
 # ── 3. the Apply's steps: each does what it is told, and answers ──────────
 # The decisions are the adapter's (agent controller/apply_run.rs, its tests);
 # host/apply-run.sh acts, one effect per call. These run the real steps

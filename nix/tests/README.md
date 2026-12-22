@@ -1,3 +1,4 @@
+| `checks.page-shadows` | A host page or slice that would take an engine page's place is refused by name; a host module drawing its own tab, or joining one, is not | `example-host/` (`page-shadows.nix`) |
 # Checks
 
 What `nix flake check` proves (locally and in CI on every push). The hosts are

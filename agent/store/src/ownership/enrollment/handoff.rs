@@ -1,8 +1,6 @@
-//! The enrollment rows the store took over from the app in wave 6.4.3, and how
-//! a store gets its enrollment tables: a snapshot staged once, compared and
-//! handed to the controller. The Postgres side of that handoff, in both
-//! directions, went with the database in wave 6.10.3; the box's own rows are
-//! here already, and only the tests stage one now.
+//! The enrollment rows the store took over from the app in wave 6.4.3: the
+//! phones paired before that keep their token by the rules here. The handoff
+//! itself is gone; a test stages such rows with `staging.rs`.
 use super::*;
 
 pub mod bindings;
@@ -50,74 +48,6 @@ impl Store {
             .machines()?
             .into_iter()
             .find(|m| m.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str())))
-    }
-
-    /// `first` and `second` are two independent reads of a paused source. A retry verifies the previous copy instead of importing
-    /// again. A completed transfer stays paused until separately resumed.
-    pub fn stage_enrollment<'a>(
-        &mut self,
-        epoch: &'a str,
-        first: &Snapshot,
-        second: &Snapshot,
-    ) -> Result<Fence<'a>> {
-        let expected = second.checkpoint()?;
-        ensure!(first.checkpoint()? == expected, "enrollment source changed");
-        let legacy = Fence {
-            family: FAMILY,
-            executor: Executor::Legacy,
-            generation: 1,
-            epoch,
-        };
-        let rust = Fence {
-            executor: Executor::Rust,
-            generation: 2,
-            ..legacy
-        };
-        if !self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='ownership')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            self.enroll_family(legacy)?;
-        }
-        let state = self
-            .0
-            .query_row(
-                "SELECT generation,paused FROM owners WHERE family=?",
-                [FAMILY],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)),
-            )
-            .optional()?;
-        if let Some((2, true)) = state {
-            ensure!(
-                self.enrollment_checkpoint(rust)? == expected,
-                "stale enrollment replica"
-            );
-            ensure!(
-                self.0.query_row(
-                    "SELECT checkpoint=? FROM owners WHERE family=?",
-                    params![expected, FAMILY],
-                    |r| r.get::<_, Option<bool>>(0)
-                )? == Some(true),
-                "not initial transfer"
-            );
-            return Ok(rust);
-        }
-        if state.is_none() {
-            self.enroll_family(legacy)?;
-        }
-        if !matches!(state, Some((1, true))) {
-            self.pause(legacy)?;
-        }
-        if !self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM migrations WHERE area='enrollment')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            self.import_enrollment(legacy, first, &expected)?;
-        }
-        let copied = self.enrollment_checkpoint(legacy)?;
-        self.transfer(legacy, Executor::Rust, &expected, &copied)
     }
 }
 

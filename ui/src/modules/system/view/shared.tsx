@@ -40,6 +40,14 @@ export const HOST_READERS: readonly LogNeighbour[] = [
   },
 ]
 
+/** Daedalus itself: the program that serves this page and runs its jobs. */
+export const CONTROLLER: LogNeighbour = {
+  source: { unit: 'daedalus-controller.service' },
+  label: 'Daedalus controller',
+  role: 'Daedalus’s own log',
+  note: 'Check here when a page fails to load, a machine does not connect or a job does not start.',
+}
+
 /** Hours → a duration phrase (`36h`, `12d`, `2.3y`). */
 export function hours(h: number | null): string {
   if (h === null) return DASH

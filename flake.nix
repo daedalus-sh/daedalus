@@ -259,6 +259,11 @@
           all = mkTestHost ./nix/tests/all-modules;
         };
 
+        page-shadows = import ./nix/tests/page-shadows.nix {
+          inherit pkgs;
+          example = mkTestHost ./nix/tests/example-host;
+        };
+
         # The example host with every leaf of the catalog switched on as well:
         # the whole catalog evaluates on one host (nix/tests/all-modules).
         all-modules =

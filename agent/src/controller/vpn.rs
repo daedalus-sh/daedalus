@@ -177,7 +177,9 @@ impl Provider {
 mod tests {
     use super::*;
     use daedalus_store::ownership::{
-        enrollment::Snapshot, machines::Settled, Admission, Executor, Request,
+        enrollment::{Snapshot, FAMILY},
+        machines::Settled,
+        Admission, Executor, Request,
     };
     use serde_json::json;
     use std::{
@@ -257,8 +259,18 @@ mod tests {
             "node_tokens":[],"node_pair_tickets":[],"enroll_codes":[],
             "node_tunnels":[{"node_id":id,"client_id":21,"address":"192.0.2.3","created_at":50}]
         }))?)?;
-        let f = db.stage_enrollment("test", &snapshot, &snapshot)?;
-        db.resume(f, &snapshot.checkpoint()?)?;
+        let hash = snapshot.checkpoint()?;
+        let f = Fence {
+            family: FAMILY,
+            executor: Executor::Legacy,
+            generation: 1,
+            epoch: "test",
+        };
+        db.enroll_family(f)?;
+        db.pause(f)?;
+        db.import_enrollment(f, &snapshot, &hash)?;
+        let f = db.transfer(f, Executor::Rust, &hash, &hash)?;
+        db.resume(f, &hash)?;
         db.enable_invitations(f)?;
         db.initialize_enrollment_witness(&witness, f)?;
 

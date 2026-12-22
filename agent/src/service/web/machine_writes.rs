@@ -740,7 +740,7 @@ pub(in crate::service) fn forget_as_machine(id: &str) -> Result<Value> {
 
 /// The evidence for a lost answer, live, read and never run again: the
 /// session host from the controller's own API, the gateway from its last
-/// run, a tunnel and the setting from the store
+/// run and the setting from the store
 /// (machine-steps.ts `inspectHandedStep`, gone with the app's door).
 struct Evidence {
     api: Option<Arc<Api>>,
@@ -766,18 +766,12 @@ impl exec::Inspect for Evidence {
                 .map(|s| s.error.is_none()));
         }
         match body["step"].as_str() {
-            Some("release-tunnel") => {
-                let id = body["id"].as_str().context("a tunnel's machine")?;
-                let held = Store::open(&self.store)?.enrollment_tunnel(id)?;
-                Ok(held.map(|held| !held))
-            }
             Some("write-setting") => {
                 let key = body["key"].as_str().context("a setting's key")?;
                 let store = Store::open(&self.store)?;
                 Ok(Some(tail::setting_holds(&store, key, &body["value"])?))
             }
-            // A token is read where enrollment is held (the witness's, which
-            // never marks one); a taught name was never readable here.
+            // A taught name was never readable here.
             _ => Ok(None),
         }
     }
@@ -865,46 +859,19 @@ impl Effects for Live {
     }
     fn delegate(&mut self, step: &Step) -> Result<()> {
         // The game tables and the setting are rows of the store.
-        if matches!(step, Step::TeachAoeName { .. } | Step::WriteSetting { .. }) {
-            let mut store = Store::open(&self.store)?;
-            let owner = store.machines_owner()?.context("no machines owner")?;
-            ensure!(
-                owner.executor == daedalus_store::ownership::Executor::Rust && !owner.paused,
-                "Rust does not own the machines now"
-            );
-            let fence = owner.fence();
-            return match step {
-                Step::TeachAoeName { kind, id, name } => {
-                    super::games::teach(&mut store, fence, kind, *id, name)
-                }
-                Step::WriteSetting { key, value } => {
-                    tail::write_setting(&mut store, fence, key, value)
-                }
-                other => bail!("{other:?} is no row of the store"),
-            };
-        }
+        let mut store = Store::open(&self.store)?;
+        let owner = store.machines_owner()?.context("no machines owner")?;
+        ensure!(
+            owner.executor == daedalus_store::ownership::Executor::Rust && !owner.paused,
+            "Rust does not own the machines now"
+        );
+        let fence = owner.fence();
         match step {
-            // Skipped where the controller holds enrollment (exec.rs): its
-            // cleanup worker drops the token and releases the tunnel. A host
-            // whose enrollment is still the app's legacy one has no writer
-            // for them any more: a machine that left still holding either is
-            // a fault, recorded for the census (`machines-cleanup`), and the
-            // decision's registry part stands.
-            Step::DropToken { id } | Step::ReleaseTunnel { id } => {
-                let what = if matches!(step, Step::DropToken { .. }) {
-                    "token"
-                } else {
-                    "tunnel"
-                };
-                tail::owe_cleanup(&tail::cleanup_owed_file(&self.store), id, what)?;
-                tracing::error!(
-                    node = %id,
-                    step = ?step,
-                    "not done: this host's enrollment is not the controller's; owed (census machines-cleanup)"
-                );
-                Ok(())
+            Step::TeachAoeName { kind, id, name } => {
+                super::games::teach(&mut store, fence, kind, *id, name)
             }
-            other => bail!("{other:?} is not a step to delegate"),
+            Step::WriteSetting { key, value } => tail::write_setting(&mut store, fence, key, value),
+            other => bail!("{other:?} is no row of the store"),
         }
     }
 }

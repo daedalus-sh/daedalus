@@ -1431,3 +1431,21 @@ fn the_live_registry_reads() {
     assert_eq!(pins["app-node"].label, "");
     assert_eq!(pins["x"].digest, "");
 }
+
+/// host-scripts/test.sh holds `commit_actor` to the same table.
+#[test]
+fn a_commit_names_who_asked_in_one_line_and_never_an_address() {
+    for (actor, named) in [
+        ("alice", "alice"),
+        ("daedalus", "daedalus"),
+        ("node:Kitchen iPad", "Kitchen iPad (device)"),
+        ("mcp:laptop", "laptop (MCP)"),
+        ("mcp:a: b", "a: b (MCP)"),
+        ("mcp:me@example.org", "me (MCP)"),
+        ("mcp:x\nApply: 9", "x Apply: 9 (MCP)"),
+        ("node:", "unnamed (device)"),
+        ("@example.org", "unnamed"),
+    ] {
+        assert_eq!(crate::asked_by(actor), named, "{actor:?}");
+    }
+}

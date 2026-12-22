@@ -275,28 +275,3 @@ fn the_box_providers_are_a_row_of_the_store() {
     assert!(setting_holds(&store, "theme", &value).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
-
-/// A machine that left while this host's enrollment is not the controller's
-/// keeps its token and tunnel: each is recorded once, in the census's file,
-/// beside the store; a bad id or step records nothing.
-#[test]
-fn an_undone_cleanup_is_owed_to_the_census() {
-    let dir = std::env::temp_dir().join(format!("cleanup-owed-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = cleanup_owed_file(&dir.join("core.sqlite"));
-    assert_eq!(file, dir.join("machines-cleanup-owed.json"));
-    let _ = std::fs::remove_file(&file);
-    owe_cleanup(&file, "00aa11bb22cc33dd", "tunnel").unwrap();
-    owe_cleanup(&file, "00aa11bb22cc33dd", "token").unwrap();
-    owe_cleanup(&file, "00aa11bb22cc33dd", "token").unwrap();
-    owe_cleanup(&file, "0011223344556677", "token").unwrap();
-    assert!(owe_cleanup(&file, "../x", "token").is_err());
-    assert!(owe_cleanup(&file, "0011223344556677", "row").is_err());
-    let owed: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(
-        owed,
-        json!({"0011223344556677": ["token"], "00aa11bb22cc33dd": ["token", "tunnel"]})
-    );
-    assert!(!dir.join("machines-cleanup-owed.json.tmp").exists());
-    std::fs::remove_dir_all(&dir).unwrap();
-}

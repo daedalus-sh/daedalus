@@ -22,7 +22,7 @@
 //! previous generation by itself. The rebuild lock is the unit's from the flake
 //! update to the push, the watchdog included.
 use crate::policy::{self, Site};
-use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
+use crate::{asked_by, Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};
 
 /// The flake input this moves, read out of the lock by name.
@@ -210,7 +210,10 @@ impl EngineUpdate {
                 short(&self.to)
             ),
             format!("flake.lock: '{INPUT}' {} → {}", self.from, self.to),
-            format!("Applied from daedalus by {}.", self.request.actor),
+            format!(
+                "Applied from daedalus by {}.",
+                asked_by(&self.request.actor)
+            ),
         ]
     }
 
