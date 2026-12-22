@@ -6,7 +6,7 @@
 //! Every fetch is the host's ([`IconHost::get_all`], one call per round so
 //! the host can ask in parallel, as Node does), and so is the hour-long
 //! cache ([`IconHost::remembered`] / [`IconHost::remember`]); a miss is an
-//! answer and is remembered too. What is here is what Node decides: which
+//! answer and is remembered too, for a minute. What is here is what Node decides: which
 //! origins and paths to ask, which answer is an icon, what the routes send,
 //! which workspace shows which project's icon and what the icon directory
 //! holds afterwards.
@@ -31,8 +31,20 @@ pub const FALLBACK_PATHS: [&str; 6] = [
     "/favicon.ico",
 ];
 
-/// How long a resolved icon (or its absence) is kept.
+/// How long a resolved icon is kept.
 pub const CACHE_TTL: Duration = Duration::from_secs(60 * 60);
+/// How long a miss is remembered. Short: just after a restart nothing answers
+/// yet, and an hour of that would hide every icon.
+pub const MISS_TTL: Duration = Duration::from_secs(60);
+
+/// How long an answer is remembered.
+pub fn ttl(icon: &Option<Icon>) -> Duration {
+    if icon.is_some() {
+        CACHE_TTL
+    } else {
+        MISS_TTL
+    }
+}
 /// Each fetch's timeout; a redirect is never followed (it is the gate).
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
 /// The largest icon kept.
@@ -57,7 +69,7 @@ pub trait IconHost {
     /// GET each URL with [`FETCH_TIMEOUT`] and no redirects followed; `None`
     /// for a request that failed or timed out. Answers in the order asked.
     fn get_all(&mut self, urls: &[String]) -> Vec<Option<Fetched>>;
-    /// The cached answer under `key`, if it is younger than [`CACHE_TTL`];
+    /// The cached answer under `key`, if it is younger than its [`ttl`];
     /// `Some(None)` is a remembered miss.
     fn remembered(&mut self, key: &str) -> Option<Option<Icon>>;
     fn remember(&mut self, key: &str, icon: Option<Icon>);

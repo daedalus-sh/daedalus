@@ -406,3 +406,13 @@ fn one_export_writes_the_workspaces_icons() {
     assert_eq!(gone.removed, ["iris"]);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_miss_is_asked_again_within_a_minute() {
+    let icon = icons::Icon {
+        body: PNG.to_vec(),
+        content_type: "image/png",
+    };
+    assert_eq!(icons::ttl(&Some(icon)), icons::CACHE_TTL);
+    assert!(icons::ttl(&None) <= std::time::Duration::from_secs(60));
+}

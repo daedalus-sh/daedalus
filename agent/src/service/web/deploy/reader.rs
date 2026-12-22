@@ -452,7 +452,7 @@ impl IconHost for Reader {
         let cache = ICONS.lock().unwrap_or_else(|p| p.into_inner());
         cache
             .get(key)
-            .filter(|(at, _)| at.elapsed() < icons::CACHE_TTL)
+            .filter(|(at, icon)| at.elapsed() < icons::ttl(icon))
             .map(|(_, icon)| icon.clone())
     }
     fn remember(&mut self, key: &str, icon: Option<Icon>) {
@@ -460,7 +460,7 @@ impl IconHost for Reader {
         if self.icon_generation != GENERATION.load(std::sync::atomic::Ordering::Acquire) {
             return;
         }
-        cache.retain(|_, (at, _)| at.elapsed() < icons::CACHE_TTL);
+        cache.retain(|_, (at, icon)| at.elapsed() < icons::ttl(icon));
         cache.insert(key.to_owned(), (Instant::now(), icon));
     }
 }
