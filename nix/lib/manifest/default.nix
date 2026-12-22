@@ -272,6 +272,18 @@ let
         (s ? slot || s ? verify) && (!(s ? verify) || builtins.match "[^<>]{1,400}" s.verify != null)
       )
     ) (lib.range 0 (builtins.length m.setup - 1));
+    # What an integration keeps on the box, by table: its rows' key, and for a
+    # table of detail whose it is, by which field and for how many days. Its
+    # tools (`/mcp/<id>`) and its tables come with a reader on a machine.
+    assert require "root.tools" (!(m ? tools) || m ? agent);
+    assert require "root.keeps" (m.keeps == { } || m ? agent);
+    assert each "keeps" (
+      p: k:
+      require "${p}.key" (k.key != [ ])
+      && require p ((k ? detailOf) == (k ? by) && (k ? detailOf) == (k ? days))
+      && require "${p}.detailOf" (!(k ? detailOf) || m.keeps ? ${k.detailOf})
+      && require "${p}.days" ((k.days or 1) > 0)
+    );
     # A page the module fronts: `<category>/<key>` in the control plane's
     # rail. Its owner places it (order) and names what dots it (probes); a
     # module that only shares it joins, and says nothing about its look. The

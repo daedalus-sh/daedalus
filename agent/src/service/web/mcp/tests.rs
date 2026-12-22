@@ -3,14 +3,14 @@ use daedalus_controller_core::operations::Mode;
 use http_body_util::BodyExt;
 use serde::Deserialize;
 
-/// `protocol.json` and `rest.json`: requests to the three endpoints and the
+/// `protocol.json` and `rest.json`: requests to the endpoints and the
 /// replies the app's MCP SDK gave them, recorded before the app's MCP code
 /// was removed (6.9.5). `rest.json` holds every request the controller used
 /// to leave to the app (each error the SDK words, an unknown tool, a tool's
 /// arguments its schema refuses, `/mcp`'s resources, a GET, a bad token),
 /// all with a read token; the documents read as `FIXTURE <file>\n`.
 #[derive(Deserialize)]
-struct Case {
+pub(crate) struct Case {
     request: Sent,
     reply: Got,
 }
@@ -82,17 +82,23 @@ fn repeats_an_id(body: &str) -> bool {
     unique.len() != ids.len()
 }
 
-/// Every recorded request but one kind is answered here byte for byte as the app
-/// answered it: status, the headers a client reads, and body.
 #[tokio::test]
 async fn the_door_answers_every_request_as_the_app_did() {
+    let (total, differs) = answered(cases()).await;
+    assert_eq!(total, 211);
+    assert_eq!(differs, 2, "one per endpoint");
+}
+
+/// Every recorded request but one kind is answered here byte for byte as the app
+/// answered it: status, the headers a client reads, and body.
+/// How many there were, and how many of the one kind.
+pub(crate) async fn answered(all: Vec<Case>) -> (usize, usize) {
     let ctx = operations::Context::configured();
-    let docs = std::env::temp_dir().join(format!("mcp-docs-{}", std::process::id()));
+    let docs = std::env::temp_dir().join(format!("mcp-docs-{}-{}", std::process::id(), all.len()));
     std::fs::create_dir_all(&docs).unwrap();
     for (_, file) in door::DOCS {
         std::fs::write(docs.join(file), format!("FIXTURE {file}\n")).unwrap();
     }
-    let all = cases();
     let mut differs = 0;
     let total = all.len();
     for case in all {
@@ -133,8 +139,7 @@ async fn the_door_answers_every_request_as_the_app_did() {
         );
     }
     std::fs::remove_dir_all(docs).unwrap();
-    assert_eq!(total, 51 + 262);
-    assert_eq!(differs, 3, "one per endpoint");
+    (total, differs)
 }
 
 /// Started without its documents, `/mcp` still answers a read, saying where
@@ -175,13 +180,13 @@ fn a_plan_needs_no_rows() {
         "application/json, text/event-stream".parse().unwrap(),
     );
     h.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
-    let kind = |body: &str| match plan("/mcp/aoe", &h, body.as_bytes()) {
+    let kind = |body: &str| match plan("/mcp/league", &h, body.as_bytes()) {
         Plan::Rust(call) => call.kind,
         Plan::Reply(status, _) => panic!("{status}: {body}"),
     };
     let call = |args: &str| {
         format!(
-            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"aoe.history","arguments":{args}}}}}"#
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"league.history","arguments":{args}}}}}"#
         )
     };
     assert!(matches!(kind(&call(r#"{"limit":3}"#)), Kind::Tool { .. }));
@@ -199,7 +204,7 @@ fn a_plan_needs_no_rows() {
     ] {
         assert!(matches!(kind(&call(bad)), Kind::Invalid(..)), "{bad}");
     }
-    let other = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"league.history","arguments":{}}}"#;
+    let other = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"apps.list","arguments":{}}}"#;
     assert!(matches!(kind(other), Kind::UnknownTool(_)));
 }
 
@@ -208,10 +213,12 @@ fn a_plan_needs_no_rows() {
 #[tokio::test]
 async fn a_read_token_cannot_write() {
     let ctx = operations::Context::configured();
-    let outcome = run(&ctx, "aoe.name", J::Obj(vec![]), "read").await.unwrap();
+    let outcome = run(&ctx, "build.now", J::Obj(vec![]), "read")
+        .await
+        .unwrap();
     assert_eq!(
         outcome.result(),
-        r#"{"content":[{"type":"text","text":"aoe.name needs a write token; this token is read-only, so nothing was done."}],"isError":true}"#
+        r#"{"content":[{"type":"text","text":"build.now needs a write token; this token is read-only, so nothing was done."}],"isError":true}"#
     );
 }
 
@@ -250,7 +257,7 @@ async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
     ] {
         assert_eq!(declared::find(name).unwrap().mode, mode);
         assert!(DOOR["/mcp"].schemas.contains_key(name));
-        assert!(!DOOR["/mcp/aoe"].schemas.contains_key(name));
+        assert!(!DOOR["/mcp/league"].schemas.contains_key(name));
         assert!(handler(name).is_some());
     }
     let refused = run(&ctx, "apply.discard", J::Obj(vec![]), "read")

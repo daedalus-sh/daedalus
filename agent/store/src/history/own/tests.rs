@@ -28,6 +28,10 @@ fn up(table: Table, json: &str) -> Change<'_> {
         delete: false,
     }
 }
+/// Two tables an integration would declare.
+const ROWS: Table = Table::Kept("x_games", &["key"]);
+const DETAIL: Table = Table::Kept("x_ops", &["key", "first"]);
+
 /// Nothing is written before the family started, and a fresh store gets its
 /// table with the first write.
 #[test]
@@ -40,7 +44,7 @@ fn only_a_started_family_writes() -> Result<()> {
     store.write_games(&[up(Table::LeagueGames, GAME2)])?;
     // A row already gone is no error.
     store.write_games(&[Change {
-        table: Table::AoeOps,
+        table: DETAIL,
         json: r#"{"key":"g9","first":0}"#,
         delete: true,
     }])?;
@@ -62,7 +66,7 @@ fn reads_by_key_and_field() -> Result<()> {
     store.write_games(&[
         up(Table::LeagueGames, GAME),
         up(Table::LeagueFrames, FRAME),
-        up(Table::AoeOps, OPS),
+        up(DETAIL, OPS),
     ])?;
     assert_eq!(
         store.game_row(Table::LeagueGames, r#"{"game_id": 7}"#)?,
@@ -73,11 +77,11 @@ fn reads_by_key_and_field() -> Result<()> {
         None
     );
     assert_eq!(
-        store.game_fields(Table::AoeOps, Some(("$.key", "g1")), &["$.first", "$.ops"])?,
+        store.game_fields(DETAIL, Some(("$.key", "g1")), &["$.first", "$.ops"])?,
         vec![vec![Some("0".to_owned()), Some(r#"[{"i":0}]"#.to_owned())]]
     );
     assert!(store
-        .game_fields(Table::AoeOps, Some(("$.key", "g2")), &["$.first"])?
+        .game_fields(DETAIL, Some(("$.key", "g2")), &["$.first"])?
         .is_empty());
     Ok(())
 }
@@ -101,25 +105,27 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
         ),
         (Table::LeagueFrames, r#"{"game_id":2,"n":0}"#),
         (
-            Table::AoeGames,
+            ROWS,
             r#"{"key":"old","started_at":null,"updated_at":"2026-08-31T23:59:59.5+00:00","summary":{"won":1},"ops":1}"#,
         ),
-        (Table::AoeOps, r#"{"key":"old","first":0}"#),
+        (DETAIL, r#"{"key":"old","first":0}"#),
         (
-            Table::AoeGames,
+            ROWS,
             r#"{"key":"new","started_at":"2026-09-01T00:00:00+00:00","updated_at":"2026-09-01T01:00:00+00:00","ops":1}"#,
         ),
-        (Table::AoeOps, r#"{"key":"new","first":0}"#),
+        (DETAIL, r#"{"key":"new","first":0}"#),
     ];
     // No rows yet: nothing to delete.
     started(&mut store)?;
     assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
     store.write_games(&games.map(|(t, json)| up(t, json)))?;
-    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 3);
+    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 2);
+    let kept = |s: &mut Store| s.expire_kept("2026-09-01T00:00:00", "x_ops", "x_games", "key");
+    assert_eq!(kept(&mut store)?, 1);
     assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
-    assert_eq!(store.game_images(Table::AoeGames)?.len(), 2);
+    assert_eq!(store.game_images(ROWS)?.len(), 2);
     assert_eq!(store.game_images(Table::LeagueFrames)?.len(), 1);
-    assert_eq!(store.game_images(Table::AoeOps)?.len(), 1);
+    assert_eq!(store.game_images(DETAIL)?.len(), 1);
     let old = store
         .game_row(Table::LeagueGames, r#"{"game_id":1}"#)?
         .unwrap();
@@ -127,5 +133,11 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
     assert_eq!(old["frames"], 0);
     assert_eq!(old["summary"]["win"], true);
     assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
+    assert_eq!(kept(&mut store)?, 0);
+    // Forgetting takes those tables whole and no other's.
+    assert!(store.forget_kept(&[Table::LeagueGames]).is_err());
+    assert_eq!(store.forget_kept(&[ROWS, DETAIL])?, 3);
+    assert!(store.game_images(ROWS)?.is_empty());
+    assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
     Ok(())
 }

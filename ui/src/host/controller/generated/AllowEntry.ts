@@ -3,4 +3,4 @@
 /**
  * One thing the box may ask of this machine (module doc).
  */
-export type AllowEntry = "claude_sessions" | "remote_control" | "runners" | "providers" | "santree" | "league" | "aoe" | "screenshots";
+export type AllowEntry = string;

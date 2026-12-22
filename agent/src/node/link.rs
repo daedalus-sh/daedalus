@@ -1034,6 +1034,14 @@ fn refused_here(shared: &Shared, m: &str, p: &Value) -> Option<ApiError> {
     shared.settings.check_allowed(entry, &what).err()
 }
 
+/// A request for one integration's reader (integrations/machine.rs).
+fn take_integration(shared: &Shared, p: Value) -> Result<Value, ApiError> {
+    let m = serde_json::from_value(p)
+        .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("integration: {e}")))?;
+    crate::integrations::machine::answer(shared, &m)
+        .map_err(|why| ApiError::new(ErrorCode::Refused, why))
+}
+
 /// Apply one command from the controller; the answer's body or an error.
 fn take_command(shared: &Shared, p: Value, claude_update: bool) -> Result<Accepted, ApiError> {
     let params: CommandParams = serde_json::from_value(p)
@@ -1084,7 +1092,7 @@ fn converse(
     }
     let mut pushed = Pushed::default();
     let mut league_synced = false;
-    let mut aoe_synced = false;
+    let mut integrations_synced = false;
     let mut heard = Instant::now();
     let mut said = Instant::now();
     // A log-out told to the controller, until it acknowledges.
@@ -1153,20 +1161,26 @@ fn converse(
                 }
                 said = Instant::now();
             }
-            // Age of Empires frames (aoe/), by the same rule.
-            if !aoe_synced {
-                shared.aoe.request_resync();
-                aoe_synced = true;
-            }
-            for line in shared.aoe.drain(crate::node::aoe::DRAIN) {
-                if let Err(e) = tls.send(&line) {
-                    return Ended::Dropped(format!("a write failed: {e}"));
+            // Each integration's messages (integrations/), by the same rule.
+            for hub in shared.integrations.iter() {
+                if !integrations_synced {
+                    hub.request_resync();
                 }
-                said = Instant::now();
+                for line in hub.drain(crate::integrations::machine::DRAIN) {
+                    if let Err(e) = tls.send(&line) {
+                        return Ended::Dropped(format!("a write failed: {e}"));
+                    }
+                    said = Instant::now();
+                }
             }
+            integrations_synced = true;
             // The newest picture of the game, its parts together (league/screen/).
             for part in shared.screen.take().unwrap_or_default() {
-                if let Err(e) = tls.send(&wire::event(name::SCREEN, &part)) {
+                let line = match shared.integrations.get(&part.window) {
+                    Some(hub) => hub.line(&serde_json::json!({ "picture": part })),
+                    None => wire::event(name::SCREEN, &part),
+                };
+                if let Err(e) = tls.send(&line) {
                     return Ended::Dropped(format!("a write failed: {e}"));
                 }
                 said = Instant::now();
@@ -1285,6 +1299,12 @@ fn converse(
                                 Err(e) => Response::err(Some(id), e),
                             }
                         }
+                        name::INTEGRATION if state == NodeState::Approved => {
+                            match take_integration(shared, p) {
+                                Ok(a) => Response::ok(id, &a),
+                                Err(e) => Response::err(Some(id), e),
+                            }
+                        }
                         name::RUNNER_STOP if state == NodeState::Approved => {
                             match take_runner_stop(shared, p) {
                                 Ok(a) => Response::ok(id, &a),
@@ -1297,6 +1317,7 @@ fn converse(
                         | name::PROVIDER_INSTALL
                         | name::PROVIDER_POWER
                         | name::RUNNER_START
+                        | name::INTEGRATION
                         | name::RUNNER_STOP => Response::err(
                             Some(id),
                             ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),

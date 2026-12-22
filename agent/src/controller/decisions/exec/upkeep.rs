@@ -1,21 +1,23 @@
 //! What the machines' tables need besides their writes: a start on a store
 //! without enrollment (an enrolled one has had them since its first start,
 //! first_start.rs) and the daily delete of old game detail.
+use crate::service::web::integrations;
 use anyhow::Result;
 use daedalus_store::{ownership::machines::FAMILY, Store};
 
-/// How long a game's second-by-second detail is kept (decision 13); its
+/// How long a League game's second-by-second detail is kept (decision 13); its
 /// summary is kept for good.
 const DETAIL_DAYS: i64 = 90;
 
-/// The daily delete of game detail past `DETAIL_DAYS` at `now`: how many
-/// rows went.
+/// The daily delete of detail at `now`, League's past `DETAIL_DAYS` and each
+/// integration's past its manifest's: how many rows went.
 pub fn expire(store: &mut Store, now: chrono::DateTime<chrono::Utc>) -> Result<usize> {
     if !store.has_family(FAMILY)? {
         return Ok(0);
     }
     let before = now - chrono::Duration::days(DETAIL_DAYS);
-    store.expire_game_detail(&before.format("%Y-%m-%dT%H:%M:%S").to_string())
+    let games = store.expire_game_detail(&before.format("%Y-%m-%dT%H:%M:%S").to_string())?;
+    Ok(games + integrations::expire(store, now)?)
 }
 
 /// Start an empty registry where there is none, and make the history rows'

@@ -22,14 +22,15 @@
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
-use crate::feed::catalogues;
 use crate::feed::{
     apple::{self, releases},
     board, browser, games, installers, postgres, profiles,
 };
+use crate::feed::{catalogues, datasets};
 use chrono::{DateTime, FixedOffset, Utc};
 use daedalus_queries::release::wire::{InstallerQuery, VendorQuery, PROFILES};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Node caches the PostgreSQL gap and the browser feeds for six hours.
@@ -72,10 +73,10 @@ const LEAGUE_RETRY: u64 = 60;
 const LEAGUE_DEADLINE: Duration = Duration::from_secs(10);
 /// Patch lists kept: a client moves patch every two weeks.
 const LEAGUE_LISTS: usize = 8;
-/// The AoE datasets (`core/aoe/catalogue.ts`): a day, or a minute when a half failed.
-const AOE_KEEP: u64 = 24 * 60 * 60;
-const AOE_RETRY: u64 = 60;
-const AOE_DEADLINE: Duration = Duration::from_secs(25);
+/// An integration's datasets: a day, or a minute when one of them failed.
+const DATASETS_KEEP: u64 = 24 * 60 * 60;
+const DATASETS_RETRY: u64 = 60;
+const DATASETS_DEADLINE: Duration = Duration::from_secs(25);
 /// `profileOf`: six hours, a failed read not tried again for five minutes.
 const PROFILE_RETRY: u64 = 5 * 60;
 /// `faceOf`'s own timeout; the session read shares the answer's deadline.
@@ -109,7 +110,8 @@ pub(super) struct Caches {
     apple_security: Swr<(Option<usize>, Option<String>)>,
     profiles: Swr<Value>,
     league: std::sync::Mutex<League>,
-    aoe: std::sync::Mutex<Option<(u64, bool, Value)>>,
+    /// By integration: when, whether whole, and the tables.
+    datasets: std::sync::Mutex<HashMap<&'static str, (u64, bool, Value)>>,
 }
 
 impl Caches {
@@ -128,7 +130,7 @@ impl Caches {
             apple_security: Swr::new(SIX_HOURS, PG_RETRY, STALE, 128),
             profiles: Swr::new(SIX_HOURS, PROFILE_RETRY, STALE, 64),
             league: Default::default(),
-            aoe: Default::default(),
+            datasets: Default::default(),
         }
     }
 }
@@ -187,7 +189,7 @@ impl Live {
             } => self.apple(os, os_version, model.as_deref()),
             VendorQuery::Resolve { name } => self.resolve(name),
             VendorQuery::League { patch, locale } => self.league(patch.as_deref(), locale),
-            VendorQuery::Aoe => self.aoe(),
+            VendorQuery::Datasets { integration } => self.datasets(integration),
             VendorQuery::Lemonade { installed } => self.lemonade(installed.as_deref()),
             VendorQuery::Profiles { uuids } => self.profiles(uuids),
         };
@@ -345,33 +347,32 @@ impl Live {
         }
     }
 
-    /// `fetched()`: the three datasets, kept a day when the reference data
-    /// and the tree both answered and a minute when not; when neither did, an
-    /// earlier read's tables stay.
-    fn aoe(&self) -> Option<Value> {
-        let mut slot = self.vendors.aoe.lock().ok()?;
+    /// One integration's datasets as the tables its reads use.
+    fn datasets(&self, integration: &str) -> Option<Value> {
+        let d = datasets::ALL.iter().find(|d| d.id == integration)?;
+        let mut kept = self.vendors.datasets.lock().ok()?;
         let now = (self.now)();
-        if let Some((at, whole, v)) = slot.as_ref() {
-            let keep = if *whole { AOE_KEEP } else { AOE_RETRY };
+        if let Some((at, whole, v)) = kept.get(d.id) {
+            let keep = if *whole {
+                DATASETS_KEEP
+            } else {
+                DATASETS_RETRY
+            };
             if now.saturating_sub(*at) < keep {
                 return Some(v.clone());
             }
         }
-        let deadline = Instant::now() + AOE_DEADLINE;
-        let [reference, tree, strings] = catalogues::aoe_urls().map(|u| self.body(&u, deadline));
-        let parses = |b: &Option<Vec<u8>>| {
-            b.as_deref()
-                .is_some_and(|b| serde_json::from_slice::<serde::de::IgnoredAny>(b).is_ok())
-        };
-        if parses(&reference) || parses(&tree) || slot.is_none() {
-            let v =
-                catalogues::aoe_names(reference.as_deref(), tree.as_deref(), strings.as_deref());
-            let whole = v["whole"] == Value::Bool(true);
-            *slot = Some((now, whole, v));
-        } else if let Some(s) = slot.as_mut() {
-            s.0 = now;
+        let deadline = Instant::now() + DATASETS_DEADLINE;
+        let bodies: Vec<_> = d.urls.iter().map(|u| self.body(u, deadline)).collect();
+        let bodies: Vec<_> = bodies.iter().map(Option::as_deref).collect();
+        let read = (d.read)(&bodies);
+        match kept.get_mut(d.id) {
+            Some(old) if !read.any => old.0 = now,
+            _ => {
+                kept.insert(d.id, (now, read.whole, read.tables));
+            }
         }
-        slot.as_ref().map(|(_, _, v)| v.clone())
+        kept.get(d.id).map(|(_, _, v)| v.clone())
     }
 
     fn postgres(&self, reported: Option<&str>) -> Option<Value> {

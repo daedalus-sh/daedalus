@@ -283,7 +283,7 @@ fn one_step(
         Step::RefreshRunnerPins => bail!("runner release before policy settlement"),
         Step::RestartSessionHost | Step::GatewaySync => (false, effects.answer(step)?),
         Step::Forward { method, params } => (false, effects.forward(method, params)?),
-        Step::WriteSetting { .. } | Step::TeachAoeName { .. } => {
+        Step::WriteSetting { .. } | Step::Integration { .. } | Step::ForgetIntegration { .. } => {
             effects.delegate(step)?;
             (false, Value::Null)
         }
@@ -298,9 +298,10 @@ pub fn in_flight(step: &Step, actor: &str) -> Option<Value> {
         Step::WriteSetting { key, value } => {
             json!({"step": "write-setting", "key": key, "value": value})
         }
-        Step::TeachAoeName { kind, id, name } => {
-            json!({"step": "teach-aoe-name", "kind": kind, "id": id, "name": name})
+        Step::Integration { op, input } => {
+            json!({"step": "integration", "op": op, "input": input})
         }
+        Step::ForgetIntegration { id } => json!({"step": "forget-integration", "id": id}),
         Step::RestartSessionHost => json!({"step": "restart-session-host", "actor": actor}),
         Step::GatewaySync => json!({"step": "gateway-sync"}),
         _ => return None,

@@ -28,6 +28,9 @@
 # behind fails the session host's CI. It says when it changed the lock;
 # commit it with the bump.
 #
+# The integrations are folders of the catalog (nix/modules/<id>/), so nix/ is
+# mounted beside the agent, for `fmt` and `gen` to write.
+#
 # The edge crate compiles the feed catalogue in from ui/src (feed/catalog.rs),
 # so ui/ is mounted read-only beside the agent.
 #
@@ -76,7 +79,7 @@ mkdir -p /tmp/agent-apt /tmp/agent-cargo "$AGENT_TARGET_DIR" "$gen"
 touch "$AGENT_TARGET_DIR"
 echo "--- target $AGENT_TARGET_DIR"
 set +e
-podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix:ro -v "$here/../session-host":/w/session-host -w /w/agent \
+podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../session-host":/w/session-host -w /w/agent \
   -v "$here/../ui":/w/ui:ro -v "$here/../example-host":/w/example-host:ro \
   -v "$here/../ui/src/server":/w/ui/src/server -v "$here/../ios/$swift":"/w/ios/$swift" \
   -v /tmp/agent-cargo:/tmp/agent-cargo -v "$AGENT_TARGET_DIR":/tmp/agent-target \

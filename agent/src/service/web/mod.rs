@@ -11,6 +11,7 @@ mod feeds;
 pub(super) mod frames;
 pub(in crate::service) mod games;
 mod infrastructure;
+pub(crate) mod integrations;
 pub(in crate::service) mod machine_writes;
 pub(super) mod machines;
 mod mcp;

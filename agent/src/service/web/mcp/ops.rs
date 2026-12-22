@@ -155,15 +155,11 @@ async fn game_history() -> J {
     let read = with_reader(|reader| {
         reader
             .read(|view| {
-                [
-                    Table::LeagueGames,
-                    Table::LeagueFrames,
-                    Table::AoeGames,
-                    Table::AoeOps,
-                ]
-                .into_iter()
-                .map(|table| view.size(table).map(|size| (table, size)))
-                .collect::<anyhow::Result<Vec<_>>>()
+                [Table::LeagueGames, Table::LeagueFrames]
+                    .into_iter()
+                    .chain(super::super::integrations::histories())
+                    .map(|table| view.size(table).map(|size| (table, size)))
+                    .collect::<anyhow::Result<Vec<_>>>()
             })
             .map_err(|_| OpError::Failed)
     });
@@ -694,9 +690,10 @@ mod tests {
             delete: false,
         }])
         .unwrap();
-        assert_eq!(
-            reports::stringify(Some(&read(store).await)),
-            r#"[{"table":"league_games","rows":0,"bytes":0},{"table":"league_frames","rows":1,"bytes":19},{"table":"aoe_games","rows":0,"bytes":0},{"table":"aoe_ops","rows":0,"bytes":0}]"#
+        let said = reports::stringify(Some(&read(store).await));
+        assert!(
+            said.starts_with(r#"[{"table":"league_games","rows":0,"bytes":0},{"table":"league_frames","rows":1,"bytes":19},"#),
+            "{said}"
         );
         std::fs::remove_dir_all(dir).unwrap();
     }

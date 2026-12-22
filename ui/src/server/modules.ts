@@ -10,6 +10,11 @@ import type {
   RootAnswer,
 } from '../lib/operation-types'
 
+export const forgetIntegrationFn = operation<
+  { id: string },
+  { ok: true }
+>('integrations.forget', 'W')
+
 export const previewModuleAction = operation<
   { module: string; action: string },
   ActionPreview | null

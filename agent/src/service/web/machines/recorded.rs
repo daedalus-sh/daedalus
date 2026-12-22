@@ -21,7 +21,7 @@ use super::*;
 ///   byte is compared; the two lists must hold the same keys and counts.
 ///
 /// True when `rust` is Node's reply byte for byte apart from those fields.
-pub(in super::super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
+pub(crate) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
     if id == "league.match" {
         return frame_keys(rust, legacy);
     }

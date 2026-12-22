@@ -40,8 +40,8 @@ const FIRST_FRAME: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// A picture of the game's window; None while no game runs, or while its
 /// window is minimised.
-pub fn game_window() -> Result<Option<Shot>> {
-    let Some((hwnd, window)) = find() else {
+pub fn game_window(wanted: &dyn Fn(&str) -> bool) -> Result<Option<Shot>> {
+    let Some((hwnd, window)) = find(wanted) else {
         return Ok(None);
     };
     if unsafe { IsIconic(hwnd) }.as_bool() {
@@ -64,22 +64,26 @@ pub fn game_window() -> Result<Option<Shot>> {
     }))
 }
 
-/// A game's window and which game it is: League by its title, then by its
-/// class; Age of Empires II by its title.
-fn find() -> Option<(HWND, &'static str)> {
+/// A wanted window and whose it is: League's by its title, then by its
+/// class; an integration's by the title it names.
+fn find(wanted: &dyn Fn(&str) -> bool) -> Option<(HWND, &'static str)> {
     let found = |h: windows::core::Result<HWND>| h.ok().filter(|h| !h.is_invalid());
-    unsafe {
+    let league = || unsafe {
         found(FindWindowW(None, w!("League of Legends (TM) Client")))
             .or_else(|| found(FindWindowW(w!("RiotWindowClass"), None)))
-            .map(|h| (h, "game"))
-            .or_else(|| {
-                found(FindWindowW(
-                    None,
-                    w!("Age of Empires II: Definitive Edition"),
-                ))
-                .map(|h| (h, "aoe"))
-            })
+    };
+    if wanted("game") {
+        if let Some(h) = league() {
+            return Some((h, "game"));
+        }
     }
+    crate::integrations::ALL
+        .iter()
+        .filter(|i| wanted(i.id))
+        .find_map(|i| {
+            let title = windows::core::HSTRING::from(i.reader.window.as_ref()?.title);
+            found(unsafe { FindWindowW(None, &title) }).map(|h| (h, i.id))
+        })
 }
 
 /// One frame of `hwnd`: its size and its pixels, BGRA, rows packed.

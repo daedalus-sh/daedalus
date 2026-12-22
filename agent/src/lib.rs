@@ -52,6 +52,7 @@ pub mod node;
 // Code, the machine's telemetry.
 pub mod api;
 pub mod claude;
+pub mod integrations;
 pub mod link;
 pub mod telemetry;
 

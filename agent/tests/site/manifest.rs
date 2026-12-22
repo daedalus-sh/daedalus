@@ -276,6 +276,29 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             "root.services.{key}"
         );
     }
+    // What an integration keeps, as default.nix checks it.
+    let reader = m.get("agent").is_some();
+    ensure!(reader || m.get("tools").is_none(), "root.tools");
+    let keeps = m["keeps"].as_object().unwrap();
+    ensure!(reader || keeps.is_empty(), "root.keeps");
+    for (key, k) in keeps {
+        let at = format!("root.keeps.{key}");
+        let says = |f: &str| k.get(f).is_some();
+        ensure!(!k["key"].as_array().unwrap().is_empty(), "{at}.key");
+        ensure!(
+            says("detailOf") == says("by") && says("by") == says("days"),
+            "{at}"
+        );
+        ensure!(
+            k.get("detailOf")
+                .is_none_or(|of| keeps.contains_key(of.as_str().unwrap())),
+            "{at}.detailOf"
+        );
+        ensure!(
+            k.get("days").is_none_or(|d| d.as_i64().unwrap() > 0),
+            "{at}.days"
+        );
+    }
     // Setup steps (wave 6.6.6), as default.nix checks them.
     let steps = m["setup"].as_array().unwrap();
     let plain = |v: &Value| {
@@ -410,6 +433,43 @@ fn shared_forms_and_setting_bounds() {
             }
         }
     }
+}
+
+#[test]
+fn an_integration_says_what_it_keeps() {
+    let sample = || -> Value {
+        serde_json::from_str(include_str!("../../src/integrations/sample.json")).unwrap()
+    };
+    assert!(read("sample", sample()).is_ok());
+    for (path, value, bad) in [
+        (
+            "/keeps/sample_rows/key",
+            json!([]),
+            "root.keeps.sample_rows.key",
+        ),
+        (
+            "/keeps/sample_detail/days",
+            json!(0),
+            "root.keeps.sample_detail.days",
+        ),
+        (
+            "/keeps/sample_detail/detailOf",
+            json!("nothing"),
+            "root.keeps.sample_detail.detailOf",
+        ),
+        (
+            "/keeps/sample_rows",
+            json!({"key": ["key"], "days": 7}),
+            "root.keeps.sample_rows",
+        ),
+    ] {
+        let mut m = sample();
+        *m.pointer_mut(path).unwrap() = value;
+        assert_eq!(read("sample", m).unwrap_err().to_string(), bad);
+    }
+    let mut m = sample();
+    m.as_object_mut().unwrap().remove("agent");
+    assert_eq!(read("sample", m).unwrap_err().to_string(), "root.tools");
 }
 
 #[test]

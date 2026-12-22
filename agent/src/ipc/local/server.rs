@@ -105,11 +105,11 @@ pub(super) fn handle(
             shared
                 .settings
                 .check_allowed(crate::core::allow::Entry::Screenshots, "screen.post")?;
-            // Nor while the box turned the game readers off (6.3.7).
-            if !shared.settings.policy().game_readers {
+            // Nor while the box turned that window's reader off.
+            if !crate::node::league::screen::wanted(&shared.settings.policy(), &p.window) {
                 return Err(crate::ipc::rpc::ApiError::new(
                     crate::ipc::rpc::ErrorCode::Refused,
-                    "the box turned the game readers off on this machine",
+                    "the box turned this window's reader off on this machine",
                 ));
             }
             shared.screen.post(*p).map_err(bad)?;

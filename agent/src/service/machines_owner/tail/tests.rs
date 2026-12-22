@@ -53,7 +53,7 @@ fn the_set_from_the_registry_is_the_set_the_fixture_expects() {
         .iter()
         .map(image_of)
         .collect();
-    let set = desired_from(&images, "home.arpa", "example.test").unwrap();
+    let set = desired_from(&images, "home.arpa", "example.test", &[]).unwrap();
     let mut want: SetDesired =
         serde_json::from_value(json!({"nodes": f["desired"].clone()})).unwrap();
     want.nodes.sort_by(|a, b| a.id.cmp(&b.id));
@@ -61,7 +61,7 @@ fn the_set_from_the_registry_is_the_set_the_fixture_expects() {
     // The same set the roster plan reads from camelCase records.
     let records = serde_json::from_value(f["records"].clone()).unwrap();
     assert_eq!(
-        crate::controller::roster::desired::set(records, "home.arpa", "example.test").unwrap(),
+        crate::controller::roster::desired::set(records, "home.arpa", "example.test", &[]).unwrap(),
         set
     );
 }
@@ -76,10 +76,10 @@ fn one_unreadable_row_refuses_the_whole_set() {
         .map(image_of)
         .collect();
     images[0].insert("public_key".into(), json!("not a key"));
-    assert!(desired_from(&images, "home.arpa", "example.test").is_err());
+    assert!(desired_from(&images, "home.arpa", "example.test", &[]).is_err());
     images[0].remove("public_key");
     images[0].insert("unknown".into(), json!(1));
-    assert!(desired_from(&images, "home.arpa", "example.test").is_err());
+    assert!(desired_from(&images, "home.arpa", "example.test", &[]).is_err());
 }
 
 #[test]

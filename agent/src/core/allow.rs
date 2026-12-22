@@ -10,7 +10,7 @@
 //! ```toml
 //! # every entry; leave one out to refuse it
 //! allow = ["claude_sessions", "remote_control", "runners", "providers",
-//!          "santree", "league", "aoe", "screenshots"]
+//!          "santree", "league", "screenshots", "<integration>"]
 //! ```
 //!
 //! | entry             | what the box may do here                                          |
@@ -21,8 +21,8 @@
 //! | `providers`       | model hosting: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
 //! | `santree`         | turn santree on: this machine's projects opened on the box          |
 //! | `league`          | the League of Legends reader runs                                  |
-//! | `aoe`             | the Age of Empires II reader runs                                  |
 //! | `screenshots`     | pictures of a game's window are taken and sent                     |
+//! | an integration's id | its reader runs (crate::integrations); an id this agent does not have is refused |
 //!
 //! **No key, every feature** — the behaviour before `allow` existed, so a
 //! release that brings it changes nothing by itself. `allow = []` refuses
@@ -53,9 +53,8 @@ use crate::link::wire::Policy;
 
 /// One thing the box may ask of this machine (module doc).
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(rename = "AllowEntry"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, ts(rename = "AllowEntry", type = "string"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Entry {
     ClaudeSessions,
     RemoteControl,
@@ -63,21 +62,29 @@ pub enum Entry {
     Providers,
     Santree,
     League,
-    Aoe,
     Screenshots,
+    /// An integration's reader, by its id.
+    Integration(&'static str),
 }
 
 impl Entry {
-    pub const ALL: [Entry; 8] = [
+    /// Those that are not an integration's.
+    const OWN: [Entry; 7] = [
         Entry::ClaudeSessions,
         Entry::RemoteControl,
         Entry::Runners,
         Entry::Providers,
         Entry::Santree,
         Entry::League,
-        Entry::Aoe,
         Entry::Screenshots,
     ];
+
+    pub fn all() -> impl Iterator<Item = Entry> {
+        let theirs = crate::integrations::ALL;
+        Entry::OWN
+            .into_iter()
+            .chain(theirs.iter().map(|i| Entry::Integration(i.id)))
+    }
 
     /// Its name in config.toml.
     pub fn name(self) -> &'static str {
@@ -88,13 +95,26 @@ impl Entry {
             Entry::Providers => "providers",
             Entry::Santree => "santree",
             Entry::League => "league",
-            Entry::Aoe => "aoe",
             Entry::Screenshots => "screenshots",
+            Entry::Integration(id) => id,
         }
     }
 
     pub fn parse(s: &str) -> Option<Entry> {
-        Entry::ALL.into_iter().find(|e| e.name() == s)
+        Entry::all().find(|e| e.name() == s)
+    }
+}
+
+impl Serialize for Entry {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Entry {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Entry::parse(&name).ok_or_else(|| serde::de::Error::custom("an entry not known here"))
     }
 }
 
@@ -155,29 +175,37 @@ impl Allow {
     }
 
     /// The box's policy as this machine takes it: every feature it may not
-    /// have turned off, and the entries the box asked for that were
+    /// have turned off, and the names of what the box asked for that was
     /// refused. A policy that asks for nothing refused is returned as it
     /// came.
-    pub fn mask(&self, p: &Policy) -> (Policy, Vec<Entry>) {
+    pub fn mask(&self, p: &Policy) -> (Policy, Vec<String>) {
         let mut out = p.clone();
-        let mut refused = Vec::new();
+        let mut refused: Vec<String> = Vec::new();
         if !self.permits(Entry::RemoteControl) && out.claude_remote_control {
             out.claude_remote_control = false;
-            refused.push(Entry::RemoteControl);
+            refused.push(Entry::RemoteControl.name().into());
         }
         if !self.permits(Entry::Runners) && !out.runners.is_off() {
             out.runners = Default::default();
-            refused.push(Entry::Runners);
+            refused.push(Entry::Runners.name().into());
         }
         if !self.permits(Entry::Providers) && !out.providers.is_empty() {
             out.providers = Default::default();
-            refused.push(Entry::Providers);
+            refused.push(Entry::Providers.name().into());
         }
         if !self.permits(Entry::Santree) && (out.santree || out.session_host.is_some()) {
             out.santree = false;
             out.session_host = None;
-            refused.push(Entry::Santree);
+            refused.push(Entry::Santree.name().into());
         }
+        out.integrations.retain(|id| {
+            let ok = crate::integrations::find(id)
+                .is_some_and(|i| self.permits(Entry::Integration(i.id)));
+            if !ok {
+                refused.push(id.clone());
+            }
+            ok
+        });
         (out, refused)
     }
 }
@@ -210,7 +238,7 @@ pub struct View {
     /// Names in it this agent does not know (each refuses nothing it knows).
     pub unknown: Vec<String>,
     /// What the box's current policy asks for that this machine refused.
-    pub policy_refused: Vec<Entry>,
+    pub policy_refused: Vec<String>,
     /// Commands refused since the agent started, the latest last.
     pub commands_refused: Vec<Refused>,
 }
@@ -262,6 +290,10 @@ mod tests {
             },
             agent_pin: Some("0.39.0".into()),
             game_readers: true,
+            integrations: crate::integrations::ALL
+                .iter()
+                .map(|i| i.id.to_string())
+                .collect(),
         }
     }
 
@@ -272,7 +304,7 @@ mod tests {
     #[test]
     fn no_key_allows_everything_and_masks_nothing() {
         let a = Allow::of(None);
-        for e in Entry::ALL {
+        for e in Entry::all() {
             assert!(a.permits(e), "{e}");
         }
         assert_eq!(a.entries(), None);
@@ -282,9 +314,9 @@ mod tests {
 
     #[test]
     fn every_entry_listed_is_the_same_as_no_key() {
-        let all: Vec<String> = Entry::ALL.iter().map(|e| e.name().to_string()).collect();
+        let all: Vec<String> = Entry::all().map(|e| e.name().to_string()).collect();
         let a = Allow::of(Some(&all));
-        for e in Entry::ALL {
+        for e in Entry::all() {
             assert!(a.permits(e), "{e}");
         }
         let p = asks_everything();
@@ -294,19 +326,14 @@ mod tests {
     #[test]
     fn an_empty_list_refuses_everything_and_keeps_the_rest_of_the_policy() {
         let a = Allow::of(Some(&[]));
-        for e in Entry::ALL {
+        for e in Entry::all() {
             assert!(!a.permits(e), "{e}");
         }
         let (p, refused) = a.mask(&asks_everything());
-        assert_eq!(
-            refused,
-            [
-                Entry::RemoteControl,
-                Entry::Runners,
-                Entry::Providers,
-                Entry::Santree
-            ]
-        );
+        let mut want = names(&["remote_control", "runners", "providers", "santree"]);
+        want.extend(asks_everything().integrations);
+        assert_eq!(refused, want);
+        assert!(p.integrations.is_empty());
         assert!(!p.claude_remote_control && !p.santree);
         assert!(p.runners.is_off() && p.providers.is_empty() && p.session_host.is_none());
         // Not entries: the box's own say.
@@ -319,14 +346,13 @@ mod tests {
     #[test]
     fn each_entry_removed_in_turn_refuses_that_one_alone() {
         let full = asks_everything();
-        for gone in Entry::ALL {
-            let list: Vec<String> = Entry::ALL
-                .iter()
-                .filter(|e| **e != gone)
+        for gone in Entry::all() {
+            let list: Vec<String> = Entry::all()
+                .filter(|e| *e != gone)
                 .map(|e| e.name().to_string())
                 .collect();
             let a = Allow::of(Some(&list));
-            for e in Entry::ALL {
+            for e in Entry::all() {
                 assert_eq!(a.permits(e), e != gone, "{gone} removed, {e}");
             }
             let (p, refused) = a.mask(&full);
@@ -340,14 +366,26 @@ mod tests {
                     want.session_host = None;
                 }
                 // Not carried by the policy: a command, a reader.
-                Entry::ClaudeSessions | Entry::League | Entry::Aoe | Entry::Screenshots => {}
+                Entry::ClaudeSessions | Entry::League | Entry::Screenshots => {}
+                Entry::Integration(id) => want.integrations.retain(|w| w != id),
             }
             assert_eq!(p, want, "{gone} removed");
             let policy_entry = matches!(
                 gone,
-                Entry::RemoteControl | Entry::Runners | Entry::Providers | Entry::Santree
+                Entry::RemoteControl
+                    | Entry::Runners
+                    | Entry::Providers
+                    | Entry::Santree
+                    | Entry::Integration(_)
             );
-            assert_eq!(refused, if policy_entry { vec![gone] } else { vec![] });
+            assert_eq!(
+                refused,
+                if policy_entry {
+                    vec![gone.name().to_string()]
+                } else {
+                    vec![]
+                }
+            );
         }
     }
 
@@ -376,7 +414,7 @@ mod tests {
 
     #[test]
     fn names_are_the_wire_names() {
-        for e in Entry::ALL {
+        for e in Entry::all() {
             assert_eq!(
                 serde_json::to_string(&e).unwrap(),
                 format!("\"{}\"", e.name())

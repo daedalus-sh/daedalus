@@ -135,9 +135,14 @@ pub(super) fn record_of(i: &Image) -> Result<crate::controller::roster::Record> 
 
 /// The whole set, from every row: refused whole when one row is invalid,
 /// since a partial set would revoke the machines it leaves out.
-pub(super) fn desired_from(images: &[Image], lan: &str, base: &str) -> Result<SetDesired> {
+pub(super) fn desired_from(
+    images: &[Image],
+    lan: &str,
+    base: &str,
+    on: &[&'static crate::integrations::Integration],
+) -> Result<SetDesired> {
     let records = images.iter().map(record_of).collect::<Result<Vec<_>>>()?;
-    crate::controller::roster::desired::set(records, lan, base).map_err(|e| anyhow::anyhow!(e))
+    crate::controller::roster::desired::set(records, lan, base, on).map_err(|e| anyhow::anyhow!(e))
 }
 
 /// The LAN's domain the export publishes (`network.json`), `lan` when none:
@@ -184,7 +189,12 @@ pub(in crate::service) fn sync_desired(api: &Api, force: bool) -> Result<bool> {
     };
     let images = store.machines()?;
     drop(store);
-    let set = desired_from(&images, &lan_domain()?, &base_domain()?)?;
+    let set = desired_from(
+        &images,
+        &lan_domain()?,
+        &base_domain()?,
+        &crate::service::web::integrations::on(),
+    )?;
     if !force && last.as_ref() == Some(&set) {
         return Ok(false);
     }

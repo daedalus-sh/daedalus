@@ -21,13 +21,9 @@ pub struct DashboardParams {
     pub log_after: u64,
 }
 
-/// The two game readers.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct Games {
-    pub league: Playing,
-    pub aoe: Playing,
-}
+/// What each reader looks at now, by its name: League's, and one per
+/// integration (crate::integrations).
+pub type Games = std::collections::BTreeMap<&'static str, Playing>;
 
 /// The document (module doc).
 #[derive(Clone, Debug, Serialize)]
@@ -64,10 +60,9 @@ pub fn document(shared: &Shared, p: &DashboardParams) -> Dashboard {
         telemetry,
         telemetry_level: cfg.telemetry,
         traffic: shared.traffic.view(),
-        games: Games {
-            league: shared.league.playing.get(),
-            aoe: shared.aoe.playing.get(),
-        },
+        games: std::iter::once(("league", shared.league.playing.get()))
+            .chain(shared.integrations.iter().map(|h| (h.id, h.playing.get())))
+            .collect(),
         providers: shared.providers.get(),
         service: crate::core::usage::now(),
         log: crate::core::logring::after(p.log_after, LOG_LINES),

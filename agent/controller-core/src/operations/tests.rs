@@ -44,19 +44,26 @@ fn every_action_is_declared_once_and_well() {
     }
     assert_eq!(
         (all().count(), functions.len(), routes.len()),
-        (177, 155, 23)
+        (178, 156, 23)
     );
 }
 
 #[test]
 fn each_tool_list_is_whole_and_in_order() {
     let mut listed = 0;
-    for (path, count) in [("/mcp", 40), ("/mcp/league", 4), ("/mcp/aoe", 5)] {
+    for (path, count) in [("/mcp", 40), ("/mcp/league", 4)] {
         let places: Vec<u8> = offered(path).iter().map(|(_, t)| t.at).collect();
         assert_eq!(places, (1..=count).collect::<Vec<u8>>(), "{path}");
         let json: serde_json::Value = serde_json::from_str(&tools(path)).unwrap();
         assert_eq!(json.as_array().unwrap().len(), places.len());
         listed += places.len();
     }
-    assert_eq!(all().filter(|a| a.ai.is_some()).count(), listed);
+    // The rest are the integrations', each held in its folder.
+    let elsewhere = all()
+        .filter_map(|a| a.ai.as_ref())
+        .filter(|t| !["/mcp", "/mcp/league"].contains(&t.path));
+    assert_eq!(
+        all().filter(|a| a.ai.is_some()).count(),
+        listed + elsewhere.count()
+    );
 }

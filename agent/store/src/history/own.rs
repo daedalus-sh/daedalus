@@ -1,5 +1,5 @@
 //! The writes and reads of the rows the machines family keeps: the
-//! game loop's (`nodes.league`, `nodes.aoe`), the runner pass's, and the
+//! game loop's (League's and the integrations'), the runner pass's, and the
 //! `providers.box` setting a decision writes. The names below say "game"
 //! for all of them. Every write is a whole row image (or a key, for a
 //! deletion), and needs the family started.
@@ -87,12 +87,38 @@ impl Store {
         Ok(())
     }
 
-    /// Decision 13: the second-by-second detail (`league_frames`,
-    /// `aoe_ops`) of every game that started before `before` (a UTC
-    /// timestamp as the images spell it) goes; the games' own rows, their
-    /// summaries among them, stay. Answers
-    /// how many rows went.
+    /// Decision 13: League's second-by-second detail (`league_frames`) of
+    /// every game that started before `before` (a UTC timestamp as the
+    /// images spell it) goes; the games' own rows, their summaries among
+    /// them, stay. Answers how many rows went.
     pub fn expire_game_detail(&mut self, before: &str) -> Result<usize> {
+        self.expire(before, "league_frames", "league_games", "game_id", |tx| {
+            // What the list reads as a game with nothing kept second by
+            // second, as the newest-games prune leaves it.
+            tx.execute(
+                "UPDATE game_history_rows SET image=json_set(image,'$.frames',0)
+                 WHERE source='league_games' AND image->>'$.frames'>0
+                 AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?1",
+                [before],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The same for one integration's table of detail: the rows of `detail`
+    /// whose field `by` names a row of `of` that started before `before`.
+    pub fn expire_kept(&mut self, before: &str, detail: &str, of: &str, by: &str) -> Result<usize> {
+        self.expire(before, detail, of, by, |_| Ok(()))
+    }
+
+    fn expire(
+        &mut self,
+        before: &str,
+        detail: &str,
+        of: &str,
+        by: &str,
+        after: impl FnOnce(&Connection) -> Result<()>,
+    ) -> Result<usize> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -105,26 +131,33 @@ impl Store {
         if seeded.is_none() {
             return Ok(0);
         }
-        let mut gone = 0;
-        for (detail, games, key) in [
-            ("league_frames", "league_games", "$.game_id"),
-            ("aoe_ops", "aoe_games", "$.key"),
-        ] {
-            gone += tx.execute(
-                "DELETE FROM game_history_rows WHERE source=?1 AND image->>?3 IN (
-                    SELECT image->>?3 FROM game_history_rows WHERE source=?2
-                    AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?4)",
-                params![detail, games, key, before],
-            )?;
-        }
-        // What the list reads as a game with nothing kept second by second,
-        // as the newest-games prune leaves it.
-        tx.execute(
-            "UPDATE game_history_rows SET image=json_set(image,'$.frames',0)
-             WHERE source='league_games' AND image->>'$.frames'>0
-             AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?1",
-            [before],
+        let gone = tx.execute(
+            "DELETE FROM game_history_rows WHERE source=?1 AND image->>?3 IN (
+                SELECT image->>?3 FROM game_history_rows WHERE source=?2
+                AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?4)",
+            params![detail, of, format!("$.{by}"), before],
         )?;
+        after(&tx)?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
+    /// Everything kept in `tables`, an integration's, deleted in one
+    /// transaction: the owner's own word, and nothing else's.
+    pub fn forget_kept(&mut self, tables: &[Table]) -> Result<usize> {
+        ensure!(
+            tables.iter().all(|t| matches!(t, Table::Kept(..))),
+            "only an integration's tables are forgotten"
+        );
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        require(&tx, FAMILY)?;
+        ensure_rows(&tx)?;
+        let mut gone = 0;
+        for t in tables {
+            gone += tx.execute("DELETE FROM game_history_rows WHERE source=?", [t.name()])?;
+        }
         tx.commit()?;
         Ok(gone)
     }

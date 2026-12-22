@@ -173,7 +173,7 @@ mod tests {
                 delete: false,
             },
             Change {
-                table: Table::AoeNames,
+                table: Table::Kept("x_names", &["kind", "id"]),
                 json: r#"{"kind": "tech", "id": 906, "name": "x"}"#,
                 delete: false,
             },
@@ -195,7 +195,7 @@ mod tests {
                         Ok(())
                     },
                 )?;
-                assert_eq!(view.size(Table::AoeNames)?.0, 1);
+                assert_eq!(view.size(Table::Kept("x_names", &["kind", "id"]))?.0, 1);
                 Ok(rows)
             })?
             .unwrap();

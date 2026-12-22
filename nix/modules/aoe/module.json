@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "id": "aoe",
+  "kind": "feature",
+  "name": "Age of Empires II",
+  "icon": "icon-age-of-empires.svg",
+  "agent": {
+    "capability": "aoe",
+    "protocol": 1,
+    "systems": [
+      "windows",
+      "macos",
+      "linux"
+    ],
+    "scope": "machine"
+  },
+  "needs": {
+    "gateway": {
+      "role": "ai-gateway",
+      "version": 1,
+      "missing": "degrade",
+      "reason": "Puts its tools on the gateway; without one its page works alone"
+    }
+  },
+  "settings": {
+    "machines": {
+      "type": "boolean",
+      "scope": "machine",
+      "default": true,
+      "label": "Read on this machine"
+    }
+  },
+  "faces": {
+    "pages": {
+      "aoe": {
+        "category": "gaming",
+        "order": 40,
+        "label": "Age of Empires"
+      }
+    }
+  },
+  "tools": {
+    "connector": "AgeOfEmpires",
+    "description": "Age of Empires II: the game being played (ages, armies, economy, alerts) and past games, read from the player's own recordings"
+  },
+  "keeps": {
+    "aoe_clients": {
+      "key": [
+        "node_id"
+      ]
+    },
+    "aoe_games": {
+      "key": [
+        "key"
+      ]
+    },
+    "aoe_ops": {
+      "key": [
+        "key",
+        "first"
+      ],
+      "detailOf": "aoe_games",
+      "by": "key",
+      "days": 90
+    },
+    "aoe_names": {
+      "key": [
+        "kind",
+        "id"
+      ]
+    }
+  }
+}

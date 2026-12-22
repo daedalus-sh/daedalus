@@ -10,6 +10,7 @@
 //! release, the session host and the `providers.box` setting in
 //! service/machines_owner/tail.rs.
 use super::super::machines_owner::tail;
+use super::integrations;
 use super::operations::{output, Context, OpError, Reply};
 use crate::api::wire::ApiRequest;
 use crate::controller::api::Api;
@@ -68,7 +69,7 @@ entries! {
     restart_session_host_entry => "nodes.restart_session_host",
     run_gateway_sync_entry => "nodes.run_gateway_sync",
     save_box_providers_entry => "nodes.save_box_providers",
-    aoe_name_entry => "aoe.name",
+    forget_history_entry => "integrations.forget",
 }
 
 // ── Lemonade's lifecycle (host/providers/lifecycle.ts) ──────────────────────
@@ -449,7 +450,7 @@ fn run_verb(
     )?))
 }
 
-async fn decide(id: &'static str, input: Value) -> Reply {
+pub(crate) async fn decide(id: &'static str, input: Value) -> Reply {
     let grant = GRANT.try_with(Clone::clone).map_err(|_| OpError::Failed)?;
     let api = super::machines::api().ok_or(OpError::Failed)?;
     let answer =
@@ -749,7 +750,7 @@ impl exec::Inspect for Evidence {
                 let store = Store::open(&self.store)?;
                 Ok(Some(tail::setting_holds(&store, key, &body["value"])?))
             }
-            // A taught name was never readable here.
+            // An integration's write is not readable here.
             _ => Ok(None),
         }
     }
@@ -834,9 +835,8 @@ impl Effects for Live {
         // The game tables and the setting are rows of the store.
         let mut store = Store::open(&self.store)?;
         match step {
-            Step::TeachAoeName { kind, id, name } => {
-                super::games::teach(&mut store, kind, *id, name)
-            }
+            Step::Integration { op, input } => integrations::run_write(&mut store, op, input),
+            Step::ForgetIntegration { id } => integrations::forget(&mut store, id),
             Step::WriteSetting { key, value } => tail::write_setting(&mut store, key, value),
             other => bail!("{other:?} is no row of the store"),
         }

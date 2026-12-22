@@ -32,7 +32,7 @@ const MAX_DEPTH: usize = 256;
 // ── JavaScript values ───────────────────────────────────────────────────────
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum J {
+pub(crate) enum J {
     Null,
     Bool(bool),
     Num(f64),
@@ -54,7 +54,7 @@ impl J {
 
 /// `JSON.parse`: ECMA-404 exactly, numbers as correctly rounded doubles
 /// (an overflow is an infinity, as in JavaScript).
-pub(super) fn parse(text: &str) -> Option<J> {
+pub(crate) fn parse(text: &str) -> Option<J> {
     let mut p = Parser {
         s: text.as_bytes(),
         i: 0,
@@ -247,7 +247,7 @@ fn utf8_len(first: u8) -> usize {
 }
 
 /// `Number.prototype.toString()` (and so `String(n)`), for any double.
-pub(super) fn number(n: f64) -> String {
+pub(crate) fn number(n: f64) -> String {
     if n.is_nan() {
         return "NaN".into();
     }
@@ -289,7 +289,7 @@ pub(super) fn number(n: f64) -> String {
 /// `JSON.stringify(v)`, `undefined` included (the decoders' messages
 /// quote it), with JavaScript's property order: array-index keys first,
 /// ascending, then the rest as inserted.
-pub(super) fn stringify(v: Option<&J>) -> String {
+pub(crate) fn stringify(v: Option<&J>) -> String {
     let mut out = String::new();
     match v {
         None => out.push_str("undefined"),
@@ -297,7 +297,7 @@ pub(super) fn stringify(v: Option<&J>) -> String {
     }
     out
 }
-pub(super) fn index_key(key: &[u16]) -> Option<u32> {
+pub(crate) fn index_key(key: &[u16]) -> Option<u32> {
     let s = String::from_utf16(key).ok()?;
     let n: u32 = s.parse().ok()?;
     (n != u32::MAX && n.to_string() == s).then_some(n)
@@ -812,7 +812,7 @@ fn reply(status: Option<J>, error: Option<String>, reporting: bool) -> Box<RawVa
 /// them; a date alone is UTC, a date and time with no offset local time.
 /// Anything else is NaN here; V8's legacy fallback reads some other
 /// spellings, which neither producer writes (both write RFC 3339 in UTC).
-pub(super) fn date_parse(s: &str) -> Option<f64> {
+pub(crate) fn date_parse(s: &str) -> Option<f64> {
     let b = s.as_bytes();
     let mut i = 0;
     let num = |i: &mut usize, n: usize| -> Option<i64> {

@@ -1,6 +1,7 @@
-# daedalus's MCP tools, and the game tools it also serves (League, Age of Empires), through the gateway.
+# daedalus's MCP tools, League's, and those of each integration that is on,
+# through the gateway.
 #
-# The controller serves them at /mcp, /mcp/league and /mcp/aoe behind a
+# The controller serves them at /mcp, /mcp/league and /mcp/<id> behind a
 # scoped token (the app stopped serving MCP in 6.9.5). This puts them
 # on the gateway as well, so a claude.ai connector reaches them the way it
 # reaches every other published server: a sign-in at the edge
@@ -32,6 +33,23 @@ let
   on = config.fleet.modules.litellm.enable && config.fleet.modules.daedalus.enable;
   door = path: "https://${config.fleet.webApps.daedalus.hostname}${path}";
 
+  # The tools an integration declares (`tools` in its module.json), while it is
+  # on: read-only but for what its own folder writes, and nothing of the box.
+  declared = lib.filterAttrs (
+    id: m: m ? tools && config.fleet.modules.${id}.enable
+  ) config.fleet.moduleDefinitions;
+  integrations = lib.mapAttrs' (
+    id: m:
+    lib.nameValuePair m.tools.connector {
+      url = door "/mcp/${id}";
+      authType = "bearer_token";
+      authValue = "os.environ/MCP_GATEWAY_TOKEN";
+      inherit (m.tools) description;
+      logoUrl = "https://cdn.jsdelivr.net/gh/daedalus-sh/daedalus@main/ui/public/${m.icon}";
+      exposeRemotely = true;
+    }
+  ) declared;
+
   mint = pkgs.writeShellApplication {
     name = "daedalus-mcp-token";
     runtimeInputs = [
@@ -54,38 +72,29 @@ in
     # (stacks/daedalus/mcp-tokens.nix).
     fleet.daedalus.mcpTokens.gatewayTokenFile = tokenFile;
 
-    fleet.services.connectors.Daedalus = {
-      # The private controller route, so the gateway and LAN callers share
-      # the same request checks.
-      url = door "/mcp";
-      authType = "bearer_token";
-      authValue = "os.environ/MCP_GATEWAY_TOKEN";
-      description = "daedalus: this box's apps, builds, deploys, image pins and health";
-      logoUrl = "https://daedalus.${config.fleet.baseDomain}/favicon.png";
-      exposeRemotely = true;
-    };
+    fleet.services.connectors = integrations // {
+      Daedalus = {
+        # The private controller route, so the gateway and LAN callers share
+        # the same request checks.
+        url = door "/mcp";
+        authType = "bearer_token";
+        authValue = "os.environ/MCP_GATEWAY_TOKEN";
+        description = "daedalus: this box's apps, builds, deploys, image pins and health";
+        logoUrl = "https://daedalus.${config.fleet.baseDomain}/favicon.png";
+        exposeRemotely = true;
+      };
 
-    # The game assistant's server: the same app and the same token, but a
-    # separate, read-only set of tools (agent/src/service/web/mcp/league.rs in
-    # the engine), so the connector that holds it can change nothing on the box.
-    fleet.services.connectors.League = {
-      url = door "/mcp/league";
-      authType = "bearer_token";
-      authValue = "os.environ/MCP_GATEWAY_TOKEN";
-      description = "League of Legends: the live game, the shop's sums, champion select and past games, read from the player's own client";
-      logoUrl = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/league-of-legends.png";
-      exposeRemotely = true;
-    };
-
-    # The same for Age of Empires II (the controller's aoe tools): read from
-    # the recording the game writes on the player's own machine.
-    fleet.services.connectors.AgeOfEmpires = {
-      url = door "/mcp/aoe";
-      authType = "bearer_token";
-      authValue = "os.environ/MCP_GATEWAY_TOKEN";
-      description = "Age of Empires II: the game being played (ages, armies, economy, alerts) and past games, read from the player's own recordings";
-      logoUrl = "https://cdn.jsdelivr.net/gh/daedalus-sh/daedalus@main/ui/public/icon-age-of-empires.svg";
-      exposeRemotely = true;
+      # The game assistant's server: the same app and the same token, but a
+      # separate, read-only set of tools (agent/src/service/web/mcp/league.rs in
+      # the engine), so the connector that holds it can change nothing on the box.
+      League = {
+        url = door "/mcp/league";
+        authType = "bearer_token";
+        authValue = "os.environ/MCP_GATEWAY_TOKEN";
+        description = "League of Legends: the live game, the shop's sums, champion select and past games, read from the player's own client";
+        logoUrl = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/league-of-legends.png";
+        exposeRemotely = true;
+      };
     };
 
     # The app no longer reads this token (6.9.5): only the gateway and the

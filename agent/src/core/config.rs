@@ -726,7 +726,7 @@ mod tests {
         use crate::core::allow::Entry;
         let none: Config = toml::from_str(WRITTEN_BY_INSTALL).unwrap();
         assert_eq!(none.allow, None);
-        assert!(Entry::ALL.iter().all(|e| none.allow().permits(*e)));
+        assert!(Entry::all().all(|e| none.allow().permits(e)));
         let some: Config =
             toml::from_str("allow = [\"runners\", \"league\", \"later_feature\"]").unwrap();
         let a = some.allow();
@@ -734,7 +734,7 @@ mod tests {
         assert_eq!(a.unknown(), ["later_feature"]);
         assert!(!a.permits(Entry::Screenshots));
         let empty: Config = toml::from_str("allow = []").unwrap();
-        assert!(Entry::ALL.iter().all(|e| !empty.allow().permits(*e)));
+        assert!(Entry::all().all(|e| !empty.allow().permits(e)));
         // Not a list of names: an error, as any key with the wrong value.
         assert!(toml::from_str::<Config>("allow = \"runners\"").is_err());
         // A pairing edits its own keys and leaves `allow` as it was.

@@ -1,8 +1,8 @@
 //! Pictures of the League of Legends game window, every `EVERY` while a
 //! game runs: a cheap stand-in for a stream, shown on Gaming › League.
 //!
-//! The same taker serves Age of Empires II (`window` says which game a
-//! picture shows), and on macOS that game alone (capture_mac.rs).
+//! The same taker serves the integrations that name a window (`window` says
+//! whose a picture is), and on macOS those alone (capture_mac.rs).
 //!
 //! **Who takes them.** The service runs in session 0 on Windows, which sees
 //! no desktop, and as a daemon outside the user's session on macOS, so the
@@ -19,7 +19,8 @@
 //! **What the service does with them** (`ScreenHub`): gathers one
 //! picture's parts and keeps the newest whole one until the link takes it,
 //! so a picture taken while the link is down is replaced by the next and
-//! never queued. The link sends its parts as `screen` lines, together; the
+//! never queued. The link sends its parts together, as `screen` lines for
+//! League and as the integration's messages for its own window; the
 //! controller hands each on as `nodes.screen` and the app keeps only the
 //! newest whole picture, in memory.
 
@@ -38,8 +39,8 @@ mod capture;
 pub struct Shot {
     pub width: u32,
     pub height: u32,
-    /// Which game: "game" is League of Legends (the first, so the plain
-    /// word), "aoe" Age of Empires II.
+    /// Whose window: "game" is League of Legends (the first, so the plain
+    /// word), else an integration's id.
     pub window: &'static str,
     pub jpeg: Vec<u8>,
 }
@@ -159,14 +160,22 @@ pub fn parts_of(
     )
 }
 
-/// Whether the box lets this machine run the game readers (6.3.7), as the
-/// service's status says: absent is on. A service that does not answer
-/// could take no picture either.
+/// Whether the box wants pictures of `window` ("game", or an integration's
+/// id) from this machine.
+pub fn wanted(p: &crate::link::wire::Policy, window: &str) -> bool {
+    match window {
+        "game" => p.game_readers,
+        id => p.integrations.iter().any(|w| w == id),
+    }
+}
+
+/// This machine's policy as the service holds it. A service that does not
+/// answer could take no picture either.
 #[cfg(any(windows, target_os = "macos"))]
-fn readers_on() -> bool {
+fn policy() -> Option<crate::link::wire::Policy> {
     crate::ipc::local::call::<serde_json::Value>(&crate::ipc::local::LocalRequest::Status)
-        .map(|s| s["policy"]["game_readers"].as_bool().unwrap_or(true))
-        .unwrap_or(false)
+        .ok()
+        .and_then(|mut s| serde_json::from_value(s["policy"].take()).ok())
 }
 
 /// The tray's taker (module doc), for the life of the tray.
@@ -177,12 +186,12 @@ pub fn run_taker() {
     let mut last_error: Option<String> = None;
     loop {
         std::thread::sleep(EVERY);
-        // Not while the box turned the game readers off (6.3.7): no
-        // picture is taken at all.
-        if !readers_on() {
+        // Only of a window whose reader the box wants here: no picture of
+        // another is taken at all.
+        let Some(policy) = policy() else {
             continue;
-        }
-        let shot = match capture::game_window() {
+        };
+        let shot = match capture::game_window(&|window| wanted(&policy, window)) {
             Ok(Some(shot)) => shot,
             Ok(None) => continue,
             Err(e) => {

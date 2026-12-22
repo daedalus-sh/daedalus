@@ -122,7 +122,7 @@ fn message(doc: &J) -> Option<Message> {
 
 /// The plan for one POST to an MCP endpoint whose token the gate proved.
 pub(in crate::service::web) fn plan(path: &str, headers: &HeaderMap, body: &[u8]) -> Plan {
-    let Some(path) = PATHS.iter().copied().find(|p| *p == path) else {
+    let Some((path, _)) = DOOR.get_key_value(path).filter(|_| super::endpoint(path)) else {
         return Plan::Reply(StatusCode::NOT_FOUND, None);
     };
     let accept = joined(headers, header::ACCEPT).unwrap_or_default();

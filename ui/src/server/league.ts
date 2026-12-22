@@ -28,6 +28,6 @@ export const fetchLeagueLiveFn = operation<
 >('league.now', 'R')
 
 export const fetchLeagueScreenFn = operation<
-  { node: string; since: string | null; game: 'game' | 'aoe' },
+  { node: string; since: string | null; game: string },
   { at: string; width: number; height: number; src: string } | null
 >('league.screen', 'R')

@@ -3,21 +3,17 @@
 //! each machine (`nodes.league`, `nodes.screen`; Node's core/league/ingest.ts
 //! and screen.ts), read off the controller's own event bus as the app's
 //! subscription reads it, so both see the same frames in the same order.
-//! The Age of Empires frames leave only when each game was last heard
-//! (core/aoe/read.ts `HEARD_MS`): the rest of a game is in its tables, which
-//! the copy holds.
+//! An integration's message is handed to its own memory (integrations/).
 //!
 //! **Bounded.** One entry per machine; per machine at most `MAX_KEYS` League
 //! keys (the oldest heard goes first), one picture and the picture being put
-//! together; across machines, the `MAX_AOE` AoE games heard last and each
-//! machine's AoE reader as it last described itself, which outlive the
-//! machine as they do in Node's ingest.ts. A machine the controller
+//! together. A machine the controller
 //! no longer counts as connected, and that has sent nothing for `GRACE`, is
 //! dropped at the next read; what a read then needs it finds in the copy
 //! (`league_latest`), as Node finds it in that table after a start.
 //!
 //! The reads: `league.league_key` (`readKey`) and `league.screen`
-//! (`screenSince`), with `league.now` and `aoe.now` reading the same memory.
+//! (`screenSince`), with `league.now` reading the same memory.
 use super::machines::{call, iso, node_id, s16, with_reader};
 use super::operations::{ignored, input, Context, OpError, Reply};
 use super::reports::{parse, stringify, J};
@@ -31,26 +27,20 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-mod aoe;
-mod league;
-pub(super) mod picture;
-pub(super) use aoe::mcp as aoe_mcp;
-pub(in crate::service::web) use aoe::{names as aoe_names, summary_of as aoe_summary, Names};
+pub(crate) mod league;
+pub(crate) mod picture;
 pub(in crate::service::web) use league::live_summary;
 pub(super) use league::mcp as league_mcp;
 
-/// How long a machine that left keeps its frames here: AoE's "heard lately"
-/// (core/aoe/read.ts `HEARD_MS`), the only grace Node's memory knows.
+/// How long a machine that left keeps its frames here.
 pub(super) const GRACE: Duration = Duration::from_secs(30);
 /// The League keys one machine pushes: the client, the phases' bodies, the
 /// live game and the match history's records, which come and go.
 const MAX_KEYS: usize = 256;
-/// The Age of Empires games remembered as heard (core/aoe/ingest.ts `IN_MEMORY`).
-const MAX_AOE: usize = 4;
 
 /// One key's newest frame (`Latest`), its body as the bus carried it.
 #[derive(Clone, Debug)]
-pub(super) struct Latest {
+pub(crate) struct Latest {
     pub(super) kind: String,
     pub(super) key: String,
     pub(super) seq: f64,
@@ -60,12 +50,12 @@ pub(super) struct Latest {
 
 /// A picture (`Screen`), its JPEG as base64.
 #[derive(Clone, Debug)]
-pub(super) struct Screen {
-    pub(super) at: String,
-    pub(super) width: f64,
-    pub(super) height: f64,
-    pub(super) window: String,
-    pub(super) data: String,
+pub(crate) struct Screen {
+    pub(crate) at: String,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) window: String,
+    pub(crate) data: String,
 }
 
 struct Gathering {
@@ -83,33 +73,9 @@ struct Machine {
     heard: Option<Instant>,
 }
 
-/// An AoE game a machine sent a frame of (core/aoe/ingest.ts `Held`, less
-/// its operations, which the copy holds): when, and its lobby and status as
-/// the bus carried them, once a `game` or `status` frame came.
-#[derive(Clone, Debug)]
-pub(super) struct Heard {
-    pub(super) key: String,
-    /// The machine whose `game` frame this is, once one came.
-    pub(super) node: Option<String>,
-    pub(super) at: Instant,
-    pub(super) lobby: Option<String>,
-    pub(super) status: Option<String>,
-}
-
 #[derive(Default)]
 pub(super) struct Frames {
     machines: HashMap<String, Machine>,
-    /// Each machine's AoE reader as it last described itself: when (as the
-    /// frame wrote it) and the body. Never pruned with the machine: Node's
-    /// ingest.ts `clients` keeps a machine's word, `at` as the frame wrote
-    /// it, for as long as Node runs, after the machine leaves; only a
-    /// machine it never heard from comes from the table (`toISOString`).
-    aoe_clients: HashMap<String, (String, String)>,
-    /// The AoE games any machine sent a frame of lately, the newest last
-    /// (ingest.ts `games`, `IN_MEMORY` of them). Not the machine's: Node
-    /// keeps a game it heard after its machine leaves, with the lobby and
-    /// status as the bus carried them.
-    aoe: Vec<Heard>,
     /// Each machine's League game as core/league/track.ts follows it: the
     /// purchases and levels the live frames show. Never pruned with the
     /// machine, as Node's module-level map is not.
@@ -186,50 +152,15 @@ impl Frames {
                 let Some(part) = p.get("part") else { return };
                 self.machine(id, now).take_part(part);
             }
-            "nodes.aoe" => {
-                let Some(f) = p.get("frame") else { return };
-                let key = f.get("key").and_then(Value::as_str).unwrap_or("");
-                let kind = f.get("kind").and_then(Value::as_str).unwrap_or("");
-                // `handle`: a body that is not an object is no body.
-                let body = f
-                    .get("body")
-                    .filter(|b| b.is_object() || b.is_array())
-                    .map(Value::to_string);
-                // The machine is heard; its reader and games outlive it here.
+            "nodes.integration" => {
+                let named = p.get("integration").and_then(Value::as_str);
+                let (Some(i), Some(body)) =
+                    (named.and_then(crate::integrations::find), p.get("body"))
+                else {
+                    return;
+                };
                 self.machine(id, now);
-                if kind == "client" {
-                    let at = f.get("at").and_then(Value::as_str).unwrap_or("").to_owned();
-                    self.aoe_clients
-                        .insert(id.to_owned(), (at, body.unwrap_or_else(|| "null".into())));
-                    return;
-                }
-                let Some(body) = body.filter(|_| !key.is_empty()) else {
-                    return;
-                };
-                let i = self.aoe.iter().position(|h| h.key == key);
-                let mut h = match i {
-                    Some(i) => self.aoe.remove(i),
-                    None => Heard {
-                        key: key.to_owned(),
-                        node: None,
-                        at: now,
-                        lobby: None,
-                        status: None,
-                    },
-                };
-                h.at = now;
-                match kind {
-                    "game" => {
-                        h.lobby = Some(body);
-                        h.node = Some(id.to_owned());
-                    }
-                    "status" => h.status = Some(body),
-                    _ => {}
-                }
-                self.aoe.push(h);
-                if self.aoe.len() > MAX_AOE {
-                    self.aoe.remove(0);
-                }
+                (i.controller.heard)(id, body, now);
             }
             _ => {}
         }
@@ -306,13 +237,10 @@ async fn connected() -> Option<HashSet<String>> {
     )
 }
 
-/// What a read sees: every machine's League frames and pictures and AoE
-/// games, after the machines past their grace are dropped.
-pub(super) struct Seen {
-    pub(super) league: HashMap<String, Vec<Latest>>,
-    pub(super) screens: HashMap<String, Screen>,
-    pub(super) aoe: HashMap<String, Heard>,
-    pub(super) aoe_clients: HashMap<String, (String, String)>,
+/// What a read sees: every machine's League frames and pictures, after the machines past their grace are dropped.
+pub(crate) struct Seen {
+    pub(crate) league: HashMap<String, Vec<Latest>>,
+    pub(crate) screens: HashMap<String, Screen>,
 }
 
 /// What the tracker logged of a machine's current League game, oldest first
@@ -325,15 +253,13 @@ pub(super) fn league_changes(id: &str) -> Vec<league::mcp::Change> {
         .map_or(vec![], league::mcp::Track::log)
 }
 
-pub(super) async fn seen() -> Seen {
+pub(crate) async fn seen() -> Seen {
     let connected = connected().await;
     let memory = frames();
     let Ok(mut m) = memory.lock() else {
         return Seen {
             league: HashMap::new(),
             screens: HashMap::new(),
-            aoe: HashMap::new(),
-            aoe_clients: HashMap::new(),
         };
     };
     if let Some(c) = &connected {
@@ -342,8 +268,6 @@ pub(super) async fn seen() -> Seen {
     let mut seen = Seen {
         league: HashMap::new(),
         screens: HashMap::new(),
-        aoe: HashMap::new(),
-        aoe_clients: HashMap::new(),
     };
     for (id, machine) in &m.machines {
         if !machine.league.is_empty() {
@@ -353,29 +277,30 @@ pub(super) async fn seen() -> Seen {
             seen.screens.insert(id.clone(), s.clone());
         }
     }
-    seen.aoe = m.aoe.iter().map(|h| (h.key.clone(), h.clone())).collect();
-    seen.aoe_clients = m.aoe_clients.clone();
     seen
 }
 
 #[cfg(test)]
-pub(super) fn reset() -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn reset() -> std::sync::MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
     let guard = ONE.lock().unwrap_or_else(|e| e.into_inner());
     if let Ok(mut m) = frames().lock() {
         *m = Frames::default();
     }
+    for i in crate::integrations::ALL {
+        (i.controller.forget)();
+    }
     guard
 }
 #[cfg(test)]
-pub(super) fn feed(line: &str) {
+pub(crate) fn feed(line: &str) {
     if let Ok(mut m) = frames().lock() {
         m.take(line, Instant::now());
     }
 }
 
 /// The feed reader's reply to one vendor query; none when it gave none.
-async fn vendor(
+pub(crate) async fn vendor(
     feeds: Option<&std::path::Path>,
     query: daedalus_queries::release::wire::VendorQuery,
 ) -> Option<String> {
@@ -499,7 +424,7 @@ pub(super) async fn league_screen(value: Value) -> Reply {
         _ => return Err(OpError::Invalid),
     };
     let game = match game {
-        Value::String(g) if g == "game" || g == "aoe" => g,
+        Value::String(g) if g == "game" || crate::integrations::find(&g).is_some() => g,
         _ => return Err(OpError::Invalid),
     };
     if !node_id(&node) {
@@ -526,35 +451,13 @@ pub(super) async fn league_screen(value: Value) -> Reply {
     RawValue::from_string(text).map_err(|_| OpError::Failed)
 }
 
-type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
-pub(super) fn aoe_now_entry(ctx: &Context, v: Value) -> Entry<'_> {
-    Box::pin(async move {
-        ignored(v);
-        aoe::aoe_now(ctx.feeds.as_deref()).await
-    })
-}
-pub(super) fn aoe_history_entry(ctx: &Context, v: Value) -> Entry<'_> {
-    Box::pin(async move {
-        ignored(v);
-        aoe::aoe_history(ctx.feeds.as_deref()).await
-    })
-}
-pub(super) fn aoe_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
-    Box::pin(async move { aoe::aoe_match(ctx.feeds.as_deref(), aoe_key(v)?).await })
-}
+pub(crate) type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
 /// A member of an `obj({...})` input: anything but an object is refused,
 /// and other members are let through.
 fn member_of<'a>(v: &'a Value, key: &str) -> Result<&'a Value, OpError> {
     v.as_object()
         .and_then(|o| o.get(key))
         .ok_or(OpError::Invalid)
-}
-/// `obj({ key: str })`.
-fn aoe_key(v: Value) -> Result<String, OpError> {
-    match member_of(&v, "key")? {
-        Value::String(k) => Ok(k.clone()),
-        _ => Err(OpError::Invalid),
-    }
 }
 pub(super) fn league_match_entry(ctx: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
@@ -633,36 +536,6 @@ mod tests {
         assert_eq!(m.machines.len(), 1);
         m.prune(&HashSet::new(), t0 + GRACE * 2);
         assert!(m.machines.is_empty());
-    }
-
-    /// Node's ingest.ts keeps a machine's AoE reader and the games it heard
-    /// after the machine leaves; so does this, the frame's `at` untouched.
-    #[test]
-    fn age_of_empires_outlives_the_machine() {
-        let mut m = Frames::default();
-        let t0 = Instant::now();
-        let frame = |kind: &str, key: &str, body: &str| {
-            format!(
-                r#"{{"e":"nodes.aoe","p":{{"id":"0123456789abcdef","frame":{{"at":"2026-12-17T21:40:34Z","kind":"{kind}","key":"{key}","body":{body}}}}}}}"#
-            )
-        };
-        m.take(&frame("client", "", r#"{"a":1}"#), t0);
-        for g in 0..=MAX_AOE {
-            m.take(
-                &frame("game", &format!("g{g}"), r#"{"map":{"a":1,"b":2}}"#),
-                t0,
-            );
-        }
-        m.prune(&HashSet::new(), t0 + GRACE * 2);
-        assert!(m.machines.is_empty());
-        let (at, body) = &m.aoe_clients["0123456789abcdef"];
-        assert_eq!(
-            (at.as_str(), body.as_str()),
-            ("2026-12-17T21:40:34Z", r#"{"a":1}"#)
-        );
-        let keys: Vec<_> = m.aoe.iter().map(|h| h.key.as_str()).collect();
-        assert_eq!(keys, ["g1", "g2", "g3", "g4"]);
-        assert_eq!(m.aoe[0].lobby.as_deref(), Some(r#"{"map":{"a":1,"b":2}}"#));
     }
 
     /// fixtures/frames.json: the bus lines fed to both, league_latest's
@@ -808,126 +681,5 @@ mod tests {
         }
         let l = &m.machines["0123456789abcdef"].league;
         assert_eq!((l.len(), l[0].key.as_str()), (MAX_KEYS, "/k3"));
-    }
-
-    /// fixtures/aoe.json: the bus lines fed to both, the five tables' images
-    /// in the copy, the reader's tables for the datasets, and Node's answers.
-    #[allow(clippy::await_holding_lock)]
-    #[tokio::test]
-    async fn the_age_of_empires_reads_answer_as_node() {
-        use super::super::machines::{Fake, FAKE};
-        use super::super::operations::envelope;
-        use daedalus_queries::release::wire::{Request, VendorQuery};
-        use daedalus_store::history::Change;
-        let f: Value = serde_json::from_slice(
-            &std::fs::read(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("src/service/web/fixtures/aoe.json"),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let _one = reset();
-        let dir = std::env::temp_dir().join(format!("frames-aoe-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("core.sqlite");
-        let nodes: Vec<String> = f["images"]["nodes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t.as_str().unwrap().to_owned())
-            .collect();
-        let images: Vec<(Table, String)> = [
-            ("aoe_clients", Table::AoeClients),
-            ("aoe_games", Table::AoeGames),
-            ("aoe_ops", Table::AoeOps),
-            ("aoe_names", Table::AoeNames),
-        ]
-        .into_iter()
-        .flat_map(|(name, table)| {
-            f["images"][name]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(move |t| (table, t.as_str().unwrap().to_owned()))
-        })
-        .collect();
-        let changes: Vec<Change<'_>> = images
-            .iter()
-            .map(|(table, json)| Change {
-                table: *table,
-                json,
-                delete: false,
-            })
-            .collect();
-        let mut store = daedalus_store::Store::open(&file).unwrap();
-        // The machines' names are the registry's (6.3.6).
-        let names: Vec<&str> = nodes.iter().map(String::as_str).collect();
-        crate::controller::decisions::exec::upkeep::registry_for_tests(&mut store, &names).unwrap();
-        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &changes)
-            .unwrap();
-        drop(store);
-        for line in f["lines"].as_array().unwrap() {
-            feed(line.as_str().unwrap());
-        }
-        let list = serde_json::json!({ "nodes": f["connected"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|id| serde_json::json!({ "id": id, "connected": true }))
-            .collect::<Vec<_>>() })
-        .to_string();
-        let tables = f["tables"].to_string();
-        let request = f["requestId"].as_str().unwrap();
-        for case in f["cases"].as_array().unwrap() {
-            let (op, name) = (case["op"].as_str().unwrap(), case["name"].as_str().unwrap());
-            let (list, tables) = (list.clone(), tables.clone());
-            let fake = Fake {
-                answer: Box::new(move |r| match r {
-                    ApiRequest::NodesList => Ok(RawValue::from_string(list.clone()).unwrap()),
-                    other => panic!("an unexpected call: {other:?}"),
-                }),
-                vendor: Box::new(move |r| match r {
-                    Request::Vendor(VendorQuery::Aoe) => Some(tables.clone()),
-                    other => panic!("an unexpected question: {other:?}"),
-                }),
-                store: file.clone(),
-            };
-            let input = case["input"].clone();
-            let reply = FAKE
-                .scope(fake, async {
-                    match op {
-                        "aoe.now" => aoe::aoe_now(None).await,
-                        "aoe.history" => aoe::aoe_history(None).await,
-                        "aoe.match" => aoe::aoe_match(None, aoe_key(input)?).await,
-                        other => panic!("{other}"),
-                    }
-                })
-                .await;
-            let Some(node) = case["reply"].as_str() else {
-                assert_eq!(reply.unwrap_err(), OpError::Invalid, "{op} {name}");
-                continue;
-            };
-            let rust = envelope(
-                request,
-                &reply.unwrap_or_else(|e| panic!("{op} {name}: {e:?}")),
-            )
-            .unwrap();
-            // `storage` is the store's own.
-            if super::super::machines::recorded::own_fields(op, &rust, node.as_bytes()) {
-                continue;
-            }
-            let rust = String::from_utf8_lossy(&rust);
-            if rust != node {
-                let (r, n): (Value, Value) = (
-                    serde_json::from_str(&rust).unwrap(),
-                    serde_json::from_str(node).unwrap(),
-                );
-                eprintln!("rust: {rust}\nnode: {node}");
-                assert_eq!(r, n, "{op} {name}: values");
-            }
-            assert_eq!(rust, node, "{op} {name}");
-        }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

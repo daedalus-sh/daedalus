@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "sample",
+  "kind": "feature",
+  "name": "Sample",
+  "icon": "icon-nixos.webp",
+  "agent": {"capability": "sample", "protocol": 1, "systems": ["windows", "macos", "linux"], "scope": "machine"},
+  "settings": {
+    "machines": {"type": "boolean", "scope": "machine", "default": true, "label": "Read on this machine"}
+  },
+  "tools": {"connector": "Sample", "description": "A sample."},
+  "keeps": {
+    "sample_rows": {"key": ["key"]},
+    "sample_detail": {"key": ["key", "n"], "detailOf": "sample_rows", "by": "key", "days": 7}
+  }
+}

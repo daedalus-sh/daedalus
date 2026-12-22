@@ -1,22 +1,20 @@
-//! core/aoe/ingest.ts, written into the copy: a machine's reader into
-//! `aoe_clients`, a game's lobby, batches of operations and status into
-//! `aoe_games` and `aoe_ops`, and the list's summary every `SUMMARY_EVERY_MS`
-//! and at the end. Every game is kept (decision 13).
-use super::super::frames::aoe_summary;
-use super::super::reports::J;
-use super::jsonb;
-use super::{at, s16, set, Tables, Write};
-use anyhow::{Context, Result};
-use daedalus_store::history::Table;
+//! core/aoe/ingest.ts: a machine's reader into `aoe_clients`, a game's
+//! lobby, batches of operations and status into `aoe_games` and `aoe_ops`,
+//! and the list's summary every `SUMMARY_EVERY_MS` and at the end. Every game
+//! is kept (decision 13).
+use super::reads::{summary_of, Names};
+use super::{CLIENTS, GAMES, NAMES, OPS};
+use crate::service::web::integrations::*;
+use anyhow::{Context as _, Result};
 
 const IN_MEMORY: usize = 4;
 const SUMMARY_EVERY_MS: f64 = 15_000.0;
 
-pub(super) struct Frame {
-    pub kind: String,
-    pub key: String,
-    pub at: String,
-    pub body: J,
+struct Frame {
+    kind: String,
+    key: String,
+    at: String,
+    body: J,
 }
 
 struct Held {
@@ -34,7 +32,7 @@ pub(super) struct Aoe {
 fn num(x: f64) -> J {
     J::Num(x)
 }
-fn get<'a>(v: &'a J, k: &str) -> Option<&'a J> {
+fn member<'a>(v: &'a J, k: &str) -> Option<&'a J> {
     match v {
         J::Obj(f) => at(f, k),
         _ => None,
@@ -44,7 +42,7 @@ fn get<'a>(v: &'a J, k: &str) -> Option<&'a J> {
 /// `validBatch(first, ops)`: indices strictly rising from `first`, each
 /// an integer below 2^31-1.
 pub(super) fn valid_batch(first: f64, ops: &[J]) -> bool {
-    let index = |op: &J| match get(op, "i") {
+    let index = |op: &J| match member(op, "i") {
         Some(J::Num(i)) if i.fract() == 0.0 => Some(*i),
         _ => None,
     };
@@ -61,24 +59,28 @@ pub(super) fn valid_batch(first: f64, ops: &[J]) -> bool {
     true
 }
 
-pub(super) fn game_key(key: &str) -> J {
+fn game_key(key: &str) -> J {
     J::Obj(vec![(s16("key"), J::Str(s16(key)))])
 }
 
-impl Aoe {
-    pub(super) fn handle(
-        &mut self,
-        t: &mut dyn Tables,
-        id: &str,
-        f: Frame,
-        now: f64,
-    ) -> Result<()> {
+impl Keeper for Aoe {
+    fn keep(&mut self, t: &mut dyn Tables, id: &str, body: &J, now: f64) -> Result<()> {
+        let word = |k: &str| match member(body, k) {
+            Some(J::Str(s)) => String::from_utf16_lossy(s),
+            _ => String::new(),
+        };
+        let f = Frame {
+            kind: word("kind"),
+            key: word("key"),
+            at: word("at"),
+            body: member(body, "body").cloned().unwrap_or(J::Null),
+        };
         let body = match f.body {
             b @ J::Obj(_) => Some(b),
             _ => None,
         };
         if f.kind == "client" {
-            let at_ms = super::super::reports::date_parse(&f.at).context("a frame's time")?;
+            let at_ms = date_parse(&f.at).context("a frame's time")?;
             let row = J::Obj(vec![
                 (s16("node_id"), J::Str(s16(id))),
                 (
@@ -87,7 +89,7 @@ impl Aoe {
                 ),
                 (s16("body"), body.unwrap_or(J::Null)),
             ]);
-            return t.write(vec![Write::put(Table::AoeClients, row)]);
+            return t.write(vec![Write::put(CLIENTS, row)]);
         }
         let Some(body) = body.filter(|_| !f.key.is_empty()) else {
             return Ok(());
@@ -97,7 +99,7 @@ impl Aoe {
         match f.kind.as_str() {
             "game" => {
                 let mut cols = vec![("node_id", J::Str(s16(id))), ("lobby", body.clone())];
-                if let Some(J::Num(s)) = get(&body, "startedAt") {
+                if let Some(J::Num(s)) = member(&body, "startedAt") {
                     if let Some(ts) = jsonb::timestamp(s * 1000.0) {
                         cols.push(("started_at", ts));
                     }
@@ -108,18 +110,18 @@ impl Aoe {
                 }
             }
             "ops" => {
-                let first = match get(&body, "first") {
+                let first = match member(&body, "first") {
                     Some(J::Num(x)) => *x,
                     _ => return Ok(()),
                 };
-                let Some(J::Arr(ops)) = get(&body, "ops") else {
+                let Some(J::Arr(ops)) = member(&body, "ops") else {
                     return Ok(());
                 };
                 if !valid_batch(first, ops) {
                     return Ok(());
                 }
                 let ops = ops.clone();
-                if t.row(Table::AoeGames, &game_key(&key))?.is_none() {
+                if t.row(GAMES, &game_key(&key))?.is_none() {
                     put_game(t, &key, vec![("node_id", J::Str(s16(id)))])?;
                 }
                 let found = self.held(t, &key)?.is_some();
@@ -129,7 +131,7 @@ impl Aoe {
                 }
                 let last = {
                     let g = self.held(t, &key)?.expect("held above");
-                    g.ops.last().and_then(|op| match get(op, "i") {
+                    g.ops.last().and_then(|op| match member(op, "i") {
                         Some(J::Num(i)) => Some(*i),
                         _ => None,
                     })
@@ -137,7 +139,7 @@ impl Aoe {
                 let reread = if first == 0.0 {
                     None
                 } else if last.unwrap_or(-1.0) >= first {
-                    Some(t.aoe_ops(&key)?)
+                    Some(ops_of(t, &key)?)
                 } else {
                     None
                 };
@@ -153,20 +155,20 @@ impl Aoe {
                     return Ok(());
                 };
                 let status = body;
-                let flag = |k: &str| get(&status, k) == Some(&J::Bool(true));
+                let flag = |k: &str| member(&status, k) == Some(&J::Bool(true));
                 let over = flag("ended") || !flag("live");
                 let mut cols = vec![("status", status.clone()), ("ops", num(g.ops.len() as f64))];
                 if g.lobby != J::Null && (over || now - g.summarised_at >= SUMMARY_EVERY_MS) {
                     g.summarised_at = now;
-                    let names = t.aoe_names();
+                    let names = names(t);
                     let (summary, clock) =
-                        aoe_summary(&g.lobby, &g.ops, &names).context("the game's analysis")?;
+                        summary_of(&g.lobby, &g.ops, &names).context("the game's analysis")?;
                     cols.push(("summary", summary));
                     if over {
-                        if let Some(J::Num(started)) = get(&g.lobby, "startedAt") {
+                        if let Some(J::Num(started)) = member(&g.lobby, "startedAt") {
                             // The game's own clock runs at its speed.
-                            let speed = get(&g.lobby, "settings")
-                                .and_then(|s| get(s, "speed"))
+                            let speed = member(&g.lobby, "settings")
+                                .and_then(|s| member(s, "speed"))
                                 .map(js_number)
                                 .filter(|s| *s != 0.0 && !s.is_nan())
                                 .unwrap_or(1.0);
@@ -182,19 +184,21 @@ impl Aoe {
         }
         Ok(())
     }
+}
 
+impl Aoe {
     /// `held(key)`: the game from memory or the copy, the newest last.
     fn held(&mut self, t: &mut dyn Tables, key: &str) -> Result<Option<&mut Held>> {
         let g = match self.games.iter().position(|g| g.key == key) {
             Some(i) => self.games.remove(i),
             None => {
-                let Some(row) = t.row(Table::AoeGames, &game_key(key))? else {
+                let Some(row) = t.row(GAMES, &game_key(key))? else {
                     return Ok(None);
                 };
                 Held {
                     key: key.to_owned(),
-                    lobby: get(&row, "lobby").cloned().unwrap_or(J::Null),
-                    ops: t.aoe_ops(key)?,
+                    lobby: member(&row, "lobby").cloned().unwrap_or(J::Null),
+                    ops: ops_of(t, key)?,
                     summarised_at: 0.0,
                 }
             }
@@ -205,6 +209,65 @@ impl Aoe {
         }
         Ok(self.games.last_mut())
     }
+}
+
+fn json(text: Option<&String>) -> J {
+    text.and_then(|t| parse(t)).unwrap_or(J::Null)
+}
+fn float(text: Option<&String>) -> Option<f64> {
+    match json(text) {
+        J::Num(x) => Some(x),
+        _ => None,
+    }
+}
+fn word(text: Option<&String>) -> Option<String> {
+    match json(text) {
+        J::Str(s) => String::from_utf16(&s).ok(),
+        _ => None,
+    }
+}
+
+/// A game's operations in order (`opsOf`).
+pub(super) fn ops_of(t: &mut dyn Tables, key: &str) -> Result<Vec<J>> {
+    let mut rows: Vec<(f64, J)> = t
+        .fields(OPS, Some(("$.key", key)), &["$.first", "$.ops"])?
+        .iter()
+        .map(|r| (float(r[0].as_ref()).unwrap_or(0.0), json(r[1].as_ref())))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(rows
+        .into_iter()
+        .flat_map(|(_, ops)| match ops {
+            J::Arr(items) => items,
+            _ => vec![],
+        })
+        .collect())
+}
+
+/// The `first` of each of a game's batches.
+pub(super) fn firsts_of(t: &mut dyn Tables, key: &str) -> Result<Vec<f64>> {
+    Ok(t.fields(OPS, Some(("$.key", key)), &["$.first"])?
+        .iter()
+        .filter_map(|r| float(r[0].as_ref()))
+        .collect())
+}
+
+/// The names the analysis uses (`names()`).
+fn names(t: &mut dyn Tables) -> Names {
+    let taught = t
+        .fields(NAMES, None, &["$.kind", "$.id", "$.name"])
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|r| {
+            let id = number(float(r[1].as_ref())?);
+            Some((
+                format!("{} {id}", word(r[0].as_ref())?),
+                word(r[2].as_ref())?,
+            ))
+        })
+        .collect();
+    let tables = t.vendor(super::datasets());
+    Names::new(tables, taught)
 }
 
 /// `Number(v)` for what a lobby's speed can be.
@@ -229,7 +292,7 @@ fn js_number(v: &J) -> f64 {
 /// `putGame(key, cols)`: the row made with `cols` (the table's defaults
 /// for the rest), or `cols` and `updated_at` set on the one there.
 fn put_game(t: &mut dyn Tables, key: &str, cols: Vec<(&str, J)>) -> Result<()> {
-    let mut row = match t.row(Table::AoeGames, &game_key(key))? {
+    let mut row = match t.row(GAMES, &game_key(key))? {
         Some(mut row) => {
             set(&mut row, "updated_at", jsonb::now());
             row
@@ -249,7 +312,7 @@ fn put_game(t: &mut dyn Tables, key: &str, cols: Vec<(&str, J)>) -> Result<()> {
     for (k, v) in cols {
         set(&mut row, k, v);
     }
-    t.write(vec![Write::put(Table::AoeGames, row)])
+    t.write(vec![Write::put(GAMES, row)])
 }
 
 fn ops_key(key: &str, first: f64) -> J {
@@ -263,12 +326,12 @@ fn ops_key(key: &str, first: f64) -> J {
 fn put_ops(t: &mut dyn Tables, key: &str, first: f64, ops: &[J]) -> Result<()> {
     let mut writes = vec![];
     if first == 0.0 {
-        for f in t.aoe_ops_firsts(key)? {
-            writes.push(Write::delete(Table::AoeOps, ops_key(key, f)));
+        for f in firsts_of(t, key)? {
+            writes.push(Write::delete(OPS, ops_key(key, f)));
         }
     }
     writes.push(Write::put(
-        Table::AoeOps,
+        OPS,
         J::Obj(vec![
             (s16("key"), J::Str(s16(key))),
             (s16("first"), num(first)),
@@ -283,7 +346,7 @@ fn put_ops(t: &mut dyn Tables, key: &str, first: f64, ops: &[J]) -> Result<()> {
 pub(super) fn teach(t: &mut dyn Tables, kind: &str, id: f64, name: &str) -> Result<()> {
     let key = J::Obj(vec![(s16("kind"), J::Str(s16(kind))), (s16("id"), num(id))]);
     if name.is_empty() {
-        return t.write(vec![Write::delete(Table::AoeNames, key)]);
+        return t.write(vec![Write::delete(NAMES, key)]);
     }
     let row = J::Obj(vec![
         (s16("kind"), J::Str(s16(kind))),
@@ -291,5 +354,5 @@ pub(super) fn teach(t: &mut dyn Tables, kind: &str, id: f64, name: &str) -> Resu
         (s16("name"), J::Str(s16(name))),
         (s16("at"), jsonb::now()),
     ]);
-    t.write(vec![Write::put(Table::AoeNames, row)])
+    t.write(vec![Write::put(NAMES, row)])
 }

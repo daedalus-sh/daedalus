@@ -2640,8 +2640,7 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
     approve(&ctl.registry, &nid, policy.clone());
     let shared = node_shared();
     // Everything but remote control, the runners and Claude's sessions.
-    let list: Vec<String> = Entry::ALL
-        .iter()
+    let list: Vec<String> = Entry::all()
         .filter(|e| {
             !matches!(
                 e,
@@ -2692,11 +2691,8 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
             .is_some_and(|d| d.allow.commands_refused.len() == 2)
     });
     let doc = summary(&ctl, &nid).unwrap().status.unwrap();
-    assert_eq!(
-        doc.allow.policy_refused,
-        [Entry::RemoteControl, Entry::Runners]
-    );
-    assert_eq!(doc.allow.entries.as_ref().map(Vec::len), Some(5));
+    assert_eq!(doc.allow.policy_refused, ["remote_control", "runners"]);
+    assert_eq!(doc.allow.entries.as_ref().map(Vec::len), Some(list.len()));
     let what: Vec<&str> = doc
         .allow
         .commands_refused

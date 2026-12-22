@@ -170,10 +170,9 @@ pub enum VendorQuery {
         patch: Option<String>,
         locale: String,
     },
-    /// `names()`'s fetched half (`app/src/core/aoe/catalogue.ts`): the
-    /// SiegeEngineers datasets as the tables `parseNames` reads, with `whole`
-    /// false when the reference data or the tree did not answer.
-    Aoe,
+    /// The public datasets an integration names in its folder, as the tables
+    /// its reads use; no reply for one that names none.
+    Datasets { integration: String },
     /// `lemonadeNotes(installed)` (`app/src/host/providers/lemonade-release.ts`):
     /// Lemonade's releases between what runs and the newest, a `VersionGap`
     /// read by calendar tag (`v2026.40.0`). The repository is the reader's own.

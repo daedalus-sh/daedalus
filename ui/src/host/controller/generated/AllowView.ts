@@ -18,7 +18,7 @@ unknown: Array<string>,
 /**
  * What the box's current policy asks for that this machine refused.
  */
-policy_refused: Array<AllowEntry>, 
+policy_refused: Array<string>, 
 /**
  * Commands refused since the agent started, the latest last.
  */

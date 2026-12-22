@@ -15,7 +15,7 @@ use std::{collections::HashSet, future::Future, path::PathBuf, pin::Pin};
 use tokio::io::AsyncReadExt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum OpError {
+pub(crate) enum OpError {
     /// The input is not the handler's type: nothing ran.
     Invalid,
     /// The box said no to an input it understood.
@@ -75,28 +75,28 @@ impl From<ApiError> for OpError {
         e.code.into()
     }
 }
-pub(super) type Reply = Result<Box<RawValue>, OpError>;
-pub(super) type Handler =
+pub(crate) type Reply = Result<Box<RawValue>, OpError>;
+pub(crate) type Handler =
     for<'a> fn(&'a Context, Value) -> Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
 /// What handlers may read, fixed when the server starts.
 #[derive(Clone)]
-pub(super) struct Context {
+pub(crate) struct Context {
     /// `/run/daedalus-export`: the host's published files, the directory the
     /// app sees as `/export`.
-    pub(super) export: Option<PathBuf>,
+    pub(crate) export: Option<PathBuf>,
     /// The host's tzdata.
-    pub(super) zoneinfo: PathBuf,
+    pub(crate) zoneinfo: PathBuf,
     /// The image labels snapshot (`/run/daedalus-images/labels.json`), the
     /// file the app reads as `IMAGE_LABELS_PATH`.
-    pub(super) labels: Option<PathBuf>,
+    pub(crate) labels: Option<PathBuf>,
     /// The feed reader's socket, when the host runs one.
-    pub(super) feeds: Option<PathBuf>,
+    pub(crate) feeds: Option<PathBuf>,
     /// The status file Proton Mail Bridge's supervisor writes, as the host
     /// path of the file the app reads as `PROTON_BRIDGE_STATUS_FILE`.
-    pub(super) bridge_status: Option<PathBuf>,
+    pub(crate) bridge_status: Option<PathBuf>,
     /// The Matrix stack helper's, as the app's `MATRIX_STATUS_FILE`.
-    pub(super) matrix_status: Option<PathBuf>,
+    pub(crate) matrix_status: Option<PathBuf>,
 }
 impl Context {
     pub(super) fn configured() -> Self {
@@ -346,9 +346,6 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("league.screen", super::frames::league_screen_entry),
     ("league.now", super::frames::league_now_entry),
     ("league.match", super::frames::league_match_entry),
-    ("aoe.now", super::frames::aoe_now_entry),
-    ("aoe.history", super::frames::aoe_history_entry),
-    ("aoe.match", super::frames::aoe_match_entry),
     // The machine decisions.
     ("nodes.revoke_node", super::machine_writes::revoke_entry),
     ("nodes.forget_node", super::machine_writes::forget_entry),
@@ -373,7 +370,6 @@ const HANDLERS: &[(&str, Handler)] = &[
         "nodes.save_box_providers",
         super::machine_writes::save_box_providers_entry,
     ),
-    ("aoe.name", super::machine_writes::aoe_name_entry),
     // Lemonade's lifecycle on a machine (host/providers/lifecycle.ts).
     (
         "provider.install",
@@ -424,6 +420,10 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::site::set_module_enabled_entry,
     ),
     ("modules.set_module_web", super::site::set_module_web_entry),
+    (
+        "integrations.forget",
+        super::machine_writes::forget_history_entry,
+    ),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
@@ -475,14 +475,18 @@ const HANDLERS: &[(&str, Handler)] = &[
 ];
 
 pub(super) fn handler(id: &str) -> Option<Handler> {
-    HANDLERS.iter().find(|(key, _)| *key == id).map(|(_, h)| *h)
+    HANDLERS
+        .iter()
+        .find(|(key, _)| *key == id)
+        .map(|(_, h)| *h)
+        .or_else(|| super::integrations::operation(id))
 }
 
 /// The input as the handler's type. The serde error is dropped: it can quote
 /// the input.
 /// The input of a read Node declares none for: its handler never reads
 /// what it is given (callers send things), so neither does this one.
-pub(super) fn ignored(_: Value) {}
+pub(crate) fn ignored(_: Value) {}
 pub(super) fn input<T: DeserializeOwned>(value: Value) -> Result<T, OpError> {
     serde_json::from_value(value).map_err(|_| OpError::Invalid)
 }
@@ -490,7 +494,7 @@ pub(super) fn output<T: Serialize>(value: &T) -> Reply {
     serde_json::value::to_raw_value(value).map_err(|_| OpError::Failed)
 }
 /// The success body, byte for byte what Node writes.
-pub(super) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, OpError> {
+pub(crate) fn envelope(request_id: &str, value: &RawValue) -> Result<Vec<u8>, OpError> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Envelope<'a> {

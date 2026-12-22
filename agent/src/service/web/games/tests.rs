@@ -1,5 +1,5 @@
 //! The game loop against an in-memory copy: the spelling of the images,
-//! the diff, the summary, and League's and AoE's ingest as Node runs them.
+//! the diff, the summary, and League's ingest as Node runs it.
 use super::super::reports::{parse, J};
 use super::*;
 use std::collections::BTreeMap;
@@ -102,7 +102,7 @@ fn get(v: &J, k: &str) -> J {
 
 /// The copy as maps of images by key, written as the store would.
 #[derive(Default)]
-struct Memory {
+pub(crate) struct Memory {
     tables: BTreeMap<&'static str, BTreeMap<String, J>>,
     writes: usize,
 }
@@ -117,7 +117,7 @@ fn key_of(table: Table, row: &J) -> String {
 }
 
 impl Memory {
-    fn of(&self, table: Table) -> Vec<&J> {
+    pub(crate) fn of(&self, table: Table) -> Vec<&J> {
         self.tables
             .get(table.name())
             .map(|t| t.values().collect())
@@ -198,38 +198,25 @@ impl Tables for Memory {
             })
             .collect())
     }
-    fn aoe_ops(&mut self, key: &str) -> Result<Vec<J>> {
-        let mut rows: Vec<(f64, J)> = self
-            .of(Table::AoeOps)
-            .iter()
-            .filter(|r| get(r, "key") == J::Str(s16(key)))
-            .map(|r| match get(r, "first") {
-                J::Num(f) => (f, get(r, "ops")),
-                _ => panic!(),
-            })
-            .collect();
-        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Ok(rows
-            .into_iter()
-            .flat_map(|(_, o)| match o {
-                J::Arr(i) => i,
-                _ => vec![],
-            })
-            .collect())
-    }
-    fn aoe_ops_firsts(&mut self, key: &str) -> Result<Vec<f64>> {
+    fn fields(&mut self, table: Table, only: Option<(&str, &str)>, paths: &[&str]) -> Result<Rows> {
+        let of = |row: &J, path: &str| match row {
+            J::Obj(f) => at(f, path.strip_prefix("$.").unwrap()).cloned(),
+            _ => None,
+        };
         Ok(self
-            .of(Table::AoeOps)
-            .iter()
-            .filter(|r| get(r, "key") == J::Str(s16(key)))
-            .filter_map(|r| match get(r, "first") {
-                J::Num(f) => Some(f),
-                _ => None,
+            .of(table)
+            .into_iter()
+            .filter(|r| only.is_none_or(|(p, v)| of(r, p) == Some(J::Str(s16(v)))))
+            .map(|r| {
+                paths
+                    .iter()
+                    .map(|p| of(r, p).map(|v| jsonb::text(&v)))
+                    .collect()
             })
             .collect())
     }
-    fn aoe_names(&mut self) -> Names {
-        Names::default()
+    fn vendor(&mut self, _: VendorQuery) -> Option<String> {
+        None
     }
 }
 
@@ -411,67 +398,5 @@ fn league_keeps_three_games_of_frames() -> Result<()> {
     assert_eq!(league::prune(&mut t, 3)?, 1);
     // Every game's own row stays (decision 13).
     assert_eq!(t.of(Table::LeagueGames).len(), 5);
-    Ok(())
-}
-
-fn aoe(kind: &str, key: &str, body: &str) -> String {
-    format!(
-        r#"{{"e":"nodes.aoe","p":{{"id":"0123456789abcdef","frame":{{"at":"2026-12-17T21:40:34Z","kind":"{kind}","key":"{key}","body":{body}}}}}}}"#
-    )
-}
-
-#[test]
-fn aoe_batches_replace_from_zero_and_names_are_taught() -> Result<()> {
-    let mut t = Memory::default();
-    let mut ingest = Ingest::default();
-    ingest.take(&mut t, &aoe("client", "", r#"{"dir":"x"}"#), 0.0)?;
-    assert_eq!(t.of(Table::AoeClients).len(), 1);
-    ingest.take(
-        &mut t,
-        &aoe("ops", "g1", r#"{"first":0,"ops":[{"i":0},{"i":1}]}"#),
-        0.0,
-    )?;
-    ingest.take(
-        &mut t,
-        &aoe("ops", "g1", r#"{"first":2,"ops":[{"i":2},{"i":5}]}"#),
-        0.0,
-    )?;
-    assert_eq!(t.aoe_ops("g1")?.len(), 4);
-    // Invalid batches change nothing.
-    ingest.take(
-        &mut t,
-        &aoe("ops", "g1", r#"{"first":6,"ops":[{"i":7}]}"#),
-        0.0,
-    )?;
-    ingest.take(
-        &mut t,
-        &aoe("ops", "g1", r#"{"first":6,"ops":[{"i":6},{"i":6}]}"#),
-        0.0,
-    )?;
-    assert_eq!(t.aoe_ops("g1")?.len(), 4);
-    // The game again from 0, in other batches: nothing stale stays.
-    ingest.take(
-        &mut t,
-        &aoe("ops", "g1", r#"{"first":0,"ops":[{"i":0}]}"#),
-        0.0,
-    )?;
-    assert_eq!(t.aoe_ops_firsts("g1")?, vec![0.0]);
-    assert_eq!(
-        get(t.of(Table::AoeGames)[0], "node_id"),
-        j(r#""0123456789abcdef""#)
-    );
-    // A status without a lobby: the count, no summary.
-    ingest.take(
-        &mut t,
-        &aoe("status", "g1", r#"{"live":true,"ended":false}"#),
-        0.0,
-    )?;
-    assert_eq!(get(t.of(Table::AoeGames)[0], "ops"), J::Num(1.0));
-    aoe::teach(&mut t, "tech", 906.0, "Thing")?;
-    assert_eq!(get(t.of(Table::AoeNames)[0], "name"), j(r#""Thing""#));
-    aoe::teach(&mut t, "tech", 906.0, "")?;
-    assert!(t.of(Table::AoeNames).is_empty());
-    assert!(aoe::valid_batch(3.0, &[j(r#"{"i":3}"#), j(r#"{"i":9}"#)]));
-    assert!(!aoe::valid_batch(3.0, &[j(r#"{"i":4}"#)]));
     Ok(())
 }

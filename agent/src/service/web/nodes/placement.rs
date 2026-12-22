@@ -42,11 +42,13 @@ use super::{light, rows};
 use crate::api::wire::{ApiRequest, NodesBind, NodesTableRow, NodesWriteFile};
 use crate::controller::api::Api;
 use crate::controller::decisions::exec::gateway as slot;
+use crate::integrations::{find, ALL};
 use daedalus_controller_core::litellm::{offers, permits, Gateway, Policies, Row, Summary};
 use daedalus_controller_core::nodes_file::base_of;
 use daedalus_controller_core::render::nodes::{Binding, Bindings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -60,13 +62,14 @@ const MODULES: &str = "modules.json";
 const NODES: &str = "nodes.json";
 
 /// One feature on the Features tab (model.md, "Features").
+#[derive(Clone)]
 struct Feature {
     id: &'static str,
     label: &'static str,
     /// Per machine: the policy key, and the fleet's default
     /// (lib/agent/policy.ts `POLICY_DEFAULTS`; Lemonade's offer is off
     /// unless asked). Model hosting's key is its provider's `offer`.
-    key: Option<&'static str>,
+    key: Option<Cow<'static, str>>,
     default: bool,
     /// The machine's allow entries the feature needs (core/allow.rs).
     entries: &'static [&'static str],
@@ -74,11 +77,29 @@ struct Feature {
     module: Option<&'static str>,
 }
 
+/// What this box offers: these, and a row per integration that is on.
+fn offered(seen: &Seen) -> impl Iterator<Item = Feature> + '_ {
+    let on = ALL
+        .iter()
+        .filter(|i| seen.modules.get(i.id) == Some(&Value::Bool(true)));
+    FEATURES.iter().cloned().chain(on.map(|i| {
+        let d = i.declared();
+        Feature {
+            id: i.id,
+            label: &d.name,
+            key: Some(Cow::Owned(format!("integrations.{}", i.id))),
+            default: d.settings.machines.default,
+            entries: std::slice::from_ref(&i.id),
+            module: None,
+        }
+    }))
+}
+
 const FEATURES: &[Feature] = &[
     Feature {
         id: "model-hosting",
         label: "Model hosting (Lemonade)",
-        key: Some("providers.lemonade.offer"),
+        key: Some(Cow::Borrowed("providers.lemonade.offer")),
         default: false,
         entries: &["providers"],
         module: None,
@@ -86,7 +107,7 @@ const FEATURES: &[Feature] = &[
     Feature {
         id: "claude-code",
         label: "Claude Code",
-        key: Some("claudeRemoteControl"),
+        key: Some(Cow::Borrowed("claudeRemoteControl")),
         default: true,
         entries: &["claude_sessions", "remote_control"],
         module: None,
@@ -94,7 +115,7 @@ const FEATURES: &[Feature] = &[
     Feature {
         id: "runners",
         label: "GitHub runners",
-        key: Some("runners"),
+        key: Some(Cow::Borrowed("runners")),
         default: false,
         entries: &["runners"],
         module: None,
@@ -102,7 +123,7 @@ const FEATURES: &[Feature] = &[
     Feature {
         id: "santree",
         label: "Santree sessions",
-        key: Some("santree"),
+        key: Some(Cow::Borrowed("santree")),
         default: false,
         entries: &["santree"],
         module: None,
@@ -110,9 +131,9 @@ const FEATURES: &[Feature] = &[
     Feature {
         id: "game-readers",
         label: "Game readers",
-        key: Some("gameReaders"),
+        key: Some(Cow::Borrowed("gameReaders")),
         default: true,
-        entries: &["league", "aoe"],
+        entries: &["league"],
         module: None,
     },
     Feature {
@@ -139,7 +160,7 @@ struct FeatureOut {
     id: &'static str,
     label: &'static str,
     scope: &'static str,
-    key: Option<&'static str>,
+    key: Option<Cow<'static, str>>,
     default: Option<bool>,
     module: Option<&'static str>,
     /// A box feature: whether its module runs.
@@ -384,6 +405,9 @@ fn policy_bool(policy: &Value, key: &str) -> Option<bool> {
     if key == "providers.lemonade.offer" {
         return policy.pointer("/providers/lemonade/offer")?.as_bool();
     }
+    if let Some(id) = key.strip_prefix("integrations.") {
+        return policy.get("integrations")?.get(id)?.as_bool();
+    }
     policy.get(key)?.as_bool()
 }
 
@@ -395,11 +419,11 @@ fn machines(seen: &Seen, nodes: &[super::NodeRec]) -> Vec<MachineOut> {
             let policy = value_of(&n.policy);
             let summary = seen.nodes.get(&n.id);
             let allow = allow_of(summary);
-            let features = FEATURES
-                .iter()
+            let features = offered(seen)
+                .filter(|f| find(f.id).is_none_or(|i| i.declared().agent.systems.contains(&n.os)))
                 .filter_map(|f| {
                     let key = f.key?;
-                    let overridden = policy_bool(&policy, key);
+                    let overridden = policy_bool(&policy, &key);
                     Some((
                         f.id,
                         MachineFeature {
@@ -436,14 +460,13 @@ fn machines(seen: &Seen, nodes: &[super::NodeRec]) -> Vec<MachineOut> {
 }
 
 fn features(seen: &Seen) -> Vec<FeatureOut> {
-    FEATURES
-        .iter()
+    offered(seen)
         .map(|f| FeatureOut {
             id: f.id,
             label: f.label,
             scope: if f.module.is_some() { "box" } else { "machine" },
+            default: f.key.as_ref().map(|_| f.default),
             key: f.key,
-            default: f.key.map(|_| f.default),
             module: f.module,
             enabled: f
                 .module
@@ -1187,7 +1210,7 @@ mod tests {
         assert!(refuses(Some(&some), &["providers"]));
         assert!(!refuses(Some(&some), &["runners"]));
         let said = json!({"entries": null, "policy_refused": ["league"]});
-        assert!(refuses(Some(&said), &["league", "aoe"]));
+        assert!(refuses(Some(&said), &["league"]));
         assert_eq!(checked_alias(" Qwen "), Some("qwen".into()));
         assert_eq!(checked_alias("no spaces"), None);
     }

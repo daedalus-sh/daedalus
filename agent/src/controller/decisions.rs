@@ -21,6 +21,8 @@
 //! from Node's (the input's own order is gone once parsed); clearing keys
 //! commutes.
 use crate::api::wire::valid_node_id;
+use crate::integrations;
+use crate::service::web::integrations::write_op;
 use serde_json::{json, Map, Value};
 
 /// `CHOSEN_KINDS` and the ids `lib/hardware/catalog.ts` lists for them, and
@@ -63,6 +65,7 @@ const POLICY_KEYS: &[&str] = &[
     "runners",
     "runnersParallel",
     "gameReaders",
+    "integrations",
     "agentPin",
 ];
 /// `LIFECYCLE_KEYS`: a provider's keys the install and power flows own.
@@ -122,7 +125,7 @@ fn one_line(s: &str) -> String {
     out
 }
 /// `.length`: UTF-16 code units.
-fn units(s: &str) -> usize {
+pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 /// `hasControlChar` (lib/agent/policy.ts): C0, DEL and C1.
@@ -131,10 +134,10 @@ fn control(s: &str) -> bool {
         .any(|c| (c as u32) <= 0x1f || (0x7f..=0x9f).contains(&(c as u32)))
 }
 /// `Number.isInteger`.
-fn integer(v: &Value) -> Option<f64> {
+pub(crate) fn integer(v: &Value) -> Option<f64> {
     v.as_f64().filter(|n| n.is_finite() && n.trunc() == *n)
 }
-fn text<'a>(v: Option<&'a Value>, what: &str) -> Result<&'a str, String> {
+pub(crate) fn text<'a>(v: Option<&'a Value>, what: &str) -> Result<&'a str, String> {
     v.and_then(Value::as_str)
         .ok_or_else(|| format!("{what} must be text"))
 }
@@ -152,7 +155,7 @@ fn object(v: &Value) -> Option<Map<String, Value>> {
     }
 }
 /// A JSON object proper: `obj`'s check, which refuses an array.
-fn record(v: &Value) -> Option<&Map<String, Value>> {
+pub(crate) fn record(v: &Value) -> Option<&Map<String, Value>> {
     v.as_object()
 }
 
@@ -463,6 +466,19 @@ fn checked_policy(o: &Map<String, Value>) -> Result<Map<String, Value>, String> 
             policy.insert(k.into(), Value::Bool(b));
         }
     }
+    if let Some(v) = o.get("integrations") {
+        let given = object(v).ok_or("integrations must be an object")?;
+        for (id, on) in &given {
+            if integrations::find(id).is_none() || !on.is_boolean() {
+                return Err(format!(
+                    "integrations.{id} is not an integration's true or false"
+                ));
+            }
+        }
+        if !given.is_empty() {
+            policy.insert("integrations".into(), Value::Object(given));
+        }
+    }
     Ok(policy)
 }
 
@@ -526,11 +542,15 @@ pub enum Decoded {
         offer: bool,
         alias: String,
     },
-    /// `teachAoeNameFn`: an id the community datasets do not name.
-    AoeName {
-        kind: String,
-        id: u64,
-        name: String,
+    /// An integration's write to its own tables (web/integrations/ `WriteOp`),
+    /// its input as the integration checked it.
+    Integration {
+        op: &'static str,
+        input: Value,
+    },
+    /// "Delete the history" of an integration, on or off.
+    ForgetIntegration {
+        id: &'static str,
     },
 }
 
@@ -544,7 +564,7 @@ pub const OPERATIONS: &[&str] = &[
     "nodes.restart_session_host",
     "nodes.run_gateway_sync",
     "nodes.save_box_providers",
-    "aoe.name",
+    "integrations.forget",
 ];
 
 /// The input of operation `id`, as Node's validator reads it; `Err` is
@@ -579,8 +599,19 @@ pub fn decode(id: &str, input: &Value) -> Result<Decoded, String> {
         "nodes.restart_session_host" => Ok(Decoded::RestartSessionHost),
         "nodes.run_gateway_sync" => Ok(Decoded::GatewaySync),
         "nodes.save_box_providers" => box_providers(input),
-        "aoe.name" => aoe_name(input),
-        _ => Err("not an operation of this planner".into()),
+        "integrations.forget" => {
+            let o = record(input).ok_or("expected { id }")?;
+            let id = text(o.get("id"), "id")?;
+            let i = integrations::find(id).ok_or("no such integration")?;
+            Ok(Decoded::ForgetIntegration { id: i.id })
+        }
+        _ => {
+            let (op, w) = write_op(id).ok_or("not an operation of this planner")?;
+            Ok(Decoded::Integration {
+                op,
+                input: (w.check)(input)?,
+            })
+        }
     }
 }
 
@@ -664,31 +695,6 @@ fn box_providers(data: &Value) -> Result<Decoded, String> {
     Ok(Decoded::BoxProviders { offer, alias })
 }
 
-/// `teachAoeNameFn`'s validator, `obj({kind, id: int, name: str})`, and its
-/// handler's own check.
-fn aoe_name(data: &Value) -> Result<Decoded, String> {
-    let o = record(data).ok_or("expected { kind, id, name }")?;
-    let kind = match o.get("kind").and_then(Value::as_str) {
-        Some(k @ ("unit" | "building" | "tech" | "civ" | "map")) => k.to_owned(),
-        _ => return Err("expected { kind, id, name }".into()),
-    };
-    // `int`: a safe integer, -0 read as 0; the handler refuses a negative.
-    let id = o
-        .get("id")
-        .and_then(integer)
-        .filter(|n| n.abs() <= 9_007_199_254_740_991.0)
-        .ok_or("expected { kind, id, name }")?;
-    let name = text(o.get("name"), "name")?;
-    if id < 0.0 || units(name) > 80 {
-        return Err("an id and a name up to 80 letters".into());
-    }
-    Ok(Decoded::AoeName {
-        kind,
-        id: id as u64,
-        name: name.to_owned(),
-    })
-}
-
 // ── the plan ────────────────────────────────────────────────────────────────
 
 /// What the caller read before planning: the row the operation names, and
@@ -757,9 +763,10 @@ pub enum Step {
     WriteSetting { key: &'static str, value: Value },
     /// `requestGatewaySync`: one sync, debounced, not awaited.
     RequestGatewaySync,
-    /// `teach`: the name saved for every game from now on; an empty name
-    /// forgets the one saved.
-    TeachAoeName { kind: String, id: u64, name: String },
+    /// One write of an integration to its own tables.
+    Integration { op: &'static str, input: Value },
+    /// Everything one integration kept, deleted.
+    ForgetIntegration { id: &'static str },
     /// A request to the controller's own API, as Node's `controller.call`
     /// names it: a verb the registry delivers to a machine, or the
     /// controller's own (machines.rs, providers.rs).
@@ -954,8 +961,13 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
                 if_gone: None,
             }
         }
-        Decoded::AoeName { kind, id, name } => Plan {
-            steps: vec![Step::TeachAoeName { kind, id, name }],
+        Decoded::Integration { op, input } => Plan {
+            steps: vec![Step::Integration { op, input }],
+            reply: Reply::Is(ok(true)),
+            if_gone: None,
+        },
+        Decoded::ForgetIntegration { id } => Plan {
+            steps: vec![Step::ForgetIntegration { id }],
             reply: Reply::Is(ok(true)),
             if_gone: None,
         },

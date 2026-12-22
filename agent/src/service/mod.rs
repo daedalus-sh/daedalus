@@ -24,7 +24,7 @@ mod probation;
 mod store;
 mod watchdog;
 #[cfg(feature = "controller")]
-mod web;
+pub(crate) mod web;
 #[cfg(feature = "controller")]
 pub mod webhook;
 #[cfg(feature = "controller")]
@@ -238,8 +238,8 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("runners", crate::node::runners::run_loop)
             .context("spawning the runners' loop")?;
     }
-    // League of Legends (node/league/) and Age of Empires II (node/aoe/),
-    // on a node with a link, unless the machine reports nothing at all,
+    // League of Legends (node/league/) and the integrations (integrations/), on
+    // a node with a link, unless the machine reports nothing at all,
     // each unless `allow` refuses it.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {
         if allow.permits(Entry::League) {
@@ -247,10 +247,12 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
                 .spawn("league", crate::node::league::run_loop)
                 .context("spawning the League reader")?;
         }
-        if allow.permits(Entry::Aoe) {
+        for i in crate::integrations::machine::startable(&allow) {
             workers
-                .spawn("aoe", crate::node::aoe::run_loop)
-                .context("spawning the Age of Empires reader")?;
+                .spawn(i.id, move |shared, stop| {
+                    crate::integrations::machine::run_loop(i, shared, stop)
+                })
+                .with_context(|| format!("spawning the reader of {}", i.id))?;
         }
     }
     // The controller's session runs here, in this process (role.rs).

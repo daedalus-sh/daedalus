@@ -22,6 +22,7 @@ mod board;
 mod browser;
 mod catalog;
 mod catalogues;
+mod datasets;
 mod games;
 mod installers;
 pub mod live;

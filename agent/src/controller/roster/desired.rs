@@ -6,7 +6,9 @@ use super::{slug, Decision, Record};
 use crate::{
     api::wire::{DesiredNode, DesiredPolicy, DesiredState, NodeKind, SetDesired},
     controller::{api::desired_entries, link::DesiredEntry},
+    integrations::Integration,
     node::providers::LEMONADE_DEFAULT_PORT,
+    service::web::integrations::wanted,
 };
 use daedalus_core::link::wire::{
     Policy, PowerWanted, ProviderPin, ProviderPolicy, ProvidersPolicy, RunnersPolicy,
@@ -31,6 +33,8 @@ pub(super) struct Settings {
     runners_parallel: Option<i64>,
     runners_pin: Option<ProviderPin>,
     game_readers: Option<bool>,
+    /// Integration id → whether this machine reads it.
+    integrations: Option<std::collections::BTreeMap<String, bool>>,
     // The release the box applies (wave 6.3.8), as the agent hears it.
     agent_pin: Option<String>,
     // These stay on the controller.
@@ -83,7 +87,12 @@ fn domain(s: &str) -> bool {
     s.len() <= 253 && s.split('.').all(label)
 }
 
-fn node(n: Record, lan: &str, base: &str) -> Result<DesiredNode, &'static str> {
+fn node(
+    n: Record,
+    lan: &str,
+    base: &str,
+    on: &[&'static Integration],
+) -> Result<DesiredNode, &'static str> {
     let mut entry = DesiredNode {
         id: n.id,
         public_key: n.public_key,
@@ -170,6 +179,11 @@ fn node(n: Record, lan: &str, base: &str) -> Result<DesiredNode, &'static str> {
             },
             runners,
             game_readers: settings.game_readers.unwrap_or(true),
+            integrations: if light {
+                vec![]
+            } else {
+                wanted(on, &n.os, &settings.integrations.unwrap_or_default())
+            },
             // The release the box applies: absent, the machine keeps the
             // newest ready and installs nothing (node/update/). A phone
             // updates from its store.
@@ -191,17 +205,24 @@ pub fn plan(
     records: Vec<Record>,
     lan: &str,
     base: &str,
+    on: &[&'static Integration],
 ) -> Result<Vec<DesiredEntry>, &'static str> {
-    desired_entries(set(records, lan, base)?).map_err(|_| "invalid desired set")
+    desired_entries(set(records, lan, base, on)?).map_err(|_| "invalid desired set")
 }
 
 /// The set `nodes.set_desired` takes, as the controller sends it to itself
 /// since 6.3.6 (service/machines_owner/tail.rs): every row, sorted by id,
-/// and only once the whole set passes the same checks as `plan`.
-pub fn set(records: Vec<Record>, lan: &str, base: &str) -> Result<SetDesired, &'static str> {
+/// and only once the whole set passes the same checks as `plan`. `on`
+/// is the integrations whose module runs.
+pub fn set(
+    records: Vec<Record>,
+    lan: &str,
+    base: &str,
+    on: &[&'static Integration],
+) -> Result<SetDesired, &'static str> {
     let mut nodes = records
         .into_iter()
-        .map(|r| node(r, lan, base))
+        .map(|r| node(r, lan, base, on))
         .collect::<Result<Vec<_>, _>>()?;
     nodes.sort_by(|a, b| a.id.cmp(&b.id));
     let set = SetDesired { nodes };
@@ -219,6 +240,7 @@ mod tests {
             serde_json::from_value(f["records"].clone()).unwrap(),
             "home.arpa",
             "example.test",
+            &[],
         )
     }
     #[test]
@@ -256,6 +278,35 @@ mod tests {
         let policy = &off.iter().find(|e| e.id == id).unwrap().policy;
         assert!(!policy.game_readers);
         assert_eq!(serde_json::to_value(policy).unwrap()["game_readers"], false);
+    }
+    /// Turned off, no machine is told of it: nothing reads there and the link
+    /// takes nothing. On, each machine's row may say no.
+    #[test]
+    fn an_integration_is_asked_for_while_its_module_is_on_and_the_row_allows() {
+        let mut f = fixture();
+        let ids = |f: &Value, on: &[&'static Integration]| -> Vec<Vec<String>> {
+            let records: Vec<Record> = serde_json::from_value(f["records"].clone()).unwrap();
+            plan(records, "home.arpa", "example.test", on)
+                .unwrap()
+                .into_iter()
+                .filter(|e| e.state == DesiredState::Approved)
+                .map(|e| e.policy.integrations)
+                .collect()
+        };
+        let sample = [&crate::integrations::sample::INTEGRATION];
+        assert!(ids(&f, &[]).iter().all(Vec::is_empty));
+        let before = ids(&f, &sample)
+            .iter()
+            .filter(|p| **p == ["sample"])
+            .count();
+        assert!(before > 0);
+        f["records"][0]["policy"]["integrations"] =
+            serde_json::json!({"sample": false, "gone": true});
+        let after = ids(&f, &sample)
+            .iter()
+            .filter(|p| **p == ["sample"])
+            .count();
+        assert_eq!(after, before - 1);
     }
     #[test]
     fn the_release_the_box_applies_is_said_only_when_set() {

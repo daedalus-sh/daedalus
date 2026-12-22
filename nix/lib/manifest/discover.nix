@@ -23,6 +23,8 @@ let
             ) "${id}: native requirements and module.nix must agree";
             if hasNative then
               native
+            else if catalog.${id}.manifest ? agent then
+              lib.setDefaultModuleLocation (toString data) (import ./integration.nix catalog.${id}.manifest)
             else
               lib.setDefaultModuleLocation (toString data) (import ./render.nix dir);
         }

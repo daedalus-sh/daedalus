@@ -44,6 +44,8 @@ on:
       - "ui/src/**/feeds.json"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
+      - "nix/modules/*/**.rs"
+      - "nix/modules/*/controller/**"
       - ".github/workflows/agent.yml"
   push:
     branches: [main]
@@ -52,6 +54,8 @@ on:
       - "ui/src/**/feeds.json"
       - "nix/lib/manifest/**"
       - "nix/modules/*/module.json"
+      - "nix/modules/*/**.rs"
+      - "nix/modules/*/controller/**"
       - ".github/workflows/agent.yml"
     tags: ["agent-v*"]
   workflow_dispatch:

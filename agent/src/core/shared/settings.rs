@@ -36,7 +36,7 @@ pub struct SettingsBook {
 struct Held {
     raw: Policy,
     taken: Policy,
-    refused: Vec<Entry>,
+    refused: Vec<String>,
 }
 
 impl Held {
@@ -226,10 +226,7 @@ mod tests {
         b.set_allow(Allow::of(Some(&["league".to_string()])));
         assert!(!b.policy().runners.enabled && !b.policy().claude_remote_control);
         assert!(b.raw_policy().runners.enabled && b.raw_policy().claude_remote_control);
-        assert_eq!(
-            b.allow_view().policy_refused,
-            [Entry::RemoteControl, Entry::Runners]
-        );
+        assert_eq!(b.allow_view().policy_refused, ["remote_control", "runners"]);
         // A change only the box sees is still a change: it is kept on disk.
         let mut p = b.raw_policy();
         p.runners.parallel = 3;

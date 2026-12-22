@@ -1,0 +1,8 @@
+{
+  "aoe.history": {"ai":[{"endpoint":"/mcp/aoe","tokens":["read","write"]}],"browser":["owner","reader"],"who":"owner","writes":false},
+  "aoe.match": {"ai":[{"endpoint":"/mcp/aoe","tokens":["read","write"]}],"browser":["owner","reader"],"who":"owner","writes":false},
+  "aoe.name": {"ai":[{"endpoint":"/mcp/aoe","tokens":["write"]}],"browser":["owner"],"who":"owner","writes":true},
+  "aoe.now": {"ai":[{"endpoint":"/mcp/aoe","tokens":["read","write"]}],"browser":["owner","reader"],"who":"owner","writes":false},
+  "aoe.screen": {"ai":[{"endpoint":"/mcp/aoe","tokens":["read","write"]}],"who":"owner","writes":false},
+  "tools of /mcp/aoe": "41e6c78a3322e9ca5081577d507462e9725f8670d2565052cbc265a164b59cde"
+}

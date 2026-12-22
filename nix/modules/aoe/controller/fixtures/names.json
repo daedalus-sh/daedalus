@@ -1,0 +1,110 @@
+[
+  {
+    "text": "{\"kind\":\"unit\",\"id\":4,\"name\":\"Archer\"}",
+    "ok": true,
+    "value": {
+      "kind": "unit",
+      "id": 4,
+      "name": "Archer"
+    }
+  },
+  {
+    "text": "{\"kind\":\"tech\",\"id\":0,\"name\":\"\"}",
+    "ok": true,
+    "value": {
+      "kind": "tech",
+      "id": 0,
+      "name": ""
+    }
+  },
+  {
+    "text": "{\"kind\":\"civ\",\"id\":-0,\"name\":\"x\"}",
+    "ok": true,
+    "value": {
+      "kind": "civ",
+      "id": 0,
+      "name": "x"
+    }
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":-1,\"name\":\"x\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":1.5,\"name\":\"x\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":9007199254740992,\"name\":\"x\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":9007199254740991,\"name\":\"x\"}",
+    "ok": true,
+    "value": {
+      "kind": "unit",
+      "id": 9007199254740991,
+      "name": "x"
+    }
+  },
+  {
+    "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+    "ok": true,
+    "value": {
+      "kind": "map",
+      "id": 1,
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+  },
+  {
+    "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+    "ok": true,
+    "value": {
+      "kind": "map",
+      "id": 1,
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+  },
+  {
+    "text": "{\"kind\":\"map\",\"id\":1,\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"hero\",\"id\":1,\"name\":\"x\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":\"1\",\"name\":\"x\"}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":1,\"name\":null}",
+    "ok": false,
+    "value": null
+  },
+  {
+    "text": "{\"kind\":\"unit\",\"id\":1,\"name\":\"x\",\"more\":true}",
+    "ok": true,
+    "value": {
+      "kind": "unit",
+      "id": 1,
+      "name": "x"
+    }
+  },
+  {
+    "text": "null",
+    "ok": false,
+    "value": null
+  }
+]

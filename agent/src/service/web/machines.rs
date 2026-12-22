@@ -53,15 +53,15 @@ pub(super) type Answer = Box<dyn Fn(&ApiRequest) -> Result<Box<RawValue>, ApiErr
 pub(super) type Vendor =
     Box<dyn Fn(&daedalus_queries::release::wire::Request) -> Option<String> + Send + Sync>;
 #[cfg(test)]
-pub(super) struct Fake {
-    pub(super) answer: Answer,
+pub(crate) struct Fake {
+    pub(crate) answer: Answer,
     /// The feed reader: its reply to one request, none for no reply.
-    pub(super) vendor: Vendor,
-    pub(super) store: PathBuf,
+    pub(crate) vendor: Vendor,
+    pub(crate) store: PathBuf,
 }
 #[cfg(test)]
 tokio::task_local! {
-    pub(super) static FAKE: Fake;
+    pub(crate) static FAKE: Fake;
 }
 
 /// The controller's API itself, for a caller already on a blocking thread
@@ -139,7 +139,7 @@ fn action(answer: Result<Box<RawValue>, ApiError>) -> Reply {
 }
 
 /// What JavaScript's `trim` strips: White_Space but U+0085, and U+FEFF.
-pub(super) fn js_space(c: char) -> bool {
+pub(crate) fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
@@ -263,7 +263,7 @@ pub(super) async fn league_history(value: Value) -> Reply {
 
 /// `f` over the store's copy on a blocking thread, with the shared
 /// read-only connection.
-pub(super) async fn with_reader<T: Send + 'static>(
+pub(crate) async fn with_reader<T: Send + 'static>(
     f: impl FnOnce(&mut Reader) -> Result<T, OpError> + Send + 'static,
 ) -> Result<T, OpError> {
     #[cfg(test)]
@@ -327,7 +327,7 @@ impl JsObject {
     }
 }
 
-pub(super) fn s16(s: &str) -> Vec<u16> {
+pub(crate) fn s16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 pub(super) fn member<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
@@ -353,7 +353,7 @@ fn property_key(v: &J) -> Option<String> {
 }
 /// `Date.prototype.toISOString` of a `timestamptz` as `to_jsonb` writes it,
 /// which postgres-js hands over as a `Date`: to the millisecond, truncated.
-pub(super) fn iso(text: &str) -> Option<String> {
+pub(crate) fn iso(text: &str) -> Option<String> {
     let t = chrono::DateTime::parse_from_rfc3339(text).ok()?;
     Some(
         t.with_timezone(&chrono::Utc)
@@ -361,7 +361,7 @@ pub(super) fn iso(text: &str) -> Option<String> {
             .to_string(),
     )
 }
-pub(super) fn micros(text: &str) -> Option<i64> {
+pub(crate) fn micros(text: &str) -> Option<i64> {
     Some(
         chrono::DateTime::parse_from_rfc3339(text)
             .ok()?
@@ -583,7 +583,7 @@ pub(super) fn league_history_entry(_: &Context, v: Value) -> Entry<'_> {
 }
 
 #[cfg(test)]
-pub(super) mod recorded;
+pub(crate) mod recorded;
 #[cfg(test)]
 mod tests {
     use super::super::operations::envelope;

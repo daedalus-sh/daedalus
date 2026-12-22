@@ -1,7 +1,7 @@
-//! Age of Empires II: Definitive Edition, read on the machine and pushed to
-//! the box: the recorded game the game writes while it is played, as `aoe`
-//! frames (link/wire.rs `AoeFrame`). The box keeps and shows it (the app's
-//! Gaming › Age of Empires); this end only reads, decodes and queues.
+//! Age of Empires II: Definitive Edition, read on the machine and sent to
+//! the box: the recorded game the game writes while it is played, as frames
+//! (wire.rs). The box keeps and shows it (controller/); this end only reads,
+//! decodes and queues.
 //!
 //! **The source.** The game has no API for the player. It records every
 //! game into its `savegame` folder as it goes (source.rs finds the folder),
@@ -21,7 +21,7 @@
 //! twice changes nothing), and a `status` frame when its standing moved. A
 //! `client` frame says where the reader looked and what it found. When the
 //! link reconnects everything of the game being read is sent again
-//! (`AoeHub::request_resync`), and the history after it.
+//! (`Hub::request_resync`), and the history after it.
 //!
 //! **A ranked game.** The recording holds every player's commands, the
 //! opponents' included: read during a game, that is their build order as
@@ -29,21 +29,27 @@
 //! other players' commands and state are held back until the game is over
 //! and sent then; in any other game everything goes as it is read.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::core::shared::Shared;
-use crate::link::wire::{self, name, AoeFrame, AoeKind};
-use crate::util::Shutdown;
+use super::wire::{Frame, Kind};
+use crate::integrations::machine::{Hub, Until, Window, MAX_QUEUE};
 
 pub mod rec;
 mod source;
+
+pub const READER: crate::integrations::machine::Reader = crate::integrations::machine::Reader {
+    run,
+    answer: None,
+    window: Some(Window {
+        title: "Age of Empires II: Definitive Edition",
+        owner: |name| name.contains("age of empires") || name.contains("aoe2"),
+    }),
+};
 
 /// One pass.
 const TICK: Duration = Duration::from_secs(2);
@@ -61,59 +67,6 @@ const MAX_READ: u64 = 32 * 1024 * 1024;
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 /// The most JSON one `ops` frame carries: well inside a link line.
 const MAX_BATCH: usize = 256 * 1024;
-/// Frames waiting for the link.
-const MAX_QUEUE: usize = 1024;
-/// Frames the link sends per pass of its loop.
-pub const DRAIN: usize = 32;
-
-/// The frames waiting for the link, shared between this reader and the link
-/// (node/link.rs drains it).
-#[derive(Default)]
-pub struct AoeHub {
-    /// What the reader looks at now (playing.rs).
-    pub playing: crate::node::playing::PlayingCell,
-    queue: Mutex<VecDeque<String>>,
-    dropped: AtomicU64,
-    resync: AtomicBool,
-}
-
-impl AoeHub {
-    fn push(&self, line: String) {
-        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        if q.len() >= MAX_QUEUE {
-            q.pop_front();
-            self.dropped.fetch_add(1, Ordering::Relaxed);
-        }
-        q.push_back(line);
-    }
-
-    fn waiting(&self) -> usize {
-        self.queue.lock().unwrap_or_else(|e| e.into_inner()).len()
-    }
-
-    /// Up to `n` frames for the link, oldest first.
-    pub fn drain(&self, n: usize) -> Vec<String> {
-        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        let n = n.min(q.len());
-        q.drain(..n).collect()
-    }
-
-    /// Frames that waited while the link was down are dropped and everything
-    /// is read again: the box may have missed any of them.
-    pub fn request_resync(&self) {
-        self.queue.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        self.resync.store(true, Ordering::Relaxed);
-    }
-
-    fn take_resync(&self) -> bool {
-        self.resync.swap(false, Ordering::Relaxed)
-    }
-
-    fn dropped(&self) -> u64 {
-        self.dropped.load(Ordering::Relaxed)
-    }
-}
-
 /// The game's key: its lobby's id, with the clock it starts at when it was
 /// restored from a save (the same lobby, another recording).
 fn key_of(h: &rec::Header) -> String {
@@ -288,20 +241,20 @@ impl Reader {
         }
     }
 
-    fn push(&mut self, hub: &AoeHub, kind: AoeKind, key: &str, body: Value) {
+    fn push(&mut self, hub: &Hub, kind: Kind, key: &str, body: Value) {
         self.seq += 1;
-        let frame = AoeFrame {
+        let frame = Frame {
             seq: self.seq,
             at: crate::time::now_rfc3339(),
             kind,
             key: key.to_string(),
             body,
         };
-        hub.push(wire::event(name::AOE, &frame));
+        hub.send(&frame);
     }
 
     /// `ops` as frames of at most `MAX_BATCH` each.
-    fn push_ops(&mut self, hub: &AoeHub, key: &str, ops: Vec<Value>) {
+    fn push_ops(&mut self, hub: &Hub, key: &str, ops: Vec<Value>) {
         let mut batch: Vec<Value> = Vec::new();
         let mut bytes = 0;
         for op in ops {
@@ -309,7 +262,7 @@ impl Reader {
             if !batch.is_empty() && bytes + n > MAX_BATCH {
                 let first = batch[0]["i"].clone();
                 let body = json!({ "first": first, "ops": std::mem::take(&mut batch) });
-                self.push(hub, AoeKind::Ops, key, body);
+                self.push(hub, Kind::Ops, key, body);
                 bytes = 0;
             }
             bytes += n;
@@ -317,19 +270,14 @@ impl Reader {
         }
         if !batch.is_empty() {
             let first = batch[0]["i"].clone();
-            self.push(
-                hub,
-                AoeKind::Ops,
-                key,
-                json!({ "first": first, "ops": batch }),
-            );
+            self.push(hub, Kind::Ops, key, json!({ "first": first, "ops": batch }));
         }
     }
 
-    fn push_game(&mut self, hub: &AoeHub, g: &Game) {
+    fn push_game(&mut self, hub: &Hub, g: &Game) {
         let mut body = g.header.summary.clone();
         body["file"] = json!(g.path.file_name().map(|n| n.to_string_lossy().into_owned()));
-        self.push(hub, AoeKind::Game, &g.key, body);
+        self.push(hub, Kind::Game, &g.key, body);
     }
 
     /// The folders, looked for when there are none (and not too often).
@@ -345,7 +293,7 @@ impl Reader {
             found = source::look(true);
         }
         if !found.dirs.is_empty() {
-            tracing::info!(dirs = ?found.dirs, "aoe: the game's recordings are here");
+            tracing::info!(dirs = ?found.dirs, "the game's recordings are here");
         }
         self.dirs = found.dirs;
         self.roots = found.roots;
@@ -353,7 +301,7 @@ impl Reader {
 
     /// A recording that is over, sent whole: its lobby, every operation,
     /// where it stands.
-    fn send_whole(&mut self, hub: &AoeHub, g: &mut Game) {
+    fn send_whole(&mut self, hub: &Hub, g: &mut Game) {
         match g.whole() {
             Ok(ops) => {
                 g.holding = false;
@@ -361,7 +309,7 @@ impl Reader {
                 let key = g.key.clone();
                 self.push_ops(hub, &key, ops);
                 let standing = g.standing();
-                self.push(hub, AoeKind::Status, &key, standing.clone());
+                self.push(hub, Kind::Status, &key, standing.clone());
                 g.status = Some(standing);
             }
             Err(e) => self.error = Some(format!("{}: {e}", g.path.display())),
@@ -369,7 +317,7 @@ impl Reader {
     }
 
     /// One pass (module doc).
-    fn tick(&mut self, hub: &AoeHub, resync: bool) {
+    fn tick(&mut self, hub: &Hub, resync: bool) {
         self.look();
         let recs = source::recordings(&self.dirs);
         if resync {
@@ -398,7 +346,7 @@ impl Reader {
                 }
                 match Game::open(&newest.path, true) {
                     Ok(Some(g)) => {
-                        tracing::info!(key = %g.key, holding = g.holding, "aoe: a game is being recorded");
+                        tracing::info!(key = %g.key, holding = g.holding, "a game is being recorded");
                         self.push_game(hub, &g);
                         self.game = Some(g);
                     }
@@ -438,14 +386,14 @@ impl Reader {
                     // Its final name is among the recordings; the history
                     // pass sends it whole.
                     let standing = g.standing();
-                    self.push(hub, AoeKind::Status, &g.key, standing);
+                    self.push(hub, Kind::Status, &g.key, standing);
                 } else {
                     self.finish(hub, g);
                 }
             } else {
                 let standing = g.standing();
                 if g.status.as_ref() != Some(&standing) {
-                    self.push(hub, AoeKind::Status, &g.key, standing.clone());
+                    self.push(hub, Kind::Status, &g.key, standing.clone());
                     g.status = Some(standing);
                 }
                 self.game = Some(g);
@@ -496,43 +444,30 @@ impl Reader {
             "dropped": hub.dropped(),
         });
         if self.client.as_ref() != Some(&client) {
-            self.push(hub, AoeKind::Client, "", client.clone());
+            self.push(hub, Kind::Client, "", client.clone());
             self.client = Some(client);
         }
     }
 
     /// A game that is over: what was held back goes now, and it is not sent
     /// again as history.
-    fn finish(&mut self, hub: &AoeHub, mut g: Game) {
+    fn finish(&mut self, hub: &Hub, mut g: Game) {
         if g.holding {
             self.send_whole(hub, &mut g);
         } else {
             let standing = g.standing();
-            self.push(hub, AoeKind::Status, &g.key, standing);
+            self.push(hub, Kind::Status, &g.key, standing);
         }
         self.sent.insert(g.path);
     }
 }
 
-/// The reader: one pass every `TICK` until stopped (module doc).
-pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
-    let hub = shared.aoe.clone();
+/// The reader: one pass every `TICK` (module doc).
+fn run(hub: &Hub, until: &Until) {
     let mut r = Reader::new();
     loop {
-        // The box turned the game readers off on this machine (6.3.7): let
-        // go of the recording, say nothing is running, read nothing.
-        if !shared.settings.policy().game_readers {
-            if r.game.take().is_some() {
-                tracing::info!("aoe: the box turned the readers off");
-            }
-            hub.playing.set(false, None, None, None);
-            if stop.wait(TICK) {
-                return;
-            }
-            continue;
-        }
         let resync = hub.take_resync();
-        r.tick(&hub, resync);
+        r.tick(hub, resync);
         let (running, phase, detail) = match &r.game {
             Some(g) => (
                 !g.ended,
@@ -551,7 +486,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             None => (false, None, None),
         };
         hub.playing.set(running, phase, detail, r.error.clone());
-        if stop.wait(TICK) {
+        if until.wait(TICK) {
             return;
         }
     }
@@ -578,7 +513,7 @@ mod tests {
 
     #[test]
     fn operations_go_in_frames_that_fit_a_line() {
-        let hub = AoeHub::default();
+        let hub = Hub::new(&super::super::INTEGRATION);
         let mut r = Reader::new();
         let ops: Vec<Value> = (0..3000)
             .map(|i| json!({ "i": i, "k": "move", "units": vec![1u32; 60] }))
@@ -590,7 +525,7 @@ mod tests {
         for line in lines {
             assert!(line.len() < crate::ipc::door::MAX_LINE);
             let v: Value = serde_json::from_str(&line).unwrap();
-            let frame: AoeFrame = serde_json::from_value(v["p"].clone()).unwrap();
+            let frame: Frame = serde_json::from_value(v["p"]["body"].clone()).unwrap();
             assert!(frame.check().is_ok());
             assert_eq!(frame.body["first"], next);
             next += frame.body["ops"].as_array().unwrap().len() as u64;
@@ -606,14 +541,14 @@ mod tests {
             return;
         };
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let hub = AoeHub::default();
+            let hub = Hub::new(&super::super::INTEGRATION);
             let mut r = Reader::new();
             let mut g = Game::open(&entry.path(), false).unwrap().unwrap();
             r.send_whole(&hub, &mut g);
             let frames: Vec<Value> = hub
                 .drain(usize::MAX)
                 .iter()
-                .map(|l| serde_json::from_str::<Value>(l).unwrap()["p"].clone())
+                .map(|l| serde_json::from_str::<Value>(l).unwrap()["p"]["body"].clone())
                 .collect();
             let path = std::path::Path::new(&out).join(format!("{}.json", g.key));
             std::fs::write(path, serde_json::to_vec(&frames).unwrap()).unwrap();

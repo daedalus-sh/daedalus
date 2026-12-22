@@ -11,6 +11,11 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("MatrixReport")
         .browser("communications", "fetchMatrixReportFn"),
     // A module's named action as its manifest declares it (module_page.rs).
+    // Everything an integration kept, deleted: on or off.
+    write("integrations.forget", Owner)
+        .takes("{ id: string }")
+        .answers("{ ok: true }")
+        .browser("modules", "forgetIntegrationFn"),
     read("modules.action_preview", Owner)
         .takes("{ module: string; action: string }")
         .answers("ActionPreview | null")

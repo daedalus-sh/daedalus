@@ -25,8 +25,8 @@ pub(super) async fn load(f: &Facts, tab: &str) -> Load {
         "aoe" => {
             games(
                 f,
-                super::super::frames::aoe_now_entry,
-                super::super::frames::aoe_history_entry,
+                super::super::integrations::operation("aoe.now").ok_or(OpError::Failed)?,
+                super::super::integrations::operation("aoe.history").ok_or(OpError::Failed)?,
             )
             .await
         }

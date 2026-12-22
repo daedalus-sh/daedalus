@@ -1,5 +1,5 @@
-//! The MCP door (area 6.9). The app's three endpoints (`/mcp`,
-//! `/mcp/league`, `/mcp/aoe`) keep their address, their tokens and every
+//! The MCP door (area 6.9). The app's endpoints (`/mcp`,
+//! `/mcp/league` and each integration's `/mcp/<id>`) keep their address, their tokens and every
 //! byte a client sees, and since wave 6.9.5 the controller alone answers
 //! them: the app's MCP code is gone. The store proves the token
 //! (`mcp/gate.rs`); `mcp/door.rs` answers the protocol as the app's SDK did,
@@ -8,7 +8,7 @@
 //! A batch is validated in full before any dispatch, and a write in it runs
 //! under its own key of the request's grant.
 use super::reports::{self, J};
-use super::{operations, Body};
+use super::{integrations, operations, Body};
 use crate::controller::admission::{admits, Caller};
 use daedalus_controller_core::operations as declared;
 use hyper::{header, HeaderMap, Response, StatusCode};
@@ -32,10 +32,10 @@ mod pending;
 /// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
 pub(super) use pending::for_phone;
 pub(super) mod browser;
-mod pictures;
+pub(crate) mod pictures;
 pub(super) mod settings;
 mod status;
-mod tools;
+pub(crate) mod tools;
 mod updates;
 mod writes;
 /// The phone adapter's writes (`web/phone.rs`, wave 6.9.6): the flows the
@@ -57,7 +57,7 @@ const SUPPORTED: [&str; 5] = [
     "2024-11-05",
     "2024-10-07",
 ];
-pub(super) const PATHS: [&str; 3] = ["/mcp", "/mcp/league", "/mcp/aoe"];
+pub(super) const PATHS: [&str; 2] = ["/mcp", "/mcp/league"];
 
 struct Server {
     /// `capabilities`, `serverInfo` and `instructions`, as JSON text.
@@ -72,9 +72,10 @@ static DOOR: LazyLock<BTreeMap<&'static str, Server>> = LazyLock::new(|| {
         serde_json::from_str(SERVERS).expect("mcp/servers.json");
     PATHS
         .iter()
-        .map(|path| {
+        .map(|path| (*path, servers[*path].get()))
+        .chain(integrations::doors().map(|(_, d)| (d.path, d.server.trim())))
+        .map(|(path, rest)| {
             let tools = declared::tools(path);
-            let rest = servers[*path].get();
             let rest = rest
                 .strip_prefix('{')
                 .and_then(|r| r.strip_suffix('}'))
@@ -91,7 +92,7 @@ static DOOR: LazyLock<BTreeMap<&'static str, Server>> = LazyLock::new(|| {
                 })
                 .collect();
             (
-                *path,
+                path,
                 Server {
                     rest,
                     tools,
@@ -174,12 +175,12 @@ pub(super) fn not_post() -> Response<Body> {
 
 /// What a tool answers: its content blocks, and whether it is an error.
 #[derive(Debug, Default)]
-pub(super) struct Outcome {
-    pub(super) content: Vec<Content>,
-    pub(super) error: bool,
+pub(crate) struct Outcome {
+    pub(crate) content: Vec<Content>,
+    pub(crate) error: bool,
 }
 #[derive(Debug)]
-pub(super) enum Content {
+pub(crate) enum Content {
     Text(String),
     /// An image block (`{"type":"image","data","mimeType"}`): a game tool's
     /// picture, its bytes as base64.
@@ -190,14 +191,14 @@ pub(super) enum Content {
 }
 impl Outcome {
     /// `ok(value)` in the app: the value as `JSON.stringify(value, null, 2)`.
-    pub(super) fn value(value: &J) -> Self {
+    pub(crate) fn value(value: &J) -> Self {
         Self {
             content: vec![Content::Text(pretty(value))],
             error: false,
         }
     }
     /// `refuse(reason)` in the app.
-    pub(super) fn refuse(reason: impl Into<String>) -> Self {
+    pub(crate) fn refuse(reason: impl Into<String>) -> Self {
         Self {
             content: vec![Content::Text(reason.into())],
             error: true,
@@ -235,13 +236,14 @@ impl Outcome {
 
 /// A tool's handler: the request's arguments, as the schema let them in, and
 /// whether the token may write.
-pub(super) type Tool = for<'a> fn(&'a operations::Context, J, bool) -> tools::Run<'a>;
+pub(crate) type Tool = for<'a> fn(&'a operations::Context, J, bool) -> tools::Run<'a>;
 /// The handler of `tool`, when the controller has one.
 pub(super) fn handler(tool: &str) -> Option<Tool> {
     tools::HANDLERS
         .iter()
         .find(|(name, _)| *name == tool)
         .map(|(_, handler)| *handler)
+        .or_else(|| integrations::tool(tool))
 }
 /// The reply to a call, for a token the gate proved with `scope` (`read` or
 /// `write`).
@@ -315,10 +317,10 @@ fn json(body: &str) -> Response<Body> {
         .unwrap()
 }
 
-/// Whether `path` is one of the three endpoints (every method: a non-POST
-/// is answered 405 before any token).
+/// Whether `path` is an endpoint (every method: a non-POST is answered 405
+/// before any token). An integration's is one while its module is on.
 pub(super) fn endpoint(path: &str) -> bool {
-    PATHS.contains(&path)
+    PATHS.contains(&path) || integrations::open(path)
 }
 
 // ── JavaScript's JSON ───────────────────────────────────────────────────────
@@ -326,14 +328,14 @@ pub(super) fn endpoint(path: &str) -> bool {
 fn utf16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
-pub(super) fn get<'a>(v: &'a J, key: &str) -> Option<&'a J> {
+pub(crate) fn get<'a>(v: &'a J, key: &str) -> Option<&'a J> {
     let J::Obj(fields) = v else { return None };
     let key = utf16(key);
     fields.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
 }
 /// A string value, when it is valid UTF-16 (a lone surrogate is not text
 /// this side reads).
-pub(super) fn text(v: Option<&J>) -> Option<String> {
+pub(crate) fn text(v: Option<&J>) -> Option<String> {
     match v {
         Some(J::Str(s)) => String::from_utf16(s).ok(),
         _ => None,
@@ -393,6 +395,6 @@ fn indent(out: &mut String, v: &J, depth: usize) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 pub(super) use tests::{list, names, refused_to_a_read_token};

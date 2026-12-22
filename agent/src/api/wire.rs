@@ -15,7 +15,7 @@ use crate::core::config::{Mode, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
 use crate::link::wire::{
-    AoeFrame, Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
+    Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
 };
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
@@ -115,10 +115,10 @@ pub enum ApiEvent {
     /// `ScreenPart`), handed on as it came.
     #[serde(rename = "nodes.screen")]
     NodesScreen(NodeScreen),
-    /// One reading of an Age of Empires II recording from a machine
-    /// (node/aoe/), handed on as it came.
-    #[serde(rename = "nodes.aoe")]
-    NodesAoe(NodeAoe),
+    /// One message of an integration (crate::integrations) from a machine,
+    /// checked by it and handed on as it came.
+    #[serde(rename = "nodes.integration")]
+    NodesIntegration(NodeIntegration),
 }
 
 // ── the methods ───────────────────────────────────────────────────────────
@@ -688,14 +688,16 @@ pub struct NodeLeague {
     pub frame: LeagueFrame,
 }
 
-/// `nodes.aoe`'s payload: machine `id` read `frame` (link/wire.rs
-/// `AoeFrame`). Lost when no subscriber takes it; the machine sends the
-/// game it is reading again whenever its link reconnects.
+/// `nodes.integration`'s payload: machine `id` sent `body`, one message of
+/// `integration`. Lost when no subscriber takes it; the machine sends what it
+/// is reading again whenever its link reconnects.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct NodeAoe {
+pub struct NodeIntegration {
     pub id: String,
-    pub frame: AoeFrame,
+    pub integration: String,
+    #[cfg_attr(test, ts(type = "unknown"))]
+    pub body: serde_json::Value,
 }
 
 /// `nodes.screen`'s payload: machine `id` sent `part` of a picture.

@@ -82,12 +82,17 @@ fn row(action: &Action) -> Value {
     row
 }
 
-#[tokio::test]
-async fn every_client_may_do_what_it_could_before() {
+/// The rows of the core's own actions, or of those of the integration `of`,
+/// which each start with its id and are held in its folder.
+pub(crate) async fn table(of: Option<&'static str>) -> String {
     let ctx = operations::Context::configured();
     let mut lines = vec![];
+    let owner = |name: &str| crate::integrations::find(name).map(|i| i.id);
     for action in all() {
         let id = action.id;
+        if owner(id.split('.').next().unwrap()) != of {
+            continue;
+        }
         lines.push(format!("  {}: {}", json!(id), row(action)));
         // What the door does with a read token's write, before its handler.
         if action.ai.is_some() && action.mode == Mode::Write {
@@ -98,7 +103,11 @@ async fn every_client_may_do_what_it_could_before() {
         }
     }
     // Every byte a client reads as a tool list.
-    for path in mcp::PATHS {
+    let paths: Vec<String> = match of {
+        None => mcp::PATHS.iter().map(|p| (*p).to_owned()).collect(),
+        Some(id) => vec![format!("/mcp/{id}")],
+    };
+    for path in &paths {
         use sha2::{Digest, Sha256};
         let sum = hex::encode(Sha256::digest(mcp::list(path).as_bytes()));
         lines.push(format!(
@@ -107,7 +116,12 @@ async fn every_client_may_do_what_it_could_before() {
             json!(sum)
         ));
     }
-    let text = format!("{{\n{}\n}}\n", lines.join(",\n"));
+    format!("{{\n{}\n}}\n", lines.join(",\n"))
+}
+
+#[tokio::test]
+async fn every_client_may_do_what_it_could_before() {
+    let text = table(None).await;
     if std::env::var_os("DAEDALUS_ACTIONS_WRITE").is_some() {
         let file = concat!(
             env!("CARGO_MANIFEST_DIR"),

@@ -41,6 +41,9 @@ mod people;
 mod providers;
 mod site;
 mod updates;
+// The integrations' own, each in its folder of the catalog.
+#[path = "../../../nix/modules/aoe/actions.rs"]
+mod aoe;
 
 const DOMAINS: &[&[Action]] = &[
     apps::ACTIONS,
@@ -54,6 +57,7 @@ const DOMAINS: &[&[Action]] = &[
     providers::ACTIONS,
     site::ACTIONS,
     updates::ACTIONS,
+    aoe::ACTIONS,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

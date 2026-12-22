@@ -3,13 +3,11 @@
 //! `core/aoe/assist.ts` `now` and `match`), over this module's analysis and
 //! names. Line for line: the figures, the words and the key order are the
 //! app's, so the tool's text is the same byte for byte.
-use super::super::super::operations::OpError;
-use super::super::super::reports::number;
 use super::{
     analyse, at, ends_ci, find_ci, jstr, names, put, read_copy, strict_eq, terminator, trim,
     with_reader, Fields, Names, J,
 };
-use crate::service::web::machines::s16;
+use super::{heard, index_key, number, s16, OpError};
 use std::path::Path;
 
 const AGES: [&str; 3] = ["feudal", "castle", "imperial"];
@@ -115,7 +113,6 @@ fn clock_text(ms: f64) -> String {
 }
 /// An object's entries in JavaScript's order: index keys first, ascending.
 fn entries(fields: &Fields) -> Vec<&(Vec<u16>, J)> {
-    use super::super::super::reports::index_key;
     let mut indices: Vec<_> = fields
         .iter()
         .filter_map(|f| index_key(&f.0).map(|n| (n, f)))
@@ -901,7 +898,7 @@ impl Names {
 
 /// `now`'s game half: `brief` over the game `aoe.now` read (`game`: its
 /// value's `game`, live), the copy's operations for it and the names.
-pub(in crate::service::web) async fn now(
+pub(in super::super) async fn now(
     feeds: Option<&Path>,
     game: &J,
     since: Option<f64>,
@@ -922,14 +919,13 @@ pub(in crate::service::web) async fn now(
 }
 
 /// `match`: one kept game for a review, or the app's error text.
-pub(in crate::service::web) async fn review_of(
+pub(in super::super) async fn review_of(
     feeds: Option<&Path>,
     key: String,
 ) -> Result<Result<J, String>, OpError> {
-    let seen = super::super::seen().await;
+    let seen = heard::games();
     let copy = with_reader(read_copy(Some(key.clone()), false, false)).await?;
     let heard = seen
-        .aoe
         .get(&key)
         .and_then(|h| h.lobby.as_deref())
         .map(|t| super::parse(t).ok_or(OpError::Failed))
@@ -948,12 +944,12 @@ pub(in crate::service::web) async fn review_of(
 mod tests {
     use super::*;
 
-    /// `mcp/aoe.json` (recorded from Node): four games and the app's
+    /// `fixtures/brief.json` (recorded from Node): four games and the app's
     /// `brief` and `review` texts for them.
     #[test]
     fn brief_and_review_are_the_apps_byte_for_byte() {
-        use super::super::super::super::reports::{parse, stringify};
-        let text = include_str!("../../mcp/aoe.json");
+        use super::super::{parse, stringify};
+        let text = include_str!("../fixtures/brief.json");
         let raw: serde_json::Value = serde_json::from_str(text).unwrap();
         let fixture = parse(text).unwrap();
         let names = Names {

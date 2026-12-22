@@ -6,7 +6,7 @@
 use super::super::reports::{number, quote, J};
 
 /// `jsonb` text of a value.
-pub(in crate::service::web) fn text(v: &J) -> String {
+pub(crate) fn text(v: &J) -> String {
     let mut out = String::new();
     write(&mut out, v);
     out
@@ -60,7 +60,7 @@ fn write(out: &mut String, v: &J) {
 /// A JavaScript number's text as `numeric` prints it: an exponent is
 /// written out (`1e+21` → `1000000000000000000000`, `1.5e-7` →
 /// `0.00000015`); anything else is already its own spelling.
-pub(super) fn numeric(js: &str) -> String {
+pub(crate) fn numeric(js: &str) -> String {
     let Some((mantissa, exp)) = js.split_once('e') else {
         return js.to_owned();
     };
@@ -89,7 +89,7 @@ pub(super) fn numeric(js: &str) -> String {
 
 /// A `timestamptz` of milliseconds since the epoch, as `to_jsonb` prints
 /// it in UTC: the fraction to its last nonzero digit, none when whole.
-pub(super) fn timestamp(ms: f64) -> Option<J> {
+pub(crate) fn timestamp(ms: f64) -> Option<J> {
     // `new Date(ms)` keeps whole milliseconds, truncated (TimeClip).
     if !ms.is_finite() || ms.abs() > 8.64e15 {
         return None;
@@ -97,7 +97,7 @@ pub(super) fn timestamp(ms: f64) -> Option<J> {
     timestamp_micros(ms.trunc() as i64 * 1000).map(|t| J::Str(t.encode_utf16().collect()))
 }
 
-pub(in crate::service::web) fn timestamp_micros(micros: i64) -> Option<String> {
+pub(crate) fn timestamp_micros(micros: i64) -> Option<String> {
     let t = chrono::DateTime::from_timestamp_micros(micros)?;
     let mut s = t.format("%Y-%m-%dT%H:%M:%S").to_string();
     let frac = micros.rem_euclid(1_000_000);
@@ -111,7 +111,7 @@ pub(in crate::service::web) fn timestamp_micros(micros: i64) -> Option<String> {
 }
 
 /// Now, as a `timestamptz` (Postgres's `now()` keeps microseconds).
-pub(super) fn now() -> J {
+pub(crate) fn now() -> J {
     let micros = chrono::Utc::now().timestamp_micros();
     J::Str(
         timestamp_micros(micros)
@@ -123,7 +123,7 @@ pub(super) fn now() -> J {
 
 /// A `real` column's value: the double rounded to a float, written with the
 /// float's shortest digits, as `float4out` gives `to_jsonb`.
-pub(super) fn real(x: f64) -> J {
+pub(crate) fn real(x: f64) -> J {
     let f = x as f32;
     if !f.is_finite() {
         return J::Null;

@@ -1,25 +1,23 @@
 //! The Age of Empires tab's reads beside Node (core/aoe/read.ts):
 //! `aoe.now` (`readLive`), `aoe.history` (`readGames`) and `aoe.match`
-//! (`readGame`), over the copy's aoe tables, the frames kept here (each
+//! (`readGame`), over the store's aoe tables, the frames kept in memory (heard.rs: (each
 //! reader's last description, and each game's lobby, status and when it was
 //! last heard) and the feed reader's datasets with the names the player
 //! taught (`names()`, core/aoe/catalogue.ts). `analyse` and `summarise` are
 //! lib/aoe/analysis.ts's, line for line.
-use super::super::machines::{iso, js_space, micros, s16, with_reader};
-use super::super::nodes::locale_cmp;
-use super::super::operations::{OpError, Reply};
-use super::super::reports::{number, parse, stringify, J};
-use super::league::screen_meta;
-use super::{vendor, Heard, Seen};
-use daedalus_queries::release::wire::VendorQuery;
+use super::heard::{self, Heard};
+use super::{CLIENTS, GAMES, NAMES, OPS};
+use crate::service::web::integrations::{
+    all_rows, display_name, index_key, iso, js_space, locale_cmp, micros, number, parse, s16,
+    screen_meta, seen, stringify, vendor, with_reader, OpError, Reply, Seen, J,
+};
 use daedalus_store::history::read::{Field, Reader};
-use daedalus_store::history::Table;
 use serde_json::value::RawValue;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-pub(in crate::service::web) mod mcp;
+pub(super) mod brief;
 
 /// read.ts `HEARD_MS`.
 const HEARD: Duration = Duration::from_secs(30);
@@ -103,12 +101,20 @@ const NAME_KINDS: [&str; 5] = ["unit", "building", "tech", "civ", "map"];
 
 /// `names()`: the reader's tables under what the player taught.
 #[derive(Default)]
-pub(in crate::service::web) struct Names {
+pub(super) struct Names {
     tables: serde_json::Value,
     taught: HashMap<String, String>,
 }
 
 impl Names {
+    pub(super) fn new(tables: Option<String>, taught: Vec<(String, String)>) -> Self {
+        Self {
+            tables: tables
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or(serde_json::Value::Null),
+            taught: taught.into_iter().collect(),
+        }
+    }
     /// `names[kind](id)`, `id` as `String(id)` spells it.
     fn get(&self, kind: &str, id: &str) -> Option<String> {
         if NAME_KINDS.contains(&kind) {
@@ -136,18 +142,8 @@ impl Names {
 
 /// The datasets as the reader keeps them (nothing when it gave nothing, as
 /// Node's fetch answers an empty `parseNames`), and the copy's `aoe_names`.
-pub(in crate::service::web) async fn names(
-    feeds: Option<&Path>,
-    taught: Vec<(String, String)>,
-) -> Names {
-    let tables = vendor(feeds, VendorQuery::Aoe)
-        .await
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(serde_json::Value::Null);
-    Names {
-        tables,
-        taught: taught.into_iter().collect(),
-    }
+pub(super) async fn names(feeds: Option<&Path>, taught: Vec<(String, String)>) -> Names {
+    Names::new(vendor(feeds, super::datasets()).await, taught)
 }
 
 // ── the text the game writes (analysis.ts's regular expressions) ────────────
@@ -861,7 +857,7 @@ fn analyse(lobby: &J, ops: &[J], names: &Names) -> Result<(J, f64, Vec<Line>), O
 /// The ingest's `summarise(lobby, analyse(lobby, ops, names), names)`, and
 /// the analysis's clock (core/aoe/ingest.ts, a `status` frame); None where
 /// the TypeScript throws.
-pub(in crate::service::web) fn summary_of(lobby: &J, ops: &[J], names: &Names) -> Option<(J, f64)> {
+pub(super) fn summary_of(lobby: &J, ops: &[J], names: &Names) -> Option<(J, f64)> {
     let (analysis, clock, lines) = analyse(lobby, ops, names).ok()?;
     let ended = at(Some(&analysis), "ended") == Some(&J::Bool(true));
     Some((summarise(lobby, ended, clock, &lines, names), clock))
@@ -957,7 +953,7 @@ fn read_copy(
             let mut c = Copy::default();
             let bad = || anyhow::anyhow!("aoe");
             view.rows(
-                Table::AoeNames,
+                NAMES,
                 &[
                     Field::Json("$.kind"),
                     Field::Json("$.id"),
@@ -976,7 +972,7 @@ fn read_copy(
             )?;
             if clients {
                 view.rows(
-                    Table::AoeClients,
+                    CLIENTS,
                     &[
                         Field::Json("$.node_id"),
                         Field::Json("$.at"),
@@ -992,7 +988,7 @@ fn read_copy(
             }
             if let Some(key) = &game {
                 view.rows(
-                    Table::AoeGames,
+                    GAMES,
                     &[
                         Field::Json("$.key"),
                         Field::Json("$.node_id"),
@@ -1009,7 +1005,7 @@ fn read_copy(
                 )?;
                 let mut batches = vec![];
                 view.rows(
-                    Table::AoeOps,
+                    OPS,
                     &[
                         Field::Json("$.key"),
                         Field::Json("$.first"),
@@ -1037,7 +1033,7 @@ fn read_copy(
             if list {
                 let mut rows = vec![];
                 view.rows(
-                    Table::AoeGames,
+                    GAMES,
                     &[
                         Field::Json("$.key"),
                         Field::Json("$.node_id"),
@@ -1088,7 +1084,7 @@ fn read_copy(
                         ])
                     })
                     .collect();
-                for table in [Table::AoeClients, Table::AoeGames, Table::AoeOps] {
+                for table in [CLIENTS, GAMES, OPS] {
                     let (rows, bytes) = view.size(table)?;
                     c.sizes.push(obj(vec![
                         ("table", jstr(table.name())),
@@ -1104,8 +1100,8 @@ fn read_copy(
             _ => return Err(OpError::Failed),
         };
         if clients {
-            for n in super::super::nodes::all_rows(reader)? {
-                let name = super::league::display_name(&n)?;
+            for n in all_rows(reader)? {
+                let name = display_name(&n)?;
                 c.names.insert(n.id.clone(), name);
             }
         }
@@ -1219,10 +1215,10 @@ fn reply(v: &J) -> Reply {
 
 /// `aoe.match`: one game analysed, or null.
 pub(super) async fn aoe_match(feeds: Option<&Path>, key: String) -> Reply {
-    let seen = super::seen().await;
+    let held = heard::games();
     let copy = with_reader(read_copy(Some(key.clone()), false, false)).await?;
     let names = names(feeds, copy.taught.clone()).await;
-    let game = read_game(&key, seen.aoe.get(&key), &copy, &names, Instant::now())?;
+    let game = read_game(&key, held.get(&key), &copy, &names, Instant::now())?;
     reply(&game.unwrap_or(J::Null))
 }
 
@@ -1287,14 +1283,15 @@ fn machine(id: &str, name: &str, at_: &str, body: &J, seen: &Seen) -> (J, Option
 
 /// `aoe.now`.
 pub(super) async fn aoe_now(feeds: Option<&Path>) -> Reply {
-    let seen = super::seen().await;
+    let seen = seen().await;
+    let (known, held) = (heard::clients(), heard::games());
     let copy = with_reader(read_copy(None, false, true)).await?;
     // Memory's word first, then the table's (`clients()`).
-    let mut ids: Vec<&String> = seen.aoe_clients.keys().collect();
+    let mut ids: Vec<&String> = known.keys().collect();
     ids.sort();
     let mut clients: Vec<(String, String, J)> = vec![];
     for id in ids {
-        let (at_, body) = &seen.aoe_clients[id];
+        let (at_, body) = &known[id];
         clients.push((id.clone(), at_.clone(), parse(body).ok_or(OpError::Failed)?));
     }
     for (id, at_, body) in &copy.clients {
@@ -1319,7 +1316,7 @@ pub(super) async fn aoe_now(feeds: Option<&Path>) -> Reply {
         Some(key) => {
             let one = with_reader(read_copy(Some(key.clone()), false, false)).await?;
             let names = names(feeds, one.taught.clone()).await;
-            read_game(&key, seen.aoe.get(&key), &one, &names, Instant::now())?.unwrap_or(J::Null)
+            read_game(&key, held.get(&key), &one, &names, Instant::now())?.unwrap_or(J::Null)
         }
     };
     reply(&obj(vec![

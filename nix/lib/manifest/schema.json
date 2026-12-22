@@ -12,7 +12,8 @@
     "secrets": {},
     "setup": [],
     "parts": [],
-    "reads": {}
+    "reads": {},
+    "keeps": {}
   },
   "views": ["generic"],
   "kinds": ["app", "feature", "infrastructure", "core"],
@@ -41,7 +42,9 @@
     "scrape": "scrape",
     "reads": "map:read",
     "actions": "map:action",
-    "updates": "updates"
+    "updates": "updates",
+    "tools": "tools",
+    "keeps": "map:keep"
   },
   "records": {
     "setting": {"type": "string", "scope": "string", "label": "string", "default": "value", "min": "integer", "max": "integer", "choices": "list", "target": "string"},
@@ -62,7 +65,9 @@
     "route": {"run": "id", "port": "integer", "probe": "string", "auth": "string", "reach": "string"},
     "listener": {"exit": "id", "probe": "string"},
     "read": {"operation": "string", "binding": "string", "path": "string", "slot": "string", "inputs": "list", "fields": "list", "adapter": "string"},
-    "setupStep": {"id": "id", "text": "string", "url": "string", "service": "id", "path": "string", "values": "map:literal", "slot": "string", "verify": "string"}
+    "setupStep": {"id": "id", "text": "string", "url": "string", "service": "id", "path": "string", "values": "map:literal", "slot": "string", "verify": "string"},
+    "tools": {"connector": "id", "description": "string"},
+    "keep": {"key": "list", "detailOf": "id", "by": "string", "days": "integer"}
   },
   "required": {
     "manifest": ["version", "id", "kind", "name", "icon"],
@@ -82,7 +87,9 @@
     "page": ["category"],
     "action": ["label", "verb", "confirm"],
     "release": ["repo"],
-    "setupStep": ["id", "text"]
+    "setupStep": ["id", "text"],
+    "tools": ["connector", "description"],
+    "keep": ["key"]
   },
   "effects": ["build", "credentials", "database", "devices", "gateway", "hostNetwork", "jobs", "namespace", "session", "storage", "game", "identity"]
 }

@@ -16,12 +16,14 @@ on:
     paths:
       - "session-host/**"
       - "agent/**"
+      - "nix/modules/*/**.rs"
       - ".github/workflows/session-host.yml"
   push:
     branches: [main]
     paths:
       - "session-host/**"
       - "agent/**"
+      - "nix/modules/*/**.rs"
       - ".github/workflows/session-host.yml"
   workflow_dispatch:
 

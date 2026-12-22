@@ -107,9 +107,10 @@ pub mod name {
     /// node → controller: one part of the newest picture of the League game
     /// window (`ScreenPart`), handed on to the app as it came.
     pub const SCREEN: &str = "screen";
-    /// node → controller: one reading of an Age of Empires II recording
-    /// (`AoeFrame`), handed on to the app as it came.
-    pub const AOE: &str = "aoe";
+    /// Either way: one integration's own message (`IntegrationMessage`). An
+    /// event from the machine; a request from the controller, answered with
+    /// whatever the integration's reader says.
+    pub const INTEGRATION: &str = "integration";
 }
 
 /// `tunnel`'s parameters: the public half of the WireGuard key the machine
@@ -422,57 +423,39 @@ impl LeagueFrame {
     }
 }
 
-// ── Age of Empires II ────────────────────────────────────────────────────
+// ── Integrations ─────────────────────────────────────────────────────────
 
-/// What one `aoe` frame holds (node/aoe/).
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AoeKind {
-    /// The reader itself: where it looks, what it found, what went wrong.
-    Client,
-    /// One game's lobby, from its recording's header: settings, players, map.
-    Game,
-    /// Where the reading of one game stands: its clock, whether it is being
-    /// played, whether it ended.
-    Status,
-    /// A run of one game's operations, in order (`first` is the place of
-    /// the first; each carries its own).
-    Ops,
-    #[serde(other)]
-    Unknown,
-}
+/// The most one message's body takes as JSON: well inside a line, and room
+/// for one part of a picture (`MAX_SCREEN_DATA`).
+pub const MAX_INTEGRATION_BODY: usize = 900 * 1024;
 
-/// node → controller (`aoe`): one reading of an Age of Empires II: Definitive
-/// Edition recorded game on the machine, as the game writes it. The
-/// controller keeps none of it: it hands each frame to the app as
-/// `nodes.aoe`. `key` is the game (the lobby's id, with the clock it
-/// starts at when restored from a save); empty for `client`.
+/// One message of an integration: which, the version of its messages, and
+/// what it says. The link reads the first two and the size; the body is the
+/// integration's own, which checks it. A body that is `{"picture":
+/// ScreenPart}` is one part of a picture of its window.
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct AoeFrame {
-    /// Counts up within one run of the agent.
-    pub seq: u64,
-    /// When it was read, RFC 3339.
-    pub at: String,
-    pub kind: AoeKind,
-    pub key: String,
+#[serde(deny_unknown_fields)]
+pub struct IntegrationMessage {
+    /// Its module id.
+    pub integration: String,
+    pub version: u32,
     #[cfg_attr(feature = "ts", ts(type = "unknown"))]
     pub body: serde_json::Value,
 }
 
-impl AoeFrame {
-    /// A short key of printable ASCII, a short clock; the body is bounded
-    /// by the line it rides.
-    pub fn check(&self) -> Result<(), String> {
-        if self.key.len() > 128 || !self.key.bytes().all(|b| (0x21..0x7f).contains(&b)) {
-            return Err("an aoe key is at most 128 bytes of printable ASCII".into());
+impl IntegrationMessage {
+    /// The link's half of the check, against the version this side speaks.
+    pub fn check(&self, version: u32) -> Result<(), String> {
+        if self.version != version {
+            return Err(format!(
+                "version {} of the integration's messages, not {version}",
+                self.version
+            ));
         }
-        if self.at.len() > 64 {
-            return Err("an aoe frame's clock is too long".into());
-        }
-        if self.kind == AoeKind::Unknown {
-            return Err("an aoe frame of a kind this controller does not know".into());
+        let size = serde_json::to_string(&self.body).map_or(usize::MAX, |s| s.len());
+        if size > MAX_INTEGRATION_BODY {
+            return Err(format!("{size} bytes is too large a message"));
         }
         Ok(())
     }
@@ -700,13 +683,17 @@ pub struct Policy {
     /// own `updates = "report"` still wins: then it is only reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_pin: Option<String>,
-    /// The game readers (League of Legends, Age of Empires II, and the
-    /// picture of the game window): whether the box lets this machine run
-    /// them (wave 6.3.7). Absent means on, as before the key existed; said
-    /// only when off. The machine's own `allow` list still refuses each on
-    /// its own.
+    /// The League of Legends reader and the picture of its window: whether the box lets this machine run
+    /// it (wave 6.3.7). Absent means on, as before the key existed; said
+    /// only when off. The machine's own `allow` list still refuses it on its
+    /// own.
     #[serde(default = "on", skip_serializing_if = "is_on")]
     pub game_readers: bool,
+    /// The integrations the box wants read here, by module id. A list of
+    /// what is on: absent, none. The machine leaves out what its `allow`
+    /// refuses and what it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub integrations: Vec<String>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -850,6 +837,7 @@ impl Default for Policy {
             runners: RunnersPolicy::default(),
             agent_pin: None,
             game_readers: true,
+            integrations: Vec::new(),
         }
     }
 }

@@ -79,8 +79,8 @@ impl Env {
 
 /// One `nodes` row as postgres-js hands it to Node.
 #[derive(Clone, Debug)]
-pub(super) struct NodeRec {
-    pub(super) id: String,
+pub(crate) struct NodeRec {
+    pub(crate) id: String,
     public_key: String,
     pub(super) state: String,
     pub(super) hostname: String,
@@ -171,7 +171,7 @@ impl NodeRec {
 
 /// Every machine of the registry, in `listNodes`' order. A registry not
 /// started yet is a failure, never an empty table.
-pub(super) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
+pub(crate) fn all_rows(reader: &mut Reader) -> Result<Vec<NodeRec>, OpError> {
     let mut rows = vec![];
     reader
         .machines(|image| {
@@ -535,7 +535,7 @@ fn primary(c: char) -> (u8, u32) {
 /// `a.localeCompare(b)` (ICU's root collation, approximated): primary
 /// weights first, then unaccented before accented, then lower case before
 /// upper.
-pub(super) fn locale_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_cmp(a: &str, b: &str) -> Ordering {
     let p = |s: &str| s.chars().map(primary).collect::<Vec<_>>();
     let accents = |s: &str| s.chars().map(|c| fold(c).1).collect::<Vec<_>>();
     let case = |s: &str| s.chars().map(char::is_uppercase).collect::<Vec<_>>();

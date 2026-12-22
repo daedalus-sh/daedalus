@@ -370,7 +370,7 @@ fn copied(reader: &mut Reader) -> Result<Copied, OpError> {
 }
 
 /// `r.policy?.displayName?.trim() || r.hostname` (read.ts `names()`).
-pub(super) fn display_name(n: &NodeRec) -> Result<String, OpError> {
+pub(crate) fn display_name(n: &NodeRec) -> Result<String, OpError> {
     Ok(match prop(Some(&n.policy), "displayName") {
         None | Some(J::Null) => n.hostname.clone(),
         Some(J::Str(d)) => {
@@ -414,7 +414,7 @@ fn machines(
 }
 
 /// `screenMeta(id, 'game')`, its `window` included.
-pub(super) fn screen_meta(s: Option<&Screen>, game: &str, window: bool) -> J {
+pub(crate) fn screen_meta(s: Option<&Screen>, game: &str, window: bool) -> J {
     match s.filter(|s| s.window == game) {
         None => J::Null,
         Some(s) => {

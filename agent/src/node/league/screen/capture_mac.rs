@@ -1,4 +1,4 @@
-//! One picture of the Age of Empires II window on macOS, as a JPEG.
+//! One picture of an integration's window on macOS, as a JPEG.
 //!
 //! The window is found by the name of the application that owns it (which
 //! needs no permission; a window's title would), and the picture is taken by
@@ -42,18 +42,18 @@ use super::{jpeg_size, Shot};
 const SMALLER: &str = "2560";
 
 /// A picture of the game's window; None while the game shows none.
-pub fn game_window() -> Result<Option<Shot>> {
-    let Some(id) = find() else {
+pub fn game_window(wanted: &dyn Fn(&str) -> bool) -> Result<Option<Shot>> {
+    let Some((id, window)) = find(wanted) else {
         return Ok(None);
     };
     ask_once();
     let path = std::env::temp_dir().join(format!("daedalus-screen-{}.jpg", std::process::id()));
-    let shot = take(id, &path);
+    let shot = take(id, window, &path);
     let _ = std::fs::remove_file(&path);
     shot.map(Some)
 }
 
-fn take(id: i64, path: &Path) -> Result<Shot> {
+fn take(id: i64, window: &'static str, path: &Path) -> Result<Shot> {
     let out = Command::new("/usr/sbin/screencapture")
         .args(["-x", "-o", "-t", "jpg", "-l", &id.to_string()])
         .arg(path)
@@ -83,7 +83,7 @@ fn take(id: i64, path: &Path) -> Result<Shot> {
     Ok(Shot {
         width,
         height,
-        window: "aoe",
+        window,
         jpeg,
     })
 }
@@ -101,13 +101,13 @@ fn ask_once() {
 }
 
 /// The game's window: the largest ordinary window (layer 0) on screen of an
-/// application whose name is the game's.
-fn find() -> Option<i64> {
+/// application a wanted integration names, and whose it is.
+fn find(wanted: &dyn Fn(&str) -> bool) -> Option<(i64, &'static str)> {
     let windows = copy_window_info(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID,
     )?;
-    let mut best: Option<(f64, i64)> = None;
+    let mut best: Option<(f64, i64, &'static str)> = None;
     for item in windows.iter() {
         // SAFETY: the list holds dictionaries, as CGWindowListCopyWindowInfo
         // documents; it keeps them alive while `windows` lives.
@@ -115,18 +115,21 @@ fn find() -> Option<i64> {
             unsafe { CFDictionary::wrap_under_get_rule(*item as CFDictionaryRef) };
         let owner = text(&dict, unsafe { kCGWindowOwnerName });
         let layer = number(&dict, unsafe { kCGWindowLayer });
-        if layer != Some(0) || !owner.is_some_and(|o| is_the_game(&o)) {
+        if layer != Some(0) {
             continue;
         }
+        let Some(whose) = owner.and_then(|o| whose(&o.to_lowercase(), wanted)) else {
+            continue;
+        };
         let Some(id) = number(&dict, unsafe { kCGWindowNumber }) else {
             continue;
         };
         let area = area(&dict).unwrap_or(0.0);
-        if best.is_none_or(|(a, _)| area > a) {
-            best = Some((area, id));
+        if best.is_none_or(|(a, ..)| area > a) {
+            best = Some((area, id, whose));
         }
     }
-    best.map(|(_, id)| id)
+    best.map(|(_, id, whose)| (id, whose))
 }
 
 /// A window's width times height, from its bounds (a dictionary of X, Y,
@@ -145,9 +148,14 @@ fn area(dict: &CFDictionary<CFString, CFType>) -> Option<f64> {
     Some(side("Width")? * side("Height")?)
 }
 
-fn is_the_game(owner: &str) -> bool {
-    let o = owner.to_lowercase();
-    o.contains("age of empires") || o.contains("aoe2")
+/// The wanted integration whose window an application named `owner` (in lower
+/// case) draws.
+fn whose(owner: &str, wanted: &dyn Fn(&str) -> bool) -> Option<&'static str> {
+    crate::integrations::ALL
+        .iter()
+        .filter(|i| wanted(i.id))
+        .find(|i| i.reader.window.as_ref().is_some_and(|w| (w.owner)(owner)))
+        .map(|i| i.id)
 }
 
 fn value(dict: &CFDictionary<CFString, CFType>, key: CFStringRef) -> Option<CFType> {

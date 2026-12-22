@@ -1,6 +1,5 @@
 //! The game pictures the MCP tools send: core/league/picture.ts (`regionOf`,
-//! `cut`), core/aoe/assist.ts's `CUTS`, and the `reply(data, shot)` of
-//! host/mcp/league.ts and aoe.ts. Which machine's picture, and when, is the
+//! `cut`) and the `reply(data, shot)` of host/mcp/league.ts. Which machine's picture, and when, is the
 //! tools' to choose.
 //!
 //! A picture is the newest one a machine pushed (frames.rs keeps it in
@@ -15,7 +14,7 @@ use base64::Engine;
 use std::sync::{Arc, Mutex};
 
 /// A rectangle in fractions of the window: left, top, right, bottom.
-pub(in crate::service::web) type Region = [f64; 4];
+pub(crate) type Region = [f64; 4];
 
 /// The widest a picture is sent; wider ones are scaled down by a whole factor.
 const MAX_WIDTH: usize = 1720;
@@ -25,20 +24,20 @@ const MAX_PIXELS: usize = 40_000_000;
 
 /// A cut picture, as `cut` returns it: its size and the JPEG as base64.
 #[derive(Clone, Debug)]
-pub(in crate::service::web) struct Picture {
-    pub(in crate::service::web) width: usize,
-    pub(in crate::service::web) height: usize,
-    pub(in crate::service::web) data: String,
+pub(crate) struct Picture {
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    pub(crate) data: String,
 }
 
 /// `screen()`'s answer: the picture, how old it is, the window's size and
 /// the view it shows.
 #[derive(Clone, Debug)]
-pub(in crate::service::web) struct Shot {
-    pub(in crate::service::web) picture: Picture,
-    pub(in crate::service::web) age_secs: f64,
-    pub(in crate::service::web) window: String,
-    pub(in crate::service::web) view: String,
+pub(crate) struct Shot {
+    pub(crate) picture: Picture,
+    pub(crate) age_secs: f64,
+    pub(crate) window: String,
+    pub(crate) view: String,
 }
 
 /// Decoded RGB, three bytes a pixel.
@@ -132,19 +131,6 @@ pub(in crate::service::web) fn region_of(
     [1.0 - fx, 0.0, 1.0, 0.32]
 }
 
-/// core/aoe/assist.ts `CUTS`: the minimap and the resource bar of the
-/// game's default interface; none for `full`.
-pub(in crate::service::web) fn aoe_cut(view: &str, w: f64, h: f64) -> Option<Region> {
-    match view {
-        "minimap" => {
-            let side = 0.24 * h;
-            Some([1.0 - side / w, 1.0 - side / h, 1.0, 1.0])
-        }
-        "resources" => Some([0.0, 0.0, (0.8 * h / w).min(1.0), 0.06]),
-        _ => None,
-    }
-}
-
 /// picture.ts `cut`: `region` of the picture as a JPEG, scaled down by a
 /// whole factor (a box filter) when wider than `MAX_WIDTH`.
 fn cut_pixels(px: &Pixels, region: Option<Region>) -> Result<Picture, OpError> {
@@ -219,7 +205,7 @@ fn now_ms() -> f64 {
 }
 
 /// The shot of `s` cut to `region`, with its age, size and view.
-pub(in crate::service::web) async fn shot(
+pub(crate) async fn shot(
     s: &Screen,
     region: Option<Region>,
     view: &str,
@@ -236,10 +222,10 @@ pub(in crate::service::web) async fn shot(
     })
 }
 
-/// `reply(data, shot)` of host/mcp/league.ts and aoe.ts: compact JSON, and
+/// `reply(data, shot)` of host/mcp/league.ts: compact JSON, and
 /// with a picture, `picture: { ageSecs, window, view, sent }` set on the
 /// data and the image after the text.
-pub(in crate::service::web) fn reply(data: &J, shot: Option<&Shot>) -> Outcome {
+pub(crate) fn reply(data: &J, shot: Option<&Shot>) -> Outcome {
     let Some(shot) = shot else {
         return Outcome {
             content: vec![Content::Text(stringify(Some(data)))],
@@ -284,20 +270,16 @@ mod tests {
     use crate::service::web::reports::parse;
 
     /// A view, the window's size, the HUD's minimap scale and flip, and the
-    /// region Node computes; `aoe:` views are AoE's `CUTS`.
+    /// region Node computes.
     type Case = (&'static str, f64, f64, Option<f64>, bool, Region);
 
-    /// `regionOf` and `CUTS` as Node computes them (recorded in node 24).
+    /// `regionOf` as Node computes it (recorded in node 24).
     /// The `.in` file is `rec.mjs`'s output; regenerate with the same formulas.
     #[test]
     fn regions_are_the_apps() {
         let cases: &[Case] = include!("picture-regions.in");
         for (view, w, h, scale, flipped, want) in cases {
-            let got = if let Some(v) = view.strip_prefix("aoe:") {
-                aoe_cut(v, *w, *h).unwrap()
-            } else {
-                region_of(view, *w, *h, *scale, *flipped)
-            };
+            let got = region_of(view, *w, *h, *scale, *flipped);
             assert_eq!(got, *want, "{view} {w}x{h} {scale:?} {flipped}");
         }
     }

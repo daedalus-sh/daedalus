@@ -97,8 +97,8 @@ pub struct Shared {
     pub league: Arc<crate::node::league::LeagueHub>,
     /// The newest picture of the League game window, for the link (node/league/screen/).
     pub screen: Arc<crate::node::league::screen::ScreenHub>,
-    /// Age of Empires II frames waiting for the link (node/aoe/).
-    pub aoe: Arc<crate::node::aoe::AoeHub>,
+    /// Each integration's messages waiting for the link (integrations/).
+    pub integrations: Arc<crate::integrations::machine::Hubs>,
     pub link: Arc<LinkHub>,
     pub update: Arc<UpdateState>,
     pub power: Arc<PowerHub>,
@@ -127,7 +127,7 @@ impl Shared {
             runners: Arc::default(),
             league: Arc::default(),
             screen: Arc::default(),
-            aoe: Arc::default(),
+            integrations: Arc::default(),
             link: Arc::new(LinkHub::new(stop.clone())),
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),

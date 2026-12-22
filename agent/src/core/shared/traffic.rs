@@ -58,7 +58,7 @@ pub struct Bucket {
     pub start: u64,
     pub sent: u64,
     pub received: u64,
-    /// Of `sent`, what the games sent (league, aoe, screen).
+    /// Of `sent`, what the games and integrations sent.
     pub games: u64,
 }
 
@@ -66,8 +66,8 @@ pub struct Bucket {
 pub const BUCKET_SECS: u64 = 5;
 const BUCKETS: usize = 120;
 
-/// The kinds a game sends (node/league, node/aoe).
-const GAME_KINDS: [&str; 3] = ["league", "aoe", "screen"];
+/// The kinds League and the integrations send (node/league, integrations/).
+const GAME_KINDS: [&str; 3] = ["league", "integration", "screen"];
 
 /// The traffic as the window reads it.
 #[cfg_attr(test, derive(ts_rs::TS))]

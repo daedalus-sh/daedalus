@@ -127,6 +127,27 @@ assert lib.all (p: reject { faces.pages.tools = p; }) [
   }
 ];
 assert reject { faces.page = "home/tools"; };
+# An integration: its tables and tools come with a reader, and detail says
+# whose it is, by what and for how long.
+assert
+  let
+    aoe = reader.load ../modules/aoe;
+    refused = changes: fails (reader.read aoe.id (builtins.toJSON (aoe // changes)));
+    detail = aoe.keeps.aoe_ops;
+    keeps =
+      d:
+      refused {
+        keeps = aoe.keeps // {
+          aoe_ops = d;
+        };
+      };
+  in
+  !(fails (reader.read aoe.id (builtins.toJSON aoe)))
+  && keeps (detail // { detailOf = "nothing"; })
+  && keeps (detail // { days = 0; })
+  && keeps (removeAttrs detail [ "by" ])
+  && keeps (detail // { key = [ ]; })
+  && fails (reader.read aoe.id (builtins.toJSON (removeAttrs aoe [ "agent" ])));
 # Across modules: one owner per page, and a joined page must have one.
 assert
   let

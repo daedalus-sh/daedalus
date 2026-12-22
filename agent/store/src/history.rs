@@ -1,5 +1,6 @@
-//! The rows the machines' owner keeps beside the registry: the seven game
-//! tables, the two runner tables and the one allowlisted setting. Each is a
+//! The rows the machines' owner keeps beside the registry: League's
+//! three tables, what each integration keeps, the two runner tables and the
+//! one allowlisted setting. Each is a
 //! whole row image by its table's key. The controller is their only writer
 //! (own.rs) and the store their only copy; read.rs is the handlers' read.
 use super::*;
@@ -13,10 +14,9 @@ pub enum Table {
     LeagueLatest,
     LeagueGames,
     LeagueFrames,
-    AoeClients,
-    AoeGames,
-    AoeOps,
-    AoeNames,
+    /// An integration's table, as its manifest's `keeps` declares it: its
+    /// name and its rows' key.
+    Kept(&'static str, &'static [&'static str]),
     Settings,
     RunnerJobs,
     Runners,
@@ -34,10 +34,7 @@ impl Table {
             Self::LeagueLatest => ("league_latest", &["node_id", "kind", "key"]),
             Self::LeagueGames => ("league_games", &["game_id"]),
             Self::LeagueFrames => ("league_frames", &["game_id", "n"]),
-            Self::AoeClients => ("aoe_clients", &["node_id"]),
-            Self::AoeGames => ("aoe_games", &["key"]),
-            Self::AoeOps => ("aoe_ops", &["key", "first"]),
-            Self::AoeNames => ("aoe_names", &["kind", "id"]),
+            Self::Kept(name, key) => (name, key),
             Self::Settings => ("settings", &["key"]),
             Self::RunnerJobs => ("runner_jobs", &["id"]),
             Self::Runners => ("runners", &["name"]),
@@ -126,10 +123,12 @@ mod tests {
                 r#"{"game_id":9223372036854775807,"n":2}"#,
                 "[9223372036854775807,2]",
             ),
-            (AoeClients, r#"{"node_id":"a"}"#, r#"["a"]"#),
-            (AoeGames, r#"{"key":"a"}"#, r#"["a"]"#),
-            (AoeOps, r#"{"key":"a","first":2}"#, r#"["a",2]"#),
-            (AoeNames, r#"{"kind":"x","id":2}"#, r#"["x",2]"#),
+            (Kept("x_rows", &["key"]), r#"{"key":"a"}"#, r#"["a"]"#),
+            (
+                Kept("x_detail", &["key", "first"]),
+                r#"{"key":"a","first":2}"#,
+                r#"["a",2]"#,
+            ),
             (
                 Settings,
                 r#"{"key":"providers.box"}"#,

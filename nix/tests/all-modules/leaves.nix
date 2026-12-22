@@ -97,6 +97,7 @@ in
     apps.leaf.deploy.enable = true;
     modules = {
       calibre-web.enable = true;
+      aoe.enable = true;
       cleanuparr.enable = true;
       downloads.enable = true;
       factorio = {

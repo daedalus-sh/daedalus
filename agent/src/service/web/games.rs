@@ -1,37 +1,37 @@
-//! The game loop:
-//! the ingests of the League and Age of Empires frames (core/league/ingest.ts,
-//! core/aoe/ingest.ts) as one thread on the bus, writing the controller's
-//! seven game tables (store history/own.rs `write_games`).
-mod aoe;
+//! The game loop: League's ingest (core/league/ingest.ts) and each
+//! integration's keeper as one thread on the bus, writing their tables of the
+//! controller's store (store history/own.rs `write_games`).
 mod diff;
-pub(super) mod jsonb;
+pub(crate) mod jsonb;
 mod league;
 mod stored;
 mod summary;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
-use super::frames::{aoe_names, Names};
-use super::reports::{number, parse, J};
+use super::integrations::{self, Keeper};
+use super::reports::{parse, J};
 use crate::ipc::rpc::Events;
 use anyhow::{Context, Result};
+use daedalus_queries::release::wire::VendorQuery;
 use daedalus_store::history::{Change, Table};
 use daedalus_store::ownership::machines::FAMILY;
 use daedalus_store::Store;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-pub(super) fn s16(s: &str) -> Vec<u16> {
+pub(crate) fn s16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
 /// A member, the last of a repeated one as JSON.parse keeps it.
-pub(super) fn at<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
+pub(crate) fn at<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
     let key = s16(key);
     fields.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| v)
 }
 
 /// A column set on a row image.
-pub(super) fn set(row: &mut J, key: &str, value: J) {
+pub(crate) fn set(row: &mut J, key: &str, value: J) {
     let J::Obj(fields) = row else { return };
     let key = s16(key);
     match fields.iter_mut().find(|(k, _)| *k == key) {
@@ -41,21 +41,21 @@ pub(super) fn set(row: &mut J, key: &str, value: J) {
 }
 
 /// One write of the game loop: a row's whole image, or a key to delete.
-pub(super) struct Write {
+pub(crate) struct Write {
     table: Table,
     row: J,
     delete: bool,
 }
 
 impl Write {
-    pub(super) fn put(table: Table, row: J) -> Self {
+    pub(crate) fn put(table: Table, row: J) -> Self {
         Self {
             table,
             row,
             delete: false,
         }
     }
-    pub(super) fn delete(table: Table, key: J) -> Self {
+    pub(crate) fn delete(table: Table, key: J) -> Self {
         Self {
             table,
             row: key,
@@ -64,8 +64,11 @@ impl Write {
     }
 }
 
+/// Rows of `fields`: each path's text, none where the row has no such member.
+pub(crate) type Rows = Vec<Vec<Option<String>>>;
+
 /// What the ingests read and write of the game tables.
-pub(super) trait Tables {
+pub(crate) trait Tables {
     /// A row by its key.
     fn row(&mut self, table: Table, key: &J) -> Result<Option<J>>;
     /// Writes, in order, as one transaction.
@@ -77,16 +80,15 @@ pub(super) trait Tables {
     fn league_games(&mut self) -> Result<Vec<(f64, String, f64)>>;
     /// Every League frame's key.
     fn league_frame_keys(&mut self) -> Result<Vec<(f64, f64)>>;
-    /// An AoE game's operations in order (`opsOf`).
-    fn aoe_ops(&mut self, key: &str) -> Result<Vec<J>>;
-    /// The `first` of each of an AoE game's batches.
-    fn aoe_ops_firsts(&mut self, key: &str) -> Result<Vec<f64>>;
-    /// The names the analysis uses (`names()`).
-    fn aoe_names(&mut self) -> Names;
+    /// The JSON text at each of `paths` of every row of a table, or only of
+    /// the rows whose text at `only.0` is `only.1`.
+    fn fields(&mut self, table: Table, only: Option<(&str, &str)>, paths: &[&str]) -> Result<Rows>;
+    /// The feed reader's answer to one vendor query.
+    fn vendor(&mut self, query: VendorQuery) -> Option<String>;
 }
 
 /// The store's copy.
-pub(super) struct Copy<'a> {
+pub(crate) struct Copy<'a> {
     pub store: &'a mut Store,
     pub feeds: Option<PathBuf>,
 }
@@ -182,57 +184,16 @@ impl Tables for Copy<'_> {
             })
             .collect()
     }
-    fn aoe_ops(&mut self, key: &str) -> Result<Vec<J>> {
-        let mut rows: Vec<(f64, J)> = self
-            .store
-            .game_fields(Table::AoeOps, Some(("$.key", key)), &["$.first", "$.ops"])?
-            .iter()
-            .map(|r| (float(r[0].as_ref()).unwrap_or(0.0), json(r[1].as_ref())))
-            .collect();
-        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Ok(rows
-            .into_iter()
-            .flat_map(|(_, ops)| match ops {
-                J::Arr(items) => items,
-                _ => vec![],
-            })
-            .collect())
+    fn fields(&mut self, table: Table, only: Option<(&str, &str)>, paths: &[&str]) -> Result<Rows> {
+        self.store.game_fields(table, only, paths)
     }
-    fn aoe_ops_firsts(&mut self, key: &str) -> Result<Vec<f64>> {
-        Ok(self
-            .store
-            .game_fields(Table::AoeOps, Some(("$.key", key)), &["$.first"])?
-            .iter()
-            .filter_map(|r| float(r[0].as_ref()))
-            .collect())
-    }
-    fn aoe_names(&mut self) -> Names {
-        let taught: Vec<(String, String)> = self
-            .store
-            .game_fields(Table::AoeNames, None, &["$.kind", "$.id", "$.name"])
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|r| {
-                Some((
-                    format!(
-                        "{} {}",
-                        string(r[0].as_ref())?,
-                        number(float(r[1].as_ref())?)
-                    ),
-                    string(r[2].as_ref())?,
-                ))
-            })
-            .collect();
-        let feeds = self.feeds.clone();
-        // The datasets come from the feed reader, asked on a runtime of
-        // this thread's own.
-        match tokio::runtime::Builder::new_current_thread()
+    fn vendor(&mut self, query: VendorQuery) -> Option<String> {
+        // Asked on a runtime of this thread's own.
+        let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-        {
-            Ok(rt) => rt.block_on(aoe_names(feeds.as_deref(), taught)),
-            Err(_) => Names::default(),
-        }
+            .ok()?;
+        rt.block_on(super::frames::vendor(self.feeds.as_deref(), query))
     }
 }
 
@@ -240,7 +201,10 @@ impl Tables for Copy<'_> {
 #[derive(Default)]
 struct Ingest {
     league: league::League,
-    aoe: aoe::Aoe,
+    /// Each integration's keeper, made at its first message.
+    kept: BTreeMap<&'static str, Box<dyn Keeper>>,
+    /// `integrations::forgotten` when the keepers were made.
+    forgotten: u64,
 }
 
 fn millis_now() -> f64 {
@@ -257,16 +221,38 @@ impl Ingest {
         let (Some(J::Str(e)), Some(J::Obj(p))) = (at(&v, "e"), at(&v, "p")) else {
             return Ok(());
         };
-        let (Some(J::Str(id)), Some(J::Obj(f))) = (at(p, "id"), at(p, "frame")) else {
+        let Some(J::Str(id)) = at(p, "id") else {
             return Ok(());
         };
         let id = String::from_utf16_lossy(id);
+        let e = String::from_utf16_lossy(e);
+        if e == "nodes.integration" {
+            let (Some(J::Str(named)), Some(body)) = (at(p, "integration"), at(p, "body")) else {
+                return Ok(());
+            };
+            let Some(i) = crate::integrations::find(&String::from_utf16_lossy(named)) else {
+                return Ok(());
+            };
+            let forgotten = integrations::forgotten();
+            if self.forgotten != forgotten {
+                self.kept.clear();
+                self.forgotten = forgotten;
+            }
+            let keeper = self
+                .kept
+                .entry(i.id)
+                .or_insert_with(|| (i.controller.keeper)());
+            return keeper.keep(t, &id, body, now);
+        }
+        let Some(J::Obj(f)) = at(p, "frame") else {
+            return Ok(());
+        };
         let text = |k: &str| match at(f, k) {
             Some(J::Str(s)) => String::from_utf16_lossy(s),
             _ => String::new(),
         };
         let body = at(f, "body").cloned().unwrap_or(J::Null);
-        match String::from_utf16_lossy(e).as_str() {
+        match e.as_str() {
             "nodes.league" => {
                 let seq = match at(f, "seq") {
                     Some(J::Num(x)) => *x,
@@ -281,23 +267,14 @@ impl Ingest {
                 };
                 self.league.handle(t, &id, frame, now)
             }
-            "nodes.aoe" => {
-                let frame = aoe::Frame {
-                    kind: text("kind"),
-                    key: text("key"),
-                    at: text("at"),
-                    body,
-                };
-                self.aoe.handle(t, &id, frame, now)
-            }
             _ => Ok(()),
         }
     }
 }
 
-/// Whether a bus line is a game's frame, before it is parsed whole.
+/// Whether a bus line is a game's or an integration's, before it is parsed whole.
 fn is_game(line: &str) -> bool {
-    line.starts_with(r#"{"e":"nodes.league""#) || line.starts_with(r#"{"e":"nodes.aoe""#)
+    line.starts_with(r#"{"e":"nodes.league""#) || line.starts_with(r#"{"e":"nodes.integration""#)
 }
 
 /// A `settings` row's image, spelled as the app's table gave it.
@@ -362,10 +339,4 @@ pub(in crate::service) fn start(events: &Events) {
     if let Err(err) = spawned {
         tracing::error!(%err, "game history: the writer did not start");
     }
-}
-
-/// `putName` (the `TeachAoeName` step).
-pub(in crate::service) fn teach(store: &mut Store, kind: &str, id: u64, name: &str) -> Result<()> {
-    let mut copy = Copy { store, feeds: None };
-    aoe::teach(&mut copy, kind, id as f64, name)
 }

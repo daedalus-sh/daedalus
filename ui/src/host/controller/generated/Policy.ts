@@ -63,10 +63,15 @@ runners?: RunnersPolicy,
  */
 agent_pin?: string | null, 
 /**
- * The game readers (League of Legends, Age of Empires II, and the
- * picture of the game window): whether the box lets this machine run
- * them (wave 6.3.7). Absent means on, as before the key existed; said
- * only when off. The machine's own `allow` list still refuses each on
- * its own.
+ * The League of Legends reader and the picture of its window: whether the box lets this machine run
+ * it (wave 6.3.7). Absent means on, as before the key existed; said
+ * only when off. The machine's own `allow` list still refuses it on its
+ * own.
  */
-game_readers?: boolean, };
+game_readers?: boolean, 
+/**
+ * The integrations the box wants read here, by module id. A list of
+ * what is on: absent, none. The machine leaves out what its `allow`
+ * refuses and what it does not know.
+ */
+integrations?: Array<string>, };

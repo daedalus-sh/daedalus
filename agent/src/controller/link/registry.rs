@@ -133,6 +133,10 @@ struct Entry {
     roster: Option<(Option<Roster>, String)>,
     providers: Option<(Vec<ProviderReport>, String)>,
     runners: Option<(crate::node::runners::RunnersReport, String)>,
+    /// What it may still send of the integrations, and why the last of their
+    /// messages was dropped, said once.
+    rate: crate::integrations::accept::Rate,
+    dropped: Option<String>,
     conn: Option<Conn>,
     last_seen: Option<String>,
     last_seen_at: Option<Instant>,
@@ -150,6 +154,8 @@ impl Entry {
             roster: None,
             providers: None,
             runners: None,
+            rate: Default::default(),
+            dropped: None,
             conn: None,
             last_seen: None,
             last_seen_at: None,
@@ -1092,6 +1098,10 @@ impl Registry {
         let mut reg = self.lock();
         let approved = reg.state_of(id) == NodeState::Approved;
         let light = reg.light(id);
+        // What this machine is asked for: what it may send of them.
+        let asked = (e == name::INTEGRATION)
+            .then(|| reg.desired.get(id).map(|d| d.policy.clone()))
+            .flatten();
         let Some(entry) = reg.nodes.get_mut(id) else {
             return;
         };
@@ -1171,24 +1181,39 @@ impl Registry {
                 },
                 Err(err) => bad("league frame", err),
             },
-            name::AOE => match serde_json::from_value::<crate::link::wire::AoeFrame>(p) {
-                Ok(frame) => match frame.check() {
-                    Ok(()) => {
-                        self.events.publish(&crate::api::wire::ApiEvent::NodesAoe(
-                            crate::api::wire::NodeAoe {
-                                id: id.to_string(),
-                                frame,
-                            },
-                        ));
+            name::INTEGRATION => {
+                match serde_json::from_value::<crate::link::wire::IntegrationMessage>(p) {
+                    Ok(m) => {
+                        let taken = crate::integrations::accept::accept(
+                            id,
+                            asked.as_ref(),
+                            &mut entry.rate,
+                            Instant::now(),
+                            m,
+                        );
+                        match taken {
+                            Ok(event) => {
+                                entry.dropped = None;
+                                self.events.publish(&event);
+                            }
+                            Err(why) if entry.dropped.as_deref() != Some(why.as_str()) => {
+                                tracing::warn!(
+                                    node = id,
+                                    why,
+                                    "link: an integration's message dropped"
+                                );
+                                entry.dropped = Some(why);
+                            }
+                            Err(_) => {}
+                        }
                     }
-                    Err(why) => {
-                        tracing::warn!(node = id, why, "link: an aoe frame refused; dropped");
-                    }
-                },
-                Err(err) => bad("aoe frame", err),
-            },
+                    Err(err) => bad("integration message", err),
+                }
+            }
             // A picture's part, handed on as it came.
             name::SCREEN => match serde_json::from_value::<crate::link::wire::ScreenPart>(p) {
+                // An integration's picture travels in its own message.
+                Ok(part) if crate::integrations::find(&part.window).is_some() => {}
                 Ok(part) => match part.check() {
                     Ok(()) => {
                         self.events

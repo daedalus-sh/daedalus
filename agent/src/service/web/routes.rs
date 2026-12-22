@@ -53,7 +53,7 @@ pub(super) fn route(method: &Method, path: &str) -> Route {
         ["api", "v1", first, ..] if !first.is_empty() => {
             matches!(*method, Method::GET | Method::POST)
         }
-        ["mcp"] | ["mcp", "aoe" | "league"] => {
+        ["mcp", ..] if super::mcp::endpoint(path) => {
             matches!(*method, Method::GET | Method::POST | Method::DELETE)
         }
         ["api" | "mcp" | "operations" | "_serverFn", ..] => false,

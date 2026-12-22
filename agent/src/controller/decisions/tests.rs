@@ -29,7 +29,8 @@ fn shape(op: &str, input: &Value, d: &Decoded) -> Value {
         Decoded::BoxProviders { offer, alias } => {
             json!({ "subgen": { "offer": offer, "alias": alias } })
         }
-        Decoded::AoeName { kind, id, name } => json!({ "kind": kind, "id": id, "name": name }),
+        Decoded::Integration { input, .. } => input.clone(),
+        Decoded::ForgetIntegration { id } => json!({ "id": id }),
         Decoded::RestartSessionHost | Decoded::GatewaySync => {
             panic!("{op} {input} records nothing")
         }
