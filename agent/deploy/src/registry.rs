@@ -489,11 +489,16 @@ pub struct AppRecord {
     pub stage: String,
     pub auth_mode: String,
     pub auth_health_path: Option<String>,
+    pub auth_isolated: bool,
+    pub prometheus: bool,
+    /// Its traffic leaves through a VPN exit.
+    pub egress: bool,
     pub hostname: Option<String>,
 }
 
-/// The two rules apps.nix asserts, judged on the app after the edit.
-pub fn assert_auth_rules(columns: &Map<String, Value>, record: &AppRecord) -> Result<(), String> {
+/// What apps.nix asserts of one app's own fields, judged on the app after the
+/// edit: heard at the save, not from the build an Apply runs.
+pub fn assert_rules(columns: &Map<String, Value>, record: &AppRecord) -> Result<(), String> {
     let mode = columns
         .get("authMode")
         .and_then(Value::as_str)
@@ -511,6 +516,24 @@ pub fn assert_auth_rules(columns: &Map<String, Value>, record: &AppRecord) -> Re
     }
     if mode == "proxy" && !(stage == "lab" || stage == "live") {
         return throw("forward-auth (proxy) needs an ingress to gate; this app is not exposed");
+    }
+    if record.auth_isolated && mode == "none" {
+        return throw("this app is isolated on a bridge of its own, which needs the sign-in to stay proxy or native");
+    }
+    let prometheus = match columns.get("prometheus") {
+        Some(v) => v == true,
+        None => record.prometheus,
+    };
+    if prometheus && stage == "off" {
+        return throw(
+            "Prometheus cannot reach an app that is off: turn its metrics off, or expose it",
+        );
+    }
+    if prometheus && record.auth_isolated {
+        return throw("Prometheus cannot reach an app that is isolated on a bridge of its own: leave its metrics off");
+    }
+    if prometheus && record.egress {
+        return throw("Prometheus cannot reach an app whose traffic goes through a VPN exit: leave its metrics off");
     }
     Ok(())
 }
@@ -571,7 +594,7 @@ pub fn save_app(registry: &mut dyn Registry, name: &str, raw: &Ordered) -> Resul
         let p = normalize_auth_health_path(&p)?;
         patch.columns.insert("authHealthPath".into(), json!(p));
     }
-    assert_auth_rules(&patch.columns, &record)?;
+    assert_rules(&patch.columns, &record)?;
     registry.write(name, &patch)?;
     Ok(Saved {
         updated: name.into(),
@@ -695,4 +718,69 @@ pub fn validate_build_settings(input: &Value) -> Result<(String, BuildSettingsPa
         }
     }
     Ok((app, patch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_apps_nix_refuses_of_an_apps_own_fields_is_refused_at_the_save() {
+        let plain = AppRecord {
+            id: "1".into(),
+            name: "demo".into(),
+            managed_in_nix: false,
+            source_mode: "registry".into(),
+            stage: "lab".into(),
+            auth_mode: "native".into(),
+            auth_health_path: None,
+            auth_isolated: false,
+            prometheus: false,
+            egress: false,
+            hostname: None,
+        };
+        let isolated = AppRecord {
+            auth_isolated: true,
+            ..plain.clone()
+        };
+        let egress = AppRecord {
+            egress: true,
+            ..plain.clone()
+        };
+        let measured = AppRecord {
+            prometheus: true,
+            ..plain.clone()
+        };
+        let proxied = AppRecord {
+            auth_mode: "proxy".into(),
+            auth_health_path: Some("/healthz".into()),
+            ..plain.clone()
+        };
+        let says = |r: &AppRecord, edit: Value| assert_rules(edit.as_object().unwrap(), r).err();
+        for (record, edit, word) in [
+            (
+                &plain,
+                json!({"stage": "off", "prometheus": true}),
+                "is off",
+            ),
+            (&measured, json!({"stage": "off"}), "is off"),
+            (&isolated, json!({"prometheus": true}), "isolated"),
+            (&isolated, json!({"authMode": "none"}), "isolated"),
+            (&egress, json!({"prometheus": true}), "VPN exit"),
+            (&proxied, json!({"stage": "off"}), "not exposed"),
+            (&proxied, json!({"authHealthPath": null}), "health path"),
+        ] {
+            let said = says(record, edit.clone()).unwrap_or_default();
+            assert!(said.contains(word), "{edit}: {said:?}");
+        }
+        for (record, edit) in [
+            (&plain, json!({"stage": "off"})),
+            (&plain, json!({"prometheus": true})),
+            (&measured, json!({"stage": "off", "prometheus": false})),
+            (&isolated, json!({"stage": "live"})),
+            (&proxied, json!({"stage": "off", "authMode": "none"})),
+        ] {
+            assert_eq!(says(record, edit), None);
+        }
+    }
 }

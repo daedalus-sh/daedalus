@@ -201,6 +201,9 @@ impl registry::Registry for Edit<'_> {
             stage: a.stage.clone(),
             auth_mode: a.auth_mode.clone(),
             auth_health_path: a.auth_health_path.clone(),
+            auth_isolated: a.auth_isolated,
+            prometheus: a.prometheus,
+            egress: a.egress_container.is_some(),
             hostname: a.hostname.clone(),
         })
     }
