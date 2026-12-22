@@ -19,6 +19,7 @@ pub mod invitation;
 pub mod ipc;
 pub mod link;
 pub mod net;
+pub mod pairing_code;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
 pub mod tunnel;
 pub mod util;
