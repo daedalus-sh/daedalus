@@ -76,6 +76,6 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
     })?;
     assert!(s.withdrawn_tunnels(f)?.is_empty());
     drop(s);
-    fs::remove_dir_all(dir)?;
+    let _ = fs::remove_dir_all(dir);
     Ok(())
 }

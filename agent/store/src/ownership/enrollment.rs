@@ -27,7 +27,6 @@ pub(crate) const AUTHORITY: &str = "CREATE TABLE enrollment_authority(
 pub(crate) const END_LINK: &str = include_str!("enrollment/end_link.sql");
 
 /// The family with nothing in it, bound to `epoch`.
-#[cfg(any(test, feature = "testing", target_os = "linux"))]
 pub(super) fn begin(tx: &Connection, epoch: &str) -> Result<()> {
     ensure!(valid(epoch), "invalid enrollment epoch");
     ensure!(!started(tx, FAMILY)?, "enrollment already exists");

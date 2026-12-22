@@ -32,7 +32,7 @@ fn the_schema_waits_for_the_switch() {
     .unwrap();
     assert!(db.people_enable().is_err());
     assert!(db.people_owner_exists().is_err());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn first_owner_once_and_the_last_owner_stays() {
             "setup-code-minted"
         ]
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn sessions_end_by_time_idleness_revocation_and_role() {
         .unwrap();
     assert!(check(&mut db, 4, 12).is_none());
     assert!(!db.session_open(ben, &[3; 32], 12, T).unwrap());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn a_version_one_store_gains_the_links_and_keeps_its_people() {
     assert_eq!(schema(&db.0).unwrap(), Some(2));
     assert!(db.people_owner_exists().unwrap());
     assert!(db.pocket_id_links().unwrap().is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -233,5 +233,5 @@ fn a_pocket_id_account_links_one_person_by_its_id() {
             "pocket-id-linked"
         ]
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

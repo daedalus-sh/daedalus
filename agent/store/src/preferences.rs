@@ -147,7 +147,7 @@ mod tests {
             s.preference(Key::SiteCommit).unwrap(),
             Some(serde_json::json!(true))
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -159,6 +159,6 @@ mod tests {
             .set_preference(Key::Theme, &serde_json::json!(1), "")
             .is_err());
         assert_eq!(s.preference(Key::Theme).unwrap(), None);
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

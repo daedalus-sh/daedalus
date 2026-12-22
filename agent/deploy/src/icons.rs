@@ -469,7 +469,6 @@ pub struct Written {
 /// workspace in `known` with no icon this time keeps the file it has: just after
 /// a restart no site answers yet, which does not mean it has none.
 pub fn write_icons(dir: &Path, icons: &[(String, Icon)], known: &[String]) -> io::Result<Written> {
-    use std::os::unix::fs::OpenOptionsExt;
     fs::create_dir_all(dir)?;
     let mut out = Written::default();
     let mut keep: BTreeSet<String> = known.iter().map(|n| format!("{n}{SUFFIX}")).collect();
@@ -484,12 +483,11 @@ pub fn write_icons(dir: &Path, icons: &[(String, Icon)], known: &[String]) -> io
             continue;
         }
         let tmp = dir.join(format!("{name}{SUFFIX}{TMP}"));
-        let mut f = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(&tmp)?;
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o644);
+        let mut f = o.open(&tmp)?;
         io::Write::write_all(&mut f, &icon.body)?;
         drop(f);
         fs::rename(&tmp, &path)?;

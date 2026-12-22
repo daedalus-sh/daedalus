@@ -49,7 +49,7 @@ fn a_version_one_store_upgrades_and_an_empty_one_stays_empty() {
     assert_eq!(version(&db.0, "recovery").unwrap(), Some(1));
     assert!(db.people_owner_exists().unwrap());
     assert_eq!(db.recovery_status("ana", 0).unwrap().key_made_at, None);
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn a_key_is_made_rotated_revoked_and_used_once() {
             "recovery-key-made"
         ]
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn a_key_needs_its_person_still_an_owner() {
         !db.recovery_key_make("ben", &[2; 32], true, 8).unwrap(),
         "had one"
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -208,5 +208,5 @@ fn a_console_code_restores_a_named_owner_once() {
             .unwrap(),
         Recovered::NoSecret
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

@@ -66,7 +66,7 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
-pub use crate::wireguard::WireguardConfig;
+pub use crate::wireguard::{parse_wg_key, wg_key, WireguardConfig};
 
 use crate::ipc::deadline::Deadline;
 use crate::link::TunnelStatus;
@@ -88,26 +88,6 @@ pub const RESOLVE_DEADLINE: Duration = Duration::from_secs(10);
 pub const TCP_TIMEOUT: Duration = Duration::from_secs(45);
 /// Each TCP connection's buffer, each way.
 pub const TCP_BUFFER: usize = 256 * 1024;
-
-/// A WireGuard key as `wg` writes it: standard base64 of its 32 bytes.
-pub fn wg_key(key: &[u8; 32]) -> String {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.encode(key)
-}
-
-/// The inverse of `wg_key`, strict: 44 characters that decode to 32 bytes.
-pub fn parse_wg_key(s: &str) -> Result<[u8; 32], String> {
-    use base64::Engine as _;
-    let bad = || "not a WireGuard key (44 characters of base64)".to_string();
-    if s.len() != 44 {
-        return Err(bad());
-    }
-    base64::engine::general_purpose::STANDARD
-        .decode(s)
-        .ok()
-        .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
-        .ok_or_else(bad)
-}
 
 /// A private key held in memory: wiped when dropped, never printed.
 #[derive(Clone, PartialEq, Eq)]

@@ -2,6 +2,9 @@
 //! authority. Only an eligible host can request controller activation.
 #![forbid(unsafe_code)]
 
+mod unsupported;
+pub use unsupported::Unsupported;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Roles {
     Node,

@@ -8,7 +8,6 @@
 use super::*;
 use serde_json::{Map, Value};
 
-#[cfg(target_os = "linux")]
 pub mod join;
 pub const FAMILY: &str = "machines";
 /// One machine, by field name.
@@ -175,7 +174,6 @@ impl Store {
         self.write_checked(run, writes, false)
     }
 
-    #[cfg(target_os = "linux")]
     pub fn write_enrolled_machines(
         &mut self,
         path: &Path,

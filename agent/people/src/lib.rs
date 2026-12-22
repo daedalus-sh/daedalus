@@ -211,7 +211,6 @@ impl Refusal {
 
 /// The host holds its authority lock while the people gate is active.
 /// A restored database cannot select its own epoch or witness directory.
-#[cfg(target_os = "linux")]
 pub trait EnrollmentAuthority: Send + Sync {
     fn epoch(&self) -> &str;
     fn witness(&self) -> &Path;
@@ -221,7 +220,6 @@ pub trait EnrollmentAuthority: Send + Sync {
 /// at a time. Every call blocks (argon2, SQLite): run it off the reactor.
 pub struct People {
     store: Mutex<Store>,
-    #[cfg(target_os = "linux")]
     authority: Option<Box<dyn EnrollmentAuthority>>,
     /// Verified against when a name is unknown, so both refusals cost the same.
     dummy: String,
@@ -230,21 +228,12 @@ impl People {
     /// Opens the controller's store and creates the area's tables if absent:
     /// only when browser sign-in is switched on.
     pub fn open(file: &Path) -> Result<Self> {
-        Self::open_inner(
-            file,
-            #[cfg(target_os = "linux")]
-            None,
-        )
+        Self::open_inner(file, None)
     }
-    #[cfg(target_os = "linux")]
     pub fn open_guarded(file: &Path, authority: Box<dyn EnrollmentAuthority>) -> Result<Self> {
         Self::open_inner(file, Some(authority))
     }
-    fn open_inner(
-        file: &Path,
-        #[cfg(target_os = "linux")] authority: Option<Box<dyn EnrollmentAuthority>>,
-    ) -> Result<Self> {
-        #[cfg(target_os = "linux")]
+    fn open_inner(file: &Path, authority: Option<Box<dyn EnrollmentAuthority>>) -> Result<Self> {
         if authority.is_some() {
             anyhow::ensure!(file.is_file(), "missing guarded store");
         }
@@ -253,9 +242,7 @@ impl People {
         // people before the guarded check below reads them.
         store.people_upgrade()?;
         // The phones' levels, the same way (wave 6.11.3).
-        #[cfg(target_os = "linux")]
         store.devices_upgrade()?;
-        #[cfg(target_os = "linux")]
         match &authority {
             // A new site has no owner yet, and the witness says it is this
             // store: one whose owner was lost is refused here.
@@ -268,7 +255,6 @@ impl People {
         store.people_enable()?;
         Ok(Self {
             store: Mutex::new(store),
-            #[cfg(target_os = "linux")]
             authority,
             dummy: hash_password(&URL_SAFE_NO_PAD.encode(random::<32>()))?,
         })
@@ -279,7 +265,6 @@ impl People {
 
     fn access<T>(&self, change: bool, action: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
         let mut store = self.store();
-        #[cfg(target_os = "linux")]
         if let Some(a) = &self.authority {
             return if change {
                 store.witnessed_enrollment(a.witness(), a.epoch(), action)
@@ -287,8 +272,6 @@ impl People {
                 store.with_current_sessions(a.witness(), a.epoch(), action)
             };
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = change;
         action(&mut store)
     }
 

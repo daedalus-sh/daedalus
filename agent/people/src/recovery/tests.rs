@@ -83,7 +83,7 @@ fn the_recovery_key_in_a_fresh_browser() {
     let again = p.recover_with_key(&back.next_key, PW, 14).unwrap().unwrap();
     assert!(p.check(&back.token, 15).unwrap().is_none());
     assert!(p.check(&again.token, 15).unwrap().is_some());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn rotation_and_revocation_ask_for_the_password() {
     ] {
         assert_eq!(refusal, RecoveryRefusal::Forbidden);
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The key lost too: the code the box's console prints.
@@ -200,5 +200,5 @@ fn the_console_code_in_a_fresh_browser() {
             .unwrap_err(),
         RecoveryRefusal::Code
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

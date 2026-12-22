@@ -190,7 +190,7 @@ mod tests {
                 .join(format!("report-{}-{n}", std::process::id()));
             std::fs::create_dir(&dir)?;
             exercise(&mut Store::open(&dir.join("core.sqlite"))?, n, 100)?;
-            std::fs::remove_dir_all(dir)?;
+            let _ = std::fs::remove_dir_all(dir);
         }
         Ok(())
     }

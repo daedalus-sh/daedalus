@@ -102,7 +102,7 @@ fn first_owner_then_a_fresh_browser() {
     assert_ne!(fresh, token);
     assert_eq!(who.person.role, Role::Owner);
     assert!(p.check(&fresh, 107).unwrap().is_some());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn expiry_logout_role_reduction_and_revocation() {
         [("ana", Role::Owner, 1), ("ben", Role::Guest, 0)]
     );
     let _ = owner;
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -187,7 +187,7 @@ fn thirty_days_however_busy() {
     assert_eq!(p.list(&owner, now).unwrap().unwrap()[0].1, 1);
     assert!(p.check(&busy, TIMING.max).unwrap().is_none());
     assert_eq!(p.list(&owner, TIMING.max).unwrap().unwrap()[0].1, 0);
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn the_switch_opens_an_existing_store_once() {
     let again = People::open(&dir.join("core.sqlite")).unwrap();
     assert!(again.owner_exists().unwrap());
     assert!(again.check(&token, 1).unwrap().is_some());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[cfg(target_os = "linux")]
@@ -250,7 +250,7 @@ fn a_busy_witness_is_waited_for_and_never_reads_as_signed_out() {
     });
     hold.lock().unwrap();
     assert!(p.check(&token, 6).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[cfg(target_os = "linux")]
@@ -283,7 +283,7 @@ fn restoring_before_a_role_change_or_signout_is_quarantined() {
         assert!(guarded(&backup).is_err());
     }
     assert!(guarded(&file).unwrap().check(&token, 8).unwrap().is_none());
-    fs::remove_dir_all(dir).unwrap();
+    let _ = fs::remove_dir_all(dir);
 }
 
 /// Only an owner links, by an account id of the right shape; anyone may
@@ -332,7 +332,7 @@ fn pocket_id_links_are_an_owners_explicit_act() {
     );
     // Signing in never needed it.
     assert!(p.sign_in("ben", PW, 6).unwrap().is_ok());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Off means now: the open session, the password and the recovery key all
@@ -374,7 +374,7 @@ fn a_person_is_switched_off_and_on_and_the_last_owner_never() {
             Refusal::Forbidden
         );
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -403,5 +403,5 @@ fn a_member_changes_their_own_password() {
     assert!(p.sign_in("ben", PW, 5).unwrap().is_err());
     assert!(p.sign_in("ben", next, 5).unwrap().is_ok());
     assert!(p.sign_in("ana", PW, 5).unwrap().is_ok());
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

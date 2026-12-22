@@ -1,31 +1,11 @@
 //! New remote enrollments only. Existing profiles keep their original keys.
 //! The application authenticates the box separately before accepting a reply.
 use super::{parse_wg_key, wg_key, WireguardConfig};
+pub use crate::wireguard::PeerConfig;
 use boringtun::x25519::{PublicKey, StaticSecret};
-use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
 
 /// One attempt. The private key never enters the enrollment request or reply.
 pub struct LocalKey(StaticSecret);
-
-/// The authenticated controller echoes the peer it actually configured.
-/// Reject legacy replies with a private key instead of silently using it.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PeerConfig {
-    pub client_public_key: String,
-    pub address: String,
-    pub server_public_key: String,
-    pub preshared_key: Option<String>,
-    pub endpoint: String,
-    pub allowed_ips: Vec<String>,
-}
-
-impl Drop for PeerConfig {
-    fn drop(&mut self) {
-        self.preshared_key.zeroize();
-    }
-}
 
 impl LocalKey {
     pub fn generate() -> Self {

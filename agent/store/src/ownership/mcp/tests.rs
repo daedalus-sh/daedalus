@@ -123,6 +123,7 @@ fn the_store_identifies_mints_revokes_and_stamps() -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_restored_store_cannot_bring_a_revoked_token_back() -> Result<()> {
     let mut bytes = [0u8; 8];
@@ -152,6 +153,6 @@ fn a_restored_store_cannot_bring_a_revoked_token_back() -> Result<()> {
     // Resealing from the restored store keeps the revocation.
     witness::seal(&witness_file, restored.mcp_revoked()?)?;
     assert!(witness::read(&witness_file)?.contains(&row(1).id));
-    std::fs::remove_dir_all(dir)?;
+    let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

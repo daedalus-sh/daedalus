@@ -10,6 +10,7 @@
 //! restored database looks exactly like that.
 use super::*;
 use crate::people;
+use std::fs;
 
 /// Whether anything of an enrollment is at `path`. A directory that is not
 /// there holds nothing.
@@ -88,5 +89,5 @@ impl Store {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

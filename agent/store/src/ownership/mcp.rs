@@ -171,7 +171,6 @@ impl Store {
 }
 
 /// The family with no token in it.
-#[cfg(any(test, target_os = "linux"))]
 pub(super) fn begin(tx: &Connection) -> Result<()> {
     ensure!(!started(tx, FAMILY)?, "the MCP tokens already exist");
     install_runs(tx)?;

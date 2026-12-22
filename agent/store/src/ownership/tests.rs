@@ -222,7 +222,7 @@ mod machine_registry {
         store.0.execute("DELETE FROM enrollment_tunnels", [])?;
         assert_eq!(store.enrollment_tunnel(A)?, Some(false));
         assert!(store.enrollment_tunnel("x' OR 1").is_err());
-        std::fs::remove_dir_all(&dir)?;
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
     /// One policy write: only by a begun run that has not settled.

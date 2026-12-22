@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(s.apply_op_unsettled().unwrap(), None);
         assert_eq!(s.apply_op_last().unwrap(), None);
         assert!(!installed(&s.0).unwrap());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -385,7 +385,7 @@ mod tests {
         // The same id twice is refused.
         s.apply_op_settle(B, State::NotApplied, None).unwrap();
         assert!(s.apply_op_intent(B, &[2; 32], "base", "op").is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -404,7 +404,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert!(a.resumed && a.state == State::Committed);
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -418,7 +418,7 @@ mod tests {
         ] {
             assert!(s.apply_op_intent(id, &[0; 32], "base", actor).is_err());
         }
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn deploy(s: &mut Store) {
@@ -445,7 +445,7 @@ mod tests {
         assert_eq!(s.apply_op_last().unwrap(), None);
         deploy(&mut s);
         apply(&mut s, A).unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Two doors at once, each on its own connection: exactly one gets in,
@@ -495,7 +495,7 @@ mod tests {
                     s.observe(DEPLOY, r.row, Observation::NotApplied).unwrap();
                 }
             }
-            std::fs::remove_dir_all(dir).unwrap();
+            let _ = std::fs::remove_dir_all(dir);
         }
     }
 }

@@ -212,7 +212,7 @@ mod tests {
         std::fs::write(&damaged, b"not a database")?;
         assert!(Store::open(&damaged).is_err());
         assert_eq!(std::fs::read(&damaged)?, b"not a database");
-        std::fs::remove_dir_all(dir)?;
+        let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
 
@@ -281,7 +281,7 @@ mod tests {
         assert!(busy(&error) && from_store(&error), "{error:#}");
         let other = anyhow::anyhow!("revoked");
         assert!(!busy(&other) && !from_store(&other));
-        std::fs::remove_dir_all(dir)?;
+        let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
 
@@ -326,7 +326,7 @@ mod tests {
         std::fs::File::create(&empty)?;
         assert!(Store::open(&empty).is_err());
         assert_eq!(std::fs::metadata(&empty)?.len(), 0);
-        std::fs::remove_dir_all(dir)?;
+        let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
 }

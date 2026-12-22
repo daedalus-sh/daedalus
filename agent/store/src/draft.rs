@@ -210,7 +210,7 @@ mod tests {
         let s = reopen(&dir);
         let d = s.draft_read().unwrap();
         assert_eq!((d.revision, d.document.as_deref()), (1, Some(A)));
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -243,7 +243,7 @@ mod tests {
             assert!(s.draft_write(r0 + 2, Some(bad), "op").is_err());
         }
         assert!(s.draft_write(r0 + 2, Some(A), "a\nb").is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -254,6 +254,6 @@ mod tests {
             .unwrap();
         assert!(s.draft_read().is_err());
         assert!(s.draft_write(1, None, "op").is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

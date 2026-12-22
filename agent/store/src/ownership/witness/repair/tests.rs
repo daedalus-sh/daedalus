@@ -3,6 +3,7 @@
 use super::*;
 use crate::people::Timing;
 use enrollment::Snapshot;
+use std::fs;
 use std::{os::unix::fs::DirBuilderExt, path::PathBuf};
 
 const T: Timing = Timing {
@@ -143,7 +144,7 @@ fn an_older_store_restored_shows_what_it_would_bring_back() {
 #[test]
 fn a_new_disk_without_witness_or_record() {
     let b = enrolled("disk").unwrap();
-    fs::remove_dir_all(&b.witness).unwrap();
+    let _ = fs::remove_dir_all(&b.witness);
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&b.witness)

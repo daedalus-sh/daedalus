@@ -9,21 +9,15 @@
 //! file is missing or unreadable; `seal` writes it from the store's own revoked
 //! rows, at the first start or by an explicit recovery step, never on startup.
 use anyhow::{ensure, Result};
-use std::{
-    collections::BTreeSet,
-    fs::{self, File, OpenOptions},
-    io::{Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-    path::Path,
-};
+use std::{collections::BTreeSet, path::Path};
 
 const HEADER: &str = "daedalus-mcp-revoked-v1\n";
-const MAX: u64 = 4 << 20;
-// The platform's O_NOFOLLOW (its value differs between Linux and macOS).
-const NOFOLLOW: i32 = rustix::fs::OFlags::NOFOLLOW.bits() as i32;
 // One controller process writes the witness; this keeps two revocations
 // from racing on the read-modify-write.
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg_attr(not(unix), path = "witness/no_file.rs")]
+mod file;
 
 fn uuid(s: &str) -> bool {
     s.len() == 36
@@ -39,21 +33,7 @@ fn uuid(s: &str) -> bool {
 /// The revoked ids the witness holds. An error for a missing, foreign,
 /// group- or world-accessible or malformed file: the caller fails closed.
 pub fn read(path: &Path) -> Result<BTreeSet<String>> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(NOFOLLOW)
-        .open(path)?;
-    let m = file.metadata()?;
-    ensure!(
-        m.is_file()
-            && m.nlink() == 1
-            && m.mode() & 0o077 == 0
-            && m.uid() == rustix::process::geteuid().as_raw()
-            && m.len() <= MAX,
-        "untrusted MCP token witness"
-    );
-    let mut text = String::new();
-    (&mut file).take(MAX + 1).read_to_string(&mut text)?;
+    let text = file::read(path)?;
     let body = text
         .strip_prefix(HEADER)
         .ok_or_else(|| anyhow::anyhow!("invalid MCP token witness"))?;
@@ -71,33 +51,15 @@ pub fn read(path: &Path) -> Result<BTreeSet<String>> {
     Ok(ids)
 }
 
-/// Replace the witness with `ids`, atomically: a private temporary file in
-/// the same directory, synced, renamed over it, and the directory synced.
+/// Replace the witness with `ids`.
 fn write(path: &Path, ids: &BTreeSet<String>) -> Result<()> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("MCP token witness needs a directory"))?;
-    let tmp = path.with_extension("next");
-    let _ = fs::remove_file(&tmp);
     let mut text = String::from(HEADER);
     for id in ids {
         ensure!(uuid(id), "invalid MCP token id");
         text.push_str(id);
         text.push('\n');
     }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .custom_flags(NOFOLLOW)
-        .open(&tmp)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&tmp, path)?;
-    File::open(dir)?.sync_all()?;
-    Ok(())
+    file::replace(path, &text)
 }
 
 /// Add one revoked id. Called before the store records the revocation.
@@ -125,9 +87,14 @@ pub fn seal(path: &Path, revoked: impl IntoIterator<Item = String>) -> Result<us
     Ok(ids.len())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::{
+        fs::{self, File},
+        io::Read,
+        os::unix::fs::PermissionsExt,
+    };
 
     fn dir() -> std::path::PathBuf {
         let mut bytes = [0u8; 8];
@@ -165,7 +132,7 @@ mod tests {
         assert!(read(&w).is_err(), "a truncated line is refused");
         fs::write(&w, "other\n")?;
         assert!(read(&w).is_err());
-        fs::remove_dir_all(d)?;
+        let _ = fs::remove_dir_all(d);
         Ok(())
     }
 }

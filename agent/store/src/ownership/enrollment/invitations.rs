@@ -41,7 +41,6 @@ pub(in crate::ownership) fn ready(tx: &Connection, epoch: &str) -> Result<()> {
 }
 
 /// The invitation and grant tables, in the caller's transaction.
-#[cfg(any(test, feature = "testing", target_os = "linux"))]
 pub(in crate::ownership) fn install(tx: &Connection, epoch: &str) -> Result<()> {
     active(tx, epoch)?;
     if !tx.query_row(

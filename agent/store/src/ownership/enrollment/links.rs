@@ -3,8 +3,6 @@
 //! Any subsequent withdrawal or enrollment permanently ends the exception.
 use super::*;
 
-// Only the host witness (Linux) starts it.
-#[cfg(target_os = "linux")]
 pub(in crate::ownership) fn freeze(tx: &Connection) -> Result<()> {
     tx.execute_batch(
         "CREATE TABLE enrollment_legacy_links(
