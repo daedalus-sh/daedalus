@@ -19,17 +19,8 @@
 //! The update replaces the program running it: the switch restarts `core`.
 //! So the switch and the probe after it are ONE effect, [`Effect::Watchdog`],
 //! performed by root's unit, which outlives `core` and goes back to the
-//! previous generation by itself. A `core` that comes back finds that effect
-//! started and unanswered, and asks root's unit for its report
-//! (`Observation::Applied`), or waits while it still runs.
-//!
-//! The rebuild lock goes with it. Today one process holds the flock from the
-//! flake update to the push; here `core` holds it up to [`Effect::Watchdog`]
-//! (which is not in [`Effect::locks`], so a restarted `core` does not take
-//! it back for that step) and root's unit takes it again before its first switch (the driver's
-//! relock). Two holders of one flock wait on each other, so the adapter must
-//! release `core`'s hold as it starts the unit, or pass the descriptor on:
-//! a window between the two would let another rebuild in.
+//! previous generation by itself. The rebuild lock is the unit's from the flake
+//! update to the push, the watchdog included.
 use crate::policy::{self, Site};
 use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};

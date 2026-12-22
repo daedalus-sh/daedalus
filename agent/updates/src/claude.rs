@@ -1,7 +1,6 @@
 //! The Claude Code updater: host/claude-code-update.sh (the pin in the
-//! engine clone) followed, in the same run, by the engine update
-//! (engine-update.sh runs the pin as its child and rebuilds only when it
-//! moved), and the app's host/claude-code-flow.ts.
+//! engine clone), and the app's host/claude-code-flow.ts. A pin that moved is
+//! followed by the engine unit's own run (host/claude-run.sh).
 //!
 //! ```text
 //! validate ─▶ latest ─(same)▶ done/no-change
@@ -16,10 +15,10 @@
 //!    │        commit ─fail▶ restore manifest ─▶ failed/committing
 //!    │        push ─fail▶ HEAD still ours? ─yes▶ undo commit ─▶ restore ─▶ failed ("undone")
 //!    │           │                         └no / undo failed▶ failed ("still in the clone")
-//!    ▼        done/complete ─▶ the engine update, same run
+//!    ▼        done/complete
 //!  failed/validating
 //! ```
-use crate::engine::{self, EngineUpdate};
+use crate::engine;
 use crate::policy::{self, Site};
 use crate::{Done, Effect, Machine, Next, Outcome, Phase, Reply};
 use serde::{Deserialize, Serialize};
@@ -451,60 +450,5 @@ impl Pin {
             format!("could not push {} to origin — {}. The pin commit {} is still in {} (HEAD moved under this run, so it was left alone) — push or drop it by hand.",
                 self.reference, self.push_error, self.commit().unwrap_or_default(), self.clone),
         ))
-    }
-}
-
-/// The whole `claude-code-update` verb: the pin, then — only when the pin
-/// moved — the engine update, in the same run.
-#[derive(Clone, Debug)]
-pub struct ClaudeCodeUpdate {
-    pub pin: Pin,
-    pub engine: EngineUpdate,
-}
-
-impl ClaudeCodeUpdate {
-    pub fn new(request: Request, site: Site, control_plane_url: String) -> Self {
-        ClaudeCodeUpdate {
-            engine: EngineUpdate::new(
-                engine::Request {
-                    actor: request.actor.clone(),
-                },
-                site.clone(),
-                control_plane_url,
-            ),
-            pin: Pin::new(request, site),
-        }
-    }
-    fn pinned(&self) -> Option<Outcome> {
-        match self.pin.next() {
-            Next::Finish(o) => Some(o),
-            Next::Do(_) => None,
-        }
-    }
-}
-
-impl Machine for ClaudeCodeUpdate {
-    fn next(&self) -> Next {
-        match self.pinned() {
-            None => self.pin.next(),
-            Some(Outcome::Done {
-                phase: Done::Complete,
-                ..
-            }) => self.engine.next(),
-            Some(o) => Next::Finish(o),
-        }
-    }
-    fn absorb(&mut self, effect: &Effect, reply: Reply) {
-        if self.pinned().is_none() {
-            self.pin.absorb(effect, reply)
-        } else {
-            self.engine.absorb(effect, reply)
-        }
-    }
-    fn phase(&self) -> Phase {
-        match self.pinned() {
-            None => self.pin.phase(),
-            Some(_) => self.engine.phase(),
-        }
     }
 }

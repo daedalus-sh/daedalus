@@ -7,22 +7,22 @@
 //! branches"): every decision the TypeScript flow and the bash verb take today
 //! is here, pure; every effect (pull this, build this, switch to that) is an
 //! [`Effect`] a [`Host`] performs and answers with a [`Reply`]. A machine only
-//! says what it wants next and absorbs the answer, so it can be rebuilt from
-//! its journal at any point. The [`Driver`] writes each step to the journal
-//! before it starts, which is what lets `core` pick up a run in flight.
+//! says what it wants next and absorbs the answer. The [`Driver`] writes each
+//! step down before it starts: a log for a person. A run that is cut short is
+//! never picked up again; it says it was interrupted and what to check.
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
 pub mod claude;
-pub mod compare;
 mod driver;
 pub mod engine;
 pub mod image;
 pub mod policy;
+pub mod request;
 pub mod version;
 
-pub use driver::{Driver, Entry, Host, JournalError, Lost, Observation, Progress};
+pub use driver::{Driver, Entry, Host, Lost, Progress};
 
 #[cfg(test)]
 mod fake;
@@ -30,16 +30,6 @@ mod fake;
 mod parity;
 #[cfg(test)]
 mod tests;
-
-/// The four kinds of update.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Kind {
-    Image,
-    Version,
-    ClaudeCode,
-    Engine,
-}
 
 /// Which checkout a git effect works in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,9 +149,7 @@ pub enum Next {
     Finish(Outcome),
 }
 
-/// An updater: pure decisions over the replies it has absorbed. `next` must
-/// be a function of the request and the replies alone, so replaying the
-/// journal rebuilds the same machine.
+/// An updater: pure decisions over the replies it has absorbed.
 pub trait Machine {
     fn next(&self) -> Next;
     /// The reply to the effect `next` asked for.
@@ -171,8 +159,7 @@ pub trait Machine {
 }
 
 /// One effect on the host: a single step with no branch in it. Each carries
-/// every argument it needs, so a plan is comparable command by command with
-/// what the bash verb ran (6.7.2).
+/// every argument it needs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "effect", rename_all = "kebab-case")]
 pub enum Effect {
@@ -363,99 +350,6 @@ pub enum Effect {
     },
 }
 
-impl Effect {
-    /// Safe to send again after its reply was lost: it reads, waits, or
-    /// writes the same bytes again. Everything else is inspected first.
-    pub fn idempotent(&self) -> bool {
-        use Effect::*;
-        matches!(
-            self,
-            AcquireRebuildLock
-                | AcquireWorkspaceLock
-                | ReleaseWorkspaceLock
-                | ResolveDigest { .. }
-                | FindBinding { .. }
-                | RewriteBinding { .. }
-                | Pull { .. }
-                | ReadImageLock
-                | HealthBaseline { .. }
-                | VerifyImages { .. }
-                | AwaitHealth { .. }
-                | StopContainer { .. }
-                | RunVerifier { .. }
-                | ContainerRunning { .. }
-                | PruneSnapshots { .. }
-                | InspectEngineInput
-                | CloneBranch { .. }
-                | FetchClone { .. }
-                | Ahead { .. }
-                | FastForward { .. }
-                | RestoreLock
-                | InspectClaude
-                | LatestRelease
-                | FetchManifest { .. }
-                | FetchSignature { .. }
-                | FetchKey
-                | ImportKey
-                | KeyFingerprints
-                | VerifySignature
-                | ReadManifestVersion
-                | WriteManifest
-                | RestoreManifest
-                | HeadIs { .. }
-                | Build
-                | RebootCheck
-                | Probe { .. }
-        )
-    }
-
-    /// The locks today's verb holds while it runs this effect. A process
-    /// lock dies with the process, so after a restart the driver takes them
-    /// again before going on.
-    pub fn locks(&self) -> (bool, bool) {
-        use Effect::*;
-        let rebuild = matches!(
-            self,
-            PublishImageLock { .. }
-                | RewriteBinding { .. }
-                | Snapshot { .. }
-                | ZfsRollback { .. }
-                | FlakeUpdate { .. }
-                | RestoreLock
-                | Revert { .. }
-                | Build
-                | Switch { .. }
-                | SwitchBack
-                | Commit {
-                    repo: Repo::Config,
-                    ..
-                }
-                | Push {
-                    repo: Repo::Config,
-                    ..
-                }
-        );
-        let workspace = matches!(
-            self,
-            FetchClone { .. }
-                | Ahead { .. }
-                | FastForward { .. }
-                | WriteManifest
-                | RestoreManifest
-                | UndoCommit { .. }
-                | Commit {
-                    repo: Repo::Engine,
-                    ..
-                }
-                | Push {
-                    repo: Repo::Engine,
-                    ..
-                }
-        );
-        (rebuild, workspace)
-    }
-}
-
 /// A host's answer to one effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "reply", content = "value", rename_all = "kebab-case")]
@@ -508,17 +402,4 @@ pub fn status_line(outcome: Option<&Outcome>, running: Phase) -> (String, String
             },
         ),
     }
-}
-
-/// Stable digest of a request, for durable request keys (handoff rule 2:
-/// same key and intent returns the run; changed intent conflicts).
-pub fn intent<T: Serialize>(kind: Kind, request: &T) -> Result<[u8; 32], serde_json::Error> {
-    use sha2::{Digest, Sha256};
-    Ok(Sha256::new()
-        .chain_update(b"daedalus/updates/request/v1\0")
-        .chain_update(serde_json::to_vec(&kind)?)
-        .chain_update(b"\0")
-        .chain_update(serde_json::to_vec(request)?)
-        .finalize()
-        .into())
 }

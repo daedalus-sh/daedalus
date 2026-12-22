@@ -4,8 +4,8 @@
 //!
 //! It runs inside the root unit the bash verb runs in
 //! (`daedalus-image-update@<run>`), started by host/image-run.sh, which reads
-//! the run's request and hands over the header 6.7.2's comparison already
-//! parses (`compare::Header::Image`) on stdin. From there every decision is
+//! the run's request and hands over the run's header
+//! (`request::Header::Image`) on stdin. From there every decision is
 //! the machine's; this file only carries effects out and reports:
 //!
 //! - the rebuild lock it holds itself, `flock` on `fleet.rebuildLock` for up
@@ -20,16 +20,14 @@
 //! not parse, a machine that would have died under `set -e`) exits 1 with the
 //! status still `running` at its phase: the unit's reaper marks it failed and
 //! closes the quiet window, as for the bash verb. Nothing is resumed: a
-//! restarted unit is a new run, and the store's journal (`update-drives`)
-//! waits for the controller to own these runs.
+//! restarted unit is a new run.
 pub mod maintenance;
 pub mod restart;
 use anyhow::{bail, Context, Result};
-use daedalus_updates::compare::{Header, Line};
 use daedalus_updates::image::ImageUpdate;
+use daedalus_updates::request::Header;
 use daedalus_updates::{
-    status_line, Driver, Effect, Entry, Host, Lost, Machine, Next, Observation, Outcome, Phase,
-    Progress, Reply,
+    status_line, Driver, Effect, Entry, Host, Lost, Machine, Next, Outcome, Phase, Progress, Reply,
 };
 use serde_json::json;
 use std::fs::File;
@@ -170,11 +168,6 @@ impl<S: Steps> Host for StepHost<S> {
         Ok(reply)
     }
 
-    /// Never asked: a run here is never resumed.
-    fn inspect(&mut self, _effect: &Effect) -> Observation {
-        Observation::Unknown
-    }
-
     fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
         match entry {
             Entry::Started(effect) => self.started = Some(effect.clone()),
@@ -254,15 +247,11 @@ pub fn drive<S: Steps>(header: Header, host: &mut StepHost<S>) -> Result<i32> {
                 Ok(1)
             }
         }
-        Progress::Halted => {
+        Progress::Interrupted => {
             eprintln!(
-                "image update: a step gave no answer during {}",
+                "image update: interrupted, a step gave no answer during {}",
                 shown.as_str()
             );
-            Ok(1)
-        }
-        Progress::Blocked(effect) | Progress::Waiting(effect) => {
-            eprintln!("image update: stopped before {effect:?}");
             Ok(1)
         }
     }
@@ -280,10 +269,7 @@ pub fn run(args: &[String]) -> Result<i32> {
     std::io::stdin()
         .read_to_string(&mut text)
         .context("reading the header")?;
-    let Line::Header(header) = serde_json::from_str(text.trim()).context("parsing the header")?
-    else {
-        bail!("the first line is not a header");
-    };
+    let header: Header = serde_json::from_str(text.trim()).context("parsing the header")?;
     let Header::Image { site, .. } = &header else {
         bail!("not an image update's header");
     };

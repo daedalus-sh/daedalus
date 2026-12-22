@@ -15,10 +15,6 @@ impl<S: Steps> Host for Guard<'_, S> {
         self.host.perform(effect)
     }
 
-    fn inspect(&mut self, _: &Effect) -> Observation {
-        Observation::Unknown
-    }
-
     fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
         append(self.journal, &json!({"watchdog":entry})).map_err(|_| Lost)?;
         match entry {
@@ -58,7 +54,7 @@ pub(super) fn watchdog<S: Steps>(
                 append(guard.journal, &json!({"watchdogReport":report})).map_err(|_| Lost)?;
                 return Ok(Reply::Watch(report));
             }
-            Some(_) => return Err(Lost),
+            Some(Progress::Interrupted) => return Err(Lost),
         }
     }
 }

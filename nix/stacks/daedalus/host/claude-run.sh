@@ -8,7 +8,7 @@ RELEASE_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 update_header() {
   jq -cn --arg id "$REQ_ID" --argjson r "$REQ_JSON" \
     --argjson site "$(site_facts "$(site_engine_override)")" \
-    '{t:"header",kind:"claude-code",id:$id,site:$site,url:"",request:{actor:($r.actor // "daedalus")}}'
+    '{kind:"claude-code",id:$id,site:$site,request:{actor:($r.actor // "daedalus")}}'
 }
 
 manifest_facts() {

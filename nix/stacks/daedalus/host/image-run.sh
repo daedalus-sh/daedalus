@@ -369,11 +369,11 @@ TARGETS="$(jq -c '
 ACTOR="$(jq -r '.actor // "daedalus"' <<<"$REQ_JSON")"
 override="$(site_engine_override)"
 
-# The header the driver parses (agent/updates compare.rs `Header::Image`):
+# The header the driver parses (agent/updates request.rs `Header::Image`):
 # what the machine is built from.
 HEADER="$(jq -cn --arg id "$REQ_ID" --argjson t "$TARGETS" --arg a "$ACTOR" --slurpfile p "$PINS" \
   --argjson s "$(site_facts "$override")" \
-  '{t: "header", kind: "image", id: $id, request: {targets: $t, actor: $a}, pins: $p[0], site: $s}')"
+  '{kind: "image", id: $id, request: {targets: $t, actor: $a}, pins: $p[0], site: $s}')"
 
 export REQ_ID STARTED_AT
 exec daedalus-agent image-update --step "$0" <<<"$HEADER"

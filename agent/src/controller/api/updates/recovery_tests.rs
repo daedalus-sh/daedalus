@@ -74,9 +74,8 @@ fn replacement_observes_delayed_terminal_status_without_resubmitting() {
     let observations = [
         json!({"id":"old","state":"done","phase":"complete"}),
         json!({"id":"current","state":"running","phase":"switching"}),
-        json!({"id":"current","state":"failed","error":"the host agent died during switch"}),
+        json!({"id":"current","state":"failed","error":"interrupted during switch","uncertain":true}),
         json!({"id":"current","state":"failed","uncertain":true,"error":"recovery incomplete"}),
-        json!({"id":"current","state":"failed","error":"Update interrupted or recovery incomplete. Inspect the run journal."}),
         json!({"id":"current","state":"failed","error":""}),
         json!({"id":"current","state":"done","phase":"switching"}),
         json!({"id":"current","state":"done","phase":"complete"}),

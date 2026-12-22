@@ -1,7 +1,7 @@
 //! Version updates and the Claude pin run inside the existing root units.
 //! The latter still hands an acknowledged pin to the engine watchdog.
 //! Keep a separate, root-only write-ahead journal even with tracing off.
-//! A unit rerun never resubmits an interrupted effect.
+//! It is a log for a person: an interrupted run is never picked up again.
 use super::*;
 use daedalus_updates::{claude, version};
 use serde_json::Value;
@@ -45,6 +45,14 @@ fn create_journal(dir: &Path, header: &Header, stamp: &str) -> Result<File> {
     append(&mut journal, &json!({"header":header,"stamp":stamp}))?;
     File::open(dir)?.sync_all()?;
     Ok(journal)
+}
+
+/// What the page says when nobody can tell whether the last step happened.
+fn interrupted(phase: Phase) -> String {
+    format!(
+        "The update was interrupted during {}: its last step gave no answer or could not be undone. Before another update, check that the service runs and that `git log` and `git status` in the configuration show what you expect.",
+        phase.as_str()
+    )
 }
 
 impl<S: Steps> Run<S> {
@@ -114,15 +122,11 @@ impl<S: Steps> Run<S> {
             match driver.step(self) {
                 None => {}
                 Some(Progress::Finished(o)) => break o,
-                Some(_) => {
+                Some(Progress::Interrupted) => {
                     let mut uncertain = status(driver.machine());
                     uncertain["uncertain"] = json!(true);
-                    self.publish(
-                        uncertain,
-                        "failed",
-                        phase.as_str(),
-                        "Update interrupted or recovery incomplete. Inspect the run journal, Git and running state before retrying.")?;
-                    bail!("update needs reconciliation at {}", phase.as_str());
+                    self.publish(uncertain, "failed", phase.as_str(), &interrupted(phase))?;
+                    bail!("update interrupted at {}", phase.as_str());
                 }
             }
         };
@@ -177,12 +181,8 @@ impl<S: Steps> Host for Run<S> {
         }
         Ok(reply)
     }
-    fn inspect(&mut self, _: &Effect) -> Observation {
-        Observation::Unknown
-    }
     fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
         append(&mut self.journal, entry).map_err(|_| Lost)?;
-        // The comparison machine mirrors bash even on failed recovery.
         // Never restore data after a failed stop, report a failed rollback
         // as successful, or erase a local commit on an uncertain push.
         let recovery_or_push = matches!(
@@ -213,9 +213,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let [kind, script, dir, mode] = args else {
         bail!("expected update kind, unit script and journal directory")
     };
-    let Line::Header(header) = serde_json::from_reader(std::io::stdin().lock())? else {
-        bail!("expected update request")
-    };
+    let header: Header = serde_json::from_reader(std::io::stdin().lock())?;
     let site = match (&header, kind.as_str()) {
         (Header::Engine { site, .. }, "engine")
         | (Header::Version { site, .. }, "version")

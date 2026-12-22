@@ -40,8 +40,9 @@ status_json="$(read_as_operator "$STATUS")" || exit 0
 jq --arg r "${SERVICE_RESULT:-unknown}" --arg next "$NEXT_STEPS" '
   .state = "failed"
   | .finishedAt = (now | todate)
-  | .error = "the host agent died during \"" + (.phase // "?") + "\" (" + $r
-      + ") without reporting a result. " + $next
+  | .uncertain = true
+  | .error = "The run was interrupted during \"" + (.phase // "?") + "\" (" + $r
+      + "), so nobody saw how it ended. " + $next
       + (if (.snapshot // "") != "" then ", and whether the container still runs — the pre-update snapshot is " + .snapshot else "" end)
       + "."
 ' <<<"$status_json" | write_json_atomic "$STATUS"

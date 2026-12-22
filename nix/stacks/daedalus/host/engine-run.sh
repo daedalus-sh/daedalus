@@ -4,7 +4,7 @@ update_header() {
   local header
   header="$(jq -cn --arg id "$REQ_ID" --argjson r "$REQ_JSON" \
     --argjson site "$(site_facts "$(site_engine_override)")" --arg url "https://$CONTROL_PLANE_HOST$HEALTH_PATH" \
-    '{t:"header",kind:"engine",id:$id,site:$site,url:$url,request:{actor:($r.actor // "daedalus")}}')"
+    '{kind:"engine",id:$id,site:$site,url:$url,request:{actor:($r.actor // "daedalus")}}')"
   printf '%s\n' "$header"
 }
 

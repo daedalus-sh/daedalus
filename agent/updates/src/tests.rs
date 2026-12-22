@@ -1,12 +1,10 @@
-//! Failure and restart matrices, against the fake host.
+//! Failure matrices, against the fake host.
 //!
 //! For each updater: the happy plan, step by step; then a failure injected
 //! at every step of it (and a second one in each compensation that follows),
-//! with the outcome and the steps after it as today's TS and bash take them;
-//! then `core` killed at every step of every one of those runs, before and
-//! after the effect applied, and the run resumed from its serialized
-//! journal: the same outcome, every change applied exactly once.
-use crate::claude::{self, ClaudeCodeUpdate};
+//! with the outcome and the steps after it; then the answer lost at every
+//! step, which interrupts the run: nothing more is asked for.
+use crate::claude::{self, Pin as ClaudePin};
 use crate::engine::{self, EngineUpdate, Watchdog};
 use crate::fake::{name, Fake, Script};
 use crate::image::{self, ImageUpdate, Target};
@@ -35,37 +33,73 @@ fn sp(o: &Outcome) -> String {
     }
 }
 
-fn drive<M: Machine>(m: M, fake: &mut Fake) -> Outcome {
-    match Driver::start(m).run(fake) {
-        Progress::Finished(o) => o,
-        p => panic!("did not finish: {p:?}"),
+fn finish<M: Machine>(d: &mut Driver<M>, fake: &mut Fake) -> Outcome {
+    loop {
+        match d.step(fake) {
+            None => {}
+            Some(Progress::Finished(o)) => {
+                locked(&fake.log);
+                return o;
+            }
+            Some(p) => panic!("did not finish: {p:?}"),
+        }
     }
 }
 
-/// Run to the end, restarting from the serialized journal whenever a reply
-/// is lost or the run has to wait.
-fn resume_until_done<M: Machine>(make: &dyn Fn() -> M, fake: &mut Fake) -> (Outcome, usize) {
-    let mut d = Driver::start(make());
-    let mut restarts = 0;
-    for _ in 0..1000 {
-        match d.run(fake) {
-            Progress::Finished(o) => return (o, restarts),
-            Progress::Halted | Progress::Waiting(_) => {
-                restarts += 1;
-                let wire = serde_json::to_string(d.journal()).unwrap();
-                d = Driver::resume(make(), serde_json::from_str(&wire).unwrap()).unwrap();
+fn drive<M: Machine>(m: M, fake: &mut Fake) -> Outcome {
+    finish(&mut Driver::start(m), fake)
+}
+
+/// Every effect that changes a checkout or the running system comes after
+/// the machine took the lock it needs.
+fn locked(log: &[Effect]) {
+    use Effect::*;
+    let (mut rebuild, mut workspace) = (false, false);
+    // The watchdog's own plan runs inside the engine unit's lock.
+    if matches!(log.first(), Some(Switch { .. })) {
+        rebuild = true;
+    }
+    for e in log {
+        match e {
+            AcquireRebuildLock => rebuild = true,
+            AcquireWorkspaceLock => workspace = true,
+            ReleaseWorkspaceLock => workspace = false,
+            PublishImageLock { .. }
+            | RewriteBinding { .. }
+            | Snapshot { .. }
+            | ZfsRollback { .. }
+            | FlakeUpdate { .. }
+            | RestoreLock
+            | Revert { .. }
+            | Build
+            | Switch { .. }
+            | SwitchBack
+            | Watchdog(_)
+            | Commit {
+                repo: Repo::Config, ..
             }
-            Progress::Blocked(e) => panic!("blocked on {e:?}"),
+            | Push {
+                repo: Repo::Config, ..
+            } => assert!(rebuild, "{e:?} without the rebuild lock"),
+            FetchClone { .. }
+            | FastForward { .. }
+            | WriteManifest
+            | RestoreManifest
+            | UndoCommit { .. }
+            | Commit {
+                repo: Repo::Engine, ..
+            }
+            | Push {
+                repo: Repo::Engine, ..
+            } => assert!(workspace, "{e:?} without the workspace lock"),
+            _ => {}
         }
     }
-    panic!("never finished")
 }
 
 struct Scenario {
     fails: Vec<(String, usize, Reply)>,
-    outcome: Outcome,
     trace: Vec<Effect>,
-    applied: Vec<String>,
 }
 
 /// Effects whose failure is part of a compensation: a second failure there
@@ -101,9 +135,7 @@ fn matrix<M: Machine>(
     let trace = f.log.clone();
     let mut scenarios = vec![Scenario {
         fails: vec![],
-        outcome: o,
         trace: trace.clone(),
-        applied: f.applied.clone(),
     }];
 
     for (i, e) in trace.iter().enumerate() {
@@ -149,48 +181,32 @@ fn matrix<M: Machine>(
                 assert_eq!(sp(&o2), want2, "{n} then {cn} failing");
                 scenarios.push(Scenario {
                     fails: h.fail.clone(),
-                    outcome: o2,
                     trace: h.log.clone(),
-                    applied: h.applied.clone(),
                 });
             }
             scenarios.push(Scenario {
                 fails,
-                outcome: o,
                 trace: g.log.clone(),
-                applied: g.applied.clone(),
             });
         }
     }
 
-    // core killed at every step of every run.
+    // The answer lost at every step of every run.
     for s in &scenarios {
         for j in 0..s.trace.len() {
-            for took in [false, true] {
-                let mut g = Fake::new(script());
-                g.fail = s.fails.clone();
-                g.lose = Some((j, took));
-                let (o, restarts) = resume_until_done(make, &mut g);
-                runs += 1;
-                let at = name(&s.trace[j]);
-                assert_eq!(o, s.outcome, "killed at {at} (applied: {took})");
-                assert_eq!(restarts, 1, "killed at {at}");
-                assert_eq!(g.applied, s.applied, "killed at {at}: each change once");
-            }
-            // The host cannot say: nothing is resent, the run waits for a person.
-            if !s.trace[j].idempotent() {
-                let mut g = Fake::new(script());
-                g.fail = s.fails.clone();
-                g.lose = Some((j, true));
-                let mut d = Driver::start(make());
-                assert_eq!(d.run(&mut g), Progress::Halted);
-                let applied = g.applied.clone();
-                let mut d = Driver::resume(make(), d.journal().to_vec()).unwrap();
-                g.unknown = true;
-                assert_eq!(d.run(&mut g), Progress::Blocked(s.trace[j].clone()));
-                assert_eq!(g.applied, applied, "nothing more after an unknown");
-                runs += 1;
-            }
+            let mut g = Fake::new(script());
+            g.fail = s.fails.clone();
+            g.lose = Some(j);
+            let mut d = Driver::start(make());
+            let end = loop {
+                if let Some(p) = d.step(&mut g) {
+                    break p;
+                }
+            };
+            assert_eq!(end, Progress::Interrupted);
+            assert_eq!(d.step(&mut g), Some(Progress::Interrupted));
+            assert_eq!(g.log, s.trace[..j], "nothing is asked for after it");
+            runs += 1;
         }
     }
     eprintln!("matrix: {runs} runs");
@@ -397,7 +413,7 @@ fn image_update_matrix() {
             ],
         ),
     );
-    assert!(runs > 300, "{runs}");
+    assert!(runs > 100, "{runs}");
 }
 
 #[test]
@@ -420,7 +436,6 @@ fn image_switch_failing_twice_rolls_back() {
         f.names()[11..],
         ["switch", "switch", "revert", "switch-back"]
     );
-    assert_eq!(f.applied.iter().filter(|a| *a == "push").count(), 0);
 }
 
 #[test]
@@ -431,10 +446,7 @@ fn image_plan_is_the_verbs_plan() {
         image_pins(),
         site(),
     ));
-    assert_eq!(
-        d.run(&mut f),
-        Progress::Finished(Outcome::done(Done::Complete))
-    );
+    assert_eq!(finish(&mut d, &mut f), Outcome::done(Done::Complete));
     let m = d.machine();
     assert_eq!(m.moves().len(), 2);
     assert_eq!(
@@ -743,7 +755,7 @@ fn version_update_matrix() {
             ],
         ),
     );
-    assert!(runs > 200, "{runs}");
+    assert!(runs > 100, "{runs}");
 }
 
 #[test]
@@ -813,7 +825,7 @@ fn version_plan_and_refusals() {
         "20261217T101500Z".into(),
         ere_digits,
     ));
-    d.run(&mut f);
+    finish(&mut d, &mut f);
     let names = f.names();
     let at = |n: &str| f.log[names.iter().position(|x| x == n).unwrap()].clone();
     assert_eq!(
@@ -1059,14 +1071,14 @@ fn engine_update_matrix() {
         &engine_expect,
         ("done/complete", ENGINE_PLAN),
     );
-    assert!(runs > 200, "{runs}");
+    assert!(runs > 100, "{runs}");
 }
 
 #[test]
 fn engine_failed_committed_build_never_activates() {
     let mut f = Fake::new(engine_script());
     f.fail = vec![("reboot-check".into(), 1, Reply::Err("build".into()))];
-    let (outcome, _) = resume_until_done(&engine_make, &mut f);
+    let outcome = drive(engine_make(), &mut f);
     assert!(matches!(
         outcome,
         Outcome::Failed {
@@ -1087,29 +1099,15 @@ fn engine_failed_committed_build_never_activates() {
 }
 
 #[test]
-fn engine_core_replaced_mid_switch() {
-    // The switch restarts core: the watchdog's reply never reaches the old
-    // process. The new one finds the step started, waits while root's unit
-    // still runs it, then takes its report. Nothing is switched twice.
-    let mut f = Fake::new(engine_script());
-    let at = ENGINE_PLAN.iter().position(|n| *n == "watchdog").unwrap();
-    f.lose = Some((at, true));
-    f.running = 3;
-    let (o, restarts) = resume_until_done(&engine_make, &mut f);
-    assert_eq!(o, Outcome::done(Done::Complete));
-    assert_eq!(restarts, 4, "one halt, three waits");
-    assert_eq!(f.applied.iter().filter(|a| *a == "watchdog").count(), 1);
-    // A rollback done by the watchdog while core was gone is reported as such.
+fn engine_rollback_by_the_watchdog_is_reported() {
     let mut f = Fake::new(engine_script());
     f.fail = vec![(
         "watchdog".into(),
         1,
         Reply::Watch(engine::Report::Unhealthy("502".into())),
     )];
-    f.lose = Some((at, true));
-    let (o, _) = resume_until_done(&engine_make, &mut f);
     assert_eq!(
-        o,
+        drive(engine_make(), &mut f),
         Outcome::failed(Phase::Verifying, format!("the switch succeeded but the control plane at {URL} did not answer 200 within ten minutes (last answer: 502) — reverted to {}", "a".repeat(40)))
     );
 }
@@ -1118,7 +1116,7 @@ fn engine_core_replaced_mid_switch() {
 fn engine_plan_and_refusals() {
     let mut f = Fake::new(engine_script());
     let mut d = Driver::start(engine_make());
-    d.run(&mut f);
+    finish(&mut d, &mut f);
     let (a, b) = ("a".repeat(40), "b".repeat(40));
     assert_eq!(
         f.log[10],
@@ -1236,14 +1234,6 @@ fn watchdog_matrix() {
         &expect,
         ("done/complete", &["switch", "probe"]),
     );
-    // Root's unit takes the rebuild lock itself before its first switch:
-    // it outlives core, which held it until then (engine.rs).
-    let mut f = Fake::new(engine_script());
-    assert_eq!(
-        Driver::start(watch()).run(&mut f),
-        Progress::Finished(Outcome::done(Done::Complete))
-    );
-    assert_eq!(f.relocks, ["acquire-rebuild-lock"]);
     // Both switches fail: revert, switch back.
     let mut f = Fake::new(engine_script());
     f.fail = vec![
@@ -1251,7 +1241,7 @@ fn watchdog_matrix() {
         ("switch".into(), 2, Reply::Err("tail".into())),
     ];
     let mut d = Driver::start(watch());
-    d.run(&mut f);
+    finish(&mut d, &mut f);
     assert_eq!(
         d.machine().report(),
         Some(engine::Report::SwitchFailed("tail".into()))
@@ -1264,7 +1254,7 @@ fn watchdog_matrix() {
         _ => Reply::Ok,
     }));
     let mut d = Driver::start(watch());
-    d.run(&mut f);
+    finish(&mut d, &mut f);
     assert_eq!(
         d.machine().report(),
         Some(engine::Report::Unhealthy("503".into()))
@@ -1275,13 +1265,12 @@ fn watchdog_matrix() {
 
 // ── Claude Code ───────────────────────────────────────────────────────────
 
-fn claude_make() -> ClaudeCodeUpdate {
-    ClaudeCodeUpdate::new(
+fn claude_make() -> ClaudePin {
+    ClaudePin::new(
         claude::Request {
             actor: "alice".into(),
         },
         site(),
-        URL.into(),
     )
 }
 
@@ -1304,26 +1293,7 @@ const PIN_PLAN: &[&str] = &[
     "push",
 ];
 
-fn claude_expect(n: &str, occ: usize, r: &Reply) -> (&'static str, Vec<&'static str>) {
-    let in_pin = matches!(
-        (n, occ),
-        (
-            "acquire-workspace-lock" | "fetch-clone" | "ahead" | "fast-forward" | "commit" | "push",
-            1
-        )
-    ) || PIN_PLAN.contains(&n)
-        && ![
-            "acquire-workspace-lock",
-            "fetch-clone",
-            "ahead",
-            "fast-forward",
-            "commit",
-            "push",
-        ]
-        .contains(&n);
-    if !in_pin {
-        return engine_expect(n, occ, r);
-    }
+fn claude_expect(n: &str, _occ: usize, r: &Reply) -> (&'static str, Vec<&'static str>) {
     match (n, r) {
         ("inspect-claude", _) => ("failed/validating", vec![]),
         ("latest-release", Reply::Text(v)) if v == "2.1.89" => ("done/no-change", vec![]),
@@ -1355,22 +1325,21 @@ fn claude_expect(n: &str, occ: usize, r: &Reply) -> (&'static str, Vec<&'static 
 
 #[test]
 fn claude_code_update_matrix() {
-    let plan: Vec<&str> = PIN_PLAN.iter().chain(ENGINE_PLAN).copied().collect();
     let runs = matrix(
         &claude_make,
         &engine_script,
         &engine_failures,
         &claude_expect,
-        ("done/complete", &plan),
+        ("done/complete", PIN_PLAN),
     );
-    assert!(runs > 400, "{runs}");
+    assert!(runs > 100, "{runs}");
 }
 
 #[test]
 fn claude_code_plan_and_push_refusal() {
     let mut f = Fake::new(engine_script());
     let mut d = Driver::start(claude_make());
-    d.run(&mut f);
+    finish(&mut d, &mut f);
     assert_eq!(
         f.log[14],
         Effect::Commit {
@@ -1390,7 +1359,7 @@ fn claude_code_plan_and_push_refusal() {
             branch: Some("main".into())
         }
     );
-    assert_eq!(d.machine().pin.commit().as_deref(), Some("fffffff"));
+    assert_eq!(d.machine().commit().as_deref(), Some("fffffff"));
     // A refused push whose commit is no longer HEAD is left alone.
     let mut f = Fake::new(engine_script());
     f.fail = vec![
@@ -1411,135 +1380,10 @@ fn claude_code_plan_and_push_refusal() {
     );
 }
 
-// ── the journal ───────────────────────────────────────────────────────────
+// ── the log ───────────────────────────────────────────────────────────────
 
 #[test]
-fn a_journal_from_another_request_is_refused() {
-    let mut f = Fake::new(image_script());
-    let mut d = Driver::start(ImageUpdate::new(
-        image_request("immich", Some("v1.1.0")),
-        image_pins(),
-        site(),
-    ));
-    d.run(&mut f);
-    let journal = d.journal().to_vec();
-    let other = ImageUpdate::new(
-        image_request("immich", Some("v1.2.0")),
-        image_pins(),
-        site(),
-    );
-    assert!(matches!(
-        Driver::resume(other, journal.clone()),
-        Err(JournalError::Diverged { at: 0 })
-    ));
-    let mut doubled = journal.clone();
-    doubled.insert(1, journal[0].clone());
-    assert!(matches!(
-        Driver::resume(
-            ImageUpdate::new(
-                image_request("immich", Some("v1.1.0")),
-                image_pins(),
-                site()
-            ),
-            doubled
-        ),
-        Err(JournalError::Malformed { at: 1 })
-    ));
-    let mut past = journal.clone();
-    past.push(journal[0].clone());
-    assert!(matches!(
-        Driver::resume(
-            ImageUpdate::new(
-                image_request("immich", Some("v1.1.0")),
-                image_pins(),
-                site()
-            ),
-            past
-        ),
-        Err(JournalError::PastEnd { .. })
-    ));
-}
-
-#[test]
-fn a_restart_takes_the_rebuild_lock_again() {
-    // Killed after the commit: the lock died with the process, so the new
-    // core takes it again before the build, and before nothing else.
-    let mut f = Fake::new(image_script());
-    f.lose = Some((8, false)); // the build
-    let (o, _) = resume_until_done(
-        &|| {
-            ImageUpdate::new(
-                image_request("immich", Some("v1.1.0")),
-                image_pins(),
-                site(),
-            )
-        },
-        &mut f,
-    );
-    assert_eq!(o, Outcome::done(Done::Complete));
-    let names = f.names();
-    assert_eq!(names[7..9], ["commit", "build"]);
-    assert_eq!(f.relocks, ["acquire-rebuild-lock"]);
-    // The lock cannot be had again: the run waits, it does not fail.
-    let mut f = Fake::new(image_script());
-    f.lose = Some((8, false));
-    let make = || {
-        ImageUpdate::new(
-            image_request("immich", Some("v1.1.0")),
-            image_pins(),
-            site(),
-        )
-    };
-    let mut d = Driver::start(make());
-    assert_eq!(d.run(&mut f), Progress::Halted);
-    let mut d = Driver::resume(make(), d.journal().to_vec()).unwrap();
-    f.refuse_relock = 1;
-    assert_eq!(d.run(&mut f), Progress::Waiting(Effect::Build));
-}
-
-/// The fake, keeping the journal as a store would (6.7.4), refusing the
-/// `fail_at`-th line once.
-struct Kept<'a> {
-    fake: &'a mut Fake,
-    kept: Vec<Entry>,
-    calls: usize,
-    fail_at: usize,
-    /// The last answer, and one whose line was not kept: the real host
-    /// finds it again (the reply file the step wrote), so the fake does.
-    last: Option<(Effect, Reply)>,
-    unkept: Option<(Effect, Reply)>,
-}
-
-impl Host for Kept<'_> {
-    fn perform(&mut self, e: &Effect) -> Result<Reply, Lost> {
-        let r = self.fake.perform(e)?;
-        self.last = Some((e.clone(), r.clone()));
-        Ok(r)
-    }
-    fn inspect(&mut self, e: &Effect) -> Observation {
-        match self.unkept.take() {
-            Some((x, r)) if &x == e => Observation::Applied(r),
-            _ => self.fake.inspect(e),
-        }
-    }
-    fn relock(&mut self, lock: &Effect) -> Result<bool, Lost> {
-        self.fake.relock(lock)
-    }
-    fn record(&mut self, entry: &Entry) -> Result<(), Lost> {
-        self.calls += 1;
-        if self.calls == self.fail_at {
-            if matches!(entry, Entry::Replied(_)) {
-                self.unkept = self.last.clone();
-            }
-            return Err(Lost);
-        }
-        self.kept.push(entry.clone());
-        Ok(())
-    }
-}
-
-#[test]
-fn a_line_the_store_does_not_keep_stops_the_run_and_it_resumes_from_what_was_kept() {
+fn a_line_that_cannot_be_kept_interrupts_the_run() {
     let make = || {
         ImageUpdate::new(
             image_request("immich", Some("v1.1.0")),
@@ -1548,28 +1392,18 @@ fn a_line_the_store_does_not_keep_stops_the_run_and_it_resumes_from_what_was_kep
         )
     };
     let mut clean = Fake::new(image_script());
-    let plan = drive(make(), &mut clean);
-    let lines = clean.log.len() * 2;
-    for fail_at in 1..=lines {
-        let mut fake = Fake::new(image_script());
-        let mut host = Kept {
-            fake: &mut fake,
-            kept: Vec::new(),
-            calls: 0,
-            fail_at,
-            last: None,
-            unkept: None,
-        };
+    drive(make(), &mut clean);
+    let lines = clean.lines.len();
+    assert_eq!(lines, clean.log.len() * 2);
+    for refuse in 0..lines {
+        let mut f = Fake::new(image_script());
+        f.refuse_line = Some(refuse);
         let mut d = Driver::start(make());
-        assert_eq!(d.run(&mut host), Progress::Halted, "line {fail_at}");
-        let mut d = Driver::resume(make(), host.kept.clone()).unwrap();
-        let outcome = match d.run(&mut host) {
-            Progress::Finished(o) => o,
-            p => panic!("line {fail_at}: {p:?}"),
-        };
-        assert_eq!(outcome, plan, "line {fail_at}");
-        assert_eq!(host.kept, d.journal(), "line {fail_at}");
-        assert_eq!(fake.applied, clean.applied, "line {fail_at}");
+        while d.step(&mut f).is_none() {}
+        assert_eq!(d.step(&mut f), Some(Progress::Interrupted));
+        assert_eq!(f.lines, clean.lines[..refuse]);
+        // A start that was not kept is an effect that was not asked for.
+        assert_eq!(f.log.len(), refuse.div_ceil(2), "line {refuse}");
     }
 }
 
@@ -1584,417 +1418,16 @@ fn status_reads_like_the_verbs() {
         status_line(None, Phase::RollingBack),
         ("running".into(), "rolling-back".into(), String::new())
     );
-    let a = intent(Kind::Image, &image_request("pg", None)).unwrap();
-    assert_eq!(a, intent(Kind::Image, &image_request("pg", None)).unwrap());
-    assert_ne!(
-        a,
-        intent(Kind::Image, &image_request("pg", Some("17"))).unwrap()
-    );
-    assert_ne!(
-        a,
-        intent(Kind::Version, &image_request("pg", None)).unwrap()
-    );
 }
 
-// ── 6.7.2: a verb's trace against the machine's plan ─────────────────────
-
-mod plan_beside {
-    use super::*;
-    use crate::compare::{compare, Header, Line, Status, Statuses, Verdict};
-
-    const ID: &str = "run-1";
-
-    fn status_of(o: &Outcome) -> Status {
-        let (state, phase, error) = status_line(Some(o), Phase::Validating);
-        let error = match o {
-            Outcome::Died { .. } => format!("the host agent died during \"{phase}\" (signal) without reporting a result. Check."),
-            _ => error,
-        };
-        Status {
-            id: ID.into(),
-            state,
-            phase,
-            error,
-        }
-    }
-
-    fn line(l: &Line) -> String {
-        serde_json::to_string(l).unwrap()
-    }
-
-    /// A trace as a verb writes it: its header, then each step it took, the
-    /// watchdog's own steps before the watchdog's line.
-    fn trace(
-        header: &Header,
-        journal: &[Entry],
-        watch: &dyn Fn(&Reply) -> Vec<(Effect, Reply)>,
-    ) -> String {
-        let mut out = vec![line(&Line::Header(header.clone()))];
-        let mut started = None;
-        for e in journal {
-            match e {
-                Entry::Started(effect) => started = Some(effect.clone()),
-                Entry::Replied(reply) => {
-                    let effect = started.take().unwrap();
-                    if matches!(effect, Effect::Watchdog(_)) {
-                        for (e, r) in watch(reply) {
-                            out.push(line(&Line::Watch {
-                                effect: e,
-                                reply: r,
-                            }));
-                        }
-                    }
-                    out.push(line(&Line::Step {
-                        effect,
-                        reply: reply.clone(),
-                    }));
-                }
-            }
-        }
-        out.join("\n")
-    }
-
-    /// The watchdog's steps that end in `report`, as root's unit takes them.
-    fn watch_steps(reply: &Reply) -> Vec<(Effect, Reply)> {
-        let Reply::Watch(report) = reply else {
-            return vec![];
-        };
-        let report = report.clone();
-        let mut f = Fake::new(Box::new(move |e| match (&report, e) {
-            (engine::Report::SwitchFailed(t), Effect::Switch { .. }) => Reply::Err(t.clone()),
-            (engine::Report::Unhealthy(l), Effect::Probe { attempt, .. }) if *attempt == 120 => {
-                Reply::Text(l.clone())
-            }
-            (engine::Report::Unhealthy(_), Effect::Probe { .. }) => Reply::Text(String::new()),
-            (_, Effect::Probe { .. }) => Reply::Text("200".into()),
-            _ => Reply::Ok,
-        }));
-        let mut d = Driver::start(Watchdog::new(engine::Watch {
-            url: URL.into(),
-            commit: "1234567".into(),
-            from: "a".repeat(40),
-            probes: 120,
-        }));
-        d.run(&mut f);
-        pairs(d.journal())
-    }
-
-    fn pairs(j: &[Entry]) -> Vec<(Effect, Reply)> {
-        j.chunks(2)
-            .map(|c| match c {
-                [Entry::Started(e), Entry::Replied(r)] => (e.clone(), r.clone()),
-                _ => panic!("odd journal"),
-            })
-            .collect()
-    }
-
-    fn statuses(o: &Outcome) -> Statuses {
-        Statuses {
-            own: Some(status_of(o)),
-            engine: None,
-        }
-    }
-
-    /// Every run of the failure sweep, as a trace, matches its own plan.
-    fn sweep<M: Machine>(
-        make: &dyn Fn() -> M,
-        header: &Header,
-        script: &dyn Fn() -> Script,
-        failures: &dyn Fn(&Effect) -> Vec<Reply>,
-        ended: &dyn Fn(&Outcome, &[Entry]) -> Statuses,
-    ) -> usize {
-        let mut f = Fake::new(script());
-        let mut d = Driver::start(make());
-        let Progress::Finished(o) = d.run(&mut f) else {
-            panic!("the happy run did not finish")
-        };
-        let t = trace(header, d.journal(), &watch_steps);
-        let v = compare(&t, &ended(&o, d.journal()), ere);
-        assert!(matches!(v, Verdict::Match { .. }), "happy: {v:?}");
-        let happy = f.log.clone();
-        let mut runs = 1;
-        for (i, e) in happy.iter().enumerate() {
-            let n = name(e);
-            let occ = happy[..=i].iter().filter(|x| name(x) == n).count();
-            for r in failures(e) {
-                let mut g = Fake::new(script());
-                g.fail = vec![(n.clone(), occ, r.clone())];
-                let mut d = Driver::start(make());
-                let Progress::Finished(o) = d.run(&mut g) else {
-                    panic!("{n} did not finish")
-                };
-                let t = trace(header, d.journal(), &watch_steps);
-                let v = compare(&t, &ended(&o, d.journal()), ere);
-                assert!(
-                    matches!(v, Verdict::Match { .. }),
-                    "{n}#{occ} answering {r:?}: {v:?}"
-                );
-                runs += 1;
-            }
-        }
-        runs
-    }
-
-    fn ere(pattern: &str, value: &str) -> bool {
-        ere_digits(pattern, value)
-    }
-
-    fn image_header() -> Header {
-        Header::Image {
-            id: ID.into(),
-            request: image_request("immich", Some("v1.1.0")),
-            pins: image_pins(),
-            site: site(),
-        }
-    }
-
-    fn version_header() -> Header {
-        Header::Version {
-            id: ID.into(),
-            request: version_request("2.0.73"),
-            pins: version_pins(true, true),
-            site: site(),
-        }
-    }
-
-    fn engine_header() -> Header {
-        Header::Engine {
-            id: ID.into(),
-            request: engine::Request {
-                actor: "alice".into(),
-            },
-            site: site(),
-            url: URL.into(),
-        }
-    }
-
-    fn claude_header() -> Header {
-        Header::ClaudeCode {
-            id: ID.into(),
-            request: claude::Request {
-                actor: "alice".into(),
-            },
-            site: site(),
-            url: URL.into(),
-        }
-    }
-
-    #[test]
-    fn every_run_of_every_updater_matches_its_plan() {
-        let image = || {
-            ImageUpdate::new(
-                image_request("immich", Some("v1.1.0")),
-                image_pins(),
-                site(),
-            )
-        };
-        let mut runs = sweep(
-            &image,
-            &image_header(),
-            &image_script,
-            &image_failures,
-            &|o, _| statuses(o),
-        );
-        let version = || {
-            VersionUpdate::new(
-                version_request("2.0.73"),
-                &version_pins(true, true),
-                site(),
-                "20261217T000000Z".into(),
-                ere,
-            )
-        };
-        runs += sweep(
-            &version,
-            &version_header(),
-            &version_script,
-            &version_failures,
-            &|o, _| statuses(o),
-        );
-        runs += sweep(
-            &engine_make,
-            &engine_header(),
-            &engine_script,
-            &engine_failures,
-            &|o, _| statuses(o),
-        );
-        // A Claude Code run: the pin's status, and the engine half's when
-        // the pin moved.
-        runs += sweep(
-            &claude_make,
-            &claude_header(),
-            &engine_script,
-            &engine_failures,
-            &|o, j| {
-                let pin_moved = j
-                    .iter()
-                    .any(|e| matches!(e, Entry::Started(Effect::InspectEngineInput)));
-                if pin_moved {
-                    Statuses {
-                        own: Some(Status {
-                            id: ID.into(),
-                            state: "done".into(),
-                            phase: "complete".into(),
-                            error: String::new(),
-                        }),
-                        engine: Some(status_of(o)),
-                    }
-                } else {
-                    statuses(o)
-                }
-            },
-        );
-        eprintln!("plan beside: {runs} runs");
-        assert!(runs > 40);
-    }
-
-    fn happy_image() -> (String, Statuses) {
-        let mut f = Fake::new(image_script());
-        let mut d = Driver::start(ImageUpdate::new(
-            image_request("immich", Some("v1.1.0")),
-            image_pins(),
-            site(),
-        ));
-        let Progress::Finished(o) = d.run(&mut f) else {
-            panic!()
-        };
-        (
-            trace(&image_header(), d.journal(), &watch_steps),
-            statuses(&o),
-        )
-    }
-
-    #[test]
-    fn a_different_step_is_named_where_it_differs() {
-        let (t, st) = happy_image();
-        // The verb committed with another message.
-        let changed: Vec<String> = t
-            .lines()
-            .map(|l| l.replace("Applied from daedalus by alice.", "Applied by bob."))
-            .collect();
-        let v = compare(&changed.join("\n"), &st, ere);
-        let Verdict::Differ { at, detail } = v else {
-            panic!("{v:?}")
-        };
-        assert_eq!(detail, "commit: message differ");
-        let steps: Vec<&str> = t.lines().skip(1).collect();
-        assert!(steps[at].contains("\"commit\""));
-
-        // The verb pulled a reference the machine never resolved.
-        let pulled = t.replacen("@sha256:bbbb", "@sha256:eeee", 1);
-        let v = compare(&pulled, &st, ere);
-        assert!(
-            matches!(&v, Verdict::Differ { detail, .. } if detail == "pull: reference differ"),
-            "{v:?}"
-        );
-
-        // The verb skipped the health baseline.
-        let skipped: Vec<&str> = t
-            .lines()
-            .filter(|l| !l.contains("health-baseline"))
-            .collect();
-        let v = compare(&skipped.join("\n"), &st, ere);
-        assert!(
-            matches!(&v, Verdict::Differ { detail, .. } if detail == "the machine asks for health-baseline, the verb ran switch"),
-            "{v:?}"
-        );
-    }
-
-    #[test]
-    fn an_unfinished_run_is_cut_and_a_wrong_end_differs() {
-        let (t, st) = happy_image();
-        let lines: Vec<&str> = t.lines().collect();
-        let v = compare(&lines[..lines.len() - 3].join("\n"), &st, ere);
-        assert!(matches!(v, Verdict::Cut { .. }), "{v:?}");
-
-        let mut other = st.clone();
-        other.own.as_mut().unwrap().phase = "no-change".into();
-        let v = compare(&t, &other, ere);
-        assert!(
-            matches!(&v, Verdict::Differ { detail, .. } if detail.contains("done/complete")),
-            "{v:?}"
-        );
-
-        let mut stale = st.clone();
-        stale.own.as_mut().unwrap().id = "run-0".into();
-        assert!(matches!(compare(&t, &stale, ere), Verdict::Invalid { .. }));
-        assert!(matches!(compare("", &st, ere), Verdict::Invalid { .. }));
-        assert!(matches!(
-            compare(&lines[1..].join("\n"), &st, ere),
-            Verdict::Invalid { .. }
-        ));
-    }
-
-    #[test]
-    fn a_wrong_watchdog_step_is_found_inside_it() {
-        let mut f = Fake::new(engine_script());
-        let mut d = Driver::start(engine_make());
-        let Progress::Finished(o) = d.run(&mut f) else {
-            panic!()
-        };
-        let st = statuses(&o);
-        let good = trace(&engine_header(), d.journal(), &watch_steps);
-        assert!(matches!(compare(&good, &st, ere), Verdict::Match { .. }));
-        // The verb probed another address.
-        let bad: Vec<String> = good
-            .lines()
-            .map(|l| {
-                if l.contains("\"t\":\"watch\"") {
-                    l.replace(URL, "https://elsewhere.example.org/")
-                } else {
-                    l.to_string()
-                }
-            })
-            .collect();
-        let bad = bad.join("\n");
-        let v = compare(&bad, &st, ere);
-        assert!(matches!(v, Verdict::Differ { .. }), "{v:?}");
-        // The verb ended between its switch and its report.
-        let cut: Vec<&str> = good.lines().collect();
-        let n = cut.iter().position(|l| l.contains("\"watchdog\"")).unwrap();
-        let v = compare(&cut[..n].join("\n"), &st, ere);
-        assert!(matches!(v, Verdict::Cut { .. }), "{v:?}");
-    }
-
-    #[test]
-    fn the_live_registry_reads() {
-        // The registry nix renders: a hand-moved base has nulls.
-        let pins: Pins = serde_json::from_str(
-            r#"{"app-node":{"ceremony":null,"containers":["app"],"digest":"sha256:d1","label":null,"local":true,"lockstep":[],"pinnedIn":{"path":"Dockerfile","repo":"engine"},"repo":"docker.io/library/node","tag":"26-slim","updatable":false},
-                "x":{"ceremony":null,"digest":null,"label":null,"majorCeremony":null,"repo":null,"tag":null,"updatable":false,"local":true,"pinnedIn":{"path":"x.nix","repo":"config"}}}"#,
-        )
-        .unwrap();
-        assert_eq!(pins["app-node"].label, "");
-        assert_eq!(pins["x"].digest, "");
-    }
-
-    /// Traces the bash verbs wrote (nix/tests/host-scripts: a Claude Code
-    /// pin whose push is refused; a pin that lands and its engine half,
-    /// which stops in validating), their temp paths and clocks scrubbed.
-    /// The header of the first is added by hand: the engine verb writes it,
-    /// and that case runs the pin alone.
-    #[test]
-    fn traces_the_verbs_wrote_replay_as_their_plans() {
-        let status = |s: &str| Some(serde_json::from_str::<Status>(s).unwrap());
-        let refused = compare(
-            include_str!("fixtures/claude-refused-push.trace.jsonl"),
-            &Statuses {
-                own: status(include_str!("fixtures/claude-refused-push.status.json")),
-                engine: None,
-            },
-            ere,
-        );
-        assert_eq!(refused, Verdict::Match { steps: 19 });
-        let landed = compare(
-            include_str!("fixtures/claude-then-engine.trace.jsonl"),
-            &Statuses {
-                own: status(include_str!("fixtures/claude-then-engine.pin-status.json")),
-                engine: status(include_str!(
-                    "fixtures/claude-then-engine.engine-status.json"
-                )),
-            },
-            ere,
-        );
-        assert_eq!(landed, Verdict::Match { steps: 17 });
-    }
+#[test]
+fn the_live_registry_reads() {
+    // The registry nix renders: a hand-moved base has nulls.
+    let pins: Pins = serde_json::from_str(
+        r#"{"app-node":{"ceremony":null,"containers":["app"],"digest":"sha256:d1","label":null,"local":true,"lockstep":[],"pinnedIn":{"path":"Dockerfile","repo":"engine"},"repo":"docker.io/library/node","tag":"26-slim","updatable":false},
+            "x":{"ceremony":null,"digest":null,"label":null,"majorCeremony":null,"repo":null,"tag":null,"updatable":false,"local":true,"pinnedIn":{"path":"x.nix","repo":"config"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(pins["app-node"].label, "");
+    assert_eq!(pins["x"].digest, "");
 }

@@ -339,7 +339,6 @@ fn verdict(
     // unresolved rollback or push must keep its claim across restart.
     if s.get("uncertain")
         .is_some_and(|v| v.as_bool() != Some(false))
-        || field("error").starts_with("Update interrupted or recovery incomplete")
     {
         return None;
     }
@@ -349,10 +348,7 @@ fn verdict(
             matches!(field("phase"), "complete" | "no-change"),
             s.clone(),
         )),
-        "failed"
-            if !field("error").trim().is_empty()
-                && !field("error").starts_with("the host agent died") =>
-        {
+        "failed" if !field("error").trim().is_empty() => {
             Some((Observation::NotApplied, false, s.clone()))
         }
         _ => None,
@@ -649,17 +645,9 @@ mod tests {
             verdict("r", true, Some(&failed)),
             Some((Observation::NotApplied, false, _))
         ));
-        let died =
-            s(r#"{"id":"r","state":"failed","error":"the host agent died during \"switch\""}"#);
-        assert!(verdict("r", true, Some(&died)).is_none());
-        for lost in [
-            s(r#"{"id":"r","state":"failed","uncertain":true}"#),
-            s(
-                r#"{"id":"r","state":"failed","error":"Update interrupted or recovery incomplete. Inspect the run journal."}"#,
-            ),
-        ] {
-            assert!(verdict("r", true, Some(&lost)).is_none());
-        }
+        // The reaper's word, or a driver whose last step gave no answer.
+        let lost = s(r#"{"id":"r","state":"failed","error":"interrupted","uncertain":true}"#);
+        assert!(verdict("r", true, Some(&lost)).is_none());
         assert!(verdict("other", true, Some(&done)).is_none());
         assert!(verdict("r", false, Some(&done)).is_none());
         assert!(verdict("r", true, None).is_none());
