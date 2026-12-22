@@ -111,6 +111,14 @@ export function lightFacts(n: NodeRow, osLabel: string): Fact[] {
         ]),
     { k: 'Link', v: <LightLink n={n} /> },
     {
+      k: 'Page',
+      v: (
+        <Link to="/c/$category" params={{ category: 'system' }} search={{ machine: n.id }}>
+          Open
+        </Link>
+      ),
+    },
+    {
       k: 'Facts read',
       v:
         d === null ? (

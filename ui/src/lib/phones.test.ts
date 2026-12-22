@@ -7,6 +7,7 @@ afterEach(() => {
 
 const phone = {
   id: 'ab',
+  node: '0123456789abcdef',
   username: 'ana',
   name: 'Ana’s iPhone',
   level: 'look',

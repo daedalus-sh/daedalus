@@ -11,7 +11,6 @@ import {
   type Phones as PhoneList,
   phones,
 } from '../../../lib/phones'
-import { Ago } from '../../ago'
 import { ArmedConfirm } from '../../armed-confirm'
 import { usePoll } from '../../poll'
 import { CELL_NAME, CELL_SUB, TABLE_ROW } from '../../table'
@@ -34,19 +33,20 @@ import { AddPhone } from './add-phone'
 import { MachineRow } from './machine-section'
 import { WatchRow } from './watch'
 
-// Every phone and tablet, under the person it belongs to: the ones that
-// joined with a code (lib/phones.ts), then the ones from before codes had an
-// approval, which are rows of the machines table (lib/agent/light.ts) and
-// keep that row, its watch and its Revoke.
+// Every phone and tablet, one row each with its facts and its watch: a row of
+// machine.list (lib/agent/light.ts), whichever way it joined. What a phone
+// paired with a code may do, and its Revoke, are an owner's and come from
+// their own list (lib/phones.ts), joined here by machine id. One from before
+// codes keeps a machine's decision.
 
 const REVOKE_MS = 10_000
 
 export function Phones({
-  old,
+  rows,
   lanDomain,
   openId,
 }: {
-  old: Machine[]
+  rows: Machine[]
   lanDomain: string
   openId: string | undefined
 }) {
@@ -80,10 +80,11 @@ export function Phones({
   const moving = step === 'open' || step === 'waiting' || step === 'approved'
   usePoll(load, moving ? 2_000 : 30_000, ready !== null)
 
-  const count = (ready?.phones.length ?? 0) + old.length
-  const byPerson = [...(ready?.phones ?? [])].sort(
-    (a, b) => a.username.localeCompare(b.username) || a.name.localeCompare(b.name),
-  )
+  const access = (id: string) => ready?.phones.find((p) => p.node === id && !p.leaving) ?? null
+  const known = new Set(rows.map((m) => m.node?.id))
+  // Revoked and still being cleaned up, or joined and not heard from yet.
+  const rest = (ready?.phones ?? []).filter((p) => p.leaving || !known.has(p.node))
+  const count = rows.length + rest.length
   return (
     <Section
       id="phones"
@@ -92,14 +93,13 @@ export function Phones({
       aside={count === 0 ? undefined : `${String(count)} phone${count === 1 ? '' : 's'}`}
       body={
         <>
-          {(byPerson.length > 0 || old.length > 0) && (
+          {count > 0 && (
             <ul className="m-0 list-none p-0">
-              {byPerson.map((p) => (
-                <PhoneRow key={p.id} p={p} onChanged={load} />
-              ))}
-              {old.map((m) => {
+              {rows.map((m) => {
                 if (m.node === null) return null
                 const watch = accessoryOf(m.node)
+                const paired = m.node.paired === true
+                const p = paired ? access(m.node.id) : null
                 return (
                   <Fragment key={m.node.id}>
                     <MachineRow
@@ -107,11 +107,35 @@ export function Phones({
                       lanDomain={lanDomain}
                       open={openId === m.node.id}
                       askSantree={false}
+                      access={
+                        paired
+                          ? {
+                              who: p?.username ?? null,
+                              controls: p !== null && <Access key={p.id} p={p} onChanged={load} />,
+                            }
+                          : undefined
+                      }
                     />
-                    {watch !== null && <WatchRow w={watch} open={openId === watch.id} />}
+                    {watch !== null && (
+                      <WatchRow w={watch} open={openId === watch.id} fixed={paired} />
+                    )}
                   </Fragment>
                 )
               })}
+              {rest.map((p) => (
+                <li key={p.id} className={`${TABLE_ROW} flex flex-col gap-3 px-5 py-3`}>
+                  <span className="flex min-w-0 flex-col">
+                    <span className={CELL_NAME}>{p.name}</span>
+                    <span className={CELL_SUB}>
+                      {p.username}
+                      {p.leaving
+                        ? ' · revoked, its tunnel is still being removed'
+                        : ' · it has not reported yet'}
+                    </span>
+                  </span>
+                  {!p.leaving && <Access p={p} onChanged={load} />}
+                </li>
+              ))}
             </ul>
           )}
           {owner === false ? (
@@ -140,7 +164,8 @@ export function Phones({
   )
 }
 
-function PhoneRow({ p, onChanged }: { p: Phone; onChanged: () => void }) {
+/** What a phone may do, and its Revoke: an owner's to change. */
+function Access({ p, onChanged }: { p: Phone; onChanged: () => void }) {
   const id = useId()
   const { run, busy, error, notice } = useAction()
   const [armed, arm, disarm] = useArmed(REVOKE_MS)
@@ -165,44 +190,24 @@ function PhoneRow({ p, onChanged }: { p: Phone; onChanged: () => void }) {
     )
 
   return (
-    <li className={`${TABLE_ROW} flex flex-col gap-3 px-5 py-3`}>
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="flex min-w-0 flex-1 basis-48 flex-col">
-          <span className={CELL_NAME}>{p.name}</span>
-          <span className={CELL_SUB}>
-            {p.username}
-            {' · '}
-            {p.leaving ? (
-              'revoked, its tunnel is still being removed'
-            ) : p.seenAt === null ? (
-              'not used yet'
-            ) : (
-              <>
-                last seen <Ago at={p.seenAt * 1000} />
-              </>
-            )}
-          </span>
-        </span>
-        {!p.leaving && (
-          <>
-            <Picker
-              aria-label={`What ${p.name} can do`}
-              value={p.level ?? ''}
-              placeholder="Can do nothing"
-              options={LEVEL_OPTIONS}
-              disabled={busy}
-              className={`${CONTROL_H} w-44`}
-              onChange={(v) => {
-                if (v === p.level) return
-                if (v === 'act') setRaising(true)
-                else level('look')
-              }}
-            />
-            <Button size="sm" variant="outline" disabled={busy || armed} onClick={arm}>
-              Revoke
-            </Button>
-          </>
-        )}
+        <Picker
+          aria-label={`What ${p.name} can do`}
+          value={p.level ?? ''}
+          placeholder="Can do nothing"
+          options={LEVEL_OPTIONS}
+          disabled={busy}
+          className={`${CONTROL_H} w-44`}
+          onChange={(v) => {
+            if (v === p.level) return
+            if (v === 'act') setRaising(true)
+            else level('look')
+          }}
+        />
+        <Button size="sm" variant="outline" disabled={busy || armed} onClick={arm}>
+          Revoke
+        </Button>
       </div>
       {raising && (
         <form
@@ -254,7 +259,6 @@ function PhoneRow({ p, onChanged }: { p: Phone; onChanged: () => void }) {
           onConfirm={() => {
             disarm()
             run(() => post('phones/revoke', { id: p.id }), {
-              invalidate: false,
               notice: (v) =>
                 isRecord(v) && v.tunnelRemoved === true
                   ? 'Revoked.'
@@ -267,6 +271,6 @@ function PhoneRow({ p, onChanged }: { p: Phone; onChanged: () => void }) {
       )}
       {error !== null && <p className={ERROR_NOTE}>{error}</p>}
       {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
-    </li>
+    </div>
   )
 }

@@ -14,6 +14,8 @@ export const LEVEL_OPTIONS: { value: Level; label: string }[] = [
 
 export type Phone = {
   id: string
+  /** Its machine id: the row and the page it has once it has reported. */
+  node: string
   username: string
   name: string
   /** Null for a grant made with no level: it may do nothing. */
@@ -41,11 +43,12 @@ const levelOf = (v: unknown): Level | null => (v === 'look' || v === 'act' ? v :
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null)
 
 function phoneOf(v: unknown): Phone[] {
-  if (!isRecord(v) || typeof v.id !== 'string') return []
+  if (!isRecord(v) || typeof v.id !== 'string' || typeof v.node !== 'string') return []
   if (typeof v.username !== 'string' || typeof v.name !== 'string') return []
   return [
     {
       id: v.id,
+      node: v.node,
       username: v.username,
       name: v.name,
       level: levelOf(v.level),

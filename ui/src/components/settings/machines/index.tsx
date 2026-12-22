@@ -74,7 +74,7 @@ export function Machines({ d }: { d: MachinesData }) {
   const waiting = d.machines.filter((m) => m.node === null).length
   // Phones have their own section: this table is the computers.
   const rows = d.machines.filter((m) => m.node?.light !== true)
-  const old = d.machines.filter((m) => m.node?.light === true)
+  const phones = d.machines.filter((m) => m.node?.light === true)
   const count = rows.length
   return (
     <div className={SECTIONS}>
@@ -126,7 +126,7 @@ export function Machines({ d }: { d: MachinesData }) {
         }
       />
 
-      <Phones old={old} lanDomain={d.lanDomain} openId={search.node} />
+      <Phones rows={phones} lanDomain={d.lanDomain} openId={search.node} />
 
       {d.unknownRuns.length > 0 && (
         <Section

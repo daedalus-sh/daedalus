@@ -56,6 +56,8 @@ export type NodeRow = {
   lastSeenAgo: number
   /** A phone or tablet (lib/agent/light.ts): connected while its app is open, and briefly when iOS wakes it to report. */
   light: boolean
+  /** A phone paired with a code: its level and its revocation are an owner's (lib/phones.ts), and no machine's decision is for it. */
+  paired?: true
   /** What a light node last said about itself; null for every other machine. */
   device: DeviceFacts | null
 }

@@ -137,8 +137,11 @@ function WatchName({ w }: { w: Accessory }) {
   )
 }
 
-/** One watch: the row, and — open — its facts, its name and who reports it. */
-export function WatchRow({ w, open }: { w: Accessory; open: boolean }) {
+/**
+ * One watch: the row, and — open — its facts, its name and who reports it.
+ * With a phone paired with a code it goes by the name it reports (`fixed`).
+ */
+export function WatchRow({ w, open, fixed }: { w: Accessory; open: boolean; fixed: boolean }) {
   return (
     <li className={cn(TABLE_ROW, 'block min-h-0 py-0', open && OPEN)}>
       <Summary
@@ -159,7 +162,7 @@ export function WatchRow({ w, open }: { w: Accessory; open: boolean }) {
       {open && (
         <div className="cursor-auto">
           <Facts facts={factsOf(w)} />
-          <WatchName w={w} />
+          {!fixed && <WatchName w={w} />}
           <Band>
             <p className={NOTE_SHOWN}>
               Reported by {w.phone.name}: a watch holds no key and no link of its own, so the box

@@ -165,12 +165,15 @@ export function MachineRow({
   lanDomain,
   open,
   askSantree,
+  access,
 }: {
   m: Machine
   lanDomain: string
   open: boolean
   /** The page was opened to turn santree on for this machine. */
   askSantree: boolean
+  /** A phone paired with a code: whose it is, and what an owner may change, in place of a machine's decision and policy. */
+  access?: { who: string | null; controls: ReactNode }
 }) {
   const n = m.node
   if (n === null) return null
@@ -254,7 +257,7 @@ export function MachineRow({
         name={n.name}
         sub={
           n.light ? (
-            lightSub(n, osName(n.os))
+            [access?.who, lightSub(n, osName(n.os))].filter(Boolean).join(' · ')
           ) : (
             <>
               {edition}
@@ -276,9 +279,9 @@ export function MachineRow({
               <p className={ERROR_NOTE}>The hold failed: {s.hold_error}</p>
             )}
             <TrustNote link={s?.controller ?? null} />
-            <Decision m={m} />
+            {access === undefined ? <Decision m={m} /> : access.controls}
           </Band>
-          {n.state === 'approved' && (
+          {n.state === 'approved' && access === undefined && (
             <Policy
               n={n}
               shape={m.shape}
