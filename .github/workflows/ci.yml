@@ -5,9 +5,8 @@
 # the box is down, and the repo is public, so hosted minutes cost nothing.
 #
 # What each job proves:
-#   app        frozen install, route generation + tsc, biome, vitest, the
-#              controller's browser build, and that src/host/schema.ts and
-#              drizzle/ agree
+#   app        frozen install, route generation + tsc, biome, vitest and the
+#              controller's browser build
 #   nix        `nix flake check` — formatting and lint over every .nix file,
 #              the test hosts under nix/tests evaluated as whole systems, and
 #              the host agents' scripts built, which shellchecks them
@@ -101,23 +100,6 @@ jobs:
       - name: Verify browser, MCP and Swift operation contracts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node ../controller-web/catalog.mjs
-
-      # drizzle.config.ts refuses to load without a DATABASE_URL; `check` and
-      # `generate` never connect, so an address nothing listens on is enough.
-      # A schema edit without its migration makes `generate` write a new file,
-      # and that file is the failure.
-      - name: Migrations match the schema
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          DATABASE_URL: postgres://ci@127.0.0.1:1/ci
-        run: |
-          pnpm exec drizzle-kit check
-          pnpm exec drizzle-kit generate </dev/null
-          if [ -n "$(git status --porcelain -- drizzle)" ]; then
-            git status --short -- drizzle
-            echo "::error file=app/src/host/schema.ts::schema.ts changed without a migration. Run pnpm exec drizzle-kit generate in app/ and commit app/drizzle/."
-            exit 1
-          fi
 
   nix:
     name: Nix (format, lint, module shape)

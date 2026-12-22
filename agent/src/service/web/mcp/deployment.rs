@@ -1,5 +1,5 @@
 //! host/mcp/server.ts deployment reads. Browser summaries omit columns,
-//! the MCP build and deployment tools return the underlying Drizzle rows.
+//! the MCP build and deployment tools return the underlying rows.
 use super::super::{
     daily, deploy,
     operations::{Context, OpError},

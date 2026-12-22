@@ -86,7 +86,7 @@
 
       # `env` is a LIST of {key, value, note} rather than an attrset: the note is
       # the reason a flag is set the way it is, and would otherwise be lost in
-      # the round-trip through the database. daedalus renders it next to the
+      # the round-trip through the store. daedalus renders it next to the
       # value; nix only needs the pair.
       env = lib.listToAttrs (map (e: lib.nameValuePair e.key e.value) a.env);
     }

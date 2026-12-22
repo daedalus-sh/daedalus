@@ -31,6 +31,6 @@ engineStrict: true
 # blocked, which is the point — a compromised transitive dependency cannot run
 # code at install time.
 allowBuilds:
-  esbuild: true # bundler binary behind drizzle-kit
+  esbuild: true # the bundler behind tsx, which @tanstack/router-cli runs
   lightningcss: true # Vite's CSS transformer ships a native binary
   "@tailwindcss/oxide": true # Tailwind 4's Rust scanner ships a native binary

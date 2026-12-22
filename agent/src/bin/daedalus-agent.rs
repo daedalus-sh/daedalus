@@ -145,9 +145,6 @@ fn outcome(args: &[String]) -> Result<()> {
 fn access_cmd(args: &[String]) -> Result<()> {
     #[cfg(target_os = "linux")]
     if let [cmd, action] = args {
-        if cmd == "enrollment" {
-            return daedalus_agent::controller::enrollment::transfer::run(action);
-        }
         // The MCP tokens' one-time handoff to the store (wave 6.9.4).
         if cmd == "mcp" {
             return daedalus_agent::controller::mcp_handoff::run(action);

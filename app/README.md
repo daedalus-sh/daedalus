@@ -9,8 +9,6 @@ on a server.
   types.
 - `src/host/**`, `src/core/**` and `src/lib/**` hold the types and the pure
   helpers the pages share.
-- `src/host/schema.ts` and `drizzle/` describe the old Postgres database,
-  which nothing here opens.
 
 Elsewhere: [`../AGENTS.md`](../AGENTS.md) for the dev loop,
 [`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the checks,

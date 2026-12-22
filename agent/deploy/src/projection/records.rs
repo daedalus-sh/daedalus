@@ -1,4 +1,4 @@
-//! Drizzle column order in host/schema.ts. MCP exposes the original rows,
+//! The rows in the column order of the first store (Postgres). MCP exposes the original rows,
 //! including nullable phase and timings. BuildRow normalizes both, so keep
 //! the original images from the same checkpoint as the registry.
 use super::*;

@@ -1,8 +1,7 @@
 //! MCP token ownership. While Node owns the family (`Executor::Legacy`) the
 //! store only compares: the caller holds the legacy writer barrier across
-//! both reads, comparison and resume (the Postgres gate of
-//! `app/drizzle/0037_mcp_token_handoff.sql`, which also stops use stamps). A
-//! SQLite pause alone cannot stop a Postgres writer. After the transfer
+//! both reads, comparison and resume, and stops use stamps. A SQLite pause
+//! alone cannot stop that writer. After the transfer
 //! (wave 6.9.4, `controller/mcp_handoff.rs`) the store alone authenticates,
 //! issues, revokes and stamps, and the witness beside it keeps revocations
 //! across a restored store. The gateway principal is never in these rows.

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { NodePolicy } from '../../host/schema'
+import type { NodePolicy } from '../../host/node-policy'
 import {
   accessoryIdOf,
   accessoryNamePatch,

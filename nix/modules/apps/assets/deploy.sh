@@ -171,7 +171,7 @@ old_id=$running
 # $STATE holds only the LATEST result, overwritten every time, so on its own
 # there is no history: daedalus could say what is running but never what ran
 # before, when, or for how long. This appends one JSON line per real deploy to
-# $STATE.log, which daedalus ingests into Postgres for its Deployments view.
+# $STATE.log, which the controller reads into its store for its Deployments view.
 #
 # Written HERE rather than by daedalus because most deploys never touch it —
 # the 2-minute timer and a manual `systemctl start` both land in this script.

@@ -202,13 +202,6 @@ in
       healthPath = "/api/healthz";
     };
 
-    # Its Postgres database, which nothing here opens any more: kept, with its
-    # data, until it is dropped (Daedalus 1.0 wave 6.10.3).
-    fleet.appDatabases.daedalus = {
-      consumers = [ ];
-      extensions = config.fleet.modules.apps.postgresExtensions.daedalus or [ ];
-    };
-
     # The census asks the control plane whether it answers, and whether a
     # build or an Apply has run for longer than any finishes in
     # (platform/census).

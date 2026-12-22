@@ -68,10 +68,9 @@ files, the controller (`agent/`) serves them and answers every operation.
   `infrastructure/`.
 - `src/host/`, `src/core/`, `src/lib/` — the types of what the controller
   answers and the pure helpers pages share. `src/host/controller/generated/`
-  is written by `agent/gate.sh gen`; never edit it. `src/host/schema.ts` and
-  `drizzle/` are the record of the old Postgres database.
-- `src/host/boundary.test.ts` fails when a file reaches a `node:` module, the
-  database, `process.env` or `import.meta.env.VITE_*`.
+  is written by `agent/gate.sh gen`; never edit it.
+- `src/host/boundary.test.ts` fails when a file reaches a `node:` module,
+  `process.env` or `import.meta.env.VITE_*`.
 
 ## Data-flow rules
 

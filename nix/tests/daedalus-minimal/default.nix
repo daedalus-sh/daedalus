@@ -10,7 +10,7 @@
 #   registry  the image every app runs is pulled from it
 #   traefik   publishes the control plane's hostname
 #   pocket-id gates it (forward-auth)
-#   app-db    holds its database
+#   app-db    holds the apps' databases
 #   gatus     not the control plane's: the example site's `modules.web` names
 #             it, and a site entry for a hostname nobody publishes is refused
 # and the browser sign-in is `only` (6.4.5), so that mode evaluates too.

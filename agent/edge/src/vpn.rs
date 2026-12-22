@@ -173,7 +173,7 @@ impl Binding {
     }
     // None is a failure to observe. Some(None) means all three identifiers
     // are absent. A recycled id, address or key requires reconciliation.
-    fn legacy_row(&self, id: u64, ip: Ipv4Addr, key: Option<&str>) -> Option<Option<String>> {
+    fn legacy_row(&self, id: u64, ip: Ipv4Addr, key: &str) -> Option<Option<String>> {
         let inventory = self.inventory()?;
         let mut found = None;
         for row in inventory["inventory"].as_array()? {
@@ -184,13 +184,8 @@ impl Binding {
             if !valid_key(peer) {
                 return None;
             }
-            if candidate == id || addr == ip || key == Some(peer) {
-                if found.is_some()
-                    || candidate != id
-                    || addr != ip
-                    || !legacy
-                    || key.is_some_and(|k| k != peer)
-                {
+            if candidate == id || addr == ip || key == peer {
+                if found.is_some() || candidate != id || addr != ip || !legacy || key != peer {
                     return None;
                 }
                 found = Some(peer.to_owned());
@@ -226,22 +221,15 @@ impl Binding {
         let id = id as u64;
         let payload = &frame[53..];
         match frame[4] {
-            3 if payload == [0; 44] => {
-                let peer = self.legacy_row(id, ip, None)??;
-                // Require a working kernel probe during both observations.
-                // Disabled clients may legitimately be absent.
-                self.present(&peer)?;
-                Some(peer.into_bytes())
-            }
             4 => {
                 let key = std::str::from_utf8(payload).ok()?;
                 if !valid_key(key) {
                     return None;
                 }
-                if self.legacy_row(id, ip, Some(key))?.is_some() {
+                if self.legacy_row(id, ip, key)?.is_some() {
                     self.conditional_delete(id, ip, key, None)?;
                 }
-                if self.legacy_row(id, ip, Some(key))?.is_some() || self.present(key)? {
+                if self.legacy_row(id, ip, key)?.is_some() || self.present(key)? {
                     return None;
                 }
                 Some(b"absent".to_vec())

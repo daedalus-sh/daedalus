@@ -3,7 +3,7 @@ import type { ModelMode } from './kinds'
 // What the operator says about one provider model: the name the gateway
 // exposes it under, whether to expose it at all, and a mode when the
 // provider's labels got it wrong. Stored per node in the node's policy
-// (`providers.<kind>.models[<id>]`, host/schema.ts) and, for this box's own
+// (`providers.<kind>.models[<id>]`, host/node-policy.ts) and, for this box's own
 // provider, under the settings key `providers.box`; read by the gateway sync
 // and by the AI page. Pure: the sync and Settings › Machines share it.
 

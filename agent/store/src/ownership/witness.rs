@@ -2,7 +2,6 @@
 //! store. An interrupted operation leaves enrollment quarantined. Only an
 //! explicit reconciliation may recover it. Never reseed on startup.
 use super::*;
-mod handoff;
 pub mod repair;
 use std::{
     fs::{self, File, OpenOptions},

@@ -1,4 +1,4 @@
-import type { NodePolicy, NodeState } from '../../host/schema'
+import type { NodePolicy, NodeState } from '../../host/node-policy'
 import type { DeviceAccessory, DeviceFacts } from './light'
 import { hasControlChar } from './policy'
 

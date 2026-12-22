@@ -510,7 +510,7 @@ in
             # in it, and nothing has to be re-plumbed here.
             #
             # A list, not an attrset, because the registry round-trips through
-            # daedalus's database where these rows are ordered and `id` is a
+            # daedalus's store where these rows are ordered and `id` is a
             # column — the same reason `env` is a list of {key, value}.
             tasks = lib.mkOption {
               type = lib.types.listOf (

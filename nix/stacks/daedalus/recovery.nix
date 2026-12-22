@@ -1,7 +1,7 @@
 # recovery — wave 6.4.4: the two ways back in after losing every device, for
 # the controller's own browser sign-in (access.nix; agent/people/src/
 # recovery.rs). One of the daedalusModules (flake.nix); on whenever that
-# sign-in is, and needs nothing of Pocket ID, Postgres or Node.
+# sign-in is, and needs nothing of Pocket ID.
 #
 # - The recovery key is the controller's alone: made at the first owner's
 #   setup and on an owner's request, shown once in the browser.

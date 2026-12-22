@@ -68,7 +68,7 @@ fn retry_every_paused_import_boundary() -> Result<()> {
 }
 
 #[test]
-fn return_requires_witnessed_withdrawal_provider_observation_and_fresh_comparison() -> Result<()> {
+fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
     let dir = std::env::temp_dir()
         .canonicalize()?
         .join(format!("legacy-{}", std::process::id()));
@@ -126,7 +126,6 @@ fn return_requires_witnessed_withdrawal_provider_observation_and_fresh_compariso
         assert!(s.preserved_machine(f, &"1".repeat(64))?.is_none());
         Ok(())
     })?;
-    assert!(s.pause_enrollment_for_return(&witness, f).is_err());
     s.witnessed_enrollment(&witness, f, |s| {
         let mut t = s
             .withdrawn_tunnels(f)?
@@ -137,28 +136,7 @@ fn return_requires_witnessed_withdrawal_provider_observation_and_fresh_compariso
         t.binding.peer = peer().peer;
         s.acknowledge_tunnel_removal(f, &t)
     })?;
-    let before = fs::read(witness.join("current"))?;
-    s.pause_enrollment_for_return(&witness, f)?;
-    assert!(s.with_current_sessions(&witness, f, |_| Ok(())).is_err());
-    let after = fs::read(witness.join("current"))?;
-    fs::write(witness.join("current"), before)?;
-    assert!(s.enrollment_return_plan(&witness, f, fixture()).is_err());
-    fs::write(witness.join("current"), after)?;
-    let plan = s.enrollment_return_plan(&witness, f, fixture())?;
-    assert_eq!(plan.remove_codes, [1]);
-    assert_eq!(plan.spent, [(2, "7".into())]);
-    assert_eq!(plan.remove_tokens, [ID]);
-    assert_eq!(plan.remove_tunnels, [ID]);
-    assert!(s.finish_enrollment_return(&witness, f, &fixture()).is_err());
-    let mut current = fixture();
-    current.node_tokens.clear();
-    current.node_tunnels.clear();
-    current.enroll_codes.clear();
-    current.node_pair_tickets[0].spent_at = Some(7);
-    let target = s.finish_enrollment_return(&witness, f, &current)?;
-    assert_eq!(target.executor, Executor::Legacy);
-    assert_eq!(target.generation, 3);
-    assert!(!s.has_enrollment_witness()?);
+    assert!(s.withdrawn_tunnels(f)?.is_empty());
     assert!(s.stage_enrollment("epoch", &fixture(), &fixture()).is_err());
     drop(s);
     fs::remove_dir_all(dir)?;

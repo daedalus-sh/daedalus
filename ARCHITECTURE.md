@@ -485,10 +485,6 @@ The store is bounded by the scheduler's hourly sweep
 (`agent/deploy/src/scheduler.rs`): deliveries go after 7 days, a finished
 build's detail after 30 (the row stays), deploys after a year.
 
-A Postgres database named `daedalus` still exists on a box that ran the older
-control plane. Nothing in the pages reads it; `app/src/host/schema.ts` and
-`app/drizzle/` are its record.
-
 ---
 
 ## Trust boundaries

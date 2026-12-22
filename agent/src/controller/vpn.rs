@@ -5,10 +5,7 @@ use anyhow::{ensure, Result};
 use daedalus_core::invitation::Purpose;
 use daedalus_core::tunnel::{parse_wg_key, wg_key};
 use daedalus_store::{
-    ownership::{
-        enrollment::handoff::bindings::{LegacyClient, LegacyPeer},
-        Fence,
-    },
+    ownership::{enrollment::handoff::bindings::LegacyPeer, Fence},
     Store,
 };
 use std::{
@@ -106,68 +103,27 @@ impl Provider {
     }
 
     // VP02 binds the imported full application identity and its derived
-    // node id to the provider id and IPv4. Lookup never supplies the expected
-    // peer. Only withdrawal may carry a previously observed key.
-    fn legacy(&self, client: &LegacyClient, peer: Option<&[u8; 32]>) -> Result<Zeroizing<Vec<u8>>> {
+    // node id to the provider id, the IPv4 and the peer key sealed at import.
+    fn legacy(&self, client: &LegacyPeer) -> Result<Zeroizing<Vec<u8>>> {
         let digest = crate::identity::digest(&client.identity);
         ensure!(
             client.identity != [0; 32]
                 && crate::identity::node_id_of(&client.identity) == client.node_id
                 && client.client_id > 0
                 && !client.address.is_unspecified()
-                && peer.is_none_or(|key| *key != [0; 32] && key != &client.identity),
+                && client.peer != [0; 32]
+                && client.peer != client.identity,
             "invalid machine binding"
         );
         let mut frame = [0; 97];
         frame[..4].copy_from_slice(b"VP02");
-        frame[4] = if peer.is_some() { 4 } else { 3 };
+        frame[4] = 4;
         frame[5..37].copy_from_slice(&client.identity);
         frame[37..45].copy_from_slice(&digest[..8]);
         frame[45..49].copy_from_slice(&client.client_id.to_be_bytes());
         frame[49..53].copy_from_slice(&client.address.octets());
-        if let Some(key) = peer {
-            frame[53..].copy_from_slice(wg_key(key).as_bytes());
-        }
+        frame[53..].copy_from_slice(wg_key(&client.peer).as_bytes());
         self.send(&frame)
-    }
-
-    /// Read through the current authority and witness. Inventory is for
-    /// comparison only and never conveys permission to delete a client.
-    pub fn legacy_inventory(&self, store: &Store, f: Fence) -> Result<Vec<LegacyPeer>> {
-        store
-            .legacy_inventory(f)?
-            .into_iter()
-            .map(|c| {
-                let reply = self.legacy(&c, None)?;
-                let key = std::str::from_utf8(&reply)
-                    .map_err(|_| anyhow::anyhow!("invalid provider key"))?;
-                let peer =
-                    parse_wg_key(key).map_err(|_| anyhow::anyhow!("invalid provider key"))?;
-                ensure!(
-                    peer != [0; 32] && peer != c.identity && wg_key(&peer) == key,
-                    "invalid provider key"
-                );
-                Ok(LegacyPeer {
-                    node_id: c.node_id,
-                    identity: c.identity,
-                    client_id: c.client_id,
-                    address: c.address,
-                    peer,
-                })
-            })
-            .collect()
-    }
-
-    /// Called once inside witnessed_enrollment. Independently re-read every
-    /// peer before sealing the reviewed inventory in the store.
-    pub fn bind_legacy_peers(
-        &self,
-        store: &mut Store,
-        f: Fence,
-        reviewed: &[LegacyPeer],
-    ) -> Result<()> {
-        let actual = self.legacy_inventory(store, f)?;
-        store.bind_legacy_peers(f, reviewed, &actual)
     }
 
     /// Under witnessed_enrollment, read only immutable bindings for machines
@@ -177,15 +133,8 @@ impl Provider {
         let pending = store.withdrawn_tunnels(f)?;
         let mut complete = 0;
         for t in pending {
-            let b = &t.binding;
-            let client = LegacyClient {
-                node_id: b.node_id.clone(),
-                identity: b.identity,
-                client_id: b.client_id,
-                address: b.address,
-            };
             if self
-                .legacy(&client, Some(&b.peer))
+                .legacy(&t.binding)
                 .is_ok_and(|reply| reply.as_slice() == b"absent")
             {
                 store.acknowledge_tunnel_removal(f, &t)?;
@@ -256,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_inventory_is_observed_twice_and_loss_never_acknowledges_removal() -> Result<()> {
+    fn a_lost_answer_never_acknowledges_a_legacy_removal() -> Result<()> {
         let root = std::env::temp_dir().join(format!("vpn-adapter-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         let witness = root.join("witness");
@@ -294,7 +243,7 @@ mod tests {
         let server = UnixListener::bind(&provider.socket)?;
         let responder = std::thread::spawn(move || -> Result<()> {
             let peer = wg_key(&[7; 32]);
-            for n in 0..5 {
+            for n in 0..2 {
                 let (mut conn, _) = server.accept()?;
                 let mut bytes = Vec::new();
                 conn.read_to_end(&mut bytes)?;
@@ -307,35 +256,25 @@ mod tests {
                         && bytes[49..53] == [192, 0, 2, 3],
                     "wrong binding"
                 );
-                if n < 3 {
-                    ensure!(
-                        bytes[4] == 3 && bytes[53..] == [0; 44],
-                        "lookup leaked a prior observation"
-                    );
-                    let response = if n == 1 {
-                        wg_key(&[8; 32])
-                    } else {
-                        peer.clone()
-                    };
-                    conn.write_all(response.as_bytes())?;
-                } else {
-                    ensure!(
-                        bytes[4] == 4 && &bytes[53..] == peer.as_bytes(),
-                        "wrong withdrawal"
-                    );
-                    if n == 4 {
-                        conn.write_all(b"absent")?;
-                    }
+                ensure!(
+                    bytes[4] == 4 && &bytes[53..] == peer.as_bytes(),
+                    "wrong withdrawal"
+                );
+                if n == 1 {
+                    conn.write_all(b"absent")?;
                 }
             }
             Ok(())
         });
-        let reviewed =
-            db.with_current_sessions(&witness, f, |s| provider.legacy_inventory(s, f))?;
-        assert!(db
-            .witnessed_enrollment(&witness, f, |s| provider.bind_legacy_peers(s, f, &reviewed))
-            .is_err());
-        db.witnessed_enrollment(&witness, f, |s| provider.bind_legacy_peers(s, f, &reviewed))?;
+        let reviewed = LegacyPeer {
+            node_id: id.clone(),
+            identity,
+            client_id: 21,
+            address: "192.0.2.3".parse()?,
+            peer: [7; 32],
+        };
+        let reviewed = std::slice::from_ref(&reviewed);
+        db.witnessed_enrollment(&witness, f, |s| s.bind_legacy_peers(f, reviewed, reviewed))?;
         let req = Request {
             principal: "test",
             operation: "machine.write",

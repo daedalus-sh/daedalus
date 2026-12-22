@@ -1,4 +1,4 @@
-import type { NodePolicy } from '../../host/schema'
+import type { NodePolicy } from '../../host/node-policy'
 import { nodeIdField } from '../contract/fields'
 import { CHOSEN_KINDS, isChosenPart, isFinish } from '../hardware/catalog'
 import { NODE_NAME_RE } from '../nodes-file'

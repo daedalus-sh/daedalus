@@ -228,12 +228,10 @@ rec {
   # from seeing a key meant for the new one.
   hookBinding = "/run/daedalus-webhook-binding";
   # The deploy platform, which the controller alone runs since 6.8.6: on
-  # wherever the control plane has its database, the deploy reader and the
-  # GitHub reporter (daedalus-deploy.nix).
+  # wherever the control plane has the deploy reader and the GitHub reporter
+  # (daedalus-deploy.nix).
   directHook =
     config.fleet.modules.daedalus.enable
-    && config.fleet.modules.app-db.enable
-    && (config.fleet.appDatabases.daedalus or null) != null
     && config.fleet.daedalus.deployReader.enable
     && config.fleet.daedalus.deployReporter.enable;
   githubTokenDir = "/run/daedalus-github-token";

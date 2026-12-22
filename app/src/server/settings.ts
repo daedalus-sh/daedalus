@@ -20,8 +20,7 @@ import { adminFn, readFn } from './fn'
 // live integration checks, the secrets set from the UI (the Cloudflare token,
 // the GitHub App and the accounts it trusts) and the preferences — theme, MCP tokens, the
 // admins switch. Values in the preference store never reach the site repo and
-// never trigger a rebuild — see the `settings` table comment in
-// host/schema.ts for where that line is drawn.
+// never trigger a rebuild.
 //
 // The controller serves the box's facts, the integration checks, the zones,
 // the two token replacements, the timezones and the theme since 6.5.6

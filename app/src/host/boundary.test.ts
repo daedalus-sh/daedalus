@@ -1,7 +1,6 @@
 // What the browser bundle may hold. The app is a browser UI: the controller
 // answers every operation (server/fn.ts), so a value import that leads to a
-// node builtin, drizzle or `process.env` is a mistake. What still needs the
-// machine is the schema the migrations are generated from (host/schema.ts).
+// node builtin or `process.env` is a mistake.
 //
 // `import type` and `export type` are no edge: `verbatimModuleSyntax` erases
 // them whole, which is what lets a page name a host file's shape.
@@ -42,18 +41,19 @@ type Module = {
   inlinesEnv: boolean
 }
 
-const parsed = new Map<string, Module>()
-for (const f of files) {
-  const src = stripComments(readFileSync(f, 'utf8'))
+function parse(raw: string): Module {
+  const src = stripComments(raw)
   const statics: string[] = []
   for (const m of src.matchAll(FROM)) if (!m[2]) statics.push(m[4] as string)
   for (const m of src.matchAll(SIDE_EFFECT)) statics.push(m[1] as string)
-  parsed.set(f, {
+  return {
     statics,
     usesProcessEnv: /process\.env/.test(src),
     inlinesEnv: /import\.meta\.env\.VITE_/.test(src),
-  })
+  }
 }
+
+const parsed = new Map<string, Module>(files.map((f) => [f, parse(readFileSync(f, 'utf8'))]))
 
 /** Extensionless relative imports, resolved the way Vite's resolver does. */
 function resolveSpec(from: string, spec: string): string | null {
@@ -78,7 +78,6 @@ function resolveSpec(from: string, spec: string): string | null {
 }
 
 const isNodeBuiltin = (s: string) => s.startsWith('node:')
-const isDatabase = (s: string) => s === 'postgres' || s.startsWith('drizzle-orm')
 
 /** Why a module needs the machine, or null if it does not. */
 function ownReason(f: string): string | null {
@@ -86,8 +85,6 @@ function ownReason(f: string): string | null {
   if (!mod) return null
   const builtins = mod.statics.filter(isNodeBuiltin)
   if (builtins.length > 0) return `imports ${builtins.join(', ')}`
-  const db = mod.statics.filter(isDatabase)
-  if (db.length > 0) return `imports ${db.join(', ')}`
   if (mod.usesProcessEnv) return 'reads process.env'
   return null
 }
@@ -139,7 +136,8 @@ describe('the host boundary', () => {
     // A parser that silently matched nothing would make the assertions below
     // pass for the wrong reason.
     expect(files.length).toBeGreaterThan(250)
-    expect(reason.has('src/host/schema.ts')).toBe(true)
+    expect([...edges.values()].flat().length).toBeGreaterThan(500)
+    expect(parse("import { readFileSync } from 'node:fs'\n").statics).toEqual(['node:fs'])
   })
 
   it('never lets a page reach a module that needs the machine', () => {

@@ -255,6 +255,7 @@
           assert inventory.missing == [ ];
           assert inventory.modules.daedalus.runs ? daedalus-metrics;
           assert self.lib.checkAppWorkloads host;
+          assert import ./nix/tests/deploy-platform.nix { inherit host; };
           # The declared calls (leaves.nix) reach the table, with their
           # services' addresses.
           assert

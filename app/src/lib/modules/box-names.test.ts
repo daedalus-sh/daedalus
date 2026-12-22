@@ -20,9 +20,8 @@ import { describe, expect, it } from 'vitest'
 // grew. Run with UPDATE_BOX_NAMES=1 to write the list from the tree, after a
 // move took names out: the diff then shows only removals.
 //
-// Exempt, by the operator's ruling: the database's migration history, which
-// is shipped and cannot be rewritten, and the public website's list of what a
-// box can run.
+// Exempt, by the operator's ruling: the public website's list of what a box can
+// run.
 
 const app = new URL('../../..', import.meta.url).pathname
 const engine = join(app, '..')
@@ -43,7 +42,7 @@ const SKIP_DIRS = new Set([
   'module-pages',
   'result',
 ])
-const EXEMPT = [/^app\/drizzle\//, /^website\//]
+const EXEMPT = [/^website\//]
 /** Generated in the tree by a build or a dev server, not tracked. */
 const GENERATED = new Set(['app/src/routeTree.gen.ts'])
 const BINARY = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|pdf|zip|gz|car|mp4|mov|webm|bin)$/i

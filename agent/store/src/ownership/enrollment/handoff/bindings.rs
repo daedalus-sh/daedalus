@@ -4,13 +4,6 @@
 use super::*;
 use std::net::Ipv4Addr;
 
-pub struct LegacyClient {
-    pub node_id: String,
-    pub identity: [u8; 32],
-    pub client_id: i32,
-    pub address: Ipv4Addr,
-}
-
 #[derive(PartialEq, Eq)]
 pub struct LegacyPeer {
     pub node_id: String,
@@ -26,27 +19,8 @@ pub struct LegacyTunnel {
 }
 
 impl Store {
-    pub fn legacy_inventory(&self, f: Fence) -> Result<Vec<LegacyClient>> {
-        let tx = self.0.unchecked_transaction()?;
-        invitations::ready(&tx, f)?;
-        let mut q=tx.prepare("SELECT t.node_id, unhex(l.public_key), t.client_id, t.address
-          FROM enrollment_tunnels t LEFT JOIN enrollment_legacy_links l ON l.id=t.node_id AND l.withdrawn=0
-          ORDER BY t.node_id")?;
-        let mut rows = q.query([])?;
-        let mut out = vec![];
-        while let Some(r) = rows.next()? {
-            out.push(LegacyClient {
-                node_id: r.get(0)?,
-                identity: r.get(1)?,
-                client_id: r.get(2)?,
-                address: r.get::<_, String>(3)?.parse()?,
-            });
-        }
-        Ok(out)
-    }
-
-    /// Both lists contain only the imported clients. The first comes from
-    /// the reviewed inventory, the second from a fresh provider observation.
+    /// Both lists contain only the imported clients: the reviewed inventory and
+    /// a fresh observation of the provider.
     /// All calls here must run under witnessed_enrollment.
     pub fn bind_legacy_peers(
         &mut self,
@@ -142,25 +116,5 @@ impl Store {
           AND l.public_key=lower(hex(?5)) AND l.withdrawn=1)",params![b.node_id,b.client_id,b.address.to_string(),t.created_at,b.identity,b.peer])?==1,"stale tunnel cleanup");
         tx.commit()?;
         Ok(())
-    }
-}
-
-impl Store {
-    pub fn verified_legacy_peers(&self, f: Fence, inventory: &[LegacyPeer]) -> Result<bool> {
-        let tx = self.0.unchecked_transaction()?;
-        invitations::ready(&tx, f)?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='enrollment_legacy_peers')",[],|r|r.get::<_,bool>(0))? {return Ok(false)}
-        ensure!(
-            tx.query_row("SELECT count(*) FROM enrollment_legacy_peers", [], |r| {
-                r.get::<_, usize>(0)
-            })? == inventory.len(),
-            "inventory changed"
-        );
-        let mut ids = std::collections::HashSet::new();
-        for p in inventory {
-            ensure!(ids.insert(&p.node_id) && tx.query_row("SELECT EXISTS(SELECT 1 FROM enrollment_legacy_peers WHERE node_id=? AND identity=? AND client_id=? AND address=? AND peer=?)",
-              params![p.node_id,p.identity,p.client_id,p.address.to_string(),p.peer],|r|r.get::<_,bool>(0))?,"peer changed");
-        }
-        Ok(true)
     }
 }

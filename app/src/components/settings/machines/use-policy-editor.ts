@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { NodePolicy } from '../../../host/schema'
+import type { NodePolicy } from '../../../host/node-policy'
 import { POLICY_DEFAULTS } from '../../../lib/agent/policy'
 import { NODE_NAME_RE } from '../../../lib/nodes-file'
 import { DEFAULT_PORT, NODE_PROVIDER_KINDS, type ProviderKind } from '../../../lib/providers/kinds'

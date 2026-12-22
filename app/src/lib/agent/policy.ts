@@ -1,7 +1,7 @@
 import type { Command } from '../../host/controller/generated'
 
 // What the box asks of a machine, as the machine hears it. The row's policy
-// (host/schema.ts `NodePolicy`) holds more than the agent is told — names,
+// (host/node-policy.ts `NodePolicy`) holds more than the agent is told — names,
 // hardware, which providers are offered and their models are the box's own
 // business — so this is the one place that cuts it down to the agent's
 // `DesiredPolicy` (agent/src/api/wire.rs), every key resolved.

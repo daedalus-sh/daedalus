@@ -112,14 +112,6 @@ impl Snapshot {
         }
         Ok(s)
     }
-    pub fn counts(&self) -> [usize; 4] {
-        [
-            self.node_tokens.len(),
-            self.node_tunnels.len(),
-            self.node_pair_tickets.len(),
-            self.enroll_codes.len(),
-        ]
-    }
 
     // The source checkpoint is computed independently of SQLite. JSON arrays
     // frame the columns; row order and table boundaries are explicit.

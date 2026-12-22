@@ -1,5 +1,5 @@
 import type { Summary } from '../../host/controller/generated'
-import type { NodePolicy, NodeState } from '../../host/schema'
+import type { NodePolicy, NodeState } from '../../host/node-policy'
 import type { DeviceFacts } from '../agent/light'
 
 // The machines the box has decided about, and what it asks of each: the
