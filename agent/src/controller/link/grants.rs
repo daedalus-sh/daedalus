@@ -432,16 +432,16 @@ impl Guard {
                 self.device_report(key, &exchange, || binding)
             }
             #[cfg(target_os = "linux")]
-            Binding::Waiting => patient(|| {
-                let h = self.host.as_ref().context("no machine authority")?;
-                // Decided meanwhile, either way: the link ends, and the
-                // machine's next one is under what was decided.
-                Ok(if h.waits(key)? {
-                    Binding::Waiting
-                } else {
-                    Binding::Unmigrated
-                })
-            }),
+            Binding::Waiting => {
+                let host = || self.host.as_ref().context("no machine authority");
+                match patient(|| host()?.waits(key)) {
+                    Ok(true) => return true,
+                    // Decided meanwhile, either way: the link ends, and the
+                    // machine's next one is under what was decided.
+                    Ok(false) => return false,
+                    Err(e) => Err(e),
+                }
+            }
             _ => patient(|| self.binding(key)),
         };
         match checked {

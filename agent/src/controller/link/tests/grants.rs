@@ -703,5 +703,10 @@ fn a_tunnel_is_only_for_a_machine_under_its_own_grant() -> Result<()> {
     )?;
     assert_eq!(peers, 0);
     assert!(summary(&s.ctl, &new).unwrap().connected);
+    // A revocation asks for the old tunnels to take away: this box, like
+    // every new one, never had any.
+    let f = Authority::load(&s.cfg().authority, &s.cfg().identity)?;
+    let f = f.fence(Executor::Rust, s.cfg().generation);
+    assert!(s.db.withdrawn_tunnels(f)?.is_empty());
     Ok(())
 }
