@@ -29,6 +29,9 @@ pub const VERCEL: &str = "Vercel";
 /// `PLATFORMS`, in the order their sections render.
 pub const PLATFORMS: [&str; 2] = [PAGES, VERCEL];
 pub const TTL_MS: i64 = 5 * 60_000;
+/// An empty list with a platform that did not answer is asked again this
+/// soon: after a start the controller can ask before its reader is up.
+const RETRY_MS: i64 = 30_000;
 pub const VERCEL_API: &str = "https://api.vercel.com";
 pub const NOT_LISTED: &str = "Neither GitHub Pages nor Vercel lists a site by that id.";
 
@@ -1506,11 +1509,16 @@ pub struct Cache {
 
 impl Cache {
     /// The list, loaded now when there is none yet; `true` when it is older
-    /// than [`TTL_MS`] and a refresh is owed.
+    /// than [`TTL_MS`], or [`RETRY_MS`] when it is empty and a platform
+    /// failed, and a refresh is owed.
     pub fn read(&mut self, host: &mut dyn OffboxHost) -> (Offbox, bool) {
         match &self.value {
             None => (self.refresh(host), false),
-            Some(v) => (v.clone(), host.now() - self.at > TTL_MS),
+            Some(v) => {
+                let failed = v.sites.is_empty() && v.status.iter().any(|s| s.state == "error");
+                let keep = if failed { RETRY_MS } else { TTL_MS };
+                (v.clone(), host.now() - self.at > keep)
+            }
         }
     }
 

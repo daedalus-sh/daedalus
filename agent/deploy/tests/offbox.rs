@@ -265,3 +265,32 @@ fn ids_and_names_as_node_spells_them() {
         ]
     );
 }
+
+/// A list taken before the reader was up says a platform failed: it is asked
+/// again in half a minute, not after the whole TTL.
+#[test]
+fn a_failed_list_is_asked_again_soon() {
+    let all = exchanges();
+    let x = all.iter().find(|x| x["op"] == "cache").unwrap();
+    let mut h = Fake {
+        w: x["input"]["world"].clone(),
+        calls: Default::default(),
+        parallel: false,
+    };
+    let mut cache = Cache::default();
+    let mut dead = h.clone();
+    dead.w["owner"]["data"]["state"] = json!("error");
+    dead.w["owner"]["data"]["token"] = json!(null);
+    dead.w["others"] = json!([]);
+    dead.w["vercelToken"] = json!("");
+    let first = cache.read(&mut dead).0;
+    assert!(first.sites.is_empty() && first.status.iter().any(|s| s.state == "error"));
+    let later = |h: &mut Fake, s: i64| h.w["now"] = json!(h.w["now"].as_i64().unwrap() + s * 1000);
+    later(&mut h, 20);
+    assert!(!cache.read(&mut h).1);
+    later(&mut h, 20);
+    assert!(cache.read(&mut h).1);
+    cache.refresh(&mut h);
+    later(&mut h, 40);
+    assert!(!cache.read(&mut h).1, "a good list keeps its TTL");
+}
