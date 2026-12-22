@@ -32,8 +32,6 @@
   ["communications.matrix_report","communications","fetchMatrixReportFn","readFn","R"],
   ["deploy.trigger","registry","triggerDeploy","adminFn","W"],
   ["engine.update","updates","requestEngineUpdateFn","adminFn","W"],
-  ["enroll.confirm_enroll","enroll","confirmEnrollFn","adminFn","W"],
-  ["enroll.enroll_page","enroll","fetchEnrollPageFn","readFn","R"],
   ["host.request_reboot","host","requestRebootFn","adminFn","W"],
   ["image.update","updates","requestImageUpdateFn","adminFn","W"],
   ["league.history","league","fetchLeagueGamesFn","readFn","R"],

@@ -17,8 +17,8 @@ import type { NodeRow } from '../repo/nodes'
 // machines the box has decided about — approved or revoked — with their
 // policy; the controller (the agent on the box every machine links to)
 // holds who is connected now, and the keys that connected and wait for a
-// decision. A waiting key has no row until an admin approves it, and its
-// card shows both fingerprints so the machine's tray can be compared first.
+// decision. A waiting key has no row until an owner approves it, and its
+// card shows the six digits the machine shows too, compared first.
 
 export type Machine = {
   /** The decided row, once there is one. */

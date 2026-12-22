@@ -394,8 +394,6 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     // The doors the app answered last (stream G, 2026-12-21): site/doors.rs,
     // site/enroll.rs, site/network_edit.rs and the module page's dots.
-    ("enroll.confirm_enroll", super::site::confirm_enroll_entry),
-    ("enroll.enroll_page", super::site::enroll_page_entry),
     ("modules.probe_health", super::site::probe_health_entry),
     ("network.draft", super::site::network_draft_entry),
     (

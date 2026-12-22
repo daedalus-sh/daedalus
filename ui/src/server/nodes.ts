@@ -1,5 +1,4 @@
 import type { CommandOk } from '../host/controller/generated'
-import type { Outcome } from '../host/enroll'
 import type { SyncSummary } from '../host/gateway-sync'
 import type { RootAnswer } from '../host/root'
 import type { SessionHostLine } from '../host/session-host'
@@ -20,11 +19,10 @@ import { adminFn, readFn } from './fn'
 // Behind Settings › Machines: the decisions about a machine, its policy, the
 // one-shot commands, the session host and the gateway's provider models and sync.
 
-const nodeId = asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id'))
+/** A refusal with `retry` left what it was about as it was: the same page may try again. */
+type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string; retry?: true }
 
-export const approveNodeFn = adminFn
-  .validator(nodeId)
-  .handler(async (): Promise<{ ok: boolean }> => controllerOwned('nodes.approve_node'))
+const nodeId = asValidator(withMessage(obj({ id: nodeIdField }), 'expected a node id'))
 
 export const revokeNodeFn = adminFn
   .validator(nodeId)

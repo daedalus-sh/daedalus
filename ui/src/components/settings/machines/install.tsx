@@ -102,25 +102,23 @@ export function Install({ controller }: { controller: ControllerView }) {
               {line.label}, from {line.where}:
             </p>
             <CopyLine command={line.command} label={`${line.label} install command`} />
-            {line.os === 'macos' && (
-              <p className={NOTE_SHOWN}>
-                Then choose Log in… in its menu bar: you confirm it here, and it gets a tunnel of
-                its own to the box.
-              </p>
-            )}
+            <p className={NOTE_SHOWN}>
+              It appears here with six digits. Check they match the ones on the computer, and
+              approve.
+            </p>
           </div>
         )}
         <p className={pinned === null ? NOTE_SHOWN : NOTE}>
           {pinned === null
             ? `The controller did not say where it listens${controller.reachable ? '' : ` (${controller.error})`}, so there is no key to pin yet. A machine installed without one stays unpaired and connects to nothing until it is paired, once the controller answers here.`
-            : 'The Windows and Linux lines name the controller and pin its key: the machine connects to it and to nothing else. It then appears above as waiting, with both fingerprints, until you approve it. Re-running the line on a machine that is already here replaces the binaries, keeps its key, and pins the controller.'}
+            : 'The line names the controller and pins its key: the machine connects to it and to nothing else, and waits above until you approve it. Re-running the line on a machine that is already here replaces the binaries, keeps its key, and pins the controller.'}
         </p>
       </Band>
       {pinned !== null && (
         <Band>
           <p className={NOTE_SHOWN}>
             Installed from the website, without a key? It waits unpaired. Paste this key into “Pair
-            with the box…” in its tray, or run the line for its system (a Mac logs in instead):
+            with the box…” in its tray or menu bar, or run the line for its system:
           </p>
           <CopyLine command={pinned.fingerprint} label="controller key" />
           {pairLine !== undefined && (
@@ -133,6 +131,14 @@ export function Install({ controller }: { controller: ControllerView }) {
           )}
         </Band>
       )}
+      <Band>
+        <p className={NOTE}>
+          A Mac or Linux laptop that leaves the house: once approved, choose Connection › Reach the
+          box away from home in its menu, or run <span className={MONO}>daedalus-agent tunnel</span>{' '}
+          on it while it is at home. It gets a tunnel of its own to this box’s link and nothing
+          else.
+        </p>
+      </Band>
     </>
   )
 }

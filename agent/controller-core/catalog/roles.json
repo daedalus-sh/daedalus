@@ -39,8 +39,6 @@
   ["deployments", "owner"],
   ["dns.records", "owner"],
   ["engine.update", "owner"],
-  ["enroll.confirm_enroll", "owner"],
-  ["enroll.enroll_page", "owner"],
   ["errors.summary", "owner"],
   ["health", "owner"],
   ["health.storage", "owner"],

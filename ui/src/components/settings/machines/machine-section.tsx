@@ -295,7 +295,10 @@ export function MachineRow({
   )
 }
 
-/** A key waiting at the controller: what it says it is, and the two fingerprints to compare. */
+/**
+ * A key waiting at the controller: what it says it is, and the six digits to
+ * compare; of an agent too old to show them, the two fingerprints.
+ */
 export function PendingRow({
   m,
   controllerFingerprint,
@@ -325,17 +328,31 @@ export function PendingRow({
       />
       <Facts
         facts={[
-          { k: 'Its key', v: <Mono>{p.fingerprint}</Mono>, wide: true },
-          {
-            k: 'Controller key',
-            v:
-              controllerFingerprint === null ? (
-                <span className={ASIDE}>the controller did not say</span>
-              ) : (
-                <Mono>{controllerFingerprint}</Mono>
-              ),
-            wide: true,
-          },
+          ...(p.pairing_code !== null
+            ? [
+                {
+                  k: 'Six digits',
+                  v: (
+                    <span className="font-mono text-[1.5rem] leading-none tracking-wide">
+                      {p.pairing_code}
+                    </span>
+                  ),
+                  wide: true,
+                },
+              ]
+            : [
+                { k: 'Its key', v: <Mono>{p.fingerprint}</Mono>, wide: true },
+                {
+                  k: 'Controller key',
+                  v:
+                    controllerFingerprint === null ? (
+                      <span className={ASIDE}>the controller did not say</span>
+                    ) : (
+                      <Mono>{controllerFingerprint}</Mono>
+                    ),
+                  wide: true,
+                },
+              ]),
           {
             k: 'Address',
             v: p.lan_ip === null ? <span className={ASIDE}>—</span> : <Mono>{p.lan_ip}</Mono>,
@@ -348,8 +365,9 @@ export function PendingRow({
       />
       <Band>
         <p className={NOTE_SHOWN}>
-          The machine's tray and status page show both keys. Approve only if they match what it
-          shows: its own, and the controller's it trusts.
+          {p.pairing_code !== null
+            ? 'The computer shows six digits too, where it was installed and in its menu. Approve only if they are the same.'
+            : "This agent is too old to show six digits. Its tray and status page show both keys: approve only if they match, its own and the controller's it trusts."}
         </p>
         <Decision m={m} />
       </Band>
