@@ -49,6 +49,10 @@ fn print_request() -> Option<std::path::PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
+pub(super) fn wrong_password(r: &RecoveryRefusal) -> bool {
+    matches!(r, RecoveryRefusal::Password)
+}
+
 pub(super) fn refused(r: &RecoveryRefusal) -> Response<Body> {
     let status = match r {
         RecoveryRefusal::Key | RecoveryRefusal::Code | RecoveryRefusal::Password => {
@@ -208,13 +212,10 @@ impl Gate {
                 let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
-                let Some(_slot) = self.hashing_slot().await else {
-                    return Ok(unavailable());
-                };
-                let password = field(&form, "password");
+                let (user, password) = (me.person.username.clone(), field(&form, "password"));
                 let answer = match path {
                     "recovery/rotate" => {
-                        blocking(move || {
+                        self.guess(&user, wrong_password, move || {
                             Ok(people
                                 .rotate_recovery_key(&me, &password, now())?
                                 .map(|key| json!({ "recoveryKey": key })))
@@ -222,25 +223,25 @@ impl Gate {
                         .await?
                     }
                     "recovery/revoke" => {
-                        blocking(move || {
+                        self.guess(&user, wrong_password, move || {
                             Ok(people
                                 .revoke_recovery_key(&me, &password, now())?
                                 .map(|ended| json!({ "revoked": ended })))
                         })
                         .await?
                     }
-                    _ => {
-                        blocking(move || {
-                            Ok(people
-                                .cancel_console_code(&me, now())?
-                                .map(|ended| json!({ "cancelled": ended })))
-                        })
-                        .await?
-                    }
+                    // No password: ending a code takes a right away.
+                    _ => Ok(blocking(move || {
+                        Ok(people
+                            .cancel_console_code(&me, now())?
+                            .map(|ended| json!({ "cancelled": ended })))
+                    })
+                    .await?),
                 };
                 Ok(match answer {
-                    Ok(v) => reply(StatusCode::OK, &v),
-                    Err(r) => refused(&r),
+                    Ok(Ok(v)) => reply(StatusCode::OK, &v),
+                    Ok(Err(r)) => refused(&r),
+                    Err(res) => res,
                 })
             }
             _ => Ok(fail(

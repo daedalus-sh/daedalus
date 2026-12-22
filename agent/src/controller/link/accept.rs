@@ -25,6 +25,17 @@ use super::registry::{busy, ip_bucket, Admission, Out, PreauthSlot, Registry};
 const CLOSED_BY_CONTROLLER: &str = "closed by the controller";
 /// How long such a connection waits for the machine to close its side.
 const CLOSE_LINGER: Duration = Duration::from_secs(1);
+/// How often a waiting link's key is looked up. It has no right to lose, and
+/// a stranger holds it: what it sends must not choose how often the box reads
+/// its enrollment. Every other link is checked for each message.
+const WAITING_CHECK: Duration = Duration::from_secs(1);
+/// Lines a waiting link may send in `WAITING_WINDOW`: a machine's heartbeats
+/// and one answer, several times over.
+const WAITING_LINES: u32 = 20;
+const WAITING_WINDOW: Duration = Duration::from_secs(10);
+/// How often the digits are drawn again when another waiting machine shows
+/// the same ones.
+const CODE_DRAWS: usize = 8;
 
 /// The listener: accepting until dropped.
 pub struct Listener {
@@ -169,7 +180,12 @@ fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
     }
     let hello = serde_json::from_value::<Hello>(p)
         .map_err(|e| e.to_string())
-        .and_then(|h| h.check().map(|()| h));
+        .and_then(|mut h| {
+            // The name is read by whoever approves it: what hides or reorders
+            // text goes, for a machine already in too, never the link.
+            h.hostname = daedalus_core::joining::visible(&h.hostname);
+            h.check().map(|()| h)
+        });
     match hello {
         Ok(h) => Some((req_id, h)),
         Err(e) => {
@@ -233,7 +249,7 @@ fn serve_connection(
         return refuse(
             &mut tls,
             Some(req_id),
-            busy("too many unknown keys from this address; try again in a minute"),
+            busy("no more unknown computers from this address for now; try again in a few minutes"),
         );
     }
     let Ok(grant) = (|| -> Result<_> {
@@ -273,9 +289,16 @@ fn serve_connection(
                 .ok()
                 .map(|h| format!("https://{h}"));
             if grant.waits() {
-                if let Some((nonce, code)) = registry.grants.pairing(&key) {
-                    registry.show_code(&id, conn_id, code);
-                    welcome.pairing = Some(nonce);
+                // Two rows never show the same digits: who tries keys until
+                // theirs match a neighbour's is drawn new ones instead.
+                for _ in 0..CODE_DRAWS {
+                    let Some((nonce, code)) = registry.grants.pairing(&key) else {
+                        break;
+                    };
+                    if registry.show_code(&id, conn_id, code) {
+                        welcome.pairing = Some(nonce);
+                        break;
+                    }
                 }
             }
             if !current()
@@ -329,6 +352,16 @@ fn converse(
     _grant: super::grants::Binding,
 ) -> &'static str {
     const EXPIRED: &str = "machine enrollment no longer current";
+    let waits = _grant.waits();
+    let mut checked: Option<Instant> = None;
+    let mut current = || {
+        if waits && checked.is_some_and(|at| at.elapsed() < WAITING_CHECK) {
+            return true;
+        }
+        checked = Some(Instant::now());
+        current()
+    };
+    let (mut window, mut lines) = (Instant::now(), 0);
     for c in queued {
         if !current() {
             return EXPIRED;
@@ -407,12 +440,21 @@ fn converse(
         }
         match tls.recv() {
             Ok(Recv::Line(line)) => {
+                if waits {
+                    if window.elapsed() > WAITING_WINDOW {
+                        (window, lines) = (Instant::now(), 0);
+                    }
+                    lines += 1;
+                    if lines > WAITING_LINES {
+                        return "a waiting machine sent too many messages";
+                    }
+                }
                 if !current() {
                     return EXPIRED;
                 }
                 heard = Instant::now();
                 let incoming = Incoming::parse(&line);
-                if _grant.waits() {
+                if waits {
                     // It may show it is alive and answer the rotation of the
                     // key it pins. Nothing else it says is read.
                     match incoming {

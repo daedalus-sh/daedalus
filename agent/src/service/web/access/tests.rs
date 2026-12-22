@@ -1058,6 +1058,17 @@ async fn approving_a_machine_asks_the_owner_s_password() {
         ask(PW),
     );
     assert_eq!(send(web.clone(), foreign).await.status(), 403);
+    // "Not mine" asks for no password, and for an owner all the same.
+    let not_mine = json!({"id": id, "publicKey": hex::encode(key)});
+    const REFUSE: &str = "/access/api/machine/refuse";
+    assert_eq!(
+        outcome(web, None, REFUSE, not_mine.clone()).await,
+        refusal(401, "signed-out")
+    );
+    assert_eq!(
+        outcome(web, Some(&member), REFUSE, not_mine).await,
+        refusal(403, "forbidden")
+    );
     // An id that is not its key's, and a key cut short.
     for (id, key) in [(id.as_str(), [8; 32].as_slice()), (&id, &key[..31])] {
         let b = json!({"id": id, "publicKey": hex::encode(key), "password": PW});

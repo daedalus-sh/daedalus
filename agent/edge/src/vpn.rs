@@ -63,6 +63,23 @@ fn field<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     (!value.is_empty() && matches.next().is_none()).then_some(value)
 }
 
+/// Whether no client of this exchange (`names`) is left. None when one is,
+/// or when the list cannot be read. `Some(true)`: another client, of the
+/// owner's or of another exchange, has this very key. A machine names its own
+/// key, so it can name anyone's: that client is not this cleanup's to touch,
+/// and its live peer says nothing about ours.
+fn withdrawn(clients: &Value, names: &[String], key: &str) -> Option<bool> {
+    let mut elsewhere = false;
+    for item in clients.as_array()? {
+        let name = item["name"].as_str()?;
+        if names.iter().any(|n| n == name) {
+            return None;
+        }
+        elsewhere |= item["publicKey"].as_str()? == key;
+    }
+    Some(elsewhere)
+}
+
 impl Binding {
     fn remaining(&self) -> Option<Duration> {
         self.deadline
@@ -260,13 +277,8 @@ impl Binding {
             let ip = current["ipv4Address"].as_str()?.parse().ok()?;
             self.conditional_delete(id, ip, key, Some(name))?;
         }
-        for item in self.get("client")?.as_array()? {
-            let name = item["name"].as_str()?;
-            if names.iter().any(|n| n == name) || item["publicKey"].as_str()? == key {
-                return None;
-            }
-        }
-        (!self.present(key)?).then(|| b"absent".to_vec())
+        let elsewhere = withdrawn(&self.get("client")?, &names, key)?;
+        (elsewhere || !self.present(key)?).then(|| b"absent".to_vec())
     }
     fn create(&self, purpose: Purpose, tag: &str, key: &str) -> Option<Vec<u8>> {
         if self.present(key)? || self.get("admin/interface")?["firewallEnabled"] != true {
@@ -467,6 +479,20 @@ mod tests {
         assert!(!healthy(&ok, &json!({"inventory":[{"id":1}]})));
         let row = json!({"id":1,"address":"10.0.0.2","peer":format!("{}=","a".repeat(43)),"legacy":false});
         assert!(healthy(&ok, &json!({"inventory":[row]})));
+    }
+    #[test]
+    fn a_key_that_is_another_clients_does_not_hold_a_cleanup() {
+        let names = ["dd-tag".to_owned(), "dv-tag".to_owned()];
+        let row = |name: &str, key: &str| json!({"name":name,"publicKey":key});
+        let of = |rows: Value| withdrawn(&rows, &names, "ours");
+        assert_eq!(of(json!([])), Some(false));
+        assert_eq!(of(json!([row("phone", "theirs")])), Some(false));
+        assert_eq!(of(json!([row("phone", "ours")])), Some(true));
+        // Ours is still there, whatever key it has now.
+        assert_eq!(of(json!([row("dd-tag", "ours")])), None);
+        assert_eq!(of(json!([row("phone", "ours"), row("dv-tag", "x")])), None);
+        assert_eq!(of(json!({})), None);
+        assert_eq!(of(json!([{"name":"phone"}])), None);
     }
     #[test]
     fn enrollment_firewall_separates_session_from_private_https() {

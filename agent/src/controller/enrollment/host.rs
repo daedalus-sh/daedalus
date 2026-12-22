@@ -12,7 +12,7 @@ use daedalus_core::invitation::Receipt;
 use daedalus_store::ownership::{enrollment::grants::manager::Record, Executor};
 use std::{
     path::Path,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub struct Host<'a> {
@@ -160,6 +160,10 @@ impl Host<'_> {
         peer: &str,
         provider: &crate::controller::vpn::Provider,
     ) -> Result<Remote> {
+        // The machine waits 8 s for its answer. Taking the old peer away and
+        // making the new one share them, and an answer nobody waits for is
+        // none: the next request takes that peer away first.
+        let until = Instant::now() + Duration::from_secs(8);
         self.run(|c, at| {
             let link = c.open_link(*key, Purpose::Machine, at)?;
             ensure!(link.exchange() == *exchange, "obsolete machine enrollment");
@@ -167,8 +171,12 @@ impl Host<'_> {
                 &link,
                 peer,
                 at,
-                |exchange, old| provider.remove(exchange, old),
-                |exchange, peer| provider.provision(Purpose::Machine, exchange, peer),
+                |exchange, old| provider.remove_by(until, exchange, old),
+                |exchange, peer| {
+                    let remote = provider.provision_by(until, Purpose::Machine, exchange, peer)?;
+                    ensure!(Instant::now() < until, "late VPN readback");
+                    Ok(remote)
+                },
             )
         })
     }

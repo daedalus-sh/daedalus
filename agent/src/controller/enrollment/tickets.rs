@@ -46,6 +46,8 @@ struct Entry {
     level: Level,
     expires: i64,
     state: State,
+    /// Approved, and its phone is being let in right now: too late for a no.
+    entering: bool,
 }
 
 /// Whom the ticket is for and what the phone may do, chosen when it is made.
@@ -104,7 +106,12 @@ impl Tickets {
         self.asked
             .retain(|_, (since, _)| (0..60).contains(&(now - *since)));
         if !self.asked.contains_key(address) && self.asked.len() >= ADDRESSES {
-            return false;
+            // Full: the one counted longest makes room. Many addresses at
+            // once must not shut out a phone that has asked for nothing yet.
+            let oldest = self.asked.iter().min_by_key(|(_, (since, _))| *since);
+            if let Some(oldest) = oldest.map(|(a, _)| a.clone()) {
+                self.asked.remove(&oldest);
+            }
         }
         let count = &mut self.asked.entry(address.into()).or_insert((now, 0)).1;
         *count = count.saturating_add(1);
@@ -135,6 +142,7 @@ impl Tickets {
                 level: whom.level,
                 expires: now + TICKET_SECONDS,
                 state: State::Open,
+                entering: false,
             },
         );
         Ok(id)
@@ -244,6 +252,8 @@ impl Tickets {
     }
 
     /// "Not mine", or the page put the code away before anyone scanned it.
+    /// After the approval too, until the phone is let in: its invitation is
+    /// worth nothing without the ticket (`enter`).
     pub fn decline(&mut self, session: &[u8; 32], id: &str, now: i64) -> bool {
         self.expire(now);
         let Some((ticket, entry)) = self
@@ -255,6 +265,9 @@ impl Tickets {
         };
         match std::mem::replace(&mut entry.state, State::Open) {
             State::Waiting(joiner) => entry.state = State::Declined(joiner),
+            State::Approved(joiner, _) if !entry.entering => {
+                entry.state = State::Declined(joiner);
+            }
             State::Open => {
                 let ticket = *ticket;
                 self.open.remove(&ticket);
@@ -276,6 +289,27 @@ impl Tickets {
             matches!(&e.state, State::Approved(j, _)
                 if j.key == *key && peer.is_none_or(|p| p == j.peer))
         })
+    }
+
+    /// The phone redeems its invitation now. False when the approval is
+    /// gone or was taken back; from here on, `decline` comes too late, until
+    /// `joined`, or `left_out` when it was not let in.
+    pub fn enter(&mut self, key: &[u8; 32], peer: Option<&str>, now: i64) -> bool {
+        let approved = self.approved(key, peer, now);
+        if approved {
+            self.entering(key, true);
+        }
+        approved
+    }
+    pub fn left_out(&mut self, key: &[u8; 32]) {
+        self.entering(key, false);
+    }
+    fn entering(&mut self, key: &[u8; 32], now: bool) {
+        for e in self.open.values_mut() {
+            if matches!(&e.state, State::Approved(j, _) if j.key == *key) {
+                e.entering = now;
+            }
+        }
     }
 
     /// The grant is active: the invitation it held is spent.
@@ -312,6 +346,7 @@ impl Tickets {
                 level: Level::Look,
                 expires,
                 state: State::Approved(joiner, String::new()),
+                entering: false,
             },
         );
     }

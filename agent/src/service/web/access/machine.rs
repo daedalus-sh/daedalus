@@ -1,5 +1,7 @@
 //! An owner lets a waiting machine in: `POST /access/api/machine/approve`
-//! `{id, publicKey, password}`.
+//! `{id, publicKey, password}`. Or says it is not theirs: `machine/refuse`
+//! `{id, publicKey}` ends its wait and keeps its address from asking again
+//! for ten minutes. That gives nobody a right, so it asks no password.
 //!
 //! Here and not among the operations, because it reads a password: nothing
 //! that passes this door is journalled, logged or kept with a run.
@@ -27,11 +29,12 @@ fn key_of(id: &str, public_key: &str) -> Option<[u8; 32]> {
 }
 
 impl Gate {
-    pub(super) async fn approve_machine(
+    pub(super) async fn decide_machine(
         &self,
         parts: &Parts,
         body: Incoming,
         people: Arc<People>,
+        approve: bool,
     ) -> Result<Response<Body>> {
         let form = match self.form(&parts.headers, body).await {
             Ok(f) => f,
@@ -54,22 +57,33 @@ impl Gate {
                 "That is not a machine and its key.",
             ));
         };
-        let Some(_slot) = self.hashing_slot().await else {
-            return Ok(unavailable());
-        };
-        // Read once a slot is held: guesses sent together wait too.
         let user = me.person.username.clone();
-        if let Some(res) = self.must_wait(&user) {
+        if !approve {
+            let ended = blocking(move || {
+                let api = super::super::machines::api().context("the controller is starting")?;
+                let ended = api.turn_away_machine(&id, &key)?;
+                if ended {
+                    tracing::warn!(node = %id, person = %user, "a machine was turned away");
+                }
+                Ok(ended)
+            })
+            .await?;
+            return Ok(if ended {
+                reply(StatusCode::OK, &json!({ "ok": true }))
+            } else {
+                fail(
+                    StatusCode::CONFLICT,
+                    "changed",
+                    "This computer is not waiting any more. Look at the list again.",
+                )
+            });
+        }
+        if let Some(res) = self
+            .password_again(&people, &me, field(&form, "password"))
+            .await?
+        {
             return Ok(res);
         }
-        let password = field(&form, "password");
-        if !blocking(move || people.verify_own_password(&me, &password)).await? {
-            self.failed(&user);
-            return Ok(recovery::refused(
-                &daedalus_people::RecoveryRefusal::Password,
-            ));
-        }
-        self.failures.lock().unwrap().remove(&user);
         let session = Sha256::digest(token.as_str()).into();
         let approved = blocking(move || {
             let api = super::super::machines::api().context("the controller is starting")?;

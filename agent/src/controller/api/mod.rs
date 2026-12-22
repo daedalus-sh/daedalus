@@ -285,6 +285,16 @@ impl Api {
             .approve(id, key, session)
     }
 
+    /// The registry's `turn_away`, asked by the same door.
+    #[cfg(target_os = "linux")]
+    pub fn turn_away_machine(&self, id: &str, key: &[u8; 32]) -> Result<bool> {
+        Ok(self
+            .shared
+            .nodes()
+            .ok_or_else(|| anyhow::anyhow!("this controller takes no machines"))?
+            .turn_away(id, key))
+    }
+
     fn has(&self, capability: Capability) -> Result<(), ApiError> {
         if self.capabilities.contains(&capability) {
             Ok(())

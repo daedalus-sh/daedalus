@@ -400,28 +400,14 @@ impl Gate {
                     Err(res) => return Ok(res),
                 };
                 let (user, pass) = (field(&form, "username"), field(&form, "password"));
-                if let Some(res) = self.must_wait(&user) {
-                    return Ok(res);
-                }
-                let Ok(_slot) =
-                    tokio::time::timeout(Duration::from_secs(5), self.hashing.acquire()).await
-                else {
-                    return Ok(unavailable());
-                };
-                let outcome = blocking({
-                    let (people, user) = (people.clone(), user.clone());
-                    move || people.sign_in(&user, &pass, now())
-                })
-                .await?;
+                let name = user.clone();
+                let outcome = self
+                    .guess(&user, |_| true, move || people.sign_in(&name, &pass, now()))
+                    .await?;
                 match outcome {
-                    Ok((token, me)) => {
-                        self.failures.lock().unwrap().remove(&user);
-                        self.signed_in(&token, &me)
-                    }
-                    Err(refusal) => {
-                        self.failed(&user);
-                        Ok(refused(&refusal))
-                    }
+                    Ok(Ok((token, me))) => self.signed_in(&token, &me),
+                    Ok(Err(refusal)) => Ok(refused(&refusal)),
+                    Err(res) => Ok(res),
                 }
             }
             ("setup", _, true) => {
@@ -494,16 +480,17 @@ impl Gate {
                 ) else {
                     return Ok(signed_out());
                 };
-                let Some(_slot) = self.hashing_slot().await else {
-                    return Ok(unavailable());
-                };
                 let (current, next) = (field(&form, "password"), field(&form, "newPassword"));
-                let changed =
-                    blocking(move || people.change_password(&me, &token, &current, &next, now()))
-                        .await?;
+                let user = me.person.username.clone();
+                let changed = self
+                    .guess(&user, recovery::wrong_password, move || {
+                        people.change_password(&me, &token, &current, &next, now())
+                    })
+                    .await?;
                 Ok(match changed {
-                    Ok(()) => reply(StatusCode::OK, &json!({ "ok": true })),
-                    Err(r) => recovery::refused(&r),
+                    Ok(Ok(())) => reply(StatusCode::OK, &json!({ "ok": true })),
+                    Ok(Err(r)) => recovery::refused(&r),
+                    Err(res) => res,
                 })
             }
             (
@@ -560,7 +547,10 @@ impl Gate {
                 })
             }
             #[cfg(target_os = "linux")]
-            ("machine/approve", _, true) => self.approve_machine(&parts, body, people).await,
+            ("machine/approve" | "machine/refuse", _, true) => {
+                self.decide_machine(&parts, body, people, path == "machine/approve")
+                    .await
+            }
             #[cfg(target_os = "linux")]
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
@@ -638,6 +628,62 @@ impl Gate {
     }
     fn must_wait(&self, user: &str) -> Option<Response<Body>> {
         self.waiting(user).map(too_many)
+    }
+    /// Every use of `user`'s password goes through here: whether they must
+    /// wait is read once a hashing slot is held, so guesses sent together
+    /// wait like guesses sent in turn. A refusal `wrong` says is the
+    /// password's counts, and a success forgets those before it.
+    async fn guess<T: Send + 'static, E: Send + 'static>(
+        &self,
+        user: &str,
+        wrong: impl Fn(&E) -> bool,
+        verify: impl FnOnce() -> Result<Result<T, E>> + Send + 'static,
+    ) -> Result<Result<Result<T, E>, Response<Body>>> {
+        // Cheap, and most of a flood ends here without holding a slot.
+        if let Some(res) = self.must_wait(user) {
+            return Ok(Err(res));
+        }
+        let Some(_slot) = self.hashing_slot().await else {
+            return Ok(Err(unavailable()));
+        };
+        if let Some(res) = self.must_wait(user) {
+            return Ok(Err(res));
+        }
+        let outcome = blocking(verify).await?;
+        match &outcome {
+            Ok(_) => {
+                self.failures.lock().unwrap().remove(user);
+            }
+            Err(e) if wrong(e) => self.failed(user),
+            Err(_) => {}
+        }
+        Ok(Ok(outcome))
+    }
+    /// `actor`'s own password, asked again; the response when it is not it.
+    async fn password_again(
+        &self,
+        people: &Arc<People>,
+        actor: &Principal,
+        password: String,
+    ) -> Result<Option<Response<Body>>> {
+        let (people, me) = (people.clone(), actor.clone());
+        let again = self
+            .guess(
+                &actor.person.username,
+                |_| true,
+                move || {
+                    Ok(people
+                        .verify_own_password(&me, &password)?
+                        .then_some(())
+                        .ok_or(daedalus_people::RecoveryRefusal::Password))
+                },
+            )
+            .await?;
+        Ok(match again {
+            Ok(Ok(())) => None,
+            Ok(Err(r)) => Some(recovery::refused(&r)),
+            Err(res) => Some(res),
+        })
     }
     fn failed(&self, user: &str) {
         let mut failures = self.failures.lock().unwrap();

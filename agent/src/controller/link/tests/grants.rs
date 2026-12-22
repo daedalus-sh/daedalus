@@ -170,7 +170,13 @@ fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
         .is_err());
     drop(a);
     let events = events();
-    let mut registry = Registry::new(events.clone(), fast());
+    let mut limits = fast();
+    if name == "flood" {
+        // One address stands in for the eight a real flood would need.
+        limits.pending_per_ip = limits.max_pending;
+        limits.unknown_per_minute = 1000;
+    }
+    let mut registry = Registry::new(events.clone(), limits);
     let server = config.identity.clone();
     registry.grants.host = Some(config);
     let allow = dir.0.join("allow");
@@ -642,6 +648,98 @@ fn a_waiting_link_is_never_approved_by_the_set_and_no_failure_reads_as_unknown()
     fs::write(&s.record, b"corrupt")?;
     gone(&s.ctl, &new);
     assert!(raw(&s.ctl, &new)?.1.contains("enrollment unavailable"));
+    Ok(())
+}
+
+/// Sixteen strangers wait and talk as fast as they can: each is cut off, and
+/// the owner's writes get in all along.
+#[test]
+fn waiting_links_that_flood_are_cut_and_hold_no_write() -> Result<()> {
+    let Some(mut s) = site("flood", &[])? else {
+        return Ok(());
+    };
+    let witness = s.cfg().witness.clone();
+    let a = Authority::load(&s.cfg().authority, &s.cfg().identity)?;
+    let f = a.fence(Executor::Rust, s.cfg().generation);
+    let mut loud = vec![];
+    for n in 0..16 {
+        let mut t = raw(&s.ctl, &id(100 + n))?.0;
+        loud.push(std::thread::spawn(move || {
+            let until = std::time::Instant::now() + Duration::from_secs(8);
+            while std::time::Instant::now() < until {
+                if t.send(wire::HB_LINE).is_err() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            false
+        }));
+    }
+    for n in 0..60 {
+        s.db.witnessed_enrollment(&witness, f, |_| Ok(()))
+            .unwrap_or_else(|e| panic!("write {n}: {e:#}"));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(loud.into_iter().all(|h| h.join().unwrap()));
+    // One that only beats, a few times over what a machine does, stays.
+    let calm = id(120);
+    let (mut t, _) = raw(&s.ctl, &calm)?;
+    for _ in 0..10 {
+        t.send(wire::HB_LINE)?;
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(summary(&s.ctl, &calm).unwrap().connected);
+    Ok(())
+}
+
+#[test]
+fn not_mine_ends_the_wait_and_keeps_its_address_quiet() -> Result<()> {
+    let (kept, new, next) = (id(51), id(52), id(53));
+    let Some(s) = site("notmine", &[&kept])? else {
+        return Ok(());
+    };
+    let registry = s.ctl.registry.clone();
+    approve(&registry, &kept, claude_policy());
+    let (_kept, _) = raw(&s.ctl, &kept)?;
+    let (_new, answer) = raw(&s.ctl, &new)?;
+    let code = digits(&s.ctl, &new, &answer)?;
+    let key = new.public_key().to_bytes();
+    // Two waiting rows never show the same digits.
+    let (_next, answer) = raw(&s.ctl, &next)?;
+    let own = digits(&s.ctl, &next, &answer)?;
+    assert!(!registry.show_code(&next.node_id(), 0, code));
+    let row = summary(&s.ctl, &next).unwrap();
+    assert_eq!(row.pairing_code, Some(own));
+    // Another key under that id, or a machine already in: nothing.
+    assert!(!registry.turn_away(&new.node_id(), &[9; 32]));
+    assert!(!registry.turn_away(&kept.node_id(), kept.public_key().as_bytes()));
+    assert!(summary(&s.ctl, &new).unwrap().connected);
+
+    assert!(registry.turn_away(&new.node_id(), &key));
+    gone(&s.ctl, &new);
+    assert!(!registry.turn_away(&new.node_id(), &key));
+    for stranger in [&new, &id(54)] {
+        assert!(raw(&s.ctl, stranger)?.1.contains("no more unknown"));
+    }
+    // The approved machine at that address comes and goes as before.
+    assert!(raw(&s.ctl, &kept)?.1.contains(r#""state":"approved""#));
+    assert!(s.db.machine(&new.node_id())?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_name_that_hides_text_is_shown_plain() -> Result<()> {
+    let Some(s) = site("plain", &[])? else {
+        return Ok(());
+    };
+    let (new, blank) = (id(55), id(56));
+    let named = |name: &'static str| move |h: &mut Hello| h.hostname = name.into();
+    let (_t, answer) = raw_hello(&s.ctl, &new, named("Ana’s\u{202e}\u{200b} Mac"))?;
+    digits(&s.ctl, &new, &answer)?;
+    let row = summary(&s.ctl, &new).unwrap();
+    assert_eq!(row.hostname.as_deref(), Some("Ana’s Mac"));
+    let answer = raw_hello(&s.ctl, &blank, named("\u{200b}\u{2060}"))?.1;
+    assert!(answer.contains("hostname is empty"), "{answer}");
     Ok(())
 }
 

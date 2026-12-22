@@ -1095,7 +1095,7 @@ fn unknown_keys_are_rate_limited_after_the_handshake_and_approved_ones_never() {
     }
     // Past the limit, a third unknown key from this address is refused…
     let (_t, third) = raw(&ctl, &id(22)).unwrap();
-    assert!(third.contains("too many unknown keys"), "{third}");
+    assert!(third.contains("no more unknown computers"), "{third}");
     // …but an approved key from the same address gets in.
     approve(&ctl.registry, &id(23), claude_policy());
     let (_t, ok) = raw(&ctl, &id(23)).unwrap();

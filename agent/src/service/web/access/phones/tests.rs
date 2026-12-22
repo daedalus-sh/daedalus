@@ -290,6 +290,82 @@ async fn a_wrong_password_approves_nothing_and_the_phone_still_waits() -> Result
 }
 
 #[tokio::test]
+async fn guesses_sent_together_wait_like_guesses_in_turn() -> Result<()> {
+    let Some(f) = fixture()? else { return Ok(()) };
+    let mut set = tokio::task::JoinSet::new();
+    for n in 0..40 {
+        // Every door that reads a password, at once: they share the count.
+        let guess = format!("wrong guess {n}");
+        let (path, form) = match n % 4 {
+            0 => ("sign-in", json!({"username": "ana", "password": guess})),
+            1 => (
+                "password",
+                json!({"password": guess, "newPassword": "another long password"}),
+            ),
+            2 => ("recovery/rotate", json!({"password": guess})),
+            _ => ("recovery/revoke", json!({"password": guess})),
+        };
+        let mut r = post(&format!("{PREFIX}{path}"), &form);
+        r.headers_mut().insert("origin", ORIGIN.parse()?);
+        let cookie = format!("{COOKIE_SECURE}={}", f.owner.as_str());
+        r.headers_mut().insert(header::COOKIE, cookie.parse()?);
+        let gate = f.gate.clone();
+        set.spawn(async move { send(gate, r).await.unwrap().0.as_u16() });
+    }
+    let (mut tried, mut waited) = (0, 0);
+    while let Some(status) = set.join_next().await {
+        match status? {
+            401 | 403 => tried += 1,
+            429 => waited += 1,
+            other => panic!("{other}"),
+        }
+    }
+    // Five are free, and one more may already hold the other slot.
+    assert!((5..=6).contains(&tried) && tried + waited == 40, "{tried}");
+    // The right one waits too, at each of them.
+    for (path, form) in [
+        ("sign-in", json!({"username": "ana", "password": PASSWORD})),
+        (
+            "password",
+            json!({"password": PASSWORD, "newPassword": "another long password"}),
+        ),
+        ("recovery/rotate", json!({"password": PASSWORD})),
+        ("recovery/revoke", json!({"password": PASSWORD})),
+    ] {
+        assert_eq!(f.page(path, form).await?.0, 429, "{path}");
+    }
+    // A new password that is too short is no guess.
+    f.gate.failures.lock().unwrap().clear();
+    let short = json!({"password": "x", "newPassword": "short"});
+    assert_eq!(f.page("password", short).await?.0, 400);
+    assert!(f.gate.failures.lock().unwrap().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_approval_taken_back_ends_the_invitation_it_gave() -> Result<()> {
+    let Some(f) = fixture()? else { return Ok(()) };
+    let (id, ticket) = f.offer("ana", "act").await?;
+    let phone = f.scan(ticket, "Phone").await.unwrap();
+    assert_eq!(f.approve(&id, &phone, PASSWORD).await?.0, 200);
+    let invitation = f.invitation(&phone).await.unwrap();
+    // The phone is one step further already: it holds a challenge.
+    let site = invitation.site().to_owned();
+    let tunnel = Some(phone.tunnel.public_key());
+    let mut attempt = invitation.begin(&phone.id, Purpose::Device, &site, None, tunnel, now())?;
+    attempt.bind_device_token(phone.id.public_key().to_bytes())?;
+    let challenge: Challenge = f.phone(PAIR_CHALLENGE, &attempt.hello()).await.unwrap();
+    let (proof, _) = attempt.prove(&phone.id, challenge, now())?;
+    let declined = f.page("phones/decline", json!({"id": id})).await?;
+    assert_eq!(declined.0, 200);
+    let redeemed = f.phone::<Receipt<Remote>>(PAIR_REDEEM, &proof).await;
+    assert_eq!(redeemed.err(), Some(403));
+    assert!(!f.live(&phone) && f.peers.added.lock().unwrap().is_empty());
+    assert_eq!(f.list().await?["joining"]["state"], "declined");
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_approval_is_for_the_claim_the_page_showed() -> Result<()> {
     let Some(f) = fixture()? else { return Ok(()) };
     let (first, ticket) = f.offer("ana", "look").await?;

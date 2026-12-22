@@ -91,7 +91,11 @@ fn one_approval_for_the_phone_whose_digits_the_page_shows() {
     })
     .unwrap();
     assert!(t.approve(&ME, &id, &key, AT + 3, never).is_err());
-    assert!(!t.decline(&ME, &id, AT + 3));
+    // Being let in: too late to take the approval back.
+    let peer = wg_key(&[7; 32]);
+    assert!(!t.enter(&key, Some(&wg_key(&[8; 32])), AT + 3));
+    assert!(t.enter(&key, Some(&peer), AT + 3) && !t.decline(&ME, &id, AT + 3));
+    t.left_out(&key);
     // The answer can be asked for again: the reply may be lost on the way.
     for _ in 0..2 {
         assert!(matches!(pick(&mut t, AT + 4), Ok(Answer::Approved { .. })));
@@ -101,6 +105,22 @@ fn one_approval_for_the_phone_whose_digits_the_page_shows() {
     t.joined(&key);
     assert!(pick(&mut t, AT + 5).is_err() && !t.approved(&key, None, AT + 5));
     assert_eq!(state(&mut t, AT + 5), "joined");
+}
+
+#[test]
+fn an_approval_taken_back_lets_nobody_in() {
+    let (box_, phone) = (Identity::generate(), Identity::generate());
+    let key = phone.public_key().to_bytes();
+    let mut t = Tickets::default();
+    let (ticket, id) = made(&mut t, &box_, ME, AT);
+    let waiting = scan(&mut t, &box_, ticket, &phone, AT).unwrap();
+    t.approve(&ME, &id, &key, AT, |_, k, _| Ok(invitation(&box_, k)))
+        .unwrap();
+    assert!(!t.decline(&[5; 32], &id, AT) && t.decline(&ME, &id, AT));
+    assert_eq!(state(&mut t, AT), "declined");
+    assert!(!t.approved(&key, None, AT) && !t.enter(&key, None, AT));
+    let said = t.pick_up(&waiting.pick_up, &box_, AT);
+    assert!(matches!(said, Ok(Answer::Declined)));
 }
 
 #[test]
@@ -226,5 +246,9 @@ fn tickets_and_addresses_are_limited() {
     for n in 0..ADDRESSES {
         t.admit(&n.to_string(), AT + 60);
     }
-    assert!(!t.admit("one more", AT + 60) && t.admit("one more", AT + 120));
+    // Full: a phone that asked for nothing yet still gets in, and one that
+    // asked too much is not forgotten for it.
+    assert!((0..=PER_MINUTE).any(|_| !t.admit("loud", AT + 61)));
+    assert!(t.admit("one more", AT + 61) && !t.admit("loud", AT + 61));
+    assert!(t.asked.len() <= ADDRESSES);
 }

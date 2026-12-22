@@ -13,9 +13,12 @@ use std::{
     net::{Shutdown, SocketAddrV4},
     os::unix::net::UnixStream,
     path::PathBuf,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
+
+/// How long the broker may take over one request; it gives up after six.
+const ANSWER: Duration = Duration::from_secs(7);
 
 pub struct Provider {
     socket: PathBuf,
@@ -48,7 +51,13 @@ impl Provider {
         ensure!(socket.is_absolute(), "invalid VPN socket");
         Ok(Some(Self { socket, uid, link }))
     }
-    fn call(&self, verb: u8, exchange: &[u8; 32], key: &str) -> Result<Zeroizing<Vec<u8>>> {
+    fn call(
+        &self,
+        until: Instant,
+        verb: u8,
+        exchange: &[u8; 32],
+        key: &str,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let bytes = parse_wg_key(key).map_err(|_| anyhow::anyhow!("invalid peer"))?;
         ensure!(bytes != [0; 32] && wg_key(&bytes) == key, "invalid peer");
         let mut frame = Vec::with_capacity(81);
@@ -56,16 +65,19 @@ impl Provider {
         frame.push(verb);
         frame.extend_from_slice(exchange);
         frame.extend_from_slice(key.as_bytes());
-        self.send(&frame)
+        self.send(until, &frame)
     }
 
-    fn send(&self, frame: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    /// The answer, by `until` and within `ANSWER`.
+    fn send(&self, until: Instant, frame: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        let left = until.saturating_duration_since(Instant::now()).min(ANSWER);
+        ensure!(!left.is_zero(), "no time left for the VPN");
         let mut pipe = UnixStream::connect(&self.socket)?;
         ensure!(
             crate::os::peer_uid(&pipe) == Some(self.uid),
             "wrong VPN adapter"
         );
-        pipe.set_read_timeout(Some(Duration::from_secs(7)))?;
+        pipe.set_read_timeout(Some(left))?;
         pipe.set_write_timeout(Some(Duration::from_secs(2)))?;
         pipe.write_all(frame)?;
         pipe.shutdown(Shutdown::Write)?;
@@ -78,12 +90,21 @@ impl Provider {
         Ok(reply)
     }
     pub fn provision(&self, purpose: Purpose, exchange: &[u8; 32], key: &str) -> Result<Remote> {
+        self.provision_by(Instant::now() + ANSWER, purpose, exchange, key)
+    }
+    pub fn provision_by(
+        &self,
+        until: Instant,
+        purpose: Purpose,
+        exchange: &[u8; 32],
+        key: &str,
+    ) -> Result<Remote> {
         // An older broker rejects the device verb. Never retry as a machine.
         let verb = match purpose {
             Purpose::Machine => 1,
             Purpose::Device => 5,
         };
-        let response = self.call(verb, exchange, key)?;
+        let response = self.call(until, verb, exchange, key)?;
         let remote: Remote = serde_json::from_slice(&response)
             .map_err(|_| anyhow::anyhow!("invalid VPN receipt"))?;
         ensure!(
@@ -95,8 +116,11 @@ impl Provider {
         Ok(remote)
     }
     pub fn remove(&self, exchange: &[u8; 32], key: &str) -> Result<()> {
+        self.remove_by(Instant::now() + ANSWER, exchange, key)
+    }
+    pub fn remove_by(&self, until: Instant, exchange: &[u8; 32], key: &str) -> Result<()> {
         ensure!(
-            self.call(2, exchange, key)?.as_slice() == b"absent",
+            self.call(until, 2, exchange, key)?.as_slice() == b"absent",
             "peer cleanup not verified"
         );
         Ok(())
@@ -123,7 +147,7 @@ impl Provider {
         frame[45..49].copy_from_slice(&client.client_id.to_be_bytes());
         frame[49..53].copy_from_slice(&client.address.octets());
         frame[53..].copy_from_slice(wg_key(&client.peer).as_bytes());
-        self.send(&frame)
+        self.send(Instant::now() + ANSWER, &frame)
     }
 
     /// Under witnessed_enrollment, read only immutable bindings for machines
@@ -200,6 +224,9 @@ mod tests {
         }
         provider.remove(&[9; 32], &peer)?;
         responder.join().unwrap()?;
+        // Out of time: the broker is not asked at all.
+        let late = provider.remove_by(Instant::now(), &[9; 32], &peer);
+        assert!(late.unwrap_err().to_string().contains("no time left"));
         fs::remove_dir_all(root)?;
         Ok(())
     }

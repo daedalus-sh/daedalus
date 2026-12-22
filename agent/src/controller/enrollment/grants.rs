@@ -253,6 +253,9 @@ impl<'a> Controller<'a> {
         configure: impl FnOnce(&[u8; 32], &str) -> Result<Remote>,
     ) -> Result<Remote> {
         ensure!(link.purpose == Purpose::Machine, "not a machine");
+        // Before it is written: no provider could ever take a key that is
+        // none away again.
+        check_peer(peer, &link.key)?;
         self.current(link, now)?;
         let a = self.authority();
         let held = self.store.machine_peer(&a, &link.exchange, &link.key)?;
@@ -271,18 +274,27 @@ impl<'a> Controller<'a> {
 
     /// Run only after draining provisioning. Never infer absence from a
     /// timeout or an address. Read back the full peer key after removal.
+    /// One peer the provider cannot take away keeps its own record open and
+    /// no other's; the first such failure is the answer, once all were tried.
     pub fn reconcile_enrollments(
         &mut self,
         mut remove_and_confirm: impl FnMut(&[u8; 32], &str) -> Result<()>,
     ) -> Result<usize> {
         let a = self.authority();
         let rows = self.store.outstanding_enrollments(&a)?;
+        let mut failed = None;
         for row in &rows {
-            if let Some(peer) = row.peer.as_deref() {
-                remove_and_confirm(&row.exchange, peer)?;
+            let gone = match row.peer.as_deref() {
+                Some(peer) => remove_and_confirm(&row.exchange, peer),
+                None => Ok(()),
+            };
+            match gone {
+                Ok(()) => self.store.finish_enrollment_cleanup(&a, row)?,
+                Err(e) => {
+                    failed.get_or_insert(e);
+                }
             }
-            self.store.finish_enrollment_cleanup(&a, row)?;
         }
-        Ok(rows.len())
+        failed.map_or(Ok(rows.len()), Err)
     }
 }

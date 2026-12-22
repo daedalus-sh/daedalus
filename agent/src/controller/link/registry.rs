@@ -43,6 +43,9 @@ pub const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Keys neither decided nor connected that are still remembered.
 pub const MAX_FORGOTTEN: usize = 256;
 
+/// How long an address an owner said no to brings no unknown key.
+const TURNED_AWAY: Duration = Duration::from_secs(600);
+
 /// The limits a registry and its connections keep; `Default` is the
 /// module's constants, the tests shrink them.
 #[derive(Clone, Copy, Debug)]
@@ -231,6 +234,8 @@ pub(super) struct Reg {
     session_host: Option<SessionHost>,
     /// Unknown keys presented per address, within the last minute.
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
+    /// Addresses an owner said no to (`turn_away`), and when.
+    turned_away: HashMap<IpAddr, Instant>,
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
     /// When each approved machine last asked for a tunnel.
@@ -634,6 +639,10 @@ impl Registry {
     pub(super) fn allow_unknown(&self, bucket: IpAddr) -> bool {
         let mut reg = self.lock();
         let window = Duration::from_secs(60);
+        reg.turned_away.retain(|_, at| at.elapsed() < TURNED_AWAY);
+        if reg.turned_away.contains_key(&bucket) {
+            return false;
+        }
         let table = &mut reg.unknown_by_ip;
         if !table.contains_key(&bucket) && table.len() >= UNKNOWN_ADDRESSES {
             let oldest = table
@@ -729,6 +738,34 @@ impl Registry {
         Ok(true)
     }
 
+    /// "Not mine": the waiting link of this exact key ends, and its address
+    /// brings no unknown key for `TURNED_AWAY`. Nothing is written, and no
+    /// decided machine there is touched. False when that key waits no more.
+    #[cfg(target_os = "linux")]
+    pub fn turn_away(&self, id: &str, key: &[u8; 32]) -> bool {
+        let mut reg = self.lock();
+        let Some(bucket) = reg
+            .nodes
+            .get(id)
+            .filter(|e| e.public_key == *key)
+            .and_then(|e| e.conn.as_ref())
+            .filter(|c| c.grant.waits())
+            .map(|c| c.bucket)
+        else {
+            return false;
+        };
+        if reg.turned_away.len() >= UNKNOWN_ADDRESSES {
+            let oldest = reg.turned_away.iter().min_by_key(|(_, at)| **at);
+            if let Some(ip) = oldest.map(|(ip, _)| *ip) {
+                reg.turned_away.remove(&ip);
+            }
+        }
+        reg.turned_away.insert(bucket, Instant::now());
+        reg.close_waiting(id);
+        tracing::info!(node = id, "link: a waiting machine was turned away");
+        true
+    }
+
     /// A tunnel for the approved machine `id` (enroll.rs), for the WireGuard
     /// key it sent. Once a minute each: the box holds the enrollment writer
     /// while the VPN works.
@@ -768,10 +805,20 @@ impl Registry {
             })
     }
 
-    /// The digits of waiting connection `conn_id`, for the page.
-    pub(super) fn show_code(&self, id: &str, conn_id: u64, code: String) {
-        if let Some(c) = self
-            .lock()
+    /// The digits of waiting connection `conn_id`, for the page. False when
+    /// another waiting machine shows them already: nothing is shown then.
+    pub(super) fn show_code(&self, id: &str, conn_id: u64, code: String) -> bool {
+        let mut reg = self.lock();
+        let shown = |(other, e): (&String, &Entry)| {
+            other != id
+                && e.conn
+                    .as_ref()
+                    .is_some_and(|c| c.code.as_deref() == Some(code.as_str()))
+        };
+        if reg.nodes.iter().any(shown) {
+            return false;
+        }
+        if let Some(c) = reg
             .nodes
             .get_mut(id)
             .and_then(|e| e.conn.as_mut())
@@ -779,6 +826,7 @@ impl Registry {
         {
             c.code = Some(code);
         }
+        true
     }
 
     pub(super) fn admit(

@@ -52,13 +52,7 @@ export function AddPhone({
     )
   }
   if (joining?.state === 'approved') {
-    return (
-      <Band>
-        <p className={NOTE_SHOWN}>
-          Approved. {joining.phone?.name ?? 'The phone'} is finishing by itself: keep its app open.
-        </p>
-      </Band>
-    )
+    return <Approved joining={joining} onChanged={onChanged} />
   }
   return (
     <>
@@ -230,6 +224,36 @@ function Code({
           {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
           {error !== null && <p className={ERROR_NOTE}>{error}</p>}
         </div>
+      </div>
+    </Band>
+  )
+}
+
+/** Approved and not in yet: the approval can still be taken back. */
+function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => void }) {
+  const { run, busy, error } = useAction()
+  return (
+    <Band>
+      <div className={BODY}>
+        <p className={NOTE_SHOWN}>
+          Approved. {joining.phone?.name ?? 'The phone'} is finishing by itself: keep its app open.
+        </p>
+        <div>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              run(() => post('phones/decline', { id: joining.id }), {
+                invalidate: false,
+                onDone: onChanged,
+              })
+            }
+          >
+            Take it back
+          </Button>
+        </div>
+        {error !== null && <p className={ERROR_NOTE}>{error}</p>}
       </div>
     </Band>
   )

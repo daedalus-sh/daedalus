@@ -53,36 +53,6 @@ impl Gate {
         }))
     }
 
-    /// The owner's password, asked again: what an open browser alone must
-    /// not do. Counted with their failed sign-ins.
-    async fn password_again(
-        &self,
-        people: &Arc<People>,
-        asker: &Asker,
-        password: String,
-    ) -> Result<Option<Response<Body>>> {
-        let user = asker.me.person.username.clone();
-        if let Some(res) = self.must_wait(&user) {
-            return Ok(Some(res));
-        }
-        let Some(_slot) = self.hashing_slot().await else {
-            return Ok(Some(unavailable()));
-        };
-        let right = blocking({
-            let (people, me) = (people.clone(), asker.me.clone());
-            move || people.verify_own_password(&me, &password)
-        })
-        .await?;
-        if right {
-            self.failures.lock().unwrap().remove(&user);
-            return Ok(None);
-        }
-        self.failed(&user);
-        Ok(Some(recovery::refused(
-            &daedalus_people::RecoveryRefusal::Password,
-        )))
-    }
-
     pub(super) async fn phones(
         &self,
         parts: &Parts,
@@ -171,7 +141,7 @@ impl Gate {
                 // The password first: a wrong one says nothing of the ticket,
                 // and leaves it waiting.
                 if let Some(res) = self
-                    .password_again(&people, &asker, field(&form, "password"))
+                    .password_again(&people, &asker.me, field(&form, "password"))
                     .await?
                 {
                     return Ok(res);
@@ -183,7 +153,9 @@ impl Gate {
                     Ok(if enrollment.decline(&asker.session, &id) {
                         ok()
                     } else {
-                        conflict("That request is no longer waiting.")
+                        conflict(
+                            "That request is over. If the phone is in the list, revoke it there.",
+                        )
                     })
                 })
                 .await
@@ -195,7 +167,7 @@ impl Gate {
                 // Letting it act is a new right; taking one away is not.
                 if level == Level::Act {
                     if let Some(res) = self
-                        .password_again(&people, &asker, field(&form, "password"))
+                        .password_again(&people, &asker.me, field(&form, "password"))
                         .await?
                     {
                         return Ok(res);

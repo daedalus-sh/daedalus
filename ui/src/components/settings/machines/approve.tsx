@@ -26,10 +26,22 @@ export function Approve({ p }: { p: NodeSummary }) {
 
   if (key === null) {
     return (
-      <div>
-        <Button size="sm" onClick={() => setKey(p.public_key)}>
-          Approve…
-        </Button>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setKey(p.public_key)}>
+            Approve…
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            title="Ends its request. Its address cannot ask again for ten minutes."
+            onClick={() => run(() => post('machine/refuse', { id: p.id, publicKey: p.public_key }))}
+          >
+            Not mine
+          </Button>
+        </div>
+        {error !== null && <p className={ERROR_NOTE}>{error}</p>}
       </div>
     )
   }

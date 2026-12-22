@@ -136,10 +136,10 @@ impl Ticket {
     }
 }
 
-/// The device's own name for itself as the approval page may show it: one
-/// line of at most 64 characters, with nothing that hides or reorders text.
-pub fn device_name(given: &str) -> Option<String> {
-    let name: String = given
+/// `given` as a page may show it: one line, trimmed, with nothing that hides
+/// or reorders text.
+pub fn visible(given: &str) -> String {
+    let text: String = given
         .chars()
         .filter(|c| {
             !c.is_control()
@@ -148,7 +148,13 @@ pub fn device_name(given: &str) -> Option<String> {
                     | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
         })
         .collect();
-    let name: String = name.trim().chars().take(64).collect();
+    text.trim().to_owned()
+}
+
+/// The device's own name for itself as the approval page may show it:
+/// `visible`, of at most 64 characters.
+pub fn device_name(given: &str) -> Option<String> {
+    let name: String = visible(given).chars().take(64).collect();
     let name = name.trim_end();
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -453,6 +459,7 @@ mod tests {
         assert_eq!(device_name(" Ana’s iPhone "), Some("Ana’s iPhone".into()));
         assert_eq!(device_name("a\u{202e}b\n\u{200b}c"), Some("abc".into()));
         assert_eq!(device_name("\u{200b} \n"), None);
+        assert_eq!(visible("\u{202e}Ana’s\u{200b} Mac "), "Ana’s Mac");
         assert_eq!(device_name(&"é".repeat(80)).unwrap().chars().count(), 64);
     }
 }

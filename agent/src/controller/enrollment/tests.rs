@@ -127,6 +127,20 @@ fn an_approved_machine_gets_its_tunnel_over_the_link_and_revoking_takes_it() -> 
     };
     assert_eq!(peer_of(&db), None);
 
+    // A key that is none, or the machine's own: nothing is written or asked.
+    let own = wg_key(&key);
+    for bad in ["x", &"é".repeat(22), &wg_key(&[0; 32]), &own] {
+        let asked = c.machine_tunnel(
+            &link,
+            bad,
+            15,
+            |_, _| panic!("nothing to remove"),
+            |_, _| panic!("no such key"),
+        );
+        assert!(asked.is_err());
+        assert_eq!(peer_of(&db), None);
+    }
+
     // The provider fails: what it was asked for is on the grant already, so
     // a revocation would remove it.
     let lost = LocalKey::generate().public_key();
@@ -217,6 +231,51 @@ fn an_approved_machine_gets_its_tunnel_over_the_link_and_revoking_takes_it() -> 
         1
     );
     assert_eq!(taken, [(link.exchange(), wanted)]);
+    Ok(())
+}
+
+/// A peer the provider cannot take away keeps its own record open; the ones
+/// after it are taken away all the same.
+#[test]
+fn one_peer_that_stays_does_not_hold_the_others() -> Result<()> {
+    let db = Db::new()?;
+    let server = Identity::generate();
+    let mut store = db.open()?;
+    let mut c = ctrl(&mut store, &server);
+    let mut peers = vec![];
+    for at in [12, 22, 32] {
+        let id = Identity::generate();
+        let i = c.issue(&OWNER, approval(&id, Purpose::Machine, false), at)?;
+        let p = prove(&mut c, &id, i, Purpose::Machine, None, at + 1)?;
+        c.enroll_local(p, || at + 1)?;
+        let link = c.open_link(id.public_key().to_bytes(), Purpose::Machine, at + 2)?;
+        let peer = LocalKey::generate().public_key();
+        let made = c.machine_tunnel(
+            &link,
+            &peer,
+            at + 3,
+            |_, _| panic!("none yet"),
+            |_, _| anyhow::bail!("lost"),
+        );
+        assert!(made.is_err());
+        c.revoke_enrollment(&OWNER, &link.exchange(), at + 4)?;
+        peers.push(peer);
+    }
+    for stuck in &peers {
+        let mut taken = vec![];
+        let done = c.reconcile_enrollments(|_, peer| {
+            ensure!(peer != stuck, "still there");
+            taken.push(peer.to_owned());
+            Ok(())
+        });
+        // Whatever is left open is the stuck one, or nothing.
+        let left = c.store.outstanding_enrollments(&c.authority())?;
+        assert_eq!(done.is_err(), !left.is_empty());
+        assert!(left.iter().all(|r| r.peer.as_deref() == Some(stuck)));
+        if stuck == &peers[0] {
+            assert_eq!((taken.len(), left.len()), (2, 1));
+        }
+    }
     Ok(())
 }
 

@@ -119,13 +119,17 @@ fn read<T: serde::de::DeserializeOwned>(input: &[u8]) -> Result<T> {
     serde_json::from_slice(input).map_err(|_| anyhow::anyhow!("invalid request"))
 }
 
-/// The address Traefik took the connection from: the last one it wrote. It
-/// only counts requests; no address is ever a credential.
+/// The address Traefik took the connection from: the last one it wrote, an
+/// IPv6 one by its /64 as the links count it. It only counts requests; no
+/// address is ever a credential.
 fn address(parts: &Parts) -> String {
     let last = parts.headers.get_all("x-forwarded-for").iter().next_back();
     last.and_then(|v| v.to_str().ok())
         .and_then(|v| v.rsplit(',').next())
-        .map(|v| v.trim().chars().take(64).collect())
+        .map(|v| match v.trim().parse::<std::net::IpAddr>() {
+            Ok(ip) => crate::controller::link::ip_bucket(ip).to_string(),
+            Err(_) => v.trim().chars().take(64).collect(),
+        })
         .unwrap_or_default()
 }
 
@@ -282,12 +286,40 @@ impl Enrollment {
                 );
                 answer(&host.challenge(hello, purpose)?)
             }
-            Request::Redeem(purpose, proof) if proof.challenge.hello.scope.remote => {
+            // The approval once more, now that the phone comes in with it:
+            // the owner may have taken it back since the challenge.
+            Request::Redeem(Purpose::Device, proof) => {
+                let hello = &proof.challenge.hello;
+                let (key, peer) = (hello.scope.key, hello.peer.clone());
+                ensure!(
+                    self.tickets().enter(&key, peer.as_deref(), now()),
+                    "not approved"
+                );
+                let answered = self.redeem(host, Purpose::Device, proof, started);
+                match answered {
+                    Ok(_) => self.tickets().joined(&key),
+                    Err(_) => self.tickets().left_out(&key),
+                }
+                answered
+            }
+            Request::Redeem(purpose, proof) => self.redeem(host, purpose, proof, started),
+            _ => anyhow::bail!("not an exchange"),
+        }
+    }
+
+    fn redeem(
+        &self,
+        host: &mut Host<'_>,
+        purpose: Purpose,
+        proof: Proof,
+        started: std::time::Instant,
+    ) -> Result<Response<Body>> {
+        match proof.challenge.hello.scope.remote {
+            true => {
                 let provider = self
                     .provider
                     .as_ref()
                     .ok_or_else(|| anyhow::anyhow!("no tunnel provider"))?;
-                let key = proof.challenge.hello.scope.key;
                 let receipt = host.redeem_remote(proof, purpose, |exchange, peer| {
                     // The route fixed the purpose. Host checked it against the
                     // signed proof and the current invitation before this call.
@@ -298,16 +330,9 @@ impl Enrollment {
                     );
                     Ok(result)
                 })?;
-                self.tickets().joined(&key);
                 answer(&receipt)
             }
-            Request::Redeem(purpose, proof) => {
-                let key = proof.challenge.hello.scope.key;
-                let receipt = host.redeem_local(proof, purpose)?;
-                self.tickets().joined(&key);
-                answer(&receipt)
-            }
-            _ => anyhow::bail!("not an exchange"),
+            false => answer(&host.redeem_local(proof, purpose)?),
         }
     }
 
