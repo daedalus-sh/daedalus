@@ -129,7 +129,7 @@ assert lib.all (c: fails (check nixos (with' c))) [
 ];
 assert fails (check plain document);
 assert check plain (document // { apps = { inherit (document.apps) metube; }; }) != null;
-assert container.environmentFiles == [ "/run/secrets/metube-env" ];
+assert container.environmentFiles.content == [ "/run/secrets/metube-env" ];
 assert rendered.sops.secrets.metube-env.file == "/vault/metube/env.sops";
 assert
   container.extraOptions == [

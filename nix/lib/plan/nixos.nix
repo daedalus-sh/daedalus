@@ -421,7 +421,8 @@
         mkRootlessContainer {
           inherit (run) image environment;
           volumes = map (mount name) run.mounts;
-          environmentFiles = map envFile (run.secrets or [ ]);
+          # After what the platform and the site add, so the app's own win.
+          environmentFiles = lib.mkAfter (map envFile (run.secrets or [ ]));
           extraOptions = limitFlags (run.limits or { });
         }
       ) app.runs;
