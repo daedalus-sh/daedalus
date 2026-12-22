@@ -57,4 +57,5 @@ export const browser: Client = {
   },
   host: () => window.location.hostname,
   signOut: '/api/auth/end',
+  computer: null,
 }

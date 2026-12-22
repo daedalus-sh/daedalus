@@ -12,6 +12,7 @@ import {
   phones,
 } from '../../../lib/phones'
 import { ArmedConfirm } from '../../armed-confirm'
+import { HAS_SESSION, InBrowser } from '../../in-browser'
 import { usePoll } from '../../poll'
 import { CELL_NAME, CELL_SUB, TABLE_ROW } from '../../table'
 import { Button } from '../../ui/button'
@@ -138,7 +139,13 @@ export function Phones({
               ))}
             </ul>
           )}
-          {owner === false ? (
+          {!HAS_SESSION ? (
+            <Band>
+              <InBrowser path="/settings?tab=machines">
+                Adding and removing devices takes your password, in a browser.
+              </InBrowser>
+            </Band>
+          ) : owner === false ? (
             <Band>
               <p className={NOTE_SHOWN}>Sign in as an owner to add or remove a device.</p>
             </Band>

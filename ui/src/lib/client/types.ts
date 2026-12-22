@@ -1,5 +1,8 @@
+import type { Computer } from './computer.ts'
+
 // The one way a screen talks to what is outside it. A browser answers over
-// its session (browser.ts); an app adds a file here and changes no screen.
+// its session (browser.ts), the desktop app over its own device (desktop.ts);
+// another app adds a file here and changes no screen.
 
 /** One action, by name: the controller holds the list and checks every one. */
 export type Question = {
@@ -27,4 +30,6 @@ export type Client = {
   host(): string
   /** Where signing out leads; null where there is no session to end. */
   signOut: string | null
+  /** The computer the app runs on; null in a browser. */
+  computer: Computer | null
 }

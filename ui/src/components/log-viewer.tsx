@@ -1,5 +1,6 @@
 import { ArrowDown, Check, Pause, Play, RotateCw } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { HAS_SESSION, InBrowser } from './in-browser'
 import {
   colors,
   type Entry,
@@ -79,6 +80,12 @@ export async function readPages(
 const NOTICE = 'rounded-xl border border-hairline px-4 py-3 text-muted-foreground text-xs'
 export function LogViewer(props: Props) {
   if (typeof document === 'undefined') return null
+  if (!HAS_SESSION)
+    return (
+      <InBrowser path={window.location.pathname + window.location.search}>
+        Live logs open in the browser.
+      </InBrowser>
+    )
   if (!document.documentElement.hasAttribute('data-log-viewer'))
     return <p className={NOTICE}>This host has no log reader.</p>
   return <Viewer {...props} />

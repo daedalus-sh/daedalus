@@ -3,6 +3,7 @@ import {
   ChevronsUpDownIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
+  LaptopIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -229,6 +230,14 @@ function Menu({
               Settings
             </Link>
           </DropdownMenuItem>
+          {client.computer !== null && (
+            <DropdownMenuItem asChild>
+              <a href="/this-computer">
+                <LaptopIcon />
+                This computer
+              </a>
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />

@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import type { NodeSummary } from '../../../host/controller/generated'
 import { post } from '../../../lib/browser-sign-in'
 import { FIELD } from '../../access/frame'
+import { HAS_SESSION, InBrowser } from '../../in-browser'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useAction } from '../../use-action'
@@ -24,6 +25,12 @@ export function Approve({ p }: { p: NodeSummary }) {
     clear()
   }
 
+  if (!HAS_SESSION)
+    return (
+      <InBrowser path="/settings?tab=machines">
+        Approving a computer takes your password, in a browser.
+      </InBrowser>
+    )
   if (key === null) {
     return (
       <div className="flex flex-col gap-2">
