@@ -271,3 +271,25 @@ async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
             .is_err()
     );
 }
+
+/// What the endpoint `path` lists, for the actions' snapshot.
+pub(in crate::service::web) fn list(path: &str) -> &'static str {
+    &DOOR[path].tools
+}
+pub(in crate::service::web) fn names(path: &str) -> Vec<String> {
+    DOOR[path].schemas.keys().cloned().collect()
+}
+pub(in crate::service::web) async fn refused_to_a_read_token(
+    ctx: &operations::Context,
+    catalog: &Catalog,
+    tool: &str,
+) -> String {
+    let out = run(ctx, catalog, tool, J::Obj(vec![]), "read")
+        .await
+        .unwrap();
+    assert!(out.error);
+    match out.content.as_slice() {
+        [Content::Text(text)] => text.clone(),
+        _ => panic!("{tool}"),
+    }
+}

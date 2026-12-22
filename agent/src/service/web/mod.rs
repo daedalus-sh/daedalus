@@ -576,4 +576,6 @@ impl Web {
 }
 
 #[cfg(test)]
+mod actions;
+#[cfg(test)]
 mod tests;

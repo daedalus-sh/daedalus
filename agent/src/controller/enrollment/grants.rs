@@ -51,6 +51,26 @@ fn phone_access(catalog: &Catalog, endpoint: &Endpoint, op: &str) -> Result<(Acc
     Ok((access, mode))
 }
 
+/// Whether a device of `role` at `level` may ask `op` of `endpoint`.
+pub(crate) fn admits(
+    catalog: &Catalog,
+    endpoint: &Endpoint,
+    op: &str,
+    role: Role,
+    level: Option<Level>,
+) -> Result<()> {
+    let (access, mode) = phone_access(catalog, endpoint, op)?;
+    ensure!(within(level, mode), "level refused");
+    ensure!(
+        matches!(
+            (access, role),
+            (Access::Owner, Role::Owner) | (Access::OwnProfile, Role::Owner | Role::Member)
+        ),
+        "role refused"
+    );
+    Ok(())
+}
+
 /// A level is read against the catalog compiled into this controller, at
 /// every use: a read added later is inside "look", a write never is.
 fn within(level: Option<Level>, mode: Mode) -> bool {
@@ -216,16 +236,8 @@ impl<'a> Controller<'a> {
         now: i64,
     ) -> Result<i64> {
         ensure!(link.purpose == Purpose::Device, "not a paired device");
-        let (access, mode) = phone_access(catalog, endpoint, op)?;
         let g = self.current(link, now)?;
-        ensure!(within(g.level, mode), "level refused");
-        ensure!(
-            matches!(
-                (access, g.role),
-                (Access::Owner, Role::Owner) | (Access::OwnProfile, Role::Owner | Role::Member)
-            ),
-            "role refused"
-        );
+        admits(catalog, endpoint, op, g.role, g.level)?;
         Ok(g.person)
     }
 

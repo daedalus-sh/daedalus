@@ -414,3 +414,5 @@ fn indent(out: &mut String, v: &J, depth: usize) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(super) use tests::{list, names, refused_to_a_read_token};
