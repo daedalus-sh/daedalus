@@ -176,6 +176,20 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
                     == secrets.len(),
             "root.runs.{key}.secrets"
         );
+        for (name, fact) in r["environmentFrom"].as_object().into_iter().flatten() {
+            let fact = fact.as_str().unwrap();
+            let url = fact.strip_prefix("url");
+            let reads = |source: &str| secrets.iter().any(|k| m["secrets"][k]["source"] == source);
+            ensure!(
+                r["environment"].get(name).is_none()
+                    && (s["facts"].as_array().unwrap().contains(&json!(fact))
+                        || url.is_some_and(|u| accepts(&json!({"type":"path"}), &json!(u))))
+                    && (fact != "host" && url.is_none() || m["services"]["web"].is_object())
+                    && (fact != "databaseHost" || reads("database"))
+                    && (!fact.starts_with("mail") || reads("mail")),
+                "root.runs.{key}.environmentFrom.{name}"
+            );
+        }
         ensure!(
             r["limits"].as_object().is_none_or(|l| !l.is_empty()
                 && l.values().all(|v| v.as_i64().unwrap() > 0)
@@ -183,18 +197,18 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             "root.runs.{key}.limits"
         );
     }
-    for (key, s) in m["secrets"].as_object().unwrap() {
-        let source = s["source"].as_str().unwrap();
+    for (key, secret) in m["secrets"].as_object().unwrap() {
+        let source = secret["source"].as_str().unwrap();
         ensure!(
             matches!(source, "entered" | "generated" | "database" | "mail")
-                && s.get("variable").is_some() == matches!(source, "generated" | "mail")
-                && s.get("variable").is_none_or(|v| {
+                && secret.get("variable").is_some() == matches!(source, "generated" | "mail")
+                && secret.get("variable").is_none_or(|v| {
                     let v = v.as_str().unwrap().as_bytes();
                     v.first().is_some_and(u8::is_ascii_uppercase)
                         && v.iter()
                             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_')
                 })
-                && (s.get("required").is_none() || source == "entered")
+                && (secret.get("required").is_none() || source == "entered")
                 && m["runs"]
                     .as_object()
                     .unwrap()
@@ -437,6 +451,20 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             k.get("days").is_none_or(|d| d.as_i64().unwrap() > 0),
             "{at}.days"
+        );
+    }
+    if let Some(calls) = m.get("calls") {
+        ensure!(
+            calls["calls"].as_object().unwrap().values().all(|c| {
+                let fields = strings(&c["fields"]);
+                calls["services"]
+                    .get(c["service"].as_str().unwrap())
+                    .is_some()
+                    && c["path"].as_str().unwrap().starts_with('/')
+                    && !fields.is_empty()
+                    && fields.iter().all(|f| f.starts_with('/'))
+            }),
+            "root.calls"
         );
     }
     for (key, c) in m["clients"].as_object().unwrap() {

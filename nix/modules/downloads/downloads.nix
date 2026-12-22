@@ -108,7 +108,7 @@ in
   options.fleet.modules.downloads.priorityReaders = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
-    description = "Readers whose link to the exit goes first in their bridge order, beside seerr: a host keeps the order its running containers have.";
+    description = "Readers whose link to the exit goes first in their bridge order: a host keeps the order its running containers have.";
   };
   options.fleet.modules.downloads.authConfig = lib.mkOption {
     type = lib.types.path;
@@ -154,9 +154,9 @@ in
               attachments = lib.mkOrder 1700 [
                 "${r.bridge}:ip=${config.fleet.allocations.peer r.bridge "reader"}"
               ];
-              priority = lib.mkIf (builtins.elem id (
-                [ "seerr" ] ++ config.fleet.modules.downloads.priorityReaders
-              )) (lib.mkOrder 1700 [ r.bridge ]);
+              priority = lib.mkIf (builtins.elem id config.fleet.modules.downloads.priorityReaders) (
+                lib.mkOrder 1700 [ r.bridge ]
+              );
             }) readers;
             # Preserve saved URLs in these apps without publishing a host port.
             virtualisation.oci-containers.containers =

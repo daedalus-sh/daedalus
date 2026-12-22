@@ -108,7 +108,13 @@
     {
       mkRootlessContainer,
       mkDotenvSecret,
+      mkSecretRender,
       pkgs,
+      # the app's database file, the relay's password: paths
+      database,
+      mailPassword,
+      # run -> every bridge it is on, whoever put it there
+      attached,
       # sealed file -> its path once decrypted
       secretPath,
       # where the box keeps what it makes for itself, and who owns it
@@ -137,12 +143,23 @@
         {
           entered = secretPath (unit name);
           generated = generated name;
+          inherit database;
+          mail = "${mailDir}/env";
         }
         .${secrets.${name}.source};
-      podman = map (run: "podman-${run}.service");
+      mailDir = "/run/${id}-smtp";
       readers =
-        name:
-        podman (lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs));
+        name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs);
+      units = name: map (run: "podman-${run}.service") (readers name);
+      stored = lib.attrNames (from "database");
+      mailed = lib.attrNames (from "mail");
+      # A proxied app shares the proxy's bridge, one with a database the
+      # cluster's, unless it is isolated: then both come to its own.
+      bridges =
+        run:
+        lib.optional (routed && !isolated && web.run == run) "traefik"
+        ++ lib.optional (!isolated && lib.any (name: lib.elem run (readers name)) stored) "app-db"
+        ++ lib.optional (scraped run) "monitoring";
       # The run a scrape reaches where no proxy does.
       scraped =
         run: lib.any (a: a ? metrics && a.run == run && !(a ? health)) (lib.attrValues app.addresses);
@@ -182,17 +199,27 @@
     in
     {
       # An isolated app gets its private bridge from the publish layer.
-      fleet.networkRuns = lib.mapAttrs (
-        run: _:
-        let
-          bridges =
-            lib.optional (routed && !isolated && web.run == run) "traefik"
-            ++ lib.optional (scraped run) "monitoring";
-        in
-        {
-          attachments = lib.mkIf (bridges != [ ]) bridges;
-        }
-      ) app.runs;
+      fleet.networkRuns =
+        lib.mapAttrs (
+          run: _:
+          let
+            own = bridges run;
+          in
+          {
+            attachments = lib.mkIf (own != [ ]) own;
+            # The first bridge carries the default route. A link named after the
+            # app goes first, then its own, then what others attach by name.
+            priority = lib.mkIf (lib.length own > 1) (
+              [ id ] ++ own ++ lib.sort lib.lessThan (lib.subtractLists ([ id ] ++ own) (attached run))
+            );
+          }
+        ) app.runs
+        // lib.optionalAttrs (isolated && stored != [ ]) {
+          pg.attachments = lib.mkBefore [ "iso-${id}" ];
+        };
+      fleet.appDatabases = lib.optionalAttrs (stored != [ ]) {
+        ${id}.consumers = lib.concatMap readers stored;
+      };
       fleet.prometheusScrapes = map (
         a:
         {
@@ -255,35 +282,57 @@
       sops.secrets = lib.mapAttrs' (
         name: _: lib.nameValuePair (unit name) (mkDotenvSecret (vault + "/${id}/${name}.sops"))
       ) (from "entered");
-      systemd.services = lib.mapAttrs' (
-        name: s:
-        lib.nameValuePair (unit name) {
-          description = "Mint ${app.name}'s ${name}";
-          before = readers name;
-          requiredBy = readers name;
-          after = [ "local-fs.target" ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            ExecStart = lib.getExe (
-              pkgs.writeShellApplication {
-                name = unit name;
-                runtimeInputs = [
-                  pkgs.coreutils
-                  pkgs.openssl
-                ];
-                text = ''
-                  FILE=${lib.escapeShellArg (generated name)}
-                  VARIABLE=${s.variable}
-                  OWNER=${lib.escapeShellArg operator.user}
-                  GROUP=${lib.escapeShellArg operator.group}
-                  ${builtins.readFile ./assets/mint-secret.sh}
-                '';
-              }
-            );
-          };
-        }
-      ) (from "generated");
+      systemd.services =
+        lib.mapAttrs' (
+          name: s:
+          lib.nameValuePair (unit name) {
+            description = "Mint ${app.name}'s ${name}";
+            before = units name;
+            requiredBy = units name;
+            after = [ "local-fs.target" ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = lib.getExe (
+                pkgs.writeShellApplication {
+                  name = unit name;
+                  runtimeInputs = [
+                    pkgs.coreutils
+                    pkgs.openssl
+                  ];
+                  text = ''
+                    FILE=${lib.escapeShellArg (generated name)}
+                    VARIABLE=${s.variable}
+                    OWNER=${lib.escapeShellArg operator.user}
+                    GROUP=${lib.escapeShellArg operator.group}
+                    ${builtins.readFile ./assets/mint-secret.sh}
+                  '';
+                }
+              );
+            };
+          }
+        ) (from "generated")
+        // lib.optionalAttrs (mailed != [ ]) (
+          let
+            name = lib.head mailed;
+            inherit (secrets.${name}) variable;
+            render = "${id}-smtp-env";
+          in
+          {
+            ${render} = mkSecretRender {
+              description = "Render ${variable} from the shared mail relay secret";
+              gates = units name;
+              dir = mailDir;
+              file = envFile name;
+              prep = "${variable}=$(cat ${mailPassword})";
+              content = "${variable}=\$${variable}";
+            };
+          }
+          // lib.genAttrs (map (run: "podman-${run}") (readers name)) (_: {
+            after = [ "${render}.service" ];
+            wants = [ "${render}.service" ];
+          })
+        );
       virtualisation.oci-containers.containers = lib.mapAttrs (
         name: run:
         mkRootlessContainer {

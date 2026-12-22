@@ -9,6 +9,7 @@ dir:
   lib,
   mkDotenvSecret,
   mkRootlessContainer,
+  mkSecretRender,
   pinnedImage,
   pkgs,
   ...
@@ -92,15 +93,39 @@ assert lib.assertMsg (
             else
               "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
           setting = name: cfg.${name};
+          fact =
+            name:
+            {
+              host = fleet.webApps.${id}.hostname;
+              boxName = config.networking.hostName;
+              timezone = config.time.timeZone;
+              issuer = fleet.sso.issuerUrl;
+              databaseHost = "pg";
+              mailHost = fleet.mail.smtpHost;
+              mailPort = toString fleet.mail.smtpPort;
+              mailSender = fleet.mail.sender;
+              mailMailbox = "${m.name} <${fleet.mail.sender}>";
+            }
+            .${name};
           entered = name: builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops");
           url = path: "https://${fleet.webApps.${id}.hostname}${lib.optionalString (path != "/") path}";
         };
         fleet.daedalus.metricInputs = lib.mapAttrs' (
           name: input: lib.nameValuePair input name
         ) m.metricInputs;
+        fleet.daedalus.calls = lib.optionalAttrs (m ? calls) { ${id} = m.calls; };
       }
       (runner.render {
-        inherit mkRootlessContainer mkDotenvSecret pkgs;
+        inherit
+          mkRootlessContainer
+          mkDotenvSecret
+          mkSecretRender
+          pkgs
+          ;
+        mailPassword = config.sops.secrets."mail-relay-password".path;
+        database = fleet.appDatabases.${id}.envFile;
+        attached =
+          run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
         inherit (fleet) machineState operator;
         inherit (fleet.allocations) subnet;
         peer =

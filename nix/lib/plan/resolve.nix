@@ -12,6 +12,8 @@ m:
   setting,
   # entered secret -> whether this site has it
   entered,
+  # a word of the schema's `facts` -> what it is on this site
+  fact,
   # path -> its URL on the app's own hostname
   url,
 }:
@@ -57,7 +59,15 @@ in
     id: r:
     {
       image = image id;
-      inherit (r) environment;
+      environment =
+        r.environment
+        // lib.mapAttrs (
+          _: f:
+          if lib.hasPrefix "url" f then
+            url ("/" + lib.removePrefix "/" (lib.removePrefix "url" f))
+          else
+            fact f
+        ) (r.environmentFrom or { });
       mounts = map (
         name:
         {

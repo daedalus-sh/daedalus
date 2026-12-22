@@ -278,6 +278,63 @@
         }
       }
     },
+    "seerr": {
+      "addresses": {
+        "web": {
+          "health": "/",
+          "port": 5055,
+          "run": "seerr"
+        }
+      },
+      "files": {
+        "opt-redact-stderr-cjs": {
+          "asset": "assets/redact-stderr.cjs"
+        }
+      },
+      "folders": {
+        "app-config": {
+          "owner": 1000,
+          "path": "/srv/seerr/app-config"
+        }
+      },
+      "icon": "icon-seerr.svg",
+      "name": "Seerr",
+      "route": {
+        "address": "web"
+      },
+      "runs": {
+        "seerr": {
+          "environment": {
+            "DB_HOST": "a databaseHost",
+            "DB_NAME": "seerr",
+            "DB_PORT": "5432",
+            "DB_TYPE": "postgres",
+            "DB_USER": "seerr",
+            "LOG_LEVEL": "info",
+            "NODE_OPTIONS": "--require /opt/redact-stderr.cjs"
+          },
+          "image": "ghcr.io/seerr-team/seerr:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "mounts": [
+            {
+              "folder": "app-config",
+              "target": "/app/config"
+            },
+            {
+              "file": "opt-redact-stderr-cjs",
+              "target": "/opt/redact-stderr.cjs"
+            }
+          ],
+          "secrets": [
+            "database"
+          ]
+        }
+      },
+      "secrets": {
+        "database": {
+          "source": "database"
+        }
+      }
+    },
     "stirling-pdf": {
       "addresses": {
         "web": {

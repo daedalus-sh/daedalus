@@ -134,6 +134,23 @@ let
         lib.all (k: m.secrets ? ${k}) (r.secrets or [ ])
         && lib.unique (r.secrets or [ ]) == (r.secrets or [ ])
       )
+      # A variable the site answers: one of the facts, or a path on the app.
+      && lib.all (
+        k:
+        let
+          fact = r.environmentFrom.${k};
+          reads = source: lib.any (s: m.secrets.${s}.source == source) (r.secrets or [ ]);
+        in
+        require "${p}.environmentFrom.${k}" (
+          !(r.environment ? ${k})
+          && (
+            builtins.elem fact schema.facts || lib.hasPrefix "url/" fact && pathOK (lib.removePrefix "url" fact)
+          )
+          && (!(fact == "host" || lib.hasPrefix "url" fact) || m.services ? web)
+          && (fact != "databaseHost" || reads "database")
+          && (!(lib.hasPrefix "mail" fact) || reads "mail")
+        )
+      ) (lib.attrNames (r.environmentFrom or { }))
       && require "${p}.limits" (
         !(r ? limits)
         ||
@@ -345,6 +362,19 @@ let
         ]
         && pathOK s.healthPath
       )
+    );
+    # What the control plane may GET from the app, with whose key, and the
+    # fields that cross. The reader checks each word again before it starts
+    # (stacks/daedalus/modules-reader.nix).
+    assert require "root.calls" (
+      !(m ? calls)
+      || lib.all (
+        c:
+        m.calls.services ? ${c.service}
+        && lib.hasPrefix "/" c.path
+        && c.fields != [ ]
+        && lib.all (lib.hasPrefix "/") c.fields
+      ) (lib.attrValues m.calls.calls)
     );
     # The app's own clients at the box's sign-in. Paths on its web service.
     assert each "clients" (

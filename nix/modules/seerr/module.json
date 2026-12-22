@@ -7,7 +7,14 @@
   "needs": {
     "tv": {"module": "tv", "version": 1, "missing": "block", "reason": "Seerr uses TV and films."}
   },
-  "components": {"seerr": {"pin": "seerr"}},
+  "components": {
+    "seerr": {
+      "project": "seerr-team/seerr",
+      "pin": "seerr",
+      "repository": "ghcr.io/seerr-team/seerr"
+    }
+  },
+  "secrets": {"database": {"source": "database"}},
   "runs": {
     "seerr": {
       "component": "seerr",
@@ -16,30 +23,64 @@
         "DB_TYPE": "postgres",
         "DB_PORT": "5432",
         "DB_NAME": "seerr",
+        "DB_USER": "seerr",
         "LOG_LEVEL": "info",
         "NODE_OPTIONS": "--require /opt/redact-stderr.cjs"
-      }
+      },
+      "environmentFrom": {"DB_HOST": "databaseHost"},
+      "secrets": ["database"]
     }
   },
   "resources": {
-    "app-config": {"target": "/app/config", "state": "tv/seerr"},
-    "opt-redact-stderr-cjs": {"target": "/opt/redact-stderr.cjs", "mode": "ro", "native": "generated"}
+    "app-config": {"uid": 1000, "target": "/app/config", "state": "tv/seerr"},
+    "opt-redact-stderr-cjs": {"asset": "assets/redact-stderr.cjs", "target": "/opt/redact-stderr.cjs"}
   },
-  "native": {
-    "requires": {
-      "identity": "Media authentication and log filtering",
-      "database": "Bind the declared databases to the shared cluster"
+  "services": {
+    "web": {"run": "seerr", "port": 5055, "healthPath": "/", "reach": "home", "signIn": "own"}
+  },
+  "calls": {
+    "services": {
+      "seerr": {"keys": ["SEERR_API_KEY"], "auth": {"kind": "header", "name": "x-api-key"}}
     },
-    "state": ["tv/seerr"],
-    "databases": ["seerr"],
-    "slots": [],
-    "registrations": [],
-    "units": [],
-    "timers": [],
-    "routes": {
-      "seerr": {"run": "seerr", "probe": "default", "auth": "none", "port": 5055, "reach": "home"}
-    },
-    "listeners": {}
+    "calls": {
+      "status": {
+        "service": "seerr",
+        "path": "/api/v1/status",
+        "fields": ["/version", "/commitsBehind"]
+      },
+      "count": {
+        "service": "seerr",
+        "path": "/api/v1/request/count",
+        "fields": ["/total", "/pending", "/approved", "/processing", "/available", "/declined"]
+      },
+      "requests": {
+        "service": "seerr",
+        "path": "/api/v1/request?take=8&sort=added",
+        "fields": [
+          "/results/*/type",
+          "/results/*/status",
+          "/results/*/createdAt",
+          "/results/*/media/tmdbId",
+          "/results/*/media/status",
+          "/results/*/requestedBy/displayName",
+          "/results/*/requestedBy/username"
+        ]
+      },
+      "users": {
+        "service": "seerr",
+        "path": "/api/v1/user?take=20&sort=requests",
+        "fields": ["/results/*/displayName", "/results/*/username", "/results/*/requestCount"]
+      },
+      "title": {
+        "service": "seerr",
+        "path": "/api/v1/{kind}/{id}",
+        "inputs": {
+          "kind": {"kind": "enum", "values": ["movie", "tv"]},
+          "id": {"kind": "int"}
+        },
+        "fields": ["/title", "/name", "/releaseDate", "/firstAirDate"]
+      }
+    }
   },
   "reads": {
     "status": {"operation": "media.requests.seerr.v1", "binding": "web:seerr", "path": "/api/v1/status", "slot": "SEERR_API_KEY", "fields": ["version", "selfBehind"]},

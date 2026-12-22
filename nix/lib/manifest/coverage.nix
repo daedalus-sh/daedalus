@@ -116,7 +116,9 @@ let
           )
         )
       )
-      && require "databases" (same actual.databases (n.databases or [ ]))
+      && require "databases" (
+        same actual.databases (n.databases or (lib.optional (named "database" != [ ]) id))
+      )
       && require "secret slots" (
         same (lib.subtractLists optional actual.secretSlots) (
           lib.subtractLists optional (n.slots or (named "entered"))
@@ -128,7 +130,14 @@ let
         )
       )
       && require "services" (
-        same (lib.unique (map unit actual.unitContributions)) (n.units or (named "generated"))
+        same (lib.unique (map unit actual.unitContributions)) (
+          n.units or (
+            named "generated"
+            ++ lib.optionals (named "mail" != [ ]) (
+              [ "${id}-smtp-env" ] ++ map (r: "podman-${r}") (names m.runs)
+            )
+          )
+        )
       )
       && require "timers" (
         same (lib.unique (lib.concatMap names (owned id options.systemd.timers))) (n.timers or [ ])

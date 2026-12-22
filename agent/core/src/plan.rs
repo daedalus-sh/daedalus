@@ -527,6 +527,8 @@ mod tests {
                 "apps.recyclarr.secrets.env",
                 "apps.recyclarr.addresses.metrics.metrics",
                 "apps.recyclarr.dashboards",
+                "apps.seerr.files",
+                "apps.seerr.secrets.database",
             ]
         );
     }

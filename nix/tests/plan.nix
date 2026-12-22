@@ -21,6 +21,7 @@ let
       folder = name: "/srv/${id}/${name}";
       setting = name: m.settings.${name}.default;
       entered = _: true;
+      fact = name: "a ${name}";
       url = path: "https://${id}.example.org${lib.optionalString (path != "/") path}";
     };
   document = {
@@ -32,6 +33,7 @@ let
       "metube"
       "myspeed"
       "recyclarr"
+      "seerr"
       "stirling-pdf"
     ] entry;
   };
@@ -44,6 +46,10 @@ let
         mkRootlessContainer = x: x;
         mkDotenvSecret = file: file;
         inherit pkgs;
+        mkSecretRender = x: x;
+        database = "/state/db.env";
+        mailPassword = "/run/secrets/mail";
+        attached = _: [ ];
         secretPath = name: "/run/secrets/${name}";
         machineState = "/state";
         operator = {
