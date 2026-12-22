@@ -55,7 +55,10 @@ pub fn owner_trusted(owner: Owner, own_uid: Option<u32>) -> bool {
 /// is the caller's business, not this check's.
 pub fn check_owner(path: &Path) -> Result<()> {
     let owner = crate::os::file_owner(path)?;
-    if !owner_trusted(owner, crate::os::own_uid()) {
+    // On Windows a test runs as a user, so what it writes is that user's: its
+    // own files in the temporary directory pass there, in a test build alone.
+    let own_test_file = cfg!(all(test, windows)) && path.starts_with(std::env::temp_dir());
+    if !owner_trusted(owner, crate::os::own_uid()) && !own_test_file {
         bail!(
             "{} is owned by {owner:?}, not by {}; refusing to read it",
             path.display(),
@@ -404,9 +407,6 @@ mod tests {
         std::fs::write(&p, b"x").unwrap();
         let r = check_owner(&p);
         let _ = std::fs::remove_file(&p);
-        // On Windows a test runs as a user, not SYSTEM: only unix is sure.
-        if cfg!(unix) {
-            assert!(r.is_ok(), "{r:?}");
-        }
+        assert!(r.is_ok(), "{r:?}");
     }
 }

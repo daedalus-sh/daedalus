@@ -343,15 +343,15 @@ pub(in crate::service::web) fn invalidate() {
     }
 }
 
-/// Whether a check kept since `at` may answer now.
-fn keep(at: Instant, written: Option<Instant>) -> bool {
-    at.elapsed() < TTL && written.is_none_or(|w| w.elapsed() >= AFTER_WRITE)
+/// Whether a check this old may answer now, that long after the last write.
+fn keep(age: Duration, since_write: Option<Duration>) -> bool {
+    age < TTL && since_write.is_none_or(|w| w >= AFTER_WRITE)
 }
 
 async fn checks() -> (String, J, J) {
     let written = WRITTEN.lock().ok().and_then(|w| *w);
     if let Some((at, when, cf, v)) = CHECKS.lock().ok().and_then(|c| c.clone()) {
-        if keep(at, written) {
+        if keep(at.elapsed(), written.map(|w| w.elapsed())) {
             return (when, cf, v);
         }
     }
@@ -406,17 +406,19 @@ mod tests {
     #[test]
     fn a_write_drops_the_kept_checks() {
         use std::time::{Duration, Instant};
-        let now = Instant::now();
-        let long_ago = now.checked_sub(Duration::from_secs(20 * 60)).unwrap();
-        let minute_ago = now.checked_sub(Duration::from_secs(60)).unwrap();
-        assert!(super::keep(now, None));
-        assert!(!super::keep(
-            minute_ago.checked_sub(super::TTL).unwrap(),
-            None
+        // Ages, not moments: a machine that just started has no moment twenty
+        // minutes ago.
+        let minute = Duration::from_secs(60);
+        assert!(super::keep(Duration::ZERO, None));
+        assert!(!super::keep(minute + super::TTL, None));
+        assert!(super::keep(Duration::ZERO, Some(20 * minute)));
+        assert!(!super::keep(Duration::ZERO, Some(minute)));
+        *super::CHECKS.lock().unwrap() = Some((
+            Instant::now(),
+            String::new(),
+            super::J::Null,
+            super::J::Null,
         ));
-        assert!(super::keep(now, Some(long_ago)));
-        assert!(!super::keep(now, Some(minute_ago)));
-        *super::CHECKS.lock().unwrap() = Some((now, String::new(), super::J::Null, super::J::Null));
         super::invalidate();
         assert!(super::CHECKS.lock().unwrap().is_none());
         assert!(super::WRITTEN.lock().unwrap().is_some());

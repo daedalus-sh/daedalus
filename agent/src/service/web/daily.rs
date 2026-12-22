@@ -520,10 +520,13 @@ fn authorized(query: Daily, id: &str, reply: &Value) -> Result<Daily> {
 
 /// `peer`: the uid the reader must run as.
 async fn read(query: Daily, mut edge: UnixStream, peer: Option<u32>) -> Result<Vec<Point>> {
-    ensure!(
-        peer.is_some() && Some(edge.peer_cred()?.uid()) == peer,
-        "unexpected query peer"
-    );
+    let uid = match edge.peer_cred() {
+        Ok(c) => c.uid(),
+        // macOS names nobody once the reader is gone.
+        Err(e) if closed(&e) => anyhow::bail!("metrics unavailable"),
+        Err(e) => return Err(e.into()),
+    };
+    ensure!(peer == Some(uid), "unexpected query peer");
     // A reader that has given up (no metrics to read) may close before it
     // takes the grant, or while its reply is read: that is its answer, an
     // empty or partial reply judged below, never a write error.
@@ -552,7 +555,9 @@ async fn read(query: Daily, mut edge: UnixStream, peer: Option<u32>) -> Result<V
 fn closed(e: &std::io::Error) -> bool {
     matches!(
         e.kind(),
-        std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+        std::io::ErrorKind::BrokenPipe
+            | std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::NotConnected
     )
 }
 fn label<T: TimeZone>(zone: &T, point: &Point) -> Option<chrono::NaiveDate> {
