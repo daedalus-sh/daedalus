@@ -217,7 +217,7 @@ async fn fresh_browser_first_owner_and_sign_in() {
     assert_eq!(empty["ownerExists"], false);
     assert_eq!(
         empty["limits"],
-        json!({"maxSeconds": 28800, "idleSeconds": 1800})
+        json!({"maxSeconds": 2592000, "idleSeconds": 604800})
     );
     let res = send(web.clone(), get(HOST, "/access/api/people", None)).await;
     assert_eq!(res.status(), 401);
@@ -244,7 +244,7 @@ async fn fresh_browser_first_owner_and_sign_in() {
     let (owner, set) = cookie_of(&res);
     assert!(owner.starts_with("__Host-daedalus-access="));
     assert!(
-        set.ends_with("; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Strict"),
+        set.ends_with("; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict"),
         "{set}"
     );
     let me = body(res).await;

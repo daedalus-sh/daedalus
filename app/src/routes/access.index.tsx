@@ -10,6 +10,7 @@ import { ERROR_NOTE, Mono, NOTE_SHOWN } from '../components/settings/shared'
 import { Button } from '../components/ui/button'
 import { useAction } from '../components/use-action'
 import { post } from '../lib/browser-sign-in'
+import { duration } from '../lib/format'
 
 // The account on the controller's own sign-in (wave 6.4.2): who this browser
 // is, when its session ends, sign-out, a new password, and for an owner
@@ -46,7 +47,7 @@ function AccountPage() {
               </p>
               <p className="m-0 text-[0.75rem] text-muted-foreground">
                 This session ends in at most <Until at={me.expiresAt * 1000} />, or after{' '}
-                {Math.round(me.limits.idleSeconds / 60)} minutes unused.
+                {duration(me.limits.idleSeconds)} unused.
               </p>
             </div>
             <Button variant="outline" size="sm" disabled={busy} onClick={signOut}>

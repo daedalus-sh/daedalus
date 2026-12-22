@@ -76,7 +76,7 @@ const isRole = (v: unknown): v is Role => v === 'owner' || v === 'member' || v =
 const limitsOf = (v: unknown): Limits =>
   isRecord(v) && typeof v.maxSeconds === 'number' && typeof v.idleSeconds === 'number'
     ? { maxSeconds: v.maxSeconds, idleSeconds: v.idleSeconds }
-    : { maxSeconds: 8 * 3600, idleSeconds: 30 * 60 }
+    : { maxSeconds: 30 * 86_400, idleSeconds: 7 * 86_400 }
 
 /** What `/access/api/session` (or a sign-in's answer) says, read defensively. */
 export function readSession(v: unknown): Session {

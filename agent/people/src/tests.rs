@@ -110,7 +110,7 @@ fn expiry_logout_role_reduction_and_revocation() {
     let (p, dir) = people("life");
     let code = p.mint_setup_code(0).unwrap().unwrap();
     let (owner_token, owner) = p.setup(&code, "ana", PW, 0).unwrap().unwrap();
-    // Idle: thirty minutes unused ends it.
+    // Idle: seven days unused ends it.
     assert!(p.check(&owner_token, TIMING.idle).unwrap().is_some());
     assert!(p
         .check(&owner_token, 2 * TIMING.idle + 1)
@@ -175,13 +175,13 @@ fn expiry_logout_role_reduction_and_revocation() {
 }
 
 #[test]
-fn eight_hours_however_busy() {
+fn thirty_days_however_busy() {
     let (p, dir) = people("busy");
     let code = p.mint_setup_code(0).unwrap().unwrap();
     let (busy, owner) = p.setup(&code, "ana", PW, 0).unwrap().unwrap();
     let mut now = 0;
-    while now + 600 < TIMING.max {
-        now += 600;
+    while now + 6 * 3600 < TIMING.max {
+        now += 6 * 3600;
         assert!(p.check(&busy, now).unwrap().is_some());
     }
     assert_eq!(p.list(&owner, now).unwrap().unwrap()[0].1, 1);

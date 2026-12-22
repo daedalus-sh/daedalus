@@ -128,7 +128,7 @@ function PocketIdLinkRow({
   const link = person.pocketId
   if (link !== null) {
     return (
-      <span className="flex basis-full items-center gap-2">
+      <span className="flex basis-full flex-wrap items-center gap-2">
         <span className={ROW_SIDE}>
           Pocket ID account <Mono>{link.subject}</Mono>, linked by {link.linkedBy}
         </span>
@@ -151,7 +151,7 @@ function PocketIdLinkRow({
   }
   return (
     <form
-      className="flex basis-full items-center gap-2"
+      className="flex basis-full flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault()
         act(
@@ -162,14 +162,14 @@ function PocketIdLinkRow({
         setSubject('')
       }}
     >
-      <label className={ROW_SIDE} htmlFor={id}>
+      <label className={`basis-full ${ROW_SIDE}`} htmlFor={id}>
         No Pocket ID account linked. Its id, from Pocket ID's Users page:
       </label>
       <Input
         id={id}
         value={subject}
         autoComplete="off"
-        className="w-[22rem]"
+        className="min-w-0 max-w-[22rem] flex-1"
         onChange={(e) => setSubject(e.target.value)}
       />
       <Button type="submit" variant="outline" size="sm" disabled={busy || subject.trim() === ''}>

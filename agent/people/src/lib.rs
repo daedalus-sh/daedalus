@@ -22,7 +22,7 @@
 //! once, and a one-time code the box prints on its own console. Each
 //! restores an owner in a fresh browser with no other credential.
 //!
-//! **Sessions** last eight hours at most and end after thirty minutes
+//! **Sessions** last thirty days at most and end after seven days
 //! unused. Each use is checked against the store: the person's current role
 //! (a reduction applies at the next request), whether they are disabled,
 //! whether the session was signed out or revoked.
@@ -40,10 +40,11 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Mutex;
 
-/// Spec 5's proposed limits.
+/// The operator's limits (2026-12-22), in place of the eight hours and thirty
+/// minutes spec 5 proposed.
 pub const TIMING: Timing = Timing {
-    max: 8 * 60 * 60,
-    idle: 30 * 60,
+    max: 30 * 24 * 60 * 60,
+    idle: 7 * 24 * 60 * 60,
     touch: 60,
 };
 /// How long a first-owner code stays good.
