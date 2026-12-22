@@ -3,7 +3,7 @@
 //! (daedalus_core::joining and invitation). Only the VPN provider is a stand-in.
 use super::super::enrollment::tests::{paired_store, post, send, Scratch};
 use super::*;
-use crate::node::enroll::invited::Remote;
+use crate::node::enroll::Remote;
 use daedalus_core::{
     identity::Identity,
     invitation::{Challenge, Invitation, Purpose, Receipt},

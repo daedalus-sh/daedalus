@@ -253,7 +253,7 @@ impl<'a> Controller<'a> {
         configure: impl FnOnce(&[u8; 32], &str) -> Result<Remote>,
     ) -> Result<Remote> {
         ensure!(link.purpose == Purpose::Machine, "not a machine");
-        self.current(link, None, now)?;
+        self.current(link, now)?;
         let a = self.authority();
         let held = self.store.machine_peer(&a, &link.exchange, &link.key)?;
         if let Some(old) = held.as_deref() {
