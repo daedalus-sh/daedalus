@@ -39,6 +39,22 @@ impl Store {
         Ok(Self(db))
     }
 
+    /// Bring a store of the last version to this one. Any other is only read:
+    /// its open for writing would fold its log into the file.
+    pub fn upgrade(file: &Path) -> Result<()> {
+        let db = Connection::open_with_flags(
+            file,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        db.busy_timeout(Duration::from_secs(2))?;
+        let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        drop(db);
+        if version == 1 {
+            Self::open(file)?;
+        }
+        Ok(())
+    }
+
     /// The file this connection holds, as SQLite resolved it.
     pub fn path(&self) -> Option<&str> {
         self.0.path()

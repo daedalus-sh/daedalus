@@ -115,7 +115,7 @@ impl Site {
             Some(_) => {
                 // The first to open it after an upgrade: a store of the last
                 // schema is migrated here, or refused as it is.
-                Store::open(&self.store).context("the database")?;
+                Store::upgrade(&self.store).context("the database")?;
                 Some(Store::enrollment_reader(&self.store).context("the database")?)
             }
             None => None,

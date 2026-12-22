@@ -56,6 +56,30 @@ impl Drop for Dir {
 }
 
 #[test]
+fn only_a_store_of_the_last_version_is_opened_for_writing() -> Result<()> {
+    let d = Dir::new("upgrade");
+    let file = d.v1("");
+    Store::upgrade(&file)?;
+    // A log left behind, as a stopped controller leaves one.
+    let held = Store::open(&file)?;
+    held.0.execute_batch("CREATE TABLE later(x);")?;
+    let copy = d.0.join("copy.sqlite");
+    fs::copy(&file, &copy)?;
+    fs::copy(d.0.join("core.sqlite-wal"), d.0.join("copy.sqlite-wal"))?;
+    let bytes = || {
+        (
+            fs::read(&copy).unwrap(),
+            fs::read(d.0.join("copy.sqlite-wal")).unwrap(),
+        )
+    };
+    let before = bytes();
+    assert!(!before.1.is_empty());
+    Store::upgrade(&copy)?;
+    assert!(before == bytes());
+    Ok(())
+}
+
+#[test]
 fn every_row_and_trigger_that_stays_is_the_same() -> Result<()> {
     let d = Dir::new("compare");
     let file = d.v1("");
