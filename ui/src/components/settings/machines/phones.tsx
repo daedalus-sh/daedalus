@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useState } from 'react'
 
 import { accessoryOf } from '../../../lib/agent/accessory'
-import { type Person, people, post } from '../../../lib/browser-sign-in'
+import { type Person, people, post, session } from '../../../lib/browser-sign-in'
 import type { Machine } from '../../../lib/dashboard/machines'
 import { isRecord } from '../../../lib/is-record'
 import {
@@ -60,12 +60,20 @@ export function Phones({
         .catch(() => setList('The controller did not answer.')),
     [],
   )
+  // The door answers an owner alone, so ask who is here first.
+  const [owner, setOwner] = useState<boolean>()
   useEffect(() => {
+    session()
+      .then((s) => setOwner(s.state === 'signed-in' && s.role === 'owner'))
+      .catch(() => setOwner(false))
+  }, [])
+  useEffect(() => {
+    if (owner !== true) return
     void load()
     people()
       .then((v) => setEveryone(Array.isArray(v) ? v : []))
       .catch(() => setEveryone([]))
-  }, [load])
+  }, [load, owner])
 
   const ready = typeof list === 'object' ? list : null
   const step = ready?.joining?.state
@@ -106,7 +114,11 @@ export function Phones({
               })}
             </ul>
           )}
-          {list === undefined ? (
+          {owner === false ? (
+            <Band>
+              <p className={NOTE_SHOWN}>Sign in as an owner to add or remove a phone.</p>
+            </Band>
+          ) : list === undefined ? (
             <Band>
               <p className={NOTE_SHOWN}>Reading…</p>
             </Band>
