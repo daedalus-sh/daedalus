@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { Owner, Run, ServiceCopies } from '../../host/controller/generated'
 import { bytes, ms } from '../../lib/format'
-import { lineOf, whenOf } from '../../lib/home'
+import { whatOf, whenOf } from '../../lib/home'
 import type { LogSource } from '../../lib/log-source'
 import { type ModuleWeb, webPublicAfter } from '../../lib/module-switch'
 import type { Service } from '../../lib/services'
@@ -123,7 +123,7 @@ function Changed({
         )
       })}
       {past?.map((e) => (
-        <DetailRow key={`${e.kind} ${String(e.at)} ${e.id ?? ''}`} k={lineOf(e).what}>
+        <DetailRow key={`${e.kind} ${String(e.at)} ${e.id ?? ''}`} k={whatOf(e)}>
           {whenOf(e.at, now)}
         </DetailRow>
       ))}

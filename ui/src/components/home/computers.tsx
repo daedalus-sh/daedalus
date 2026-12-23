@@ -56,7 +56,7 @@ export function Computers({ computers }: { computers: readonly ComputerVerdict[]
             face={<Face icon={DEVICE_ICON[os.get(c.id) ?? ''] ?? Monitor} />}
             name={c.name}
             what={c.says}
-            value={<Dot state={DOT[c.status]} />}
+            value={<Dot state={c.status === 'fine' && c.since !== null ? 'off' : DOT[c.status]} />}
           />
         ))}
       </Rows>

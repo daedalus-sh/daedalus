@@ -400,7 +400,7 @@ fn a_computer_that_may_sleep_is_fine_and_says_so() {
             (
                 "laptop",
                 Status::Fine,
-                "Asleep or away, which it is allowed to be."
+                "Asleep or off."
             ),
             (
                 "desk",

@@ -56,7 +56,7 @@ export function Row({
   const inner = (
     <>
       {face}
-      <span className="min-w-0 flex-1">
+      <span className={cn('min-w-0 flex-1', more !== undefined && 'py-2 max-rail:py-0')}>
         <span className="flex min-w-0 items-baseline gap-3.5 max-rail:block">
           <b className="w-[136px] @min-[44rem]/board:w-[220px] flex-none truncate font-semibold max-rail:block max-rail:w-auto">
             {name}
@@ -66,7 +66,7 @@ export function Row({
           </span>
         </span>
         {more !== undefined && (
-          <span className="block pb-2 pl-[150px] @min-[44rem]/board:pl-[234px] text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pb-0 max-rail:pl-0">
+          <span className="block pl-[150px] @min-[44rem]/board:pl-[234px] text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pl-0">
             {more}
           </span>
         )}

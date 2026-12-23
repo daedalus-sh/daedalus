@@ -7,7 +7,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import type { Happened, HappenedKind } from '../../host/controller/generated'
-import { happenedTo, lineOf } from '../../lib/home'
+import { happenedTo, lineOf, serviceNamed } from '../../lib/home'
+import type { ModuleManifest } from '../../lib/modules/manifest'
 import { useModules } from '../tab-status'
 import { Dot } from '../viz'
 import { Face, Row, Rows } from './rows'
@@ -35,8 +36,8 @@ export function LatelyRows({
   return (
     <Rows label="Lately">
       {events.map((e) => {
-        const { name, what } = lineOf(e)
-        const more = full ? rest(e) : ''
+        const { name, what } = lineOf(e, modules)
+        const more = full ? rest(e, modules) : ''
         return (
           <Row
             key={`${e.kind} ${String(e.at)} ${e.id ?? ''} ${name}`}
@@ -62,11 +63,11 @@ export function LatelyRows({
   )
 }
 
-function rest(e: Happened): string {
+function rest(e: Happened, modules: readonly ModuleManifest[]): string {
   const many =
     e.about.length > 1
       ? e.about
-          .map((a) => `${a.owner?.name ?? a.name}${a.to === null ? '' : ` ${a.to}`}`)
+          .map((a) => `${serviceNamed(a, modules)}${a.to === null ? '' : ` ${a.to}`}`)
           .join(', ')
       : ''
   const who = e.who === null ? '' : `Asked by ${e.who.name}`

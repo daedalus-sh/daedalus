@@ -717,7 +717,7 @@ fn computer(c: &Computer) -> ComputerVerdict {
         Some(true) => (Status::Fine, "Connected.", None),
         Some(false) if sleeps => (
             Status::Fine,
-            "Asleep or away, which it is allowed to be.",
+            "Asleep or off.",
             seen,
         ),
         Some(false) => (

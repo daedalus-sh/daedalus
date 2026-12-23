@@ -1,7 +1,7 @@
 import { ArrowDownToLine, RotateCw } from 'lucide-react'
 import type { Happened, Owner } from '../../host/controller/generated'
 import type { UpdateRow } from '../../lib/dashboard/update-rows'
-import { lineOf, whenOf } from '../../lib/home'
+import { whatOf, whenOf } from '../../lib/home'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { fetchActivity } from '../../server/runs'
 import { NoRows, Row, Rows } from '../home/rows'
@@ -90,7 +90,7 @@ export function Past({
                 face={
                   <Icon className="size-4 flex-none text-muted-foreground" aria-hidden="true" />
                 }
-                name={lineOf(e).what}
+                name={whatOf(e)}
                 what={[e.about.map((a) => a.name).join(', '), e.who?.name]
                   .filter((x) => x !== undefined && x !== '')
                   .join(', by ')}

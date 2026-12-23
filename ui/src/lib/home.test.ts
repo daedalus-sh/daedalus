@@ -50,7 +50,7 @@ describe('where a thing is looked at', () => {
     expect(to({ kind: 'disk', name: 'tank' }).to).toMatchObject({ search: { tab: 'pools' } })
     expect(to({ kind: 'job' }).to).toMatchObject({ search: { tab: 'jobs' } })
     expect(to({ kind: 'computer', name: 'desk' })).toMatchObject({
-      to: { search: { machine: '7' } },
+      to: { params: { id: '7' } },
       place: 'devices',
     })
     expect(to({ kind: 'unit', name: 'a.service' }).to).toMatchObject({
@@ -103,17 +103,17 @@ describe('what happened', () => {
   })
   it('names what it was about and what of it', () => {
     const about = { name: 'web', owner: mod('ryot'), from: 'v1.0.0', to: 'v1.1.0' }
-    expect(lineOf(event({ kind: 'update', about: [about] }))).toEqual({
-      name: 'ryot',
+    expect(lineOf(event({ kind: 'update', about: [about] }), MODULES)).toEqual({
+      name: 'Ryot',
       what: 'Updated to v1.1.0',
     })
-    expect(lineOf(event({ kind: 'update', about: [about, about, about] }))).toEqual({
-      name: 'ryot and 2 more',
+    expect(lineOf(event({ kind: 'update', about: [about, about, about] }), MODULES)).toEqual({
+      name: 'Ryot and 2 more',
       what: 'Updated',
     })
-    expect(lineOf(event({ kind: 'settings', about: [] })).name).toBe('Settings')
-    expect(lineOf(event({ kind: 'restart', about: [] })).what).toBe('Started')
-    expect(lineOf(event({ kind: 'settings', went: 'failed' })).what).toBe('Something.')
+    expect(lineOf(event({ kind: 'settings', about: [] }), MODULES).name).toBe('Settings')
+    expect(lineOf(event({ kind: 'restart', about: [] }), MODULES).what).toBe('Started')
+    expect(lineOf(event({ kind: 'settings', went: 'failed' }), MODULES).what).toBe('Something.')
   })
   it('leads to the build, the version or the page', () => {
     expect(happenedTo(event({ kind: 'build' }), MODULES)).toMatchObject({
@@ -121,7 +121,7 @@ describe('what happened', () => {
     })
     expect(happenedTo(event({}), MODULES)).toMatchObject({ search: { tab: 'deployments' } })
     expect(happenedTo(event({ kind: 'computer', id: '7' }), MODULES)).toMatchObject({
-      search: { machine: '7' },
+      params: { id: '7' },
     })
     expect(happenedTo(event({ kind: 'settings', about: [] }), MODULES)).not.toBeNull()
   })

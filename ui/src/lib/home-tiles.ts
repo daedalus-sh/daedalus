@@ -42,7 +42,7 @@ export function tilesOf(
           const s = said.get(`module ${id}`)
           return [
             {
-              owner: { kind: 'module', id, name: s?.owner.name ?? p.label },
+              owner: { kind: 'module', id, name: p.label },
               href: `https://${host}`,
               down: s?.status === 'down',
             },

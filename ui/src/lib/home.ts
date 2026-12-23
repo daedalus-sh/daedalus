@@ -8,7 +8,7 @@ import type {
   WaitingKind,
 } from '../host/controller/generated'
 import type { ModuleManifest } from './modules/manifest'
-import { allPages, type Page, type PlaceId, placeOf } from './places'
+import { allPages, type Page, type PlaceId, placeOf, servicesOf } from './places'
 
 // What Home says of the controller's answers: the words of a row, and the page each leads to.
 
@@ -19,9 +19,8 @@ const app = (name: string, tab = 'overview'): NavigateOptions =>
   ({ to: '/apps/$name', params: { name }, search: { tab } }) as NavigateOptions
 const machine = (id: string): NavigateOptions =>
   ({
-    to: '/c/$category',
-    params: { category: 'system' },
-    search: { machine: id },
+    to: '/devices/$id',
+    params: { id },
   }) as NavigateOptions
 
 /** The page of a module: the first that is about it, in the order of the map. */
@@ -99,48 +98,61 @@ export function placeDots(v: Verdict | null, modules: readonly ModuleManifest[])
 
 /* ── what happened ────────────────────────────────────────────────────── */
 
-const named = (e: Happened): string => {
+/** The service a part belongs to, as its page is called: its own name, else its module's first. */
+export function serviceNamed(
+  about: { name: string; owner: Owner | null },
+  modules: readonly ModuleManifest[],
+): string {
+  const { name, owner } = about
+  if (owner?.kind !== 'module') return owner?.name ?? name
+  const its = servicesOf(modules).filter((s) => s.module === owner.id)
+  return (its.find((s) => s.id === name) ?? its[0])?.name ?? owner.name
+}
+
+const named = (e: Happened, modules: readonly ModuleManifest[]): string => {
   const [first, ...rest] = e.about
   if (first === undefined) return e.kind === 'settings' ? 'Settings' : 'Server'
-  const name = first.owner?.name ?? first.name
+  const name = serviceNamed(first, modules)
   return rest.length === 0 ? name : `${name} and ${String(rest.length)} more`
 }
 const VERSION = /^v?\d+\.\d/
 
-/** A row of what happened: what it was about, then what of it. */
-export function lineOf(e: Happened): { name: string; what: string } {
-  const name = named(e)
-  const what = (() => {
-    const to = e.about.length === 1 ? e.about[0]?.to : null
-    switch (`${e.kind} ${e.went}`) {
-      case 'update done':
-        return to != null && VERSION.test(to) ? `Updated to ${to.split('@')[0] ?? to}` : 'Updated'
-      case 'update failed':
-        return 'The update failed'
-      case 'update going':
-        return 'Updating'
-      case 'deploy done':
-        return 'A new version went live'
-      case 'deploy failed':
-        return 'The new version did not answer'
-      case 'build done':
-        return 'A new version was built'
-      case 'build failed':
-        return 'A build failed'
-      case 'build going':
-        return 'A new version is being built'
-      case 'computer done':
-        return 'Joined'
-      case 'restart done':
-        return e.about.length === 0 ? 'Started' : 'Stopped, and was started again'
-      case 'settings done':
-        return 'Changes applied'
-      default:
-        return e.says
-    }
-  })()
-  return { name, what }
+/** What happened to what a row is about. */
+export function whatOf(e: Happened): string {
+  const to = e.about.length === 1 ? e.about[0]?.to : null
+  switch (`${e.kind} ${e.went}`) {
+    case 'update done':
+      return to != null && VERSION.test(to) ? `Updated to ${to.split('@')[0] ?? to}` : 'Updated'
+    case 'update failed':
+      return 'The update failed'
+    case 'update going':
+      return 'Updating'
+    case 'deploy done':
+      return 'A new version went live'
+    case 'deploy failed':
+      return 'The new version did not answer'
+    case 'build done':
+      return 'A new version was built'
+    case 'build failed':
+      return 'A build failed'
+    case 'build going':
+      return 'A new version is being built'
+    case 'computer done':
+      return 'Joined'
+    case 'restart done':
+      return e.about.length === 0 ? 'Started' : 'Stopped, and was started again'
+    case 'settings done':
+      return 'Changes applied'
+    default:
+      return e.says
+  }
 }
+
+/** A row of what happened: what it was about, then what of it. */
+export const lineOf = (e: Happened, modules: readonly ModuleManifest[]) => ({
+  name: named(e, modules),
+  what: whatOf(e),
+})
 
 /**
  * What happened, without the build of a version whose going live is listed too: that is one thing to
@@ -218,7 +230,7 @@ export function waitingAbout(
       return {
         is: 'It runs Daedalus and wants to join. Let it in only if it is yours.',
         act: 'Look at it',
-        to: at('settings:machines'),
+        to: at('/devices/manage'),
       }
     case 'updates':
       return {
