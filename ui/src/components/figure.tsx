@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type PointerEvent, type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
 import { num } from '../lib/format'
 import { dayOf, timeOf } from '../lib/home'
@@ -29,7 +29,7 @@ export function Figure({
       </figcaption>
       {children}
       {(from !== undefined || to !== undefined) && (
-        <p className="m-0 mt-1.5 flex justify-between text-muted-foreground text-note tabular-nums">
+        <p className="m-0 mt-1.5 flex justify-between text-axis text-muted-foreground tabular-nums">
           <span>{from}</span>
           <span>{to}</span>
         </p>
@@ -66,6 +66,12 @@ export function Level({
     return hours <= 24 ? timeOf(t) : `${dayOf(t, now)}, ${timeOf(t)}`
   }
   const on = at === null ? undefined : values[at]
+  const read = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width) * last)))
+    // A finger lets go of a reading by pressing it again.
+    setAt(e.type === 'pointerdown' && e.pointerType !== 'mouse' && i === at ? null : i)
+  }
   return (
     <Figure
       title={title}
@@ -80,12 +86,10 @@ export function Level({
       to={last < 1 ? undefined : 'Now'}
     >
       <div
-        className="relative select-none"
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          setAt(Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width) * last))))
-        }}
-        onPointerLeave={() => setAt(null)}
+        className="relative touch-pan-y select-none"
+        onPointerDown={read}
+        onPointerMove={read}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}
       >
         <Trend values={values} height={height} />
         {at !== null && last > 0 && (
@@ -101,10 +105,10 @@ export function Level({
 }
 
 /** Two of anything side by side, one under the other where there is no room. */
-export const TWO = 'grid grid-cols-2 gap-x-12 gap-y-9 @max-[52rem]/page:grid-cols-1'
+export const TWO = 'grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1'
 /** Three small figures. */
 export const THREE =
-  'grid grid-cols-3 gap-x-10 gap-y-9 @max-[60rem]/page:grid-cols-2 @max-[40rem]/page:grid-cols-1'
+  'grid grid-cols-3 gap-x-10 gap-y-11 @max-[60rem]/page:grid-cols-2 @max-[40rem]/page:grid-cols-1'
 
 /** A count for each day up to today, as bars. */
 export function Daily({
