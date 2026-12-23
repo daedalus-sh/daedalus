@@ -33,7 +33,7 @@ function Detection({ build }: { build: BuildView }) {
           ? 'Built from the repo’s Dockerfile, so Railpack did not look at it.'
           : isOpenBuild(build.state) || build.state === 'queued'
             ? 'Railpack has not looked at the repo yet.'
-            : 'No detection was recorded for this build.'}
+            : 'Nothing was kept of what it found.'}
       </p>
     )
   }
@@ -152,9 +152,7 @@ export function ImageBoard({ build }: { build: BuildView }) {
   if (image === null && run === null) {
     return (
       <p className={EMPTY}>
-        {build.digest === null
-          ? 'No image was published.'
-          : 'The host agent recorded no image facts for this build.'}
+        {build.digest === null ? 'No image was published.' : 'Nothing more was kept of this image.'}
       </p>
     )
   }

@@ -179,10 +179,12 @@ export function BuildLog({ build, open }: { build: BuildView; open: boolean }) {
             : 'Nothing was kept of this build.'}
         </p>
       )}
-      <p className={CAPTION}>
-        {build.log.truncated ? `The last 64 KB of ${bytes(build.log.sizeBytes)}. ` : ''}
-        Passwords and keys are taken out.
-      </p>
+      {build.log.available && (
+        <p className={CAPTION}>
+          {build.log.truncated ? `The last 64 KB of ${bytes(build.log.sizeBytes)}. ` : ''}
+          Passwords and keys are taken out.
+        </p>
+      )}
     </Section>
   )
 }

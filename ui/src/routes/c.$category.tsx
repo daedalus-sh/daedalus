@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { AccessoryHead, BoardsPlaceholder, NodeHead } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
-import { ModuleBoards } from '../components/modules/boards'
+import { ModuleBoards, NO_OPTION } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
 import { PlaceHead, ThingHead } from '../components/place-head'
 import { type At, machineName } from '../components/shell/open'
@@ -13,6 +13,7 @@ import { isLightOs } from '../lib/agent/light'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
+import { placeOf } from '../lib/places'
 import {
   BoxHead,
   MachineSystemView,
@@ -117,6 +118,8 @@ export const Route = createFileRoute('/c/$category')({
     // A node only makes sense on a module with a picker; elsewhere the
     // search param is ignored rather than honoured.
     const machine = picker && deps.machine !== 'box' ? (deps.machine ?? null) : null
+    // What a service shows is on the service's own page.
+    if (machine === null && placeOf(`${spec.id}/${tab}`)[0].id === 'apps') throw notFound()
     // The node list is part of the frame — the picker, and which OS the
     // picked machine runs, which is what shapes its tab row
     // (modules/system/view/node/index.tsx) — so it is awaited: from this
@@ -319,6 +322,8 @@ function CategoryPage() {
               {(payload) => (
                 <ModuleBoards
                   payload={payload}
+                  // Its services have pages of their own; here is what it says of all of them.
+                  option={NO_OPTION}
                   fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
                 />
               )}

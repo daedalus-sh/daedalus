@@ -150,20 +150,22 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
     )
     const root = rootOf(place, modules)
     const here = rows.find((r) => r.on)
-    const first = here?.id === rows[0]?.id
+    // The groups of the Apps page are one page: its chips pick one.
+    const group = place.id === 'apps' && at.sub === undefined && at.key.startsWith('apps:')
+    const first = group || here?.id === rows[0]?.id
     const up: Up[] = first ? [] : [{ label: place.label, to: root.to }]
     if (at.sub !== undefined && here !== undefined)
       up.push({ label: first ? place.label : here.label, to: here.to })
     return {
       place,
       thing:
-        // Home's other pages are reached from its parts.
-        rows.length < 2 || place.id === 'home'
+        // Home's other pages are reached from its parts, the groups of Apps from its chips.
+        rows.length < 2 || place.id === 'home' || place.id === 'apps'
           ? null
           : { name: place.label, face: { icon: place.icon }, to: root.to, place: true, rows },
       up,
       title: at.sub ?? (first ? place.label : item.label),
-      root: at.key === root.key && at.sub === undefined,
+      root: (group || at.key === root.key) && at.sub === undefined,
     }
   }
   if (at.kind === 'service') {

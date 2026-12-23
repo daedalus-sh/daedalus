@@ -1,6 +1,7 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import {
   Activity,
+  AppWindow,
   ArrowDownToLine,
   Clapperboard,
   CodeXml,
@@ -97,7 +98,8 @@ export const PLACES: readonly Place[] = [
     label: 'Apps',
     icon: LayoutGrid,
     items: [
-      item('yours', 'Your apps', LayoutGrid, 'own built sites', ['apps:apps']),
+      item('all', 'All apps', LayoutGrid, 'services list', ['apps:apps']),
+      item('yours', 'Your apps', AppWindow, 'own built sites', ['apps:yours']),
       item('media', 'Media', Clapperboard, 'films series books music', [
         'apps:media',
         'media/jellyfin',
@@ -230,7 +232,7 @@ const ALL: readonly Place[] = [...PLACES, SETTINGS]
 
 /** Where a page the map does not name goes: its category's item. */
 const REST: Record<string, readonly [PlaceId, string]> = {
-  apps: ['apps', 'yours'],
+  apps: ['apps', 'all'],
   settings: ['settings', 'general'],
   media: ['apps', 'media'],
   home: ['apps', 'household'],
@@ -269,7 +271,8 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
   '/profile': { label: 'You', to: { to: '/profile' }, words: 'passkeys picture name email me' },
 }
 const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
-  apps: ['Your apps', 'list'],
+  apps: ['All apps', 'list'],
+  yours: ['Your apps', 'websites pages vercel'],
   media: ['Media', ''],
   household: ['Household', ''],
   ai: ['AI', ''],
@@ -379,6 +382,13 @@ export function placeOf(key: string): readonly [Place, Item] {
   return [place, place.items.find((i) => i.id === itemId) as Item]
 }
 
+/** What a page only some servers have is, under its name. */
+const LINES: Record<string, string> = {
+  'home/finance': 'What you own and spend',
+  'health/training': 'Your workouts',
+  'health/nutrition': 'What you ate',
+}
+
 /** Services of pages no one planned for, by id: `servicesOf` fills it. */
 const BROUGHT = new Map<string, Service>()
 
@@ -398,7 +408,7 @@ export function servicesOf(modules: readonly ModuleManifest[]): (Service & { off
       const made: Service = {
         id,
         name: t.label,
-        line: '',
+        line: LINES[page] ?? '',
         page,
         module: fronts[0] ?? t.id,
         ...(t.logo === undefined ? {} : { logo: `/${t.logo.replace(/^\//, '')}` }),

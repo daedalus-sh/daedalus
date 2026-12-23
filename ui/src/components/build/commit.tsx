@@ -41,7 +41,10 @@ export function CommitSays({ commit, compare }: { commit: BuildCommit; compare: 
             {(all ? files : files.slice(0, FOLDED)).map((f) => (
               <li
                 key={f.path}
-                className={cn(TABLE_ROW_DENSE, 'flex items-center justify-between gap-5')}
+                className={cn(
+                  TABLE_ROW_DENSE,
+                  'last:border-b-0 flex items-center justify-between gap-5',
+                )}
               >
                 <span className={cn(CELL_MONO, 'text-foreground')} title={f.path}>
                   {f.path}
