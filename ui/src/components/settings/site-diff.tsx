@@ -7,7 +7,6 @@ import {
   type FoldedLine,
   foldUnchanged,
 } from '../../lib/text-diff'
-import { BOX } from '../tokens'
 import { Mono } from './shared'
 
 const SUMMARY = cn(
@@ -44,7 +43,7 @@ export function SiteDiff({ edit }: { edit: SiteEdit }) {
   const { added, removed } = diffCounts(full)
   const diff = foldUnchanged(full, 3)
   return (
-    <details className={cn(BOX, 'group overflow-hidden')}>
+    <details className="group overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--rim)]">
       <summary className={SUMMARY}>
         <span className="font-semibold">Show what will be written</span>
         <span className="text-note text-muted-foreground">
@@ -53,7 +52,7 @@ export function SiteDiff({ edit }: { edit: SiteEdit }) {
           <span className="text-danger-ink">−{removed}</span>
         </span>
         <span className="ml-auto text-note text-muted-foreground">
-          Nothing on the box changes until Apply rebuilds from it.
+          Nothing changes on the server until you Apply
         </span>
       </summary>
       <pre className="m-0 max-h-80 overflow-auto border-input border-t px-4 py-2.5 font-mono text-note">

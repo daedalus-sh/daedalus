@@ -294,8 +294,8 @@ export function SiteUnwritten({ edit }: { edit: SiteEdit }) {
       <AlertDescription>
         <p className="m-0">
           <code>site/site.json</code> has not been written yet, so these fields are locked: there is
-          no committed value for an edit to differ from. Write it once from the Site tab; after that
-          a change here is a pending edit and Apply is what makes it real.
+          no committed value for an edit to differ from. Write it once from Site files; after that a
+          change here is a pending edit and Apply is what makes it real.
         </p>
       </AlertDescription>
     </Alert>

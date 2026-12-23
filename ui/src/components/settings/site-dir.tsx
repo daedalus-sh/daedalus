@@ -4,110 +4,154 @@ import type { SiteDir } from '../../host/contract/domains/repo'
 import type { GitIdentities, GitIdentity } from '../../host/contract/domains/site'
 import { cn } from '../../lib/cn'
 import { setSiteCommit } from '../../server/site'
-import { CELL_QUIET, TABLE_HEAD, TABLE_ROW } from '../table'
+import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
-import { Skeleton } from '../ui/skeleton'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
-import { Band, Mono, NOTE, NOTE_SHOWN, Section, Value } from './shared'
-import { type SelectGroupSpec, SiteSelect } from './site-fields'
+import { Dot, type DotState, Section } from '../viz'
+import { SettingRow } from './parts'
+import { ERROR_NOTE, Mono, NOTE_SHOWN, Pending } from './shared'
+import { SiteSelect } from './site-fields'
 
-/* ── The site directory ────────────────────────────────────────────────── */
+// `site/`: the one folder of the repository that Daedalus writes, and how what it writes is saved.
 
-/**
- * One sentence per state of the directory, and the switch that only makes
- * sense once it is inside the configuration repository. The sentences are the whole point: each state has a consequence the
- * operator should know about before pressing anything.
- */
-function SourceControl({ dir, site }: { dir: SiteDir; site: SiteState | null }) {
-  const { run, busy: pending } = useAction()
-  const [commit, setCommit] = useState(site?.commit ?? false)
-  const versioned = dir.toplevel !== null
-
+export function FirstWrite({ path }: { path: string }) {
   return (
-    <Band>
-      <p className="m-0 max-w-[72ch] text-ui">
-        {!dir.exists ? (
+    <Alert>
+      <AlertTitle>Nothing is written down yet</AlertTitle>
+      <AlertDescription>
+        The first Apply writes what this home is
+        {path !== '' && (
           <>
-            The directory does not exist yet. Writing it for the first time creates it inside the
-            configuration repository above
-            {dir.path !== '' && (
-              <>
-                {' '}
-                at <Mono>{dir.path}</Mono>
-              </>
-            )}
-            .
-          </>
-        ) : !versioned ? (
-          <>
-            <Chip tone="warn">not under source control</Chip> The directory is not inside a git work
-            tree. daedalus writes the files and stops; this disk holds the only copy of what it
-            wrote.
-          </>
-        ) : !dir.inThisRepo ? (
-          <>
-            <Chip tone="warn">another repository</Chip> The directory is under source control in{' '}
-            <Mono>{dir.toplevel}</Mono>, not in the configuration repository above. daedalus stages
-            what it writes there; a rebuild of this flake cannot see it.
-          </>
-        ) : commit ? (
-          <>
-            <Chip tone="ok">committed on every write</Chip> After each write daedalus commits,
-            scoped to <Mono>site/</Mono>, and pushes if the branch has an upstream.
-          </>
-        ) : (
-          <>
-            <Chip tone="info">staged, not committed</Chip> daedalus stages what it writes — a flake
-            sees only tracked files, so that part is not optional — and leaves committing to you.
-            Your next <Mono>git commit</Mono> will sweep those files in.
+            {' '}
+            to <Mono className="text-note">{path}</Mono>
           </>
         )}
-      </p>
-
-      {versioned && dir.inThisRepo && (
-        <label className="flex items-center gap-3 text-ui" htmlFor="site-commit">
-          <Switch
-            id="site-commit"
-            checked={commit}
-            disabled={site === null || pending}
-            onCheckedChange={(v) => {
-              setCommit(v)
-              run(() => setSiteCommit({ data: v }))
-            }}
-          />
-          Commit after every write
-        </label>
-      )}
-    </Band>
+        . It is written from what runs now, so it changes nothing.
+      </AlertDescription>
+    </Alert>
   )
 }
 
-/**
- * Which configured identity the box's commits are made as — a row of the
- * section. The two come from nix (the box's own, and the operator's git
- * identity); the choice is a site.json field, so it is a pending edit until
- * Apply like the rest.
- */
-function commitAs(edit: SiteEdit, git: GitIdentities): { k: string; v: ReactNode } {
-  const who = (id: GitIdentity): string => `${id.name} <${id.email}>`
-  const groups: SelectGroupSpec[] = [
-    {
-      label: 'Identities',
-      options: [
-        { value: 'box', label: who(git.box) },
-        { value: 'operator', label: who(git.operator) },
-      ],
-    },
-  ]
-  return {
-    k: 'Commit as',
-    v: <SiteSelect edit={edit} field="commits.author" label="Commit as" groups={groups} />,
-  }
+/** File, what it holds, whether it is what would be written now, and how Git has it. */
+const GRID =
+  'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_9.5rem_7.5rem] items-center gap-x-6 @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto]'
+const WIDE = '@max-[44rem]/table:hidden'
+
+const HOLDS: Record<SiteFileView['name'], string> = {
+  'site.json': 'Address, mail, network, players',
+  'apps.json': 'Your apps',
+  'nodes.json': 'Your computers',
+  'README.md': 'What these files are',
+  'daedalus.json': 'Which Daedalus wrote them',
 }
 
-export function SiteSection({
+const GIT: Record<SiteFileView['status'], readonly [DotState | null, string]> = {
+  clean: [null, 'Saved'],
+  staged: ['run', 'Ready to save'],
+  modified: ['run', 'Changed'],
+  untracked: ['warn', 'Not known to it'],
+  unversioned: ['off', 'Not in Git'],
+  absent: ['off', 'Not written'],
+}
+
+export function SiteFiles({ dir, site }: { dir: SiteDir; site: SiteState | null }) {
+  const names = Object.keys(dir.files) as SiteFileView['name'][]
+  const files: (SiteFileView | { name: SiteFileView['name'] })[] =
+    site?.files ?? names.map((name) => ({ name }))
+  const differ = site?.files.filter((f) => f.current === false).map((f) => f.name) ?? []
+  const says = [
+    ...(site?.files.some((f) => f.status === 'untracked')
+      ? [
+          'Git does not know one of these, so a rebuild cannot see it. Daedalus always adds what it writes: something else put it there, or took it out again.',
+        ]
+      : []),
+    ...(differ.length > 0
+      ? [
+          `${differ.join(', ')} ${differ.length === 1 ? 'is' : 'are'} not what would be written now: something changed since, or it was edited by hand. The next Apply writes it again.`,
+        ]
+      : []),
+    ...(site?.files.find((f) => f.name === 'apps.json')?.status === 'absent'
+      ? ['apps.json is first written by an Apply.']
+      : []),
+  ]
+  return (
+    <>
+      <ul className={TABLE}>
+        <li className={cn(GRID, TABLE_HEAD)}>
+          <span>File</span>
+          <span className={WIDE}>What it holds</span>
+          <span className={WIDE}>Against now</span>
+          <span className="text-right">In Git</span>
+        </li>
+        {files.map((f) => (
+          <li key={f.name} className={cn(GRID, TABLE_ROW)}>
+            <span className="min-w-0">
+              <span className={cn(CELL_NAME, 'block')}>{f.name}</span>
+              <span className="hidden text-note text-muted-foreground @max-[44rem]/table:block">
+                {HOLDS[f.name]}
+                {'current' in f && f.current === false && ', differs from now'}
+              </span>
+            </span>
+            <span className={cn(CELL_QUIET, WIDE)}>{HOLDS[f.name]}</span>
+            {'status' in f ? (
+              <>
+                <span className={cn(CELL_QUIET, WIDE)}>
+                  {f.current === false ? (
+                    <Told state="warn">Differs</Told>
+                  ) : f.current === true ? (
+                    'The same'
+                  ) : (
+                    'Not compared'
+                  )}
+                </span>
+                <span className={cn(CELL_QUIET, 'text-right')}>
+                  <Told state={GIT[f.status][0]}>{GIT[f.status][1]}</Told>
+                </span>
+              </>
+            ) : (
+              <>
+                <Pending className={cn('w-16', WIDE)} />
+                <Pending className="ml-auto w-12" />
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {says.map((s) => (
+        <p key={s} className={cn(NOTE_SHOWN, 'mt-3')}>
+          {s}
+        </p>
+      ))}
+    </>
+  )
+}
+
+/** The usual answer is plain; only another one has a dot. */
+function Told({ state, children }: { state: DotState | null; children: string }) {
+  return state === null ? (
+    children
+  ) : (
+    <span className="inline-flex items-center gap-2 text-foreground">
+      <Dot state={state} />
+      {children}
+    </span>
+  )
+}
+
+/** Where the folder stands: only inside the repository can each change be saved to Git. */
+function standing(dir: SiteDir): ReactNode {
+  if (dir.toplevel === null)
+    return 'This folder is not in Git. Daedalus writes the files and stops, so this disk has the only copy.'
+  return (
+    <>
+      This folder is in another repository, <Mono className="text-note">{dir.toplevel}</Mono>. A
+      rebuild of this home cannot see what is written there.
+    </>
+  )
+}
+
+export function Saving({
   dir,
   site,
   edit,
@@ -118,130 +162,60 @@ export function SiteSection({
   edit: SiteEdit
   git: GitIdentities
 }) {
-  const versioned = dir.toplevel !== null && dir.inThisRepo
-  return (
-    <>
-      {!dir.exists && (
-        <Alert>
-          <AlertTitle>Site directory: not written yet</AlertTitle>
-          <AlertDescription>
-            <code>site/</code> is the one directory in the configuration repository that daedalus
-            writes — what this box is, as JSON. Nothing is built from it yet: it is written from the
-            running configuration, so writing it changes nothing about how this box runs.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Section
-        title="Site"
-        icon="/icon-git.svg"
-        description="What this box is, as data — nix builds the site constants from it. Written by daedalus into the configuration repository, by an Apply."
-        rows={[
-          { k: 'Path', v: <Value v={dir.path} /> },
-          ...(versioned ? [commitAs(edit, git)] : []),
-        ]}
-        body={
-          <>
-            <SiteFiles dir={dir} site={site} />
-            <SourceControl dir={dir} site={site} />
-          </>
-        }
-      >
-        {versioned && (
-          <p className={NOTE}>
-            Every commit daedalus makes — an Apply, a secret, an image or engine update — is
-            authored as the identity above, whoever pressed the button; the person is still named in
-            the commit's body. Both identities are the ones nix configures: the box's own, and the
-            operator's git identity (<Mono>fleet.operator.gitName</Mono>). The choice is applied
-            like any other change, and that Apply already commits as the new identity.
-          </p>
-        )}
-      </Section>
-    </>
-  )
-}
-
-/** File, whether it is what this box would write now, and its state in git. */
-const FILE_GRID = 'grid grid-cols-[minmax(0,1fr)_9rem_8rem] items-center gap-x-6'
-
-const STATUS_TONE: Record<SiteFileView['status'], 'ok' | 'warn' | 'info' | 'muted'> = {
-  clean: 'ok',
-  staged: 'info',
-  modified: 'info',
-  untracked: 'warn',
-  unversioned: 'muted',
-  absent: 'muted',
-}
-
-function SiteFiles({ dir, site }: { dir: SiteDir; site: SiteState | null }) {
+  const { run, busy, error } = useAction()
+  const [commit, setCommit] = useState(site?.commit ?? false)
   if (!dir.exists) return null
-  if (site === null) {
-    return (
-      <Band>
-        <Skeleton className="h-5 w-full" />
-        <Skeleton className="h-5 w-full" />
-      </Band>
-    )
-  }
+  const who = (id: GitIdentity) => ({ label: id.name, detail: id.email })
   return (
-    <>
-      <ul className="m-0 list-none border-hairline border-t p-0 first:border-t-0">
-        <li className={cn(FILE_GRID, TABLE_HEAD)}>
-          <span>File</span>
-          <span>Against this box</span>
-          <span className="text-right">In git</span>
-        </li>
-        {site.files.map((file) => (
-          <li key={file.name} className={cn(FILE_GRID, TABLE_ROW, 'min-h-11')}>
-            <Mono className="text-foreground">{file.name}</Mono>
-            <span>
-              {file.current === false ? (
-                <Chip tone="warn">differs</Chip>
+    <Section title="Saving" place="settings/files#Settings">
+      {dir.toplevel === null || !dir.inThisRepo ? (
+        <p className={NOTE_SHOWN}>{standing(dir)}</p>
+      ) : (
+        <>
+          <SettingRow
+            name="Save each change to Git"
+            note={
+              error !== null ? (
+                <span className={ERROR_NOTE}>{error}</span>
+              ) : commit ? (
+                'Every change is a commit of its own, sent to GitHub, so you can always go back'
               ) : (
-                <span className={CELL_QUIET}>{file.current === true ? 'current' : '—'}</span>
-              )}
-            </span>
-            <span className="text-right">
-              {/* Clean is the norm and says so quietly; any other state is ink. */}
-              {file.status === 'clean' ? (
-                <span className={CELL_QUIET}>clean</span>
-              ) : (
-                <Chip tone={STATUS_TONE[file.status]}>{file.status}</Chip>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <Band>
-        {site.files.some((f) => f.status === 'untracked') && (
-          <p className={NOTE_SHOWN}>
-            An untracked file is invisible to a rebuild. This should not happen — daedalus stages
-            what it writes — so something else put it there, or a <Mono>git reset</Mono> undid the
-            add.
-          </p>
-        )}
-        {site.files.some((f) => f.current === false) && (
-          <p className={NOTE_SHOWN}>
-            {/* Named, not assumed: two files are compared now, and telling the
-              operator site.json differs when it is the README that does sends
-              them looking in the wrong file. */}
-            <Mono>
-              {site.files
-                .filter((f) => f.current === false)
-                .map((f) => f.name)
-                .join(', ')}
-            </Mono>{' '}
-            is not what this box would write now — the configuration changed since, or it was edited
-            by hand. The next Apply writes it again.
-          </p>
-        )}
-        {site.files.find((f) => f.name === 'apps.json')?.status === 'absent' && (
-          <p className={NOTE_SHOWN}>
-            <Mono>apps.json</Mono> is written only by an Apply, and from here only once nix reads
-            the registry from this directory.
-          </p>
-        )}
-      </Band>
-    </>
+                'Changes are made ready and wait for you. Your next commit takes them along'
+              )
+            }
+          >
+            <Switch
+              aria-label="Save each change to Git"
+              checked={commit}
+              disabled={site === null || busy}
+              onCheckedChange={(v) => {
+                setCommit(v)
+                run(() => setSiteCommit({ data: v }), { notice: '' })
+              }}
+            />
+          </SettingRow>
+          <SettingRow
+            name="In the name of"
+            note="Every commit Daedalus makes has this name. Who pressed the button is written inside it"
+            wide
+          >
+            <SiteSelect
+              edit={edit}
+              field="commits.author"
+              label="In the name of"
+              groups={[
+                {
+                  label: 'Names',
+                  options: [
+                    { value: 'box', ...who(git.box) },
+                    { value: 'operator', ...who(git.operator) },
+                  ],
+                },
+              ]}
+            />
+          </SettingRow>
+        </>
+      )}
+    </Section>
   )
 }
