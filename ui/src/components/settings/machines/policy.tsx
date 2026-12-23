@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 
 import { cn } from '../../../lib/cn'
 import type { MachineShape } from '../../../lib/dashboard/machines'
-import { useHydrated } from '../../../lib/hydrated'
 import { slugOf } from '../../../lib/nodes-file'
 import {
   DEFAULT_PORT,
@@ -58,16 +57,11 @@ export function Policy({
   askSantree?: boolean
 }) {
   const ed = usePolicyEditor(n, { askSantree })
-  // The time is the browser's clock and zone, which the server render does not
-  // share: it joins the line once hydration is done (lib/hydrated.ts).
-  const hydrated = useHydrated()
   return (
     <>
-      <div className="flex h-8 items-center gap-2.5 border-hairline border-t bg-raised text-note">
-        <span className="text-foreground font-semibold">Policy</span>
-        <span className="text-muted-foreground">
-          what the box asks of it · each row saves on change
-        </span>
+      <div className="flex flex-wrap items-baseline gap-x-2.5 pt-3 text-note">
+        <span className="text-ui font-semibold">What it does</span>
+        <span className="text-muted-foreground">Each change is saved at once.</span>
       </div>
       <Rows
         rows={
@@ -92,7 +86,7 @@ export function Policy({
       <Band>
         {ed.error !== null && <p className={ERROR_NOTE}>{ed.error}</p>}
         {n.policyChangedBy !== null && (
-          <p className={cn(ASIDE, 'm-0')}>Last changed {changedBy(n, hydrated)}</p>
+          <p className={cn(ASIDE, 'm-0')}>Last changed {changedBy(n)}</p>
         )}
       </Band>
     </>
@@ -102,20 +96,15 @@ export function Policy({
 /**
  * "by this Mac · 12:03", "by santiago · 12:03": who changed the policy last —
  * the machine itself from its menu bar or santree, or a person here.
- * `withTime` false leaves the time out: the server and the hydration pass
- * render without it, since only the browser knows its own timezone.
  */
-function changedBy(
-  n: Pick<NodeRow, 'id' | 'os' | 'policyChangedBy' | 'policyChangedAt'>,
-  withTime = true,
-): string {
+function changedBy(n: Pick<NodeRow, 'id' | 'os' | 'policyChangedBy' | 'policyChangedAt'>): string {
   const who =
     n.policyChangedBy === `node:${n.id}`
       ? n.os === 'macos'
         ? 'this Mac'
-        : 'this machine'
+        : 'this computer'
       : (n.policyChangedBy ?? 'someone')
-  const at = !withTime || n.policyChangedAt === null ? '' : ` · ${clockOf(n.policyChangedAt)}`
+  const at = n.policyChangedAt === null ? '' : ` · ${clockOf(n.policyChangedAt)}`
   return `by ${who}${at}`
 }
 

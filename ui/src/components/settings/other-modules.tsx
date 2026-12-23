@@ -136,11 +136,9 @@ export function OtherModules({ rows }: { rows: ModuleSwitch[] }) {
           }
         >
           <p className={NOTE}>
-            A switch is a line in site.json, <Mono>modules.enabled</Mono>, and lands on the next
-            Apply: the module's containers stop, its hostnames stop answering, its tab stays in the
-            rail greyed, its data stays under the state root. Off is one Apply from on again. The
-            cog holds the rest: where each hostname answers, and whether the tunnel carries it (
-            <Mono>modules.web</Mono>).
+            A switch waits for the next Apply. Then what it runs stops, its addresses stop answering
+            and its page leaves the bar; its data stays, and it can be switched on again. The cog
+            holds the rest: where each address answers, and whether the tunnel carries it.
           </p>
         </Section>
       )}

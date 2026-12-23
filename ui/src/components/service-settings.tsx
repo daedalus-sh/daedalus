@@ -152,9 +152,9 @@ function ServiceSettingsDialog({
           {failed !== null ? (
             <p className="m-0 text-note text-danger-ink">{failed}</p>
           ) : rows === null ? (
-            <p className={NOTE}>Reading the box…</p>
+            <p className={NOTE}>Reading…</p>
           ) : rows.length === 0 ? (
-            <p className={NOTE}>This box declares none of {ids.join(', ')}.</p>
+            <p className={NOTE}>This server has none of {ids.join(', ')}.</p>
           ) : (
             <div className="flex flex-col gap-3">
               {rows.map((m) => (
@@ -163,8 +163,7 @@ function ServiceSettingsDialog({
             </div>
           )}
           <p className={cn(FOOT, 'mt-4')}>
-            Nothing here rebuilds. What you move is written to site.json on the next Apply, from the
-            bar at the top of Apps; until then the box runs as it does now.
+            Nothing changes yet. The bar at the bottom of the page applies what you switch.
           </p>
         </Dialog.Content>
       </Dialog.Portal>
@@ -214,7 +213,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
         {m.structural && ` · ${structuralWhy(m)}`}
       </p>
       {asking && (
-        <div className="mt-3 rounded-lg bg-raised p-3">
+        <div className="mt-3">
           <p className="m-0 text-ui">
             Switching <b>{m.id}</b> off stops{' '}
             {m.containers.map((c, i) => (
@@ -229,8 +228,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
                 answering and {m.hostnames.length === 1 ? 'leaves' : 'leave'} the LAN's DNS
               </>
             )}
-            . Its tab stays in the rail, greyed. The data stays where it is under the state root,
-            and the switch is one Apply away from on again.
+            . Its page leaves the bar. Its data stays, and you can switch it on again.
           </p>
           <div className="mt-2.5 flex gap-2">
             <Button type="button" size="sm" onClick={() => move(false)}>
