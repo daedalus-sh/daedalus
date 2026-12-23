@@ -120,7 +120,7 @@ export function RosterRow({
         // One grid for every row, so the facts and the verb sit in the same
         // columns down the whole roster: what it is (name, last prompt, its
         // metadata) · how it stands and its ids · the verb.
-        'grid grid-cols-[minmax(0,1fr)_13rem_5rem] items-start gap-x-5 gap-y-0 py-3.5 [[data-group]+&]:border-t-0',
+        'grid grid-cols-[minmax(0,1fr)_fit-content(13rem)_5rem] items-start gap-x-5 gap-y-0 py-3.5 [[data-group]+&]:border-t-0',
         // A phone stacks the row: the name and the verb on top, how it stands
         // and its ids as a full-width line beneath.
         'max-[40rem]:grid-cols-[minmax(0,1fr)_auto] max-[40rem]:gap-y-2',
@@ -157,7 +157,13 @@ export function RosterRow({
               setOpen(!open)
             }}
           >
-            <ChevronDownIcon className={cn('size-4', open && 'rotate-180')} aria-hidden="true" />
+            <ChevronDownIcon
+              className={cn(
+                'size-4 transition-transform duration-150 motion-reduce:transition-none',
+                open && 'rotate-180',
+              )}
+              aria-hidden="true"
+            />
           </button>
         </div>
 

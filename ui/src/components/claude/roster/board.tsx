@@ -153,17 +153,18 @@ export function RosterBoard({
         </ul>
       )}
 
-      {!all && rows.length > FIRST && (
+      {rows.length > FIRST && (
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="mt-4 w-fit self-start"
+          aria-expanded={all}
           onClick={() => {
-            setAll(true)
+            setAll(!all)
           }}
         >
-          Show {num(Math.min(rows.length, ROSTER_ROWS))}
+          {all ? 'Fewer' : `Show ${num(Math.min(rows.length, ROSTER_ROWS))}`}
         </Button>
       )}
 
