@@ -537,3 +537,39 @@ fn a_delivery_is_read_as_node_reads_it() {
         rank("in_progress") < rank("completed")
     );
 }
+
+/// A Mac slept past its runner's row: the runner it kept held its one slot,
+/// and every runner handed to it after that was refused.
+#[test]
+fn a_runner_no_row_tracks_is_stopped_and_fills_its_slot() {
+    let queued = || {
+        let mut w = world();
+        w.jobs
+            .insert(1, job(1, "o/a", 10, "queued", NOW - 5000.0, Some(true)));
+        w
+    };
+    let mut w = queued();
+    w.reports.insert(
+        "m1".into(),
+        report(
+            1,
+            json!([
+                {"name": "old", "phase": "finished", "job": null},
+                {"name": "left", "phase": "running", "job": null},
+            ]),
+        ),
+    );
+    pass(&mut w, &mut Slot::default()).unwrap();
+    assert_eq!(w.calls, ["pins", "stop m1 left"]);
+
+    let mut w = queued();
+    w.reports.insert(
+        "m1".into(),
+        report(
+            1,
+            json!([{"name": "busy", "phase": "running", "job": "Check"}]),
+        ),
+    );
+    pass(&mut w, &mut Slot::default()).unwrap();
+    assert_eq!(w.calls, ["pins"], "it finishes the job it has");
+}

@@ -11,7 +11,8 @@
 //!   3. reads what every machine says of its runners (`nodes.runners`) and
 //!      settles the rows it started: up, ended, lost;
 //!   4. stops a runner that waited past `IDLE_MAX_MS` with no job left for
-//!      it, or that waits on a held repository;
+//!      it, or that waits on a held repository, and one a machine still runs
+//!      with no job and no row here;
 //!   5. registers a runner for each queued job no waiting runner covers and a
 //!      machine can take (the host's `runner-github` verb), and hands it to
 //!      the machine (`nodes.runner_start`).
@@ -739,6 +740,31 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         w.write(&[Put::Row(Table::Runners, ended)])?;
     }
 
+    // ── end what a machine still runs and no row tracks ──────────────────
+    // A machine that slept through its runner's row keeps the runner, and the
+    // runner keeps the slot: nothing else would ever end it. One that has a
+    // job is left to finish it. Until they are gone they fill their slots.
+    let mut untracked: HashMap<String, i64> = HashMap::new();
+    for seen in &machines {
+        let Some(doc) = seen.doc.as_ref().filter(|d| connected(d)) else {
+            continue;
+        };
+        for run in doc["runners"]["runs"].as_array().into_iter().flatten() {
+            let name = run["name"].as_str().unwrap_or("");
+            if !matches!(run["phase"].as_str(), Some("preparing" | "running"))
+                || still.iter().any(|r| r.name == name)
+            {
+                continue;
+            }
+            *untracked.entry(seen.m.id.clone()).or_default() += 1;
+            if run["job"].is_null() {
+                if let Err(e) = w.stop(&seen.m.id, name) {
+                    notes.push(format!("{name} could not be stopped: {e}"));
+                }
+            }
+        }
+    }
+
     let queue: Vec<&Job> = queued
         .iter()
         .filter(|j| {
@@ -791,7 +817,8 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
             }
             continue;
         }
-        let going = still.iter().filter(|r| r.node == seen.m.id).count() as i64;
+        let going = still.iter().filter(|r| r.node == seen.m.id).count() as i64
+            + untracked.get(&seen.m.id).copied().unwrap_or(0);
         let slots = runners["slots"].as_i64().unwrap_or(0);
         candidates.push(Candidate {
             node: seen.m.id.clone(),
@@ -840,12 +867,12 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         row.insert("created_at".into(), stamp(now));
         row.insert("ended_at".into(), Value::Null);
         w.write(&[Put::Row(Table::Runners, row)])?;
-        if w.start(&a.node, &name, &a.repo, &jitconfig).is_err() {
+        if let Err(e) = w.start(&a.node, &name, &a.repo, &jitconfig) {
             // The machine may already be running it. Keep the durable
             // starting row, never replay the credential, and reconcile
             // against its next report.
             notes.push(format!(
-                "{} did not confirm {name}. Waiting for its report.",
+                "{} did not confirm {name} ({e}). Waiting for its report.",
                 seen.m.name
             ));
         }
