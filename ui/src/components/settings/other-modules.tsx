@@ -68,7 +68,7 @@ function Other({ m }: { m: ModuleSwitch }) {
       ? m.hostnames.join(', ')
       : m.containers.length === 0
         ? 'Runs nothing of its own'
-        : `Runs ${m.containers.map(called).join(', ')}`
+        : m.containers.map(called).join(', ')
   return (
     <Row
       face={<Face owner={who.owner} icon={Blocks} />}

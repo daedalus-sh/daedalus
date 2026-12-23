@@ -19,12 +19,16 @@ const SAID: Record<string, string> = {
   'dbus-broker': 'D-Bus',
   fail2ban: 'Fail2ban',
   flaresolverr: 'FlareSolverr',
+  garage: 'Garage',
   'garage-ui': 'Garage console',
   gluetun: 'Gluetun',
   'gluetun-argus': 'Gluetun of argus',
   'immich-machine-learning': 'Immich, finding faces',
+  getbased: 'Getbased',
+  immich: 'Immich',
   'intel-gpu-exporter': 'Figures of the graphics',
   intercept: 'mitmproxy',
+  lemonade: 'Lemonade',
   litellm: 'LiteLLM',
   matrix: 'Matrix',
   'matrix-linkedin': 'LinkedIn bridge',
@@ -42,11 +46,15 @@ const SAID: Record<string, string> = {
   pg: 'PostgreSQL',
   'pihole-ftl': 'Pi-hole',
   'pocket-id': 'Pocket ID',
+  proton: 'Proton Mail',
   'proton-bridge': 'Proton Bridge',
   searxng: 'SearXNG',
   smartd: 'Health of the disks',
   sshd: 'SSH',
   subgen: 'Subgen',
+  t3code: 'T3 Code',
+  user: 'Services of your account',
+  verdaccio: 'Verdaccio',
   'wg-easy': 'WireGuard',
   'zfs-zed': 'Events of the disks',
 }
@@ -91,6 +99,13 @@ export function called(unit: string): string {
   if (id.startsWith('app-')) return id.slice(4)
   // A name podman made up: something that was started by hand.
   if (/^[a-z]+_[a-z]+$/.test(id)) return `Started by hand (${id})`
+  // The longest name we know at its start: "litellm-keys-sync" is "LiteLLM keys sync".
+  const words = id.split('-')
+  for (let n = words.length - 1; n > 0; n--) {
+    const head = known(words.slice(0, n).join('-'))
+    if (head !== undefined && !id.startsWith('daedalus-'))
+      return `${head} ${words.slice(n).join(' ')}`
+  }
   return jobName(id)
 }
 

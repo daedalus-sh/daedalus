@@ -4,7 +4,6 @@ import { cn } from '../../../lib/cn'
 import { ms, num } from '../../../lib/format'
 import type { LitellmData } from '../data/litellm'
 import {
-  CELL_MONO,
   CELL_NAME,
   CELL_QUIET,
   PHONE_SUB,
@@ -12,6 +11,7 @@ import {
   TABLE_EMPTY,
   TABLE_HEAD,
   TABLE_ROW,
+  toolsOf,
 } from './shared'
 
 // The tools a model used through LiteLLM while it answered.
@@ -29,7 +29,9 @@ export function Tools({ data }: { data: LitellmData }) {
   return (
     <Section
       title="Tools"
-      note={data.mcpServers.map((s) => `${s.name} ${num(s.calls)}`).join(', ') || undefined}
+      note={
+        data.mcpServers.map((s) => `${toolsOf(s.name)} ${num(s.calls)}`).join(', ') || undefined
+      }
       className="mt-11"
     >
       <ul className={TABLE} aria-label="Tools">
@@ -47,11 +49,11 @@ export function Tools({ data }: { data: LitellmData }) {
           shown.map((t) => (
             <li key={`${t.server}/${t.tool}`} className={cn(GRID, TABLE_ROW)}>
               <div className="min-w-0">
-                <p className={cn(CELL_NAME, 'm-0')}>{t.server}</p>
-                <p className={PHONE_SUB}>{t.tool}</p>
+                <p className={cn(CELL_NAME, 'm-0')}>{toolsOf(t.server)}</p>
+                <p className={PHONE_SUB}>{t.tool.replace(/[_-]/g, ' ')}</p>
               </div>
-              <span className={cn(CELL_MONO, MID)} title={t.tool}>
-                {t.tool}
+              <span className={cn(CELL_QUIET, 'truncate', MID)} title={t.tool}>
+                {t.tool.replace(/[_-]/g, ' ')}
               </span>
               <span className={cn(CELL_QUIET, MID, 'text-right')}>
                 {timed && t.latencyMs !== null && ms(t.latencyMs)}

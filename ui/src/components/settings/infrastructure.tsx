@@ -143,6 +143,9 @@ function useJob({ job, roles, switches }: Of) {
   return { found, sw, running, desired, needs, may, required: role?.required === true }
 }
 
+/** Many programs of one module: the picture is of the one that does this job. */
+const markFor = (job: string, id: string): string => (job === 'vpn-egress' ? 'gluetun' : id)
+
 function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
   const { found, running, desired, needs } = useJob(of)
   const [name, does] = jobOf(of.job)
@@ -152,7 +155,9 @@ function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
       face={
         <Face
           owner={
-            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+            found === null
+              ? null
+              : { kind: 'module', id: markFor(of.job, found.id), name: found.provider.name }
           }
           icon={Blocks}
         />
@@ -192,7 +197,9 @@ function JobPanel({
         <Face
           size={40}
           owner={
-            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+            found === null
+              ? null
+              : { kind: 'module', id: markFor(of.job, found.id), name: found.provider.name }
           }
           icon={Blocks}
         />

@@ -133,6 +133,8 @@ function Latest({ latest }: { latest: ShotterTab['shotter']['latest'] }) {
                 href={shotUrl(latest.id, f)}
                 target="_blank"
                 rel="noreferrer"
+                title="Open the picture"
+                aria-label={`${nameOf(latest.id)}, ${f}`}
                 className="flex-none"
               >
                 <img
@@ -147,7 +149,7 @@ function Latest({ latest }: { latest: ShotterTab['shotter']['latest'] }) {
         )}
         {latest.log.length > 0 && (
           <pre className="m-0 max-h-44 overflow-auto rounded-[10px] bg-raised px-3.5 py-2.5 font-mono text-note text-muted-foreground whitespace-pre-wrap">
-            {latest.log.join('\n')}
+            {latest.log.map((l) => l.replace(/^\[\d{4}-\d\d-\d\dT[\d:.]+Z\] /, '')).join('\n')}
           </pre>
         )}
         <p className="explain">

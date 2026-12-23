@@ -24,7 +24,7 @@ import { House, useProxy, useVpn } from './house'
 export type General = Extract<NetworkData, { tab: 'general' }>
 
 const OUT =
-  'font-medium text-muted-foreground no-underline hover:text-foreground hover:no-underline'
+  'relative font-medium text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground hover:no-underline'
 
 /** Under a thousandth of a second at home, single digits to the internet: decimals or nothing. */
 const rtt = (v: number | null) => (v === null ? DASH : `${num(v, v < 10 ? 1 : 0)} ms`)

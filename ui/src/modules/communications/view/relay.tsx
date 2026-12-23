@@ -37,16 +37,16 @@ export function RelayView({ data: d }: { data: Relay }) {
             ? 'What was sent could not be read now'
             : `${log?.capped === true ? 'At least ' : ''}${num(relay.sent30d)} mails in ${num(d.windowDays)} days, ${
                 relay.failing
-                  ? 'and the last one did not leave'
+                  ? 'and the last one was not sent'
                   : lost === 0
-                    ? 'every one left'
-                    : `${num(lost)} did not leave`
+                    ? 'all sent'
+                    : `${num(lost)} not sent`
               }`}
         </span>
       </PageState>
       <div className="flex flex-col gap-11">
         {relay.failing && lastFailed !== undefined && (
-          <Section title="Mail does not leave">
+          <Section title="Mail is not sent">
             <p className="m-0 flex items-start gap-2.5 rounded-xl bg-raised p-4 text-ui">
               <Mail aria-hidden="true" className="mt-0.5 size-4 flex-none text-danger-ink" />
               <span className="min-w-0 wrap-anywhere">

@@ -80,7 +80,7 @@ export function BackupsView({ d }: { d: Backups }) {
 
       <Section
         title="Copied every hour"
-        note={`From the system disk to the media disk, ${bytes(d.totalReplicatedBytes)} in all`}
+        note={`${bytes(d.totalReplicatedBytes)}, from the system disk to the media disk`}
       >
         <ul className={TABLE} aria-label="Copied every hour">
           <li aria-hidden="true" className={cn(PAIR, TABLE_HEAD)}>
@@ -146,9 +146,7 @@ export function BackupsView({ d }: { d: Backups }) {
             <li key={c.name} className={cn(COVER, TABLE_ROW)}>
               <span className="min-w-0">
                 <span className={cn(CELL_NAME, 'block')}>
-                  {c.name.split('/').length > 2
-                    ? `Copy of ${holds(c.name).toLowerCase()}`
-                    : holds(c.name)}
+                  {c.name.split('/').length > 2 ? `Copy of ${holds(c.name)}` : holds(c.name)}
                 </span>
                 <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
                   {c.kept ? `${num(c.snapshots)} moments` : 'None, on purpose'}

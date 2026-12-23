@@ -16,6 +16,7 @@ import {
   TABLE_EMPTY,
   TABLE_HEAD,
   TABLE_ROW,
+  toolsOf,
 } from './shared'
 
 // Who asks LiteLLM: one row for each key, the busiest first.
@@ -52,8 +53,7 @@ function askedFor(c: Caller): { short: string; all: string } {
   }
   const some = (of: string[]) =>
     of.length <= 3 ? of.join(', ') : `${of.slice(0, 2).join(', ')} and ${num(of.length - 2)} more`
-  // The game's name is written in one word there: "AgeOfEmpires".
-  const names = [...tools].map((t) => t.replace(/([a-z])([A-Z])(?=[a-z])/g, '$1 $2'))
+  const names = [...tools].map(toolsOf)
   return {
     short: [
       models.length > 0 ? some(models) : null,

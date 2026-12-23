@@ -214,7 +214,7 @@ export function KeptAndLately({ d }: { d: Pools }) {
                 ? 'Not set up'
                 : copied.late
                   ? 'It is late'
-                  : `${bytes(backups?.totalReplicatedBytes ?? null)} on the other disk`
+                  : `${bytes(backups?.totalReplicatedBytes ?? null)} copied`
             }
             value={copied.at !== null && now !== null ? whenOf(copied.at, now) : undefined}
           />

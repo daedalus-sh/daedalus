@@ -262,7 +262,10 @@ function Tile({ photo, name, what }: { photo: Photo; name: string; what: ReactNo
           />
         )}
       </div>
-      <p className="m-0 mt-2.5 truncate font-semibold text-body" title={name}>
+      <p
+        className="m-0 mt-2.5 truncate font-semibold text-body max-rail:line-clamp-2 max-rail:whitespace-normal"
+        title={name}
+      >
         {name}
       </p>
       <p className="m-0 truncate text-muted-foreground text-note tabular-nums">{what}</p>

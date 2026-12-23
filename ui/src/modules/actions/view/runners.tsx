@@ -220,7 +220,7 @@ function HowToAsk({ d }: { d: Runners }) {
             <>
               <span className={cn(MONO, 'block')}>{m.labels.join(', ')}</span>
               <span className="block text-muted-foreground text-note">
-                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion}`}`}
+                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion.split('+')[0] ?? ''}`}`}
               </span>
             </>
           ),

@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { Boxes, Code, Package } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { called } from '../../lib/called'
 import { cn } from '../../lib/cn'
 import { ceremonyFor } from '../../lib/image-ceremony'
 import { markOf } from '../../lib/marks'
@@ -239,7 +240,7 @@ function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useM
   const names = useWaiting().value?.things.find((t) => t.kind === 'updates')?.names ?? []
   const pages = allPages(modules)
   return names
-    .filter((n) => !mine.has(n))
+    .filter((n) => !mine.has(called(n)))
     .map((name): { name: string; page: Page | undefined; icon: string | null } => {
       const id = name.toLowerCase().replace(/\s+/g, '-')
       const claude = id === 'claude-code'

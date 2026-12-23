@@ -1,10 +1,13 @@
 // A scheduled job in words: what a person calls it, from the name of its unit.
 
+const COPIED: Record<string, string> = {
+  home: 'your folders',
+  minecraft: 'Minecraft',
+  selfhost: 'your apps',
+}
+
 const SAID: [RegExp, string | ((m: RegExpExecArray) => string)][] = [
-  [
-    /^syncoid-[^-]+-(.+)$/,
-    (m) => `Copy ${m[1] === 'selfhost' ? 'apps' : (m[1] ?? '')} to the other disk`,
-  ],
+  [/^syncoid-[^-]+-(.+)$/, (m) => `Copy ${COPIED[m[1] ?? ''] ?? m[1] ?? ''} to the other disk`],
   [/^zfs-scrub$/, 'Look for errors on the disks'],
   [/^zfs-snapshot-(.+)$/, (m) => `Keep a moment, ${m[1] ?? ''}`],
   [/^config-bundle$/, 'Save this setup'],

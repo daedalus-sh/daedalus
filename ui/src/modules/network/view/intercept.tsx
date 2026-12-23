@@ -154,10 +154,10 @@ function Who({ d }: D) {
                 )
               }
               more={[
-                ...(t.note === '' ? [] : [t.note]),
+                ...(t.note === '' ? [] : [t.note.charAt(0).toUpperCase() + t.note.slice(1)]),
                 ...(t.avgMs === null ? [] : [`${ms(t.avgMs)} for an answer`]),
                 `${bytes(t.sent)} sent, ${bytes(t.received)} received`,
-              ].join(' · ')}
+              ].join(', ')}
               value={
                 <>
                   {!t.declared && <Chip tone="warn">Not in the site files</Chip>}

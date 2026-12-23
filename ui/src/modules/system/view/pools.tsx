@@ -91,9 +91,7 @@ function Folders({ d }: { d: Pools }) {
           <li key={x.name} className={cn(GRID, TABLE_ROW)}>
             <span className="min-w-0">
               <span className={cn(CELL_NAME, 'block')}>
-                {x.name.split('/').length > 2
-                  ? `Copy of ${holds(x.name).toLowerCase()}`
-                  : holds(x.name)}
+                {x.name.split('/').length > 2 ? `Copy of ${holds(x.name)}` : holds(x.name)}
               </span>
               <span className={cn(CELL_MONO, 'block')} title={x.name}>
                 {x.name}

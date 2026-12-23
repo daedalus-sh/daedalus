@@ -28,6 +28,7 @@ import { Button } from '../ui/button'
 import { UpdatesLine } from '../updates/state'
 import { useAction } from '../use-action'
 import { Dot, Facts } from '../viz'
+import { ownerOf } from './addresses'
 import { MadeOf } from './made-of'
 import { useManyEvents, useUpdates } from './reads'
 
@@ -49,9 +50,12 @@ const linesOf = (events: readonly Happened[]): Line[] =>
     )
 
 const version = (v: string | null | undefined) =>
-  v == null ? null : plain(/^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : (v.split('@')[0] ?? v))
+  v == null
+    ? null
+    : plain(/^[0-9a-z]{30,}$|^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : (v.split('@')[0] ?? v))
 /** One module can hold several services: then which of them it was. */
 const nameOf = (l: Line) => (l.a === null ? 'The system' : called(l.a.name))
+const faceOf = (l: Line) => (l.a === null ? null : ownerOf(l.a.name, l.a.owner))
 
 function Went({ e }: { e: Happened }) {
   if (e.went === 'done') return <span>Done</span>
@@ -139,7 +143,7 @@ export function Updated() {
                     'flex min-w-0 cursor-pointer items-center gap-[11px] border-0 bg-transparent p-0 text-left',
                   )}
                 >
-                  <Face owner={l.a?.owner ?? null} icon={ArrowDownToLine} size={26} />
+                  <Face owner={faceOf(l)} icon={ArrowDownToLine} size={26} />
                   <span className="min-w-0">
                     <span className={cn(CELL_NAME, 'block leading-[17px]')}>{nameOf(l)}</span>
                     <span className={cn(CELL_SUB, 'block leading-[17px]')}>{when(l.e.at)}</span>
@@ -222,7 +226,7 @@ function UpdatedPanel({
   return (
     <SidePanel
       title={nameOf(l)}
-      face={<Face owner={a?.owner ?? null} icon={ArrowDownToLine} size={40} />}
+      face={<Face owner={faceOf(l)} icon={ArrowDownToLine} size={40} />}
       state={<Went e={e} />}
       onClose={onClose}
       onStep={onStep}

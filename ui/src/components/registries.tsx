@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ImagesData, PackagesData } from '../lib/apps/registries'
 import { bytes, DASH, num } from '../lib/format'
@@ -5,7 +6,6 @@ import { useSite } from '../lib/site-context'
 import { useCut } from './cut'
 import { TWO } from './figure'
 import { LogBoard, type LogNeighbour } from './logs'
-import { OutIcon } from './out-icon'
 import { PageState } from './parts'
 import { Changelog } from './release-notes'
 import { compareOf, ServiceHead, verdictOf } from './service-head'
@@ -31,7 +31,7 @@ function Open({ url, name, module }: { url: string; name: string; module: string
     <>
       <Button asChild variant="outline" size="sm">
         <a href={url} target="_blank" rel="noreferrer">
-          Open {name} <OutIcon />
+          Open {name} <ArrowUpRightIcon />
         </a>
       </Button>
       <ServiceSettingsButton ids={[module]} label="Settings" />
@@ -228,9 +228,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
           label="Versions kept"
           value={d.versions === null ? DASH : num(d.versions)}
           sub={
-            d.multiVersion === null
-              ? 'of those packages'
-              : `${num(d.multiVersion)} packages have several`
+            d.multiVersion === null ? 'of those packages' : `${num(d.multiVersion)} with several`
           }
         />
         <Stat

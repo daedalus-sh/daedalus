@@ -4,7 +4,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { Button } from '../../../../components/ui/button'
 import { useVerbRequest } from '../../../../components/verb-request'
-import { Chip, Pulse } from '../../../../components/viz'
+import { Chip, Dot } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import { compact, DASH, num } from '../../../../lib/format'
 import {
@@ -104,7 +104,7 @@ function phoneLine(model: CatalogEntry): string {
     f?.requests != null && f.requests > 0 ? `${num(f.requests)} req` : null,
   ]
     .filter((x) => x !== null)
-    .join(' · ')
+    .join(', ')
 }
 
 /**
@@ -164,9 +164,9 @@ export function ModelRow({
       <div className="min-w-0">
         <p className="m-0 flex min-w-0 items-center gap-2">
           {resident ? (
-            <Pulse on tone="accent" />
+            <Dot state="ok" label="Ready" />
           ) : (
-            <span aria-hidden="true" className="size-[7px] flex-none" />
+            <span aria-hidden="true" className="size-2 flex-none" />
           )}
           <span
             className={cn(CELL_NAME, WRAP_PHONE, !resident && 'text-subdued font-normal')}
@@ -175,7 +175,7 @@ export function ModelRow({
             {model.id}
           </span>
         </p>
-        <div className="pl-[15px]">
+        <div className="pl-4">
           <Attributes model={model} />
           <p className={PHONE_SUB}>{phoneLine(model)}</p>
         </div>

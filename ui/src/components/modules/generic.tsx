@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { cn } from '../../lib/cn'
 import type { UpdateNotes } from '../../lib/dashboard/update-rows'
 import { DASH } from '../../lib/format'
 import { pageLogs } from '../../lib/modules/page-logs'
@@ -143,7 +144,12 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         </div>
         {s.setup.length > 0 && (
           <Section title="To set it up">
-            <ol className="m-0 flex flex-col gap-2 pl-5">
+            <ol
+              className={cn(
+                'm-0 flex flex-col gap-2 text-ui',
+                s.setup.length === 1 ? 'list-none p-0' : 'pl-5',
+              )}
+            >
               {s.setup.map((step) => (
                 <li key={step}>{step}</li>
               ))}

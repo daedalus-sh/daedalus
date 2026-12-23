@@ -68,7 +68,7 @@ export function t3Verdict(f: T3Facts): Verdict {
   return behind === 0
     ? { label: 'current', tone: 'ok', note: '' }
     : {
-        label: behind === 1 ? '1 release behind' : `${String(behind)} releases behind`,
+        label: `${String(behind)} behind`,
         tone: 'warn',
         note: '',
       }

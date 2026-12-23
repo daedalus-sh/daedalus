@@ -1,5 +1,6 @@
 import { useCut } from '../../../components/cut'
 import { BarList, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { bytes, compact, pct } from '../../../lib/format'
 import type { General } from './general'
 
@@ -12,7 +13,7 @@ export function Movers({ rows }: { rows: General['services'] }) {
       <div>
         <BarList
           items={shown.map((r) => ({
-            label: r.name,
+            label: called(r.name),
             value: r.in + r.out,
             display: `${bytes(r.in)} in, ${bytes(r.out)} out`,
           }))}

@@ -256,14 +256,9 @@ export function SourceNote({
         <>
           {meta.stale && <Chip tone="warn">stale</Chip>}
           <span>
-            From <Mono className="text-note">{file}</Mono>, written by {producer}
-            {meta.generatedAt !== null && (
-              <>
-                {', '}
-                <Ago at={meta.generatedAt} />
-              </>
-            )}
-            {meta.stale && '. It is older than it should be: what writes it has stopped.'}
+            As the server was set up{meta.generatedAt === null ? '' : ' '}
+            {meta.generatedAt !== null && <Ago at={meta.generatedAt} />}
+            {meta.stale && `. That is older than it should be: ${producer} has stopped.`}
           </span>
         </>
       )}

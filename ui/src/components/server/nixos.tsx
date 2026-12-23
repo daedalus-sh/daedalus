@@ -124,10 +124,10 @@ function States({
           return (
             <li key={g.id} className={cn(TABLE_ROW, GRID, 'items-center')}>
               <span className={cn(CELL_NAME, 'tabular-nums')}>{g.id}</span>
-              <span className={cn(CELL_QUIET, 'truncate max-rail:order-3')}>
+              <span className={cn(CELL_QUIET, 'truncate max-rail:order-3 max-rail:text-right')}>
                 {why ?? 'Built again'}
               </span>
-              <span className={cn(CELL_QUIET, 'text-right max-rail:text-left')}>
+              <span className={cn(CELL_QUIET, 'text-right')}>
                 {Number.isFinite(at) ? `${dayOf(at, now)}, ${timeOf(at)}` : g.date}
               </span>
               <span className="inline-flex items-center justify-end gap-2 text-ui">

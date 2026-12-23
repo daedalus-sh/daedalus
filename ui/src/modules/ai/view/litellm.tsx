@@ -1,6 +1,6 @@
+import { ArrowUpRightIcon } from 'lucide-react'
 import { TWO } from '../../../components/figure'
 import { LogBoard } from '../../../components/logs'
-import { OutIcon } from '../../../components/out-icon'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
@@ -38,7 +38,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={`${data.url}/ui`} target="_blank" rel="noreferrer">
-              Open LiteLLM <OutIcon />
+              Open LiteLLM <ArrowUpRightIcon />
             </a>
           </Button>
         }

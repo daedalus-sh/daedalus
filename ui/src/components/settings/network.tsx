@@ -1,5 +1,6 @@
 import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
+import { duration } from '../../lib/format'
 import {
   dailyResetError,
   hostnameShapeError,
@@ -15,6 +16,9 @@ import { SiteList, SiteSwitch, SiteText, SiteUnwritten } from './site-fields'
 
 /** Optional address: empty is null in the document, anything else is a quad. */
 const gatewayError = (v: string) => (v.trim() === '' ? null : ipv4Error(v))
+
+/** "300s" is five minutes. */
+const every = (v: string) => (/^\d+s?$/.test(v) ? duration(Number.parseInt(v, 10)) : v)
 
 export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteEdit }) {
   const n = settings.network
@@ -104,7 +108,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
               n.ddns.interval === '' ? (
                 <Unset />
               ) : (
-                <span className="tabular-nums">{n.ddns.interval}</span>
+                <span className="tabular-nums">{every(n.ddns.interval)}</span>
               ),
           },
         ]}
@@ -130,7 +134,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
                   validate={ipv4Error}
                   className="w-[9.5rem]"
                 />
-                <span className="text-muted-foreground">–</span>
+                <span className="text-muted-foreground max-rail:hidden">–</span>
                 <SiteText
                   edit={edit}
                   field="network.dhcp.end"

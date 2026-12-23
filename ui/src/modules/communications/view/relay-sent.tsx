@@ -32,7 +32,7 @@ export function Callers({ callers, at }: { callers: RelayCaller[]; at: (ms: numb
           value: c.sent + c.failed,
           display: [
             num(c.sent + c.failed),
-            c.failed > 0 ? `${num(c.failed)} did not leave` : null,
+            c.failed > 0 ? `${num(c.failed)} not sent` : null,
             `last ${at(c.lastAt)}`,
           ]
             .filter((x) => x !== null)
@@ -74,7 +74,7 @@ export function Sent({
             onChange={setWhich}
             options={[
               { value: 'all', label: 'All', count: log.deliveries.length },
-              { value: 'failed', label: 'Did not leave', count: bad.length },
+              { value: 'failed', label: 'Not sent', count: bad.length },
             ]}
           />
         )
