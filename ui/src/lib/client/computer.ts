@@ -82,6 +82,8 @@ export type Ask =
   | { do: 'set'; key: SettingKey; value: boolean }
   | { do: 'prefs'; change: Partial<ThisComputer['prefs']> }
   | { do: 'open_box'; path: string }
+  | { do: 'update'; version: string }
+  | { do: 'auto_update'; on: boolean }
   | { do: 'open_url'; url: string }
   | {
       do:

@@ -20,6 +20,9 @@ pub struct State {
     pub updated_from: Option<String>,
     /// When that update happened.
     pub updated_at: Option<String>,
+    /// Releases are installed only when somebody asks (the app's "Update
+    /// automatically" switched off); by itself otherwise.
+    pub manual_updates: bool,
     /// A version just installed that has not yet proved itself (update.rs
     /// `judge_start`): its `.old` binaries stay until it does.
     pub probation: Option<Probation>,

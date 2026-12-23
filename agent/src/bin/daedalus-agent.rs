@@ -511,28 +511,12 @@ fn update_cmd(args: &[String]) -> Result<()> {
         build: semver::BuildMetadata::EMPTY,
         ..v
     })?;
-    let want = match &kept {
-        None => update::Want::Newest,
-        Some(p) => match update::apply_of(p.agent_pin.as_deref(), &running).map_err(|why| {
-            anyhow::anyhow!("the box's apply is refused: {why}; nothing to install")
-        })? {
-            update::Apply::Install(v) => update::Want::Pinned(v),
-            update::Apply::Hold(v) => {
-                println!("at {v}, the release the box applies");
-                return Ok(());
-            }
-            update::Apply::Waiting => {
-                match update::check(refused.as_deref(), &update::Want::Newest)? {
-                    Some(rel) => println!(
-                        "newer release: {} ({}); the box has not applied it, so nothing is installed",
-                        rel.version, rel.tag
-                    ),
-                    None => println!("no newer release than {VERSION}"),
-                }
-                return Ok(());
-            }
-        },
+    let asked = kept.and_then(|p| p.agent_pin);
+    let want = match update::apply_of(asked.as_deref(), &running) {
+        Ok(update::Apply::Install(v)) => update::Want::Pinned(v),
+        _ => update::Want::Newest,
     };
+
     match update::check(refused.as_deref(), &want)? {
         None => match &want {
             update::Want::Newest => println!("no newer release than {VERSION}"),

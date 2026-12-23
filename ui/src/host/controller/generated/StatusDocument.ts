@@ -108,6 +108,11 @@ updated_from: string | null,
  */
 updated_at: string | null, 
 /**
+ * Releases are installed only when somebody asks (the app's "Update
+ * automatically" switched off); by itself otherwise.
+ */
+manual_updates: boolean, 
+/**
  * A version just installed that has not yet proved itself (update.rs
  * `judge_start`): its `.old` binaries stay until it does.
  */

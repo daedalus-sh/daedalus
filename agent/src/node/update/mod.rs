@@ -29,23 +29,21 @@
 //! Whether a newer release is fetched and applied or only reported is
 //! config.toml's `updates` (`Config::self_update_off`).
 //!
-//! **Kept, then applied from the box** (wave 6.3.8, agent 0.40.0). The
-//! updater no longer installs a release by itself. Every check it fetches
-//! the newest signed release newer than this agent, verifies it and keeps it
-//! staged (`Kept`; the status page and the box read it as `update_ready`).
-//! It installs a release only when the box asks for it by version: the
-//! policy's `agent_pin`, which the box sets per machine or for all
-//! (Devices › Add and manage). The box's apply, by what it names (`apply_of`):
+//! **Who decides.** The machine does. Every check fetches the newest signed
+//! release newer than this agent, verifies it and keeps it staged (`Kept`;
+//! `update_ready` in the status document). It is installed by the first of:
 //!
-//! | the box's apply is…                  | the updater                                          |
-//! |--------------------------------------|------------------------------------------------------|
-//! | absent                               | keeps the newest ready, installs nothing             |
-//! | this agent's version                 | keeps the newest ready, installs nothing             |
-//! | newer                                | installs exactly it (the kept one, or fetched), never one past it |
-//! | older                                | installs nothing: an apply never downgrades           |
-//! | not signed, not published, not found | installs nothing, and says why                       |
-//! | rolled back from on this machine     | installs nothing, and says why                       |
-//! | not `<semver>`, or below `PIN_FLOOR` | installs nothing, and says why                       |
+//! 1. somebody at the machine asks for it (the app's Update button, the local
+//!    socket's `update.apply`);
+//! 2. the box asks for it by version (the policy's `agent_pin`: Update, on the
+//!    device's page or for all of them);
+//! 3. the machine updates by itself, unless its operator turned that off
+//!    (`State::manual_updates`, the app's "Update automatically").
+//!
+//! What the box names (`apply_of`) installs exactly that release when it is
+//! newer than this agent, and nothing otherwise: never a downgrade, never a
+//! version that is not signed and published, or that this machine rolled
+//! back from.
 //!
 //! A release is installed only as before: its manifest signed with a key
 //! compiled in, and on probation, with the running binaries kept to go back
@@ -54,16 +52,11 @@
 //! the machine runs (controller/decisions.rs). Nothing is kept or fetched
 //! while a version is on probation: its stage is the one going back needs.
 //! config.toml's `updates = "report"` still wins: the machine's word is the
-//! last, and then nothing is fetched either. A moved apply asks for a check
-//! at once (node/link.rs `apply_policy`); `update --apply` on the command
-//! line follows the apply the service last kept, and installs the newest
-//! only on a machine that never kept a policy (no box to ask).
+//! last, and then nothing is fetched either. A moved `agent_pin` asks for a check
+//! at once (node/link.rs `apply_policy`).
 //!
-//! An agent before 0.40.0 (and at least `PIN_FLOOR`) reads the same key as a
-//! pin: absent, it installs the newest by itself; present, exactly that
-//! release. So 0.40.0 is the last release installed the old way, and the
-//! box holds every machine but the first one at its version (an apply of
-//! the version it runs) until 0.40.0 has proved itself there.
+//! `update --apply` on the command line installs what the box asks for, else
+//! the newest.
 
 // How a release is put in place: the binaries beside this one on Windows and
 // Linux (files.rs); on macOS the app bundle, whole, in its fixed slot
@@ -134,17 +127,15 @@ pub const PIN_FLOOR: semver::Version = semver::Version::new(0, 39, 0);
 /// What the box's apply asks of this machine (module doc).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Apply {
-    /// The box has applied no release here: keep the newest ready.
+    /// Nothing newer than this agent is asked for.
     Waiting,
-    /// The box applies the version this agent runs: nothing to install.
-    Hold(semver::Version),
-    /// The box applies this newer release: install exactly it.
+    /// This newer release is asked for: install exactly it.
     Install(semver::Version),
 }
 
 /// The box's apply (`Policy::agent_pin`) against the version `running`, or
 /// why it is refused (module doc): not a release's version, below
-/// `PIN_FLOOR`, or older than this agent — an apply never downgrades.
+/// `PIN_FLOOR`. One older than this agent installs nothing.
 pub fn apply_of(pin: Option<&str>, running: &semver::Version) -> Result<Apply, String> {
     let Some(pin) = pin else {
         return Ok(Apply::Waiting);
@@ -159,13 +150,11 @@ pub fn apply_of(pin: Option<&str>, running: &semver::Version) -> Result<Apply, S
             "{v} is older than {PIN_FLOOR}, the first release that reads the box's apply"
         ));
     }
-    match v.cmp(running) {
-        std::cmp::Ordering::Less => Err(format!(
-            "{v} is older than this agent ({running}): an apply never downgrades"
-        )),
-        std::cmp::Ordering::Equal => Ok(Apply::Hold(v)),
-        std::cmp::Ordering::Greater => Ok(Apply::Install(v)),
-    }
+    Ok(if v > *running {
+        Apply::Install(v)
+    } else {
+        Apply::Waiting
+    })
 }
 
 /// The newest release, downloaded and verified, waiting to be applied.
@@ -205,25 +194,16 @@ pub fn keeping(
 /// what the box's apply makes of it.
 pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>) -> String {
     let ready_note = |lead: String| match ready {
-        Some(r) => format!(
-            "{lead}; {r} ready; press Apply in Devices › Add and manage on the box to install it"
-        ),
+        Some(r) => format!("{lead}; {r} ready to install"),
         None => lead,
     };
     match apply {
-        Err(why) => ready_note(format!(
-            "the box's apply is refused: {why}; nothing installed"
-        )),
-        Ok(Apply::Waiting) => {
-            match ready {
-                Some(r) => {
-                    format!("{r} ready; press Apply in Devices › Add and manage on the box to install it")
-                }
-                None => "up to date".into(),
-            }
-        }
-        Ok(Apply::Hold(v)) => ready_note(format!("at {v}, the release the box applies")),
-        Ok(Apply::Install(v)) => format!("{v} applied by the box"),
+        Err(why) => ready_note(format!("the version the box asks for is refused: {why}")),
+        Ok(Apply::Waiting) => match ready {
+            Some(r) => format!("{r} ready to install"),
+            None => "up to date".into(),
+        },
+        Ok(Apply::Install(v)) => format!("installing {v}"),
     }
 }
 
@@ -244,6 +224,7 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
         let refused = shared.state.get().rolled_back.map(|r| r.version);
         let probation = shared.state.get().probation;
         let off = cfg.self_update_off();
+        let asked = shared.update.take_apply();
 
         // 1. The newest release, kept ready.
         let mut notes: Vec<String> = vec![];
@@ -273,7 +254,7 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                     kept = None;
                     match download_and_verify(rel) {
                         Ok(staged) => {
-                            tracing::info!(version = %rel.version, "kept ready for the box to apply");
+                            tracing::info!(version = %rel.version, "kept ready");
                             kept = Some(Kept {
                                 version: rel.version.clone(),
                                 staged,
@@ -291,16 +272,25 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
             .update
             .set_ready(kept.as_ref().map(|k| k.version.to_string()));
 
-        // 2. What the box applies.
+        // 2. What to install (module doc).
         let pin = shared.settings.policy().agent_pin;
-        let apply = apply_of(pin.as_deref(), &running);
-        if let Err(why) = &apply {
-            tracing::warn!(why, "the box's apply is refused");
+        let by_box = apply_of(pin.as_deref(), &running);
+        if let Err(why) = &by_box {
+            tracing::warn!(why, "the version the box asks for is refused");
         }
+        let itself = (!shared.state.get().manual_updates)
+            .then(|| kept.as_ref().map(|k| k.version.clone()))
+            .flatten();
+        let (by, apply) = match (asked, by_box, itself) {
+            (Some(v), ..) => ("asked for here", Ok(Apply::Install(v))),
+            (_, Ok(Apply::Install(v)), _) => ("asked for by the box", Ok(Apply::Install(v))),
+            (_, _, Some(v)) => ("by itself", Ok(Apply::Install(v))),
+            (_, by_box, None) => ("", by_box),
+        };
         let ready = kept.as_ref().map(|k| k.version.clone());
         let mut line = apply_line(&apply, ready.as_ref());
         if let Ok(Apply::Install(v)) = &apply {
-            let label = format!("{v} (applied by the box)");
+            let label = format!("{v} ({by})");
             if let Some(why) = off {
                 line = format!("{label} available; {why}");
             } else if let Some(p) = &probation {

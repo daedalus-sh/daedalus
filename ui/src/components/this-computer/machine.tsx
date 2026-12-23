@@ -88,6 +88,10 @@ export function Machine({ d }: { d: Dashboard }) {
                   { k: 'State', v: t.battery.charging === true ? 'Charging' : 'On battery' },
                   { k: 'Health', v: pct(t.battery.health_pct) },
                   { k: 'Cycles', v: num(t.battery.cycles) },
+                  ...(t.battery.condition === null
+                    ? []
+                    : [{ k: 'Condition', v: t.battery.condition }]),
+                  ...(t.battery.low_power === true ? [{ k: 'Low Power Mode', v: 'On' }] : []),
                 ]}
               />
             </Board>

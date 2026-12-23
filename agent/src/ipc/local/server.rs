@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{LocalRequest, SetAnswer, SetParams, DEADLINE, MAX_CONNECTIONS};
+use super::{ApplyParams, LocalRequest, SetAnswer, SetParams, DEADLINE, MAX_CONNECTIONS};
 use crate::core::shared::Shared;
 use crate::ipc::door::{Conn, Peer, Policy, MAX_LINE};
 use crate::ipc::jsonl::LineReader;
@@ -94,6 +94,18 @@ pub(super) fn handle(
             shared.update.request_check();
             Ok("checking".into())
         }
+        R::UpdateApply(p) => update_apply(shared, peer, &p),
+        R::UpdateAuto(p) => {
+            node_updates(shared, peer)?;
+            shared
+                .state
+                .edit_saved(|s| s.manual_updates = !p.on)
+                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not kept: {e}")))?;
+            if p.on {
+                shared.update.request_check();
+            }
+            Ok(Value::Null)
+        }
         R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
@@ -154,6 +166,51 @@ fn may_change(peer: Option<&Peer>) -> bool {
     }
 }
 
+/// Refused unless `peer` may change this machine's settings.
+fn changes(peer: Option<&Peer>) -> Result<(), ApiError> {
+    if may_change(peer) {
+        return Ok(());
+    }
+    let who = peer
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "a peer whose credentials could not be read".into());
+    Err(ApiError::new(
+        ErrorCode::Forbidden,
+        format!(
+            "{who} may not change this machine's settings (root and the user who installed \
+             the agent may)"
+        ),
+    ))
+}
+
+/// How this machine is updated is its operator's to say; the controller is
+/// updated with its system.
+fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
+    if !shared.role.link {
+        return Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "the controller is updated with its system",
+        ));
+    }
+    changes(peer)
+}
+
+/// `update.apply`: the updater installs that release, as when the box applies
+/// it (node/update/): signed, newer, on probation. Never a downgrade.
+fn update_apply(shared: &Shared, peer: Option<&Peer>, p: &ApplyParams) -> Result<Value, ApiError> {
+    use crate::node::update::{apply_of, running_version, Apply};
+    node_updates(shared, peer)?;
+    match apply_of(Some(&p.version), &running_version()).map_err(bad)? {
+        Apply::Install(v) => {
+            tracing::info!(version = %v, "update asked for on this machine");
+            let said = format!("Installing {v}. The service restarts on it by itself.");
+            shared.update.request_apply(v);
+            Ok(said.into())
+        }
+        _ => Err(bad(format!("{} is not newer than this agent", p.version))),
+    }
+}
+
 /// `settings.set`'s parameters: one setting, its value.
 /// `settings.set` (settings.rs): checked, then recorded and answered at
 /// once — the link sends it, and the status page shows what became of it.
@@ -171,18 +228,7 @@ pub(super) fn settings_set(
             "the controller's settings are the box's own",
         ));
     }
-    if !may_change(peer) {
-        let who = peer
-            .map(ToString::to_string)
-            .unwrap_or_else(|| "a peer whose credentials could not be read".into());
-        return Err(ApiError::new(
-            ErrorCode::Forbidden,
-            format!(
-                "{who} may not change this machine's settings (root and the user who installed \
-                 the agent may)"
-            ),
-        ));
-    }
+    changes(peer)?;
     if cfg!(windows) && p.key == Key::Santree {
         return Err(ApiError::new(
             ErrorCode::Unsupported,

@@ -128,10 +128,14 @@ pub fn header(
 /// The header for a machine that has not joined the box.
 const UNJOINED_HEADER: &str = "Not paired — open Daedalus to join";
 
-/// The top-level Updates row (the updater keeps the newest release ready and
-/// installs it when the box applies it, update/: there is nothing to click
-/// here but a check).
-pub fn update_line(p: &StatusDocument) -> String {
+/// The release kept ready here, for a click to install.
+pub fn ready(p: &StatusDocument) -> Option<String> {
+    p.update_ready.clone().filter(|_| !p.restart_pending)
+}
+
+/// The top-level Updates row: a click installs the release kept ready, where
+/// this user may (`may`), and else looks for one.
+pub fn update_line(p: &StatusDocument, may: bool) -> String {
     if p.restart_pending {
         return "Update installed — restarting".to_string();
     }
@@ -141,7 +145,11 @@ pub fn update_line(p: &StatusDocument) -> String {
         &p.state.last_update_check,
     ) {
         (Some(v), _, _) if p.update_ready.as_ref() == Some(v) => {
-            format!("Update {v} ready — the box applies it")
+            if may {
+                format!("Update to {v}")
+            } else {
+                format!("Update {v} ready")
+            }
         }
         (Some(v), _, _) => format!("Update {v} available"),
         (None, Some(r), Some(t)) => format!("Updates: {} · {}", brief(r, 32), clock(t)),
@@ -252,28 +260,28 @@ mod tests {
             },
             ..StatusDocument::default()
         };
-        assert_eq!(update_line(&checked), "Updates: up to date · 10:00");
+        assert_eq!(update_line(&checked, true), "Updates: up to date · 10:00");
         let offered = StatusDocument {
             update_available: Some("0.25.1".into()),
             ..StatusDocument::default()
         };
-        assert_eq!(update_line(&offered), "Update 0.25.1 available");
+        assert_eq!(update_line(&offered, true), "Update 0.25.1 available");
         let ready = StatusDocument {
             update_available: Some("0.25.1".into()),
             update_ready: Some("0.25.1".into()),
             ..StatusDocument::default()
         };
-        assert_eq!(
-            update_line(&ready),
-            "Update 0.25.1 ready — the box applies it"
-        );
+        assert_eq!(update_line(&ready, true), "Update to 0.25.1");
         let restarting = StatusDocument {
             restart_pending: true,
             ..StatusDocument::default()
         };
-        assert_eq!(update_line(&restarting), "Update installed — restarting");
         assert_eq!(
-            update_line(&StatusDocument::default()),
+            update_line(&restarting, true),
+            "Update installed — restarting"
+        );
+        assert_eq!(
+            update_line(&StatusDocument::default(), true),
             "Updates: not checked yet"
         );
     }
