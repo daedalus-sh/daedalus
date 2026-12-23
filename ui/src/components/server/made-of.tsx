@@ -55,7 +55,7 @@ const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = 
     what: 'What the updater wrote',
     parts: [
       DAEDALUS,
-      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: 'system/zot' },
+      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/server/images' },
     ],
   },
   system: { log: { home: true }, what: 'What everything wrote', parts: [DAEDALUS] },
@@ -101,12 +101,12 @@ const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = 
     log: { unit: 'buildkitd.service' },
     what: 'What the builder wrote',
     parts: [
-      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: 'system/zot' },
+      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/server/images' },
       {
         id: 'verdaccio',
         name: 'Verdaccio',
         what: 'A copy of npm at home',
-        page: 'system/verdaccio',
+        page: '/server/packages',
       },
     ],
   },

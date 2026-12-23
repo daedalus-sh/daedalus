@@ -193,8 +193,6 @@ export const PLACES: readonly Place[] = [
         'actions/runners',
         '/server/images',
         '/server/packages',
-        'system/zot',
-        'system/verdaccio',
         'system/shotter',
       ]),
       item('system', 'System', Layers, 'machine', [
@@ -247,7 +245,10 @@ const REST: Record<string, readonly [PlaceId, string]> = {
 }
 
 /** Pages with an address of their own. */
-const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string }> = {
+const FIXED: Record<
+  string,
+  { label: string; to: NavigateOptions; words?: string; fronts?: readonly string[] }
+> = {
   '/': { label: 'Home', to: { to: '/' } },
   '/problems': { label: 'Problems', to: { to: '/problems' }, words: 'health error muted' },
   '/waiting': {
@@ -305,12 +306,14 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
   '/server/images': {
     label: 'Images',
     to: { to: '/server/$page', params: { page: 'images' } },
-    words: 'container registry docker',
+    words: 'container registry docker zot',
+    fronts: ['registry'],
   },
   '/server/packages': {
     label: 'Packages',
     to: { to: '/server/$page', params: { page: 'packages' } },
-    words: 'npm registry',
+    words: 'npm registry verdaccio',
+    fronts: ['verdaccio'],
   },
   '/logs': {
     label: 'Every log',
@@ -335,7 +338,11 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 }
 
 /** The names of pages whose module calls them something else. */
+/** Module pages that a page of the server's own stands in for. */
+const DRAWN_ELSEWHERE = new Set(['system/zot', 'system/verdaccio'])
+
 const LABELS: Record<string, string> = {
+  'system/shotter': 'Browser runs',
   'network/general': 'Overview',
   'network/proxy': 'Traffic',
   'network/dns': 'Names',
@@ -439,17 +446,19 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
     ...tabs('apps', APPS_PAGES),
     ...tabs('settings', SETTINGS_PAGES),
     ...modules.flatMap((m) =>
-      m.tabs.map((t): Page => {
-        const key = `${m.id}/${t.id}`
-        return {
-          key,
-          label: LABELS[key] ?? t.label,
-          to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
-          words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
-          fronts: nixModulesOf(t),
-          ...(t.off === true ? { off: true } : {}),
-        }
-      }),
+      m.tabs
+        .filter((t) => !DRAWN_ELSEWHERE.has(`${m.id}/${t.id}`))
+        .map((t): Page => {
+          const key = `${m.id}/${t.id}`
+          return {
+            key,
+            label: LABELS[key] ?? t.label,
+            to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
+            words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
+            fronts: nixModulesOf(t),
+            ...(t.off === true ? { off: true } : {}),
+          }
+        }),
     ),
   ]
 }

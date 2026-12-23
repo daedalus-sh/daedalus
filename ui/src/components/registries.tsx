@@ -8,6 +8,7 @@ import { LogBoard, type LogNeighbour } from './logs'
 import { PageState } from './parts'
 import { Changelog } from './release-notes'
 import { compareOf, ServiceHead, verdictOf } from './service-head'
+import { ServiceSettingsButton } from './service-settings'
 import { MONO } from './tokens'
 import { Button } from './ui/button'
 import { BarList, Dot, Facts, Section, Stat, StatStrip } from './viz'
@@ -24,13 +25,16 @@ function Answers({ on, children }: { on: boolean; children: ReactNode }) {
     </PageState>
   )
 }
-function Open({ url }: { url: string }) {
+function Open({ url, module }: { url: string; module: string }) {
   return (
-    <Button asChild variant="outline" size="sm">
-      <a href={url} target="_blank" rel="noreferrer">
-        Open ↗
-      </a>
-    </Button>
+    <>
+      <Button asChild variant="outline" size="sm">
+        <a href={url} target="_blank" rel="noreferrer">
+          Open ↗
+        </a>
+      </Button>
+      <ServiceSettingsButton ids={[module]} label="Settings" />
+    </>
   )
 }
 function Asked({ perHour, failed }: { perHour: number | null; failed: number | null }) {
@@ -78,7 +82,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the commit it names')}
         lede="Keeps every image built here, and a copy of the ones they start from"
-        actions={<Open url={d.url} />}
+        actions={<Open url={d.url} module="registry" />}
       />
       <StatStrip>
         <Stat label="Built here" value={num(d.repositories.length)} sub="apps" />
@@ -197,7 +201,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the version its image was built on')}
         lede="A copy of npm at home. Every build takes its packages from here"
-        actions={<Open url={d.url} />}
+        actions={<Open url={d.url} module="verdaccio" />}
       />
       <StatStrip>
         <Stat

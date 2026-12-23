@@ -15,6 +15,7 @@ const CALLED: Record<string, string> = {
   'health-sync': 'getbased',
   hooks: 'daedalus',
   id: 'pocket-id',
+  speed: 'myspeed',
   mitm: 'intercept',
   s3: 'garage',
   status: 'gatus',
