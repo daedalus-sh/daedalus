@@ -5,8 +5,8 @@
 //! verdict.
 use super::activity::{self, ActivityAsk, Happened, HappenedKind, Went};
 use super::operations::{ignored, output, Context, OpError, Reply};
-use super::runs::{now, Owner, Ownership};
-use super::{daily, frames, integrations, mcp, verdict};
+use super::runs::{now, Owner, OwnerKind, Ownership};
+use super::{daily, deploy, frames, integrations, mcp, verdict};
 use daedalus_queries::{service::reader, summary::Summary};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,6 +44,9 @@ pub struct Scene {
     /// The computer whose screen shows it: `integrations.screen` has the
     /// picture.
     pub screen: Option<String>,
+    /// The version of the picture of an app's own page
+    /// (`/api/deploy-shot/<app>?v=`).
+    pub page: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +72,7 @@ fn game(owner: Owner, node: &str, computer: Option<String>) -> Scene {
         done: None,
         picture: None,
         screen: Some(node.into()),
+        page: None,
     }
 }
 
@@ -106,6 +110,7 @@ fn film(f: Film, owner: Option<Owner>) -> Scene {
         done: f.done,
         picture: f.picture,
         screen: None,
+        page: None,
     }
 }
 
@@ -120,6 +125,7 @@ fn players(owner: Owner, count: f64) -> Option<Scene> {
         done: None,
         picture: None,
         screen: None,
+        page: None,
     })
 }
 
@@ -147,6 +153,7 @@ fn work(e: Happened, now: i64) -> Option<Scene> {
         done: None,
         picture: None,
         screen: None,
+        page: None,
     })
 }
 
@@ -195,6 +202,13 @@ async fn servers(own: &Ownership) -> Option<Scene> {
     players(owner, said.scalar("players")?)
 }
 
+/// An app going live shows its page.
+fn page(owner: &Owner) -> Option<String> {
+    (owner.kind == OwnerKind::App)
+        .then(|| deploy::picture_of(&owner.id))
+        .flatten()
+}
+
 async fn list(ctx: &Context) -> Result<Playing, OpError> {
     let own = Ownership::read(ctx).await.ok_or(OpError::Unavailable)?;
     let at = now();
@@ -206,7 +220,11 @@ async fn list(ctx: &Context) -> Result<Playing, OpError> {
     );
     scenes.extend(films);
     scenes.extend(servers);
-    scenes.extend(done.events.into_iter().filter_map(|e| work(e, at)));
+    let work = done.events.into_iter().filter_map(|e| work(e, at));
+    scenes.extend(work.map(|s| Scene {
+        page: s.owner.as_ref().and_then(page),
+        ..s
+    }));
     Ok(Playing {
         checked_at: at,
         now: scenes,

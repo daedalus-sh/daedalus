@@ -127,7 +127,9 @@ export function AppsPage({
                   key={a.name}
                   to={appTo(a.name)}
                   name={a.name}
-                  picture={a.isNew ? null : client.picture(`deploy-shot/${a.name}`)}
+                  picture={
+                    a.shot === null ? null : client.picture(`deploy-shot/${a.name}?v=${a.shot}`)
+                  }
                   face={(size) => <AppIcon name={a.name} hasIcon={a.hasIcon} size={size} />}
                   says={said(a)}
                   href={a.stage === 'off' || a.isNew ? null : `https://${a.hostname}`}

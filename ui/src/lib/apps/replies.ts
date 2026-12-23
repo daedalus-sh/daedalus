@@ -129,6 +129,8 @@ export type AppListRow = {
   sourceMode: SourceMode
   description: string
   hasIcon: boolean
+  /** The version of the picture of its page, null when none was taken. */
+  shot: string | null
   hostname: string
   authMode: AuthMode
   postgres: boolean

@@ -921,6 +921,8 @@ pub trait ListHost {
     fn workspaces(&mut self) -> (String, Vec<OJson>);
     /// `latestDeploy`, null when it has none or cannot be read.
     fn latest_deploy(&mut self, name: &str) -> OJson;
+    /// `deployShot`, null when there is no picture of it.
+    fn deploy_shot(&mut self, name: &str) -> OJson;
 }
 
 fn text(v: Option<&OJson>) -> &str {
@@ -970,9 +972,13 @@ pub fn list(host: &mut dyn ListHost) -> OJson {
         site_icons,
     } = host.assets(&records, &site);
     let (_, workspaces) = host.workspaces();
-    let deploys: Vec<OJson> = records
+    let deploys: Vec<(OJson, OJson)> = records
         .iter()
-        .map(|r| host.latest_deploy(&r.name))
+        .map(|r| {
+            let shot = host.deploy_shot(&r.name);
+            let version = shot.get("v").cloned().unwrap_or(OJson::Null);
+            (host.latest_deploy(&r.name), version)
+        })
         .collect();
 
     let external = sites
@@ -993,7 +999,7 @@ pub fn list(host: &mut dyn ListHost) -> OJson {
         .iter()
         .zip(icons)
         .zip(deploys)
-        .map(|((r, icon), deployed)| {
+        .map(|((r, icon), (deployed, shot))| {
             let m = manifest.get(r.name.as_str());
             OJson::obj(vec![
                 ("name", OJson::str(&r.name)),
@@ -1009,6 +1015,7 @@ pub fn list(host: &mut dyn ListHost) -> OJson {
                 ("sourceMode", OJson::str(&r.source_mode)),
                 ("description", OJson::str(&r.description)),
                 ("hasIcon", OJson::Bool(icon)),
+                ("shot", shot),
                 (
                     "hostname",
                     OJson::str(effective_hostname(&site, &r.name, r.hostname.as_deref())),

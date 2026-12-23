@@ -479,6 +479,9 @@ impl ListHost for Host<'_> {
     fn latest_deploy(&mut self, name: &str) -> OJson {
         files::latest_deploy(name)
     }
+    fn deploy_shot(&mut self, name: &str) -> OJson {
+        files::deploy_shot(name)
+    }
 }
 
 impl DetailHost for Host<'_> {

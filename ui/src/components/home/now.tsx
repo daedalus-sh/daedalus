@@ -55,8 +55,8 @@ function Tile({ scene: s }: { scene: Scene }) {
   const now = useNow(s.kind === 'work')
   const [bad, setBad] = useState<string | null>(null)
   const page =
-    s.kind === 'work' && s.owner?.kind === 'app'
-      ? client.picture(`deploy-shot/${s.owner.id}`)
+    s.page !== null && s.owner !== null
+      ? client.picture(`deploy-shot/${s.owner.id}?v=${s.page}`)
       : null
   const src = screen ?? s.picture ?? page
   const to = ownerTo(s.owner, modules)

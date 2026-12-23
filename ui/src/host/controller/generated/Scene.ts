@@ -19,4 +19,9 @@ picture: string | null,
  * The computer whose screen shows it: `integrations.screen` has the
  * picture.
  */
-screen: string | null, };
+screen: string | null, 
+/**
+ * The version of the picture of an app's own page
+ * (`/api/deploy-shot/<app>?v=`).
+ */
+page: string | null, };

@@ -162,6 +162,9 @@ impl ListHost for Fake {
             None => OJson::Null,
         }
     }
+    fn deploy_shot(&mut self, name: &str) -> OJson {
+        self.get("shots").get(name).cloned().unwrap_or(OJson::Null)
+    }
 }
 
 impl SetupHost for Fake {

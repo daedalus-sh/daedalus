@@ -52,11 +52,20 @@ impl Query {
             super::decode(Self::tag(read), frame, now).map(|end| Self(read, Daily(end)))
         })
     }
+    /// The last step of the answer. Outages are looked for at the same moments
+    /// whenever one asks: counted from now, a short one came and went with the
+    /// second of the question.
+    fn end(self) -> u64 {
+        match self.0 {
+            Read::Outages => self.1.as_of() / STEP * STEP,
+            Read::Days => self.1.as_of(),
+        }
+    }
     /// The first step of the answer.
     fn start(self) -> u64 {
         match self.0 {
-            Read::Outages => self.1.as_of().saturating_sub(DAYS * DAY),
-            Read::Days => self.1.as_of().saturating_sub((DAYS - 1) * DAY),
+            Read::Outages => self.end().saturating_sub(DAYS * DAY),
+            Read::Days => self.end().saturating_sub((DAYS - 1) * DAY),
         }
     }
     pub fn path(self) -> String {
@@ -74,7 +83,7 @@ impl Query {
             "/api/v1/query_range?query={}&start={}&end={}&step={step}",
             crate::encode(query),
             self.start(),
-            self.1.as_of()
+            self.end()
         )
     }
     pub fn project(self, body: &[u8]) -> Option<Vec<u8>> {
@@ -162,6 +171,13 @@ mod tests {
                 ("notes", NOW - 10 * STEP, NOW - 8 * STEP),
             ]
         );
+    }
+
+    #[test]
+    fn the_same_outages_whatever_the_second() {
+        let path = |now| Query::new(Read::Outages, Daily::now(now).unwrap()).path();
+        assert_eq!(path(NOW), path(NOW + STEP - 1));
+        assert_ne!(path(NOW), path(NOW + STEP));
     }
 
     #[test]
