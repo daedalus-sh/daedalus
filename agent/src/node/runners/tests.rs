@@ -326,3 +326,19 @@ fn a_run_says_its_job_its_step_and_what_it_uses() {
         serde_json::from_str(r#"{"name":"a","jitconfig":"eyJh"}"#).unwrap();
     assert_eq!(old.repo, "");
 }
+
+#[test]
+fn only_a_run_with_a_job_keeps_the_machine_awake() {
+    let run = |job: Option<&str>| Active {
+        run: RunnerRun {
+            name: "dae-mac-1".into(),
+            phase: RunPhase::Running,
+            job: job.map(str::to_owned),
+            ..Default::default()
+        },
+        account: account(),
+    };
+    assert!(!works(&[]));
+    assert!(!works(&[run(None)]), "one that waits lets the machine sleep");
+    assert!(works(&[run(None), run(Some("Check"))]));
+}

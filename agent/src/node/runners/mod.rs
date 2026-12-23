@@ -35,6 +35,9 @@
 //! ended — each with the last lines the runner itself printed. A job's own
 //! output never passes here: the runner sends it to GitHub.
 //!
+//! While a run has a job the machine is held awake (power.rs); closing a
+//! laptop's lid still puts it to sleep.
+//!
 //! A runner executes a repository's code as the machine's user, with what
 //! that user can reach. That is the box's decision per machine
 //! (`runners.enabled`, off unless it says so) and per repository; this end
@@ -701,17 +704,39 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
         }
         shared.runners.0.lock_ok().active = left;
     }
+    let mut hold = None;
     loop {
         let policy = shared.settings.policy().runners;
         if os::SUPPORTED {
             converge_release(&shared, &policy);
             watch(&shared);
+            keep_awake(&shared, &mut hold);
         }
         publish(&shared, &policy);
         if stop.wait(POLL) {
             return;
         }
     }
+}
+
+/// Hold the machine awake while a run has a job: a machine that sleeps midway
+/// loses it, and GitHub calls the job failed. A runner that only waits holds
+/// nothing, or it would keep a laptop up all night.
+fn keep_awake(shared: &Arc<Shared>, hold: &mut Option<crate::node::power::Hold>) {
+    let wanted = works(&shared.runners.0.lock_ok().active);
+    if !wanted {
+        *hold = None;
+    } else if hold.is_none() {
+        match crate::node::power::Hold::acquire("Daedalus: a GitHub job is running") {
+            Ok(h) => *hold = Some(h),
+            Err(e) => tracing::debug!(error = %e, "the machine is not held awake for its job"),
+        }
+    }
+}
+
+/// Whether any of the runs has taken a job.
+fn works(active: &[Active]) -> bool {
+    active.iter().any(|a| a.run.job.is_some())
 }
 
 /// The document without what moves by itself: nothing does, so the document.
