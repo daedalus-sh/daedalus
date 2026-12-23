@@ -1,20 +1,12 @@
-// The log boards every page shows: the controller's log viewer (search, a
-// time range and a live tail, components/log-viewer.tsx), over the streams the
-// applied configuration lists. Grafana stays one click away for what the
-// viewer does not list and for free queries: the Search link opens its Logs
-// Drilldown on the same stream.
+// The log boards a page shows, over the one reader of the log (components/log/).
 
 import { type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
 import type { Stream } from '../lib/log-source'
-import type { Site } from '../lib/site'
-import { useSite } from '../lib/site-context'
-import { Segmented } from './controls'
-import { LogViewer } from './log-viewer'
-import { OutIcon } from './out-icon'
+import { LiveToggle, LogMenu } from './log/menu'
+import { LogView, type Look } from './log/view'
 import { LogPart, useFolds } from './parts'
 import { FOOT } from './tokens'
-import { Button } from './ui/button'
 import { Board } from './viz'
 
 /* `LogDetails`' box. Stacked, they are a list of sibling streams — the rule
@@ -28,27 +20,6 @@ const SUBLOG_SUMMARY = cn(
   "before:text-note before:transition-transform before:duration-[0.12s] before:content-['▸']",
   'group-open:before:rotate-90',
 )
-
-/** The full Drilldown, for when you need search and live tail. */
-function grafanaLogsFull(site: Site, source: Stream, from = 'now-7d'): string {
-  return (
-    `${site.grafanaUrl}/a/grafana-lokiexplore-app/explore` +
-    `?from=${from}&to=now&var-ds=loki-default` +
-    `&var-filters=${encodeURIComponent(`${label(source)}|${op(source)}|${value(source)}`)}`
-  )
-}
-
-/** Every log at once, for some words, in Grafana. */
-export function grafanaFind(site: Site, words: string): string {
-  const panes = {
-    a: {
-      datasource: 'loki-default',
-      queries: [{ refId: 'A', expr: `{stack=~".+"} |= ${JSON.stringify(words)}` }],
-      range: { from: 'now-24h', to: 'now' },
-    },
-  }
-  return `${site.grafanaUrl}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`
-}
 
 const label = (s: Stream) =>
   'container' in s ? 'container' : 'stack' in s ? 'stack' : 'job' in s ? 'job' : 'unit'
@@ -64,16 +35,6 @@ const value = (s: Stream) =>
           : s.unit
 /** Equality for one stream, a regex match for a family of them. */
 const op = (s: Stream) => ('units' in s ? '=~' : '=')
-
-/** The ranges worth one click. */
-const RANGES = [
-  { value: 'now-1h', label: '1h' },
-  { value: 'now-24h', label: '24h' },
-  { value: 'now-7d', label: '7d' },
-  { value: 'now-30d', label: '30d' },
-] as const
-
-type Range = (typeof RANGES)[number]['value']
 
 /**
  * A second log stream, folded away until it is wanted.
@@ -201,53 +162,36 @@ export function LogBoard({
   )
 }
 
+/** A log inside a page: how much over the time, and its lines. */
 export function ServiceLogs({
   source,
   title,
-  /** A note under the lines. */
   foot,
-  find,
 }: {
   source: Stream
   title: string
+  /** A note under the lines. */
   foot?: ReactNode
-  /** What to look for from the start. */
-  find?: string
 }) {
-  const site = useSite()
-  // Seven days: most services here are quiet between restarts, and a short
-  // default shows nothing for a healthy one.
-  const [from, setFrom] = useState<Range>('now-7d')
-
+  // A day: most services here are quiet between restarts, and an hour of a healthy one is empty.
+  const [look, setLook] = useState<Look>({ range: '24h', find: '', levels: [], between: null })
+  const [live, setLive] = useState(false)
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          value={from}
-          onChange={setFrom}
-          label="Log range"
-          className="max-[40rem]:min-h-10 max-[40rem]:[&_button]:min-h-9"
-          options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
-        />
-        <Button asChild variant="outline" size="sm">
-          <a
-            className="whitespace-nowrap"
-            href={grafanaLogsFull(site, source, from)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Search <OutIcon />
-          </a>
-        </Button>
-      </div>
-      <LogViewer
-        key={`${sourceKey(source)}-${from}`}
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
+      <LogView
         source={source}
-        window={from.slice(4)}
-        title={title}
-        foot={foot}
-        {...(find === undefined ? {} : { find })}
+        look={look}
+        onLook={(more) => setLook((was) => ({ ...was, ...more }))}
+        live={live}
+        onLive={setLive}
+        tools={
+          <>
+            <LiveToggle live={live} onLive={setLive} />
+            <LogMenu source={source} look={look} />
+          </>
+        }
       />
-    </div>
+      {foot}
+    </section>
   )
 }

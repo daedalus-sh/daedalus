@@ -58,6 +58,13 @@ const PARTS: Record<string, { log: LogSource; what: string; parts: Part[] }> = {
     ],
   },
   system: { log: { home: true }, what: 'What everything wrote', parts: [DAEDALUS] },
+  logs: {
+    log: { container: 'loki' },
+    what: 'What the log store itself wrote',
+    parts: [
+      { id: 'logging', name: 'Log store', what: 'Keeps every line. Loki', page: 'monitoring/logs' },
+    ],
+  },
   builds: {
     log: { unit: 'buildkitd.service' },
     what: 'What the builder wrote',

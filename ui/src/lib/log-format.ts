@@ -1,4 +1,5 @@
 import JSON5 from 'json5'
+import type { Stream } from './log-source'
 // Presentation only. Both the original line and every field come from the
 // same redacted, size-limited response. Never interpret markup or terminal codes.
 /** Each level's word and its dot; an ordinary one has a hollow dot in the filter and none on a line. */
@@ -35,7 +36,7 @@ function objectFields(line: string): Field[] | null {
     return null
   }
 }
-function fieldsOf(line: string): Field[] {
+export function fieldsOf(line: string): Field[] {
   if (line.startsWith('{') || line.startsWith('[')) return objectFields(line) ?? []
   const fields: Field[] = []
   const pattern = /(?:^|\s)([A-Za-z_][\w.-]{0,63})=("(?:[^"\\]|\\.)*"|[^\s"][^\s]*)(?=\s|$)/g
@@ -72,7 +73,14 @@ export function matchesField(fields: Field[], query: string) {
   )
 }
 
-export type Entry = { atNs: string; line: string; shortened: boolean; level?: string }
+export type Entry = {
+  atNs: string
+  line: string
+  shortened: boolean
+  level?: string
+  /** Which log it is from, in a read of every one. */
+  source?: Stream
+}
 export type Line = Entry & { id: number }
 export type Row = Line & ReturnType<typeof parseLog> & { lineCount?: number }
 

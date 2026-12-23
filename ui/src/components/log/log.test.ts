@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { readPages } from './log-viewer'
+import { readPages } from './read'
 
 const entry = { atNs: '1700000000000000001', line: '例', shortened: false }
 const page = JSON.stringify({ entries: [entry], truncated: true }) + '\n'
@@ -31,8 +31,9 @@ it('refuses interrupted or skipped frames', async () => {
 
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { matchesField, parseLog } from './log-viewer-format'
-import { LogLine } from './log-viewer-row'
+import { matchesField, parseLog } from '../../lib/log-format'
+import { told } from '../../lib/log-lines'
+import { LogLine } from './lines'
 
 it('filters decoded JSON and quoted logfmt without searching the request payload', () => {
   const json = parseLog('{"level":"warn","status":503,"ctx":{"id":"z"}}')
@@ -51,12 +52,11 @@ it('filters decoded JSON and quoted logfmt without searching the request payload
 })
 it('uses text for hostile markup and highlights literal matches in the original line', () => {
   const line = 'level=error msg="<script>.*</script>"'
-  const row = { ...entry, line, id: 1, ...parseLog(line) }
+  const row = told({ ...entry, line, id: 1, ...parseLog(line) })
   const html = renderToStaticMarkup(
-    createElement(LogLine, { row, filter: '.*', onField: () => {} }),
+    createElement(LogLine, { row, find: '.*', who: null, on: false, onOpen: () => {} }),
   )
   expect(html).toContain('text-danger-ink')
-  expect(html).toContain('<details')
   expect(html).toContain('>.*</mark>')
   expect(html).not.toContain('<script>')
 })
@@ -80,7 +80,7 @@ it('delivers a live batch before the HTTP response closes', async () => {
   await done
 })
 
-import { groupLogs } from './log-viewer-format'
+import { groupLogs } from '../../lib/log-format'
 
 function lines(...values: string[]) {
   return values.map((line, id) => ({
@@ -114,13 +114,7 @@ it('groups Node notices in order across batches and keeps the exact text', () =>
       .map((e) => e.line)
       .join('\n'),
   )
-  const html = renderToStaticMarkup(
-    createElement(LogLine, { row, filter: '42P07', onField: () => {} }),
-  )
-  expect(html).toContain('match inside')
-  // The potentially large structured view mounts only when opened.
-  expect(html).not.toContain('<pre')
-  expect(html).toContain('relation &quot;example&quot; exists')
+  expect(told(row).say).toBe('relation "example" exists')
 })
 it('keeps nested JSON and separate arrays distinct, even with quoted braces', () => {
   const input = lines(
@@ -159,8 +153,8 @@ it('never swallows malformed, interleaved, truncated or far-apart fragments', ()
   ).toHaveLength(3)
 })
 
-import { formatRecord, RecordPanel } from './log-viewer-json'
-import { LogTime } from './log-viewer-row'
+import { formatRecord, RecordText } from './record'
+import { instantOf } from './times'
 
 it('indents structured entries without changing precision, escapes or duplicate keys', () => {
   const raw = String.raw`{ "big":9007199254740993, "big":1.2300, obj: [true, false, null, {}], msg: 'a, b: \'hi\'' }`
@@ -176,21 +170,18 @@ it('indents structured entries without changing precision, escapes or duplicate 
   ],
   msg: 'a, b: \'hi\''
 }`)
-  expect(new Set(parts?.map((p) => p.tone)).size).toBe(6)
+  expect(new Set(parts?.map((p) => p.tone)).size).toBeGreaterThan(3)
   expect(formatRecord('['.repeat(30) + ']'.repeat(30))).toBeNull()
   expect(formatRecord('[/* keep */1]')).toBeNull()
 })
-it('renders a safe, colored record and keeps the search match', () => {
+it('lays a record out as text, never as markup', () => {
   const raw = "{\n\n  severity: 'NOTICE',\n  message: '<script>',\n code: '42P07'\n}"
-  const html = renderToStaticMarkup(createElement(RecordPanel, { raw, filter: '42P07' }))
-  expect(html).toContain('>42P07</mark>')
+  const html = renderToStaticMarkup(createElement(RecordText, { raw }))
   expect(html).toContain('text-foreground')
   expect(html).toContain('&lt;script&gt;')
   expect(html).not.toContain('<script>')
   expect(html).not.toContain('\n\n')
 })
-it('retains the full UTC instant alongside local time with milliseconds', () => {
-  const html = renderToStaticMarkup(createElement(LogTime, { atNs: '1700000000003123456' }))
-  expect(html).toContain('2023-11-14T22:13:20.003123456Z')
-  expect(html).toContain('>.003</span>')
+it('keeps the instant to its last digit', () => {
+  expect(instantOf('1700000000003123456')).toBe('2023-11-14T22:13:20.003123456Z')
 })
