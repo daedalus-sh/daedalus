@@ -1,0 +1,295 @@
+import { Link } from '@tanstack/react-router'
+import { Boxes, Code, Package, Snowflake } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { cn } from '../../lib/cn'
+import { num } from '../../lib/format'
+import { dayOf, timeOf } from '../../lib/home'
+import { dateOf, findsPin, type Pin, pinsOf } from '../../lib/updates'
+import type { UpdatesData } from '../../modules/system/data/updates'
+import { Face, NoRows, Row, Rows } from '../home/rows'
+import { IconTile } from '../icon-tile'
+import { ServerPage, SidePanel } from '../parts'
+import { useNow } from '../poll'
+import {
+  CELL_NAME,
+  CELL_QUIET,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_LINK,
+  TABLE_ROW,
+  TABLE_ROW_LINK,
+} from '../table'
+import { MONO } from '../tokens'
+import { Button } from '../ui/button'
+import { DaedalusUpdate, engineSays, short } from '../updates/daedalus'
+import { NixosAbout, supportSays, useNixosRelease } from '../updates/nixos'
+import { PinAbout } from '../updates/reader'
+import { UpdatesLine } from '../updates/state'
+import { Dot, Section } from '../viz'
+import { Find, More } from './find'
+import { MadeOf } from './made-of'
+import { useHost, useRuns, useUpdates } from './reads'
+
+// Everything with a version: Daedalus, the system under it, and each container and build base.
+
+const GRID =
+  'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)] gap-x-6 max-rail:grid-cols-[minmax(0,1fr)_auto] max-rail:gap-x-3'
+const MANY = 24
+
+export function Versions() {
+  const { value: d, failed } = useUpdates()
+  return (
+    <ServerPage page="/server/versions" state={<UpdatesLine d={d} />}>
+      <MadeOf of="updates" />
+      {d === null ? <NoRows failed={failed} n={10} /> : <All d={d} />}
+    </ServerPage>
+  )
+}
+
+function All({ d }: { d: UpdatesData }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const pins = useMemo(() => pinsOf(d), [d])
+  const close = () => setOpen(null)
+  return (
+    <div className="flex flex-col gap-11">
+      <System d={d} open={open} setOpen={setOpen} />
+      <Table pins={pins} open={open} setOpen={setOpen} />
+      {open === 'daedalus' && (
+        <SidePanel
+          title="Daedalus"
+          face={<IconTile src="/icon.svg" size={40} full />}
+          state={engineSays[d.engine.verdict]}
+          onClose={close}
+        >
+          <DaedalusUpdate e={d.engine} />
+        </SidePanel>
+      )}
+    </div>
+  )
+}
+
+function System({
+  d,
+  open,
+  setOpen,
+}: {
+  d: UpdatesData
+  open: string | null
+  setOpen: (k: string | null) => void
+}) {
+  const now = useNow(false) ?? Date.now()
+  const answer = useNixosRelease()
+  const runs = useHost().value?.kernel ?? null
+  const restart = useRuns().value?.runs.find(
+    (r) => /reboot/.test(r.id) && r.nextAt !== null,
+  )?.nextAt
+  const support = supportSays(answer)
+  const waits = runs !== null && runs !== d.nixos.kernel
+  return (
+    <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[52rem]/page:grid-cols-1">
+      <Section title="Daedalus" place="server/updates/all#Daedalus">
+        <Rows label="Daedalus">
+          <Row
+            onClick={() => setOpen('daedalus')}
+            face={<IconTile src="/icon.svg" size={32} full />}
+            name="What runs"
+            what={
+              <>
+                <span className={MONO}>{short(d.engine.pinned?.rev)}</span>
+                {d.engine.pinned?.lastModified != null &&
+                  ` of ${dateOf(d.engine.pinned.lastModified)}`}
+              </>
+            }
+            value={d.engine.verdict === 'current' ? 'The newest' : 'Newer one ready'}
+          />
+          <Row
+            onClick={() => setOpen('daedalus')}
+            face={<Face icon={Code} />}
+            name="Built from"
+            what={d.engine.clone === null ? 'No copy here' : 'Your copy on this server'}
+            value={d.engine.clone?.branch ?? ''}
+          />
+        </Rows>
+      </Section>
+      <Section title="NixOS" place="server/updates/all#NixOS">
+        <Rows label="NixOS">
+          <Row
+            onClick={() => setOpen('nixos')}
+            face={<Face icon={Snowflake} />}
+            name="System"
+            what={`${d.nixos.release} ${d.nixos.codeName}`.trim()}
+            value={
+              <>
+                {support.late && <Dot state="warn" />}
+                {support.says}
+              </>
+            }
+          />
+          <Row
+            onClick={() => setOpen('nixos')}
+            face={<Face icon={Boxes} />}
+            name="Linux"
+            what={waits ? `${runs} to ${d.nixos.kernel}` : d.nixos.kernel}
+            value={
+              !waits
+                ? 'Runs now'
+                : restart == null
+                  ? 'At the next restart'
+                  : `${dayOf(restart, now)}, ${timeOf(restart)}`
+            }
+          />
+        </Rows>
+      </Section>
+      {open === 'nixos' && (
+        <SidePanel
+          title="NixOS"
+          face={<Face icon={Snowflake} size={40} />}
+          state={`${d.nixos.release} ${d.nixos.codeName}`.trim()}
+          onClose={() => setOpen(null)}
+        >
+          <NixosAbout facts={d.nixos} answer={answer} />
+        </SidePanel>
+      )}
+    </div>
+  )
+}
+
+const kindOf = (p: Pin): string => {
+  const what =
+    p.row.kind === 'container'
+      ? null
+      : p.row.image === null
+        ? 'A source'
+        : `Built on ${p.row.image.split(/[:@]/)[0]?.split('/').at(-1) ?? 'a base'}`
+  const image =
+    p.row.image
+      ?.split('@')[0]
+      ?.replace(/:[^/]*$/, '')
+      .replace(/^(docker|ghcr)\.io\/(library\/)?/, '') ?? ''
+  if (what !== null) return p.of === null ? what : `${p.of}. ${what}`
+  return p.of ?? image
+}
+
+function Newest({ p }: { p: Pin }) {
+  if (p.behind)
+    return (
+      <span className="inline-flex min-w-0 items-center gap-2 text-ui">
+        <span className="truncate">{p.to === 'a new build' ? 'A new build' : p.to}</span>
+        {p.held && <span className="flex-none text-muted-foreground">Held</span>}
+      </span>
+    )
+  return (
+    <span className={CELL_QUIET}>{p.row.verdict === 'unknown' ? 'Not known' : 'The same'}</span>
+  )
+}
+
+function Table({
+  pins,
+  open,
+  setOpen,
+}: {
+  pins: Pin[]
+  open: string | null
+  setOpen: (k: string | null) => void
+}) {
+  const [q, setQ] = useState('')
+  const [all, setAll] = useState(false)
+  const found = pins.filter((p) => findsPin(p, q))
+  const list = all || q !== '' ? found : found.slice(0, MANY)
+  const newer = pins.filter((p) => p.behind).length
+  const i = list.findIndex((p) => p.key === open)
+  const at = list[i]
+  return (
+    <Section
+      title="Everything with a version"
+      aside={num(pins.length)}
+      place="server/updates/all#Everything with a version"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="m-0 text-body text-muted-foreground">
+          {newer === 0 ? 'None has a newer one' : `${num(newer)} have a newer one`}
+        </p>
+        <Find value={q} onChange={setQ} />
+      </div>
+      <ul className={TABLE} aria-label="Everything with a version">
+        <li className={cn(TABLE_HEAD, GRID, 'max-rail:hidden')}>
+          <span>Name</span>
+          <span>What it is</span>
+          <span>You run</span>
+          <span>Newest</span>
+        </li>
+        {list.map((p) => (
+          <li
+            key={p.key}
+            data-on={p.key === open || undefined}
+            className={cn(TABLE_ROW, TABLE_ROW_LINK, GRID, 'items-center data-on:before:bg-raised')}
+          >
+            <button
+              type="button"
+              onClick={() => setOpen(p.key)}
+              className={cn(
+                TABLE_LINK,
+                'flex min-w-0 cursor-pointer items-center gap-[11px] border-0 bg-transparent p-0 text-left',
+              )}
+            >
+              {p.icon === null ? (
+                <Face icon={p.row.kind === 'manual' ? Package : Boxes} size={26} />
+              ) : (
+                <IconTile src={p.icon} size={26} />
+              )}
+              <span className={CELL_NAME}>{p.name}</span>
+            </button>
+            <span className={cn(CELL_QUIET, 'truncate max-rail:hidden')}>{kindOf(p)}</span>
+            <span className="truncate text-ui tabular-nums max-rail:order-3 max-rail:col-span-2 max-rail:pl-[37px] max-rail:text-muted-foreground">
+              {p.from}
+            </span>
+            <Newest p={p} />
+          </li>
+        ))}
+      </ul>
+      {list.length === 0 && (
+        <p className="m-0 py-8 text-body text-muted-foreground">Nothing here is called that.</p>
+      )}
+      <More shown={list.length} total={found.length} onAll={() => setAll(true)} />
+      {at !== undefined && (
+        <SidePanel
+          title={at.name}
+          face={
+            at.icon === null ? (
+              <Face icon={at.row.kind === 'manual' ? Package : Boxes} size={40} />
+            ) : (
+              <IconTile src={at.icon} size={40} />
+            )
+          }
+          state={
+            at.behind
+              ? `${at.from} to ${at.to}`
+              : `${at.from}, ${at.row.verdict === 'unknown' ? 'nothing to compare it with' : 'the newest'}`
+          }
+          onClose={() => setOpen(null)}
+          onStep={(by) => {
+            const to = list[i + by]
+            if (to !== undefined) setOpen(to.key)
+          }}
+          {...(at.behind && !at.held
+            ? {
+                actions: (
+                  <Button asChild>
+                    <Link
+                      to="/c/$category"
+                      params={{ category: 'system' }}
+                      search={{ tab: 'updates' }}
+                    >
+                      Go to its update
+                    </Link>
+                  </Button>
+                ),
+              }
+            : {})}
+        >
+          <PinAbout key={at.key} p={at} />
+        </SidePanel>
+      )}
+    </Section>
+  )
+}

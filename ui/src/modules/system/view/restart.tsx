@@ -24,7 +24,7 @@ const HEALTH_MS = 3_000
 type RestartPhase = 'idle' | 'dispatching' | 'refused' | 'unconfirmed' | 'down' | 'back'
 
 /**
- * Restart the box.
+ * Restart the server.
  *
  * Confirm once. A lost reply leaves the restart unresolved, so hide the
  * button and watch for the service to disappear and return. Reachability
@@ -71,9 +71,11 @@ export function RestartControl({
       <ArmedConfirm
         cost={
           <>
-            Everything on this box stops for a couple of minutes.{' '}
-            <strong className="font-medium text-warning-ink">LAN DNS goes down with it</strong>:
-            pi-hole is this machine, so no device in the house resolves a name until it is back.{' '}
+            Everything on the server stops for a couple of minutes.{' '}
+            <strong className="font-medium text-warning-ink">
+              Names stop working in the whole house
+            </strong>
+            : Pi-hole runs here, so no device finds an address until it is back.{' '}
             {containers === null ? 'Every container' : `All ${num(containers)} containers`} stop and
             start again, and {duration(uptimeSeconds)} of uptime goes back to zero.
           </>
@@ -115,16 +117,16 @@ export function RestartControl({
       <div className={RESTART}>
         <p className={RESTART_STATE}>
           {phase === 'dispatching'
-            ? 'Asking the host to restart…'
+            ? 'Asking the server to restart…'
             : sawDown
-              ? 'Connection lost. Waiting for the box to answer again…'
+              ? 'Connection lost. Waiting for the server to answer again…'
               : phase === 'unconfirmed'
-                ? 'The restart reply was lost. Don’t restart again. Waiting for the box to reconnect…'
+                ? 'The restart reply was lost. Don’t restart again. Waiting for the server to answer…'
                 : 'Restarting. This page will stop responding shortly.'}
         </p>
         <p className={RESTART_NOTE}>
           Checking <span className={MONO}>/api/healthz</span> for a disconnect and recovery. If you
-          left this page during the restart, refresh it and check the uptime.
+          left this page during the restart, reload it and look at “On for”.
         </p>
       </div>
     )
@@ -134,7 +136,7 @@ export function RestartControl({
     <div className={RESTART}>
       {phase === 'back' && (
         <p className={cn(RESTART_STATE, 'text-foreground')}>
-          The box is reachable again. Refresh to check its uptime.
+          The server answers again. Reload the page to see how long it is on.
         </p>
       )}
       {phase === 'refused' && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}
@@ -147,7 +149,7 @@ export function RestartControl({
           arm()
         }}
       >
-        Restart the box
+        Restart the server
       </Button>
     </div>
   )

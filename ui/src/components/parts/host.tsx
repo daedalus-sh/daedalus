@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../../lib/cn'
 import { Section } from '../viz'
@@ -24,14 +24,13 @@ export const useFolds = (): boolean => useContext(Parts) !== null
 /** `on` false is a page without the block: what is inside draws itself in place. */
 export function PartsPage({ on = true, children }: { on?: boolean; children: ReactNode }) {
   const [at, setAt] = useState<Slots['at']>({})
-  const slots = useMemo<Slots>(
-    () => ({
-      at,
-      put: (s, el) =>
-        setAt((was) => (was[s] === (el ?? undefined) ? was : { ...was, [s]: el ?? undefined })),
-    }),
-    [at],
+  // Always the same function: a slot whose ref changed would leave and come back for ever.
+  const put = useCallback<Slots['put']>(
+    (s, el) =>
+      setAt((was) => (was[s] === (el ?? undefined) ? was : { ...was, [s]: el ?? undefined })),
+    [],
   )
+  const slots = useMemo<Slots>(() => ({ at, put }), [at, put])
   return on ? <Parts.Provider value={slots}>{children}</Parts.Provider> : children
 }
 

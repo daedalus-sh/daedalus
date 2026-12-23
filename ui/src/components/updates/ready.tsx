@@ -1,0 +1,309 @@
+import { useRouter } from '@tanstack/react-router'
+import { Boxes, Code, Package } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { cn } from '../../lib/cn'
+import { ceremonyFor } from '../../lib/image-ceremony'
+import { markOf } from '../../lib/marks'
+import { allPages, type Page } from '../../lib/places'
+import { type QueueItem, withItem, withoutItem } from '../../lib/update-queue'
+import { carried, type Pin, pinsOf } from '../../lib/updates'
+import type { UpdatesData } from '../../modules/system/data/updates'
+import {
+  clearUpdateQueueFn,
+  fetchImageUpdateStatus,
+  queueUpdateFn,
+  requestImageUpdateFn,
+  unqueueUpdateFn,
+} from '../../server/updates'
+import { useWaiting } from '../home/reads'
+import { IconTile } from '../icon-tile'
+import { PageState } from '../parts'
+import { MadeOf } from '../server/made-of'
+import { usePolledStatus } from '../status'
+import { useModules } from '../tab-status'
+import { Button } from '../ui/button'
+import { DaedalusUpdate, EngineVersions, engineSays } from './daedalus'
+import { UpdateGroup, UpdateRow } from './list'
+import { QueueBar } from './queue'
+import { PinReader, ReaderHead } from './reader'
+import { ranSays, Steps, Wrote } from './run'
+import { UpdatesLine } from './state'
+
+// What can be updated: the list at the left, and at the right what is new in the one that is open.
+//
+// The ticked ones are the queue the controller keeps, so the phone and Claude see the same. They move
+// as one change, and go back together when one of them does not come up.
+
+const DAEDALUS = 'daedalus'
+const andAll = (names: readonly string[]) =>
+  names.length < 2
+    ? (names[0] ?? 'It')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+
+export function ReadyView({ d }: { d: UpdatesData }) {
+  const router = useRouter()
+  const modules = useModules()
+  const pins = useMemo(() => pinsOf(d), [d])
+  const [queue, setQueue] = useState<QueueItem[]>(d.queue)
+  useEffect(() => setQueue(d.queue), [d.queue])
+  const [picked, setPicked] = useState<string | null>(null)
+  const [tags, setTags] = useState<Record<string, string>>({})
+  // What this browser asked for, so its end is told here and an old one is not.
+  const [asked, setAsked] = useState<QueueItem[] | null>(null)
+
+  const poll = usePolledStatus({
+    initial: d.status,
+    fetch: () => fetchImageUpdateStatus(),
+    onSettle: (s) => {
+      const done = asked !== null && asked.length > 0 && s.state === 'done'
+      void (
+        done ? clearUpdateQueueFn({ data: { completed: asked } }).then(setQueue) : Promise.resolve()
+      )
+        .catch(() => undefined)
+        .then(() => router.invalidate())
+    },
+  })
+
+  const withOther = carried(pins)
+  const ready = pins.filter((p) => p.behind && !p.held && !withOther.has(p.row.container))
+  const held = pins.filter((p) => p.behind && p.held)
+  const engine = d.engine.verdict === 'behind-origin' || d.engine.verdict === 'unpinned'
+  const elsewhere = useElsewhere(new Set([...ready.map((p) => p.name), 'Daedalus']), modules)
+
+  const first = ready[0]?.key ?? (engine ? DAEDALUS : (held[0]?.key ?? null))
+  const at = picked ?? first
+  const p = pins.find((x) => x.key === at)
+  const nameOf = (container: string) =>
+    pins.find((x) => x.row.container === container)?.name ?? container
+
+  const item = (x: Pin, tag = tags[x.key] ?? null): QueueItem => {
+    const now = x.row.tag ?? ''
+    const to = tag ?? x.row.target
+    const toTag = to === null || to === now ? null : to
+    return {
+      container: x.row.container,
+      toTag,
+      tag: now,
+      lockstep: x.row.lockstep,
+      ceremony: ceremonyFor({ ...x.row, tag: now }, toTag),
+      typed: '',
+    }
+  }
+  const isTicked = (x: Pin) => queue.some((q) => q.container === x.row.container)
+  const put = (q: QueueItem) => {
+    setQueue((was) => withItem(was, q))
+    void queueUpdateFn({ data: q })
+  }
+  const tick = (x: Pin) => {
+    if (!isTicked(x)) return put(item(x))
+    setQueue((q) => withoutItem(q, x.row.container))
+    void unqueueUpdateFn({ data: { container: x.row.container } })
+  }
+  const choose = (x: Pin, tag: string) => {
+    setTags((t) => ({ ...t, [x.key]: tag }))
+    if (isTicked(x)) put(item(x, tag))
+  }
+
+  const run = (reviewed: QueueItem[]) => {
+    setAsked(reviewed)
+    window.scrollTo({ top: 0 })
+    poll.start(async () => {
+      const r = await requestImageUpdateFn({ data: { targets: [], confirm: [], reviewed } })
+      return r.ok ? { ok: true, value: r.id } : { ok: false, reason: r.reason }
+    })
+  }
+
+  const row = (x: Pin) => (
+    <UpdateRow
+      key={x.key}
+      name={x.name}
+      says={x.to === 'a new build' ? `${x.from}, a new build` : `${x.from} to ${x.to}`}
+      icon={x.icon}
+      Fallback={x.row.kind === 'manual' ? Package : Boxes}
+      on={at === x.key}
+      careful={!x.held && x.careful}
+      ticked={isTicked(x)}
+      {...(x.held ? {} : { onTick: () => tick(x) })}
+      tickable={!poll.running}
+      onOpen={() => {
+        setPicked(x.key)
+        setAsked(null)
+      }}
+    />
+  )
+
+  const running = poll.running || (asked !== null && poll.refusal === null)
+  const none = ready.length === 0 && !engine && elsewhere.length === 0
+  const open = picked !== null || running
+  return (
+    <>
+      <PageState>
+        <UpdatesLine d={d} />
+      </PageState>
+      <MadeOf of="updates" />
+      <div className="grid grid-cols-[288px_minmax(0,1fr)] gap-x-14 @max-[52rem]/page:grid-cols-1">
+        <div className={cn('flex flex-col gap-6 self-start', open && '@max-[52rem]/page:hidden')}>
+          {none && (
+            <p className="m-0 text-body text-muted-foreground">
+              Everything runs its newest version.
+            </p>
+          )}
+          {!none && (
+            <UpdateGroup>
+              {ready.map(row)}
+              {engine && (
+                <UpdateRow
+                  name="Daedalus"
+                  says={engineSays[d.engine.verdict]}
+                  icon="/icon.svg"
+                  full
+                  Fallback={Code}
+                  on={at === DAEDALUS}
+                  onOpen={() => {
+                    setPicked(DAEDALUS)
+                    setAsked(null)
+                  }}
+                />
+              )}
+              {elsewhere.map(({ name, page, icon }) => (
+                <UpdateRow
+                  key={name}
+                  name={name}
+                  says="On its own page"
+                  icon={icon}
+                  Fallback={Boxes}
+                  {...(page === undefined ? {} : { to: page.to })}
+                />
+              ))}
+            </UpdateGroup>
+          )}
+          {held.length > 0 && <UpdateGroup title="Held on purpose">{held.map(row)}</UpdateGroup>}
+        </div>
+        <div className={cn('min-w-0', !open && '@max-[52rem]/page:hidden')}>
+          {running ? (
+            <Running
+              poll={poll}
+              names={(asked ?? []).map((q) => nameOf(q.container))}
+              fallback={poll.status.targets.map(nameOf)}
+              onDone={() => {
+                setAsked(null)
+                setPicked(null)
+              }}
+            />
+          ) : at === DAEDALUS ? (
+            <article className="flex flex-col gap-5">
+              <ReaderHead
+                onBack={() => setPicked(null)}
+                icon={<IconTile src="/icon.svg" size={52} full />}
+                name="Daedalus"
+                versions={<EngineVersions e={d.engine} />}
+              />
+              <DaedalusUpdate e={d.engine} />
+            </article>
+          ) : (
+            p !== undefined && (
+              <PinReader
+                key={p.key}
+                p={p}
+                chosen={tags[p.key] ?? null}
+                onChoose={(t) => choose(p, t)}
+                busy={poll.running}
+                refusal={poll.refusal}
+                quiet={queue.length > 0}
+                onUpdate={(toTag, typed) => run([{ ...item(p, toTag), typed }])}
+                onBack={() => setPicked(null)}
+              />
+            )
+          )}
+        </div>
+      </div>
+      {!running && (
+        <QueueBar
+          queue={queue}
+          nameOf={nameOf}
+          busy={poll.running}
+          onClear={() => {
+            const all = queue
+            setQueue([])
+            void clearUpdateQueueFn({ data: { completed: all } })
+          }}
+          onRun={run}
+        />
+      )}
+    </>
+  )
+}
+
+/** What waits for an update of its own kind: Claude Code, the version of a game. */
+function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useModules>) {
+  const names = useWaiting().value?.things.find((t) => t.kind === 'updates')?.names ?? []
+  const pages = allPages(modules)
+  return names
+    .filter((n) => !mine.has(n))
+    .map((name): { name: string; page: Page | undefined; icon: string | null } => {
+      const id = name.toLowerCase().replace(/\s+/g, '-')
+      const claude = id === 'claude-code'
+      return {
+        name,
+        icon: markOf(claude ? 'claude' : id),
+        page:
+          pages.find((x) => x.label === name || x.key.endsWith(`/${id}`)) ??
+          pages.find((x) => claude && x.key === 'system/claude'),
+      }
+    })
+    .filter((x) => x.page !== undefined)
+}
+
+function Running({
+  poll,
+  names,
+  fallback,
+  onDone,
+}: {
+  poll: ReturnType<typeof usePolledStatus<UpdatesData['status']>>
+  names: string[]
+  fallback: string[]
+  onDone: () => void
+}) {
+  // Until the run writes its first word, the answer is still the one before.
+  const s =
+    poll.running && poll.status.state !== 'running'
+      ? { ...poll.status, state: 'running' as const, phase: 'validating', error: '', moves: [] }
+      : poll.status
+  const all = names.length > 0 ? names : fallback
+  const { title, says } = ranSays(s, andAll(all), all.length > 1)
+  return (
+    <section aria-live="polite" className="flex flex-col gap-5">
+      <header>
+        <h2 className="m-0 text-section [overflow-wrap:anywhere]">{title}</h2>
+        <p className="m-0 text-body text-muted-foreground">{says}</p>
+      </header>
+      {(poll.running || s.state === 'failed') && <Steps status={s} />}
+      {s.moves.length > 0 && (
+        <ul className="m-0 list-none p-0 text-ui">
+          {s.moves.map((m) => (
+            <li
+              key={m.container}
+              className="flex min-h-11 items-center gap-4 border-border border-t py-2"
+            >
+              <b className="min-w-0 flex-1 truncate font-semibold">{m.container}</b>
+              <span className="text-muted-foreground tabular-nums">
+                {m.changed
+                  ? m.fromTag === m.toTag
+                    ? `${m.toTag}, a new build`
+                    : `${m.fromTag} to ${m.toTag}`
+                  : `${m.toTag}, as it was`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!poll.running && <Wrote status={s} />}
+      {!poll.running && (
+        <Button type="button" className="self-start" onClick={onDone}>
+          Done
+        </Button>
+      )}
+    </section>
+  )
+}

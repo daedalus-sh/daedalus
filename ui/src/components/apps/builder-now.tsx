@@ -73,7 +73,7 @@ export function NowBoard({ initial }: { initial: LiveBuild[] }) {
         One build runs at a time; a newer push replaces a build still waiting in its lane. A
         candidate build pushes <span className={MONO}>candidate-&lt;sha&gt;</span> and deploys
         nothing. What each build pushed is on the{' '}
-        <Link to="/apps" search={{ tab: 'images' }}>
+        <Link to="/server/$page" params={{ page: 'images' }}>
           Container registry
         </Link>{' '}
         tab.

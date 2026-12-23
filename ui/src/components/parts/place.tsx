@@ -32,7 +32,11 @@ export function ServerPage({
           </>
         }
       >
-        {state}
+        {state !== undefined && (
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 after:text-faint after:content-['·']">
+            {state}
+          </span>
+        )}
         <StateSlot />
       </PlaceHead>
       {children}

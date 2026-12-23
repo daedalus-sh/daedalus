@@ -151,14 +151,20 @@ export const PLACES: readonly Place[] = [
     label: 'Server',
     icon: Server,
     items: [
-      item('overview', 'Overview', PanelTop, 'host uptime load', ['system/host']),
+      item('overview', 'Overview', PanelTop, 'host uptime load', ['/server']),
       item('health', 'Health', Activity, 'monitoring checks', [
-        'monitoring/alerts',
+        '/server/health',
+        '/server/history',
         'monitoring/probes',
-        'monitoring/metrics',
+        'monitoring/alerts',
         'communications/relay',
+        'monitoring/metrics',
       ]),
-      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', ['system/updates']),
+      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', [
+        'system/updates',
+        '/server/versions',
+        '/server/updated',
+      ]),
       item('logs', 'Logs', ScrollText, 'lines errors loki', ['/logs', 'monitoring/logs']),
       item('network', 'Network', Network, 'internet connection', [
         'network/general',
@@ -180,22 +186,25 @@ export const PLACES: readonly Place[] = [
         'database/garage',
       ]),
       item('builds', 'Builds', Hammer, 'deploy ci', [
-        'apps:builder',
+        '/server/builds',
         'actions/runs',
         'actions/workflows',
         'actions/minutes',
         'actions/runners',
-        'apps:images',
-        'apps:packages',
+        '/server/images',
+        '/server/packages',
         'system/zot',
         'system/verdaccio',
         'system/shotter',
       ]),
       item('system', 'System', Layers, 'machine', [
+        '/server/running',
+        'monitoring/jobs',
+        'system/host',
         'system/memory',
         'system/build',
         'system/board',
-        'monitoring/jobs',
+        '/server/nixos',
         'settings:infrastructure',
       ]),
     ],
@@ -253,6 +262,56 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
   },
   '/devices': { label: 'All devices', to: { to: '/devices' } },
   '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
+  '/server': {
+    label: 'Overview',
+    to: { to: '/server' },
+    words: 'verdict heat temperature processor space reboot',
+  },
+  '/server/health': {
+    label: 'Now',
+    to: { to: '/server/$page', params: { page: 'health' } },
+    words: 'heat processor memory network vitals verdict',
+  },
+  '/server/history': {
+    label: 'History',
+    to: { to: '/server/$page', params: { page: 'history' } },
+    words: '30 days broke uptime went wrong',
+  },
+  '/server/versions': {
+    label: 'All',
+    to: { to: '/server/$page', params: { page: 'versions' } },
+    words: 'every version changelog release notes',
+  },
+  '/server/updated': {
+    label: 'History',
+    to: { to: '/server/$page', params: { page: 'updated' } },
+    words: 'updated rolled back past',
+  },
+  '/server/running': {
+    label: 'Everything that runs',
+    to: { to: '/server/$page', params: { page: 'running' } },
+    words: 'containers services units helpers timers',
+  },
+  '/server/nixos': {
+    label: 'NixOS',
+    to: { to: '/server/$page', params: { page: 'nixos' } },
+    words: 'generations go back restart operating system',
+  },
+  '/server/builds': {
+    label: 'Builds',
+    to: { to: '/server/$page', params: { page: 'builds' } },
+    words: 'builder railpack buildkit queue image',
+  },
+  '/server/images': {
+    label: 'Images',
+    to: { to: '/server/$page', params: { page: 'images' } },
+    words: 'container registry docker',
+  },
+  '/server/packages': {
+    label: 'Packages',
+    to: { to: '/server/$page', params: { page: 'packages' } },
+    words: 'npm registry',
+  },
   '/logs': {
     label: 'Every log',
     to: { to: '/logs' },
@@ -262,9 +321,6 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
 }
 const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
   apps: ['Your apps', 'list'],
-  builder: ['Builder', 'railpack buildkit queue image'],
-  images: ['Images', 'container registry zot docker'],
-  packages: ['Packages', 'npm verdaccio registry'],
 }
 const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string]> = {
   general: ['General', 'hostname domain timezone name language mail'],
@@ -282,8 +338,10 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 const LABELS: Record<string, string> = {
   'network/general': 'Overview',
   'monitoring/logs': 'Log store',
+  'communications/relay': 'Mail',
   'monitoring/probes': 'Is it up',
-  'system/host': 'Overview',
+  'system/host': 'Performance',
+  'system/updates': 'Ready',
   'system/build': 'Hardware',
   'actions/runs': 'GitHub runs',
 }

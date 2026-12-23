@@ -17,7 +17,7 @@ const up = (at: At) => open(at).up.map((u) => u.label)
 
 describe('what is open', () => {
   it('names a place on its first page and an item inside it', () => {
-    expect(open(page('system/host'))).toMatchObject({ title: 'Server', root: true, up: [] })
+    expect(open(page('/server'))).toMatchObject({ title: 'Server', root: true, up: [] })
     expect(open(page('network/dns')).title).toBe('Network')
     expect(up(page('network/dns'))).toEqual(['Server'])
     expect(open(page('network/dns')).thing?.rows.find((r) => r.on)?.label).toBe('Network')
@@ -65,7 +65,7 @@ describe('the open page, as the router says it', () => {
   it('reads each address', () => {
     expect(at('/')).toEqual(page('/'))
     expect(at('/settings')).toEqual(page('settings:general'))
-    expect(at('/apps/', { search: { tab: 'builder' } })).toEqual(page('apps:builder'))
+    expect(at('/server/$page', { params: { page: 'builds' } })).toEqual(page('/server/builds'))
     expect(
       at('/c/$category', { params: { category: 'media' }, loaderData: { tab: 'ryot' } }),
     ).toEqual(page('media/ryot'))

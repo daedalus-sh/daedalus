@@ -34,7 +34,7 @@ export function pageOfModule(id: string, modules: readonly ModuleManifest[]): Pa
 const pageOf = (o: Owner | null, modules: readonly ModuleManifest[]): Page | undefined => {
   if (o === null) return undefined
   if (o.kind === 'daedalus') return page('system/updates', modules)
-  if (o.kind === 'os') return page('system/host', modules)
+  if (o.kind === 'os') return page('/server', modules)
   return o.kind === 'module'
     ? (pageOfModule(o.id, modules) ?? pageOfModule(o.id.replace(/-mcp$/, ''), modules))
     : undefined
@@ -185,7 +185,7 @@ export function happenedTo(
     default:
       return (
         ownerTo(first?.owner ?? null, modules) ??
-        page(e.kind === 'update' ? 'system/updates' : 'system/host', modules)?.to ??
+        page(e.kind === 'update' ? 'system/updates' : '/server', modules)?.to ??
         null
       )
   }
@@ -212,7 +212,7 @@ export function waitingAbout(
       return {
         is: 'A new system is installed, and part of it only starts with the server. Everything runs as before until then.',
         act: 'Open the server',
-        to: at('system/host'),
+        to: at('/server'),
       }
     case 'computer':
       return {
