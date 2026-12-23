@@ -52,8 +52,9 @@ export function follow(router: AppRouter, returns: number): void {
   }
   onLink(again)
   again()
-  router.subscribe('onBeforeNavigate', ({ hrefChanged }) => {
-    if (hrefChanged) newPage()
+  // The page the app opened on was read before this: its age stands.
+  router.subscribe('onBeforeNavigate', ({ hrefChanged, fromLocation }) => {
+    if (hrefChanged && fromLocation !== undefined) newPage()
   })
   // VoiceOver goes on from the new page's title, not from the link that led there.
   if (client.phone !== null)
