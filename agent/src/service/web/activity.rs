@@ -813,6 +813,8 @@ mod tests {
             })
             .await;
         assert!(serde_json::from_value::<ActivityAsk>(json!({"x": 1})).is_err());
+        // Windows deletes no open file.
+        drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

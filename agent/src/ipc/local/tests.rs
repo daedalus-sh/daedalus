@@ -161,9 +161,14 @@ fn the_methods_reach_the_shared_state() {
 #[cfg(unix)]
 #[test]
 fn an_update_is_the_operator_s_to_ask_for_here() {
+    let dir = std::env::temp_dir().join(format!("daedalus-local-update-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
     let root = Peer::Uid(0);
     let to = |v: &str| serde_json::json!({ "version": v });
-    let s = shared(Mode::Node);
+    let mut s = shared(Mode::Node);
+    let store = crate::core::state::StateStore::at(dir.join("state.json"), State::default());
+    s.state = std::sync::Arc::new(store);
     assert!(ask(&s, Some(&root), "update.apply", to("99.0.0")).is_ok());
     assert!(s.update.take_check_request());
     assert_eq!(s.update.take_apply().unwrap().to_string(), "99.0.0");
@@ -189,6 +194,7 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
     assert!(ask(&c, Some(&root), "update.auto", on(false)).is_err());
     assert!(ask(&c, Some(&root), "update.apply", to("99.0.0")).is_err());
     assert_eq!(s.update.take_apply(), None);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// `settings.set`: the operator's alone; nothing sent for a value the box
