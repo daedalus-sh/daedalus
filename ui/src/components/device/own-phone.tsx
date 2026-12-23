@@ -91,6 +91,7 @@ export function OwnPhone({
       {words.tone === 'bad' && <Wrong>{words.sub}</Wrong>}
       <Columns>
         <Levels
+          live
           battery={p.battery}
           storage={
             p.storage === null ? null : { totalBytes: p.storage.total, freeBytes: p.storage.free }

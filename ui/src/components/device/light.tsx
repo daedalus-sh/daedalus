@@ -60,14 +60,17 @@ export function LevelRow({
 export function Levels({
   battery,
   storage,
+  live = false,
 }: {
   battery: DeviceFacts['battery']
   storage: DeviceFacts['storage']
+  /** Read on the phone itself. */
+  live?: boolean
 }) {
   const total = storage?.totalBytes ?? null
   const free = storage?.freeBytes ?? null
   return (
-    <Section title="When last read" place="device/overview#Right now">
+    <Section title={live ? 'Right now' : 'When last read'} place="device/overview#Right now">
       <ul className="m-0 list-none p-0">
         <LevelRow
           name="Battery"
