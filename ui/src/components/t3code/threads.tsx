@@ -1,6 +1,6 @@
 import { cn } from '../../lib/cn'
 import type { T3Thread } from '../../lib/dashboard/t3code'
-import { DASH, num, text } from '../../lib/format'
+import { DASH, num } from '../../lib/format'
 import { Ago } from '../ago'
 import {
   CELL_NAME,
@@ -46,7 +46,7 @@ export function ThreadsBoard({ f }: { f: T3Facts }) {
       aside={
         live === null || !live.reader
           ? undefined
-          : `${num(active.length)} active · ${num(live.counts.threads)} in all`
+          : `${num(active.length)} at work, ${num(live.counts.threads)} in all`
       }
     >
       <ul className={TABLE}>
@@ -81,11 +81,22 @@ export function ThreadsBoard({ f }: { f: T3Facts }) {
   )
 }
 
+const said = (status: string): string => {
+  if (status === '') return DASH
+  if (status === 'completed') return 'Done'
+  if (status === 'interrupted') return 'Stopped'
+  return status.charAt(0).toUpperCase() + status.slice(1)
+}
+
+/** `full-access`: words. */
+const modeOf = (mode: string | null): string =>
+  mode === null ? DASH : said(mode.replaceAll('-', ' '))
+
 function StateCell({ t }: { t: T3Thread }) {
-  if (t.state === 'running') return <Chip tone="info">running</Chip>
-  if (t.state === 'waiting') return <Chip tone="warn">waiting on you</Chip>
-  if (FAILED.test(t.status)) return <Chip tone="bad">{t.status}</Chip>
-  return <span className={CELL_QUIET}>{text(t.status === '' ? null : t.status)}</span>
+  if (t.state === 'running') return <Chip tone="info">Running</Chip>
+  if (t.state === 'waiting') return <Chip tone="warn">Waits for you</Chip>
+  if (FAILED.test(t.status)) return <Chip tone="bad">Failed</Chip>
+  return <span className={CELL_QUIET}>{said(t.status)}</span>
 }
 
 function ThreadRow({ t }: { t: T3Thread }) {
@@ -96,13 +107,13 @@ function ThreadRow({ t }: { t: T3Thread }) {
     <li className={cn(GRID, TABLE_ROW)}>
       <span className="flex min-w-0 flex-col">
         <span className={CELL_NAME}>{t.title === '' ? 'Untitled thread' : t.title}</span>
-        <span className={CELL_SUB}>{t.project ?? 'no project'}</span>
+        <span className={CELL_SUB}>{t.project ?? 'No project'}</span>
         {t.error !== null && <span className="truncate text-note text-danger-ink">{t.error}</span>}
       </span>
       <span className="flex">
         <StateCell t={t} />
       </span>
-      <span className={cn(CELL_QUIET, WIDE)}>{t.mode ?? DASH}</span>
+      <span className={cn(CELL_QUIET, WIDE)}>{modeOf(t.mode)}</span>
       <span className={cn(CELL_QUIET, WIDE, 'truncate')}>{t.model ?? DASH}</span>
       <span className={cn(CELL_QUIET, PHONE_HIDE, 'text-right')}>
         {at === null ? DASH : <Ago at={at} />}

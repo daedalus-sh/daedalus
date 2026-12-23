@@ -89,6 +89,9 @@ function Changed({
       {versions.map((r) => {
         const newer = r.verdict === 'newer-tag' || r.verdict === 'tag-moved'
         const next = r.verdict === 'newer-tag' ? r.freshness?.newerTag : r.freshness?.remoteVersion
+        // What the server builds itself has the number of what it is built on.
+        const base = r.image?.split('/').at(-1)?.split(':')[0] ?? ''
+        const onBase = r.running.version === null && base !== '' && !containers.includes(base)
         return (
           <Link
             key={r.container}
@@ -98,9 +101,9 @@ function Changed({
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <b className="truncate font-semibold tabular-nums">
-                {r.running.version ?? r.tag ?? 'No number'}
+                {onBase ? `Built on ${base} ${r.tag}` : (r.running.version ?? r.tag ?? 'No number')}
               </b>
-              <Chip>Running</Chip>
+              {!onBase && <Chip>Running</Chip>}
               {versions.length > 1 && (
                 <span className="truncate text-muted-foreground max-rail:hidden">
                   {r.container}
@@ -145,16 +148,18 @@ function How({
   const memory = line('memory')
   return (
     <Detail title="Health" to={serviceTo(s.id, 'health')} all="All of it">
-      <DetailRow
-        k={
-          <span className="inline-flex items-center gap-2.5">
-            <Dot state={state?.dot ?? 'off'} />
-            {state?.says ?? 'Not known yet'}
-          </span>
-        }
-      >
-        {asked.probe === null ? '' : (value?.says ?? '')}
-      </DetailRow>
+      {state !== null && (
+        <DetailRow
+          k={
+            <span className="inline-flex items-center gap-2.5">
+              <Dot state={state.dot} />
+              {state.says}
+            </span>
+          }
+        >
+          {asked.probe === null ? '' : (value?.says ?? '')}
+        </DetailRow>
+      )}
       {copies !== null && (
         <DetailRow k="Last copy">
           {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}

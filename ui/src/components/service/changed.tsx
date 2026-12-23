@@ -51,7 +51,7 @@ export function versionsOf(d: UpdatesData, containers: readonly string[]): Updat
 
 /** Its own first, then what stands beside it: the shorter name is the thing itself. */
 const rank = (name: string, containers: readonly string[]): number =>
-  name.length + (containers.includes(name) ? 0 : 100)
+  name.length + (containers.includes(name) ? 0 : 100) + (/netns|status/.test(name) ? 200 : 0)
 
 export const owned = (e: Happened, owner: Owner, containers: readonly string[] | null) =>
   e.about.some(

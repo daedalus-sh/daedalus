@@ -26,8 +26,9 @@ import { In } from '../service/parts'
 import { ServiceHead } from '../service-head'
 import { CAPTION, EMPTY, FOOT, MONO, NOTE } from '../tokens'
 import { Button } from '../ui/button'
-import { BoardGrid, Chip, Stat, StatStrip } from '../viz'
+import { Board, BoardGrid, Chip, Stat, StatStrip } from '../viz'
 import { ConnectionBoard } from './connection-board'
+import { UpdateClaudeCodeControl } from './controls/update-claude-code'
 import { RemoteControlBoard } from './remote-control-board'
 import { RosterBoard } from './roster/board'
 import { SignInBoard } from './sign-in-board'
@@ -74,8 +75,17 @@ export function ClaudeView({ data }: { data: ClaudeData }) {
 
         <RemoteControlBoard data={data} live={live} />
 
-        {/* Sign-in beside the releases: the two short boards share a row. */}
         <SignInBoard credentials={facts.credentials} reporting={data.reporting} />
+
+        <In part="changed">
+          <Board title="Update" span={12}>
+            <UpdateClaudeCodeControl
+              pinned={facts.cli.version}
+              latest={data.gap.latest}
+              behind={data.gap.behind.length}
+            />
+          </Board>
+        </In>
 
         <ClaudeReleases gap={data.gap} note={verdict.note} />
 
@@ -229,7 +239,7 @@ function ClaudeReleases({ gap, note }: { gap: VersionGap; note: string }) {
   return (
     <Changelog
       gap={gap}
-      span={6}
+      span={12}
       aside={<span className={NOTE}>anthropics/claude-code</span>}
       foot={
         <>

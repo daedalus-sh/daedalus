@@ -82,12 +82,12 @@ export function RosterBoard({
 }
 
 function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: boolean }) {
-  const missing = historyUnavailable ? 'history unavailable' : 'not seen in 30 days'
+  const missing = historyUnavailable ? 'Not known' : 'Not in 30 days'
   const { run, busy, error } = useAction()
   const [op, showOp] = useShown(r.op, busy, error !== null)
 
   const removing = r.state === 'removing'
-  const skin = [r.model === 'slim' ? 'slim arms' : r.model === 'classic' ? 'classic arms' : null]
+  const skin = [r.model === 'slim' ? 'Slim arms' : r.model === 'classic' ? 'Classic arms' : null]
     .concat(r.cape ? ['cape'] : [])
     .filter(Boolean)
     .join(' · ')

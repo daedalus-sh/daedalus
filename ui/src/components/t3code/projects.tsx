@@ -22,7 +22,7 @@ export function ProjectsBoard({ f }: { f: T3Facts }) {
   return (
     <Board
       title="Projects"
-      span={6}
+      span={12}
       aside={
         rows.length === 0 ? undefined : (
           <span className={NOTE}>
@@ -40,8 +40,7 @@ export function ProjectsBoard({ f }: { f: T3Facts }) {
               : 'No projects yet. The first workspace cloned here becomes one.'}
         </p>
       ) : (
-        // A long list beside a short board: it scrolls rather than stretch the row.
-        <ul className={cn(LIST, 'm-0 max-h-[26rem] list-none overflow-y-auto p-0')}>
+        <ul className={cn(LIST, 'm-0 list-none p-0')}>
           {rows.map((r) => (
             <ProjectLine key={r.root === '' ? r.title : r.root} r={r} />
           ))}
@@ -76,10 +75,14 @@ function ProjectLine({ r }: { r: ProjectRow }) {
       <span className={cn(ROW_MAIN, !shown && 'text-muted-foreground')} title={r.root}>
         {r.title}
       </span>
-      {r.pending && <Chip tone="info">{r.shown ? 'shown on Apply' : 'hidden on Apply'}</Chip>}
-      {!r.pending && r.kept && <Chip tone="warn">hidden, still holds threads</Chip>}
+      {r.pending && (
+        <Chip tone="info">
+          {r.shown ? 'Shown at the next change' : 'Hidden at the next change'}
+        </Chip>
+      )}
+      {!r.pending && r.kept && <Chip tone="warn">Hidden, still holds threads</Chip>}
       <span className={ROW_SIDE}>
-        {r.threads === null ? 'not in T3' : (r.repository ?? 'no repository')}
+        {r.threads === null ? 'Not in T3' : (r.repository ?? 'No repository')}
       </span>
       <span className={ROW_N} title="Threads in this project">
         {r.threads === null ? '' : num(r.threads)}

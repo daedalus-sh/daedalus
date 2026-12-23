@@ -18,15 +18,15 @@ export const STATE_LABEL: Record<SessionState, string> = {
   alive: 'alive',
   background: 'background',
   dormant: 'dormant',
-  orphan: 'no transcript',
+  orphan: 'No record',
   resumable: 'resumable',
 }
 
 /** The board's group band for each population: its name, and what it means. */
 export const STATE_GROUP: Record<SessionState, { title: string; note: string }> = {
-  alive: { title: 'Connected', note: 'a process is running it' },
-  background: { title: 'Background', note: 'background agents with a process behind them' },
-  orphan: { title: 'No transcript', note: 'running, with no transcript in the scanned tree' },
-  dormant: { title: 'Dormant', note: 'a background record with no process; the CLI still owns it' },
-  resumable: { title: 'Resumable', note: 'on disk, nothing running it' },
+  alive: { title: 'Connected', note: 'Running now' },
+  background: { title: 'Background', note: 'Agents that run on their own' },
+  orphan: { title: 'Without a record', note: 'It runs, and its text was not found' },
+  dormant: { title: 'Left over', note: 'Agents that stopped and were not removed' },
+  resumable: { title: 'To pick up again', note: 'Nothing runs them' },
 }

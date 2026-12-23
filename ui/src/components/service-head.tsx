@@ -331,13 +331,14 @@ export function Open({ name, host, href }: { name: string; host?: string; href?:
 /** A row of related links, for the ones worth one click but not a button. */
 export function LinkRow({ links }: { links: { label: string; href: string }[] }) {
   const part = usePart()
-  if (part !== 'all' && part !== 'own') return null
+  // Beside its versions, where its code and its notes are looked for.
+  if (part !== 'all' && part !== 'changed') return null
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.
     <p
       className={cn(
-        'mb-11 flex flex-wrap gap-x-5 gap-y-1 text-ui',
+        'mt-0 mb-11 flex flex-wrap gap-x-5 gap-y-1 text-ui',
         part === 'all' && '-mt-8 ml-16 max-[44rem]:ml-0',
       )}
     >

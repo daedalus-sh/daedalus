@@ -40,7 +40,7 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
           ? undefined
           : full === 0
             ? `${num(all.length)} sessions`
-            : `${num(all.length)} sessions · ${num(full)} with full access`
+            : `${num(all.length)} sessions, ${num(full)} with full access`
       }
     >
       <ul className={TABLE}>
@@ -64,8 +64,8 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
       <p className={FOOT}>
         A paired device holds a session until it expires or is revoked in T3 Code. Full access means
         the session may open a terminal, which is a shell on the server as the user the server runs
-        as: treat it like an SSH key. The box&rsquo;s own sessions are the ones its helpers use to
-        read this page&rsquo;s numbers and to add projects.
+        as: treat it like an SSH key. The server&rsquo;s own sessions are the ones its helpers use
+        to read this page&rsquo;s numbers and to add projects.
       </p>
     </TableSection>
   )
@@ -74,28 +74,28 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
 function DeviceRow({ d }: { d: T3Device }) {
   const bot = isBot(d)
   const what = bot
-    ? 'the box’s own session'
+    ? 'The server’s own'
     : [d.deviceType, d.os, d.browser].filter((x) => x !== null && x !== '').join(' · ')
   return (
     <li className={cn(GRID, TABLE_ROW)}>
       <span className="flex min-w-0 flex-col">
         <span className={CELL_NAME}>{d.label ?? (bot ? 'Unnamed session' : 'Unnamed device')}</span>
-        <span className={CELL_SUB}>{what === '' ? 'no details reported' : what}</span>
+        <span className={CELL_SUB}>{what === '' ? 'It said nothing more' : what}</span>
       </span>
       <span className="flex">
         {d.fullAccess ? (
           <Chip tone="warn" title="This session may open a terminal on the server.">
-            full access
+            Full access
           </Chip>
         ) : (
-          <span className={CELL_QUIET}>no terminal</span>
+          <span className={CELL_QUIET}>No terminal</span>
         )}
       </span>
       <span className={cn(CELL_QUIET, PHONE_HIDE)}>
         {d.connected ? (
-          'connected'
+          'Connected'
         ) : d.lastConnectedAt === null ? (
-          'never'
+          'Never'
         ) : (
           <Ago at={d.lastConnectedAt} />
         )}

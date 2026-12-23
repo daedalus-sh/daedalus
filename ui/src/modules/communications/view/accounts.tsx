@@ -36,7 +36,7 @@ export function AccountsBoard({ report }: { report: BridgeReport }) {
   return (
     <Board
       title={users.length > 1 ? `${num(users.length)} accounts` : 'Account'}
-      span={8}
+      span={12}
       aside={
         worst === undefined ? undefined : (
           <Chip tone={ACCOUNT_STATE[worst.state].tone}>
@@ -52,7 +52,7 @@ export function AccountsBoard({ report }: { report: BridgeReport }) {
           {report.error !== null
             ? `The status file could not be read: ${report.error}`
             : s === null
-              ? 'Bridge has written no status since the box started.'
+              ? 'Bridge has written no status since the server started.'
               : 'Bridge has been silent for over two minutes: the container is down or restarting.'}
         </p>
       ) : s?.phase === 'starting' && users.length === 0 ? (
@@ -67,15 +67,17 @@ export function AccountsBoard({ report }: { report: BridgeReport }) {
         </ul>
       )}
       <p className={FOOT}>
-        Each account is one Proton login, served to mail clients on this box over IMAP and SMTP. A
-        signed-out or locked account serves nothing until it signs in again, from a terminal on the
-        box: <span className={MONO}>sudo proton-bridge-cli</span>, then{' '}
+        Each account is one Proton login, served to mail clients on this server over IMAP and SMTP.
+        A signed-out or locked account serves nothing until it signs in again, from a terminal on
+        the server: <span className={MONO}>sudo proton-bridge-cli</span>, then{' '}
         <span className={MONO}>login</span>. Storage is the account&rsquo;s quota at Proton; a full
         one refuses new mail.
       </p>
     </Board>
   )
 }
+
+const cap = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
 function AccountRow({ u }: { u: BridgeAccount }) {
   const state = ACCOUNT_STATE[u.state]
@@ -90,11 +92,11 @@ function AccountRow({ u }: { u: BridgeAccount }) {
           {u.username}
         </span>
         <span className="flex items-center gap-2">
-          {u.splitMode && <QuietState>split addresses</QuietState>}
+          {u.splitMode && <QuietState>Its addresses apart</QuietState>}
           {u.state === 'connected' ? (
-            <QuietState>{state.label}</QuietState>
+            <QuietState>{cap(state.label)}</QuietState>
           ) : (
-            <Chip tone={state.tone}>{state.label}</Chip>
+            <Chip tone={state.tone}>{cap(state.label)}</Chip>
           )}
         </span>
       </div>

@@ -118,7 +118,7 @@ function ReachTable({ data, busy }: { data: Data['openWebui']; busy: boolean }) 
   return (
     <TableSection
       title="What the chat can reach"
-      note={`${String(counts.models)} models, ${String(counts.tools)} tool servers, ${String(counts.knowledge)} sets of documents`}
+      note={`${String(counts.models)} models, ${String(counts.tools)} tool servers, ${String(counts.knowledge)} ${counts.knowledge === 1 ? 'set' : 'sets'} of documents`}
       aside={
         <span className={LIVE}>
           <Pulse on={busy} tone="accent" />

@@ -113,8 +113,8 @@ export function InboxTable({ m, owner }: { m: Mailbox; owner: string | null }) {
       title={owner === null ? 'Inbox' : `Inbox, ${owner}`}
       aside={
         inbox === undefined
-          ? `newest ${num(m.recent.length)}`
-          : `newest ${num(m.recent.length)} of ${num(inbox.messages)} · ${num(inbox.unseen)} unread`
+          ? `The newest ${num(m.recent.length)}`
+          : `${num(inbox.messages)} in all, ${num(inbox.unseen)} unread`
       }
       className={SECTION_SPAN[12]}
     >
@@ -135,7 +135,7 @@ export function InboxTable({ m, owner }: { m: Mailbox; owner: string | null }) {
 
 function Message({ msg }: { msg: MailMessage }) {
   const from = msg.fromName === '' ? msg.fromAddress : msg.fromName
-  const subject = msg.subject === '' ? '(no subject)' : msg.subject
+  const subject = msg.subject === '' ? 'No subject' : msg.subject
   return (
     <li className={cn(INBOX_GRID, TABLE_ROW_DENSE)}>
       <span className={cn(CELL_QUIET, 'wide whitespace-nowrap')}>
