@@ -63,6 +63,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     // What a page is answered (service/web/).
     crate::service::web::activity::ActivityAsk::export_all(cfg)?;
     crate::service::web::activity::Activity::export_all(cfg)?;
+    crate::service::web::broke::Broke::export_all(cfg)?;
     crate::service::web::copies::CopyList::export_all(cfg)?;
     crate::service::web::BuildCommit::export_all(cfg)?;
     crate::service::web::ends::EndingList::export_all(cfg)?;

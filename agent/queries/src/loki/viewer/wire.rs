@@ -1,6 +1,6 @@
 //! One bounded page per private reader request. The edge independently
 //! checks the host registry, the controller checks the actor's subset.
-use super::{Page, Read, Source, Window, MAX_LINES, MAX_REPLY};
+use super::{counts::Counts, Level, Page, Read, Source, Window, MAX_LINES, MAX_REPLY};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 pub const MAGIC: &[u8; 8] = b"LOG:WEB\n";
@@ -11,6 +11,7 @@ pub const OUTPUT: usize = MAX_REPLY + 128;
 pub enum Range {
     History(Window),
     Since(u64),
+    Between(u64, u64),
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -18,15 +19,24 @@ pub struct Request {
     pub source: Source,
     pub filter: String,
     pub range: Range,
+    #[serde(default)]
+    pub levels: Vec<Level>,
+    /// How many lines there are, in place of the lines.
+    #[serde(default)]
+    pub count: bool,
 }
 impl Request {
     pub fn plan<'a>(&'a self, allowed: &'a BTreeSet<Source>, end: u64) -> Option<Read<'a>> {
-        match self.range {
+        let read = match self.range {
             Range::History(window) => {
                 Read::history(allowed, &self.source, &self.filter, window, end)
             }
             Range::Since(start) => Read::interval(allowed, &self.source, &self.filter, start, end),
-        }
+            Range::Between(start, stop) => {
+                Read::between(allowed, &self.source, &self.filter, (start, stop), end)
+            }
+        }?;
+        Some(read.at(&self.levels))
     }
     pub fn encode(
         &self,
@@ -54,6 +64,19 @@ impl Request {
         let (nonce, req) = serde_json::from_slice(&payload[..n]).ok()?;
         Some((end, nonce, req))
     }
+    /// The counts a reply holds, for the request it answers.
+    pub fn verify_counts(
+        &self,
+        allowed: &BTreeSet<Source>,
+        end: u64,
+        nonce: [u8; 16],
+        bytes: &[u8],
+    ) -> Option<Counts> {
+        let read = self.plan(allowed, end)?;
+        let (time, id, counts): (u64, [u8; 16], Counts) = serde_json::from_slice(bytes).ok()?;
+        (bytes.len() <= OUTPUT && time == end && id == nonce && read.admits(&counts))
+            .then_some(counts)
+    }
     pub fn verify(
         &self,
         allowed: &BTreeSet<Source>,
@@ -73,13 +96,14 @@ impl Request {
         {
             return None;
         }
-        let mut last = (end - read.span) * 1_000_000_000;
+        let mut last = (read.end - read.span) * 1_000_000_000;
         for e in &page.entries {
             let at = e.at_ns.parse::<u64>().ok()?;
             if at.to_string() != e.at_ns
                 || at < last
-                || at >= end * 1_000_000_000
+                || at >= read.end * 1_000_000_000
                 || e.line.len() > 4096
+                || e.source.as_ref().is_some_and(|s| !s.permitted(allowed))
             {
                 return None;
             }
@@ -98,6 +122,8 @@ mod tests {
             source: Source::Container("demo".into()),
             filter: String::new(),
             range: Range::Since(end - 3),
+            levels: vec![],
+            count: false,
         };
         let allowed = BTreeSet::from([req.source.clone()]);
         let nonce = [9; 16];
@@ -120,6 +146,7 @@ mod tests {
                         line: "ok".into(),
                         shortened: false,
                         level: None,
+                        source: None,
                     }],
                 },
             ))

@@ -6,7 +6,7 @@
 
 import { type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
-import type { LogSource } from '../lib/log-source'
+import type { Stream } from '../lib/log-source'
 import type { Site } from '../lib/site'
 import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
@@ -30,7 +30,7 @@ const SUBLOG_SUMMARY = cn(
 )
 
 /** The full Drilldown, for when you need search and live tail. */
-function grafanaLogsFull(site: Site, source: LogSource, from = 'now-7d'): string {
+function grafanaLogsFull(site: Site, source: Stream, from = 'now-7d'): string {
   return (
     `${site.grafanaUrl}/a/grafana-lokiexplore-app/explore` +
     `?from=${from}&to=now&var-ds=loki-default` +
@@ -50,9 +50,9 @@ export function grafanaFind(site: Site, words: string): string {
   return `${site.grafanaUrl}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`
 }
 
-const label = (s: LogSource) =>
+const label = (s: Stream) =>
   'container' in s ? 'container' : 'stack' in s ? 'stack' : 'job' in s ? 'job' : 'unit'
-const value = (s: LogSource) =>
+const value = (s: Stream) =>
   'container' in s
     ? s.container
     : 'stack' in s
@@ -63,7 +63,7 @@ const value = (s: LogSource) =>
           ? s.units
           : s.unit
 /** Equality for one stream, a regex match for a family of them. */
-const op = (s: LogSource) => ('units' in s ? '=~' : '=')
+const op = (s: Stream) => ('units' in s ? '=~' : '=')
 
 /** The ranges worth one click. */
 const RANGES = [
@@ -94,7 +94,7 @@ export function LogDetails({
   foot,
 }: {
   summary: ReactNode
-  source: LogSource
+  source: Stream
   title: string
   foot?: ReactNode
 }) {
@@ -136,7 +136,7 @@ export type LogNeighbour = {
    * the panel above went wrong", which has nothing to do with whether the
    * thing happens to be a container.
    */
-  source: LogSource
+  source: Stream
   label: string
   /** Completes “<label> — …”, so it says what this thing IS to the tab. */
   role: string
@@ -146,7 +146,7 @@ export type LogNeighbour = {
 }
 
 /** A stable React key for a neighbour, whichever kind of source it is. */
-function sourceKey(s: LogSource): string {
+function sourceKey(s: Stream): string {
   return `${label(s)}${op(s)}${value(s)}`
 }
 
@@ -164,7 +164,7 @@ export function LogBoard({
   foot,
   neighbours = [],
 }: {
-  source: LogSource
+  source: Stream
   title: string
   foot?: ReactNode
   neighbours?: readonly LogNeighbour[]
@@ -208,7 +208,7 @@ export function ServiceLogs({
   foot,
   find,
 }: {
-  source: LogSource
+  source: Stream
   title: string
   foot?: ReactNode
   /** What to look for from the start. */

@@ -117,6 +117,7 @@
   "report.daily": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
   "roles.list": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.activity": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
+  "runs.broke": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.copies": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.dates": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.list": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},

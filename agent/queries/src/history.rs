@@ -18,6 +18,7 @@ pub enum Chart {
     Players,
     Library,
     Host,
+    Vitals,
     Line,
     Wire,
     Proxy,
@@ -108,6 +109,24 @@ impl Chart {
                 120,
                 &[("cpuSpark", super::summary::CPU)],
             ),
+            // The machine over a day: its hottest part, processor, memory and line.
+            Vitals => (
+                b"VITALS1\n",
+                86400,
+                900,
+                &[
+                    ("heat", "max(node_hwmon_temp_celsius > 0)"),
+                    ("cpu", super::summary::CPU),
+                    (
+                        "memory",
+                        "sum(node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)",
+                    ),
+                    (
+                        "network",
+                        r#"sum(rate(node_network_receive_bytes_total{device!="lo"}[5m]) + rate(node_network_transmit_bytes_total{device!="lo"}[5m])) * 8 / 1e6"#,
+                    ),
+                ],
+            ),
             Proxy => (
                 b"RPM0001\n",
                 21600,
@@ -193,8 +212,8 @@ impl History {
     }
     pub fn decode(frame: [u8; 16], now: u64) -> Option<Self> {
         [
-            Players, Library, Metrics, Hermes, Proton, Matrix, Host, Line, Wire, Proxy, Hops,
-            Inbound, Outbound, Intercept,
+            Players, Library, Metrics, Hermes, Proton, Matrix, Host, Vitals, Line, Wire, Proxy,
+            Hops, Inbound, Outbound, Intercept,
         ]
         .into_iter()
         .find_map(|chart| {

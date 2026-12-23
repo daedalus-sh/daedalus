@@ -4,7 +4,7 @@ use super::*;
 use daedalus_queries::loki::viewer::{
     tail::{Subscription, MAX_STREAMS},
     wire::{Range, Request as Query, OUTPUT},
-    Source, Window,
+    Level, Source, Window,
 };
 use hyper::{body::Frame, http::request::Parts, HeaderMap};
 use rand_core::{OsRng, RngCore};
@@ -24,6 +24,22 @@ struct Input {
     filter: String,
     window: Window,
     live: bool,
+    /// From and to, in Unix seconds: in place of `window`.
+    #[serde(default)]
+    between: Option<(u64, u64)>,
+    #[serde(default)]
+    levels: Vec<Level>,
+    /// How many lines there are, in place of the lines.
+    #[serde(default)]
+    count: bool,
+}
+impl Input {
+    fn range(&self) -> Range {
+        match self.between {
+            Some((from, to)) => Range::Between(from, to),
+            None => Range::History(self.window),
+        }
+    }
 }
 struct Session {
     headers: HeaderMap,
@@ -50,23 +66,37 @@ impl Session {
     async fn authorize(&self) -> Result<Option<String>> {
         self.gate.owner(&self.headers).await
     }
-    async fn page(&self, range: Range, end: u64) -> Option<daedalus_queries::loki::viewer::Page> {
-        let q = Query {
+    fn ask(&self, range: Range, count: bool) -> Query {
+        Query {
             source: self.input.source.clone(),
             filter: self.input.filter.clone(),
             range,
-        };
-        let id = nonce();
+            levels: self.input.levels.clone(),
+            count,
+        }
+    }
+    async fn answer(&self, q: &Query, end: u64, id: [u8; 16]) -> Option<Vec<u8>> {
         let frame = q.encode(&self.allowed, end, id)?;
-        let data = timeout(
+        timeout(
             Duration::from_secs(12),
             daily::read_fixed(self.socket.clone(), frame, OUTPUT),
         )
         .await
         .ok()?
-        .ok()?;
+        .ok()
+    }
+    async fn page(&self, range: Range, end: u64) -> Option<daedalus_queries::loki::viewer::Page> {
+        let (q, id) = (self.ask(range, false), nonce());
+        let data = self.answer(&q, end, id).await?;
         let page = q.verify(&self.allowed, end, id, &data)?;
         (self.authorize().await.ok()?? == self.owner).then_some(page)
+    }
+    async fn counts(&self, end: u64) -> Option<Vec<u8>> {
+        let (q, id) = (self.ask(self.input.range(), true), nonce());
+        let data = self.answer(&q, end, id).await?;
+        let counts = q.verify_counts(&self.allowed, end, id, &data)?;
+        (self.authorize().await.ok()?? == self.owner).then_some(())?;
+        serde_json::to_vec(&counts).ok()
     }
 }
 struct Tail {
@@ -165,14 +195,25 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
     if !session.input.source.permitted(&session.allowed) {
         return Ok(refuse(StatusCode::NOT_FOUND));
     }
+    let end = now().context("clock")?;
+    if session.input.count {
+        let Some(counts) = session.counts(end).await else {
+            return Ok(refuse(StatusCode::SERVICE_UNAVAILABLE));
+        };
+        return Ok(Response::builder()
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-content-type-options", "nosniff")
+            .body(full(counts))?);
+    }
+    // The past has no new lines.
+    if session.input.live && session.input.between.is_some() {
+        return Ok(refuse(StatusCode::BAD_REQUEST));
+    }
     let Ok(slot) = SLOTS.try_acquire() else {
         return Ok(refuse(StatusCode::TOO_MANY_REQUESTS));
     };
-    let end = now().context("clock")?;
-    let Some(page) = session
-        .page(Range::History(session.input.window), end)
-        .await
-    else {
+    let Some(page) = session.page(session.input.range(), end).await else {
         return Ok(refuse(StatusCode::SERVICE_UNAVAILABLE));
     };
     let mut first = serde_json::to_vec(&page)?;
@@ -224,6 +265,9 @@ mod tests {
                 filter: String::new(),
                 window: Window::Hour,
                 live: true,
+                between: None,
+                levels: vec![],
+                count: false,
             },
         }
     }

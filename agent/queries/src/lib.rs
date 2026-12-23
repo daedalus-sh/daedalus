@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 pub mod actions;
 pub mod app_status;
+pub mod broke;
 pub mod buildinfo;
 pub mod cloudflare;
 pub mod deploy;

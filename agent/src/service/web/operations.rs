@@ -120,6 +120,7 @@ fn absolute(name: &str) -> Option<PathBuf> {
 const HANDLERS: &[(&str, Handler)] = &[
     // What the machine runs, and how it is (card 7.7).
     ("runs.list", super::runs::list_entry),
+    ("runs.broke", super::broke::list_entry),
     ("runs.copies", super::copies::list_entry),
     ("runs.activity", super::activity::list_entry),
     ("runs.dates", super::ends::list_entry),

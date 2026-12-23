@@ -3,7 +3,7 @@
 //! controller. Neither label names nor regular expressions are caller data.
 use super::stream::labelled_ns;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_LINES: usize = 200;
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -18,6 +18,8 @@ pub enum Source {
     Unit(String),
     Job(String),
     Units(Family),
+    /// Every log at once. Only the lines of those the registry lists come out.
+    Home(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -48,6 +50,8 @@ impl Source {
             Self::Units(Family::Garage) => return Some(("unit", r"garage-.+\.service")),
             Self::Units(Family::System) => return Some(("unit", r"systemd-.+\.service")),
             Self::Units(Family::Notification) => return Some(("unit", "notify-email@.+")),
+            Self::Home(true) => return Some(("level", ".+")),
+            Self::Home(false) => return None,
         };
         (value.len() <= 255
             && value
@@ -59,11 +63,24 @@ impl Source {
                 .all(|c| c.is_ascii_alphanumeric() || b"._-@:\\".contains(&c)))
         .then_some((key, value.as_str()))
     }
+    fn family(&self) -> bool {
+        matches!(self, Self::Units(_) | Self::Home(_))
+    }
+    /// The log a stream belongs to. A container's own unit carries its lines
+    /// too, so the container decides.
+    pub fn of(labels: &BTreeMap<String, String>) -> Option<Self> {
+        let named = |key: &str| labels.get(key).filter(|v| !v.is_empty()).cloned();
+        named("container")
+            .map(Self::Container)
+            .or_else(|| named("unit").map(Self::Unit))
+            .or_else(|| named("job").map(Self::Job))
+            .or_else(|| named("stack").map(Self::Stack))
+    }
     /// In the registry, or one of many the registry names: an instance of a
     /// listed template (`job@monday.service` of `job@.service`), or a unit of a
     /// listed family.
     pub fn permitted(&self, allowed: &BTreeSet<Self>) -> bool {
-        if allowed.contains(self) {
+        if allowed.contains(self) || matches!(self, Self::Home(true)) {
             return true;
         }
         let Self::Unit(name) = self else {
@@ -105,6 +122,8 @@ impl Source {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Window {
+    #[serde(rename = "15m")]
+    Quarter,
     #[serde(rename = "1h")]
     Hour,
     #[serde(rename = "24h")]
@@ -117,6 +136,7 @@ pub enum Window {
 impl Window {
     fn seconds(self) -> u64 {
         match self {
+            Self::Quarter => 900,
             Self::Hour => 3600,
             Self::Day => 86400,
             Self::Week => 7 * 86400,
@@ -126,13 +146,15 @@ impl Window {
 }
 
 pub struct Read<'a> {
+    allowed: &'a BTreeSet<Source>,
     source: &'a Source,
     filter: &'a str,
+    levels: &'a [Level],
     end: u64,
     span: u64,
 }
 // Never pass arbitrary stream labels to the browser.
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     Trace,
@@ -160,6 +182,18 @@ impl Level {
             _ => return None,
         })
     }
+    /// The words `parse` reads as it.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Trace => "trace",
+            Self::Debug => "debug",
+            Self::Info => "info|information",
+            Self::Notice => "notice",
+            Self::Warn => "warn|warning",
+            Self::Error => "error|err",
+            Self::Fatal => "fatal|critical|crit|panic|alert|emerg",
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -171,6 +205,9 @@ pub struct Entry {
     pub shortened: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<Level>,
+    /// Which log it is from, in a read of every one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
 }
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -182,7 +219,7 @@ pub struct Page {
 impl<'a> Read<'a> {
     /// The caller supplies only the current actor's permitted sources.
     pub fn history(
-        allowed: &BTreeSet<Source>,
+        allowed: &'a BTreeSet<Source>,
         source: &'a Source,
         filter: &'a str,
         window: Window,
@@ -199,15 +236,38 @@ impl<'a> Read<'a> {
         end.checked_sub(span)?;
         end.checked_mul(1_000_000_000)?;
         Some(Self {
+            allowed,
             source,
             filter,
+            levels: &[],
             end,
             span,
         })
     }
+    /// Only the lines of these levels; none is all of them.
+    pub fn at(mut self, levels: &'a [Level]) -> Self {
+        self.levels = levels;
+        self
+    }
+    /// A part of the past the reader marked, at most a month long.
+    pub fn between(
+        allowed: &'a BTreeSet<Source>,
+        source: &'a Source,
+        filter: &'a str,
+        (start, end): (u64, u64),
+        now: u64,
+    ) -> Option<Self> {
+        let span = end.checked_sub(start)?;
+        if end > now || !(1..=Window::Month.seconds()).contains(&span) {
+            return None;
+        }
+        let mut read = Self::history(allowed, source, filter, Window::Hour, end)?;
+        read.span = span;
+        Some(read)
+    }
     /// Tail boundaries use whole Unix seconds, like the fixed query reader.
     pub fn interval(
-        allowed: &BTreeSet<Source>,
+        allowed: &'a BTreeSet<Source>,
         source: &'a Source,
         filter: &'a str,
         start: u64,
@@ -221,31 +281,50 @@ impl<'a> Read<'a> {
         read.span = span;
         Some(read)
     }
-    pub fn path(&self) -> String {
+    /// The lines it covers, as the store is asked for them.
+    fn lines(&self) -> String {
         let (label, value) = self.source.selector().expect("validated source");
-        let op = if matches!(self.source, Source::Units(_)) {
-            "=~"
-        } else {
-            "="
-        };
-        let mut query = format!("{{{label}{op}{}}}", serde_json::json!(value));
+        let op = if self.source.family() { "=~" } else { "=" };
+        let mut query = format!("{{{label}{op}{}", serde_json::json!(value));
+        if !self.levels.is_empty() {
+            let words: Vec<_> = self.levels.iter().map(|l| l.words()).collect();
+            query.push_str(&format!(", level=~\"(?i)({})\"", words.join("|")));
+        }
+        query.push('}');
         if !self.filter.is_empty() {
             query.push_str(&format!(" |= {}", serde_json::json!(self.filter)));
         }
+        query
+    }
+    pub fn path(&self) -> String {
+        let query = self.lines();
         format!("/loki/api/v1/query_range?query={}&start={}000000000&end={}000000000&direction=backward&limit={LIMIT}",crate::encode(&query),self.end-self.span,self.end)
     }
     pub fn project(&self, bytes: &[u8]) -> Option<Page> {
         let (key, _) = self.source.selector()?;
-        let mut rows = labelled_ns(
+        let every = matches!(self.source, Source::Home(_));
+        let rows = labelled_ns(
             bytes,
             self.end,
             self.span,
             LIMIT,
             MAX_BODY,
             |labels, line| {
-                if !self.source.matches(labels.get(key)?) || !line.contains(self.filter) {
+                if !line.contains(self.filter) {
                     return None;
                 }
+                let from = if every {
+                    // A log the viewer does not list is left out, not refused:
+                    // the store has no way to be asked for all but those.
+                    match Source::of(labels).filter(|s| s.permitted(self.allowed)) {
+                        Some(from) => Some(from),
+                        None => return Some(None),
+                    }
+                } else if self.source.matches(labels.get(key)?) {
+                    None
+                } else {
+                    return None;
+                };
                 // Validate every row before truncation. Redact entire lines before
                 // imposing a display limit, even where the limit splits a credential.
                 let mut clean = daedalus_redact::redact(line);
@@ -255,13 +334,15 @@ impl<'a> Read<'a> {
                 }
                 let shortened = at != clean.len();
                 clean.truncate(at);
-                Some((
-                    clean,
-                    shortened,
-                    labels.get("level").and_then(|v| Level::parse(v)),
-                ))
+                let level = labels.get("level").and_then(|v| Level::parse(v));
+                Some(Some((clean, shortened, level, from)))
             },
         )?;
+        let mut truncated = rows.len() > MAX_LINES;
+        let mut rows: Vec<_> = rows
+            .into_iter()
+            .filter_map(|(at, row)| Some((at, row?)))
+            .collect();
         rows.sort_by_key(|row| std::cmp::Reverse(row.0));
         if rows
             .first()
@@ -269,16 +350,16 @@ impl<'a> Read<'a> {
         {
             return None;
         }
-        let mut truncated = rows.len() > MAX_LINES;
         rows.truncate(MAX_LINES);
         let mut entries = Vec::with_capacity(rows.len());
         let mut budget = MAX_REPLY - 64;
-        for (at, (line, shortened, level)) in rows {
+        for (at, (line, shortened, level, source)) in rows {
             let entry = Entry {
                 at_ns: at.to_string(),
                 line,
                 shortened,
                 level,
+                source,
             };
             let len = serde_json::to_vec(&entry).ok()?.len() + 1;
             if len > budget {
@@ -293,6 +374,7 @@ impl<'a> Read<'a> {
     }
 }
 
+pub mod counts;
 pub mod tail;
 pub mod wire;
 #[cfg(test)]
@@ -361,6 +443,37 @@ mod tests {
         assert!(
             Read::history(&BTreeSet::from([bad.clone()]), &bad, "", Window::Hour, END).is_none()
         );
+    }
+    #[test]
+    fn every_log_at_once_leaves_out_what_the_registry_does_not_list() {
+        let allowed = BTreeSet::from([
+            Source::Container("web".into()),
+            Source::Unit("backup.service".into()),
+        ]);
+        let all = Source::Home(true);
+        let read = Read::history(&allowed, &all, "", Window::Quarter, END)
+            .unwrap()
+            .at(&[Level::Error, Level::Warn]);
+        assert!(read.path().contains(&crate::encode(
+            r#"{level=~".+", level=~"(?i)(error|err|warn|warning)"}"#
+        )));
+        let stream = |labels: serde_json::Value, ns: u64, line: &str| json!({"stream":labels,"values":[row(ns, line)]});
+        let bytes = json!({"status":"success","data":{"resultType":"streams","result":[
+            stream(json!({"container":"web","unit":"podman-web.service","level":"error"}), 1, "a"),
+            stream(json!({"container":"private","unit":"backup.service","level":"error"}), 2, "b"),
+            stream(json!({"unit":"backup.service","level":"warning"}), 3, "c"),
+            stream(json!({"unit":"podman-private.service","level":"warning"}), 4, "d"),
+        ]}});
+        let page = read.project(bytes.to_string().as_bytes()).unwrap();
+        let got: Vec<_> = page.entries.iter().map(|e| e.line.as_str()).collect();
+        assert_eq!(got, ["c", "a"]);
+        assert_eq!(
+            page.entries[1].source,
+            Some(Source::Container("web".into()))
+        );
+        assert!(Read::history(&allowed, &Source::Home(false), "", Window::Hour, END).is_none());
+        assert!(Read::between(&allowed, &all, "", (END - 90, END - 30), END).is_some());
+        assert!(Read::between(&allowed, &all, "", (END - 90, END + 1), END).is_none());
     }
     #[test]
     fn only_catalog_families_and_the_returned_unit_must_match() {
