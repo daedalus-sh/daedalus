@@ -61,7 +61,7 @@ export function PageHead({
           className={cn(
             mark === undefined ? 'col-span-full' : 'col-start-1 max-rail:col-span-full',
             place && 'max-rail:-mr-[100px]',
-            'mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-state text-muted-foreground',
+            'mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-pretty text-state text-muted-foreground',
           )}
         >
           {children}
