@@ -141,9 +141,14 @@ fn session_of(f: &SessionFile) -> Session {
 /// The credential clock from `.credentials.json`: four fields by name, and
 /// nothing else leaves the file.
 pub fn read_credentials(dir: &Path) -> Credentials {
+    credentials_or(dir, keychain_credentials)
+}
+
+/// The file's, or what `elsewhere` holds when there is no file.
+fn credentials_or(dir: &Path, elsewhere: impl FnOnce() -> Credentials) -> Credentials {
     let path = dir.join(".credentials.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return keychain_credentials();
+        return elsewhere();
     };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
         return Credentials {
@@ -255,7 +260,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("daedalus-claude-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("sessions")).unwrap();
-        assert!(!read_credentials(&dir).present);
+        // Not the keychain of the person whose machine runs the test.
+        assert!(!credentials_or(&dir, Credentials::default).present);
         assert!(read_session_files(&dir).is_empty());
 
         std::fs::write(

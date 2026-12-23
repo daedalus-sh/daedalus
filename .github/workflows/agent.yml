@@ -123,8 +123,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-    # GitHub's own machines, macOS too: a test waits for nobody's laptop.
-    runs-on: ${{ matrix.os }}
+    # macOS on the operator's own Mac for what is pushed to this repository
+    # (hosted ones are often unavailable); a pull request, which can carry
+    # outside code, keeps GitHub's.
+    runs-on: ${{ matrix.os == 'macos-latest' && github.event_name != 'pull_request' && fromJSON('["self-hosted","macOS","ARM64"]') || matrix.os }}
     defaults:
       run:
         working-directory: agent
@@ -145,13 +147,26 @@ jobs:
       # job here does.
       - name: Toolchain
         run: rustup toolchain install
+      # A Mac of one's own may have rustup without cargo on the PATH
+      # (Homebrew links only `rustup`): put the toolchain's own bin first.
+      - name: Toolchain on the PATH (macOS)
+        if: runner.os == 'macOS'
+        run: dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
       # macOS keeps $TMPDIR behind a symlink (/var -> /private/var), and the
       # controller's stores open SQLite with NOFOLLOW, so a test store under
       # it is refused. Give the tests a temporary directory with no symlink,
       # and a short one: a unix socket's path must fit in 104 bytes there.
+      # The agent's own directory is in it too, so that no test and no smoke
+      # run reads or writes the settings of an agent installed on that Mac.
       - name: Temporary directory without a symlink (macOS)
         if: runner.os == 'macOS'
-        run: echo "TMPDIR=$(mktemp -d /private/tmp/dci.XXXXXX)" >>"$GITHUB_ENV"
+        run: |
+          tmp="$(mktemp -d /private/tmp/dci.XXXXXX)"
+          mkdir "$tmp/agent"
+          {
+            echo "TMPDIR=$tmp"
+            echo "DAEDALUS_AGENT_DATA_DIR=$tmp/agent"
+          } >>"$GITHUB_ENV"
       # rust-toolchain.toml and rust-version name the same release, so every
       # build here is the MSRV build.
       - name: The toolchain is rust-version
@@ -240,11 +255,16 @@ jobs:
           # and the stored layout (dmg-layout.DS_Store).
           mnt="$(mktemp -d)"
           hdiutil attach -readonly -nobrowse -mountpoint "$mnt" "$pkg/daedalus-agent-macos.dmg" > /dev/null
+          trap 'hdiutil detach "$mnt" > /dev/null' EXIT
           test -d "$mnt/Daedalus Agent.app"
           [ "$(readlink "$mnt/Applications")" = /Applications ]
           test -f "$mnt/.background/background.png"
           test -f "$mnt/.DS_Store"
-          hdiutil detach "$mnt" > /dev/null
+      # The Mac stays after the job: nothing of it may.
+      - name: Remove the temporary directory (macOS)
+        if: always() && runner.os == 'macOS'
+        run: |
+          case "$TMPDIR" in /private/tmp/dci.*) rm -rf "$TMPDIR" ;; esac
 
   # The tag names the version; Cargo.toml must agree, or an agent would
   # install a release that reports a different version than its tag. And
