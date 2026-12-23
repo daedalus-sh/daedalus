@@ -1,21 +1,23 @@
+import { later } from '../../../../components/later'
 import type { NavIconName } from '../../../../components/nav-icon'
 import { isLightOs } from '../../../../lib/agent/light'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
-import { NodeBoardView } from './board'
-import { NodeBrowsersView } from './browsers'
-import { NodeBuildView } from './build'
 import { NodeDeviceView } from './device'
-import { NodeDisksView } from './disks'
-import { NodeGraphicsView } from './graphics'
-import { NodeHostView } from './host'
-import { NodeIosView } from './ios'
-import { NodeMacosView } from './macos'
-import { NodeMemoryView } from './memory'
 import { NoDocument } from './shared'
-import { NodeSoftwareView } from './software'
-import { NodeUpdatesView } from './updates'
 
 export { BoxHead, MachineHead } from './shared'
+
+const NodeBoardView = later(() => import('./board'), 'NodeBoardView')
+const NodeBrowsersView = later(() => import('./browsers'), 'NodeBrowsersView')
+const NodeBuildView = later(() => import('./build'), 'NodeBuildView')
+const NodeDisksView = later(() => import('./disks'), 'NodeDisksView')
+const NodeGraphicsView = later(() => import('./graphics'), 'NodeGraphicsView')
+const NodeHostView = later(() => import('./host'), 'NodeHostView')
+const NodeIosView = later(() => import('./ios'), 'NodeIosView')
+const NodeMacosView = later(() => import('./macos'), 'NodeMacosView')
+const NodeMemoryView = later(() => import('./memory'), 'NodeMemoryView')
+const NodeSoftwareView = later(() => import('./software'), 'NodeSoftwareView')
+const NodeUpdatesView = later(() => import('./updates'), 'NodeUpdatesView')
 
 // The System page for a machine that is not this box, drawn from the one
 // document its agent publishes — and shaped to the KIND of machine.

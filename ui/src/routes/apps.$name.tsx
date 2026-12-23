@@ -10,8 +10,8 @@ import {
 import { SetupLine } from '../components/apps/setup-line'
 import { type AppRecord, CHIP, SegmentPicker } from '../components/apps/shared'
 import { AppTabRow } from '../components/apps/tab-row'
-import { TabBody } from '../components/apps/tab-views'
 import { AppIcon, type AppState, StatePill } from '../components/controls'
+import { later } from '../components/later'
 import { Crumbs, PageHead } from '../components/page'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { useAction } from '../components/use-action'
@@ -29,6 +29,8 @@ import { useSite } from '../lib/site-context'
 import { STAGE_LABEL } from '../lib/stage'
 import { type Tone, toneStyle } from '../lib/tone'
 import { fetchApp, fetchAppTab, saveApp } from '../server/registry'
+
+const TabBody = later(() => import('../components/apps/tab-views'), 'TabBody')
 
 // Every tab this route can render. Two of them are conditional — `database`
 // only exists for an app with postgres and `vpn` only for one with an egress

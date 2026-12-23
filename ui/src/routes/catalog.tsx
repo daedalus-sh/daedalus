@@ -1,12 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
-
-import { CatalogPage } from '../components/catalog/catalog'
 import { GuardedAwait } from '../components/error'
+import { later } from '../components/later'
 import { Measure, PageHead } from '../components/page'
 import { BoardsSkeleton } from '../components/skeleton'
 import { known } from '../lib/known'
 import { fetchCatalog } from '../server/catalog'
 import { fetchModuleSwitches } from '../server/modules'
+
+const CatalogPage = later(
+  () => import('../components/catalog/catalog'),
+  'CatalogPage',
+  <BoardsSkeleton spans={[6, 6, 12]} />,
+)
 
 // The catalog (wave 6.6.6): what this box can install, what each entry needs
 // and the setup it asks of the operator. The entries are the controller's read

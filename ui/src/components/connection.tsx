@@ -48,7 +48,7 @@ const UPDATED: Words =
 /** "11:20", with the day once it is not today's. */
 export function asOfText(at: number, now = new Date()): string {
   const then = new Date(at)
-  const time = then.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const time = then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   if (then.toDateString() === now.toDateString()) return time
   return `${then.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
 }
@@ -88,7 +88,7 @@ function Notice({ words, link }: { words: Words; link: Link }) {
         <p className="m-0 text-foreground [font-weight:560]">
           {words.title}
           {link.asOf !== null && link.at !== 'updated' && (
-            <span className="text-muted-foreground [font-weight:400]">
+            <span className="whitespace-nowrap text-muted-foreground [font-weight:400]">
               {' '}
               · As of {asOfText(link.asOf)}
             </span>

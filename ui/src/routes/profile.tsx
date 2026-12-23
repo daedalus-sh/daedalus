@@ -1,10 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-
 import { GuardedAwait } from '../components/error'
+import { later } from '../components/later'
 import { Measure, PageHead } from '../components/page'
-import { ProfilePage } from '../components/profile'
 import { known } from '../lib/known'
 import { fetchOperator, fetchProfile } from '../server/profile'
+
+const ProfilePage = later(() => import('../components/profile'), 'ProfilePage')
 
 // The person, not the box: the Pocket ID account the signed-in operator uses
 // everywhere, and the one thing about them nix owns. Reached from the account

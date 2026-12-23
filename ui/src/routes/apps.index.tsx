@@ -1,14 +1,30 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { AppsList } from '../components/apps/apps-list'
-import { BuilderView } from '../components/apps/builder'
 import { GuardedAwait } from '../components/error'
+import { later } from '../components/later'
 import { PageHead } from '../components/page'
-import { ImagesView, PackagesView } from '../components/registries'
 import { BoardsSkeleton, RowsSkeleton } from '../components/skeleton'
 import { TabBar } from '../components/tabs'
 import { Button } from '../components/ui/button'
 import { fetchBuilderTab } from '../server/builds'
 import { fetchApps, fetchImagesTab, fetchPackagesTab } from '../server/registry'
+
+const ImagesView = later(
+  () => import('../components/registries'),
+  'ImagesView',
+  <BoardsSkeleton spans={[6, 6, 12]} />,
+)
+const PackagesView = later(
+  () => import('../components/registries'),
+  'PackagesView',
+  <BoardsSkeleton spans={[6, 6, 12]} />,
+)
+
+const BuilderView = later(
+  () => import('../components/apps/builder'),
+  'BuilderView',
+  <BoardsSkeleton spans={[6, 6, 12]} />,
+)
 
 // The app list. Every row joins three sources: the registry (Postgres — what
 // daedalus believes), the Nix manifest (what the box was actually built from,

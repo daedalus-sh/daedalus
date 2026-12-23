@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { AccessoryHead, BoardsPlaceholder, NodeHead, TabNav } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
+import { later } from '../components/later'
 import { MachinePicker } from '../components/machine-picker'
 import { ModuleBoards } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
@@ -21,7 +22,6 @@ import {
   nodeTabsFor,
   resolveNodeTab,
 } from '../modules/system/view/node'
-import { NodeClaudeView } from '../modules/system/view/node/claude'
 import { WatchSystemView } from '../modules/system/view/node/watch'
 import { fetchNodeClaudeFn } from '../server/claude'
 import {
@@ -32,6 +32,8 @@ import {
 } from '../server/machines'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 import { fetchTabStatus } from '../server/tab-status'
+
+const NodeClaudeView = later(() => import('../modules/system/view/node/claude'), 'NodeClaudeView')
 
 // One page per module, and a tab per subject inside it.
 //

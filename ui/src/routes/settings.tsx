@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { later } from '../components/later'
 
 import { Measure, PageHead } from '../components/page'
 import { SiteDiff } from '../components/settings/site-diff'
-import { SettingsTabBody } from '../components/settings/tab-body'
 import { useGithubLanding } from '../components/settings/use-github-landing'
 import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
@@ -23,6 +23,8 @@ import {
   fetchZones,
 } from '../server/settings'
 import { fetchSiteEdit, fetchSiteState } from '../server/site'
+
+const SettingsTabBody = later(() => import('../components/settings/tab-body'), 'SettingsTabBody')
 
 // Settings — what this box IS, as opposed to what it runs.
 //
