@@ -10,7 +10,9 @@ import {
   Gamepad2,
   Hammer,
   HardDrive,
+  History,
   House,
+  Inbox,
   Layers,
   LayoutGrid,
   type LucideIcon,
@@ -28,6 +30,7 @@ import {
   SlidersHorizontal,
   Sofa,
   Sparkles,
+  TriangleAlert,
   UserRound,
   Users,
 } from 'lucide-react'
@@ -75,7 +78,17 @@ const item = (
 ): Item => ({ id, label, icon, words, pages })
 
 export const PLACES: readonly Place[] = [
-  { id: 'home', label: 'Home', icon: House, items: [item('home', 'Home', House, 'start', ['/'])] },
+  {
+    id: 'home',
+    label: 'Home',
+    icon: House,
+    items: [
+      item('home', 'Home', House, 'start', ['/']),
+      item('problems', 'Problems', TriangleAlert, 'wrong broken down failed fault', ['/problems']),
+      item('waiting', 'Waiting for you', Inbox, 'to do pending', ['/waiting']),
+      item('lately', 'Lately', History, 'activity', ['/lately']),
+    ],
+  },
   {
     id: 'apps',
     label: 'Apps',
@@ -227,6 +240,17 @@ const REST: Record<string, readonly [PlaceId, string]> = {
 /** Pages with an address of their own. */
 const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string }> = {
   '/': { label: 'Home', to: { to: '/' } },
+  '/problems': { label: 'Problems', to: { to: '/problems' }, words: 'health error muted' },
+  '/waiting': {
+    label: 'Waiting for you',
+    to: { to: '/waiting' },
+    words: 'ends expire expiry renew domain certificate key approve restart setup',
+  },
+  '/lately': {
+    label: 'Lately',
+    to: { to: '/lately' },
+    words: 'happened history changes updated deployed news',
+  },
   '/devices': { label: 'All devices', to: { to: '/devices' } },
   '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
   '/logs': {

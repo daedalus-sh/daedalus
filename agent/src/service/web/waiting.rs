@@ -203,7 +203,7 @@ async fn list(ctx: &Context) -> Result<WaitingList, OpError> {
         things.push(waits(
             WaitingKind::Restart,
             "Restart",
-            "The new system starts with the next restart",
+            "A new system starts with it",
         ));
     }
     match computers {

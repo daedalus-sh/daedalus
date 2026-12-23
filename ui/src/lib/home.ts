@@ -1,0 +1,281 @@
+import type { NavigateOptions } from '@tanstack/react-router'
+import type {
+  Concern,
+  Happened,
+  Owner,
+  Verdict,
+  Waiting,
+  WaitingKind,
+} from '../host/controller/generated'
+import type { ModuleManifest } from './modules/manifest'
+import { allPages, type Page, type PlaceId, placeOf } from './places'
+
+// What Home says of the controller's answers: the words of a row, and the page each leads to.
+
+const page = (key: string, modules: readonly ModuleManifest[]): Page | undefined =>
+  allPages(modules).find((p) => p.key === key)
+
+const app = (name: string, tab = 'overview'): NavigateOptions =>
+  ({ to: '/apps/$name', params: { name }, search: { tab } }) as NavigateOptions
+const machine = (id: string): NavigateOptions =>
+  ({
+    to: '/c/$category',
+    params: { category: 'system' },
+    search: { machine: id },
+  }) as NavigateOptions
+
+/** The page of a module: the first that is about it, in the order of the map. */
+export function pageOfModule(id: string, modules: readonly ModuleManifest[]): Page | undefined {
+  const about = allPages(modules).filter((p) => p.fronts.includes(id))
+  // One that is about it alone says more than one it shares.
+  return about.sort((a, b) => a.fronts.length - b.fronts.length)[0]
+}
+
+const pageOf = (o: Owner | null, modules: readonly ModuleManifest[]): Page | undefined => {
+  if (o === null) return undefined
+  if (o.kind === 'daedalus') return page('system/updates', modules)
+  if (o.kind === 'os') return page('system/host', modules)
+  return o.kind === 'module'
+    ? (pageOfModule(o.id, modules) ?? pageOfModule(o.id.replace(/-mcp$/, ''), modules))
+    : undefined
+}
+
+/** Where a service is looked at, null when it has no page of its own. */
+export function ownerTo(
+  o: Owner | null,
+  modules: readonly ModuleManifest[],
+): NavigateOptions | null {
+  if (o?.kind === 'app') return app(o.id)
+  return pageOf(o, modules)?.to ?? null
+}
+
+const KEEPS: Record<Concern['kind'], string> = {
+  service: '/logs',
+  unit: '/logs',
+  alert: 'monitoring/alerts',
+  disk: 'system/disks',
+  backup: 'system/backups',
+  job: 'monitoring/jobs',
+  computer: '/devices',
+}
+
+type Seen = { to: NavigateOptions; place: PlaceId; label: string }
+
+/** Where what is wrong is looked at. */
+export function concernTo(c: Concern, v: Verdict, modules: readonly ModuleManifest[]): Seen {
+  if (c.owner?.kind === 'app') return { to: app(c.owner.id), place: 'apps', label: 'See the app' }
+  const computer = c.kind === 'computer' ? v.computers.find((x) => x.name === c.name) : undefined
+  if (computer !== undefined)
+    return { to: machine(computer.id), place: 'devices', label: 'See the computer' }
+  // A pool's own trouble is its space, a drive's its health.
+  const drive = /^(\/dev\/)?(sd|nvme)/.test(c.name)
+  const keeps = c.kind === 'disk' && !drive ? 'system/pools' : KEEPS[c.kind]
+  const at = pageOf(c.owner, modules) ?? page(keeps, modules) ?? page('/logs', modules)
+  if (at === undefined) return { to: { to: '/logs' }, place: 'server', label: 'See its logs' }
+  if (at.key === '/logs')
+    return {
+      to: { to: '/logs', search: { find: c.name } } as NavigateOptions,
+      place: 'server',
+      label: 'See its logs',
+    }
+  return { to: at.to, place: placeOf(at.key)[0].id, label: `See ${at.label}` }
+}
+
+export type PlaceDots = Partial<Record<PlaceId, { tone: 'warn' | 'bad'; label: string }>>
+
+/** The bar's dots, from the one verdict: Home for the whole, a place for what is looked at there. */
+export function placeDots(v: Verdict | null, modules: readonly ModuleManifest[]): PlaceDots {
+  const dots: PlaceDots = {}
+  for (const c of v?.home.concerns ?? []) {
+    const { place } = concernTo(c, v as Verdict, modules)
+    const tone = c.status === 'down' ? 'bad' : 'warn'
+    const label = `${c.name}: ${c.says}`
+    for (const id of ['home', place] as const)
+      if (dots[id] === undefined || (tone === 'bad' && dots[id].tone === 'warn'))
+        dots[id] = { tone, label }
+  }
+  return dots
+}
+
+/* ── what happened ────────────────────────────────────────────────────── */
+
+const named = (e: Happened): string => {
+  const [first, ...rest] = e.about
+  if (first === undefined) return e.kind === 'settings' ? 'Settings' : 'Server'
+  const name = first.owner?.name ?? first.name
+  return rest.length === 0 ? name : `${name} and ${String(rest.length)} more`
+}
+const VERSION = /^v?\d+\.\d/
+
+/** A row of what happened: what it was about, then what of it. */
+export function lineOf(e: Happened): { name: string; what: string } {
+  const name = named(e)
+  const what = (() => {
+    const to = e.about.length === 1 ? e.about[0]?.to : null
+    switch (`${e.kind} ${e.went}`) {
+      case 'update done':
+        return to != null && VERSION.test(to) ? `Updated to ${to.split('@')[0] ?? to}` : 'Updated'
+      case 'update failed':
+        return 'The update failed'
+      case 'update going':
+        return 'Updating'
+      case 'deploy done':
+        return 'A new version went live'
+      case 'deploy failed':
+        return 'The new version did not answer'
+      case 'build done':
+        return 'A new version was built'
+      case 'build failed':
+        return 'A build failed'
+      case 'build going':
+        return 'A new version is being built'
+      case 'computer done':
+        return 'Joined'
+      case 'restart done':
+        return e.about.length === 0 ? 'Started' : 'Stopped, and was started again'
+      case 'settings done':
+        return 'Changes applied'
+      default:
+        return e.says
+    }
+  })()
+  return { name, what }
+}
+
+/**
+ * What happened, without the build of a version whose going live is listed too: that is one thing to
+ * a person. The app's own What changed has both.
+ */
+export function told(events: readonly Happened[]): Happened[] {
+  const version = (e: Happened) => `${e.about[0]?.name ?? ''} ${e.about[0]?.to ?? ''}`
+  const live = new Set(events.filter((e) => e.kind === 'deploy').map(version))
+  return events.filter((e) => !(e.kind === 'build' && e.went === 'done' && live.has(version(e))))
+}
+
+export type Told = 'all' | 'updates' | 'apps' | 'settings'
+export const TOLD: readonly { value: Told; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'updates', label: 'Updates' },
+  { value: 'apps', label: 'Your apps' },
+  { value: 'settings', label: 'Settings' },
+]
+export function isTold(e: Happened, as: Told): boolean {
+  if (as === 'updates') return e.kind === 'update'
+  if (as === 'apps') return e.kind === 'build' || e.kind === 'deploy'
+  return as === 'all' || e.kind === 'settings'
+}
+
+export function happenedTo(
+  e: Happened,
+  modules: readonly ModuleManifest[],
+): NavigateOptions | null {
+  const [first] = e.about
+  const name = first?.owner?.kind === 'app' ? first.owner.id : first?.name
+  switch (e.kind) {
+    case 'build':
+      return name === undefined || e.id === null
+        ? null
+        : { to: '/apps/$name/builds/$id', params: { name, id: e.id } }
+    case 'deploy':
+      return name === undefined ? null : app(name, 'deployments')
+    case 'computer':
+      return e.id === null ? { to: '/devices' } : machine(e.id)
+    case 'settings':
+      return page('settings:repository', modules)?.to ?? null
+    default:
+      return (
+        ownerTo(first?.owner ?? null, modules) ??
+        page(e.kind === 'update' ? 'system/updates' : 'system/host', modules)?.to ??
+        null
+      )
+  }
+}
+
+/* ── what waits ───────────────────────────────────────────────────────── */
+
+export const WAITS: readonly { title: string; kinds: readonly WaitingKind[] }[] = [
+  { title: 'Next restart', kinds: ['restart'] },
+  { title: 'Someone asks', kinds: ['computer'] },
+  { title: 'Ready', kinds: ['updates', 'changes'] },
+  { title: 'Ends soon', kinds: ['ends'] },
+  { title: 'To finish', kinds: ['setup'] },
+]
+
+/** What one waiting thing is, and the one thing to do about it. */
+export function waitingAbout(
+  w: Waiting,
+  modules: readonly ModuleManifest[],
+): { is: string; act: string; to: NavigateOptions | null } {
+  const at = (key: string) => page(key, modules)?.to ?? null
+  switch (w.kind) {
+    case 'restart':
+      return {
+        is: 'A new system is installed, and part of it only starts with the server. Everything runs as before until then.',
+        act: 'Open the server',
+        to: at('system/host'),
+      }
+    case 'computer':
+      return {
+        is: 'It runs Daedalus and wants to join. Let it in only if it is yours.',
+        act: 'Look at it',
+        to: at('settings:machines'),
+      }
+    case 'updates':
+      return {
+        is: 'Newer versions are out. Nothing is updated until you say so.',
+        act: 'Open Updates',
+        to: at('system/updates'),
+      }
+    case 'changes':
+      return {
+        is: 'You changed settings that are saved and not in use yet.',
+        act: 'Show the changes',
+        to: null,
+      }
+    case 'ends':
+      return {
+        is: 'It has an end, and stops working then.',
+        act: w.owner?.kind === 'module' ? `Open ${w.owner.name}` : 'Open Accounts',
+        to: (w.owner?.kind === 'module' && ownerTo(w.owner, modules)) || at('settings:accounts'),
+      }
+    case 'setup':
+      return {
+        is: 'It is on, and one step of setting it up is still to do.',
+        act: 'Open Add apps',
+        to: { to: '/catalog' },
+      }
+  }
+}
+
+/* ── moments ──────────────────────────────────────────────────────────── */
+
+const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** "Today", "Yesterday", "20 Dec", with the year once it is another one. */
+export function dayOf(at: number, now: number): string {
+  const then = new Date(at * 1000)
+  const days = Math.round((day(new Date(now)) - day(then)) / 86_400_000)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const year = then.getFullYear() !== new Date(now).getFullYear()
+  const month = then.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3)
+  return `${String(then.getDate())} ${month}${year ? ` ${String(then.getFullYear())}` : ''}`
+}
+export const timeOf = (at: number): string =>
+  new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+/** The time of today, the day of before. */
+export const whenOf = (at: number, now: number): string => {
+  const d = dayOf(at, now)
+  return d === 'Today' ? timeOf(at) : d
+}
+
+/* ── what could not be read ───────────────────────────────────────────── */
+
+export const UNREAD: Record<Verdict['home']['unread'][number], string> = {
+  addresses: 'Whether each address answers',
+  alerts: 'the alerts',
+  jobs: 'the scheduled jobs',
+  disks: 'the disks and second copies',
+  computers: 'the computers',
+  changes: 'what is changing now',
+}

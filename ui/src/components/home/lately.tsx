@@ -1,0 +1,74 @@
+import {
+  ArrowDownToLine,
+  Hammer,
+  type LucideIcon,
+  Monitor,
+  RotateCw,
+  SlidersHorizontal,
+} from 'lucide-react'
+import type { Happened, HappenedKind } from '../../host/controller/generated'
+import { happenedTo, lineOf } from '../../lib/home'
+import { useModules } from '../tab-status'
+import { Dot } from '../viz'
+import { Face, Row, Rows } from './rows'
+
+const ICON: Record<HappenedKind, LucideIcon> = {
+  update: ArrowDownToLine,
+  build: Hammer,
+  deploy: Hammer,
+  settings: SlidersHorizontal,
+  restart: RotateCw,
+  computer: Monitor,
+}
+
+/** What happened, the newest first. `full` also says all it was about, why it failed and who asked. */
+export function LatelyRows({
+  events,
+  when,
+  full = false,
+}: {
+  events: readonly Happened[]
+  when: (at: number) => string
+  full?: boolean
+}) {
+  const modules = useModules()
+  return (
+    <Rows label="Lately">
+      {events.map((e) => {
+        const { name, what } = lineOf(e)
+        const more = full ? rest(e) : ''
+        return (
+          <Row
+            key={`${e.kind} ${String(e.at)} ${e.id ?? ''} ${name}`}
+            to={happenedTo(e, modules)}
+            face={<Face owner={e.about[0]?.owner ?? null} icon={ICON[e.kind]} />}
+            name={name}
+            what={
+              e.went === 'failed' ? (
+                <>
+                  <Dot state="bad" className="mr-2" />
+                  {what}
+                </>
+              ) : (
+                what
+              )
+            }
+            {...(more === '' ? {} : { more })}
+            value={when(e.at)}
+          />
+        )
+      })}
+    </Rows>
+  )
+}
+
+function rest(e: Happened): string {
+  const many =
+    e.about.length > 1
+      ? e.about
+          .map((a) => `${a.owner?.name ?? a.name}${a.to === null ? '' : ` ${a.to}`}`)
+          .join(', ')
+      : ''
+  const who = e.who === null ? '' : `Asked by ${e.who.name}`
+  return [e.why ?? '', many, who].filter(Boolean).join('. ')
+}

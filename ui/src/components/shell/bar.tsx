@@ -4,8 +4,9 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Account } from '../../core/settings/types'
 import { client } from '../../lib/client'
 import { cn } from '../../lib/cn'
+import type { PlaceDots } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
-import { PLACES, type PlaceId } from '../../lib/places'
+import { PLACES } from '../../lib/places'
 import type { ThemeChoice } from '../../lib/theme'
 import { AccountMenu } from '../account-menu'
 import { AppIcon } from '../controls'
@@ -16,8 +17,6 @@ import { BarTip, useBarTip } from './tip'
 
 // The left bar. The four places never move; what the page is inside of stands under them, with its
 // items. Folded, it is a column of the same icons and each says its name under the pointer.
-
-export type PlaceDots = Partial<Record<PlaceId, { tone: 'warn' | 'bad'; label: string }>>
 
 /** One line of the bar. */
 export const NAV = cn(

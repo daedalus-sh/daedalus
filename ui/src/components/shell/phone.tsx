@@ -3,12 +3,12 @@ import { ChevronLeft, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Account } from '../../core/settings/types'
 import { cn } from '../../lib/cn'
+import type { PlaceDots } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { PLACES } from '../../lib/places'
 import type { ThemeChoice } from '../../lib/theme'
 import { AccountMenu } from '../account-menu'
 import { Dot } from '../viz'
-import type { PlaceDots } from './bar'
 import { type Open, rootOf } from './open'
 
 // The frame on a phone: the four places at the bottom, and on top the way back with the page's name

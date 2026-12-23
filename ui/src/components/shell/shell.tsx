@@ -1,18 +1,18 @@
 import { useRouterState } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Account } from '../../core/settings/types'
+import { placeDots } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import type { ThemeChoice } from '../../lib/theme'
 import { ConnectionNotice } from '../connection'
 import { ControllerBanner } from '../controller-banner'
 import { EngineOverrideBanner } from '../engine-override-banner'
+import { useVerdict } from '../home/reads'
 import { PendingApplyBar } from '../pending-apply-bar'
 import { Bar } from './bar'
-import { placeDots } from './dots'
 import { useOpen } from './open'
 import { PhonePlaces, PhoneTop } from './phone'
 import { Search } from './search'
-import { useBadges } from './use-badges'
 import { useBar } from './use-bar'
 import { useKeys } from './use-keys'
 
@@ -37,8 +37,8 @@ export function Shell({
   const path = useRouterState({ select: (s) => s.location.href })
   const open = useOpen(modules)
   const { peek, toggle, close } = useBar(path)
-  const badges = useBadges()
-  const dots = useMemo(() => placeDots(badges), [badges])
+  const { value: verdict } = useVerdict()
+  const dots = useMemo(() => placeDots(verdict, modules), [verdict, modules])
   const [searching, setSearching] = useState(false)
   const search = useCallback(() => setSearching(true), [])
   useKeys({ open, modules, peek, fold: toggle, unpeek: close, search: setSearching })
