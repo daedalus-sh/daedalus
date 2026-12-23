@@ -131,7 +131,7 @@ export function Updated() {
               >
                 <button
                   type="button"
-                  onClick={() => setOpen(l.key)}
+                  onClick={() => setOpen(open === l.key ? null : l.key)}
                   className={cn(
                     TABLE_LINK,
                     'flex min-w-0 cursor-pointer items-center gap-[11px] border-0 bg-transparent p-0 text-left',

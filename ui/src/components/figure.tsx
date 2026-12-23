@@ -80,7 +80,7 @@ export function Level({
       to={last < 1 ? undefined : 'Now'}
     >
       <div
-        className="relative"
+        className="relative select-none"
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           setAt(Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width) * last))))

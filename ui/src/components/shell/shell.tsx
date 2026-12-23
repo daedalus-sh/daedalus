@@ -13,6 +13,7 @@ import { Bar } from './bar'
 import { useOpen } from './open'
 import { PhonePlaces, PhoneTop } from './phone'
 import { Search } from './search'
+import { Tips } from './tips'
 import { useBar } from './use-bar'
 import { useKeys } from './use-keys'
 
@@ -83,6 +84,7 @@ export function Shell({
         </div>
         <PendingApplyBar />
       </main>
+      <Tips />
       <PhonePlaces open={open} modules={modules} dots={dots} />
     </>
   )

@@ -47,7 +47,7 @@ export function Level({
         {read !== undefined ? `${when}: ${say(read)}` : most !== null ? `Peak ${say(most)}` : ' '}
       </p>
       <div
-        className="relative"
+        className="relative select-none"
         onPointerMove={line.length > 1 ? move : undefined}
         onPointerLeave={() => setAt(null)}
       >

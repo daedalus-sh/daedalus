@@ -94,3 +94,15 @@
     border-color: var(--border);
   }
 }
+
+/* A note on what a figure means, wherever no panel folds it behind its ⓘ. */
+@layer components {
+  .explain {
+    max-width: 44rem;
+    margin-top: 0.75rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-note);
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+}

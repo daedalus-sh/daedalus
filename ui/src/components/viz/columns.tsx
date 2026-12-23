@@ -35,17 +35,18 @@ export function Columns({
   const max = Math.max(...points.map((p) => p.value), 0.0001)
   const fill = (tone !== undefined && FILL[tone]) || 'var(--chart-1)'
   return (
-    <div className="flex w-full items-end gap-0.5 border-input border-b" style={{ height }}>
+    <div className="flex w-full select-none items-end border-input border-b" style={{ height }}>
       {points.map((p, i) => {
         const failed = Math.min(Math.max(p.failed ?? 0, 0), p.value)
         return (
           <div
             key={`${p.label}-${String(i)}`}
-            className="group flex h-full min-w-0 max-w-[1.625rem] flex-1 items-end"
+            data-tip-now=""
+            className="group flex h-full min-w-0 max-w-[1.625rem] flex-1 items-end rounded-t-[3px] px-px hover:bg-foreground/[0.05]"
             title={`${p.label}: ${columnText(p, failed)}`}
           >
             <span
-              className="flex w-full flex-col justify-end overflow-hidden rounded-t-[3px] group-hover:opacity-75"
+              className="flex w-full flex-col justify-end overflow-hidden rounded-t-[3px]"
               style={{
                 // An empty bucket is a gap; a small one is still seen.
                 height: p.value === 0 ? 0 : `max(2px, ${String((p.value / max) * 100)}%)`,

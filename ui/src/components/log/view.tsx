@@ -256,7 +256,7 @@ function Reader({
           marks={marks}
           picked={look.between === null ? null : [look.between[0], look.between[1]]}
           onPick={(between) => {
-            onLive(false)
+            if (between !== null) onLive(false)
             onLook({ between })
           }}
         />
@@ -295,7 +295,7 @@ function Reader({
                 {`${p.not ? 'Not ' : ''}${p.key === 'answer' || p.key === 'asked' ? '' : `${p.key} `}${p.value}`}
               </Chosen>
             ))}
-            {narrowed && (
+            {picks.length + look.levels.length + (look.between === null ? 0 : 1) > 1 && (
               <Button variant="ghost" size="sm" onClick={clear}>
                 Clear
               </Button>
@@ -338,7 +338,7 @@ function Reader({
               source={source}
               find={look.find}
               open={open}
-              onOpen={setOpen}
+              onOpen={(one) => setOpen((was) => (was === one ? null : one))}
               busy={read.state === 'reading'}
             />
           )}

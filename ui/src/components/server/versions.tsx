@@ -230,7 +230,7 @@ function Table({
           >
             <button
               type="button"
-              onClick={() => setOpen(p.key)}
+              onClick={() => setOpen(open === p.key ? null : p.key)}
               className={cn(
                 TABLE_LINK,
                 'flex min-w-0 cursor-pointer items-center gap-[11px] border-0 bg-transparent p-0 text-left',

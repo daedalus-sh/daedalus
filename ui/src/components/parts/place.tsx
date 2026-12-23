@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { PlaceHead } from '../place-head'
-import { ActionSlot, PartsBlock, PartsPage, StateSlot } from './host'
+import { ActionSlot, PartsBlock, PartsPage, STATE, StateSlot } from './host'
 
 /** A page of the Server place: its head, what it shows, and last what it is made of. */
 export function ServerPage({
@@ -32,11 +32,7 @@ export function ServerPage({
           </>
         }
       >
-        {state !== undefined && (
-          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 max-rail:mr-1 after:text-faint after:content-['·'] max-rail:after:hidden!">
-            {state}
-          </span>
-        )}
+        {state !== undefined && <span className={STATE}>{state}</span>}
         <StateSlot />
       </PlaceHead>
       {children}

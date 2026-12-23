@@ -105,7 +105,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
                   <button
                     type="button"
                     aria-pressed={open === w.id}
-                    onClick={() => setOpen(w.id)}
+                    onClick={() => setOpen(open === w.id ? null : w.id)}
                     className={cn(
                       TABLE_LINK,
                       'min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-semibold text-foreground',

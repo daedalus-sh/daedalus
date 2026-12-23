@@ -39,14 +39,13 @@ function useSlot(slot: Slot) {
   return useMemo(() => (el: HTMLElement | null) => put?.(slot, el), [put, slot])
 }
 
+/** One part of the state line: a dot stands after it only when it says something and more follows. */
+export const STATE =
+  "inline-flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden after:text-faint [:root:has(#everything_li)_&:not(:empty)]:after:content-['·'] max-rail:mr-1 max-rail:after:hidden!"
+
 /** Where the state line lands: a child of the page's head. */
 export function StateSlot() {
-  return (
-    <span
-      ref={useSlot('state')}
-      className="inline-flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden after:text-faint [:root:has(#everything_li)_&:not(:empty)]:after:content-['·'] max-rail:mr-1 max-rail:after:hidden!"
-    />
-  )
+  return <span ref={useSlot('state')} className={STATE} />
 }
 /** Where the page's way out lands, right of its title. One: the first of them. */
 export function ActionSlot() {

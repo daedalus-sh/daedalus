@@ -74,7 +74,13 @@ export function Infrastructure({
         <Section title="One job, one program">
           <Rows label="Jobs of the server">
             {jobs.map((j) => (
-              <Job key={j} job={j} roles={roles} switches={switches} onOpen={() => setOpen(j)} />
+              <Job
+                key={j}
+                job={j}
+                roles={roles}
+                switches={switches}
+                onOpen={() => setOpen(open === j ? null : j)}
+              />
             ))}
           </Rows>
         </Section>

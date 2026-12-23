@@ -116,7 +116,7 @@ export function Running() {
                     TABLE_LINK,
                     'cursor-pointer border-0 bg-transparent p-0 text-left',
                   )}
-                  onClick={() => setOpen(key(r))}
+                  onClick={() => setOpen(open === key(r) ? null : key(r))}
                 >
                   {runName(r)}
                 </button>

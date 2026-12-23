@@ -103,7 +103,7 @@ function Door({
         {!shut && (
           <span
             aria-hidden="true"
-            className="absolute top-[calc(50%-17px)] -left-[3px] h-[34px] w-1 bg-background before:absolute before:-top-0.5 before:-left-[3px] before:h-0.5 before:w-2.5 before:rounded-px before:bg-foreground after:absolute after:-bottom-0.5 after:-left-[3px] after:h-0.5 after:w-2.5 after:rounded-px after:bg-foreground"
+            className="absolute top-[calc(50%-17px)] -left-[3px] h-[34px] w-1 bg-background before:absolute before:-top-0.5 before:-left-[3px] before:h-0.5 before:w-2.5 before:rounded-[1px] before:bg-foreground after:absolute after:-bottom-0.5 after:-left-[3px] after:h-0.5 after:w-2.5 after:rounded-[1px] after:bg-foreground"
           />
         )}
         {children}
