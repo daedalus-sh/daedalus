@@ -183,7 +183,6 @@ export type AppDetailRecord = {
   railpackEnv: Record<string, string>
   githubRepoId: number | null
   updatedAt: string
-  envVars: { key: string; value: string; note: string | null }[]
   tasks: { id: string; schedule: string; command: string[]; timeoutSec: number }[]
 }
 
@@ -277,7 +276,7 @@ export type AppTabData =
     }
   | { kind: 'access'; access: AppAccess }
   | { kind: 'secrets'; env: EnvPayload; secrets: AppSecretKey[] }
-  | { kind: 'variables'; secrets: AppSecretKey[] }
+  | { kind: 'variables'; vars: RegistryVar[]; secrets: AppSecretKey[] }
   | { kind: 'logs' }
   | { kind: 'database'; database: AppDatabase }
   | { kind: 'vpn'; vpn: AppVpn }

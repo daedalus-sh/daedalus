@@ -1067,6 +1067,19 @@ pub trait DetailHost: SetupHost {
     fn workspace_root_env(&mut self) -> Option<String>;
 }
 
+/// The variables an app was given, in its order. Asked for by themselves: the
+/// app's own answer is kept on devices, and these are not.
+pub fn variables(r: &App) -> OJson {
+    let one = |e: &EnvRow| {
+        OJson::obj(vec![
+            ("key", OJson::str(&e.key)),
+            ("value", OJson::str(&e.value)),
+            ("note", OJson::opt_str(e.note.as_deref())),
+        ])
+    };
+    OJson::Array(r.env_vars.iter().map(one).collect())
+}
+
 /// `loadAppDetail`: the app page's frame; None for a name the registry does
 /// not know.
 pub fn detail(host: &mut dyn DetailHost, name: &str) -> Option<OJson> {
@@ -1155,21 +1168,6 @@ pub fn detail(host: &mut dyn DetailHost, name: &str) -> Option<OJson> {
         ("railpackEnv", r.railpack_env.clone()),
         ("githubRepoId", opt_int(r.github_repo_id)),
         ("updatedAt", OJson::str(&r.updated_at)),
-        (
-            "envVars",
-            OJson::Array(
-                r.env_vars
-                    .iter()
-                    .map(|e| {
-                        OJson::obj(vec![
-                            ("key", OJson::str(&e.key)),
-                            ("value", OJson::str(&e.value)),
-                            ("note", OJson::opt_str(e.note.as_deref())),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
         ("tasks", OJson::Array(r.tasks.iter().map(task).collect())),
     ]);
     let mut out = Vec::new();

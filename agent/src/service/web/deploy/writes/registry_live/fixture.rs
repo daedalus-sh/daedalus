@@ -363,6 +363,7 @@ async fn mcp_reads() -> Result<()> {
     let detail = read("apps.get", json!({"app":"demo"})).await?;
     assert!(detail.is_object(), "{detail}");
     assert_eq!(detail["app"]["name"], "demo");
+    assert!(detail["app"]["envVars"].is_array(), "{detail}");
     assert_eq!(list["apps"][0]["status"]["state"], "unknown");
     assert_eq!(list["apps"][0]["status"], detail["status"]);
     for item in [&list, &detail] {
