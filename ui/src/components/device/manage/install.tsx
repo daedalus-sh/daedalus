@@ -7,7 +7,7 @@ import type { ControllerView } from '../../../lib/dashboard/machines'
 import { MONO } from '../../settings/shared'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../../tokens'
 import { Button } from '../../ui/button'
-import { Wrong } from '../kit'
+import { Fold, Wrong } from '../kit'
 
 // How a computer joins: one line per system, carrying the server's address and the fingerprint of its
 // key, so the computer trusts that key from its first connection. The line runs as root, so it is
@@ -114,10 +114,7 @@ export function Install({ controller }: { controller: ControllerView }) {
         </ol>
       )}
       {pinned !== null && (
-        <details className="text-ui text-muted-foreground">
-          <summary className="cursor-pointer py-1 text-foreground max-rail:min-h-11 max-rail:py-3">
-            Daedalus is installed there already
-          </summary>
+        <Fold title="Daedalus is installed there already" className="text-muted-foreground">
           <div className="mt-2 flex flex-col gap-3">
             <p className="m-0">Open it and paste the server’s key:</p>
             <CopyLine command={pinned.fingerprint} label="server’s key" />
@@ -132,7 +129,7 @@ export function Install({ controller }: { controller: ControllerView }) {
               key.
             </p>
           </div>
-        </details>
+        </Fold>
       )}
     </div>
   )

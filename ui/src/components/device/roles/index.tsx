@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '../../../lib/cn'
 import type { MachinesData } from '../../../lib/dashboard/machines'
@@ -56,6 +57,8 @@ function reported(
   }
 }
 
+const NOTE = '@min-[44rem]/page:absolute @min-[44rem]/page:top-full @min-[44rem]/page:mt-0.5'
+
 /** One computer's switch for one feature, and why it is not simply on or off. */
 function Cell({
   feature,
@@ -89,7 +92,8 @@ function Cell({
   return (
     <li
       className={cn(
-        'flex min-w-0 flex-col items-center justify-center gap-0.5 text-center text-note text-muted-foreground',
+        // What it says stands under the switch without moving it off the row's line.
+        'relative flex min-w-0 flex-col items-center justify-center text-center text-note text-muted-foreground',
         '@max-[44rem]/page:min-h-11',
         '@max-[44rem]/page:flex-row',
         '@max-[44rem]/page:justify-end',
@@ -101,20 +105,21 @@ function Cell({
       </span>
       {note === 'reset' ? (
         <Button
-          size="sm"
-          variant="link"
+          size="icon-sm"
+          variant="ghost"
           disabled={busy}
-          className="order-last h-auto p-0 text-note font-normal text-muted-foreground @max-[44rem]/page:order-none"
-          title={`Every computer starts with this ${feature.default === true ? 'on' : 'off'}`}
+          className="@min-[44rem]/page:absolute @min-[44rem]/page:left-[calc(50%+22px)]"
+          title={`Set back: every computer starts with this ${feature.default === true ? 'on' : 'off'}`}
+          aria-label={`Set ${nameOf(feature)} on ${machine.name} back`}
           onClick={() => save(null)}
         >
-          Set back
+          <Undo2 />
         </Button>
       ) : (
         note !== null && (
           <span
             className={cn(
-              'order-last @max-[44rem]/page:order-none',
+              NOTE,
               error !== null && 'text-danger-ink',
               f?.refused === true && error === null && 'text-warning-ink',
             )}
@@ -127,14 +132,16 @@ function Cell({
         <span className="text-ui">Not there</span>
       ) : feature.key === 'santree' && !f.effective ? (
         // Its page asks once more: it is a shell on the server.
-        <Link
-          to="/devices/$id"
-          params={{ id: machine.id }}
-          search={{ tab: 'settings', santree: 'on' }}
-          className="text-ui underline-offset-4 hover:underline"
-        >
-          Turn on…
-        </Link>
+        <Button asChild size="sm" variant="outline">
+          <Link
+            to="/devices/$id"
+            params={{ id: machine.id }}
+            search={{ tab: 'settings', santree: 'on' }}
+            aria-label={`Turn on ${nameOf(feature)} on ${machine.name}`}
+          >
+            Turn on…
+          </Link>
+        </Button>
       ) : (
         <Switch
           checked={on}
@@ -167,7 +174,7 @@ function Computers({
   if (all.length === 0) return <Nothing>No computer has joined yet.</Nothing>
   return (
     <div style={cols(all.length)}>
-      <div className={cn(GRID, 'items-end pb-3', '@max-[44rem]/page:hidden')}>
+      <div className={cn(GRID, 'items-start pb-3', '@max-[44rem]/page:hidden')}>
         <span />
         {all.map((m) => {
           const shape = machines?.machines.find((x) => x.node?.id === m.id)
@@ -175,7 +182,7 @@ function Computers({
             <Link
               key={m.id}
               {...deviceTo(m.id)}
-              className="flex min-w-0 flex-col items-center gap-2 text-center text-ui font-semibold text-foreground"
+              className="flex min-w-0 flex-col items-center gap-2 text-center text-ui font-semibold text-balance text-foreground"
             >
               <DevicePhoto
                 os={m.os}
@@ -217,7 +224,7 @@ function ServersPart({ f, switches }: { f: FeatureDef; switches: ModuleSwitch[] 
     state = <State dot="warn">{desired ? 'On after Apply' : 'Off after Apply'}</State>
   return (
     <Setting name={nameOf(f)} what={whatOf(f)}>
-      {state}
+      <span className="text-body text-muted-foreground">{state}</span>
     </Setting>
   )
 }

@@ -93,7 +93,15 @@ export function AliasRow({
     ...(view.conflict === null ? [] : [{ k: 'Why nobody answers', v: view.conflict }]),
   ]
   return (
-    <li className="border-border border-t py-3.5 first:border-t-0">
+    <li
+      className="border-border border-t py-3.5 first:border-t-0"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        // One step back at a time: the question first, then the row.
+        if (asked !== null) setAsked(null)
+        else setOpen(false)
+      }}
+    >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1 max-rail:basis-full">
           <p className="m-0 break-all text-body font-semibold">{view.alias}</p>
@@ -103,12 +111,12 @@ export function AliasRow({
               : targetWords(by, names)}
           </p>
         </div>
-        <span className="max-rail:flex-1">
+        <span className="text-body text-muted-foreground max-rail:flex-1">
           <State dot={STATE[state].dot}>{STATE[state].words}</State>
         </span>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           aria-expanded={open}
           onClick={() => {
             setOpen(!open)

@@ -169,8 +169,8 @@ const CLAUDE = {
   what: 'Claude runs here, and you drive it from claude.ai or your phone.',
 }
 const SANTREE = {
-  name: 'santree',
-  what: 'santree here opens terminals and runs commands on the server.',
+  name: 'Santree',
+  what: 'Santree here opens terminals and runs commands on the server.',
 }
 
 /** Asked of the server, which tells the computer. */
@@ -257,7 +257,7 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
   return (
     <Setting
       name="Jobs from GitHub"
-      what={`Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release}.` : ''}`}
+      what={`Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release.replace(/^v/, '')}.` : ''}`}
     >
       {ed.runners && (
         <Picker
@@ -269,6 +269,7 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
             label: `${String(i + 1)} at a time`,
           }))}
           aria-label="Jobs at a time"
+          className="w-36"
         />
       )}
       <Switch
