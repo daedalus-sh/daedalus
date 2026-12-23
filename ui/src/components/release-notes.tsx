@@ -16,6 +16,7 @@ import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import type { CommitGap, VersionGap } from '../lib/dashboard/github'
 import { OutIcon } from './out-icon'
+import { ChangesPart, useFolds } from './parts'
 import { EMPTY, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Board, Chip } from './viz'
 
@@ -186,12 +187,9 @@ export function Changelog({
   const behind = gap?.behind.length ?? build?.behind.length ?? 0
   const unit = gap !== null ? 'to apply' : 'commits since this build'
 
-  return (
-    <Board
-      title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
-      span={span}
-      aside={aside ?? <span className={NOTE}>github</span>}
-    >
+  const folds = useFolds()
+  const notes = (
+    <>
       {gap !== null ? (
         <>
           {/* The chain only when it says something the rows below do not: a
@@ -247,6 +245,21 @@ export function Changelog({
             : 'Commits rather than releases, because this image tracks a branch instead of a tag, so this is what a re-pull would actually bring.'}
         </p>
       )}
+    </>
+  )
+  if (folds)
+    return (
+      <ChangesPart title={title} behind={behind} gap={gap}>
+        {notes}
+      </ChangesPart>
+    )
+  return (
+    <Board
+      title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
+      span={span}
+      aside={aside ?? <span className={NOTE}>github</span>}
+    >
+      {notes}
     </Board>
   )
 }

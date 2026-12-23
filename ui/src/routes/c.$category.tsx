@@ -1,9 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { AccessoryHead, BoardsPlaceholder, NodeHead } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
 import { ModuleBoards } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
+import { ServerPage } from '../components/parts'
 import { PlaceHead, ThingHead } from '../components/place-head'
 import { type At, machineName } from '../components/shell/open'
 import { BoardsSkeleton, ServiceHeadSkeleton, StripSkeleton } from '../components/skeleton'
@@ -13,6 +15,7 @@ import { isLightOs } from '../lib/agent/light'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
+import { placeOf } from '../lib/places'
 import {
   BoxHead,
   MachineSystemView,
@@ -304,28 +307,45 @@ function CategoryPage() {
         </>
       ) : (
         <>
-          <PlaceHead page={`${spec.id}/${tab}`}>
-            {boxHead === null ? undefined : <BoxHead h={boxHead} />}
-          </PlaceHead>
-          {generic !== null && <GenericModulePage page={generic} />}
-
-          {boards !== null && (
-            <GuardedAwait
-              resetKey={sectionKey}
-              slot="boards"
-              promise={boards}
-              fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
-            >
-              {(payload) => (
-                <ModuleBoards
-                  payload={payload}
-                  fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
-                />
-              )}
-            </GuardedAwait>
-          )}
+          <Framed
+            page={`${spec.id}/${tab}`}
+            head={boxHead === null ? undefined : <BoxHead h={boxHead} />}
+          >
+            {generic !== null && <GenericModulePage page={generic} />}
+            {boards !== null && (
+              <GuardedAwait
+                resetKey={sectionKey}
+                slot="boards"
+                promise={boards}
+                fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
+              >
+                {(payload) => (
+                  <ModuleBoards
+                    payload={payload}
+                    fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
+                  />
+                )}
+              </GuardedAwait>
+            )}
+          </Framed>
         </>
       )}
+    </>
+  )
+}
+
+/** The page's head and what is under it; in the Server place it ends in its Parts and logs. */
+function Framed({ page, head, children }: { page: string; head?: ReactNode; children: ReactNode }) {
+  if (placeOf(page)[0].id === 'server')
+    return (
+      <ServerPage page={page} state={head}>
+        {children}
+      </ServerPage>
+    )
+  return (
+    <>
+      <PlaceHead page={page}>{head}</PlaceHead>
+      {children}
     </>
   )
 }

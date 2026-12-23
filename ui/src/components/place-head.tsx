@@ -79,8 +79,9 @@ export function PlaceHead({
   sub,
   aside,
   mark,
+  everything,
   children,
-}: Rest & { page: string; sub?: string }) {
+}: Rest & { page: string; sub?: string; everything?: boolean }) {
   const modules = useModules()
   const at: At = { kind: 'page', key: page, ...(sub === undefined ? {} : { sub }) }
   const open = useOpenAt(at)
@@ -97,6 +98,7 @@ export function PlaceHead({
         sub={!first}
         place={first}
         mark={mark}
+        everything={everything}
         aside={
           aside === undefined && fronts.length === 0 ? undefined : (
             <>

@@ -7,8 +7,9 @@ import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
 import { InfoHint } from './hint'
 import { IconTile } from './icon-tile'
+import { LinksPart, ServicePart, useFolds } from './parts'
 import { Button } from './ui/button'
-import { Chip } from './viz'
+import { Chip, Facts } from './viz'
 
 // The header a page gets when its subject is one identifiable SERVICE.
 //
@@ -60,6 +61,31 @@ export function ServiceHead({
   lede: ReactNode
   actions?: ReactNode
 }) {
+  if (useFolds())
+    return (
+      <ServicePart
+        logo={logo}
+        name={name}
+        version={version}
+        verdict={
+          verdict !== undefined && verdict.tone !== 'ok' && verdict.tone !== 'muted' ? (
+            <Chip tone={verdict.tone}>{verdict.label}</Chip>
+          ) : undefined
+        }
+        what={lede}
+        actions={actions}
+      >
+        <p className="m-0 text-ui">{lede}</p>
+        <Facts
+          list
+          rows={[
+            ...(versionNote === undefined ? [] : [{ k: 'This version is read', v: versionNote }]),
+            ...(verdict === undefined ? [] : [{ k: 'Against the newest', v: verdict.label }]),
+          ]}
+        />
+        {compare !== undefined && compare.length > 0 && <CompareFacts rows={compare} />}
+      </ServicePart>
+    )
   return (
     <div className={SVC_HEAD}>
       <IconTile src={logo} size={48} />
@@ -89,6 +115,24 @@ export function ServiceHead({
         </div>
       )}
     </div>
+  )
+}
+
+/** The numbers behind the verdict, in a panel. */
+function CompareFacts({ rows }: { rows: CompareRow[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {rows.map((r) => (
+        <li
+          key={r.k}
+          className="flex flex-wrap items-baseline justify-between gap-x-5 border-border border-t py-2 text-ui"
+        >
+          <span className="text-muted-foreground">{r.k}</span>
+          <span className="tabular-nums [overflow-wrap:anywhere]">{r.v ?? DASH}</span>
+          <span className="basis-full text-muted-foreground text-note">{r.note}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -290,6 +334,7 @@ export function Open({ name, host }: { name: string; host: string }) {
 
 /** A row of related links, for the ones worth one click but not a button. */
 export function LinkRow({ links }: { links: { label: string; href: string }[] }) {
+  if (useFolds()) return <LinksPart links={links} />
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.

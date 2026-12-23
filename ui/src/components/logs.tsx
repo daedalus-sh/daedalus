@@ -12,6 +12,7 @@ import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
 import { OutIcon } from './out-icon'
+import { LogPart, useFolds } from './parts'
 import { FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -168,6 +169,22 @@ export function LogBoard({
   foot?: ReactNode
   neighbours?: readonly LogNeighbour[]
 }) {
+  if (useFolds())
+    return (
+      <>
+        <LogPart main source={source} name="Logs" what={title} />
+        {neighbours.map((n) => (
+          <LogPart
+            key={sourceKey(n.source)}
+            source={n.source}
+            name={n.label}
+            what={
+              <span title={n.note}>{`${n.role.charAt(0).toUpperCase()}${n.role.slice(1)}`}</span>
+            }
+          />
+        ))}
+      </>
+    )
   return (
     <Board title="Logs" span={12}>
       <ServiceLogs source={source} title={title} foot={foot} />
