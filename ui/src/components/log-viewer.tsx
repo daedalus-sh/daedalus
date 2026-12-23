@@ -102,6 +102,7 @@ function Viewer({ source, window: range, title, foot, find = '' }: Props) {
   const rows = useMemo(() => groupLogs(lines), [lines])
   const viewport = useRef<HTMLElement>(null)
   const [follow, setFollow] = useState(true)
+  const top = useRef(0)
   const [hidden, setHidden] = useState(() => document.hidden)
   useEffect(() => {
     const visibility = () => setHidden(document.hidden)
@@ -220,7 +221,7 @@ function Viewer({ source, window: range, title, foot, find = '' }: Props) {
       />
       {(gap || lines.length === limit) && (
         <p className="m-0 text-muted-foreground text-note">
-          {lines.length === limit && `The newest  lines. `}
+          {lines.length === limit && `The newest ${limit} lines. `}
           {gap && 'Some earlier lines may be missing.'}
         </p>
       )}
@@ -228,7 +229,11 @@ function Viewer({ source, window: range, title, foot, find = '' }: Props) {
         ref={viewport}
         onScroll={(e) => {
           const el = e.currentTarget
-          setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 8)
+          const end = el.scrollHeight - el.scrollTop - el.clientHeight < 8
+          // Only a scroll up stops following: text that reflows does not.
+          if (follow && !end && el.scrollTop >= top.current) el.scrollTop = el.scrollHeight
+          else setFollow(end)
+          top.current = el.scrollTop
         }}
         aria-label={title}
         className="relative -mx-3 max-h-[min(36rem,70vh)] min-h-32 overflow-auto px-6 font-mono text-note"

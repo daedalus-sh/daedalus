@@ -88,7 +88,7 @@ export const LogLine = memo(function LogLine({
   )
   const style = '-mx-3 rounded-md px-3 hover:bg-raised'
   const layout =
-    'flex min-h-7 items-start gap-2.5 leading-7 max-rail:flex-wrap max-rail:gap-x-2 max-rail:py-1.5 max-rail:leading-5'
+    'flex min-h-7 items-start gap-2.5 leading-7 max-rail:flex-wrap max-rail:gap-x-2 max-rail:gap-y-0 max-rail:py-1.5 max-rail:leading-5'
   if (!row.fields.length) return <div className={style + ' ' + layout}>{content}</div>
   const fields = (
     <dl className="grid grid-cols-[minmax(4rem,25%)_1fr] gap-x-3 gap-y-1 rounded-lg bg-raised p-3 leading-5">

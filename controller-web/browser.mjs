@@ -23,6 +23,7 @@ try {
   const answers = {
     'shell.shell': { theme, site, engineOverride: false, modules: [] },
     'shell.login_shell': { theme, site },
+    'modules.tabs': { categories: {} },
     'profile.account': null,
     'apps.list': { apps: [], external: [], offboxStatus: [], applyStatus: null },
     'profile.operator': { user: 'tester', group: 'users' },
@@ -83,12 +84,15 @@ try {
     ['offline-shell', 'unavailable'],
     ['down', 'unavailable'],
     ['stale', 'Reload before'],
-    ['expired', 'Sign in to continue'],
   ]) {
     state = mode
     await page.reload()
     await page.getByText(message, { exact: false }).first().waitFor()
   }
+  // Signed out: the controller's own sign-in page takes over.
+  state = 'expired'
+  await page.reload()
+  await page.waitForURL('**/access/sign-in')
   assert.deepEqual(errors, [])
   console.log('Login, icon, profile, theme round trip, mobile reload and startup failures passed')
 } finally {
