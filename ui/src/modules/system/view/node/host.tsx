@@ -44,7 +44,7 @@ export function NodeHostView({ d }: { d: NodeSystemData }) {
 
       {/* The machine itself, on the tab about the machine itself — as the
           box's own page pictures its case. A machine the catalog knows (a
-          Mac, by model and the finish chosen on Settings › Machines) gets its
+          Mac, by model and the finish chosen on Devices › Add and manage) gets its
           photograph; any other gets the OS mark where the case would be: the
           one thing about it you would recognise from across the room. */}
       <MachineBoard f={f} />
@@ -86,8 +86,7 @@ function hostFacts(d: NodeSystemData) {
 
 export type HostFacts = NonNullable<ReturnType<typeof hostFacts>>
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 /** A temperature only takes colour when it is one to worry about. */
 function heat(c: number): Tone {
@@ -99,7 +98,6 @@ function LoadBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Load"
-      icon="◔"
       span={8}
       aside={
         <span className={NOTE}>
@@ -109,7 +107,7 @@ function LoadBoard({ f }: { f: HostFacts }) {
     >
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[0.75rem] text-muted-foreground">cpu now</span>
+          <span className="text-note text-muted-foreground">cpu now</span>
           <p className={HEADLINE}>{pct(t.cpu.usage_pct, 1)}</p>
         </div>
         <Measures
@@ -148,7 +146,7 @@ function LoadBoard({ f }: { f: HostFacts }) {
 function BusiestBoard({ f }: { f: HostFacts }) {
   const { t, busiest } = f
   return (
-    <Board title="Busiest now" icon="⌁" span={4}>
+    <Board title="Busiest now" span={4}>
       {t.processes.length === 0 ? (
         <p className={EMPTY}>nothing busy</p>
       ) : (
@@ -173,7 +171,7 @@ function BusiestBoard({ f }: { f: HostFacts }) {
 function TemperatureBoard({ f }: { f: HostFacts }) {
   const { node, t } = f
   return t.temperatures.length > 0 ? (
-    <Board title="Temperature" icon="◉" span={4}>
+    <Board title="Temperature" span={4}>
       <BarList
         items={t.temperatures.map((x) => ({
           label: x.label,
@@ -191,7 +189,6 @@ function TemperatureBoard({ f }: { f: HostFacts }) {
     // keeps it in the SMC. Both are readable, neither is read yet.
     <WipBoard
       title="Temperature"
-      icon="◉"
       span={4}
       waits={
         node.os === 'macos'
@@ -227,7 +224,6 @@ function BatteryBoard({ f }: { f: HostFacts }) {
     t.battery !== null && (
       <Board
         title="Battery"
-        icon="▮"
         span={4}
         aside={
           <Chip tone={t.battery.charging === true ? 'ok' : 'muted'}>

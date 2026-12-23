@@ -18,13 +18,13 @@ function HistoryRow({ kept }: { kept: Kept }) {
     run(() => forgetIntegrationFn({ data: { id: kept.id } }), { onDone: () => setAsking(false) })
   }
   return (
-    <li className="flex flex-wrap items-center gap-3 border-hairline border-b px-5 py-4 last:border-b-0">
+    <li className="flex flex-wrap items-center gap-3 border-hairline border-b py-4 last:border-b-0">
       <span className="text-foreground">{kept.name}</span>
       <span className={CELL_QUIET}>{kept.rows.toLocaleString('en')} rows</span>
       <span className="ml-auto flex items-center gap-1">
         {asking ? (
           <>
-            <span className="text-[0.8rem] text-danger">All of it, for good?</span>
+            <span className="text-ui text-danger-ink">All of it, for good?</span>
             <Button size="sm" variant="destructive" disabled={busy} onClick={forget}>
               Delete
             </Button>
@@ -43,7 +43,7 @@ function HistoryRow({ kept }: { kept: Kept }) {
           </Button>
         )}
       </span>
-      {error !== null && <span className="w-full text-danger">{error}</span>}
+      {error !== null && <span className="w-full text-danger-ink">{error}</span>}
     </li>
   )
 }

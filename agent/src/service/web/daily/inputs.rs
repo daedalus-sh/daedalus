@@ -559,7 +559,7 @@ pub(super) const SPECS: &[Spec] = &[
         source: "metrics+feed",
         fill: |data, path| Box::pin(garage_version(data, path)),
     },
-    // System › Registry's versions (6.1.4): zot's from `zot_info`, Verdaccio's
+    // Server › Builds's versions (6.1.4): zot's from `zot_info`, Verdaccio's
     // its pin (`imageVersion`), each with its release gap.
     Spec {
         id: "registry.images.version",
@@ -643,7 +643,7 @@ pub(super) fn before_routes(selected: Vec<Enabled>) -> (Vec<Enabled>, Vec<Enable
         .partition(|Enabled(spec, _)| BEFORE_ROUTES.contains(&spec.id))
 }
 
-/// The direct operations whose reply is one tab (System › Registry's two):
+/// The direct operations whose reply is one tab (Server › Builds's two):
 /// the operation, its module and its tab. Their reply carries no `kind` and
 /// no `tab`; it is the tab's data itself.
 const DIRECT: &[(&str, &str, &str)] = &[

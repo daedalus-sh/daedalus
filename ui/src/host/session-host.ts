@@ -8,7 +8,7 @@ import type { Tone } from '../lib/tone'
 // `session-host-restart`, the only way a new build takes over. The restart
 // ends every live terminal, so the page says how many before it asks.
 
-/** The session host as Settings › Machines draws it: one line and the restart's confirm. */
+/** The session host as Devices › Add and manage draws it: one line and the restart's confirm. */
 export type SessionHostLine = {
   chip: string
   tone: Tone

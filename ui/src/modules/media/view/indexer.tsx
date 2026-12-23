@@ -1,7 +1,7 @@
 import { LogBoard, type LogNeighbour } from '../../../components/logs'
 import { Changelog } from '../../../components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '../../../components/service-head'
-import { Board, BoardGrid, Chip } from '../../../components/viz'
+import { Board, BoardGrid, Chip, Progress } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
 import type { MediaData } from '../data'
@@ -66,7 +66,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
         {/* Only when something is failing: a passing set of checks is the
             line under the head, not a board. */}
         {healthFailing(d.health, reachable) && (
-          <Board title="What it says is wrong" icon="warn" span={12}>
+          <Board title="What it says is wrong" span={12}>
             <HealthChecks checks={d.health} reachable={reachable} />
           </Board>
         )}
@@ -122,7 +122,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
    column (nearly everything is a torrent indexer), so it is quiet and goes
    first; response time with it. */
 const IDX_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1.6fr)_4rem_6rem_4rem]',
   '@max-[52rem]/table:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_4rem_4rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]',
@@ -130,10 +130,6 @@ const IDX_GRID = cn(
 const WIDE = '@max-[52rem]/table:hidden'
 const MID = '@max-[38rem]/table:hidden'
 const NUM = cn(CELL_QUIET, 'text-right')
-
-const BAR = 'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-foreground/[0.08]'
-const BAR_FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
 type Indexer = Extract<MediaData, { tab: 'indexer' }>['indexers'][number]
 
@@ -171,19 +167,14 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
       </div>
       <span className={cn(CELL_QUIET, WIDE)}>{i.protocol}</span>
       <span className="flex min-w-0 items-center gap-3">
-        <span className={BAR}>
-          <span
-            className={BAR_FILL}
-            style={{ width: `${String(Math.max(1.5, (i.queries / max) * 100))}%` }}
-          />
-        </span>
+        <Progress pct={(i.queries / max) * 100} className="min-w-8 flex-1" />
         <span className="w-12 flex-none text-right text-foreground tabular-nums">
           {num(i.queries)}
         </span>
       </span>
       <span className={cn(NUM, MID)}>{num(i.grabs)}</span>
       <span className={cn(NUM, WIDE)}>{i.responseMs === null ? '' : num(i.responseMs)}</span>
-      <span className={cn(NUM, MID, i.failedQueries > 0 && 'text-danger')}>
+      <span className={cn(NUM, MID, i.failedQueries > 0 && 'text-danger-ink')}>
         {i.failedQueries > 0 ? num(i.failedQueries) : ''}
       </span>
     </li>

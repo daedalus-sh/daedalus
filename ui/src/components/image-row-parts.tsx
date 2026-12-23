@@ -49,7 +49,7 @@ export function ManualFacts({ r }: { r: ManualRow }) {
         )}
       </p>
       {r.image !== null && r.digest !== null && (
-        <p className={cn(MONO_FACE, 'm-0 text-[0.72rem] text-muted-foreground')}>
+        <p className={cn(MONO_FACE, 'm-0 text-note text-muted-foreground')}>
           {`${r.image}@${r.digest.slice(0, 19)}…`}
         </p>
       )}
@@ -77,7 +77,7 @@ export function NotesPanel({ notes, hasNotes }: { notes: Notes | null; hasNotes:
 
   if (notes?.error != null) {
     return (
-      <p className={cn(EMPTY, 'text-danger')}>
+      <p className={cn(EMPTY, 'text-danger-ink')}>
         Could not read the release notes (close and reopen this row to retry): {notes.error}
       </p>
     )

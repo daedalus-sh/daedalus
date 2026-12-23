@@ -35,7 +35,7 @@
 //! staged (`Kept`; the status page and the box read it as `update_ready`).
 //! It installs a release only when the box asks for it by version: the
 //! policy's `agent_pin`, which the box sets per machine or for all
-//! (Settings › Machines). The box's apply, by what it names (`apply_of`):
+//! (Devices › Add and manage). The box's apply, by what it names (`apply_of`):
 //!
 //! | the box's apply is…                  | the updater                                          |
 //! |--------------------------------------|------------------------------------------------------|
@@ -206,7 +206,7 @@ pub fn keeping(
 pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>) -> String {
     let ready_note = |lead: String| match ready {
         Some(r) => format!(
-            "{lead}; {r} ready; press Apply in Settings › Machines on the box to install it"
+            "{lead}; {r} ready; press Apply in Devices › Add and manage on the box to install it"
         ),
         None => lead,
     };
@@ -214,12 +214,14 @@ pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>
         Err(why) => ready_note(format!(
             "the box's apply is refused: {why}; nothing installed"
         )),
-        Ok(Apply::Waiting) => match ready {
-            Some(r) => {
-                format!("{r} ready; press Apply in Settings › Machines on the box to install it")
+        Ok(Apply::Waiting) => {
+            match ready {
+                Some(r) => {
+                    format!("{r} ready; press Apply in Devices › Add and manage on the box to install it")
+                }
+                None => "up to date".into(),
             }
-            None => "up to date".into(),
-        },
+        }
         Ok(Apply::Hold(v)) => ready_note(format!("at {v}, the release the box applies")),
         Ok(Apply::Install(v)) => format!("{v} applied by the box"),
     }

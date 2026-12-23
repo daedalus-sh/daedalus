@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AppCrumbs, BuildDetail } from '../components/build/detail'
-import { PageHead } from '../components/page'
+import { BuildDetail, buildAt } from '../components/build/detail'
+import { ThingHead } from '../components/place-head'
 import { isAppName } from '../lib/hostname'
 import { fetchBuild, fetchBuildApp, fetchBuildCommit } from '../server/builds'
 
@@ -10,8 +10,7 @@ import { fetchBuild, fetchBuildApp, fetchBuildCommit } from '../server/builds'
 // components/build/detail.tsx; this file loads it.
 //
 // Trailing `_` on `apps`: apps.$name.tsx renders no <Outlet/>, so this path
-// must not nest under it. The rail still treats it as part of the app
-// (components/shell/app-rail.tsx useAppRailContext).
+// must not nest under it.
 
 export const Route = createFileRoute('/apps_/$name/builds/$id')({
   loader: async ({ params }) => {
@@ -43,13 +42,10 @@ function BuildPage() {
 
 function NoSuchBuild({ name, known }: { name: string; known: boolean }) {
   return (
-    <>
-      <AppCrumbs name={name} known={known} />
-      <PageHead title="No such build">
-        {known
-          ? `${name} has no build with that id. Its recent builds are on the Deployments tab.`
-          : 'No app by that name is in the registry.'}
-      </PageHead>
-    </>
+    <ThingHead at={buildAt(name)} title="No such build">
+      {known
+        ? `${name} has no build with that id. Its recent builds are under What changed.`
+        : 'No app by that name is in the registry.'}
+    </ThingHead>
   )
 }

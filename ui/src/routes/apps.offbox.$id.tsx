@@ -1,11 +1,12 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ago, Until, When } from '../components/ago'
 import { PLATFORM_ICONS, SITE_DOT } from '../components/apps/app-card'
 import { VercelDeploys } from '../components/apps/offbox-deploys'
 import { TabSection } from '../components/apps/section'
-import { AppIcon, StateDot } from '../components/controls'
+import { StateDot } from '../components/controls'
 import { GuardedAwait } from '../components/error'
-import { Crumbs, PageHead } from '../components/page'
+import { OutIcon } from '../components/out-icon'
+import { PlaceHead } from '../components/place-head'
 import { BoardsSkeleton } from '../components/skeleton'
 import {
   CELL_MONO,
@@ -40,46 +41,24 @@ export const Route = createFileRoute('/apps/offbox/$id')({
   component: OffboxSite,
   notFoundComponent: () => (
     <>
-      <AppsCrumb />
-      <PageHead title="Not found">
+      <PlaceHead page="apps:apps" sub="Not found">
         Neither GitHub Pages nor Vercel lists a site by that id right now.
-      </PageHead>
+      </PlaceHead>
     </>
   ),
 })
-
-function AppsCrumb({ name }: { name?: string }) {
-  return (
-    <Crumbs>
-      <Link to="/apps" className="hover:text-foreground">
-        Apps
-      </Link>
-      {name !== undefined && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span> {name}
-        </>
-      )}
-    </Crumbs>
-  )
-}
 
 function OffboxSite() {
   const { site, detail } = Route.useLoaderData()
   return (
     <>
-      <AppsCrumb name={site.name} />
-      <PageHead
-        title={
-          <span className="inline-flex items-center gap-3">
-            <AppIcon name={site.id} hasIcon={site.hasIcon} size={34} />
-            {site.name}
-          </span>
-        }
+      <PlaceHead
+        page="apps:apps"
+        sub={site.name}
         aside={<StateDot state={SITE_DOT[site.state]} label={site.state} />}
       >
         {site.description ?? `Hosted on ${site.platform}.`}
-      </PageHead>
+      </PlaceHead>
 
       <BoardGrid>
         <Board title="Site" span={site.warnings.length > 0 ? 8 : 12}>
@@ -143,9 +122,7 @@ function OffboxSite() {
         >
           {(d) =>
             d === null ? (
-              <p className="text-subdued text-[0.85rem]">
-                {site.platform} did not answer for this site.
-              </p>
+              <p className="text-subdued text-ui">{site.platform} did not answer for this site.</p>
             ) : d.kind === 'pages' ? (
               <PagesBoards site={site} d={d.detail} />
             ) : (
@@ -205,7 +182,6 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
       </BoardGrid>
       <TabSection
         title="Publishes"
-        label="Publishes"
         aside={
           site.repo !== null && (
             <a
@@ -214,7 +190,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
               rel="noreferrer"
               className="text-muted-foreground hover:text-foreground"
             >
-              all ↗
+              all <OutIcon />
             </a>
           )
         }
@@ -234,7 +210,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
                   {/* "deployed" is the norm, so it is quiet; anything else is the news. */}
                   <span
                     className={cn(
-                      'text-[0.78rem]',
+                      'text-note',
                       x.state === 'deployed' ? 'text-muted-foreground' : 'text-foreground',
                     )}
                   >
@@ -256,7 +232,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
 
 /** State · when · commit, for a site's publishes. */
 const PUB_GRID = cn(
-  'grid items-center gap-x-6 px-5 grid-cols-[8rem_10rem_minmax(0,1fr)]',
+  'grid items-center gap-x-6 grid-cols-[8rem_10rem_minmax(0,1fr)]',
   '@max-[32rem]/table:grid-cols-[6rem_minmax(0,1fr)_auto] @max-[32rem]/table:gap-x-4',
 )
 
@@ -267,10 +243,10 @@ function VercelBoards({ d }: { d: VercelDetail }) {
         <Board
           title="Traffic"
           span={4}
-          aside={<span className="text-[0.78rem] text-subdued">Web Analytics</span>}
+          aside={<span className="text-note text-subdued">Web Analytics</span>}
         >
           {d.analytics === null ? (
-            <p className="m-0 text-subdued text-[0.82rem]">
+            <p className="m-0 text-subdued text-ui">
               Web Analytics is off for this project, so Vercel counts nothing to show.
             </p>
           ) : (
@@ -285,10 +261,10 @@ function VercelBoards({ d }: { d: VercelDetail }) {
         <Board
           title="Firewall"
           span={4}
-          aside={<span className="text-[0.78rem] text-subdued">last 24 h</span>}
+          aside={<span className="text-note text-subdued">last 24 h</span>}
         >
           {d.firewall === null ? (
-            <p className="m-0 text-subdued text-[0.82rem]">Vercel would not say.</p>
+            <p className="m-0 text-subdued text-ui">Vercel would not say.</p>
           ) : (
             <>
               <Measures

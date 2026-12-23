@@ -144,17 +144,15 @@ export function Overview({
           />
 
           {notes.length > 0 && (
-            <Board title="Why it is configured this way" icon="✎" span={12}>
+            <Board title="Why it is configured this way" span={12}>
               {/* Columns rather than one stack: these are several short
                 rationales, not one long document, and full-width paragraphs in
                 a 12-span board leave most of the row empty. */}
               <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] gap-x-7 gap-y-4">
                 {notes.map(([k, v]) => (
                   <div key={k} className="min-w-0">
-                    <dt className="text-[0.75rem] font-[550] text-muted-foreground">{k}</dt>
-                    <dd className="mt-1 mr-0 mb-0 ml-0 text-[0.875rem] leading-[1.55] text-subdued">
-                      {v}
-                    </dd>
+                    <dt className="text-note font-semibold text-muted-foreground">{k}</dt>
+                    <dd className="mt-1 mr-0 mb-0 ml-0 text-ui text-subdued">{v}</dd>
                   </div>
                 ))}
               </dl>

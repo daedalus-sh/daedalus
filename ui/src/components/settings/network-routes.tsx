@@ -12,7 +12,7 @@ import { Chip } from '../viz'
 import { Outbound, ROW, sourceOf } from './network-outbound'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
 
-// Settings › Network, Inbound and Outbound (wave 6.6.5): the effective
+// Server › Network › Addresses, Inbound and Outbound (wave 6.6.5): the effective
 // record beside the source that won it (spec 3). Reach is changed here
 // through the module's own web switch, into the draft, landed by Apply.
 // Outbound, its exits and forward proxies, is ./network-outbound.tsx.
@@ -65,7 +65,7 @@ function ReachRow({
           {next === 'public' ? 'Make public' : 'Home only'}
         </Button>
       )}
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }
@@ -125,7 +125,7 @@ export function NetworkSections({
   if (net === null) return <>{addresses}</>
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Network sections" className="flex gap-4 text-[0.85rem]">
+      <nav aria-label="Network sections" className="flex gap-4 text-ui">
         {SECTION_LINKS.map((s) => (
           <Link
             key={s.label}

@@ -16,11 +16,11 @@
 //!
 //! Two read a startup banner first, through the log reader
 //! (`loki::banner`), where the app read it from Loki: gluetun's build commit
-//! and SearXNG's version. Lemonade's update dot on AI › Providers is one per
+//! and SearXNG's version. Lemonade's update dot on Server › AI is one per
 //! machine, at the version its row shows.
 //!
 //! One is not a tab: the native app's Claude view (`api.claude.feeds`,
-//! `daily/views.rs`), the same gap as System › Claude's, once per machine.
+//! `daily/views.rs`), the same gap as Apps › AI › Claude's, once per machine.
 use super::read_fixed;
 use super::{feeds, put, without_partial, Path, Result, Spec, Value};
 use anyhow::Context;
@@ -246,7 +246,7 @@ pub(super) const MINECRAFT_PROFILES: Spec = Spec {
 
     fill: |data, path| Box::pin(super::vendors::profiles(data, path)),
 };
-/// AI › Providers: each Lemonade machine's update (`lemonadeUpdate`), its
+/// Server › AI: each Lemonade machine's update (`lemonadeUpdate`), its
 /// newest release and how many it runs behind. The app leaves an object
 /// (`{latest: null, behind: 0}`) where it would have asked, so only those
 /// machines are asked for, each at the version its row shows.

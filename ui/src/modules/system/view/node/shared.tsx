@@ -211,7 +211,7 @@ export function NoDocument({ d }: { d: NodeSystemData }) {
 export function NotReadable({ t }: { t: Telemetry }) {
   if (t.errors.length === 0) return null
   return (
-    <Board title="Not readable here" icon="⊘" span={12}>
+    <Board title="Not readable here" span={12}>
       <ul className={LIST}>
         {t.errors.map((e) => (
           <li key={e} className={ROW}>

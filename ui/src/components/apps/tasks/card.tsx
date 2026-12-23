@@ -7,11 +7,9 @@ import { cn } from '../../../lib/cn'
 import { runTaskNow } from '../../../server/registry'
 import { Until, When } from '../../ago'
 import { useRootAction } from '../../root-action'
-import { CAPTION } from '../../tokens'
+import { BOX, CAPTION } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Chip } from '../../viz'
-import { GLASS } from '../../viz/board'
-import { CHIP, GHOST_BTN } from '../shared'
 import type { TaskRow } from './types'
 
 export function TaskCard({
@@ -38,32 +36,21 @@ export function TaskCard({
   const [confirming, setConfirming] = useState(false)
 
   return (
-    <li className={cn(GLASS, 'rounded-xl px-4 py-3.5')}>
+    <li className={cn(BOX, 'px-4 py-3.5')}>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
-        <code className="text-[0.9rem] font-[560]">{task.id}</code>
+        <code className="text-body font-semibold">{task.id}</code>
         <Outcome task={task} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <RunNowButton app={app} task={task} running={running} />
           {!readOnly && (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={GHOST_BTN}
-                disabled={busy}
-                onClick={onEdit}
-              >
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onEdit}>
                 Edit
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant={confirming ? 'destructive' : 'outline'}
                 size="sm"
-                className={cn(
-                  GHOST_BTN,
-                  confirming && 'border-danger/50 text-danger hover:text-danger',
-                )}
                 disabled={busy}
                 onBlur={() => {
                   setConfirming(false)
@@ -80,20 +67,20 @@ export function TaskCard({
         </span>
       </div>
 
-      <p className="mt-2 mr-0 mb-0 ml-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[0.85rem]">
+      <p className="mt-2 mr-0 mb-0 ml-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui">
         <span>{task.scheduleText}</span>
         {/* The raw string beside the sentence, always. The sentence is this
             app's reading of it; the string is what systemd was given. */}
-        <code className="text-[0.75rem] text-muted-foreground">{task.schedule}</code>
+        <code className="text-note text-muted-foreground">{task.schedule}</code>
       </p>
 
       {/* argv, joined for reading only — the quotes mark where one argument
           ends, since that is exactly what a shell string would lose. */}
-      <p className="mt-2 mr-0 mb-0 ml-0 font-mono text-[0.8rem] text-subdued [overflow-wrap:anywhere]">
+      <p className="mt-2 mr-0 mb-0 ml-0 font-mono text-ui text-subdued [overflow-wrap:anywhere]">
         {task.command.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}
       </p>
 
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-note text-muted-foreground">
         <span>last run {task.lastRunAt === null ? 'never' : <When at={task.lastRunAt} />}</span>
         <span>
           next {task.nextRunAt === null ? 'not scheduled' : <Until at={task.nextRunAt} />}
@@ -122,17 +109,13 @@ export function TaskCard({
  */
 function Outcome({ task }: { task: TaskRow }) {
   if (task.result === null) {
-    return <Chip className={cn(CHIP, 'text-subdued')}>no run yet</Chip>
+    return <Chip className="text-subdued">no run yet</Chip>
   }
   if (task.result === 'success') {
-    return (
-      <Chip tone="ok" className={CHIP}>
-        success
-      </Chip>
-    )
+    return <Chip tone="ok">success</Chip>
   }
   return (
-    <Chip tone="bad" className={CHIP}>
+    <Chip tone="bad">
       {task.result}
       {task.exitStatus === null ? '' : ` · exit ${String(task.exitStatus)}`}
     </Chip>
@@ -163,9 +146,9 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
   })
 
   return (
-    <span className="inline-flex items-center gap-2.5 text-[0.75rem]">
+    <span className="inline-flex items-center gap-2.5 text-note">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-danger" title={answer.detail || undefined}>
+        <span className="text-danger-ink" title={answer.detail || undefined}>
           {answer.outcome === 'refused' ? answer.detail : 'the run failed'}
         </span>
       )}
@@ -173,7 +156,6 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         disabled={inFlight || !running}
         title={
           running ? undefined : 'the app is not set up yet — there is no container to run this in'

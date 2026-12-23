@@ -366,7 +366,7 @@ fn abandoned(store: &Store) -> Result<Vec<Doubt>> {
 /// cancelled when nothing did. One with nothing to inspect (a forward the
 /// machine never acknowledged, a crash between steps) is settled `unknown`
 /// at once: it may or may not have run, the operator is shown it to
-/// re-issue if needed (Settings › Machines). The rest wait for the next
+/// re-issue if needed (Devices › Add and manage). The rest wait for the next
 /// pass; none is ever run again.
 pub fn reconcile(store: &mut Store, inspect: &mut dyn Inspect) -> Result<usize> {
     let doubts = abandoned(store)?;

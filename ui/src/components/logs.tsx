@@ -5,13 +5,13 @@
 // Drilldown on the same stream.
 
 import { type ReactNode, useState } from 'react'
-
 import { cn } from '../lib/cn'
+import type { LogSource } from '../lib/log-source'
 import type { Site } from '../lib/site'
 import { useSite } from '../lib/site-context'
-import { GHOST_BTN } from './apps/shared'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
+import { OutIcon } from './out-icon'
 import { FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -22,9 +22,9 @@ import { Board } from './viz'
    does not provide. */
 const SUBLOG = 'group mt-2 border-hairline border-t pt-3 [&+&]:mt-0 [&>summary+div]:mt-3'
 const SUBLOG_SUMMARY = cn(
-  'flex cursor-pointer list-none items-center gap-1.5 text-[0.78rem] text-muted-foreground transition-colors',
+  'flex cursor-pointer list-none items-center gap-1.5 text-note text-muted-foreground transition-colors',
   'hover:text-foreground [&::-webkit-details-marker]:hidden',
-  "before:text-[0.72rem] before:transition-transform before:duration-[0.12s] before:content-['▸']",
+  "before:text-note before:transition-transform before:duration-[0.12s] before:content-['▸']",
   'group-open:before:rotate-90',
 )
 
@@ -37,28 +37,17 @@ function grafanaLogsFull(site: Site, source: LogSource, from = 'now-7d'): string
   )
 }
 
-/**
- * Which Loki stream to show.
- *
- * The three labels alloy puts on a journal line (nix/modules/logging).
- * `container` is the ordinary case: the podman container name. `stack` groups
- * several containers under one name (`fleet.logStacks`: `nextcloud`, `immich`,
- * `app-db`), and also covers streams with no container at all — `kernel`, and
- * `lemonade`, which a bridge pushes into Loki from another machine. `unit` is
- * a systemd unit: native services (`pihole-ftl.service`, `ddclient.service`)
- * and the oneshots around a stack. `units` is a family of units, a regex over
- * the same label: a templated unit logs each instance under its own name
- * (`notify-email@<unit>.service`, one per unit it reported on). `job` is a log
- * FILE a stack ships beside its journal (alloy `job` label: an agent's own
- * gateway/errors files). A union rather than optional fields, so a caller
- * cannot pass two and leave the query to guess.
- */
-export type LogSource =
-  | { container: string }
-  | { stack: string }
-  | { unit: string }
-  | { units: string }
-  | { job: string }
+/** Every log at once, for some words, in Grafana. */
+export function grafanaFind(site: Site, words: string): string {
+  const panes = {
+    a: {
+      datasource: 'loki-default',
+      queries: [{ refId: 'A', expr: `{stack=~".+"} |= ${JSON.stringify(words)}` }],
+      range: { from: 'now-24h', to: 'now' },
+    },
+  }
+  return `${site.grafanaUrl}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`
+}
 
 const label = (s: LogSource) =>
   'container' in s ? 'container' : 'stack' in s ? 'stack' : 'job' in s ? 'job' : 'unit'
@@ -180,7 +169,7 @@ export function LogBoard({
   neighbours?: readonly LogNeighbour[]
 }) {
   return (
-    <Board title="Logs" icon="logs" span={12}>
+    <Board title="Logs" span={12}>
       <ServiceLogs source={source} title={title} foot={foot} />
       {neighbours.map((n) => (
         <LogDetails
@@ -200,10 +189,13 @@ export function ServiceLogs({
   title,
   /** A note under the lines. */
   foot,
+  find,
 }: {
   source: LogSource
   title: string
   foot?: ReactNode
+  /** What to look for from the start. */
+  find?: string
 }) {
   const site = useSite()
   // Seven days: most services here are quiet between restarts, and a short
@@ -220,14 +212,14 @@ export function ServiceLogs({
           className="max-[40rem]:min-h-10 max-[40rem]:[&_button]:min-h-9"
           options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
         />
-        <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+        <Button asChild variant="outline" size="sm">
           <a
             className="whitespace-nowrap"
             href={grafanaLogsFull(site, source, from)}
             target="_blank"
             rel="noreferrer"
           >
-            Search ↗
+            Search <OutIcon />
           </a>
         </Button>
       </div>
@@ -237,6 +229,7 @@ export function ServiceLogs({
         window={from.slice(4)}
         title={title}
         foot={foot}
+        {...(find === undefined ? {} : { find })}
       />
     </div>
   )

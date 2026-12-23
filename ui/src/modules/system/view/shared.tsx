@@ -65,7 +65,7 @@ export function hours(h: number | null): string {
  * memory kit's catalog entry, are CHOSEN here by catalog id
  * (lib/hardware/catalog.ts: the photo, the name
  * and the spec of every part this house has bought, one entry each). A
- * node chooses the same three on Settings › Machines; the box chooses them
+ * node chooses the same three on Devices › Add and manage; the box chooses them
  * in code, because the box is configuration.
  */
 const BOX_PARTS = {

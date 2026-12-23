@@ -8,14 +8,14 @@ import { REBOOT_REQUIRED } from '../../../lib/reboot-required'
 // What the version boards share: the option rows, the confirm box, and the
 // run as drawn under the button. The version update is one
 // (`version-update`, host/update-status.ts), so a run of another target is not this tab's to
-// report. System › T3 Code draws its run with this too.
+// report. Apps › AI › T3 Code draws its run with this too.
 
 export const OPTION = cn(
-  'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
-  'border-hairline bg-foreground/[0.03] hover:bg-foreground/[0.05]',
+  'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors',
+  'bg-raised hover:bg-lifted',
 )
-export const OPTION_ON = 'border-primary/60 bg-foreground/[0.075] hover:bg-foreground/[0.075]'
-export const CONFIRM = 'rounded-xl border border-warning/30 bg-warning/[0.07] px-3.5 py-3'
+export const OPTION_ON = 'bg-lifted hover:bg-lifted'
+export const CONFIRM = 'rounded-2xl bg-raised px-4.5 py-3.5'
 
 const PHASE: Record<string, string> = {
   validating: 'checking the request',
@@ -46,7 +46,7 @@ export function VersionProgress({
   phases?: Record<string, string>
 }) {
   const phase = (p: string) => phases?.[p] ?? PHASE[p] ?? p
-  if (refusal !== null) return <p className={cn(NOTE, 'm-0 text-danger')}>{refusal}</p>
+  if (refusal !== null) return <p className={cn(NOTE, 'm-0 text-danger-ink')}>{refusal}</p>
   if (s.id === null || s.target !== target) return null
   const moved = s.moves.map((m) => `${m.field} ${m.from} → ${m.to}`).join(', ')
   if (running || s.state === 'running') {
@@ -65,7 +65,7 @@ export function VersionProgress({
   }
   if (s.state === 'done') {
     return (
-      <p className={cn(NOTE, 'm-0 text-success')}>
+      <p className={cn(NOTE, 'm-0 text-foreground')}>
         {s.phase === 'no-change'
           ? 'already there — nothing to move'
           : `updated${moved === '' ? '' : `: ${moved}`}${s.commit === null || s.commit === '' ? '' : ` (commit ${s.commit})`}.`}
@@ -86,7 +86,7 @@ export function VersionProgress({
           {s.rolledBack ? ', and was rolled back' : ''}.
         </AlertTitle>
         <AlertDescription>
-          <pre className="m-0 max-h-[12rem] overflow-auto text-[0.72rem] whitespace-pre-wrap">
+          <pre className="m-0 max-h-[12rem] overflow-auto text-note whitespace-pre-wrap">
             {s.error}
           </pre>
         </AlertDescription>

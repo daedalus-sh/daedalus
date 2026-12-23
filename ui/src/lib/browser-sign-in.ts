@@ -40,7 +40,7 @@ export type Session =
 
 /**
  * The Pocket ID account an owner linked to a person, by its id: what
- * Settings › Profile edits for them. Optional; null for none.
+ * Settings › You edits for them. Optional; null for none.
  */
 export type PocketIdLink = { subject: string; linkedAt: number; linkedBy: string }
 

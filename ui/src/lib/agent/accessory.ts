@@ -58,7 +58,7 @@ export function watchOf(device: Pick<DeviceFacts, 'accessories'> | null): Device
   return device?.accessories.find((a) => a.kind === 'watch') ?? null
 }
 
-/** What the pages call a watch: the name set on Settings › Machines, else the reported one, else what it is. */
+/** What the pages call a watch: the name set on Devices › Add and manage, else the reported one, else what it is. */
 export function watchNameOf(
   policy: Pick<NodePolicy, 'watchName'> | null,
   a: Pick<DeviceAccessory, 'name'>,
@@ -71,7 +71,7 @@ export type Accessory = {
   /** `<phone id>.watch`. */
   id: string
   name: string
-  /** The name set on Settings › Machines; null while it goes by the reported one. */
+  /** The name set on Devices › Add and manage; null while it goes by the reported one. */
   given: string | null
   facts: DeviceAccessory
   phone: { id: string; name: string }

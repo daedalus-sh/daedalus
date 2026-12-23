@@ -2,6 +2,7 @@
 import { operation } from '../lib/operation'
 import type {
   ControllerLink,
+  LogSource,
   ModuleManifest,
   RailBadges,
   Site,
@@ -20,7 +21,7 @@ export const fetchLoginShell = operation<
 
 export const fetchPaletteFn = operation<
   undefined,
-  { apps: string[]; machines: { id: string; name: string }[] }
+  { apps: string[]; machines: { id: string; name: string }[]; logs: LogSource[] }
 >('shell.palette', 'R')
 
 export const fetchRailBadgesFn = operation<

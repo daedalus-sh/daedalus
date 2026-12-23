@@ -160,7 +160,7 @@ impl Device {
     }
 
     /// Forget the box: the file and what is in memory. The grant itself is
-    /// revoked at the box, in Settings › Machines.
+    /// revoked at the box, in Devices › Add and manage.
     pub fn forget(&self) -> Result<(), String> {
         self.cancel();
         self.state.lock_ok().way = None;

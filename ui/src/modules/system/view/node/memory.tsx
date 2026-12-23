@@ -66,21 +66,19 @@ function nodeMemoryFacts({ d }: { d: NodeSystemData }) {
 
 type NodeMemoryFacts = NonNullable<ReturnType<typeof nodeMemoryFacts>>
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 function MemoryBoard({ f }: { f: NodeMemoryFacts }) {
   const { node, m, usedPct } = f
   return (
     <Board
       title="Memory"
-      icon="rows"
       span={8}
       aside={<span className={NOTE}>{bytes(m.total_bytes)} total</span>}
     >
       {/* The reading the note below says to read, set as the page's figure. */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] text-muted-foreground">available</span>
+        <span className="text-note text-muted-foreground">available</span>
         <p className={HEADLINE}>{bytes(m.available_bytes)}</p>
       </div>
       <Progress pct={usedPct} tone={loadTone(usedPct)} />
@@ -111,7 +109,6 @@ function TheModulesBoard({ f }: { f: NodeMemoryFacts }) {
   return (
     <Board
       title="The modules"
-      icon="rows"
       span={4}
       aside={
         <span className={NOTE}>
@@ -226,7 +223,7 @@ function Panel({ f }: { f: NodeMemoryFacts }) {
 function HeaviestProcessesBoard({ f }: { f: NodeMemoryFacts }) {
   const { t, heaviest } = f
   return (
-    <Board title="Heaviest processes" icon="grid" span={12}>
+    <Board title="Heaviest processes" span={12}>
       {t.processes.length === 0 ? (
         <p className={EMPTY}>nothing reporting</p>
       ) : (

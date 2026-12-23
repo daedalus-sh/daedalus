@@ -1,5 +1,4 @@
 import { later } from '../../../../components/later'
-import type { NavIconName } from '../../../../components/nav-icon'
 import { isLightOs } from '../../../../lib/agent/light'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { NodeDeviceView } from './device'
@@ -51,8 +50,6 @@ type NodeTabSpec = {
   id: string
   label: string
   boardSpans: readonly number[]
-  icon?: NavIconName
-  dividerBefore?: boolean
   /** Opens with a ServiceHead, which the skeleton has to know. */
   head?: boolean
 }

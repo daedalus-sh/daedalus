@@ -131,7 +131,7 @@ export type IntegrationStatus = {
   mail: { lastSentAt: string | null; lastRecipient: string | null }
 }
 
-/** Settings › Profile: the signed-in person's Pocket ID account. */
+/** Settings › You: the signed-in person's Pocket ID account. */
 export type Profile = {
   id: string
   username: string
@@ -174,7 +174,7 @@ export type CloudflareZone = { id: string; name: string; status: string }
 /** What the domain picker offers, or why it cannot offer anything. */
 export type ZoneList = Result<CloudflareZone[]>
 
-/** Where the NixOS release stands — the live half of the NixOS card on System › Updates. */
+/** Where the NixOS release stands — the live half of the NixOS card on Server › Updates. */
 export type NixosRelease = {
   checkedAt: string
   /** The running release as endoflife.date lists it; null when it did not answer. */

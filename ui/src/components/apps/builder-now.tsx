@@ -48,7 +48,6 @@ export function NowBoard({ initial }: { initial: LiveBuild[] }) {
   return (
     <Board
       title="Now"
-      icon="logs"
       span={12}
       aside={
         <span className={cn(NOTE, 'inline-flex items-center gap-1.5')}>
@@ -62,7 +61,7 @@ export function NowBoard({ initial }: { initial: LiveBuild[] }) {
       }
     >
       {builds.length === 0 ? (
-        <p className="m-0 text-[0.82rem] text-muted-foreground">Nothing is queued or building.</p>
+        <p className="m-0 text-ui text-muted-foreground">Nothing is queued or building.</p>
       ) : (
         <ul className={LIST}>
           {builds.map((b) => (
@@ -96,7 +95,7 @@ function NowRow({ b, now }: { b: LiveBuild; now: number | null }) {
         className="inline-flex min-w-[11rem] items-baseline gap-2 no-underline"
       >
         <span className="text-foreground">{b.app}</span>
-        <code className="text-[0.75rem] text-muted-foreground">{sha7(b.sha)}</code>
+        <code className="text-note text-muted-foreground">{sha7(b.sha)}</code>
       </Link>
       <BuildStateChip state={b.state} />
       <span className={ROW_SIDE}>
@@ -108,7 +107,7 @@ function NowRow({ b, now }: { b: LiveBuild; now: number | null }) {
           <li
             key={s.phase}
             className={cn(
-              'inline-flex items-center gap-1 text-[0.75rem]',
+              'inline-flex items-center gap-1 text-note',
               s.status === 'pending' ? 'text-muted-foreground' : 'text-subdued',
             )}
           >
@@ -122,13 +121,13 @@ function NowRow({ b, now }: { b: LiveBuild; now: number | null }) {
               />
             )}
             {s.phase}
-            <span className="font-mono text-[0.7rem] text-muted-foreground">
+            <span className="font-mono text-axis text-muted-foreground">
               {s.ms === null ? '' : ms(s.ms)}
             </span>
           </li>
         ))}
       </ol>
-      <span className={cn(ROW_N, 'min-w-[5.5rem] text-[0.72rem] text-muted-foreground')}>
+      <span className={cn(ROW_N, 'min-w-[5.5rem] text-note text-muted-foreground')}>
         {b.state === 'queued' ? (
           <>
             asked <Ago at={b.createdAt} />

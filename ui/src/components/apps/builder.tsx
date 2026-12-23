@@ -49,7 +49,7 @@ export function BuilderView({ d }: { d: Builder }) {
 function ToolchainBoard({ d }: { d: Builder }) {
   const facts = d.machinery.facts
   return (
-    <Board title="Toolchain" icon="logs" span={6}>
+    <Board title="Toolchain" span={6}>
       {d.toolchain.rows.length === 0 ? (
         <p className={EMPTY}>The build tools’ pins are not published.</p>
       ) : (
@@ -82,7 +82,7 @@ function ToolchainBoard({ d }: { d: Builder }) {
               <span className="min-w-0 flex-auto">
                 <span className={cn(MONO, 'block text-foreground')}>{m.app}</span>
                 {!d.toolchain.apps.includes(m.app) && (
-                  <span className="block text-[0.72rem] text-muted-foreground">
+                  <span className="block text-note text-muted-foreground">
                     no app of that name: inert
                   </span>
                 )}
@@ -96,7 +96,7 @@ function ToolchainBoard({ d }: { d: Builder }) {
         Railpack, its frontend and mise move as one set, pinned in the engine; the checks run on
         their own node image. Release notes and the file each bump edits are on{' '}
         <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-          System › Updates
+          Server › Updates
         </Link>
         .
       </p>

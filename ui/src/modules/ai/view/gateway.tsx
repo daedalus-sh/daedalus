@@ -35,7 +35,7 @@ const modeWord = (m: string | null): string =>
    on every row. On a phone the kind moves into the alias's meta line and the
    row is one column: the alias, then "kind · upstream" under it. */
 const ROUTE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.3fr)_7rem_minmax(0,2fr)]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)]',
 )
@@ -65,7 +65,7 @@ export function GatewayView({ data }: { data: GatewayData }) {
             foot={
               <>
                 {routing.error !== null && (
-                  <p className={cn(CAPTION, 'text-danger')}>{routing.error}</p>
+                  <p className={cn(CAPTION, 'text-danger-ink')}>{routing.error}</p>
                 )}
                 <p className={FOOT}>
                   A route written by daedalus carries the machine and provider it came from and
@@ -148,7 +148,7 @@ function RouteGroup({ group, routes }: { group: string; routes: Route[] }) {
             <span className={cn(CELL_MONO, PHONE_HIDE)} title={r.upstream}>
               {r.upstream}
               {hosts.length > 1 && host !== main && (
-                <span className="block text-muted-foreground/70">{host}</span>
+                <span className="block text-muted-foreground">{host}</span>
               )}
             </span>
           </li>

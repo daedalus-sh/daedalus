@@ -68,7 +68,6 @@ function WatchDeviceView({ d }: { d: AccessorySystemData }) {
     <BoardGrid>
       <Board
         title="This watch"
-        icon="◔"
         span={4}
         aside={
           <span className={NOTE}>
@@ -125,7 +124,6 @@ function WatchOsView({ d }: { d: AccessorySystemData }) {
     <BoardGrid>
       <Board
         title="This watch runs"
-        icon="⌘"
         span={4}
         aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
       >
@@ -155,7 +153,6 @@ function WatchOsView({ d }: { d: AccessorySystemData }) {
               ? `No newer ${SYSTEM}`
               : `${num(behind)} newer ${SYSTEM}`
         }
-        icon="⎌"
         span={8}
         aside={
           m !== null && (

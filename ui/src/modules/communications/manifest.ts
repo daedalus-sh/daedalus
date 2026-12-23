@@ -21,7 +21,6 @@ export const manifest = {
     {
       id: 'relay',
       label: 'Relay',
-      icon: 'mail',
       brand: 'mail-relay',
       head: false,
       boardSpans: [12, 12, 12],

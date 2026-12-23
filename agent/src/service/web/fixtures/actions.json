@@ -173,5 +173,5 @@
   "version.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"who":"owner","writes":true},
   "versions.pending": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
   "versions.version_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "tools of /mcp": "810d359452c243708b2d87ebed4fe82808ce691527cc833566eb07a922afb638"
+  "tools of /mcp": "d6757981dc8db940966ecdc3760d8cd9ffd81a4cfc6448d9c947e0c9ef0fb7f3"
 }

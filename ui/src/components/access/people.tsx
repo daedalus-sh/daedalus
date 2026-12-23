@@ -15,7 +15,7 @@ import { FIELD } from './frame'
 
 const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: r }))
 
-const SECTION_TITLE = 'm-0 text-[0.875rem] [font-weight:560]'
+const SECTION_TITLE = 'm-0 text-ui font-semibold'
 
 export function People({ onChanged }: { onChanged: () => void }) {
   const [list, setList] = useState<Person[] | string>()
@@ -112,7 +112,7 @@ export function People({ onChanged }: { onChanged: () => void }) {
 }
 
 // Wraps in full: ROW_SIDE stops at 60% of its row and cuts the rest off.
-const LINK_NOTE = 'min-w-0 flex-auto break-words text-[0.72rem] text-muted-foreground'
+const LINK_NOTE = 'min-w-0 flex-auto break-words text-note text-muted-foreground'
 
 // The one dependency a person may carry on Pocket ID: the account Settings ›
 // Profile edits for them, linked by its id (never matched by a name or an

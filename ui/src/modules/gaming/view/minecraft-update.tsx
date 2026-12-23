@@ -62,7 +62,6 @@ export function VersionBoard({
   return (
     <Board
       title="Game version"
-      icon="⚒"
       span={12}
       aside={
         <span className={NOTE}>
@@ -122,8 +121,8 @@ export function VersionBoard({
                   setTyped('')
                 }}
               />
-              <span className={cn(MONO, 'text-[0.875rem] text-foreground')}>{o.version}</span>
-              <span className={cn(MONO, 'text-[0.75rem] text-subdued')}>build {o.build}</span>
+              <span className={cn(MONO, 'text-ui text-foreground')}>{o.version}</span>
+              <span className={cn(MONO, 'text-note text-subdued')}>build {o.build}</span>
               <Chip tone={CHANNEL_TONE[o.channel] ?? 'muted'}>{o.channel.toLowerCase()}</Chip>
               {o.newGame && <Chip tone="info">new game</Chip>}
               {i === 0 && !o.preRelease && <Chip tone="ok">recommended</Chip>}
@@ -138,7 +137,7 @@ export function VersionBoard({
           {needsConfirm && (
             <div className={CONFIRM}>
               {chosen.newGame && (
-                <p className="m-0 text-[0.8rem]">
+                <p className="m-0 text-ui">
                   <strong>One way.</strong> {chosen.version} converts the world the first time it
                   starts, and {version} cannot open it afterwards. The world's dataset is
                   snapshotted first: if the server does not come back on {chosen.version}, the
@@ -147,7 +146,7 @@ export function VersionBoard({
                 </p>
               )}
               {chosen.preRelease && (
-                <p className="m-0 mt-1.5 text-[0.8rem]">
+                <p className="m-0 mt-1.5 text-ui">
                   <strong>
                     Paper marks build {chosen.build} {chosen.channel.toLowerCase()}.
                   </strong>{' '}

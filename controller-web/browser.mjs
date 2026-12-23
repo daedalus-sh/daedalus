@@ -26,11 +26,9 @@ try {
     'modules.tabs': { categories: {} },
     'profile.account': null,
     'apps.list': { apps: [], external: [], offboxStatus: [], applyStatus: null },
-    'site.site_edit': { changes: [], moduleChanges: [] },
-    'nodes.nodes_change': [],
     'profile.operator': { user: 'tester', group: 'users' },
     'profile.profile': { ok: false, reason: 'Profile unavailable' },
-    'shell.palette': { apps: [], machines: [] },
+    'shell.palette': { apps: [], machines: [], logs: [] },
     'shell.rail_badges': {},
     'settings.save_theme': theme,
   }
@@ -63,14 +61,14 @@ try {
     }
     if (path.startsWith('/assets/') || path === '/icon.svg' || path === '/icon.png')
       return route.fulfill({ path: join(dist, path) })
-    if (['/', '/apps', '/profile', '/access/sign-in'].includes(path))
+    if (['/', '/profile', '/access/sign-in'].includes(path))
       return route.fulfill({ path: join(dist, 'index.html') })
     return route.fulfill({ status: 404 })
   })
   // The legacy /login page went in 6.4.5: the controller's own sign-in
   // (/access) is the only one, and the controller redirects /login there.
   await page.goto('https://controller.invalid/')
-  await page.getByRole('heading', { name: 'Apps', exact: true }).first().waitFor()
+  await page.getByRole('heading', { name: 'Home', exact: true }).first().waitFor()
   await page.goto('https://controller.invalid/profile')
   await page.getByText('tester', { exact: true }).first().waitFor()
   for (const scheme of ['light', 'dark']) {
@@ -81,7 +79,7 @@ try {
   assert.deepEqual(writes, ['light', 'dark'])
   await page.setViewportSize({ width: 375, height: 812 })
   await page.reload()
-  await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   for (const [mode, message] of [
     ['offline-shell', 'The server did not answer this'],
     ['down', 'The server does not answer'],
@@ -91,6 +89,7 @@ try {
     await page.reload()
     await page.getByText(message, { exact: false }).first().waitFor()
   }
+  // Signed out: the controller's own sign-in page takes over.
   state = 'expired'
   await page.reload()
   await page.waitForURL('**/access/sign-in')

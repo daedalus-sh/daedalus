@@ -1,7 +1,7 @@
 import type { Report, Roster, StatusDocument } from '../../host/controller/generated'
 import type { NodeRow } from '../repo/nodes'
 
-// The Claude tab (System › Claude) for a machine that is not this box: its
+// The Claude tab (Apps › AI › Claude) for a machine that is not this box: its
 // status document, its session's full Claude report — session names,
 // working directories, ids, the environment id, the login's dates — and its
 // roster of Claude sessions, as the machine pushed them up its link and the

@@ -14,7 +14,6 @@ import { errorText } from '../lib/redact'
 import { useShown } from '../lib/shown'
 import { useSite } from '../lib/site-context'
 import { fetchModuleSwitchFn, setModuleEnabledFn, setModuleWebFn } from '../server/modules'
-import { GHOST_BTN } from './apps/shared'
 import { CAPTION, FOOT, FOOT_BASE, INPUT_MONO, MONO, NOTE } from './tokens'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -33,17 +32,16 @@ import { Chip } from './viz'
 // here rebuilds. The Apply bar (pending-apply-bar.tsx, on every page) is where
 // the change lands, as for every other site change. The same dialog opens
 // from a module page's tab row, the module boards, the catalog and
-// Settings › Infrastructure.
+// Server › System › Who does what.
 
-const OVERLAY =
-  'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)] backdrop-blur-[2px]'
+const OVERLAY = 'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 const PANEL = cn(
   'fixed top-1/2 left-1/2 z-[71] w-[min(92vw,36rem)] max-h-[88vh] overflow-y-auto',
-  '-translate-x-1/2 -translate-y-1/2 rounded-2xl border border-hairline bg-popover p-5',
-  'text-popover-foreground shadow-(--float-shadow) outline-none',
+  '-translate-x-1/2 -translate-y-1/2 rounded-2xl bg-popover p-5 shadow-float',
+  'text-foreground shadow-float outline-none',
 )
 const INPUT = cn(INPUT_MONO, 'w-[11rem] max-w-full')
-const AFFIX = 'font-mono text-[0.8rem] text-muted-foreground'
+const AFFIX = 'font-mono text-ui text-muted-foreground'
 
 const EXPOSURE = [
   { value: 'lan', label: 'LAN only' },
@@ -77,7 +75,6 @@ export function ServiceSettingsButton({
             type="button"
             variant="ghost"
             size="icon-sm"
-            className={GHOST_BTN}
             aria-label={`Settings for ${ids.join(', ')}`}
             title={`Settings for ${ids.join(', ')}`}
           >
@@ -138,10 +135,7 @@ function ServiceSettingsDialog({
         <Dialog.Content className={PANEL} aria-labelledby={titleId}>
           <div className="mb-4 flex items-start gap-3">
             <div className="min-w-0 flex-auto">
-              <Dialog.Title
-                id={titleId}
-                className="m-0 text-[1rem] tracking-[-0.01em] [font-weight:600]"
-              >
+              <Dialog.Title id={titleId} className="m-0 text-state font-semibold">
                 {ids.length === 1 ? 'This service' : 'These services'}
               </Dialog.Title>
               <Dialog.Description className={cn(NOTE, 'm-0 mt-0.5')}>
@@ -150,23 +144,17 @@ function ServiceSettingsDialog({
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className={GHOST_BTN}
-                aria-label="Close"
-              >
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close">
                 <XIcon className="size-4" />
               </Button>
             </Dialog.Close>
           </div>
           {failed !== null ? (
-            <p className="m-0 text-[0.75rem] text-danger">{failed}</p>
+            <p className="m-0 text-note text-danger-ink">{failed}</p>
           ) : rows === null ? (
-            <p className={NOTE}>Reading the box…</p>
+            <p className={NOTE}>Reading…</p>
           ) : rows.length === 0 ? (
-            <p className={NOTE}>This box declares none of {ids.join(', ')}.</p>
+            <p className={NOTE}>This server has none of {ids.join(', ')}.</p>
           ) : (
             <div className="flex flex-col gap-3">
               {rows.map((m) => (
@@ -175,8 +163,7 @@ function ServiceSettingsDialog({
             </div>
           )}
           <p className={cn(FOOT, 'mt-4')}>
-            Nothing here rebuilds. What you move is written to site.json on the next Apply, from the
-            bar at the top of Apps; until then the box runs as it does now.
+            Nothing changes yet. The bar at the bottom of the page applies what you switch.
           </p>
         </Dialog.Content>
       </Dialog.Portal>
@@ -201,14 +188,14 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
   }
 
   return (
-    <section className="rounded-xl border border-hairline bg-surface px-4 py-3.5 shadow-[inset_0_1px_0_var(--hairline-hi)]">
+    <section className="rounded-2xl bg-raised px-4.5 py-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn(MONO, 'text-[0.875rem]')}>{m.id}</span>
+        <span className={cn(MONO, 'text-ui')}>{m.id}</span>
         <Chip tone={desired ? 'ok' : 'muted'}>{desired ? 'on' : 'off'}</Chip>
         {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
         <span className="ml-auto flex items-center gap-2">
           {m.structural ? (
-            <span className="text-[0.75rem] text-muted-foreground" title={structuralWhy(m)}>
+            <span className="text-note text-muted-foreground" title={structuralWhy(m)}>
               always on
             </span>
           ) : (
@@ -226,8 +213,8 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
         {m.structural && ` · ${structuralWhy(m)}`}
       </p>
       {asking && (
-        <div className="mt-3 rounded-lg border border-hairline bg-foreground/[0.03] p-3">
-          <p className="m-0 text-[0.8rem] leading-[1.5]">
+        <div className="mt-3">
+          <p className="m-0 text-ui">
             Switching <b>{m.id}</b> off stops{' '}
             {m.containers.map((c, i) => (
               <span key={c}>
@@ -241,20 +228,13 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
                 answering and {m.hostnames.length === 1 ? 'leaves' : 'leave'} the LAN's DNS
               </>
             )}
-            . Its tab stays in the rail, greyed. The data stays where it is under the state root,
-            and the switch is one Apply away from on again.
+            . Its page leaves the bar. Its data stays, and you can switch it on again.
           </p>
           <div className="mt-2.5 flex gap-2">
             <Button type="button" size="sm" onClick={() => move(false)}>
               Switch {m.id} off
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={GHOST_BTN}
-              onClick={() => setAsking(false)}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
               Keep it
             </Button>
           </div>
@@ -267,7 +247,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
           ))}
         </div>
       )}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{refused}</p>}
+      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
     </section>
   )
 }
@@ -315,7 +295,7 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
   }
 
   return (
-    <div className="text-[0.8rem]">
+    <div className="text-ui">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <label htmlFor={inputId} className="min-w-[4.5rem] text-muted-foreground">
           {w.name === id ? 'Address' : w.name}
@@ -355,7 +335,7 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0 text-[0.72rem] font-normal text-subdued underline underline-offset-2 hover:text-foreground"
+            className="h-auto p-0 text-note font-normal text-subdued underline underline-offset-2 hover:text-foreground"
             disabled={saving}
             onClick={() => write({ label: null, public: null })}
           >
@@ -364,8 +344,8 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
         )}
       </div>
       {w.aliases.length > 0 && <p className={CAPTION}>also answers at {w.aliases.join(', ')}</p>}
-      {local !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{local}</p>}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{refused}</p>}
+      {local !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{local}</p>}
+      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-//! Settings › Network's draft and its one write (stream G, 2026-12-21):
+//! Server › Network › Addresses's draft and its one write (stream G, 2026-12-21):
 //! `network.draft` (server/connectivity.ts `fetchNetworkDraft` →
 //! core/site/network-edit.ts `networkDraft`) and `network.save_network_edit`
 //! (`saveNetworkEditFn` → `saveNetworkEdit`), with the pure half of

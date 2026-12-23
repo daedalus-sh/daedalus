@@ -31,7 +31,7 @@ import { SYSTEM_SNAPSHOT } from './shared'
 type Pools = Extract<SystemData, { tab: 'pools' }>
 
 const DS_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_7rem_7rem_6rem]',
   '@max-[34rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
 )
@@ -46,7 +46,6 @@ export function PoolsView({ d }: { d: Pools }) {
           <Board
             key={p.name}
             title={p.name}
-            icon="panels"
             span={6}
             aside={
               p.health === 'ONLINE' ? (
@@ -158,15 +157,15 @@ export function PoolsView({ d }: { d: Pools }) {
                       <span
                         className={cn(
                           CELL_MONO,
-                          'text-[0.78rem] max-[34rem]:whitespace-normal [overflow-wrap:anywhere]',
+                          'text-note max-[34rem]:whitespace-normal [overflow-wrap:anywhere]',
                         )}
                         title={ds.name}
                       >
-                        <span className="text-muted-foreground/70 max-[34rem]:hidden">{pool}/</span>
+                        <span className="text-muted-foreground max-[34rem]:hidden">{pool}/</span>
                         <span className="text-foreground">{ds.name.slice(pool.length + 1)}</span>
                       </span>
                       {/* The columns that step away on a phone live here, muted. */}
-                      <span className="hidden text-[0.72rem] text-muted-foreground tabular-nums max-[34rem]:block">
+                      <span className="hidden text-note text-muted-foreground tabular-nums max-[34rem]:block">
                         {ds.snapshots === 0
                           ? 'not snapshotted'
                           : `${num(ds.snapshots)} snapshots · ${bytes(ds.snapshotBytes)} held`}

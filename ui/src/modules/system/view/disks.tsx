@@ -43,7 +43,7 @@ type Io = Disks['io'][number]
 // is kept for the drive that differs.
 
 const GRID = cn(
-  'grid items-center gap-x-4 px-5',
+  'grid items-center gap-x-4',
   // The drive keeps 16rem: a device, its family, never an ellipsis.
   'grid-cols-[minmax(16rem,1fr)_4rem_3rem_4.5rem_3.5rem_4rem_4rem_5rem_5rem_3rem_3.5rem]',
   '@max-[64rem]/table:grid-cols-[minmax(12rem,1fr)_4rem_3rem_4.5rem_4rem_4rem_3.5rem]',
@@ -108,7 +108,7 @@ export function DisksView({ d }: { d: Disks }) {
           />
         ))}
 
-        <Board title="How these are tested" icon="✓" span={12}>
+        <Board title="How these are tested" span={12}>
           <Facts
             rows={[
               { k: 'Short self-test', v: 'every Saturday, 02:00' },
@@ -203,17 +203,17 @@ function DiskRow({ disk, stats }: { disk: Disk; stats: Io | undefined }) {
       <span className={cn(CELL_QUIET, N, MID)}>
         {disk.sizeBytes === null ? DASH : bytes(disk.sizeBytes)}
       </span>
-      <span className={cn(N, MID, 'text-[0.8125rem] text-subdued [font-weight:400]')}>
+      <span className={cn(N, MID, 'text-ui text-subdued font-normal')}>
         {disk.temperature === null ? DASH : `${String(disk.temperature)}°`}
       </span>
       <span className={cn(CELL_QUIET, N, MID)}>{hours(disk.powerOnHours)}</span>
       <span className={cn(CELL_QUIET, N, WIDE)}>{num(disk.powerCycles)}</span>
       {/* Two measures, two columns, the unit in the head: a spinning disk
           counts reallocated sectors, an SSD its share of rated endurance. */}
-      <span className={cn(N, MID, !nvme && worn ? 'text-warning' : CELL_QUIET)}>
+      <span className={cn(N, MID, !nvme && worn ? 'text-warning-ink' : CELL_QUIET)}>
         {nvme ? DASH : num(disk.reallocated)}
       </span>
-      <span className={cn(N, MID, nvme && worn ? 'text-warning' : CELL_QUIET)}>
+      <span className={cn(N, MID, nvme && worn ? 'text-warning-ink' : CELL_QUIET)}>
         {nvme ? (disk.percentageUsed === null ? DASH : pct(disk.percentageUsed)) : DASH}
       </span>
       <span className={cn(CELL_QUIET, N, WIDE)}>
@@ -225,7 +225,7 @@ function DiskRow({ disk, stats }: { disk: Disk; stats: Io | undefined }) {
       <span className={cn(CELL_QUIET, N, WIDE)}>{pct(stats?.utilPct ?? null, 1)}</span>
       <span className="flex items-baseline justify-end gap-1.5">
         {/* The phone's one status cell leads with the temperature. */}
-        <span className="hidden text-[0.8125rem] text-subdued tabular-nums @max-[36rem]/table:inline">
+        <span className="hidden text-ui text-subdued tabular-nums @max-[36rem]/table:inline">
           {disk.temperature === null ? DASH : `${String(disk.temperature)}°`} ·
         </span>
         {disk.passed === null ? (
@@ -250,7 +250,6 @@ function DiskBoard({ disk, lone }: { disk: Disk; lone: boolean }) {
   return (
     <Board
       title={disk.device}
-      icon={nvme ? '⚡' : '▦'}
       /* A third each, so three drives are one row — the same order as the
          table above, so a reading there is found here by position. Boards
          stretch to a shared bottom edge, so the row is as tall as the drive
@@ -277,7 +276,7 @@ function DiskBoard({ disk, lone }: { disk: Disk; lone: boolean }) {
           ) : (
             <ModelDecode model={disk.model ?? '?'} segments={decoded} />
           )}
-          <span className="text-[0.72rem] text-subdued leading-[1.3]">
+          <span className="text-note text-subdued">
             {disk.family ?? (nvme ? 'solid state' : 'hard disk')}
             {disk.sizeBytes !== null && ` · ${bytes(disk.sizeBytes)}`}
             {disk.rotationRate !== null &&
@@ -288,9 +287,7 @@ function DiskBoard({ disk, lone }: { disk: Disk; lone: boolean }) {
               is what an RMA asks for, so it stays legible and out of the
               way. */}
           {disk.serial !== null && (
-            <span className={cn(MONO_FACE, 'text-[0.72rem] text-muted-foreground')}>
-              {disk.serial}
-            </span>
+            <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>{disk.serial}</span>
           )}
         </div>
       </div>
@@ -325,7 +322,7 @@ function DiskBoard({ disk, lone }: { disk: Disk; lone: boolean }) {
                     disk.crcErrors === null ? (
                       DASH
                     ) : disk.crcErrors > 0 ? (
-                      <span className="text-warning">{num(disk.crcErrors)}</span>
+                      <span className="text-warning-ink">{num(disk.crcErrors)}</span>
                     ) : (
                       num(disk.crcErrors)
                     ),

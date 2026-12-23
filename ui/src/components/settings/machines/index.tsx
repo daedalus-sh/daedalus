@@ -13,7 +13,7 @@ import { Phones } from './phones'
 import { RotateKey, RotationState } from './rotate'
 import { SessionHost, SessionHostRestart } from './session-host'
 
-// Settings › Machines — the other computers that run the agent: what each
+// Devices › Add and manage — the other computers that run the agent: what each
 // one is, whether the box trusts it, and what the box asks of it. One card
 // per machine, and the whole story on it: the decision about a machine and
 // the policy sent to it are read together, so they sit together. Phones
@@ -136,7 +136,7 @@ export function Machines({ d }: { d: MachinesData }) {
             k: r.operation,
             v: (
               <span className="inline-flex flex-col items-start gap-1">
-                <span className="text-[0.78rem]">
+                <span className="text-note">
                   {nameOf(d, r.target)}: may or may not have run: re-issue if needed
                 </span>
                 <span className={ASIDE}>
@@ -184,7 +184,7 @@ export function Machines({ d }: { d: MachinesData }) {
                       <span className={ASIDE}>not sent since this process started</span>
                     ) : sync.error !== null ? (
                       <span className="inline-flex flex-col items-start gap-1">
-                        <span className="text-[0.78rem] text-destructive">
+                        <span className="text-note text-danger-ink">
                           not delivered <Ago at={sync.at} />: {sync.error}
                         </span>
                         <span className={ASIDE}>{BACK}</span>
@@ -203,9 +203,7 @@ export function Machines({ d }: { d: MachinesData }) {
                   k: 'State',
                   v: (
                     <span className="inline-flex flex-col items-start gap-1">
-                      <span className="text-[0.78rem] text-destructive">
-                        not reachable: {c.error}
-                      </span>
+                      <span className="text-note text-danger-ink">not reachable: {c.error}</span>
                       <span className={ASIDE}>{BACK}</span>
                     </span>
                   ),

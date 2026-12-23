@@ -13,14 +13,14 @@ import { Ext, SampleRows } from './shared'
 /** The step that is missing, when one is. Nothing when runners can start. */
 export function SetupBoard({ here }: { here: RunnersHere }) {
   const settings = (label: string, tab: 'accounts' | 'machines') => (
-    <Link to="/settings" search={{ tab }} className="text-primary">
+    <Link to="/settings" search={{ tab }} className="text-foreground">
       {label}
     </Link>
   )
   if (!here.configured) {
     return (
-      <Board title="Set up runners" icon="panels" span={12} aside={<Chip tone="warn">no App</Chip>}>
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
+      <Board title="Set up runners" span={12} aside={<Chip tone="warn">no App</Chip>}>
+        <p className="m-0 text-ui">
           Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
           {settings('Settings › Accounts', 'accounts')}.
         </p>
@@ -29,9 +29,10 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
   }
   if (here.machines.length === 0) {
     return (
-      <Board title="Set up runners" icon="panels" span={12} aside={<Chip>no machine</Chip>}>
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
-          No machine runs runners. Switch one on in {settings('Settings › Machines', 'machines')}.
+      <Board title="Set up runners" span={12} aside={<Chip>no machine</Chip>}>
+        <p className="m-0 text-ui">
+          No machine runs runners. Switch one on in{' '}
+          {settings('Devices › Add and manage', 'machines')}.
         </p>
       </Board>
     )
@@ -42,7 +43,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
 export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
   if (here.machines.length === 0) return null
   return (
-    <Board title="Machines that run runners" icon="panels" span={12}>
+    <Board title="Machines that run runners" span={12}>
       <ul className={LIST}>
         {here.machines.map((m) => {
           const r = m.report
@@ -59,12 +60,12 @@ export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
             <li key={m.id} className={ROW}>
               <Pulse on={ready} tone={ready ? 'ok' : 'muted'} />
               <span className={ROW_MAIN}>
-                <b className="[font-weight:560]">{m.name}</b>
+                <b className="font-semibold">{m.name}</b>
                 <span className={cn(MONO, 'ml-2 text-muted-foreground')}>
                   {m.labels.join(', ')}
                 </span>
               </span>
-              <span className={cn(ROW_SIDE, !ready && m.connected !== null && 'text-warning')}>
+              <span className={cn(ROW_SIDE, !ready && m.connected !== null && 'text-warning-ink')}>
                 {state}
                 {r !== null && r.version !== null && ` · runner ${r.version}`}
                 {r !== null && r.release === 'downloading' && ' · downloading'}
@@ -77,7 +78,7 @@ export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
         })}
       </ul>
       {here.pass.notes.length > 0 && (
-        <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-[0.78rem] text-warning">
+        <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-note text-warning-ink">
           {here.pass.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
@@ -96,7 +97,7 @@ export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
 export function QueueBoard({ here }: { here: RunnersHere }) {
   const { queue } = here
   return (
-    <Board title="Waiting for a runner" icon="logs" span={4}>
+    <Board title="Waiting for a runner" span={4}>
       {queue.length === 0 ? (
         <p className={CAPTION}>No job is waiting.</p>
       ) : (
@@ -115,7 +116,7 @@ export function QueueBoard({ here }: { here: RunnersHere }) {
                   {j.labels.join(', ')}
                 </span>
               </span>
-              <span className={cn(ROW_SIDE, j.held !== null && 'text-warning')}>
+              <span className={cn(ROW_SIDE, j.held !== null && 'text-warning-ink')}>
                 {j.held === null ? duration(j.waitingSecs) : `no runner: ${j.held}`}
               </span>
             </li>
@@ -129,7 +130,7 @@ export function QueueBoard({ here }: { here: RunnersHere }) {
 export function RunsBoard({ here }: { here: RunnersHere }) {
   const { runs } = here
   return (
-    <Board title="Runners" icon="logs" span={8}>
+    <Board title="Runners" span={8}>
       {runs.length === 0 ? (
         <p className={CAPTION}>No runner has been started yet.</p>
       ) : (
@@ -141,7 +142,7 @@ export function RunsBoard({ here }: { here: RunnersHere }) {
                 tone={r.state === 'up' ? 'accent' : r.state === 'starting' ? 'ok' : 'muted'}
               />
               <span className={ROW_MAIN}>
-                <b className="[font-weight:560]">{r.machine}</b>
+                <b className="font-semibold">{r.machine}</b>
                 <span className="ml-1.5 text-muted-foreground">
                   {r.repo}
                   {r.job !== null && ' · '}
@@ -180,7 +181,7 @@ export function RunsBoard({ here }: { here: RunnersHere }) {
 export function RunHereBoard({ here }: { here: RunnersHere }) {
   const { month } = here
   return (
-    <Board title="Run here, 30 days" icon="panels" span={6}>
+    <Board title="Run here, 30 days" span={6}>
       <SampleRows
         rows={[
           ['Jobs', num(month.jobs)],

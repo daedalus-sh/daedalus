@@ -17,11 +17,11 @@ import type { Check, CheckState, Readiness } from '../../lib/readiness'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { RefreshButton } from '../controls'
 import { SECTION_TITLE } from '../table'
-import { GLASS } from '../viz/board'
+import { BOX } from '../tokens'
 
 /** A step's heading: the house section title, its note inline in muted ink. */
 const SECTION_HEAD = SECTION_TITLE
-const SECTION_HEAD_SMALL = 'text-[0.8rem] font-normal text-muted-foreground'
+const SECTION_HEAD_SMALL = 'text-ui font-normal text-muted-foreground'
 
 const MARK: Record<CheckState, string> = { ok: '✓', warn: '!', bad: '✗', unknown: '?' }
 
@@ -37,10 +37,10 @@ const STATE_TONE: Record<CheckState, Tone> = {
 
 /** The fold that replaces the verdict once there is nothing left to do. */
 const FOLD_SUMMARY = cn(
-  "flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[0.8rem] text-subdued before:text-[0.7rem] before:text-muted-foreground before:transition-transform before:duration-[120ms] before:content-['▸']",
+  "flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-ui text-subdued before:text-axis before:text-muted-foreground before:transition-transform before:duration-[120ms] before:content-['▸']",
   '[&::-webkit-details-marker]:hidden',
   'group-open:border-hairline group-open:border-b group-open:before:rotate-90',
-  'hover:bg-foreground/[0.05] hover:text-foreground',
+  'hover:bg-raised hover:text-foreground',
   // Inset: the summary is full-bleed inside a clipping panel, so an outward
   // offset would be cut off by the panel's own rounded edge.
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-dim',
@@ -68,15 +68,15 @@ export function ReadinessPanel({
 
       {/* Step 3 asks one question and gets one answer, so it is drawn as one
           panel: the verdict, then whatever is still to be done about it. */}
-      <div className={cn(GLASS, 'mb-5 overflow-hidden [&>*+*]:border-hairline [&>*+*]:border-t')}>
+      <div className={cn(BOX, 'mb-5 overflow-hidden [&>*+*]:border-input [&>*+*]:border-t')}>
         {plan.ready ? (
           // The whole step, once there is nothing worth stopping over. It is
           // the answer now, not a fold under one, so it is drawn at the
           // panel's own weight — and it carries the verdict's own sentence,
           // so this file never says anything readiness.ts did not.
           <details className="group">
-            <summary className={cn(FOLD_SUMMARY, 'py-3.5 text-[0.9rem] text-foreground')}>
-              <span className="text-success" aria-hidden="true">
+            <summary className={cn(FOLD_SUMMARY, 'py-3.5 text-body text-foreground')}>
+              <span className="text-foreground" aria-hidden="true">
                 ✓
               </span>{' '}
               {plan.verdict.headline}
@@ -94,7 +94,7 @@ export function ReadinessPanel({
               className="grid grid-cols-[1.6rem_minmax(0,1fr)] items-baseline gap-2.5 px-4 py-3.5"
               style={toneStyle(STATE_TONE[plan.verdict.state])}
             >
-              <span className="font-bold text-(--tone)" aria-hidden="true">
+              <span className="font-bold text-(--tone-ink)" aria-hidden="true">
                 {MARK[plan.verdict.state]}
               </span>
               <span className="grid min-w-0 gap-1">
@@ -166,17 +166,17 @@ function Row({
           // Numbered rather than marked for a `bad` check (see the act list
           // above): the useful thing to print is the order the fixes have
           // to happen in.
-          step === undefined ? 'text-(--tone)' : 'font-normal text-danger',
+          step === undefined ? 'text-(--tone-ink)' : 'font-normal text-danger-ink',
         )}
         aria-hidden="true"
       >
         {step === undefined ? MARK[check.state] : (NUMERALS[step - 1] ?? String(step))}
       </span>
       <span className="grid min-w-0 gap-0.5">
-        <b className="font-[560]">{check.label}</b>
-        <span className="text-[0.85rem] text-subdued">{check.detail}</span>
+        <b className="font-semibold">{check.label}</b>
+        <span className="text-ui text-subdued">{check.detail}</span>
         {check.fix !== undefined && (
-          <span className="text-[0.82rem] text-muted-foreground">{check.fix}</span>
+          <span className="text-ui text-muted-foreground">{check.fix}</span>
         )}
       </span>
     </li>

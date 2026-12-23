@@ -1,6 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { GHOST_BTN } from '../../../components/apps/shared'
 import { UpdateProgress } from '../../../components/image-update'
 import { RebootRequired } from '../../../components/reboot-required'
 import { usePolledStatus } from '../../../components/status'
@@ -82,12 +81,7 @@ export function QueuePanel({
 
   return (
     <BoardGrid>
-      <Board
-        title={title}
-        icon="logs"
-        span={12}
-        aside={<span className={NOTE}>one commit, one rebuild</span>}
-      >
+      <Board title={title} span={12} aside={<span className={NOTE}>one commit, one rebuild</span>}>
         {mine && running ? (
           <UpdateProgress status={status} />
         ) : (
@@ -97,11 +91,11 @@ export function QueuePanel({
               it is still what the operator wants and is still sitting there. */}
             {mine && status.state === 'failed' && (
               <div>
-                <strong className="text-[0.82rem]">The batch failed at {status.phase}.</strong>{' '}
+                <strong className="text-ui">The batch failed at {status.phase}.</strong>{' '}
                 {status.commit === null || status.commit === ''
                   ? 'Nothing was committed.'
                   : 'The commit was reverted and the system rebuilt onto the previous pins — every container in it, including the ones that were fine.'}
-                <pre className="mt-1.5 mb-0 max-h-28 overflow-auto whitespace-pre-wrap text-[0.75rem] text-danger">
+                <pre className="mt-1.5 mb-0 max-h-28 overflow-auto whitespace-pre-wrap text-note text-danger-ink">
                   {status.error}
                 </pre>
               </div>
@@ -115,7 +109,7 @@ export function QueuePanel({
               <div className="flex flex-wrap items-center gap-2.5">
                 <Chip tone="ok">{status.phase === 'no-change' ? 'already there' : 'updated'}</Chip>
                 {status.commit !== null && status.commit !== '' && (
-                  <span className={cn(MONO_FACE, 'text-[0.72rem] text-muted-foreground')}>
+                  <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>
                     {status.commit}
                   </span>
                 )}
@@ -125,7 +119,7 @@ export function QueuePanel({
             {/* What a single rebuild is about to move. One row per container,
               laid out like the host's own resolved list so the list you built
               and the list it resolved read as the same kind of thing. */}
-            <ul className="m-0 flex list-none flex-col p-0 text-[0.8rem]">
+            <ul className="m-0 flex list-none flex-col p-0 text-ui">
               {queue.map((q) => (
                 <li
                   key={q.container}
@@ -143,7 +137,7 @@ export function QueuePanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className={cn(GHOST_BTN, 'ml-auto h-7 px-2.5 text-[0.75rem]')}
+                    className="ml-auto h-7 px-2.5 text-note"
                     disabled={running}
                     onClick={() => {
                       onRemove(q.container)
@@ -159,7 +153,7 @@ export function QueuePanel({
               // Restated here even though each was confirmed in its own row: by
               // the time six are queued, the one that takes the netns down with
               // it is three screens up.
-              <ul className="m-0 flex list-none flex-col gap-1 rounded-xl border border-warning/40 bg-warning/8 px-3 py-2.5 text-[0.78rem] text-foreground">
+              <ul className="m-0 flex list-none flex-col gap-1 rounded-2xl bg-raised px-4.5 py-3.5 text-note text-foreground">
                 {ceremonies.map((q) => (
                   <li key={q.container}>
                     <strong>{q.container}</strong> {q.ceremony}.
@@ -168,7 +162,7 @@ export function QueuePanel({
               </ul>
             )}
 
-            {refusal !== null && <p className="m-0 text-[0.8rem] text-danger">{refusal}</p>}
+            {refusal !== null && <p className="m-0 text-ui text-danger-ink">{refusal}</p>}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button

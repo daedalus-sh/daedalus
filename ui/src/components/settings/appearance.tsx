@@ -75,8 +75,8 @@ export function Appearance({
           ))}
         </div>
         <p className={NOTE}>
-          A palette sets the accent and leaves the neutrals alone. It applies to this whole control
-          plane, including the pages written before any of this existed.
+          A palette sets the colour of the main button, the chosen chip and the charts. The rest
+          stays neutral.
         </p>
       </Section>
     </div>
@@ -89,11 +89,6 @@ export function Appearance({
  * The swatches are inline styles, not utility classes, and have to be:
  * they are the ONE place on the page that must ignore the theme in force
  * and render the theme on offer. Everything else here reads the tokens.
- *
- * The `var(--…)` fallbacks are for a preset that genuinely inherits a
- * token. Every shipped preset states its own accent for exactly that
- * reason — inheriting would make its swatch show the palette being
- * replaced rather than the one being offered.
  */
 function PresetCard({
   preset,
@@ -108,8 +103,8 @@ function PresetCard({
 }) {
   const vars = scheme === 'light' ? preset.light : preset.dark
   const swatches = [
-    vars.primary ?? 'var(--primary)',
-    vars['brand-dim'] ?? 'var(--brand-dim)',
+    vars.primary,
+    vars['chart-1'],
     'var(--success)',
     'var(--warning)',
     'var(--danger)',
@@ -121,15 +116,15 @@ function PresetCard({
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        'flex cursor-pointer flex-col items-start gap-3 rounded-xl border border-hairline bg-foreground/[0.025] p-4 text-left',
-        'shadow-[inset_0_1px_0_var(--hairline-hi)] transition-[background-color,box-shadow] duration-150',
+        'flex cursor-pointer flex-col items-start gap-3 rounded-xl bg-raised p-4 text-left',
+        ' transition-[background-color,box-shadow] duration-150',
         FOCUS,
-        selected ? 'bg-foreground/[0.06] ring-1 ring-foreground/30' : 'hover:bg-foreground/[0.05]',
+        selected ? 'bg-lifted ring-1 ring-foreground/30' : 'hover:bg-raised',
       )}
     >
       <span className="flex w-full items-center gap-2">
-        <span className="text-[0.875rem] [font-weight:560]">{preset.label}</span>
-        {selected && <CheckIcon aria-hidden="true" className="ml-auto size-4 text-primary" />}
+        <span className="text-ui font-semibold">{preset.label}</span>
+        {selected && <CheckIcon aria-hidden="true" className="ml-auto size-4 text-foreground" />}
       </span>
       <span className="flex gap-1.5">
         {swatches.map((c, i) => (
@@ -144,7 +139,6 @@ function PresetCard({
           />
         ))}
       </span>
-      <span className="text-[0.75rem] text-muted-foreground leading-snug">{preset.note}</span>
     </button>
   )
 }

@@ -4,7 +4,7 @@
 #
 # Some stacks run a version their image does not carry: the image downloads
 # it on start (a game server's jar, a headless binary), so the string in the
-# stack's nix IS the running version, and System › Updates — which moves
+# stack's nix IS the running version, and Server › Updates — which moves
 # digests — has nothing to offer for it. A stack that wants its page to move
 # that string declares it in `fleet.versionPins.<id>`: which `let` bindings
 # hold the values, what a value may look like, which container runs it, how

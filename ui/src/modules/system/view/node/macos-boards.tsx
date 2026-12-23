@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
+import { OutIcon } from '../../../../components/out-icon'
 import { Board, Chip, Facts, Measures } from '../../../../components/viz'
 import type { MacRelease } from '../../../../lib/dashboard/macos-releases'
 import { bytes, DASH, num } from '../../../../lib/format'
@@ -9,12 +10,7 @@ import { CAPTION, EMPTY, FOOT, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from 
 export function ThisMacRunsBoard({ f }: { f: NodeMacosFacts }) {
   const { status, t, m, verdict, lastInstalled } = f
   return (
-    <Board
-      title="This Mac runs"
-      icon="⌘"
-      span={4}
-      aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
-    >
+    <Board title="This Mac runs" span={4} aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}>
       <Facts
         rows={[
           {
@@ -77,7 +73,6 @@ export function AppleShipsBoard({ f }: { f: NodeMacosFacts }) {
   return (
     <Board
       title="Apple ships"
-      icon="⇣"
       span={8}
       aside={
         m?.checkedAt !== undefined && m !== null ? (
@@ -149,7 +144,6 @@ export function Panel({ f }: { f: NodeMacosFacts }) {
             ? 'Nothing newer'
             : `${num(behind + (m.next === null ? 0 : 1))} newer`
       }
-      icon="⎌"
       span={12}
       aside={
         m === null ? undefined : (
@@ -197,7 +191,6 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
             ? 'Software Update offers nothing'
             : `Software Update offers ${num(pending.length)}`
       }
-      icon="◎"
       span={6}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
@@ -213,7 +206,7 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
           hourly after.
         </p>
       ) : u.error !== null && pending.length === 0 ? (
-        <p className={`${EMPTY} text-warning`}>The search did not answer: {u.error}</p>
+        <p className={`${EMPTY} text-warning-ink`}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
         <p className={EMPTY}>
           Software Update has nothing for this Mac
@@ -252,7 +245,6 @@ export function InstalledLatelyBoard({ f }: { f: NodeMacosFacts }) {
   return (
     <Board
       title="Installed lately"
-      icon="✓"
       span={6}
       aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
     >
@@ -327,7 +319,7 @@ export function ReleaseRow({
             {bare ?? 'Apple published no developer notes for this version'}
           </span>
         ) : (
-          <span className="flex flex-col gap-0.5 text-[0.78rem] text-muted-foreground leading-[1.5]">
+          <span className="flex flex-col gap-0.5 text-note text-muted-foreground">
             {sections.map((s) => (
               <span key={`${s.area}/${s.kind}`}>
                 <span className="text-foreground">
@@ -351,12 +343,12 @@ export function ReleaseRow({
       <span className={`${ROW_SIDE} flex flex-col items-end gap-0.5`}>
         {r.notesUrl !== null && (
           <a href={r.notesUrl} target="_blank" rel="noreferrer">
-            release notes ↗
+            release notes <OutIcon />
           </a>
         )}
         {r.securityUrl !== null && (
           <a href={r.securityUrl} target="_blank" rel="noreferrer">
-            security content ↗
+            security content <OutIcon />
           </a>
         )}
       </span>

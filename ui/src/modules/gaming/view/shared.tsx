@@ -11,7 +11,7 @@ import { cn } from '../../../lib/cn'
 
 /* Who, what they did, when. The time is the numeric column. */
 const EVENTS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_6rem_9rem] items-center gap-x-6 px-5 @max-[26rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem] @max-[26rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,1fr)_6rem_9rem] items-center gap-x-6 @max-[26rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem] @max-[26rem]/table:gap-x-3'
 
 type GameEvent = { at: number; who: string; kind: 'join' | 'leave' }
 
@@ -20,7 +20,7 @@ type GameEvent = { at: number; who: string; kind: 'join' | 'leave' }
     read as an error the way a 36px grey one does. */
 export function Unknown() {
   return (
-    <span className="inline-block text-[1rem] leading-[1.76rem] tracking-normal text-muted-foreground [font-weight:450]">
+    <span className="inline-block text-state leading-[1.76rem] text-muted-foreground font-normal">
       unknown
     </span>
   )
@@ -57,10 +57,10 @@ export function EventsSection({
           </li>
           {events.map((e) => (
             <li key={`${String(e.at)}-${e.who}-${e.kind}`} className={cn(EVENTS_GRID, TABLE_ROW)}>
-              <span className="truncate text-[0.84rem] text-foreground">{e.who}</span>
+              <span className="truncate text-ui text-foreground">{e.who}</span>
               <span
                 className={cn(
-                  'text-[0.8rem]',
+                  'text-ui',
                   e.kind === 'join' ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >

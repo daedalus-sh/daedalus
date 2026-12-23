@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
-import { Measure, PageHead } from '../components/page'
+import { Measure } from '../components/page'
+import { PlaceHead } from '../components/place-head'
 import { BoardsSkeleton } from '../components/skeleton'
 import { known } from '../lib/known'
 import { fetchCatalog } from '../server/catalog'
@@ -31,10 +32,7 @@ function Page() {
   const { catalog, switches } = Route.useLoaderData()
   return (
     <>
-      <PageHead fold title="Catalog">
-        What this box can run: apps, connectors and packages, what each needs and what it asks you
-        to set up. Installing and removing land with the next Apply.
-      </PageHead>
+      <PlaceHead page="/catalog" />
       <Measure className="flex flex-col gap-5 pb-24">
         <GuardedAwait
           resetKey="catalog"

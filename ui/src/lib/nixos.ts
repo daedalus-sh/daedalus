@@ -1,4 +1,4 @@
-// NixOS release facts the System › Updates card draws: the shapes the
+// NixOS release facts the Server › Updates card draws: the shapes the
 // controller answers `updates.nixos_release` with (agent edge feed/live/nixos.rs
 // reads endoflife.date, GitHub and the release notes), and the date a version
 // string carries. Pure and client-safe.

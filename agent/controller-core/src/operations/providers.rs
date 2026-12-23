@@ -2,7 +2,7 @@ use super::{may, need, read, write, Access::Owner, Action, Arg};
 
 const MACHINE: Arg = need(
     "machine",
-    r#"{"type":"string","minLength":1,"description":"The machine's node id, as Settings › Machines shows it."}"#,
+    r#"{"type":"string","minLength":1,"description":"The machine's node id, as Devices › Add and manage shows it."}"#,
 );
 
 pub(super) const ACTIONS: &[Action] = &[

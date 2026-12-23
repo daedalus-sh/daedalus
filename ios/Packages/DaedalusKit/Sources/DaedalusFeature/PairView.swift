@@ -95,7 +95,7 @@ struct PairView: View {
     @State private var pasteFailed = false
 }
 
-/// Scans the QR code Settings › Machines shows (a `daedalus://pair` link) and hands back the link.
+/// Scans the QR code Devices › Add and manage shows (a `daedalus://pair` link) and hands back the link.
 struct QRScannerView: View {
     let onFound: (PairLink) -> Void
     let onCancel: () -> Void

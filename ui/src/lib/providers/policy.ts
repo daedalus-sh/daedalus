@@ -5,7 +5,7 @@ import type { ModelMode } from './kinds'
 // provider's labels got it wrong. Stored per node in the node's policy
 // (`providers.<kind>.models[<id>]`, host/node-policy.ts) and, for this box's own
 // provider, under the settings key `providers.box`; read by the gateway sync
-// and by the AI page. Pure: the sync and Settings › Machines share it.
+// and by the AI page. Pure: the sync and Devices › Add and manage share it.
 
 export type ModelPolicy = {
   alias?: string

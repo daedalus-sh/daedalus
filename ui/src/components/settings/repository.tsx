@@ -5,7 +5,7 @@ import { Chip } from '../viz'
 import { Commit, Mono, NOTE_SHOWN, SECTIONS, Section, SourceNote, Unset, Value } from './shared'
 
 /** A healthy state, said quietly: only a state that differs from the norm wears a chip. */
-const QUIET = 'text-[0.78rem] text-muted-foreground'
+const QUIET = 'text-note text-muted-foreground'
 
 import { SiteSection } from './site-dir'
 
@@ -66,7 +66,7 @@ export function Repository({
             v: dirty ? (
               <span className="inline-flex items-center gap-2">
                 <Chip tone="warn">dirty</Chip>
-                <span className="text-[0.78rem] text-subdued">
+                <span className="text-note text-subdued">
                   {[
                     f.tree.modified > 0 && `${String(f.tree.modified)} modified`,
                     f.tree.untracked > 0 && `${String(f.tree.untracked)} untracked`,
@@ -145,10 +145,10 @@ export function Repository({
                   {r.applyStatus.state}
                 </Chip>
                 {r.applyStatus.phase !== '' && (
-                  <span className="text-[0.78rem] text-subdued">{r.applyStatus.phase}</span>
+                  <span className="text-note text-subdued">{r.applyStatus.phase}</span>
                 )}
                 {r.applyStatus.outcome !== '' && (
-                  <span className="text-[0.78rem] text-subdued" title={r.applyStatus.note}>
+                  <span className="text-note text-subdued" title={r.applyStatus.note}>
                     {r.applyStatus.outcome.replaceAll('-', ' ')}
                   </span>
                 )}

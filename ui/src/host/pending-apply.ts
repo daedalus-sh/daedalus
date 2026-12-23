@@ -10,7 +10,11 @@ import type { ApplyStatus } from './apply'
 // wave 6.5.4), so the bar cannot promise what the button would not do.
 
 export type ApplyPlan = {
-  changed: { name: string; fields: string[] }[]
+  changed: {
+    name: string
+    fields: string[]
+    moves: { field: string; from: string; to: string }[]
+  }[]
   /** Names this very plan; an Apply sends it back and is refused if anything
    *  moved since. Null when there is nothing an Apply could carry now. */
   digest: string | null

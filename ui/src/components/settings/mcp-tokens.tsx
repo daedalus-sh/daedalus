@@ -74,10 +74,10 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
           {minted !== null && (
             <Band>
               <div className={INSET}>
-                <p className="m-0 text-[0.84rem] [font-weight:560]">
+                <p className="m-0 text-ui font-semibold">
                   Copy this now. It is not stored and cannot be shown again.
                 </p>
-                <Mono className="block break-all rounded-lg bg-foreground/[0.06] px-3 py-2 select-all">
+                <Mono className="block break-all rounded-lg bg-lifted px-3 py-2 select-all">
                   {minted.token}
                 </Mono>
                 <p className={NOTE_SHOWN}>
@@ -103,7 +103,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
               <Input
                 id={labelId}
                 value={label}
-                className={cn(CONTROL_H, 'w-[16rem] max-w-full md:text-[0.8125rem]')}
+                className={cn(CONTROL_H, 'w-[16rem] max-w-full md:text-ui')}
                 placeholder="a label, e.g. claude-code"
                 maxLength={64}
                 onChange={(e) => setLabel(e.target.value)}
@@ -185,7 +185,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
 
 /** Label, scope, minted, last used, the action — one grid for the head and every row. */
 const GRID =
-  'grid grid-cols-[minmax(0,1fr)_4.5rem_12rem_12rem_5.5rem] items-center gap-x-6 px-5 @max-[52rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_12rem_5.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem] @max-[38rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,1fr)_4.5rem_12rem_12rem_5.5rem] items-center gap-x-6 @max-[52rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_12rem_5.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem] @max-[38rem]/table:gap-x-3'
 /** The column that steps away first. */
 const STEP = '@max-[52rem]/table:hidden'
 /** The last-used column, which on a phone moves under the label. */
@@ -229,7 +229,7 @@ function TokenRow({ t, busy, onRevoke }: { t: McpTokenRow; busy: boolean; onRevo
         {revoked ? (
           <span className={CELL_QUIET}>revoked</span>
         ) : t.scope === 'write' ? (
-          <span className="text-[0.78rem] text-foreground">write</span>
+          <span className="text-note text-foreground">write</span>
         ) : (
           <span className={CELL_QUIET}>{t.scope}</span>
         )}

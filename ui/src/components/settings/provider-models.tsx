@@ -23,7 +23,7 @@ import { ASIDE, CONTROL_H, Mono, Stack } from './shared'
 
 // The models a provider serves, as the operator curates them for the
 // gateway: an alias, a switch, a mode — each row saved on its own, into the
-// node's policy (Settings › Machines › the node) or, for this box's subgen,
+// node's policy (Devices › Add and manage › the node) or, for this box's subgen,
 // the box's own. The gateway sync reads the same policy; "Sync now" runs it
 // and the line under the table says what the last run did.
 
@@ -54,7 +54,7 @@ function ModelRow({
     onChange({ alias: a === '' || a === m.defaultAlias ? undefined : a })
   }
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-hairline border-t py-3 text-[0.8rem] first:border-t-0">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-hairline border-t py-3 text-ui first:border-t-0">
       <Switch
         checked={offer}
         disabled={busy || !m.downloaded}
@@ -91,7 +91,7 @@ function ModelRow({
         disabled={busy}
         aria-label={`Alias of ${m.id}`}
         placeholder={m.defaultAlias}
-        className={cn(CONTROL_H, 'font-mono md:text-[0.78rem]')}
+        className={cn(CONTROL_H, 'font-mono md:text-note')}
         onChange={(e) => setAlias(e.target.value)}
         onBlur={saveAlias}
         onKeyDown={(e) => {
@@ -216,7 +216,7 @@ export function GatewaySync() {
           skipped {s.alias}: {s.why}
         </span>
       ))}
-      {error !== null && <span className="text-danger text-[0.78rem]">{error}</span>}
+      {error !== null && <span className="text-danger-ink text-note">{error}</span>}
     </Stack>
   )
 }
@@ -253,7 +253,7 @@ export function BoxProvider() {
   }
   if (box === null) {
     return error !== null ? (
-      <span className="text-danger text-[0.78rem]">{error}</span>
+      <span className="text-danger-ink text-note">{error}</span>
     ) : (
       <Bar w="50%" h={12} />
     )
@@ -273,14 +273,11 @@ export function BoxProvider() {
             save({ offer: v, alias })
           }}
         />
-        <span className="text-[0.82rem]">{offer ? 'offered to the gateway' : 'not offered'}</span>
-        <span className="flex w-full items-center gap-2 text-[0.82rem] sm:inline-flex sm:w-auto">
+        <span className="text-ui">{offer ? 'offered to the gateway' : 'not offered'}</span>
+        <span className="flex w-full items-center gap-2 text-ui sm:inline-flex sm:w-auto">
           alias
           <Input
-            className={cn(
-              CONTROL_H,
-              'min-w-0 flex-1 font-mono sm:w-40 sm:flex-none md:text-[0.78rem]',
-            )}
+            className={cn(CONTROL_H, 'min-w-0 flex-1 font-mono sm:w-40 sm:flex-none md:text-note')}
             value={alias}
             placeholder="whisper"
             disabled={busy}
@@ -298,7 +295,7 @@ export function BoxProvider() {
         subgen's faster-whisper, the STT that makes Bazarr's subtitles, on port 9000 of this box.
         Offered, the gateway gets a transcription route to it beside the PC's whisper.
       </span>
-      {error !== null && <span className="text-danger text-[0.78rem]">{error}</span>}
+      {error !== null && <span className="text-danger-ink text-note">{error}</span>}
     </Stack>
   )
 }

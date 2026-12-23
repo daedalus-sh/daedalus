@@ -23,7 +23,7 @@ const ORIGIN_ROW = cn(
   'grid-cols-[minmax(0,18rem)_minmax(0,1fr)_5.5rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_5.5rem]',
 )
-const KEY = 'min-w-0 font-mono text-[0.78rem] text-foreground [overflow-wrap:anywhere]'
+const KEY = 'min-w-0 font-mono text-note text-foreground [overflow-wrap:anywhere]'
 
 /**
  * Everything the container actually has, grouped by who put it there — which
@@ -80,7 +80,6 @@ export function Secrets({
       <TabSection
         first
         title="Provided by daedalus"
-        label="Provided by daedalus"
         note="Injected at container start, not hot-reloaded. A change takes effect on the next deploy or Apply."
         aside={
           env.takenAt ? (
@@ -194,7 +193,7 @@ function EnvSection({
   origins?: boolean
 }) {
   return (
-    <TabSection title={title} label={title}>
+    <TabSection title={title}>
       {/* The empty copy already explains where these would come from, so
           showing the legend too says the same thing twice. */}
       {vars.length > 0 && <p className={ENV_LEGEND}>{legend}</p>}
@@ -247,11 +246,11 @@ function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin
           {shown === null ? (
             // Never break: dots carry no information, so wrapping them just
             // makes a column of them.
-            <code className="font-mono text-[0.78rem] tracking-[0.12em] whitespace-nowrap text-muted-foreground">
+            <code className="font-mono text-note tracking-[0.12em] whitespace-nowrap text-muted-foreground">
               ••••••••••••
             </code>
           ) : (
-            <code className="min-w-0 font-mono text-[0.78rem] text-subdued [overflow-wrap:anywhere]">
+            <code className="min-w-0 font-mono text-note text-subdued [overflow-wrap:anywhere]">
               {shown === '' ? <span className="text-muted-foreground">(empty)</span> : shown}
             </code>
           )}
@@ -292,7 +291,7 @@ function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin
         // exception worth ink, the sealed file is the quiet norm.
         <span
           className={cn(
-            'text-[0.75rem]',
+            'text-note',
             v.origin === 'registry' ? 'text-foreground' : 'text-muted-foreground',
             '@max-[44rem]/table:col-start-2 @max-[44rem]/table:row-start-1',
           )}

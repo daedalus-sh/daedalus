@@ -19,9 +19,7 @@ export function RunChip({ status, conclusion }: { status: string; conclusion: st
   // only a run that differs — running, failed, cancelled — gets a chip.
   if (tone === 'ok') {
     return (
-      <span className="text-[0.75rem] text-muted-foreground">
-        {conclusionWord(status, conclusion)}
-      </span>
+      <span className="text-note text-muted-foreground">{conclusionWord(status, conclusion)}</span>
     )
   }
   return (
@@ -122,7 +120,6 @@ export function GrantBoard({
   return (
     <Board
       title="What the box reads as anyone"
-      icon="warn"
       span={span}
       aside={
         <Chip tone={budget?.spent === true ? 'bad' : 'warn'}>
@@ -133,7 +130,7 @@ export function GrantBoard({
       }
     >
       {publicRepos > 0 && (
-        <p className="m-0 text-[0.8rem] leading-[1.55]">
+        <p className="m-0 text-ui">
           {String(publicRepos)} of the repositories are public, so their runs were read with no
           token at all — out of the sixty calls an hour GitHub allows this address
           {budget?.remaining !== null && budget?.remaining !== undefined
@@ -145,7 +142,7 @@ export function GrantBoard({
         </p>
       )}
       {private_.length > 0 && (
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
+        <p className="m-0 text-ui">
           The box's GitHub App has <span className="font-mono text-[0.86em]">contents: read</span>,{' '}
           <span className="font-mono text-[0.86em]">checks: write</span> and what a build needs, and
           not <span className="font-mono text-[0.86em]">actions: read</span>. So it can read every
@@ -153,7 +150,7 @@ export function GrantBoard({
           {private_.map((u, i) => (
             <span key={u.repo}>
               {i > 0 && (i === private_.length - 1 ? ' or ' : ', ')}
-              <Ext href={`${u.url}/actions`} className="text-primary">
+              <Ext href={`${u.url}/actions`} className="text-foreground">
                 {u.repo}
               </Ext>
             </span>
@@ -165,14 +162,14 @@ export function GrantBoard({
         </p>
       )}
       {private_.length === 0 && publicRepos > 0 && (
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
+        <p className="m-0 text-ui">
           To let the App read them: GitHub → Settings → Developer settings → GitHub Apps → the box's
           App → Permissions &amp; events → Repository permissions → <b>Actions: Read-only</b> →
           Save; then open the App's installation on your account and accept the new permission.
         </p>
       )}
       {other.length > 0 && (
-        <p className="m-0 text-[0.8rem] leading-[1.55] text-muted-foreground">
+        <p className="m-0 text-ui text-muted-foreground">
           {other.map((u) => `${u.repo}: ${accessWord(u.access)}`).join(' · ')}
         </p>
       )}
@@ -187,10 +184,10 @@ export function SampleRows({ rows }: { rows: [string, string][] }) {
       {rows.map(([a, b]) => (
         <li
           key={a}
-          className="flex items-center gap-2 border-hairline border-t py-2 text-[0.8rem] first:border-t-0"
+          className="flex items-center gap-2 border-hairline border-t py-2 text-ui first:border-t-0"
         >
           <span className="min-w-0 flex-auto truncate">{a}</span>
-          <span className="text-[0.72rem] text-muted-foreground tabular-nums">{b}</span>
+          <span className="text-note text-muted-foreground tabular-nums">{b}</span>
         </li>
       ))}
     </ul>

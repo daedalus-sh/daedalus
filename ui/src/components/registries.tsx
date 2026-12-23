@@ -9,8 +9,8 @@ import type { ImagesData, PackagesData } from '../lib/apps/registries'
 import { cn } from '../lib/cn'
 import { bytes, DASH, num } from '../lib/format'
 import { useSite } from '../lib/site-context'
-import { GHOST_BTN } from './apps/shared'
 import { LogBoard, type LogNeighbour } from './logs'
+import { OutIcon } from './out-icon'
 import { Changelog } from './release-notes'
 import { compareOf, ServiceHead, verdictOf } from './service-head'
 import { EMPTY, FOOT, SUB } from './tokens'
@@ -21,7 +21,7 @@ import { BarList, Board, BoardGrid, Chip, Facts, Stat, StatStrip } from './viz'
    down to the size the list was drawn at: forty of these in a 4-span board
    have to read as a cloud of names, not a row of buttons. */
 const REPOS = 'mb-3 flex flex-wrap gap-1.5'
-const REPO = 'gap-1.5 px-2 py-0.5 font-mono text-[0.75rem] font-normal text-foreground'
+const REPO = 'gap-1.5 px-2 py-0.5 font-mono text-note font-normal text-foreground'
 /* Pull-through copies of upstream images: present, but not something built
    here, so they read as background against the app repositories. */
 const REPO_MUTED = 'bg-transparent text-muted-foreground'
@@ -69,9 +69,9 @@ export function ImagesView({ d }: { d: ImagesData }) {
           </>
         }
         actions={
-          <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+          <Button asChild variant="outline" size="sm">
             <a href={d.url} target="_blank" rel="noreferrer">
-              ↗ Open
+              <OutIcon /> Open
             </a>
           </Button>
         }
@@ -110,7 +110,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
       </StatStrip>
 
       <BoardGrid>
-        <Board title="Storage by repository" icon="rows" span={8}>
+        <Board title="Storage by repository" span={8}>
           <BarList
             items={d.byRepo.map((row) => ({ ...row, display: bytes(row.value) }))}
             tone="muted"
@@ -126,7 +126,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
         {/* The two short boards stacked beside the long bar list, so the row
             has one bottom edge; the pulls get the full width below. */}
         <div className={STACK}>
-          <Board title="Repositories" icon="◲" span={12}>
+          <Board title="Repositories" span={12}>
             <div className={REPOS}>
               {d.repositories.map((r) => (
                 <Chip key={r} className={REPO}>
@@ -150,7 +150,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
             </div>
           </Board>
 
-          <Board title="How it is reached" icon="⇢" span={12}>
+          <Board title="How it is reached" span={12}>
             <Facts
               list
               rows={[
@@ -168,7 +168,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
           </Board>
         </div>
 
-        <Board title="Pulls since zot started" icon="↓" span={12}>
+        <Board title="Pulls since zot started" span={12}>
           <BarList items={d.pulls} tone="muted" empty="no pulls recorded" />
           <p className={FOOT}>
             Each app’s deploy timer pulls by tag every two minutes and restarts only when the digest
@@ -226,9 +226,9 @@ export function PackagesView({ d }: { d: PackagesData }) {
           </>
         }
         actions={
-          <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+          <Button asChild variant="outline" size="sm">
             <a href={d.url} target="_blank" rel="noreferrer">
-              ↗ Open
+              <OutIcon /> Open
             </a>
           </Button>
         }
@@ -281,7 +281,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
       <BoardGrid>
         {/* One board: what is in it is the strip above, so a second panel
             restating those four numbers was the same facts twice. */}
-        <Board title="How it is reached" icon="⇢" span={12}>
+        <Board title="How it is reached" span={12}>
           <Facts
             rows={[
               { k: 'hostname', v: <code>verdaccio.{site.baseDomain}</code> },

@@ -4,22 +4,22 @@ import type { ComponentProps } from 'react'
 import { cn } from '../../lib/cn'
 
 // A menu opened from a button, over Radix: focus, typeahead, arrow keys and
-// dismissal come from the primitive. The house looks match the rail and the
-// select: quiet rows that come forward on highlight, no accent fill.
+// dismissal come from the primitive. A row fills when it is under the pointer or
+// the arrow keys, as in the select.
 
 /** One row of a menu; exported for the menu that has to exist before React does (account-menu.tsx). */
 export const MENU_ITEM = cn(
-  'relative flex cursor-pointer select-none items-center gap-2.5 rounded-[8px] px-2.5 py-[0.42rem]',
-  'text-[0.84rem] text-subdued no-underline outline-none hover:no-underline',
-  'data-[highlighted]:bg-foreground/[0.07] data-[highlighted]:text-foreground',
+  'relative flex min-h-8.5 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-1.5',
+  'text-ui font-medium text-foreground no-underline outline-none hover:no-underline',
+  'data-[highlighted]:bg-lifted data-[highlighted]:text-foreground',
   'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-  '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:opacity-70 data-[highlighted]:[&_svg]:opacity-100',
+  '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
 )
 
 /** The panel a menu's rows sit in; exported with MENU_ITEM for the same reason. */
 export const MENU_PANEL = cn(
-  'z-[80] min-w-[13rem] overflow-hidden rounded-[12px] border border-hairline bg-popover/80 p-1 backdrop-blur-2xl backdrop-saturate-150',
-  'text-foreground shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow)]',
+  'z-[80] min-w-[13rem] overflow-hidden rounded-xl bg-popover p-[5px]',
+  'text-foreground shadow-float',
 )
 
 function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -62,7 +62,7 @@ function DropdownMenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
-      className={cn('px-2 py-1.5 text-[0.84rem]', className)}
+      className={cn('px-2 py-1.5 text-ui', className)}
       {...props}
     />
   )
@@ -113,7 +113,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn('-mx-1 my-1 h-px bg-subtle', className)}
+      className={cn('mx-2.5 my-[5px] h-px bg-border', className)}
       {...props}
     />
   )

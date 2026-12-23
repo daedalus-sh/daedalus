@@ -1,7 +1,7 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Board, BoardGrid, Chip, Progress, Pulse, Ring, Trend } from '@daedalus/ui/components/viz'
+import { Board, BoardGrid, Chip, Progress, Pulse, Trend } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, daysAgo, num } from '@daedalus/ui/lib/format'
 import {
@@ -57,7 +57,7 @@ export function JellyfinView({ d }: { d: Data }) {
           span={12}
           aside={
             d.pendingRestart ? (
-              <span className={cn(NOTE, 'text-warning')}>restart pending</span>
+              <span className={cn(NOTE, 'text-warning-ink')}>restart pending</span>
             ) : (
               <span className={NOTE}>github</span>
             )
@@ -87,7 +87,7 @@ type JellyfinFacts = NonNullable<ReturnType<typeof jellyfinFacts>>
    matters — Transcode vs DirectPlay is the difference between a quiet box and
    a pegged iGPU — so it alone is coloured, and only when it is a transcode. */
 const PLAY_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2fr)_minmax(0,0.8fr)_minmax(0,1fr)_6.5rem_minmax(0,1.2fr)]',
   '@max-[52rem]/table:grid-cols-[minmax(0,2fr)_minmax(0,0.8fr)_6.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_6.5rem]',
@@ -167,9 +167,6 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
  * and who watches. The people were a board of their own holding one row
  * beside a changelog, both near-empty; they are the library's audience, so
  * they sit under it on a hairline.
- *
- * Below 25rem of board the ring stacks above a 2x2 grid of the counts, so
- * neither the donut shrinks to a coin nor the counts line up lopsided.
  */
 function LibraryBoard({ f }: { f: JellyfinFacts }) {
   const { d, library, counts, total } = f
@@ -182,7 +179,6 @@ function LibraryBoard({ f }: { f: JellyfinFacts }) {
   return (
     <Board
       title="Library"
-      icon="grid"
       span={12}
       aside={
         <span className={NOTE}>
@@ -190,41 +186,47 @@ function LibraryBoard({ f }: { f: JellyfinFacts }) {
         </span>
       }
     >
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)] items-center gap-x-10 gap-y-5 @max-[56rem]/board:grid-cols-[auto_minmax(0,1fr)] @max-[25rem]/board:grid-cols-1 @max-[25rem]/board:justify-items-center">
-        <Ring
-          pct={
-            total === null || library.usedBytes === null ? null : (library.usedBytes / total) * 100
-          }
-          value={bytes(library.usedBytes)}
-          label="TV library"
-          tone="muted"
-        />
-        <dl className="m-0 grid w-full grid-cols-2 gap-x-6 gap-y-3 @max-[25rem]/board:max-w-[18rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-center gap-x-6 gap-y-5 @max-[44rem]/board:grid-cols-1">
+        <dl className="m-0 grid w-full grid-cols-2 gap-x-6 gap-y-3">
           {stats.map((s) => (
             <div key={s.k} className="flex min-w-0 flex-col gap-[0.05rem]">
-              <dt className="text-[0.75rem] text-muted-foreground">{s.k}</dt>
-              <dd className="m-0 text-[0.9375rem] tabular-nums [font-weight:520]">{s.v}</dd>
+              <dt className="text-note text-muted-foreground">{s.k}</dt>
+              <dd className="m-0 text-body tabular-nums font-medium">{s.v}</dd>
             </div>
           ))}
         </dl>
-        <div className="min-w-0 @max-[56rem]/board:col-span-2 @max-[25rem]/board:col-span-1 @max-[25rem]/board:w-full">
-          <p className="m-0 mb-1.5 text-[0.75rem] text-muted-foreground">Growth, 30 days</p>
+        <div className="min-w-0">
+          <p className="m-0 mb-1.5 flex justify-between text-note text-muted-foreground">
+            <span>TV library</span>
+            <span className="tabular-nums">
+              {bytes(library.usedBytes)} of {bytes(total)}
+            </span>
+          </p>
+          <Progress
+            className="mb-4"
+            pct={
+              total === null || library.usedBytes === null
+                ? null
+                : (library.usedBytes / total) * 100
+            }
+          />
+          <p className="m-0 mb-1.5 text-note text-muted-foreground">Growth, 30 days</p>
           <Trend values={library.growth} tone="muted" height={48} />
         </div>
       </div>
 
       <div className="border-hairline border-t pt-3">
-        <p className="m-0 mb-1.5 text-[0.75rem] text-muted-foreground">Who watches</p>
+        <p className="m-0 mb-1.5 text-note text-muted-foreground">Who watches</p>
         {d.people.length === 0 ? (
           <p className={EMPTY}>could not read the user list</p>
         ) : (
           <ul className={'m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0'}>
             {d.people.map((p) => (
-              <li key={p.name} className="flex items-baseline gap-2 text-[0.8125rem]">
+              <li key={p.name} className="flex items-baseline gap-2 text-ui">
                 <span>{p.name}</span>
                 <span
                   className={cn(
-                    'whitespace-nowrap text-[0.75rem] text-muted-foreground',
+                    'whitespace-nowrap text-note text-muted-foreground',
                     p.lastSeenDays !== null && p.lastSeenDays > STALE_DAYS && 'opacity-55',
                   )}
                 >

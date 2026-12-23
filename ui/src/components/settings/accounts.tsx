@@ -24,7 +24,7 @@ import { Vercel } from './vercel'
 
 // Settings › Accounts (waves 6.6.4 and 6.6.7): each third-party account the
 // box holds a credential for, what uses it, and the form that replaces it.
-// The old Settings › Integrations was folded in here by 6.6.7: its four
+// The old Settings › Accounts was folded in here by 6.6.7: its four
 // sections are this tab's, in the order a request travels — the edge, the
 // source of the code, the mail that reports on it — and the two services on
 // this box worth a link close it.
@@ -55,7 +55,7 @@ function UsedBy({ accounts, id }: { accounts: AccountsData | null; id: string })
   const users = accounts.accounts[id]?.users ?? []
   if (users.length === 0) return <span className={CELL_QUIET}>nothing on this box</span>
   return (
-    <span className="flex flex-wrap gap-2 text-[0.8rem]">
+    <span className="flex flex-wrap gap-2 text-ui">
       {users.map((u) => (
         <Mono key={u}>{u}</Mono>
       ))}
@@ -211,9 +211,7 @@ export function Accounts({
                 <Stack>
                   <Mono>{<When at={status.mail.lastSentAt} />}</Mono>
                   {status.mail.lastRecipient !== null && (
-                    <span className="text-[0.78rem] text-subdued">
-                      to {status.mail.lastRecipient}
-                    </span>
+                    <span className="text-note text-subdued">to {status.mail.lastRecipient}</span>
                   )}
                 </Stack>
               ),

@@ -34,7 +34,7 @@ export function WizardField({
     // repo decides it — and dimming its label would say "locked" about the one
     // field the reader most needs to read. The input dims itself.
     <Field className="gap-1 py-2 has-[:disabled]:opacity-100">
-      <FieldLabel htmlFor={id} className="text-[0.75rem] font-normal text-muted-foreground">
+      <FieldLabel htmlFor={id} className="text-note font-normal text-muted-foreground">
         {label}
       </FieldLabel>
       <Input
@@ -50,11 +50,9 @@ export function WizardField({
         }}
       />
       {error !== null ? (
-        <FieldError className="text-[0.75rem] leading-[1.5]">{error}</FieldError>
+        <FieldError className="text-note">{error}</FieldError>
       ) : (
-        hint !== undefined && (
-          <FieldDescription className="text-[0.75rem] leading-[1.5]">{hint}</FieldDescription>
-        )
+        hint !== undefined && <FieldDescription className="text-note">{hint}</FieldDescription>
       )}
     </Field>
   )

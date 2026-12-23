@@ -1,12 +1,13 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { later } from '../components/later'
 
-import { Measure, PageHead } from '../components/page'
+import { Measure } from '../components/page'
+import { PlaceHead } from '../components/place-head'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
-import { TabBar } from '../components/tabs'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
+import { SETTINGS_TABS, type SettingsTab } from '../lib/settings-tabs'
 import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
@@ -56,45 +57,15 @@ const SettingsTabBody = later(() => import('../components/settings/tab-body'), '
 // menu: everything here is about the machine, and a person filed among its
 // network and accounts read as one more property of it. And what the
 // box RUNS — the NixOS release, its support window, the channel — is on
-// System › Updates beside the engine's pin, with the other things that move.
+// Server › Updates beside the engine's pin, with the other things that move.
 //
-// The tabs are the ten subjects a box has, in the order a first visit
-// reads them: what it is called, how it is reached,
-// where its configuration lives, which other machines it trusts and what it asks
-// of them, what each may offer and which serves each model (Features, wave
-// 6.6.6), which roles it fills and who fills them (Infrastructure), which
-// third-party accounts it holds and what uses each (Accounts), how it looks,
-// and how it is driven.
-//
-// The old Modules and Integrations tabs went in wave 6.6.7: a module is
-// installed from /catalog or switched on Infrastructure, and a credential is
-// replaced on Accounts. Their links still work, as spec 7 asks: `?tab=modules`
-// lands on Infrastructure and `?tab=integrations` on Accounts, with the rest
-// of the query kept (the GitHub App's setup and callback URLs carry it).
+// Where each tab stands in the interface is lib/places.ts: several are pages of Devices or Server.
 
-const TABS = [
-  { id: 'general', label: 'General' },
-  { id: 'network', label: 'Network' },
-  { id: 'repository', label: 'Site' },
-  { id: 'machines', label: 'Machines' },
-  { id: 'features', label: 'Features' },
-  { id: 'infrastructure', label: 'Infrastructure' },
-  { id: 'accounts', label: 'Accounts' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'developer', label: 'Developer' },
-] as const
+const isTab = (v: unknown): v is SettingsTab => SETTINGS_TABS.includes(v as SettingsTab)
 
-type SettingsTab = (typeof TABS)[number]['id']
-
-/** Where the tabs 6.6.7 removed went. */
-const MOVED: Partial<Record<string, SettingsTab>> = {
-  modules: 'infrastructure',
-  integrations: 'accounts',
-}
-
-function isTab(v: string | undefined): v is SettingsTab {
-  return TABS.some((t) => t.id === v)
-}
+/** `integrations` is in the setup and callback addresses GitHub holds for the App. */
+const tabOf = (v: unknown): SettingsTab | undefined =>
+  v === 'integrations' ? 'accounts' : isTab(v) ? v : undefined
 
 export const Route = createFileRoute('/settings')({
   // The sub-tab is in the URL for the same reason the category pages put it
@@ -103,7 +74,7 @@ export const Route = createFileRoute('/settings')({
   validateSearch: (
     search: Record<string, unknown>,
   ): {
-    tab?: string
+    tab?: SettingsTab
     github?: Exclude<GithubCallbackNotice['github'], 'installed'>
     reason?: string
     setup_action?: 'install' | 'update'
@@ -111,7 +82,7 @@ export const Route = createFileRoute('/settings')({
     santree?: 'on'
     section?: 'inbound' | 'outbound'
   } => ({
-    tab: typeof search.tab === 'string' ? search.tab : undefined,
+    tab: tabOf(search.tab),
     // What /settings/github/callback redirected with. Read once, then dropped.
     github:
       search.github === 'created' || search.github === 'pending' || search.github === 'failed'
@@ -142,12 +113,6 @@ export const Route = createFileRoute('/settings')({
     section:
       search.section === 'inbound' || search.section === 'outbound' ? search.section : undefined,
   }),
-  // The tabs 6.6.7 removed, kept as links (spec 7): a bookmark, an old page's
-  // link, and the setup URL a GitHub App created before 6.6.7 registered.
-  beforeLoad: ({ search }) => {
-    const moved = search.tab === undefined ? undefined : MOVED[search.tab]
-    if (moved !== undefined) throw redirect({ to: '/settings', search: { ...search, tab: moved } })
-  },
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   // The facts are awaited: files and one database row, no upstream to wait
   // on. So is the site edit (two file reads and a row). Awaited from this browser's
@@ -225,30 +190,14 @@ function SettingsPage() {
   const data = Route.useLoaderData()
   const { edit, githubApp } = data
   const search = Route.useSearch()
-  // Infrastructure is drawn from the controller's read, and hidden while it
-  // answers nothing. Accounts always shows: its credentials are read here.
-  const tabs = TABS.filter((t) => t.id !== 'infrastructure' || data.roles !== null)
-  const tab: SettingsTab =
-    isTab(search.tab) && tabs.some((t) => t.id === search.tab) ? search.tab : 'general'
+  const tab = search.tab ?? 'general'
   // Held here, above the GuardedAwait in the tab body that remounts the tab
   // when the live checks land (components/settings/use-github-landing.ts).
   const github = useGithubLanding(search, githubApp)
 
   return (
     <>
-      <PageHead fold title="Settings">
-        How this box is configured, and how it looks. What nix builds from is edited here and
-        applied as a rebuild; Machines and Appearance save to this control plane at once.
-      </PageHead>
-
-      <TabBar
-        tabs={tabs}
-        active={tab}
-        linkTo={(id) => ({ to: '/settings', search: { tab: id } })}
-      />
-
-      {/* The head and the tabs span the content width like every page; the
-          form keeps a reading measure. */}
+      <PlaceHead page={`settings:${tab}`} />
       <Measure className="flex flex-col gap-5 pb-24">
         {/* One place for the bytes an Apply would write, whichever tab the
             edit was made on — the tabs show fields, this shows the file. */}

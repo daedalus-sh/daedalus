@@ -31,7 +31,7 @@ const SPLIT =
    their labels rather than right-aligned a column-width away from them. */
 const KV = 'm-0 grid grid-cols-[11rem_minmax(0,1fr)] content-start @max-[22rem]/board:grid-cols-1'
 const KV_ROW =
-  'col-span-2 grid grid-cols-subgrid items-baseline gap-x-4 @max-[22rem]/board:col-span-1 @max-[22rem]/board:gap-y-0.5 border-hairline border-t py-2 text-[0.8125rem] first:border-t-0 first:pt-0'
+  'col-span-2 grid grid-cols-subgrid items-baseline gap-x-4 @max-[22rem]/board:col-span-1 @max-[22rem]/board:gap-y-0.5 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0'
 
 function KeyValues({ rows }: { rows: { k: string; v: ReactNode }[] }) {
   return (
@@ -95,7 +95,6 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
   return (
     <Board
       title={`${m.kindName} on this machine`}
-      icon="⚙"
       span={12}
       aside={<Chip tone={chip.tone}>{chip.label}</Chip>}
     >
@@ -108,7 +107,7 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
                 install.tone === null ? (
                   install.text
                 ) : (
-                  <span className="text-(--tone)" style={toneStyle(install.tone)}>
+                  <span className="text-(--tone-ink)" style={toneStyle(install.tone)}>
                     {install.text}
                   </span>
                 ),
@@ -192,9 +191,9 @@ function Notices({ m }: { m: ProviderMachine }) {
 
 /* The installer's log: a disclosure, like a release entry. */
 const LOG_SUMMARY =
-  "cursor-pointer list-none text-[0.75rem] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']"
+  "cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']"
 const LOG =
-  'mt-2 max-h-[18rem] overflow-auto rounded-lg bg-foreground/[0.04] p-3 text-[0.72rem] leading-[1.5] text-subdued whitespace-pre-wrap'
+  'mt-2 max-h-[18rem] overflow-auto rounded-lg bg-raised p-3 text-note text-subdued whitespace-pre-wrap'
 
 /** The last install or update, as the agent's journal holds it. */
 function LastInstall({ m }: { m: ProviderMachine }) {
@@ -203,21 +202,21 @@ function LastInstall({ m }: { m: ProviderMachine }) {
   const p = PHASE[l.phase]
   return (
     <section className="border-hairline border-t pt-3">
-      <div className="flex flex-wrap items-baseline gap-2 text-[0.8rem]">
+      <div className="flex flex-wrap items-baseline gap-2 text-ui">
         <span className="text-muted-foreground">Last install</span>
         <span className={cn(MONO, 'whitespace-nowrap')}>
           {l.from_version === null ? '' : `${l.from_version} → `}
           {l.version}
         </span>
         <Chip tone={p.tone}>{p.label}</Chip>
-        <span className="text-[0.75rem] text-muted-foreground">
+        <span className="text-note text-muted-foreground">
           <Ago at={l.at} />
         </span>
       </div>
       {/* "v2026.40.0 is running" after a done install restates the line above. */}
       {l.message !== '' &&
         !(l.phase === 'done' && sameVersion(l.message.split(' ')[0], m.version)) && (
-          <p className="m-0 mt-1 text-[0.8rem] text-subdued">{l.message}</p>
+          <p className="m-0 mt-1 text-ui text-subdued">{l.message}</p>
         )}
       {l.vanished.length > 0 && (
         <Alert variant="warning" className="mt-2">

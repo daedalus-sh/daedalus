@@ -168,16 +168,16 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
       <div className="flex items-center gap-3.5">
         <ProfileIcon id={n(sum.profileIconId)} size={52} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="m-0 text-[1.05rem] text-foreground [font-weight:600]">
+          <p className="m-0 text-detail text-foreground font-semibold">
             {s(sum.gameName) ?? '—'}
-            <span className="text-muted-foreground [font-weight:450]">#{s(sum.tagLine) ?? ''}</span>
+            <span className="text-muted-foreground font-normal">#{s(sum.tagLine) ?? ''}</span>
           </p>
-          <p className="m-0 flex items-center gap-2 text-[0.78rem] text-muted-foreground">
+          <p className="m-0 flex items-center gap-2 text-note text-muted-foreground">
             <span className="text-foreground tabular-nums">Level {num(n(sum.summonerLevel))}</span>
             {xpAll !== null && (
               <>
                 <span className="w-28">
-                  <Progress pct={xpAll === 0 ? 0 : ((xpIn ?? 0) / xpAll) * 100} height={4} />
+                  <Progress pct={xpAll === 0 ? 0 : ((xpIn ?? 0) / xpAll) * 100} />
                 </span>
                 <span className="tabular-nums">
                   {num(xpIn)} / {num(xpAll)} xp

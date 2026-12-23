@@ -31,7 +31,7 @@ export function OwnPassword() {
         })
       }}
     >
-      <h2 className="m-0 text-[0.875rem] [font-weight:560]">Password</h2>
+      <h2 className="m-0 text-ui font-semibold">Password</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className={FIELD}>
           <label className={FIELD_LABEL} htmlFor={ids.now}>

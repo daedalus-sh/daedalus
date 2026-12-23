@@ -459,9 +459,9 @@
       "name": "queue a container with no pin",
       "method": "POST", "path": "/api/v1/updates/queue", "query": "",
       "body": {"add":{"container":"nope"}},
-      "sources": {"flows":{"updates.queue_add":{"input":{"container":"nope","toTag":null,"typed":""},"answer":{"$threw":"nope has no pin on System › Updates."}}}},
+      "sources": {"flows":{"updates.queue_add":{"input":{"container":"nope","toTag":null,"typed":""},"answer":{"$threw":"nope has no pin on Server › Updates."}}}},
       "writes": 1,
-      "expect": {"status":409,"body":{"error":{"code":"refused","message":"nope has no pin on System › Updates."}}}
+      "expect": {"status":409,"body":{"error":{"code":"refused","message":"nope has no pin on Server › Updates."}}}
     }
 ,
     {

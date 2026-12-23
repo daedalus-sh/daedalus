@@ -1,4 +1,4 @@
-//! System › Updates (ui/src/modules/system/data/updates.ts) and the rows
+//! Server › Updates (ui/src/modules/system/data/updates.ts) and the rows
 //! it shares with Gaming › Minecraft (lib/dashboard/update-rows.ts
 //! `updateRows`), with the groups the board folds them into
 //! (lib/dashboard/service-groups.ts).

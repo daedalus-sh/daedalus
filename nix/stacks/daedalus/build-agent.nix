@@ -282,7 +282,7 @@ in
   config = lib.mkIf (config.fleet.modules.daedalus.enable && builder.enable) (
     lib.mkMerge [
       {
-        # The checks target's base, listed on System › Updates.
+        # The checks target's base, listed on Server › Updates.
         fleet.manualPins.build-checks-node = {
           image = nodeImage;
           upstream = "nodejs/node";

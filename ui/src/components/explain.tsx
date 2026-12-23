@@ -59,18 +59,18 @@ export function ExplainToggle({ className, content }: { className: string; conte
           aria-label="What this means"
           className={cn(
             'size-6 flex-none cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 [@media(pointer:coarse)]:size-9',
-            'text-muted-foreground/70 transition-[color,background-color,opacity] duration-150',
-            'hover:bg-foreground/[0.06] hover:text-foreground',
-            'focus-visible:outline-2 focus-visible:outline-primary-dim focus-visible:outline-offset-2',
+            'text-muted-foreground transition-[color,background-color,opacity] duration-150',
+            'hover:bg-lifted hover:text-foreground',
+            'focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2',
             // Drawn at rest only where it is needed; a caller may hide it until
             // its panel is hovered, so focus, an open bubble and a touch screen
             // (no hover to reveal it) all bring it back.
             'focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100',
-            open && 'bg-foreground/[0.06] text-foreground',
+            open && 'bg-lifted text-foreground',
             className,
           )}
         >
-          <InfoIcon className="size-[15px]" strokeWidth={1.75} />
+          <InfoIcon className="size-4" />
         </button>
       </HoverCard.Trigger>
       <HoverCard.Portal>
@@ -80,12 +80,12 @@ export function ExplainToggle({ className, content }: { className: string; conte
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            'z-[85] w-max max-w-[min(28rem,calc(100vw-1.5rem))] rounded-[12px] border border-hairline bg-popover/95 px-4 py-3',
-            'text-[0.8rem] text-subdued leading-relaxed backdrop-blur-xl',
-            'shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow)]',
+            'z-[85] w-max max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl bg-popover px-4 py-3',
+            'text-ui text-subdued',
+            'shadow-float',
             // The prose arrives with its board styling; in the bubble it is
             // plain paragraphs at the bubble's measure and ink.
-            '[&_*]:max-w-none [&_p]:m-0 [&_p]:text-[0.8rem] [&_p]:text-subdued [&_p+p]:mt-2',
+            '[&_*]:max-w-none [&_p]:m-0 [&_p]:text-ui [&_p]:text-subdued [&_p+p]:mt-2',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
           )}

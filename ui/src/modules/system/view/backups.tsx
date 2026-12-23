@@ -31,14 +31,14 @@ type Backups = Extract<SystemData, { tab: 'backups' }>
 const N = 'text-right tabular-nums'
 
 const PAIR_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6.5rem_7.5rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_7.5rem]',
 )
 const PAIR_MID = '@max-[40rem]/table:hidden'
 
 const GAP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
   '@max-[30rem]/table:grid-cols-[minmax(0,1fr)]',
 )
@@ -47,7 +47,7 @@ const GAP_GRID = cn(
 const GAP_PHONE = 'hidden whitespace-normal! @max-[30rem]/table:block'
 
 const COVER_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_6.5rem_6rem]',
   '@max-[30rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
 )
@@ -71,10 +71,10 @@ export function BackupsView({ d }: { d: Backups }) {
           {d.pairs.map((p) => (
             <li key={p.target} className={cn(PAIR_GRID, TABLE_ROW)}>
               <span className="flex min-w-0 flex-col">
-                <span className={cn(CELL_NAME, MONO_FACE, 'text-[0.8rem]')}>{p.source}</span>
+                <span className={cn(CELL_NAME, MONO_FACE, 'text-ui')}>{p.source}</span>
                 {/* The replica and its snapshot count, under the source, where the
                     columns for them have stepped away. */}
-                <span className="hidden text-[0.72rem] text-muted-foreground [overflow-wrap:anywhere] @max-[40rem]/table:block">
+                <span className="hidden text-note text-muted-foreground [overflow-wrap:anywhere] @max-[40rem]/table:block">
                   → {p.target} · {num(p.targetSnapshots)} snapshots
                 </span>
               </span>
@@ -83,11 +83,11 @@ export function BackupsView({ d }: { d: Backups }) {
                 {p.target}
               </span>
               <span className={cn(CELL_QUIET, N, PAIR_MID)}>{num(p.targetSnapshots)}</span>
-              <span className={cn(N, 'text-[0.8125rem]')}>
+              <span className={cn(N, 'text-ui')}>
                 {p.lagSeconds === null ? (
                   <span className="text-muted-foreground">{DASH}</span>
                 ) : p.lagSeconds > 7200 ? (
-                  <span className="text-warning">{duration(p.lagSeconds)} behind</span>
+                  <span className="text-warning-ink">{duration(p.lagSeconds)} behind</span>
                 ) : (
                   <span className="text-foreground">{duration(p.lagSeconds)} behind</span>
                 )}
@@ -123,14 +123,14 @@ export function BackupsView({ d }: { d: Backups }) {
           </li>
           <li className={cn(GAP_GRID, TABLE_ROW)}>
             <span className="flex min-w-0 flex-col">
-              <span className={cn(CELL_NAME, MONO_FACE, 'text-[0.8rem]')}>acme.json</span>
+              <span className={cn(CELL_NAME, MONO_FACE, 'text-ui')}>acme.json</span>
               <span className={cn(CELL_SUB, GAP_PHONE)}>Let&rsquo;s Encrypt cert store</span>
             </span>
             <span className={cn(CELL_QUIET, COVER_MID)}>Let&rsquo;s Encrypt cert store</span>
           </li>
           <li className={cn(GAP_GRID, TABLE_ROW)}>
             <span className="flex min-w-0 flex-col">
-              <span className={cn(CELL_NAME, MONO_FACE, 'text-[0.8rem]')}>gravity.db</span>
+              <span className={cn(CELL_NAME, MONO_FACE, 'text-ui')}>gravity.db</span>
               <span className={cn(CELL_SUB, GAP_PHONE)}>pi-hole&rsquo;s UI-added lists</span>
             </span>
             <span className={cn(CELL_QUIET, COVER_MID)}>pi-hole&rsquo;s UI-added lists</span>
@@ -158,8 +158,8 @@ export function BackupsView({ d }: { d: Backups }) {
           {d.coverage.map((c) => (
             <li key={c.name} className={cn(COVER_GRID, TABLE_ROW)}>
               <span className="flex min-w-0 flex-col">
-                <span className={cn(CELL_MONO, 'text-[0.78rem] text-foreground')}>{c.name}</span>
-                <span className="hidden text-[0.72rem] text-muted-foreground @max-[30rem]/table:block">
+                <span className={cn(CELL_MONO, 'text-note text-foreground')}>{c.name}</span>
+                <span className="hidden text-note text-muted-foreground @max-[30rem]/table:block">
                   {num(c.snapshots)} snapshots
                 </span>
               </span>
@@ -176,7 +176,7 @@ export function BackupsView({ d }: { d: Backups }) {
           )}
           {d.unsnapshotted.map((u) => (
             <li key={u.name} className={cn(COVER_GRID, TABLE_ROW)}>
-              <span className={cn(CELL_MONO, 'text-[0.78rem]')}>{u.name}</span>
+              <span className={cn(CELL_MONO, 'text-note')}>{u.name}</span>
               <span className={cn(CELL_QUIET, N, COVER_MID)}>{DASH}</span>
               <span className={cn(N, 'text-subdued')}>{bytes(u.usedBytes)}</span>
             </li>

@@ -27,11 +27,11 @@ export function formatRecord(raw: string) {
     let tone = 'text-muted-foreground'
     if (!closing && !opening && text !== ',' && text !== ':') {
       if (previous === '{' || (previous === ',' && /^\s*:/.test(raw.slice(at))))
-        tone = 'text-info font-medium'
-      else if (/^["']/.test(text)) tone = 'text-success'
+        tone = 'text-foreground font-medium'
+      else if (/^["']/.test(text)) tone = 'text-foreground'
       else if (text === 'null') tone = 'text-subdued italic'
-      else if (text === 'true' || text === 'false') tone = 'text-danger font-medium'
-      else tone = 'text-primary-dim'
+      else if (text === 'true' || text === 'false') tone = 'text-subdued font-medium'
+      else tone = 'text-foreground tabular-nums'
     }
     parts.push({ text: space + text, tone, offset: match.index })
     if (opening) depth++
@@ -67,7 +67,7 @@ export function RecordPanel({
   const options: View[] = parts ? ['Formatted', 'Fields', 'Raw'] : ['Raw', 'Fields']
   let remaining = 64
   return (
-    <div className="my-1 min-w-0 overflow-hidden rounded-md border border-subtle bg-raised whitespace-normal">
+    <div className="my-1 min-w-0 overflow-hidden rounded-lg bg-raised whitespace-normal">
       <div className="flex flex-wrap items-center justify-between gap-1 border-b border-subtle px-2 py-1">
         <Segmented<View>
           label="Log record view"

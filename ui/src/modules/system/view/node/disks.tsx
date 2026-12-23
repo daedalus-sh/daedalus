@@ -102,7 +102,6 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
           <Board
             key={`${drive.name}-${String(i)}`}
             title={drive.bus === null ? `Drive ${String(i + 1)}` : drive.bus.toUpperCase()}
-            icon={drive.bus === 'nvme' ? '⚡' : '▦'}
             // One drive takes two thirds and sits beside how it is checked; two
             // share the row; three or more are thirds.
             span={t.drives.length === 1 ? 8 : t.drives.length === 2 ? 6 : 4}
@@ -117,7 +116,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
           >
             <div className="flex min-w-0 flex-col items-start gap-1 pb-1">
               <strong className={DISK_MODEL}>{drive.name || '?'}</strong>
-              <span className="text-[0.72rem] text-subdued leading-[1.3]">
+              <span className="text-note text-subdued">
                 {drive.kind === null
                   ? ssd
                     ? 'solid state'
@@ -132,7 +131,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
               {/* The one line here that is never read and always needed: it is
                   what an RMA asks for. Only the full document carries it. */}
               {drive.serial !== null && (
-                <span className={cn(MONO_FACE, 'text-[0.72rem] text-muted-foreground')}>
+                <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>
                   {drive.serial}
                 </span>
               )}
@@ -174,7 +173,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
         )
       })}
 
-      <Board title="How these are checked" icon="✓" span={t.drives.length === 1 ? 4 : 12}>
+      <Board title="How these are checked" span={t.drives.length === 1 ? 4 : 12}>
         <CheckedFacts
           stacked={t.drives.length === 1}
           rows={
@@ -200,14 +199,13 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
         <p className={FOOT}>
           {node.os === 'windows'
             ? 'The same attributes smartctl would read, handed over by the storage stack, so the temperature here is at most ten minutes old. A drive the OS marks warning has crossed a threshold the drive itself set. Unlike the box, nothing here runs a self-test on a schedule; the counters are what the drive accumulates on its own.'
-            : 'Apple exposes whether SMART is verified and nothing behind it. Temperature, hours and wear would need smartmontools installed on the machine, which the agent does not do; if that is ever wanted, it is a policy switch on Settings › Machines, not a change here.'}
+            : 'Apple exposes whether SMART is verified and nothing behind it. Temperature, hours and wear would need smartmontools installed on the machine, which the agent does not do; if that is ever wanted, it is a policy switch on Devices › Add and manage, not a change here.'}
         </p>
       </Board>
 
       {(loose.length > 0 || t.drives.length === 0) && (
         <Board
           title={t.drives.length === 0 ? 'Volumes' : 'Other volumes'}
-          icon="▦"
           span={12}
           aside={<span className={NOTE}>{num(loose.length)} mounted</span>}
         >
@@ -243,8 +241,8 @@ function CheckedFacts({ rows, stacked }: { rows: { k: string; v: string }[]; sta
           key={r.k}
           className="flex flex-col gap-0.5 border-hairline border-t py-2.5 first:border-t-0 first:pt-0"
         >
-          <dt className="text-[0.75rem] text-muted-foreground">{r.k}</dt>
-          <dd className="m-0 text-[0.82rem] text-foreground leading-[1.45]">{r.v}</dd>
+          <dt className="text-note text-muted-foreground">{r.k}</dt>
+          <dd className="m-0 text-ui text-foreground">{r.v}</dd>
         </div>
       ))}
     </dl>

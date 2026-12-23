@@ -5,7 +5,7 @@ import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '@daedalus/ui/components/table'
 import { TableSection } from '@daedalus/ui/components/table-section'
 import { CAPTION, FOOT, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Facts, Measures, Progress, Ring } from '@daedalus/ui/components/viz'
+import { Board, BoardGrid, Facts, Measures, Parts, Progress } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, num, pct } from '@daedalus/ui/lib/format'
 import type { Data } from './home.photos.data'
@@ -17,7 +17,7 @@ type Photos = Data
 
 /* Who is backing up: the account, then three numbers read down their columns. */
 const USERS_GRID = [
-  'grid grid-cols-[minmax(0,1fr)_6rem_6rem_6rem] items-center gap-x-6 px-5',
+  'grid grid-cols-[minmax(0,1fr)_6rem_6rem_6rem] items-center gap-x-6',
   '@max-[34rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 ].join(' ')
 const HIDE_NARROW = '@max-[34rem]/table:hidden'
@@ -48,31 +48,21 @@ export default function PhotosView({ data: d }: { data: Photos }) {
       />
 
       <BoardGrid>
-        <Board
-          title="Library"
-          icon="◨"
-          span={8}
-          aside={<span className={NOTE}>{num(total)} items</span>}
-        >
-          <div className="flex items-center gap-6 max-[30rem]:flex-col max-[30rem]:items-start [&>dl]:flex-auto">
-            {/* The ring is the split between stills and video, which IS a
-                whole this data describes — unlike library size, which has no
-                honest denominator here. */}
-            <Ring
-              pct={total === 0 ? null : ((d.photos ?? 0) / total) * 100}
-              value={num(d.photos)}
-              label="stills"
-              tone="muted"
-            />
-            <Facts
-              rows={[
-                { k: 'Videos', v: num(d.videos) },
-                { k: 'Stills on disk', v: bytes(d.usagePhotos) },
-                { k: 'Video on disk', v: bytes(d.usageVideos) },
-                { k: 'Library total', v: bytes(d.usageBytes) },
-              ]}
-            />
-          </div>
+        <Board title="Library" span={8} aside={<span className={NOTE}>{num(total)} items</span>}>
+          <Parts
+            parts={[
+              { label: 'Stills', value: d.photos ?? 0, display: num(d.photos) },
+              { label: 'Videos', value: d.videos ?? 0, display: num(d.videos) },
+            ]}
+          />
+          <Facts
+            rows={[
+              { k: 'Stills on disk', v: bytes(d.usagePhotos) },
+              { k: 'Video on disk', v: bytes(d.usageVideos) },
+              { k: 'Library total', v: bytes(d.usageBytes) },
+            ]}
+          />
+
           <p className={CAPTION}>
             Video is{' '}
             {pct(
@@ -87,7 +77,6 @@ export default function PhotosView({ data: d }: { data: Photos }) {
 
         <Board
           title="Disk"
-          icon="grid"
           span={4}
           spanMd={12}
           aside={<span className={NOTE}>{pct(diskPct, 1)} used</span>}
@@ -121,15 +110,15 @@ export default function PhotosView({ data: d }: { data: Photos }) {
               {d.users.map((u) => (
                 <li key={u.name} className={cn(USERS_GRID, TABLE_ROW)}>
                   <span className="min-w-0">
-                    <span className="block truncate text-[0.84rem] text-foreground">{u.name}</span>
+                    <span className="block truncate text-ui text-foreground">{u.name}</span>
                     {/* Stills and videos step away on a phone; they live here. */}
-                    <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[34rem]/table:block">
+                    <span className="hidden text-note text-muted-foreground tabular-nums @max-[34rem]/table:block">
                       {num(u.photos)} stills · {num(u.videos)} videos
                     </span>
                   </span>
                   <span className={cn(CELL_QUIET, NUM_CELL, HIDE_NARROW)}>{num(u.photos)}</span>
                   <span className={cn(CELL_QUIET, NUM_CELL, HIDE_NARROW)}>{num(u.videos)}</span>
-                  <span className={cn(NUM_CELL, 'text-[0.84rem] text-foreground')}>
+                  <span className={cn(NUM_CELL, 'text-ui text-foreground')}>
                     {bytes(u.usageBytes)}
                   </span>
                 </li>

@@ -197,7 +197,7 @@ impl Api {
         )
     }
 
-    /// A secret replaced as its own Apply (Settings › Integrations): the
+    /// A secret replaced as its own Apply (Settings › Accounts): the
     /// sealed file, README.md and the stamp, and site.json when the secret's
     /// identity lives in the document. Refused while other changes wait, so
     /// the commit is the secret alone. `site` sees the committed document and

@@ -1,7 +1,7 @@
 //! `builds.builder_tab` (lib/apps/builder.ts `loadBuilder`): the ledger's
 //! sections from the copy, the rest read as Node's container reads them.
 //!
-//! - The toolchain rows are System › Updates' manual rows (lib/dashboard/
+//! - The toolchain rows are Server › Updates' manual rows (lib/dashboard/
 //!   update-rows.ts `manualRows`): the export's `images.json` pins, each
 //!   reconciled against the image-freshness probe's file as
 //!   `reconcileFreshness` does. The crate keeps the toolchain's two.

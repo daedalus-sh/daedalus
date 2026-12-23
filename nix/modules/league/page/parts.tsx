@@ -21,11 +21,11 @@ export function ChampIcon({
   dim?: boolean
 }) {
   const [failed, setFailed] = useState(false)
-  const box = 'flex-none overflow-hidden rounded-md bg-foreground/[0.06] ring-1 ring-hairline'
+  const box = 'flex-none overflow-hidden rounded-md bg-lifted ring-1 ring-hairline'
   if (id === null || id <= 0 || failed) {
     return (
       <span
-        className={cn(box, 'grid place-items-center text-[0.7rem] text-muted-foreground')}
+        className={cn(box, 'grid place-items-center text-axis text-muted-foreground')}
         style={{ width: size, height: size }}
         title={name ?? undefined}
       >
@@ -78,7 +78,7 @@ export function Items({ ids, patch }: { ids: number[]; patch: string | null }) {
 
 function ItemSlot({ id, patch }: { id: number; patch: string | null }) {
   const [failed, setFailed] = useState(false)
-  const box = 'size-[22px] flex-none rounded-[4px] bg-foreground/[0.06] ring-1 ring-hairline'
+  const box = 'size-[22px] flex-none rounded-sm bg-lifted ring-1 ring-hairline'
   if (id === 0 || patch === null || failed) return <span className={box} />
   return (
     <img
@@ -109,7 +109,7 @@ export function KdaCell({ k, d, a }: { k: number | null; d: number | null; a: nu
       <span className="tabular-nums">
         {k ?? '—'} / <span className="text-(--danger)">{d ?? '—'}</span> / {a ?? '—'}
       </span>
-      <span className="text-[0.7rem] text-muted-foreground tabular-nums">{kda(k, d, a)} KDA</span>
+      <span className="text-axis text-muted-foreground tabular-nums">{kda(k, d, a)} KDA</span>
     </span>
   )
 }

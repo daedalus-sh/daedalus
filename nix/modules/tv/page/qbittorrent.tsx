@@ -33,7 +33,6 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
       <BoardGrid>
         <Board
           title="Transfers"
-          icon="down"
           span={8}
           aside={
             <span className={LIVE}>
@@ -81,7 +80,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
           />
         </TableSection>
 
-        <Board title="The swarm" icon="⁘" span={4}>
+        <Board title="The swarm" span={4}>
           <Facts
             rows={[
               { k: 'Downloading', v: num(qbt.counts.leeching) },
@@ -92,7 +91,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                   qbt.counts.stalled === 0 ? (
                     num(0)
                   ) : (
-                    <span className="text-warning">{num(qbt.counts.stalled)}</span>
+                    <span className="text-warning-ink">{num(qbt.counts.stalled)}</span>
                   ),
               },
               {
@@ -101,7 +100,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                   qbt.counts.errored === 0 ? (
                     num(0)
                   ) : (
-                    <span className="text-danger">{num(qbt.counts.errored)}</span>
+                    <span className="text-danger-ink">{num(qbt.counts.errored)}</span>
                   ),
               },
             ]}

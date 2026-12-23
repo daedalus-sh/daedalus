@@ -46,7 +46,7 @@ export function OutboundView({ data }: { data: Outbound }) {
   if (t === undefined) {
     return (
       <BoardGrid>
-        <Board title="Going out" icon="⇤" span={12}>
+        <Board title="Going out" span={12}>
           <p className={EMPTY}>{data.note ?? 'no VPN egress declared'}</p>
         </Board>
       </BoardGrid>
@@ -215,7 +215,6 @@ function StayingUpBoard({
   return (
     <Board
       title="Staying up"
-      icon="⛨"
       span={8}
       aside={
         <span className={LIVE}>
@@ -276,7 +275,6 @@ function RidersBoard({ t }: { t: Outbound['tunnels'][number] }) {
   return (
     <Board
       title="What rides it"
-      icon="panels"
       span={4}
       aside={<span className={NOTE}>{t.tenants.length} containers</span>}
     >
@@ -308,12 +306,11 @@ function ExitBoard({ t }: { t: Outbound['tunnels'][number] }) {
   return (
     <Board
       title="Where it comes out"
-      icon="◍"
       span={12}
       aside={
         // A provider's mark beside the title — the network a tunnel comes
         // out on is a brand, and the logo says it faster than the word.
-        <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-muted-foreground [&_img]:block [&_img]:rounded-[3px]">
+        <span className="inline-flex items-center gap-1.5 text-note text-muted-foreground [&_img]:block [&_img]:rounded-sm">
           <img src="/icon-protonvpn.svg" alt="" width={16} height={16} />
           {t.provider}
         </span>

@@ -1,6 +1,7 @@
 import { DAY_TIME, LocalTime } from '@daedalus/ui/components/ago'
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '@daedalus/ui/components/modules/parts'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { ReleaseNotes, UpgradeChain } from '@daedalus/ui/components/release-notes'
 import { ServiceHead } from '@daedalus/ui/components/service-head'
 import {
@@ -58,7 +59,7 @@ export default function FactorioView({ data }: { data: Extract<GamingData, { tab
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={factorio.adminUrl} target="_blank" rel="noreferrer">
-              Open server manager ↗
+              Open server manager <OutIcon />
             </a>
           </Button>
         }
@@ -164,7 +165,7 @@ function Panel({ f }: { f: FactorioFacts }) {
 
 /* The feed: the post and when. Its kind is said only when it is the exception. */
 const NEWS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-x-6 px-5 @max-[34rem]/table:grid-cols-1 @max-[34rem]/table:gap-y-0.5'
+  'grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-x-6 @max-[34rem]/table:grid-cols-1 @max-[34rem]/table:gap-y-0.5'
 
 function FromTheDevsSection({ f }: { f: FactorioFacts }) {
   const { news } = f
@@ -185,10 +186,7 @@ function FromTheDevsSection({ f }: { f: FactorioFacts }) {
                   href={n.url}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(
-                    TABLE_LINK,
-                    'text-[0.84rem] text-foreground @min-[34rem]/table:truncate',
-                  )}
+                  className={cn(TABLE_LINK, 'text-ui text-foreground @min-[34rem]/table:truncate')}
                   title={
                     n.kind === 'fff' ? 'Friday Facts' : n.kind === 'release' ? 'release' : 'post'
                   }

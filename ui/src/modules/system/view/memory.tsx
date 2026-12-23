@@ -30,8 +30,7 @@ type Memory = Extract<SystemData, { tab: 'memory' }>
 // The focal point is AVAILABLE, the reading the Memory board's own note says
 // to read — not "used", which ZFS's cache makes look alarming on purpose.
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 export function MemoryView({ d }: { d: Memory }) {
   return (
@@ -45,7 +44,7 @@ export function MemoryView({ d }: { d: Memory }) {
             a memory page gets asked when the bar looks full. */}
         <TheModulesBoard d={d} />
 
-        <Board title="Heaviest containers" icon="grid" span={8}>
+        <Board title="Heaviest containers" span={8}>
           <BarList
             items={d.topMemory.map((m) => ({ ...m, display: bytes(m.value) }))}
             tone="muted"
@@ -78,14 +77,9 @@ export function MemoryView({ d }: { d: Memory }) {
 function MemoryBoard({ d }: { d: Memory }) {
   const arcShare = d.arc.size === null || d.total === null ? null : (d.arc.size / d.total) * 100
   return (
-    <Board
-      title="Memory"
-      icon="rows"
-      span={8}
-      aside={<span className={NOTE}>{bytes(d.total)} total</span>}
-    >
+    <Board title="Memory" span={8} aside={<span className={NOTE}>{bytes(d.total)} total</span>}>
       <div className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] text-muted-foreground">available</span>
+        <span className="text-note text-muted-foreground">available</span>
         <p className={HEADLINE}>{bytes(d.available)}</p>
       </div>
       <Progress
@@ -132,7 +126,6 @@ function TheModulesBoard({ d }: { d: Memory }) {
   return (
     <Board
       title="The modules"
-      icon="rows"
       span={4}
       aside={
         <span className={NOTE}>
@@ -194,7 +187,6 @@ function AfterTheFactBoard({ d }: { d: Memory }) {
   return (
     <Board
       title="OOM kills"
-      icon="warn"
       span={4}
       aside={
         d.oomKills === null ? (
@@ -244,7 +236,7 @@ function AfterTheFactBoard({ d }: { d: Memory }) {
 }
 
 const CAP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_6rem_minmax(6rem,12rem)_5rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
@@ -272,22 +264,24 @@ function CapsSection({ d }: { d: Memory }) {
           const tight = share !== null && share >= 85
           return (
             <li key={c.name} className={cn(CAP_GRID, TABLE_ROW)}>
-              <span className={cn(CELL_MONO, 'text-[0.78rem] text-foreground')} title={c.name}>
+              <span className={cn(CELL_MONO, 'text-note text-foreground')} title={c.name}>
                 {c.name}
               </span>
-              <span className={cn(N, CAP_MID, tight ? 'text-warning' : CELL_QUIET)}>
+              <span className={cn(N, CAP_MID, tight ? 'text-warning-ink' : CELL_QUIET)}>
                 {bytes(c.usageBytes)}
               </span>
               <span className={cn(CAP_MID, 'flex items-center gap-2.5')}>
-                <Progress pct={share} tone={tight ? 'warn' : 'muted'} height={4} />
+                <Progress pct={share} tone={tight ? 'warn' : 'muted'} />
                 <span className={cn(CELL_QUIET, 'w-9 flex-none text-right')}>
                   {share === null ? DASH : `${share.toFixed(0)}%`}
                 </span>
               </span>
               <span className={cn(N, CAP_MID, 'text-foreground')}>{bytes(c.limitBytes)}</span>
               <span className={cn(N, CAP_PHONE, CELL_QUIET)}>
-                <span className={tight ? 'text-warning' : undefined}>{bytes(c.usageBytes)}</span> /{' '}
-                {bytes(c.limitBytes)}
+                <span className={tight ? 'text-warning-ink' : undefined}>
+                  {bytes(c.usageBytes)}
+                </span>{' '}
+                / {bytes(c.limitBytes)}
               </span>
             </li>
           )

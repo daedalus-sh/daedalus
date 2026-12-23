@@ -82,7 +82,7 @@ function Notice({ words, link }: { words: Words; link: Link }) {
     <div
       role="status"
       data-connection={link.trouble ?? link.at}
-      className="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-hairline bg-popover px-4 py-3 text-sm max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]"
+      className="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]"
     >
       <div className="min-w-0 flex-1 basis-56">
         <p className="m-0 text-foreground [font-weight:560]">

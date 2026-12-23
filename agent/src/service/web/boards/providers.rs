@@ -1,4 +1,4 @@
-//! AI › Providers (ui/src/modules/ai/data/providers.ts `loadProviders`):
+//! Server › AI (ui/src/modules/ai/data/providers.ts `loadProviders`):
 //! every machine that offers models, as `readFleetProviders(ctx, false)`
 //! reads them (host/providers/fleet.ts and read.ts). The box's own subgen
 //! when `tv` runs, with its stored policy; each approved node that is not a

@@ -22,7 +22,7 @@ import type { Data } from './media.wanted.data'
 
 /* Provider, its status, when it may be asked again. */
 const PROV_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
@@ -66,7 +66,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
             throttled.length === 0 ? (
               'all answering'
             ) : (
-              <span className="text-warning">{num(throttled.length)} throttled</span>
+              <span className="text-warning-ink">{num(throttled.length)} throttled</span>
             )
           }
           foot={
@@ -93,7 +93,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
                   <div className="min-w-0">
                     <span className={cn('block text-foreground', WRAP_PHONE)}>{p.name}</span>
                     {p.retry !== '-' && (
-                      <p className={cn(PHONE_SUB, 'text-warning')}>retry {p.retry}</p>
+                      <p className={cn(PHONE_SUB, 'text-warning-ink')}>retry {p.retry}</p>
                     )}
                   </div>
                   {/* Answering is the norm: quiet. Throttled is the row to read. */}
@@ -108,7 +108,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
                     className={cn(
                       CELL_QUIET,
                       'text-right @max-[38rem]/table:hidden',
-                      p.retry !== '-' && 'text-warning',
+                      p.retry !== '-' && 'text-warning-ink',
                     )}
                   >
                     {p.retry === '-' ? '' : p.retry}
@@ -119,7 +119,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Still missing" icon="clock" span={4}>
+        <Board title="Still missing" span={4}>
           <Facts
             rows={[
               { k: 'Episodes', v: num(d.wanted.episodes) },

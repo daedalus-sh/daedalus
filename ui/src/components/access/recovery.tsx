@@ -14,7 +14,7 @@ import { ShownOnce } from './shown-once'
 // asks for the password again: a session left open on a shared screen must
 // not be enough to take the way back in.
 
-const SECTION_TITLE = 'm-0 text-[0.875rem] [font-weight:560]'
+const SECTION_TITLE = 'm-0 text-ui font-semibold'
 
 const when = (at: number) =>
   new Date(at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

@@ -1,19 +1,17 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { AccessoryHead, BoardsPlaceholder, NodeHead, TabNav } from '../components/category-nav'
+import { AccessoryHead, BoardsPlaceholder, NodeHead } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
-import { MachinePicker } from '../components/machine-picker'
 import { ModuleBoards } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
-import { PageHead } from '../components/page'
+import { PlaceHead, ThingHead } from '../components/place-head'
+import { type At, machineName } from '../components/shell/open'
 import { BoardsSkeleton, ServiceHeadSkeleton, StripSkeleton } from '../components/skeleton'
-import { TabBar } from '../components/tabs'
 import { EMPTY } from '../components/tokens'
 import { accessoryOf, isAccessoryId } from '../lib/agent/accessory'
 import { isLightOs } from '../lib/agent/light'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
-import { isDotted } from '../lib/modules/manifest'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
 import {
   BoxHead,
@@ -31,7 +29,6 @@ import {
   fetchNodeSystemFn,
 } from '../server/machines'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
-import { fetchTabStatus } from '../server/tab-status'
 
 const NodeClaudeView = later(() => import('../modules/system/view/node/claude'), 'NodeClaudeView')
 
@@ -125,16 +122,17 @@ export const Route = createFileRoute('/c/$category')({
     // (modules/system/view/node/index.tsx) — so it is awaited: from this
     // browser's memory past the first visit (lib/known.ts), compared on
     // what the picker draws, since "last seen" moves on every read.
-    const nodes = picker
-      ? await known('machines', fetchMachineNodesFn, (ns) =>
-          ns
-            .map((n) =>
-              // Its watch too: the picker draws one as an entry of its own.
-              [n.id, n.name, n.os, n.state, n.claude?.sessions ?? 0, accessoryOf(n)?.name].join(),
-            )
-            .join(';'),
-        )
-      : []
+    const nodes =
+      machine !== null
+        ? await known('machines', fetchMachineNodesFn, (ns) =>
+            ns
+              .map((n) =>
+                // Its watch too: the picker draws one as an entry of its own.
+                [n.id, n.name, n.os, n.state, n.claude?.sessions ?? 0, accessoryOf(n)?.name].join(),
+              )
+              .join(';'),
+          )
+        : []
     // A watch is no node: its id names its phone's row, and its tab row is its own.
     const watch = machine !== null && isAccessoryId(machine)
     const nodeOs =
@@ -154,7 +152,10 @@ export const Route = createFileRoute('/c/$category')({
       nodes,
       nodeOs,
       // The strip above the box's tabs, part of the frame too, remembered the same way.
-      boxHead: picker && machine === null ? await known('boxHead', fetchBoxHeadFn) : null,
+      boxHead:
+        picker && machine === null && tab === 'host'
+          ? await known('boxHead', fetchBoxHeadFn)
+          : null,
       machine,
       nodeTab,
       // A node's document is fetched on every tab: it is what the head strip
@@ -193,11 +194,6 @@ export const Route = createFileRoute('/c/$category')({
           ? fetchModuleBoards({ data: { module: spec.id, tab } })
           : null,
       generic,
-      // Only where a tab actually wears a dot. All three ways of declaring one
-      // count; testing `probe` alone would skip the request for a module whose
-      // tabs each hold several services, and then draw grey dots over health
-      // it had chosen not to fetch.
-      tabStatus: spec.tabs.some(isDotted) ? fetchTabStatus({ data: { module: spec.id } }) : null,
     }
   },
   component: CategoryPage,
@@ -209,7 +205,6 @@ function CategoryPage() {
     tab,
     boards,
     generic,
-    tabStatus,
     nodes,
     nodeOs,
     boxHead,
@@ -228,49 +223,25 @@ function CategoryPage() {
   const nodeTabs = nodeOs === null ? [] : nodeTabsFor(nodeOs)
   const nodeSpec = nodeTabs.find((t) => t.id === nodeTab)
 
+  const at = (id: string, open: NodeTabId): At => ({
+    kind: 'machine',
+    id,
+    name: machineName(nodes, id),
+    os: nodeOs ?? '',
+    tab: open,
+  })
+
   return (
     <>
-      {/* The same lede whichever machine is picked: a second sentence for a
-          node once wrapped to two lines and moved every tab below it. */}
-      <PageHead fold title={spec.label}>
-        {spec.lede}
-      </PageHead>
-
-      {/* The picked machine's one-line identity rides the picker's row, so the
-          page has two navigation levels (machine, tab), not three. */}
-      {spec.machinePicker === true && (
-        <MachinePicker
-          nodes={nodes}
-          active={machine}
-          tab={tab}
-          identity={
-            accessory !== null ? (
-              <AccessoryHead promise={accessory} resetKey={sectionKey} />
-            ) : nodeTab !== null ? (
-              <NodeHead promise={node} resetKey={sectionKey} />
-            ) : boxHead !== null ? (
-              <BoxHead h={boxHead} />
-            ) : undefined
-          }
-        />
-      )}
-
-      {nodeTab !== null ? (
+      {nodeTab !== null && machine !== null ? (
         <>
-          <TabBar
-            tabs={nodeTabs.map((t) => ({
-              id: t.id,
-              label: t.label,
-              // No icons and no rules in a machine's tab row: one level of
-              // plain labels under the switcher.
-            }))}
-            active={nodeTab}
-            linkTo={(id) => ({
-              to: '/c/$category',
-              params: { category },
-              search: { tab: id, machine: machine ?? undefined },
-            })}
-          />
+          <ThingHead at={at(machine, nodeTab)}>
+            {accessory !== null ? (
+              <AccessoryHead promise={accessory} resetKey={sectionKey} />
+            ) : (
+              <NodeHead promise={node} resetKey={sectionKey} />
+            )}
+          </ThingHead>
           {nodeClaude !== null ? (
             <GuardedAwait
               resetKey={sectionKey}
@@ -333,29 +304,9 @@ function CategoryPage() {
         </>
       ) : (
         <>
-          {spec.tabs.length > 0 &&
-            (tabStatus === null ? (
-              <TabNav spec={spec} category={category} tab={tab} status={null} />
-            ) : (
-              // The tabs are drawn immediately either way — navigation is the one
-              // thing on this page that must never wait. The dot arrives in its
-              // reserved slot, grey until it is known, so nothing moves.
-              //
-              // Guarded, like the boards below: this is the single render path for
-              // every module and every tab, and it fans out over a dozen
-              // upstreams. An unguarded rejection here throws past the Suspense
-              // fallback and blanks the whole dashboard — one dead upstream must
-              // cost its own row of dots, not the page.
-              <GuardedAwait
-                resetKey={sectionKey}
-                slot="tabs"
-                promise={tabStatus}
-                fallback={<TabNav spec={spec} category={category} tab={tab} status={null} />}
-              >
-                {(status) => <TabNav spec={spec} category={category} tab={tab} status={status} />}
-              </GuardedAwait>
-            ))}
-
+          <PlaceHead page={`${spec.id}/${tab}`}>
+            {boxHead === null ? undefined : <BoxHead h={boxHead} />}
+          </PlaceHead>
           {generic !== null && <GenericModulePage page={generic} />}
 
           {boards !== null && (

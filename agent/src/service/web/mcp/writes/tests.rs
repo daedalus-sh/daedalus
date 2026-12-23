@@ -527,10 +527,10 @@ async fn the_queue_writes_through_the_store_and_retries_a_conflict() {
     assert_eq!(said(&out), (false, pretty(&reports::parse(item).unwrap())));
 
     for (container, why) in [
-        ("nope", "nope has no pin on System › Updates."),
+        ("nope", "nope has no pin on Server › Updates."),
         ("zfs", "zfs is moved by hand, not from the queue."),
         ("factorio", "factorio is moved by hand, not from the queue."),
-        ("immich-ml", "immich-ml has no pin on System › Updates."),
+        ("immich-ml", "immich-ml has no pin on Server › Updates."),
     ] {
         let (out, plan) = run(&b, queue_add, json!({"container":container}), true, |_| {
             held("[]", 1)

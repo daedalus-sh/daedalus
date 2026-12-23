@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
@@ -51,7 +52,6 @@ function GarageView({ d }: { d: Garage }) {
       <BoardGrid>
         <Board
           title="The store"
-          icon="◱"
           span={8}
           aside={
             <span className={NOTE}>
@@ -78,7 +78,7 @@ function GarageView({ d }: { d: Garage }) {
           </p>
         </Board>
 
-        <Board title="Serving" icon="◍" span={4}>
+        <Board title="Serving" span={4}>
           <Facts
             rows={[
               {
@@ -209,11 +209,10 @@ function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: stri
   return (
     <Board
       title="The console"
-      icon="◧"
       span={12}
       aside={
         <a className={NOTE} href={url} target="_blank" rel="noreferrer">
-          {url.replace(/^https:\/\//, '')} ↗
+          {url.replace(/^https:\/\//, '')} <OutIcon />
         </a>
       }
     >
@@ -246,7 +245,7 @@ function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: stri
 
 /** Bucket · objects · unfinished · keys · size. The middle steps away first. */
 const BUCKET_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.4fr)_6.5rem_7rem_4rem_minmax(6rem,1fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.4fr)_6.5rem_7rem_4rem_minmax(6rem,1fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden'
 
 function BucketsTable({ rows }: { rows: Garage['buckets'] }) {
   return (
@@ -265,22 +264,22 @@ function BucketsTable({ rows }: { rows: Garage['buckets'] }) {
         return (
           <li key={b.name} className={cn(BUCKET_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-[0.76rem] text-foreground">{b.name}</span>
+              <span className="truncate font-mono text-note text-foreground">{b.name}</span>
               {/* On a phone the middle columns are this line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[40rem]/table:block">
+              <span className="hidden text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
                 {num(b.objects)} objects
                 {lingering && (
-                  <span className="text-warning"> · {num(b.unfinishedUploads)} unfinished</span>
+                  <span className="text-warning-ink"> · {num(b.unfinishedUploads)} unfinished</span>
                 )}
               </span>
             </span>
             <span className={cn(CELL_QUIET, 'mid text-right')}>{num(b.objects)}</span>
-            <span className={cn(CELL_QUIET, 'mid text-right', lingering && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'mid text-right', lingering && 'text-warning-ink')}>
               {lingering
                 ? `${num(b.unfinishedUploads)} · ${bytes(b.unfinishedBytes)}`
                 : num(b.unfinishedUploads)}
             </span>
-            <span className={cn(CELL_QUIET, 'mid text-right', extraKeys && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'mid text-right', extraKeys && 'text-warning-ink')}>
               {num(b.keys)}
             </span>
             <span className="text-right text-foreground tabular-nums">

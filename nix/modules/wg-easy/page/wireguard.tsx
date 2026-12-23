@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
@@ -63,7 +64,7 @@ export function WireguardView({ data }: { data: Inbound['wireguard'] }) {
           data.url === null ? undefined : (
             <Button asChild size="sm" variant="outline">
               <a href={data.url} target="_blank" rel="noreferrer">
-                Open wg-easy ↗
+                Open wg-easy <OutIcon />
               </a>
             </Button>
           )
@@ -104,7 +105,7 @@ type WireguardFacts = NonNullable<ReturnType<typeof wireguardFacts>>
 
 /** Peer · address · from it · to it · last handshake · total. Directions go first. */
 const PEER_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.2fr)_minmax(6rem,0.8fr)_5rem_5rem_minmax(6rem,0.8fr)_5rem] @max-[44rem]/table:grid-cols-[minmax(8rem,1fr)_minmax(6rem,0.8fr)_minmax(5rem,0.7fr)_5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[44rem]/table:[&>.dir]:hidden @max-[38rem]/table:[&>.ip]:hidden @max-[38rem]/table:[&>.hs]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.2fr)_minmax(6rem,0.8fr)_5rem_5rem_minmax(6rem,0.8fr)_5rem] @max-[44rem]/table:grid-cols-[minmax(8rem,1fr)_minmax(6rem,0.8fr)_minmax(5rem,0.7fr)_5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[44rem]/table:[&>.dir]:hidden @max-[38rem]/table:[&>.ip]:hidden @max-[38rem]/table:[&>.hs]:hidden'
 
 /** Configured, enabled, connected now: three counts and the live dot. */
 function PeersNowBoard({ f }: { f: WireguardFacts }) {
@@ -112,7 +113,6 @@ function PeersNowBoard({ f }: { f: WireguardFacts }) {
   return (
     <Board
       title="Peers"
-      icon="key"
       span={4}
       aside={
         <span className={LIVE}>
@@ -173,7 +173,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
                 className={cn(
                   CELL_SUB,
                   'hidden @max-[38rem]/table:block',
-                  p.handshakeAgo === null && 'text-warning',
+                  p.handshakeAgo === null && 'text-warning-ink',
                 )}
               >
                 {p.ipv4 ?? DASH} · {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
@@ -184,7 +184,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
             </span>
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.rx)}</span>
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.tx)}</span>
-            <span className={cn(CELL_QUIET, 'hs', p.handshakeAgo === null && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'hs', p.handshakeAgo === null && 'text-warning-ink')}>
               {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
             </span>
             <span className="text-right text-foreground tabular-nums">{bytes(p.rx + p.tx)}</span>
@@ -203,12 +203,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
 function AnyoneHomeBoard({ f }: { f: WireguardFacts }) {
   const { daily } = f
   return (
-    <Board
-      title="Anyone home"
-      icon="clock"
-      span={8}
-      aside={<span className={NOTE}>peak per day, 14d</span>}
-    >
+    <Board title="Anyone home" span={8} aside={<span className={NOTE}>peak per day, 14d</span>}>
       <Columns
         points={daily.map((d) => ({
           label: d.date.slice(5),

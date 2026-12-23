@@ -29,7 +29,7 @@ import type { Data } from './media.wanted.data'
    are coloured. Kind and requester repeat down the table: quiet, and the first
    to go. */
 const REQ_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem]',
 )
@@ -44,7 +44,7 @@ function RequestStatus({
   tone: Data['seerr']['requests'][number]['tone']
 }) {
   if (tone === 'ok' || tone === 'muted') return <span className={CELL_QUIET}>{status}</span>
-  if (tone === 'info') return <span className="text-[0.78rem] text-foreground">{status}</span>
+  if (tone === 'info') return <span className="text-note text-foreground">{status}</span>
   return (
     <span>
       <Chip tone={tone}>{status}</Chip>
@@ -101,7 +101,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
               d.requests.map((r, i) => (
                 <li key={`${r.title}-${String(i)}`} className={cn(REQ_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
-                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block [font-weight:500]')}>
+                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block font-medium')}>
                       {r.title}
                     </span>
                     <p className={PHONE_SUB}>
@@ -122,7 +122,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Where they are" icon="clock" span={6}>
+        <Board title="Where they are" span={6}>
           <Measures
             items={[
               {
@@ -142,7 +142,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </p>
         </Board>
 
-        <Board title="Who asks" icon="◍" span={6}>
+        <Board title="Who asks" span={6}>
           {d.people.length === 0 ? (
             <p className={EMPTY}>no requests yet</p>
           ) : (

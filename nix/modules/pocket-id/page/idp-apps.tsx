@@ -10,7 +10,7 @@ import {
   TableMore,
 } from '@daedalus/ui/components/table'
 import { CAPTION, EMPTY } from '@daedalus/ui/components/tokens'
-import { Chip } from '@daedalus/ui/components/viz'
+import { Chip, Progress } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { DASH, num } from '@daedalus/ui/lib/format'
 import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
@@ -23,7 +23,7 @@ const APPS_SHOWN = 5
    way first when the board is narrow; the name truncates, its full form on
    hover. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.5fr)_minmax(6rem,1fr)_4rem_7.5rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_6.5rem]',
 )
@@ -33,26 +33,21 @@ const HIDE_NARROW = '@max-[36rem]/table:hidden'
 const SUMMARY = cn(
   GRID,
   'min-h-11 cursor-pointer list-none py-2 outline-none [&::-webkit-details-marker]:hidden',
-  'focus-visible:shadow-[inset_0_0_0_2px_var(--brand-dim)]',
+  'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
 )
 const NAME =
-  'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.84rem] text-foreground [font-weight:520]'
+  'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground font-medium'
 /* The disclosure mark: turns with the row. */
 const MARK =
-  'flex-none text-[0.6rem] text-muted-foreground transition-transform group-open/app:rotate-90'
-
-/* The usage bar: the list is ordered by recency, so volume is drawn here. */
-const TRACK = 'block h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]'
-const FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-70 motion-reduce:animate-none'
+  'flex-none text-axis text-muted-foreground transition-transform group-open/app:rotate-90'
 
 /* The opened row: who went in, as a nested list indented under the name. */
 const BODY = 'flex flex-col gap-2 pr-5 pb-4 pl-10 @max-[36rem]/table:pl-5'
 const OPENS =
-  'm-0 flex list-none flex-col p-0 [&>li]:grid [&>li]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6rem] [&>li]:items-center [&>li]:gap-x-4 [&>li]:border-hairline [&>li]:py-1.5 [&>li]:text-[0.8rem] [&>li+li]:border-t @max-[36rem]/table:[&>li]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]/table:[&>li>span:nth-child(2)]:order-3 @max-[36rem]/table:[&>li>span:nth-child(2)]:col-span-full'
+  'm-0 flex list-none flex-col p-0 [&>li]:grid [&>li]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6rem] [&>li]:items-center [&>li]:gap-x-4 [&>li]:border-hairline [&>li]:py-1.5 [&>li]:text-ui [&>li+li]:border-t @max-[36rem]/table:[&>li]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]/table:[&>li>span:nth-child(2)]:order-3 @max-[36rem]/table:[&>li>span:nth-child(2)]:col-span-full'
 
 /** The count column. Exported for the devices table, which counts the same way. */
-export const COUNT = cn(NUM_CELL, 'text-[0.84rem] text-foreground')
+export const COUNT = cn(NUM_CELL, 'text-ui text-foreground')
 
 /**
  * The registration table, five deep until asked.
@@ -145,20 +140,16 @@ function AppRow({ c, max }: { c: IdpData['clients'][number]; max: number }) {
               )}
             </span>
             {/* The Opens column steps away on a phone; its number lives here. */}
-            <span className="hidden pl-[1.1rem] text-[0.75rem] text-muted-foreground tabular-nums @max-[36rem]/table:block">
+            <span className="hidden pl-[1.1rem] text-note text-muted-foreground tabular-nums @max-[36rem]/table:block">
               {idle ? 'not opened' : `${num(c.used)} ${c.used === 1 ? 'open' : 'opens'}`}
             </span>
           </span>
           {/* Muted for a row with nothing in it, so the tail of the list
               reads as a tail rather than as a column of empty tracks. */}
-          <span className={cn(TRACK, HIDE_NARROW, idle && 'opacity-25')}>
-            {!idle && (
-              <span
-                className={FILL}
-                style={{ width: `${String(Math.max(1.5, (c.used / max) * 100))}%` }}
-              />
-            )}
-          </span>
+          <Progress
+            pct={idle ? null : (c.used / max) * 100}
+            className={cn(HIDE_NARROW, idle && 'opacity-40')}
+          />
           <span className={cn(COUNT, HIDE_NARROW, idle && 'text-muted-foreground')}>
             {idle ? DASH : num(c.used)}
           </span>
@@ -189,7 +180,7 @@ function AppRow({ c, max }: { c: IdpData['clients'][number]; max: number }) {
                       </Chip>
                     )}
                   </span>
-                  <span className="truncate text-[0.78rem] text-muted-foreground">{o.device}</span>
+                  <span className="truncate text-note text-muted-foreground">{o.device}</span>
                   <span className={cn(CELL_QUIET, 'text-right')}>{o.ago}</span>
                 </li>
               ))}

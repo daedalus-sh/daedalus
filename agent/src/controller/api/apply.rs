@@ -367,6 +367,7 @@ fn not_reviewed(digest: &str, planned: &executor::Planned) -> Option<wire::Apply
             .map(|c| wire::ApplyChange {
                 name: c.name.clone(),
                 fields: c.fields.clone(),
+                moves: c.moves.iter().cloned().map(moved).collect(),
             })
             .collect(),
         digest: Some(review),
@@ -374,10 +375,19 @@ fn not_reviewed(digest: &str, planned: &executor::Planned) -> Option<wire::Apply
     })
 }
 
+fn moved(m: preview::Move) -> wire::ApplyMove {
+    wire::ApplyMove {
+        field: m.field,
+        from: m.from,
+        to: m.to,
+    }
+}
+
 fn change(c: preview::Change) -> wire::ApplyChange {
     wire::ApplyChange {
         name: c.name,
         fields: c.fields,
+        moves: c.moves.into_iter().map(moved).collect(),
     }
 }
 
@@ -819,6 +829,7 @@ mod tests {
         let change = |name: &str, field: &str| preview::Change {
             name: name.into(),
             fields: vec![field.into()],
+            moves: vec![],
         };
         assert!(setup.allows("approved", &[change("demo", "set up")]));
         assert!(!setup.allows("other", &[change("demo", "set up")]));
@@ -892,6 +903,7 @@ mod tests {
             changed: vec![preview::Change {
                 name: "site".into(),
                 fields: vec!["mail.sender".into()],
+                moves: vec![],
             }],
             summary: "mail.sender".into(),
             files: Default::default(),

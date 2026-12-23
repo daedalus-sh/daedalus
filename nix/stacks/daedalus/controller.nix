@@ -283,7 +283,7 @@ let
       else
         cf.zoneId != ""
     );
-  # Settings › Integrations and the Cloudflare token door ask the reader too
+  # Settings › Accounts and the Cloudflare token door ask the reader too
   # (6.5.6): its token verify, zone and tunnel reads, and the candidate
   # check, which verifies a pasted token and lists, creates and deletes one
   # TXT record with it (agent/queries/src/cloudflare/candidate.rs).

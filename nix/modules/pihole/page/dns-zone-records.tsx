@@ -26,12 +26,7 @@ export function MailRecords({ d }: { d: Zone }) {
       : d.cf.records - d.names.length - d.elsewhere.length - d.leftovers.length
 
   return (
-    <Board
-      title="Mail"
-      icon="✉"
-      span={6}
-      aside={<span className={NOTE}>{d.mail.length} domains</span>}
-    >
+    <Board title="Mail" span={6} aside={<span className={NOTE}>{d.mail.length} domains</span>}>
       {d.mail.length === 0 ? (
         <p className={EMPTY}>no MX records in this zone</p>
       ) : (
@@ -43,13 +38,11 @@ export function MailRecords({ d }: { d: Zone }) {
             {/* Not the board's own heading style: that one is uppercased,
                     and a domain name and its mail exchangers are literal
                     strings that are wrong in capitals. */}
-            <h4 className={cn(MONO, 'm-0 text-[0.8rem] text-foreground [font-weight:560]')}>
-              {m.domain}
-            </h4>
+            <h4 className={cn(MONO, 'm-0 text-ui text-foreground font-semibold')}>{m.domain}</h4>
             {/* The exchangers are the answer to "who receives this", so
                     they belong under the name — but they are three words of
                     context, not a heading. */}
-            <p className={cn(MONO, 'mx-0 mt-0.5 mb-2 text-[0.72rem] text-muted-foreground')}>
+            <p className={cn(MONO, 'mx-0 mt-0.5 mb-2 text-note text-muted-foreground')}>
               {m.mx.join(' · ') || 'no MX'}
             </p>
             <Measures
@@ -110,7 +103,6 @@ export function RestOfZone({ d }: { d: Zone }) {
   return (
     <Board
       title="The rest of the zone"
-      icon="logs"
       span={6}
       aside={
         d.leftovers.length > 0 ? (
@@ -169,7 +161,6 @@ export function RecentlyChanged({ d }: { d: Zone }) {
   return (
     <Board
       title="Recently changed"
-      icon="◴"
       span={12}
       aside={<span className={NOTE}>the zone keeps no log</span>}
     >

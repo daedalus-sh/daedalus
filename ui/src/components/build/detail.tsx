@@ -1,12 +1,12 @@
-import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
 import { type BuildCommit, type BuildView, reportFailureText, sha7 } from '../../lib/build-display'
 import { isActiveBuildState } from '../../lib/builds'
 import type { BuildPageApp } from '../../lib/operation-types'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { BuildNowButton, BuildStateChip, requesterLabel } from '../apps/builds'
-import { Crumbs, PageHead } from '../page'
+import { OutIcon } from '../out-icon'
+import { ThingHead } from '../place-head'
+import type { At } from '../shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Board, BoardGrid } from '../viz'
@@ -20,47 +20,20 @@ import { useLiveBuild } from './use-live-build'
 // boards. The route (routes/apps_.$name.builds.$id.tsx) loads the data and
 // mounts this keyed by the build's id.
 
-export function AppCrumbs({
+/** A build stands under its app's What changed. */
+export const buildAt = (name: string): At => ({
+  kind: 'app',
   name,
-  known,
-  children,
-}: {
-  name: string
-  known: boolean
-  children?: ReactNode
-}) {
-  return (
-    <Crumbs>
-      <Link to="/apps" className="hover:text-foreground">
-        Apps
-      </Link>
-      {known && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span>{' '}
-          <Link
-            to="/apps/$name"
-            params={{ name }}
-            search={{ tab: 'deployments' }}
-            className="hover:text-foreground"
-          >
-            {name}
-          </Link>
-        </>
-      )}
-      {children !== undefined && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span> {children}
-        </>
-      )}
-    </Crumbs>
-  )
-}
+  tab: 'deployments',
+  icon: true,
+  postgres: false,
+  vpn: false,
+  build: 'Build',
+})
 
 /** Two boards in one half-width column of the board grid. */
 const STACK =
-  'flex min-w-0 flex-col gap-4 [grid-column:span_6] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
+  'flex min-w-0 flex-col gap-11 [grid-column:span_6] @max-[47.5rem]/page:[grid-column:span_12]'
 
 export function BuildDetail({
   name,
@@ -80,10 +53,7 @@ export function BuildDetail({
 
   return (
     <>
-      <AppCrumbs name={name} known={app !== null}>
-        build {sha7(build.sha)}
-      </AppCrumbs>
-      <BuildHead build={build} open={open} />
+      <BuildHead name={name} build={build} open={open} />
       <BuildActions name={name} app={app} build={build} repo={repo} commitUrl={commitUrl} />
       <BuildAlerts name={name} build={build} open={open} />
 
@@ -122,12 +92,13 @@ export function BuildDetail({
   )
 }
 
-function BuildHead({ build, open }: { build: BuildView; open: boolean }) {
+function BuildHead({ name, build, open }: { name: string; build: BuildView; open: boolean }) {
   return (
-    <PageHead
+    <ThingHead
+      at={buildAt(name)}
       title={
         <>
-          Build <code className="font-semibold">{sha7(build.sha)}</code>
+          Build <code className="font-mono">{sha7(build.sha)}</code>
         </>
       }
       aside={
@@ -141,7 +112,7 @@ function BuildHead({ build, open }: { build: BuildView; open: boolean }) {
     >
       Asked for by {requesterLabel(build)} at {at(build.createdAt)}.
       {build.publish === 'candidate' && ' A candidate: pushed, never deployed.'}
-    </PageHead>
+    </ThingHead>
   )
 }
 
@@ -171,7 +142,7 @@ function BuildActions({
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm">
         <a href={commitUrl} target="_blank" rel="noreferrer">
-          Commit ↗
+          Commit <OutIcon />
         </a>
       </Button>
       {build.checkRunId !== null && (
@@ -181,14 +152,14 @@ function BuildActions({
             target="_blank"
             rel="noreferrer"
           >
-            Check run ↗
+            Check run <OutIcon />
           </a>
         </Button>
       )}
       {build.deploymentId !== null && (
         <Button asChild variant="outline" size="sm">
           <a href={`https://github.com/${repo}/deployments`} target="_blank" rel="noreferrer">
-            Deployment ↗
+            Deployment <OutIcon />
           </a>
         </Button>
       )}
@@ -217,7 +188,7 @@ function BuildAlerts({ name, build, open }: { name: string; build: BuildView; op
             {build.state === 'failed' ? 'The build failed' : `The build is ${build.state}`}
           </AlertTitle>
           <AlertDescription>
-            <p className="m-0 font-mono text-[0.8rem] [overflow-wrap:anywhere]">{build.error}</p>
+            <p className="m-0 font-mono text-ui [overflow-wrap:anywhere]">{build.error}</p>
           </AlertDescription>
         </Alert>
       )}

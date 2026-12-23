@@ -76,7 +76,7 @@ export function NodeBrowsersView({ d }: { d: NodeSystemData }) {
       />
       <BoardGrid>
         {t.browsers.length === 0 ? (
-          <Board title="No Chromium" icon="◐" span={12}>
+          <Board title="No Chromium" span={12}>
             <p className={EMPTY}>
               The agent found no Chromium-based browser: none of Chrome, Edge, Brave, Arc, Vivaldi,
               Opera or a bare Chromium is installed where the OS registers applications.
@@ -95,7 +95,7 @@ export function NodeBrowsersView({ d }: { d: NodeSystemData }) {
           ))
         )}
 
-        <Board title="Where “current” comes from" icon="✓" span={12}>
+        <Board title="Where “current” comes from" span={12}>
           <Facts
             rows={[
               {
@@ -158,7 +158,6 @@ function BrowserBoard({
   return (
     <Board
       title={b.name}
-      icon="◐"
       span={span}
       aside={
         <span className="flex items-center gap-2">

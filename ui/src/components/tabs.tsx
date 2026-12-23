@@ -1,28 +1,23 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
-import { NavIcon, type NavIconName } from './nav-icon'
 
-// The tab row every multi-tab page draws: category sub-tabs, the app detail
-// tabs, the app-list registries. One component because the row carries rules
-// that should not be re-decided per page — the active tab wears both its own
-// styling and `aria-current`, and navigation is always `replace` so stepping
-// through tabs does not fill the history with every one visited on the way.
+// The row of pages inside one item. Navigation is always `replace`: stepping through tabs does not
+// fill the history with every one visited on the way.
 
 type TabItem<Id extends string = string> = {
   id: Id
   label: ReactNode
-  /** The status-dot slot, drawn before the label. See c.$category's TabNav. */
+  /** Its state dot, before the label. */
   extra?: ReactNode
-  /** A rule before this tab, separating it from the ones preceding it. */
-  dividerBefore?: boolean
-  /** Drawn dimmer: the tab is offered but its subject is switched off. */
+  /** Drawn dimmer: it is offered, but its subject is switched off. */
   muted?: boolean
-  /** A mark before the label. */
-  icon?: NavIconName
-  /** A service's own mark (a path under public/), drawn where `icon` would be. */
-  logo?: string
 }
+
+/** A pill of the row, and its chosen look. The pages of one item and a list's groups share it. */
+export const TAB =
+  'inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-[13px] text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:hidden max-rail:after:block'
+export const TAB_ON = 'bg-selected font-semibold text-foreground'
 
 export function TabBar<Id extends string>({
   tabs,
@@ -32,15 +27,13 @@ export function TabBar<Id extends string>({
 }: {
   tabs: readonly TabItem<Id>[]
   active: string
-  /** Where each tab goes. A callback so every caller keeps its own typed
-      route, params and search rather than this component guessing them. */
+  /** Where each tab goes: every caller keeps its own typed route, params and search. */
   linkTo: (id: Id) => LinkProps
-  /** A control at the row's far end — the cog a service's page wears. */
+  /** A control at the row's far end. */
   trailing?: ReactNode
 }) {
-  // More tabs than fit: the row scrolls (a phone), so it fades at the edge that
-  // has more and brings the open tab into view — a tab cut mid-word with no
-  // hint that it moves reads as broken.
+  // A row wider than the page scrolls: the edge that has more fades, and the open tab is brought to
+  // the middle.
   const nav = useRef<HTMLElement>(null)
   const [more, setMore] = useState(false)
   const [before, setBefore] = useState(false)
@@ -53,92 +46,52 @@ export function TabBar<Id extends string>({
   useEffect(() => {
     const el = nav.current
     if (el === null) return
-    el.querySelector(`[data-tab="${active}"]`)?.scrollIntoView({
-      inline: 'center',
-      block: 'nearest',
-    })
+    const tab = el.querySelector<HTMLElement>(`[data-tab="${active}"]`)
+    if (tab !== null) el.scrollLeft = tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
   }, [measure, active])
   return (
-    <div className="mb-5 flex items-end gap-3 border-hairline border-b">
+    <div data-tabs="" className="mb-7 flex items-center gap-3 max-rail:mb-5">
       <nav
         ref={nav}
         onScroll={measure}
         className={cn(
-          // Navigation is an underline on a full-width hairline; the boxed
-          // segmented control is reserved for FILTERS. Drawn alike, a page's
-          // sections and a list's filters read as three equal toolbars.
-          '-mb-px flex min-w-0 max-w-full gap-6',
-          // Fade whichever edge has more behind it, so a half-cut tab at
-          // either end reads as scrolling, not as a glitch.
+          // The first word stands on the title's left edge, so its pill starts 13px before it. On a
+          // phone the row runs to the window's edges and starts at the page's padding.
+          'relative -ml-[13px] flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'max-rail:-mx-5 max-rail:flex-1 max-rail:px-5 max-rail:py-1.5 max-rail:-my-1.5',
           more &&
             !before &&
-            '[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]',
+            '[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]',
           !more &&
             before &&
-            '[mask-image:linear-gradient(to_left,black_calc(100%-2rem),transparent)]',
+            '[mask-image:linear-gradient(to_left,black_calc(100%-2.5rem),transparent)]',
           more &&
             before &&
-            '[mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]',
-          // Four tabs plus a dot do not fit on a phone; scroll them rather than
-          // wrapping into a second row that pushes the content down everywhere.
-          'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-          // `extra` is drawn by the caller (c.$category), which hands us the same
-          // status dot the tiles use — `StateDot`, a `role="img"` span. At tile
-          // size its ring collides with the label, so the row shrinks whatever
-          // dot it is given.
-          '[&_[role=img]]:size-[0.46rem]',
+            '[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]',
         )}
       >
         {tabs.map((t) => (
-          <Fragment key={t.id}>
-            {t.dividerBefore === true && (
-              <span
-                className="mx-1 my-1.5 w-px flex-none self-stretch bg-hairline"
-                aria-hidden="true"
-              />
-            )}
-            <Link
-              {...linkTo(t.id)}
-              data-tab={t.id}
-              className={cn(
-                'inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 pt-1 pb-2.5 text-[0.8125rem] max-[40rem]:pt-2.5 max-[40rem]:pb-3 text-muted-foreground no-underline transition-colors duration-100 hover:text-foreground hover:no-underline [&>svg]:opacity-70',
-                t.id === active &&
-                  'border-foreground text-foreground [font-weight:550] [&>svg]:opacity-100',
-                t.muted === true && 'opacity-55 hover:opacity-90',
-              )}
-              aria-current={t.id === active ? 'page' : undefined}
-              // The `active` prop above is the ONLY source of activeness.
-              // Without this, Link's default activeProps injects its own
-              // `active` class by location match — which subset-matches on
-              // search params, so a default tab linked with empty search stays
-              // lit while its sibling is selected.
-              activeProps={{}}
-              replace
-            >
-              {t.extra}
-              {t.logo !== undefined ? (
-                <img
-                  src={t.logo}
-                  alt=""
-                  width={15}
-                  height={15}
-                  className="block size-[15px] flex-none object-contain"
-                />
-              ) : (
-                t.icon !== undefined && <NavIcon name={t.icon} size={15} />
-              )}
-              {t.label}
-            </Link>
-          </Fragment>
+          <Link
+            key={t.id}
+            {...linkTo(t.id)}
+            data-tab={t.id}
+            className={cn(TAB, t.id === active && TAB_ON, t.muted === true && 'text-faint')}
+            aria-current={t.id === active ? 'page' : undefined}
+            // `active` is the only source of which tab is on: Link's own match would keep a default
+            // tab lit beside the chosen one.
+            activeProps={{}}
+            replace
+          >
+            {t.extra}
+            {t.label}
+          </Link>
         ))}
       </nav>
-      {trailing !== undefined && (
-        <span className="ml-auto flex-none self-center pb-1.5">{trailing}</span>
-      )}
+      {trailing !== undefined && <span className="ml-auto flex-none">{trailing}</span>}
     </div>
   )
 }

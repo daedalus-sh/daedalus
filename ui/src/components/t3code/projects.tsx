@@ -84,7 +84,7 @@ function ProjectLine({ r }: { r: ProjectRow }) {
       <span className={ROW_N} title="Threads in this project">
         {r.threads === null ? '' : num(r.threads)}
       </span>
-      {error !== null && <p className={cn(NOTE, 'm-0 w-full text-danger')}>{error}</p>}
+      {error !== null && <p className={cn(NOTE, 'm-0 w-full text-danger-ink')}>{error}</p>}
     </li>
   )
 }

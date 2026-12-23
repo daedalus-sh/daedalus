@@ -1,24 +1,25 @@
 import JSON5 from 'json5'
 // Presentation only. Both the original line and every field come from the
 // same redacted, size-limited response. Never interpret markup or terminal codes.
-export const colors = {
-  fatal: 'text-danger bg-danger/15',
-  error: 'text-danger bg-danger/10',
-  warn: 'text-warning bg-warning/10',
-  notice: 'text-success bg-success/10',
-  info: 'text-info bg-info/10',
-  debug: 'text-subdued bg-muted',
-  trace: 'text-muted-foreground bg-muted',
-  other: 'text-muted-foreground',
-}
-export type Level = keyof typeof colors
+/** Each level's word and its dot; an ordinary one has a hollow dot in the filter and none on a line. */
+export const LEVELS = {
+  fatal: { label: 'Fatal', dot: 'bg-danger' },
+  error: { label: 'Error', dot: 'bg-danger' },
+  warn: { label: 'Warning', dot: 'bg-warning' },
+  notice: { label: 'Notice', dot: null },
+  info: { label: 'Info', dot: null },
+  debug: { label: 'Debug', dot: null },
+  trace: { label: 'Trace', dot: null },
+  other: { label: 'No level', dot: null },
+} as const
+export type Level = keyof typeof LEVELS
 type Field = [string, string]
 function severity(raw?: string): Level {
   const level = raw?.toLowerCase()
   if (level === 'warning') return 'warn'
   if (level === 'err') return 'error'
   if (level === 'panic' || level === 'critical') return 'fatal'
-  if (level && Object.hasOwn(colors, level)) return level as Level
+  if (level && Object.hasOwn(LEVELS, level)) return level as Level
   return 'other'
 }
 // Node also prints object literals with unquoted keys and single quotes.

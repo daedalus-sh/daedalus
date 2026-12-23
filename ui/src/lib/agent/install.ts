@@ -5,7 +5,7 @@
 // key it trusts are this box's, read from the controller (`system.info`),
 // never written here.
 //
-// Pure, for Settings › Machines: the page draws the lines and a copy button.
+// Pure, for Devices › Add and manage: the page draws the lines and a copy button.
 
 /** Where the engine's site serves agent/install.ps1 and agent/install.sh. */
 const INSTALL_SITE = 'https://daedalus.toscanini.me'

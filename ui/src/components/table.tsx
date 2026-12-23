@@ -1,12 +1,10 @@
+import { ChevronDownIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import { type Tone, toneStyle } from '../lib/tone'
 
-// The house table: the Apps list's vocabulary, for every list of things.
-//
-// A list of things you run or watch is read DOWN its columns, so it is a
-// table with one column grid shared by the head and every row — never a wall
-// of cards and never a flex row whose columns drift with their content.
+// The table: every list of things read down its columns, with one column grid shared by the head and
+// every row.
 //
 //   <ul className={TABLE}>
 //     <li className={cn(GRID, TABLE_HEAD)}>…labels…</li>
@@ -15,52 +13,43 @@ import { type Tone, toneStyle } from '../lib/tone'
 //     <li className={cn(GRID, TABLE_ROW)}>…</li>
 //   </ul>
 //
-// GRID is the caller's: `grid items-center gap-x-6 px-5 grid-cols-[…]`, one
-// constant per table, stepping columns away with `@max-[NNrem]/table:` queries
-// against the table's own width.
+// GRID is the caller's: `grid items-center gap-x-6 grid-cols-[…]`, one constant per table, stepping
+// columns away with `@max-[NNrem]/table:` queries against the table's own width.
 //
-// The rule that makes it read as designed: what repeats identically down a
-// column recedes (muted ink, no icon); only what differs from the norm gets
-// ink, weight or colour.
+// What repeats down a column recedes (second ink, no icon); only what differs gets ink or colour.
 
-/** The frame: one glass panel, rows inside. A query container named `table`. */
-export const TABLE =
-  '@container/table m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0 shadow-[inset_0_1px_0_var(--hairline-hi),var(--board-shadow)]'
+/** The table. A query container named `table`; rows stand on the page's own edges. */
+export const TABLE = '@container/table m-0 list-none p-0'
 
-/**
- * The labels row: a faint band, small muted labels, centred in its fixed
- * height. The centring is the head's own: a table whose rows wrap sets
- * `items-start` on the GRID it shares with the head, and a head that inherited
- * it drew its labels against the top border over an empty band.
- */
+/** The labels row. `items-center` is its own: a table whose rows wrap sets `items-start` on the GRID. */
 export const TABLE_HEAD =
-  'h-[2.125rem] items-center border-hairline border-b bg-foreground/[0.02] text-[0.72rem] text-muted-foreground [font-weight:500]'
+  'h-8 items-center border-border border-b text-note font-normal text-muted-foreground'
 
-/** A row. Hairline above every row except the first after the head or a group. */
+/** A row: a line above all but the first, and one after the last. */
 export const TABLE_ROW =
-  'group/row relative min-h-11 border-hairline border-t py-2 text-[0.8125rem] transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
+  'group/row relative isolate min-h-11 border-border border-t py-2 text-ui first:border-t-0 last:border-b [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0'
 
-/** A row that is a link (stretch an anchor inside with TABLE_LINK). */
+/** A row that is a link (stretch an anchor inside with TABLE_LINK). The fill goes past both edges. */
 export const TABLE_ROW_LINK =
-  'hover:bg-foreground/[0.025] has-[a:focus-visible]:bg-foreground/[0.04] has-[a:focus-visible]:shadow-[inset_0_0_0_2px_var(--brand-dim)]'
+  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
 
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =
   'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'
 
-/** The first cell's name: the one primary-ink text in a row. */
-export const CELL_NAME = 'truncate text-[0.875rem] text-foreground [font-weight:560]'
+/** The first cell: what the row is. */
+export const CELL_NAME = 'truncate text-ui font-semibold text-foreground'
 /** A second line under the name. */
-export const CELL_SUB = 'm-0 truncate text-[0.78rem] text-muted-foreground/85'
+export const CELL_SUB = 'm-0 truncate text-note text-muted-foreground'
 /** A quiet value: a time, a count, a repeated word. */
-export const CELL_QUIET = 'text-[0.78rem] text-muted-foreground tabular-nums'
+export const CELL_QUIET = 'text-ui text-muted-foreground tabular-nums'
 /** An identifier: host, digest, path. */
-export const CELL_MONO = 'min-w-0 truncate font-mono text-[0.72rem] text-muted-foreground'
+export const CELL_MONO = 'min-w-0 truncate font-mono text-note text-muted-foreground'
 
 /** An empty table says so in one row. */
-export const TABLE_EMPTY = 'px-5 py-12 text-center text-[0.85rem] text-muted-foreground'
+export const TABLE_EMPTY = 'py-12 text-center text-ui text-muted-foreground'
 
-/** A group inside a table: a quiet band with a name and a note, no head of its own. */
+/** A group inside a table: its name, a note, and the line its rows start from. */
 export function TableGroup({
   title,
   note,
@@ -72,7 +61,6 @@ export function TableGroup({
   note?: ReactNode
   /** A group that is itself an exception (orphans, failures): its title takes the tone. */
   tone?: Tone
-  /** Pushed to the band's right end: a mark only an exceptional group carries. */
   aside?: ReactNode
   className?: string
 }) {
@@ -80,14 +68,14 @@ export function TableGroup({
     <li
       data-group=""
       className={cn(
-        'flex h-8 items-center gap-2.5 border-hairline border-y bg-foreground/[0.02] px-5 text-[0.75rem] first:border-t-0',
+        'flex min-h-10 items-end gap-2.5 border-border border-b pt-4 pb-2 text-ui first:pt-0',
         className,
       )}
     >
       <span
         className={cn(
-          '[font-weight:560]',
-          tone === undefined ? 'text-foreground' : 'text-(--tone)',
+          'font-semibold',
+          tone === undefined ? 'text-foreground' : 'text-(--tone-ink)',
         )}
         style={tone === undefined ? undefined : toneStyle(tone)}
       >
@@ -99,25 +87,16 @@ export function TableGroup({
   )
 }
 
-/** A heading above a table or a group of boards: one pattern for the whole app. */
+/** A heading above a table or a group of sections. */
 export const SECTION_TITLE =
-  'mt-10 mb-3 flex flex-wrap items-center gap-x-2 text-[0.875rem] text-foreground [font-weight:600] first:mt-0'
+  'mt-11 mb-3.5 flex flex-wrap items-baseline gap-x-2.5 text-section text-foreground first:mt-0'
 /** The line under a SECTION_TITLE. */
-export const SECTION_NOTE = '-mt-2 mb-3 text-[0.8rem] text-muted-foreground'
+export const SECTION_NOTE = '-mt-3 mb-3.5 text-ui text-muted-foreground'
 
-/**
- * A denser row, for a long list of short identifiers (hostnames, names on the
- * LAN, jobs, tenants, runs): 40px instead of 52, so fifty rows are a scroll
- * rather than a page. Use it in place of TABLE_ROW, never beside it in one table.
- */
-export const TABLE_ROW_DENSE =
-  'group/row relative min-h-10 border-hairline border-t py-1.5 text-[0.8125rem] transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
+/** A closer row, for a long list of short identifiers. In place of TABLE_ROW, never beside it. */
+export const TABLE_ROW_DENSE = TABLE_ROW.replace('min-h-11', 'min-h-9').replace('py-2 ', 'py-1.5 ')
 
-/**
- * The tail of a long table, folded: the last row is a quiet toggle that shows
- * the rest ("63 quieter containers") or folds them back. The caller owns the
- * state, so it decides which rows the tail is.
- */
+/** The end of a long table: what is not shown, and the way to it. */
 export function TableMore({
   open,
   onToggle,
@@ -126,29 +105,23 @@ export function TableMore({
 }: {
   open: boolean
   onToggle: () => void
-  /** The label while folded: what the hidden rows are. */
+  /** What the hidden rows are. */
   more: string
-  /** The label while open. */
   less: string
 }) {
   return (
-    <li className="flex min-h-10 items-center border-hairline border-t px-5">
+    <li className="flex min-h-11 items-center">
       <button
         type="button"
-        className="cursor-pointer border-0 bg-transparent p-0 text-[0.78rem] text-muted-foreground transition-colors hover:text-foreground"
+        className="relative inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-ui font-medium text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={open}
         onClick={onToggle}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'mr-1.5 inline-block text-[0.7rem] transition-transform',
-            open && 'rotate-90',
-          )}
-        >
-          ▸
-        </span>
         {open ? less : more}
+        <ChevronDownIcon
+          className={cn('size-3.5 transition-transform duration-150', open && 'rotate-180')}
+        />
+        <span className="absolute -inset-3" aria-hidden="true" />
       </button>
     </li>
   )

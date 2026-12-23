@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { LogBoard } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
@@ -52,7 +53,7 @@ export function HermesAgentView({ data }: { data: HermesAgentData }) {
           data.url === null ? undefined : (
             <Button asChild size="sm" variant="outline">
               <a href={data.url} target="_blank" rel="noreferrer">
-                Open the dashboard ↗
+                Open the dashboard <OutIcon />
               </a>
             </Button>
           )
@@ -129,7 +130,6 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
   return (
     <Board
       title="Gateway usage"
-      icon="logs"
       span={6}
       aside={
         g.configured ? (
@@ -161,7 +161,7 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
             ]}
           />
           <div className="flex flex-col gap-1.5">
-            <span className="text-[0.72rem] text-muted-foreground">Models reached</span>
+            <span className="text-note text-muted-foreground">Models reached</span>
             {c.models.length === 0 ? (
               <span className={cn(CELL_MONO, 'truncate')}>{DASH}</span>
             ) : (
@@ -192,7 +192,6 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
   return (
     <Board
       title="What its key may reach"
-      icon="logs"
       span={6}
       aside={k === null ? undefined : <span className={CAPTION}>from the gateway’s key table</span>}
     >
@@ -264,7 +263,7 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
 function WiringBoard({ data }: { data: HermesAgentData }) {
   const { pin, sso } = data
   return (
-    <Board title="Configuration" icon="logs" span={6}>
+    <Board title="Configuration" span={6}>
       <Facts
         list
         rows={[
@@ -280,7 +279,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {data.url.replace(/^https:\/\//, '')} ↗
+                  {data.url.replace(/^https:\/\//, '')} <OutIcon />
                 </a>
               ),
           },
@@ -302,7 +301,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
                 DASH
               ) : pin.updatable ? (
                 <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-                  System › Updates ↗
+                  Server › Updates <OutIcon />
                 </Link>
               ) : (
                 'moved by hand'
@@ -323,7 +322,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
 /** The scheduled checks registered for it, with the host's last run of each. */
 function JobsBoard({ data }: { data: HermesAgentData }) {
   return (
-    <Board title="Scheduled checks" icon="logs" span={6}>
+    <Board title="Scheduled checks" span={6}>
       {data.jobs.length === 0 ? (
         <p className={EMPTY}>No scheduled check is registered for it.</p>
       ) : (
@@ -336,7 +335,7 @@ function JobsBoard({ data }: { data: HermesAgentData }) {
                 className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-hairline border-t py-2 first:border-t-0 first:pt-0"
               >
                 <span className={cn(MONO, 'min-w-0 text-foreground')}>{j.unit}</span>
-                <span className="flex items-center gap-2 text-[0.78rem] text-muted-foreground tabular-nums">
+                <span className="flex items-center gap-2 text-note text-muted-foreground tabular-nums">
                   {j.lastRunAgo === null ? (
                     'not run since boot'
                   ) : (

@@ -169,7 +169,6 @@ function Panel({ f }: { f: MinecraftFacts }) {
     data.update.notes.length > 0 && (
       <Board
         title={`What ${data.update.notes[0]?.version ?? ''} brings`}
-        icon="panels"
         span={data.update.commits.behind.length > 0 ? 6 : 12}
         aside={<span className={NOTE}>mojang</span>}
       >
@@ -206,7 +205,7 @@ function ComingsAndGoingsSection({ f }: { f: MinecraftFacts }) {
 function HowItIsRunBoard({ f }: { f: MinecraftFacts }) {
   const { mc } = f
   return (
-    <Board title="How it is run" icon="⚒" span={12}>
+    <Board title="How it is run" span={12}>
       <KeyValue
         rows={[
           { k: 'Address', v: <span className={MONO}>{mc.connect}</span> },
@@ -237,7 +236,6 @@ function ContainersBoard({ f }: { f: MinecraftFacts }) {
   return (
     <Board
       title="Containers"
-      icon="panels"
       span={12}
       aside={<span className={NOTE}>the server image and its exporter</span>}
     >
@@ -253,7 +251,7 @@ function ContainersBoard({ f }: { f: MinecraftFacts }) {
       <p className={FOOT}>
         The images, not the game: the server image is itzg's, which downloads the Paper jar above on
         every start, and minecraft-monitor turns the status ping into the numbers on this page. Open
-        a row for its release notes and the update — the same row System › Updates draws.
+        a row for its release notes and the update — the same row Server › Updates draws.
       </p>
     </Board>
   )

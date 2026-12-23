@@ -8,20 +8,20 @@ import { fetchNixosRelease } from '../server/updates'
 import { Ago } from './ago'
 import { ReleaseNotes, UpgradeChain } from './release-notes'
 import { TableSection } from './table-section'
-import { CAPTION, MONO, NOTE } from './tokens'
+import { BOX, CAPTION, MONO, NOTE } from './tokens'
 import { Skeleton } from './ui/skeleton'
-import { Chip, Facts, GLASS } from './viz'
+import { Chip, Facts } from './viz'
 
 /** The panel under an out-of-card heading: a board without its own title. */
 const PANEL = cn(
-  GLASS,
+  BOX,
   '@container/board flex flex-col gap-3 px-5 py-4',
   // Six facts: two abreast on a phone, three in a tablet column, six at a
   // laptop — never four and an orphan pair.
   '[&>dl]:grid-cols-1 @[28rem]/board:[&>dl]:grid-cols-2 @[40rem]/board:[&>dl]:grid-cols-3 @[70rem]/board:[&>dl]:grid-cols-6',
 )
 
-// The NixOS release this generation was built with — on System › Updates
+// The NixOS release this generation was built with — on Server › Updates
 // beside the engine's pin, because it is the third thing on the box that can
 // move: the images by digest, the engine by rev, nixpkgs by channel commit
 // (weekly, by the autoupgrade timer) and by release (a hand edit to the

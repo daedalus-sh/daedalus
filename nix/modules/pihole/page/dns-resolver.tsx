@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -94,7 +95,7 @@ export function ResolverView({
           admin !== null && (
             <Button asChild size="sm" variant="outline">
               <a href={`${admin}/`} target="_blank" rel="noreferrer">
-                Open the admin ↗
+                Open the admin <OutIcon />
               </a>
             </Button>
           )
@@ -143,7 +144,6 @@ function AnswerSources({ d }: { d: Resolver }) {
   return (
     <Board
       title="Where answers come from"
-      icon="◈"
       span={4}
       aside={
         <span className={NOTE}>
@@ -159,7 +159,7 @@ function AnswerSources({ d }: { d: Resolver }) {
         {SOURCES.map((s) => (
           <li key={s.k} className={cn(ROW, 'grid grid-cols-[7.5rem_1fr_3.2rem] gap-[0.6rem]')}>
             <span className={MAIN}>{s.label}</span>
-            <Progress pct={share(answered[s.k])} tone={s.tone} height={6} />
+            <Progress pct={share(answered[s.k])} tone={s.tone} />
             <span className={N}>{pct(share(answered[s.k]), 1)}</span>
           </li>
         ))}
@@ -207,12 +207,7 @@ function AnswerSources({ d }: { d: Resolver }) {
 function Traffic({ d }: { d: Resolver }) {
   const busiest = Math.max(...d.history.map((h) => h.total), 0)
   return (
-    <Board
-      title="Traffic"
-      icon="⌁"
-      span={8}
-      aside={<span className={NOTE}>an hour per column</span>}
-    >
+    <Board title="Traffic" span={8} aside={<span className={NOTE}>an hour per column</span>}>
       <Columns
         points={d.history.map((h) => ({
           label: h.label,
@@ -221,7 +216,7 @@ function Traffic({ d }: { d: Resolver }) {
         }))}
         empty="pi-hole returned no history"
       />
-      <p className={CAPTION}>The last day, busiest hour {num(busiest)}.</p>
+      <p className={CAPTION}>The last day. Peak {num(busiest)} an hour.</p>
       <p className={FOOT}>
         A house at rest still asks thousands of questions an hour, most of it background chatter
         from devices nobody is touching, which is why the cache share above is what it is.
@@ -236,7 +231,6 @@ function ResolverItself({ d }: { d: Resolver }) {
   return (
     <Board
       title="The resolver itself"
-      icon="⚙"
       span={4}
       aside={paused ? <Chip tone="bad">blocking paused</Chip> : undefined}
     >

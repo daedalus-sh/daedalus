@@ -339,6 +339,9 @@ fn only_a_run_with_a_job_keeps_the_machine_awake() {
         account: account(),
     };
     assert!(!works(&[]));
-    assert!(!works(&[run(None)]), "one that waits lets the machine sleep");
+    assert!(
+        !works(&[run(None)]),
+        "one that waits lets the machine sleep"
+    );
     assert!(works(&[run(None), run(Some("Check"))]));
 }

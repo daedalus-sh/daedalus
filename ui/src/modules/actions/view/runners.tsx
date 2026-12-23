@@ -106,7 +106,7 @@ type RunnersFacts = NonNullable<ReturnType<typeof runnersFacts>>
 
 /** Machine · platform · labels · demand · state. Labels and platform step away first. */
 const MACHINE_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,0.9fr)_8rem] @max-[52rem]/table:grid-cols-[minmax(9rem,1fr)_minmax(8rem,0.9fr)_7rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.ask]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,0.9fr)_8rem] @max-[52rem]/table:grid-cols-[minmax(9rem,1fr)_minmax(8rem,0.9fr)_7rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.ask]:hidden'
 
 function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
   const { d } = f
@@ -127,7 +127,7 @@ function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
                 {m.name}
               </span>
               {/* On a phone platform, demand and labels are this second line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground @max-[38rem]/table:block">
+              <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
                 {osWord(m.os)} · {m.arch}
                 {m.agentVersion !== null && ` · agent ${m.agentVersion}`}
                 {' · '}
@@ -154,7 +154,7 @@ function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
             </span>
             {/* Online is the norm; only a machine that has gone quiet, or
                 cannot be read, gets a mark. */}
-            <span className="flex items-center justify-end gap-2 text-right text-[0.78rem]">
+            <span className="flex items-center justify-end gap-2 text-right text-note">
               {m.box ? (
                 <span className="text-muted-foreground">the control plane</span>
               ) : m.online === true ? (
@@ -164,7 +164,7 @@ function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
               ) : (
                 <>
                   <Pulse on={false} tone="muted" />
-                  <span className="text-warning">last heard {since(m.lastSeenAgo)}</span>
+                  <span className="text-warning-ink">last heard {since(m.lastSeenAgo)}</span>
                 </>
               )}
             </span>
@@ -184,7 +184,6 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
   return (
     <Board
       title="Registered with GitHub"
-      icon="panels"
       span={6}
       aside={d.canListRunners ? <span className={NOTE}>read</span> : undefined}
     >
@@ -208,7 +207,7 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
           </ul>
         )
       ) : (
-        <p className="m-0 text-[0.8rem] leading-[1.5]">
+        <p className="m-0 text-ui">
           The token this page reads GitHub with may not list a repository's runners. The runners
           this box starts are listed above, and each removes itself from GitHub after its job.
         </p>
@@ -227,28 +226,28 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
 
 function HowARunnerHereWorksBoard() {
   return (
-    <Board title="How a runner here works" icon="logs" span={12}>
-      <ul className="m-0 grid list-none gap-x-6 gap-y-3 p-0 text-[0.8rem] leading-[1.55] text-muted-foreground sm:grid-cols-2 [&_b]:text-foreground">
+    <Board title="How a runner here works" span={12}>
+      <ul className="m-0 grid list-none gap-x-6 gap-y-3 p-0 text-ui text-muted-foreground sm:grid-cols-2 [&_b]:text-foreground">
         <li>
-          <b className="[font-weight:560]">Per job, then gone.</b> GitHub tells the box when a job
-          that asks for <span className={MONO}>self-hosted</span> is queued. The box registers a
-          one-job runner on that repository and hands it to a machine with matching labels. The
-          runner takes one job and removes itself.
+          <b className="font-semibold">Per job, then gone.</b> GitHub tells the box when a job that
+          asks for <span className={MONO}>self-hosted</span> is queued. The box registers a one-job
+          runner on that repository and hands it to a machine with matching labels. The runner takes
+          one job and removes itself.
         </li>
         <li>
-          <b className="[font-weight:560]">Through the agent.</b> The machine's agent downloads
-          GitHub's runner, checks its digest, and runs it as the logged-in account, so a job sees
-          the Xcode and Homebrew that account has. The box moves every machine to the newest runner
-          release by itself.
+          <b className="font-semibold">Through the agent.</b> The machine's agent downloads GitHub's
+          runner, checks its digest, and runs it as the logged-in account, so a job sees the Xcode
+          and Homebrew that account has. The box moves every machine to the newest runner release by
+          itself.
         </li>
         <li>
-          <b className="[font-weight:560]">Never a pull request.</b> A job runs with the account's
-          own rights on that machine. Only a run started by a push, by hand, on a schedule or by a
+          <b className="font-semibold">Never a pull request.</b> A job runs with the account's own
+          rights on that machine. Only a run started by a push, by hand, on a schedule or by a
           release gets a runner, and never one whose code comes from a fork. While any other job of
           a repository waits, no runner starts for that repository.
         </li>
         <li>
-          <b className="[font-weight:560]">One token per runner.</b> Registering a runner needs{' '}
+          <b className="font-semibold">One token per runner.</b> Registering a runner needs{' '}
           <span className={MONO}>administration: write</span>. Only root on the box mints a token
           with it, for one repository, and revokes it in the same step.
         </li>
@@ -256,7 +255,7 @@ function HowARunnerHereWorksBoard() {
       <p className={FOOT}>
         <Ext
           href="https://docs.github.com/en/actions/hosting-your-own-runners"
-          className="text-primary"
+          className="text-foreground"
         >
           GitHub's self-hosted runner docs
         </Ext>{' '}

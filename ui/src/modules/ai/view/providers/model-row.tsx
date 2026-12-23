@@ -33,7 +33,7 @@ function useResidency(m: ProviderMachine) {
 /* One grid for the head and every row. The figures step away first (what a
    model managed), then the gateway name and size, leaving name and verb. */
 export const MODEL_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_4rem_3.5rem_6.5rem_4.5rem_4rem_5.5rem]',
   '@max-[62rem]/table:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_4rem_3.5rem_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)] @max-[38rem]/table:gap-y-2 @max-[38rem]/table:py-3',
@@ -49,13 +49,13 @@ const WRAP_PHONE =
 
 const NUM = cn(CELL_QUIET, 'text-right')
 /** A figure not there yet: a quiet dash, so the column still reads as a column. */
-const NONE = <span className="text-muted-foreground/50">{DASH}</span>
+const NONE = <span className="text-muted-foreground">{DASH}</span>
 
 /* The row's verb: quiet until the row is wanted. The row is information first
    and an action second, and a column of always-lit buttons would compete with
    the model that is actually running. */
 const QUIET_BTN =
-  'ml-auto h-7 flex-none px-2.5 @max-[38rem]/table:h-10 @max-[38rem]/table:w-full text-[0.75rem] text-subdued opacity-70 transition-opacity duration-[0.12s] group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+  'ml-auto h-7 flex-none px-2.5 @max-[38rem]/table:h-10 @max-[38rem]/table:w-full text-note text-subdued opacity-70 transition-opacity duration-[0.12s] group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
 /**
  * What the gateway calls this model, if it carries it at all.
@@ -74,7 +74,10 @@ export function GatewayName({ model }: { model: CatalogEntry }) {
   if (!model.downloaded) return <span className={CELL_QUIET}>not on disk</span>
   if (model.offerable) {
     return (
-      <span className={cn(CELL_MONO, 'text-info')} title="offered, not yet written by the sync">
+      <span
+        className={cn(CELL_MONO, 'text-foreground')}
+        title="offered, not yet written by the sync"
+      >
         {model.alias} · awaiting the sync
       </span>
     )
@@ -166,7 +169,7 @@ export function ModelRow({
             <span aria-hidden="true" className="size-[7px] flex-none" />
           )}
           <span
-            className={cn(CELL_NAME, WRAP_PHONE, !resident && 'text-subdued [font-weight:450]')}
+            className={cn(CELL_NAME, WRAP_PHONE, !resident && 'text-subdued font-normal')}
             title={model.id}
           >
             {model.id}
@@ -229,7 +232,7 @@ function LoadButton({
   return (
     <>
       {error !== null && (
-        <span className="text-[0.72rem] text-danger" title={error}>
+        <span className="text-note text-danger-ink" title={error}>
           failed
         </span>
       )}

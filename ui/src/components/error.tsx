@@ -72,7 +72,7 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
         The page hit an error it could not render past. Reload re-runs its loaders; if it lands back
         here, the message below is where to start.
       </PageHead>
-      <p className="my-4 rounded-xl border border-hairline bg-foreground/[0.03] px-4 py-3 font-mono text-[0.78rem] leading-[1.55] text-danger break-words">
+      <p className="my-4 rounded-xl bg-raised px-4 py-3 font-mono text-note text-danger-ink break-words">
         {message(error)}
       </p>
       <p>
@@ -122,7 +122,7 @@ export function NotFoundPanel() {
       </PageHead>
       <p>
         <Button asChild>
-          <a href="/apps">Back to Apps</a>
+          <a href="/">Back to Home</a>
         </Button>
       </p>
     </>
@@ -134,18 +134,18 @@ function AwaitError({ error, reset }: ErrorComponentProps) {
   useReturn(error, retry)
   if (isAway(error))
     return (
-      <p className="m-0 rounded-2xl border border-hairline bg-surface px-4 py-3 text-muted-foreground text-sm">
+      <p className="m-0 rounded-2xl bg-raised px-4.5 py-3.5 text-muted-foreground text-ui">
         This part is not kept on this device. It shows when the connection is back.
       </p>
     )
   return (
     <Alert
       variant="destructive"
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border-destructive/25 px-4 py-3 text-[0.84rem] text-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 before:hidden"
     >
       <span>
         This section failed to load.{' '}
-        <span className="font-mono text-[0.75rem] text-muted-foreground break-words">
+        <span className="font-mono text-note text-muted-foreground break-words">
           {message(error)}
         </span>
       </span>

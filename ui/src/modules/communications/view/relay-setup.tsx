@@ -61,7 +61,7 @@ export function SmtpBoard({ d }: { d: Relay }) {
   )
 }
 
-const UNITS = 'm-0 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[0.75rem] text-muted-foreground'
+const UNITS = 'm-0 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-note text-muted-foreground'
 
 export function UsersBoard({ d }: { d: Relay }) {
   const { system, own } = d

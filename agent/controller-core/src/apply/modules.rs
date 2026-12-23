@@ -27,7 +27,7 @@ pub const NO_FACTS: &str =
     "The running system's module switches cannot be read. Try again once the export is published.";
 pub const INVALID: &str = "Invalid modules.json or network.json. Check the files before applying.";
 pub const LAYOUT: &str =
-    "site.json or its module keys are not in the shape Daedalus writes. Write it again from Settings › Site.";
+    "site.json or its module keys are not in the shape Daedalus writes. Write it again from Settings › Site files.";
 
 /// What the module keys are planned from: the committed `modules.json` and
 /// what the running system says (None when it cannot be read).

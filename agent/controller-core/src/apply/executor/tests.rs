@@ -141,7 +141,7 @@ fn the_preview_names_the_site_field() {
     let shown = serde_json::to_value(&p.preview).unwrap();
     assert_eq!(
         shown,
-        json!({"changed":[{"name":"site","fields":["mail.sender"]}],"site":["mail.sender"],"blocked":null})
+        json!({"changed":[{"name":"site","fields":["mail.sender"],"moves":[{"field":"mail.sender","from":"a@example.test","to":"c@example.test"}]}],"site":["mail.sender"],"blocked":null})
     );
 }
 

@@ -31,12 +31,12 @@ import { InstallTile, needWords, PackageTile, RemoveTile } from './tiles'
 // where its hostnames answer and whether the tunnel carries them, as the old
 // Settings › Modules had it (wave 6.6.7).
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function Needs({ needs }: { needs: CatalogNeed[] }) {
   if (needs.length === 0) return null
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[0.8rem]">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-ui">
       {needs.map((n) => (
         <li key={n.need} className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-muted-foreground">needs</span>
@@ -67,7 +67,7 @@ const STEP_STATE: Record<SetupStep['state'], { tone: 'ok' | 'warn' | 'muted'; wo
 export function SetupList({ steps }: { steps: SetupStep[] }) {
   if (steps.length === 0) return <span className={CELL_QUIET}>Nothing to set up by hand.</span>
   return (
-    <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-[0.8rem]">
+    <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-ui">
       {steps.map((s) => {
         const state = STEP_STATE[s.state]
         return (
@@ -193,7 +193,7 @@ function EntryRow({
         </span>
       </div>
       {pkg && entry.parts.length > 0 && (
-        <span className="text-[0.8rem] text-muted-foreground">
+        <span className="text-ui text-muted-foreground">
           Members: {entry.parts.map((m) => catalog.entries[m]?.name ?? m).join(', ')}
         </span>
       )}
@@ -219,7 +219,7 @@ function EntryRow({
           </div>
         </>
       )}
-      {error !== null && <span className="text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }

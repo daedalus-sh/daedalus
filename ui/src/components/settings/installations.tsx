@@ -3,6 +3,7 @@ import type { InstallationStatus } from '../../core/settings/types'
 import { cn } from '../../lib/cn'
 import { useShown } from '../../lib/shown'
 import { trustAccountFn, trustInstallationFn, untrustAccountFn } from '../../server/settings'
+import { OutIcon } from '../out-icon'
 import { TableGroup } from '../table'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -70,7 +71,7 @@ type Action = ReturnType<typeof useAction>
 
 /** One account: its switch, who it is and what it reads, and how it stands. */
 const ROW = cn(
-  'grid min-h-13 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-hairline border-t px-5 py-2.5',
+  'grid min-h-13 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-hairline border-t py-2.5',
   '[[data-group]+&]:border-t-0',
 )
 
@@ -127,12 +128,12 @@ function AccountRow({
       <span className="flex items-center justify-end gap-3">
         {i.state === 'not-installed' && trusted && installUrl !== null && i.accountId !== null && (
           <a
-            className="text-[0.78rem]"
+            className="text-note"
             href={`${installUrl}/permissions?target_id=${String(i.accountId)}`}
             target="_blank"
             rel="noreferrer"
           >
-            Install on {i.account} ↗
+            Install on {i.account} <OutIcon />
           </a>
         )}
         {/* The usual answer — it builds, it reads — is quiet; only a row that
@@ -173,7 +174,7 @@ function AddAccount({ action }: { action: Action }) {
         placeholder="an org or account name"
         aria-label="GitHub account to trust"
         spellCheck={false}
-        className={cn(CONTROL_H, 'md:text-[0.8rem]')}
+        className={cn(CONTROL_H, 'md:text-ui')}
       />
       <Button
         type="submit"

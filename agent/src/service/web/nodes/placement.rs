@@ -1,4 +1,4 @@
-//! Settings › Features (wave 6.6.6): what each machine may offer and what
+//! Devices › What each does (wave 6.6.6): what each machine may offer and what
 //! it offers now, and which machine serves each model alias.
 //!
 //! - `placement.get`: the per-machine features (model hosting, Claude Code,

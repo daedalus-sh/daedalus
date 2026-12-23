@@ -40,7 +40,7 @@ function FieldLabel({ className, ...props }: ComponentProps<typeof Label>) {
   return (
     <Label
       data-slot="field-label"
-      className={cn('gap-1 group-data-[invalid]/field:text-destructive', className)}
+      className={cn('gap-1 group-data-[invalid]/field:text-danger-ink', className)}
       {...props}
     />
   )
@@ -51,7 +51,7 @@ function FieldDescription({ className, ...props }: ComponentProps<'p'>) {
     <p
       data-slot="field-description"
       className={cn(
-        'text-sm leading-normal font-normal text-muted-foreground [&>a]:underline [&>a]:underline-offset-4',
+        'text-ui text-muted-foreground [&>a]:underline [&>a]:underline-offset-4',
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function FieldError({
     <div
       data-slot="field-error"
       role="alert"
-      className={cn('text-sm font-normal text-destructive', className)}
+      className={cn('text-ui text-danger-ink', className)}
       {...props}
     >
       {content}

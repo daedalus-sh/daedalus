@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   ArrowUpRightIcon,
   CircleOffIcon,
@@ -8,11 +8,11 @@ import {
   LoaderIcon,
 } from 'lucide-react'
 import { SetupLine } from '../components/apps/setup-line'
-import { type AppRecord, CHIP, SegmentPicker } from '../components/apps/shared'
-import { AppTabRow } from '../components/apps/tab-row'
-import { AppIcon, type AppState, StatePill } from '../components/controls'
+import type { AppRecord } from '../components/apps/shared'
+import { AppIcon, type AppState, Segmented, StatePill } from '../components/controls'
 import { later } from '../components/later'
-import { Crumbs, PageHead } from '../components/page'
+import { Inside, PlaceHead, ThingHead, WayUp } from '../components/place-head'
+import type { At } from '../components/shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { useAction } from '../components/use-action'
 import { Chip } from '../components/viz'
@@ -20,6 +20,7 @@ import { Chip } from '../components/viz'
 // and validateSearch both need in the browser; host/access talks to Loki and
 // must never follow it there.
 import { type AccessWindow, DEFAULT_WINDOW, isAccessWindow } from '../lib/access-window'
+import { type AppTab, isAppTab } from '../lib/app-items'
 import type { AppPatch } from '../lib/apps/replies'
 import { cn } from '../lib/cn'
 import { isAppName } from '../lib/hostname'
@@ -32,56 +33,28 @@ import { fetchApp, fetchAppTab, saveApp } from '../server/registry'
 
 const TabBody = later(() => import('../components/apps/tab-views'), 'TabBody')
 
-// Every tab this route can render. Two of them are conditional — `database`
-// only exists for an app with postgres and `vpn` only for one with an egress
-// container — but they stay in this list because it is what validateSearch
-// checks. A URL naming a tab the app does not have renders an explanation of
-// how to turn the feature on, which is strictly more useful than silently
-// bouncing to the overview. `tasks` is unconditional on purpose (AppRail says
-// why). Exported for the shell: when this route is matched, the global rail
-// swaps to the app-scoped one (components/shell/app-rail.tsx) and renders
-// these as its sections.
-export const APP_TABS = [
-  'overview',
-  'deployments',
-  'database',
-  'vpn',
-  'tasks',
-  'access',
-  'settings',
-  'variables',
-  'secrets',
-  'logs',
-] as const
-const TABS = APP_TABS
-
-/* The head: the page's title row, not a card. The app is the page, so its
-   identity is set like every other page title — on the panel, with the
-   exposure switch where a page keeps its one control. Below the rail
-   breakpoint exposure drops to a full-width row under the title. */
+/** The app's own page: its picture, its name and what it is, and where it is open to. */
 const HERO =
-  'mb-8 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 max-rail:grid-cols-[auto_minmax(0,1fr)]'
-const HERO_ICON =
-  'grid size-12 place-items-center rounded-xl border border-hairline bg-foreground/[0.04] shadow-[inset_0_1px_0_var(--hairline-hi)] max-rail:size-10'
+  'mb-11 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-5 gap-y-4 max-rail:grid-cols-[auto_minmax(0,1fr)] max-rail:gap-x-4'
+const HERO_ICON = 'grid place-items-center rounded-2xl'
 /** Only the fault tints the frame: a running app is the norm and says so with
     its pill, so a green frame beside a green pill was the same fact twice. */
-const HERO_ICON_TONED =
-  'border-[color-mix(in_oklch,var(--tone)_35%,transparent)] bg-[color-mix(in_oklch,var(--tone)_8%,transparent)]'
+const HERO_ICON_TONED = 'bg-[color-mix(in_oklch,var(--tone)_8%,transparent)]'
 const ICON_TONE: Partial<Record<AppState, Tone>> = { attention: 'bad' }
 const HERO_TITLE =
-  'm-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1.75rem] leading-tight tracking-[-0.028em] [font-weight:640] max-[34rem]:text-[1.35rem]'
-const HERO_DESC = 'mt-1 mb-0 max-w-[72ch] text-[0.9rem] text-muted-foreground'
+  'm-0 -mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-title [overflow-wrap:anywhere]'
+const HERO_DESC = 'mt-1 mb-0 max-w-[44rem] text-state text-muted-foreground'
 /** Where it answers and where its code lives: quiet links, an icon each. */
 const HERO_LINKS =
-  'mt-2.5 mb-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[0.8rem] max-[34rem]:flex-col max-[34rem]:items-start'
+  'mt-2.5 mb-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ui max-[34rem]:flex-col max-[34rem]:items-start'
 const HERO_LINK =
-  'inline-flex min-w-0 items-center gap-1.5 font-mono text-[0.78rem] text-subdued no-underline hover:text-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:flex-none [&>svg]:text-muted-foreground'
+  'inline-flex min-w-0 items-center gap-1.5 font-mono text-note text-subdued no-underline hover:text-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:flex-none [&>svg]:text-muted-foreground'
 /* The exposure switch goes full-width below the rail breakpoint, where it sits
    alone in its own row — the descendant rules tell it so. */
 const HERO_EXPOSURE =
   'flex flex-col items-end gap-2 pt-1 max-rail:col-span-full max-rail:items-start max-rail:pt-0 max-rail:[&_[role=radiogroup]]:flex max-rail:[&_[role=radiogroup]]:w-full max-rail:[&_[role=radiogroup]]:max-w-[22.5rem] max-rail:[&_[role=radio]]:flex-1 max-rail:[&_[role=radio]]:justify-center max-[40rem]:items-stretch max-[40rem]:[&_[role=radiogroup]]:max-w-none'
 const EXPOSURE_NOTE =
-  'm-0 max-w-[16rem] text-right text-[0.75rem] text-muted-foreground max-rail:max-w-none max-rail:text-left'
+  'm-0 max-w-[16rem] text-right text-note text-muted-foreground max-rail:max-w-none max-rail:text-left'
 export const Route = createFileRoute('/apps/$name')({
   // The tab lives in the URL, not in component state: it survives a refresh,
   // it is linkable ("look at argus's settings"), and it renders on the
@@ -91,7 +64,7 @@ export const Route = createFileRoute('/apps/$name')({
   // value would put `?range=7d` in every URL on the site, including the links
   // from the apps list that have nothing to do with the access tab.
   validateSearch: (search: Record<string, unknown>): AppSearch => {
-    const tab = TABS.includes(search.tab as Tab) ? (search.tab as Tab) : 'overview'
+    const tab = isAppTab(search.tab) ? search.tab : 'overview'
     return isAccessWindow(search.range) ? { tab, range: search.range } : { tab }
   },
   // The loader depends on the tab, so switching tabs refetches — that is what
@@ -143,25 +116,27 @@ export const Route = createFileRoute('/apps/$name')({
   },
   component: AppDetail,
   notFoundComponent: () => (
-    <>
-      <Crumbs>
-        <Link to="/apps" className="hover:text-foreground">
-          Apps
-        </Link>
-      </Crumbs>
-      <PageHead title="Not found">No app by that name is in the registry.</PageHead>
-    </>
+    <PlaceHead page="apps:apps" sub="Not found">
+      No app by that name is in the registry.
+    </PlaceHead>
   ),
 })
 
-type Tab = (typeof TABS)[number]
-type AppSearch = { tab: Tab; range?: AccessWindow }
+type AppSearch = { tab: AppTab; range?: AccessWindow }
 
 function AppDetail() {
   const loaded = Route.useLoaderData()
   const { app, status, setup, tabData } = loaded
   const { tab, range } = Route.useSearch()
 
+  const at: At = {
+    kind: 'app',
+    name: app.name,
+    tab,
+    icon: app.hasIcon,
+    postgres: app.postgres,
+    vpn: app.egressContainer !== null,
+  }
   const readOnly = app.managedInNix
   const state = status?.state ?? 'unknown'
 
@@ -181,19 +156,15 @@ function AppDetail() {
 
   return (
     <>
-      {/* No breadcrumb: the app rail's "All apps" is the way back, and a
-          trail saying "Apps › iris" above a title saying "iris" was the same
-          fact twice. */}
-      <AppHero app={app} state={state} patch={patch} />
-
-      {/* The rail carries these from 52rem up; below it the rail is a drawer, so
-          the sections are also a scrolling row here. */}
-      <AppTabRow
-        name={app.name}
-        active={tab}
-        hasDatabase={app.postgres}
-        hasVpn={app.egressContainer !== null}
-      />
+      {tab === 'overview' ? (
+        <>
+          <WayUp at={at} />
+          <AppHero app={app} state={state} patch={patch} />
+          <Inside at={at} />
+        </>
+      ) : (
+        <ThingHead at={at} />
+      )}
 
       {save.error !== null && (
         <Alert variant="destructive" className="mb-5">
@@ -213,10 +184,6 @@ function AppDetail() {
 
       {/* A new app on its way to its first container (lib/apps/setup.ts). */}
       {!readOnly && setup !== null && <SetupLine name={app.name} setup={setup} />}
-
-      {/* No tab bar here: inside an app the sections live in the left rail —
-          the shell swaps the category nav for the app-scoped one while this
-          route is matched (components/shell/app-rail.tsx). Below 52rem the rail is a drawer, so AppTabRow repeats them above. */}
 
       <TabBody
         tab={tab}
@@ -243,14 +210,12 @@ function AppHero({
   const iconTone = ICON_TONE[state]
   return (
     <header className={HERO}>
-      {/* The app's own icon, in a frame that turns red only when the app
-          needs attention. Identity and health are different questions; the
-          frame answers the second only when the answer is news. */}
+      {/* Its frame turns red only when the app needs attention. */}
       <div
         className={cn(HERO_ICON, iconTone !== undefined && HERO_ICON_TONED)}
         style={iconTone === undefined ? undefined : toneStyle(iconTone)}
       >
-        <AppIcon name={app.name} hasIcon={app.hasIcon} size={30} />
+        <AppIcon name={app.name} hasIcon={app.hasIcon} size={60} />
       </div>
 
       <div className="min-w-0">
@@ -258,7 +223,7 @@ function AppHero({
           {app.name}
           {/* Running is the norm: the pill appears only when it is news. */}
           {state !== 'running' && <StatePill state={state} />}
-          {readOnly && <Chip className={cn(CHIP, 'text-subdued')}>nix-managed</Chip>}
+          {readOnly && <Chip className="text-subdued">nix-managed</Chip>}
         </h1>
         <p className={HERO_DESC}>{app.description || 'No description.'}</p>
         <p className={HERO_LINKS}>
@@ -306,8 +271,8 @@ function AppHero({
 
       <div className={HERO_EXPOSURE}>
         <div className="flex items-center gap-2.5 max-[40rem]:flex-col max-[40rem]:items-stretch max-[40rem]:gap-1.5">
-          <span className="translate-y-px text-[0.75rem] text-muted-foreground">Exposure</span>
-          <SegmentPicker
+          <span className="translate-y-px text-note text-muted-foreground">Exposure</span>
+          <Segmented
             value={app.stage}
             disabled={readOnly}
             // The "exposure" text beside this is a bare span, not a <label>,
@@ -325,7 +290,6 @@ function AppHero({
               {
                 value: 'off',
                 label: STAGE_LABEL.off,
-                icon: '⏻',
                 // The forward-auth middleware is generated FROM the ingress,
                 // so an app gated that way has nothing left to gate once the
                 // ingress is gone. The platform asserts this
@@ -337,8 +301,8 @@ function AppHero({
                     ? 'Auth is enforced at the ingress (proxy mode), so this app cannot be unexposed while it relies on that gate.'
                     : undefined,
               },
-              { value: 'lab', label: STAGE_LABEL.lab, icon: '⛨' },
-              { value: 'live', label: STAGE_LABEL.live, icon: '↗' },
+              { value: 'lab', label: STAGE_LABEL.lab },
+              { value: 'live', label: STAGE_LABEL.live },
             ]}
           />
         </div>

@@ -1,3 +1,4 @@
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { LinkRow, ServiceHead } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
 import type { Tone } from '@daedalus/ui/components/viz'
@@ -79,7 +80,7 @@ export function ZoneView({ d }: { d: Zone }) {
               target="_blank"
               rel="noreferrer"
             >
-              Open the zone ↗
+              Open the zone <OutIcon />
             </a>
           </Button>
         }
@@ -123,7 +124,6 @@ function HomeNames({ d }: { d: Zone }) {
   return (
     <Board
       title="This house, on the internet"
-      icon="⌂"
       span={8}
       aside={
         <span className={NOTE}>
@@ -205,12 +205,7 @@ function Registration({ d }: { d: Zone }) {
   const { registration: reg } = d
   const locked = reg.status.some((s) => s.includes('transfer prohibited'))
   return (
-    <Board
-      title="The registration"
-      icon="clock"
-      span={4}
-      aside={<span className={NOTE}>rdap</span>}
-    >
+    <Board title="The registration" span={4} aside={<span className={NOTE}>rdap</span>}>
       <Facts
         rows={[
           { k: 'Registrar', v: reg.registrar ?? DASH },
@@ -222,7 +217,9 @@ function Registration({ d }: { d: Zone }) {
                 DASH
               ) : (
                 <span
-                  className={expiryVerdict(reg).tone === 'ok' ? 'text-success' : 'text-warning'}
+                  className={
+                    expiryVerdict(reg).tone === 'ok' ? 'text-foreground' : 'text-warning-ink'
+                  }
                 >
                   {until(reg.expiresIn)}
                 </span>
@@ -238,9 +235,9 @@ function Registration({ d }: { d: Zone }) {
               reg.status.length === 0 ? (
                 DASH
               ) : locked ? (
-                <span className="text-success">on</span>
+                <span className="text-foreground">on</span>
               ) : (
-                <span className="text-warning">off</span>
+                <span className="text-warning-ink">off</span>
               ),
           },
           {
@@ -249,7 +246,7 @@ function Registration({ d }: { d: Zone }) {
               reg.signed === null ? (
                 DASH
               ) : reg.signed ? (
-                <span className="text-success">signed</span>
+                <span className="text-foreground">signed</span>
               ) : (
                 <span className="text-muted-foreground">not signed</span>
               ),

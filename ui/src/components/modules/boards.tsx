@@ -22,8 +22,7 @@ import {
 import { moduleById } from '../../lib/modules/registry'
 import { ServiceBar, tone } from '../service-bar'
 import { ServiceSettingsButton } from '../service-settings'
-import { MONO } from '../tokens'
-import { GLASS } from '../viz/board'
+import { BOX, MONO } from '../tokens'
 
 // The browser half of the module registry: every module's `views` record,
 // keyed by the directory the glob found it in.
@@ -219,11 +218,11 @@ function OffPanel({ module, tab }: { module: string; tab: string }) {
   return (
     <div
       className={cn(
-        GLASS,
-        'flex flex-col items-start gap-4 p-6 text-[0.875rem] text-muted-foreground [overflow-wrap:anywhere] min-[44rem]:items-center min-[44rem]:gap-5 min-[44rem]:px-8 min-[44rem]:py-16 min-[44rem]:text-center',
+        BOX,
+        'flex flex-col items-start gap-4 p-6 text-ui text-muted-foreground [overflow-wrap:anywhere] min-[44rem]:items-center min-[44rem]:gap-5 min-[44rem]:px-8 min-[44rem]:py-16 min-[44rem]:text-center',
       )}
     >
-      <p className="m-0 max-w-[56ch] leading-[1.6] min-[44rem]:text-[0.95rem]">
+      <p className="m-0 max-w-[56ch] min-[44rem]:text-body">
         {ids.map((id, i) => (
           <span key={id}>
             {i > 0 && ', '}

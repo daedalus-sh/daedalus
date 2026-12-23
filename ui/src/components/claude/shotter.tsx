@@ -19,11 +19,11 @@ import { issueSummary, shotterVerdict } from './verdicts'
    long page — so they lay out as a film row: fixed height, natural width, side
    scroll. Each image is also the link to its full-size self. */
 const SHOT_STRIP = 'flex gap-2 overflow-x-auto pb-1'
-const SHOT_IMG = 'block h-[150px] w-auto rounded-lg border border-hairline bg-foreground/[0.03]'
+const SHOT_IMG = 'block h-[150px] w-auto rounded-lg bg-raised'
 /* An excerpt, not the artifact: it scrolls rather than grows, and keeps the
    runner's own line breaks. */
 const SHOT_LOG =
-  'm-0 max-h-36 overflow-auto rounded-lg bg-foreground/[0.035] px-3 py-2 font-mono text-[0.72rem] leading-[1.5] whitespace-pre-wrap text-muted-foreground'
+  'm-0 max-h-36 overflow-auto rounded-lg bg-raised px-3 py-2 font-mono text-note whitespace-pre-wrap text-muted-foreground'
 
 const shotUrl = (run: string, file: string) => client.picture(`shot-run/${run}/${file}`)
 
@@ -78,7 +78,7 @@ export function ShotterView({ data }: { data: ShotterTab }) {
         }
         // A fact, not a status: one pill in a head at most, and that is the verdict.
         actions={
-          <span className="text-[0.78rem] text-muted-foreground">no daemon — runs on demand</span>
+          <span className="text-note text-muted-foreground">no daemon — runs on demand</span>
         }
       />
 
@@ -174,7 +174,6 @@ function LatestRunBoard({ f }: { f: ShotterFacts }) {
   return (
     <Board
       title="Latest run"
-      icon="panels"
       span={4}
       aside={latest === null ? undefined : <span className={cn(NOTE, MONO_FACE)}>{latest.id}</span>}
     >
@@ -216,7 +215,7 @@ function LatestRunBoard({ f }: { f: ShotterFacts }) {
    A clean run is the norm and its verdict a quiet word; only a run that
    differs — issues underneath, or the runner dying — takes a chip. */
 const RUN_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_4rem_4.5rem_6rem_4.5rem]',
   '@max-[48rem]/table:grid-cols-[minmax(0,1fr)_4rem_6rem_4.5rem]',
   // A phone: the run and its verdict; shots, time and age are its second line.
@@ -293,7 +292,7 @@ function ShotRunRow({ run }: { run: ShotRun }) {
     <li className={cn(RUN_GRID, TABLE_ROW)} title={run.id}>
       <span className="flex min-w-0 flex-col">
         <span className={CELL_NAME}>{run.label === '' ? run.id : run.label}</span>
-        <span className="hidden text-[0.72rem] text-muted-foreground tabular-nums @max-[34rem]/table:block">
+        <span className="hidden text-note text-muted-foreground tabular-nums @max-[34rem]/table:block">
           {[
             `${num(run.shots)} shot${run.shots === 1 ? '' : 's'}`,
             run.durationMs === null ? null : ms(run.durationMs),
@@ -328,7 +327,7 @@ function ShotRunRow({ run }: { run: ShotRun }) {
           // Most runs over a live page have something underneath, so issues is
           // the common case: amber ink, no chip. A chip is kept for the runner
           // dying, which is the one that is actually rare.
-          <span className="text-[0.78rem] text-warning">issues</span>
+          <span className="text-note text-warning-ink">issues</span>
         )}
       </span>
     </li>

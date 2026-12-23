@@ -106,7 +106,6 @@ function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
   return (
     <Board
       title="Is the name right"
-      icon="◎"
       span={8}
       aside={
         <span className={LIVE}>
@@ -157,7 +156,7 @@ function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
           because the unit exits 0 either way. Warn rather than bad — it is
           something to look into, not something that is currently broken. */}
       {(d.lookupFailures.month ?? 0) > 0 && (
-        <p className="m-0 rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-[0.8rem] leading-[1.5] text-muted-foreground [&_b]:text-warning [&_b]:tabular-nums [&_b]:[font-weight:600]">
+        <p className="m-0 rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-ui text-muted-foreground [&_b]:text-warning-ink [&_b]:tabular-nums [&_b]:font-semibold">
           ddclient could not work out this house’s address <b>{num(d.lookupFailures.day)}</b> times
           in the last day, <b>{num(d.lookupFailures.week)}</b> in the week and{' '}
           <b>{num(d.lookupFailures.month)}</b> in the month. Its lookup against{' '}
@@ -175,19 +174,14 @@ function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
 function WhatNeedsItBoard({ f }: { f: DdnsFacts }) {
   const { d } = f
   return (
-    <Board
-      title="What needs it"
-      icon="⇥"
-      span={4}
-      aside={<span className={NOTE}>router-forwarded</span>}
-    >
+    <Board title="What needs it" span={4} aside={<span className={NOTE}>router-forwarded</span>}>
       {d.needs.length === 0 ? (
         <p className={EMPTY}>nothing declares a direct port</p>
       ) : (
         <ul className={ROWS}>
           {d.needs.map((n) => (
             <li key={n.name} className={ROW} title={n.note}>
-              <span className="w-8 flex-none font-mono text-[0.72rem] text-muted-foreground">
+              <span className="w-8 flex-none font-mono text-note text-muted-foreground">
                 {n.proto}
               </span>
               <span className={MAIN}>{n.name}</span>
@@ -209,7 +203,7 @@ function WhatNeedsItBoard({ f }: { f: DdnsFacts }) {
 
 /** Address · held for · since. */
 const ADDR_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1fr)_minmax(6rem,0.6fr)_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.held]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(6rem,0.6fr)_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.held]:hidden'
 
 function TheAddressOverTimeBoard({ f }: { f: DdnsFacts }) {
   const { d } = f
@@ -237,14 +231,14 @@ function TheAddressOverTimeBoard({ f }: { f: DdnsFacts }) {
             <span className="flex min-w-0 flex-col">
               <span
                 className={cn(
-                  'truncate font-mono text-[0.76rem]',
-                  h.heldDays === null ? 'text-foreground [font-weight:560]' : 'text-subdued',
+                  'truncate font-mono text-note',
+                  h.heldDays === null ? 'text-foreground font-semibold' : 'text-subdued',
                 )}
               >
                 {h.ip}
               </span>
               {/* On a phone "held for" is this second line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground @max-[30rem]/table:block">
+              <span className="hidden text-note text-muted-foreground @max-[30rem]/table:block">
                 {h.heldDays === null ? 'current' : `held ${String(h.heldDays)}d`}
               </span>
             </span>

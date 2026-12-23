@@ -110,7 +110,7 @@ export function NamedActionControl({
           onCancel={a.cancel}
         />
       ) : a.answer !== null && a.answer.outcome !== 'done' ? (
-        <p className={cn(NOTE, 'm-0 text-danger')}>
+        <p className={cn(NOTE, 'm-0 text-danger-ink')}>
           {a.answer.detail === '' ? `${label}: ${a.answer.outcome}.` : a.answer.detail}
         </p>
       ) : a.answer?.outcome === 'done' ? (

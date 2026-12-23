@@ -86,10 +86,10 @@ type JobsFacts = NonNullable<ReturnType<typeof jobsFacts>>
 
 /** Job · watched by · last run · ran · next. The two times step away first. */
 const JOB_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(12rem,1.6fr)_8rem_minmax(6rem,0.8fr)_6.5rem_6.5rem] @max-[44rem]/table:grid-cols-[minmax(10rem,1fr)_7.5rem_minmax(6rem,0.8fr)] @max-[44rem]/table:[&>.when]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.watch]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(12rem,1.6fr)_8rem_minmax(6rem,0.8fr)_6.5rem_6.5rem] @max-[44rem]/table:grid-cols-[minmax(10rem,1fr)_7.5rem_minmax(6rem,0.8fr)] @max-[44rem]/table:[&>.when]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.watch]:hidden'
 
 /** A quiet word in a cell: the norm, said without ink. */
-const QUIET = 'text-[0.78rem] text-muted-foreground'
+const QUIET = 'text-note text-muted-foreground'
 
 function ScheduledJobsBoard({ f }: { f: JobsFacts }) {
   const { d } = f
@@ -114,14 +114,14 @@ function ScheduledJobsBoard({ f }: { f: JobsFacts }) {
           <li key={j.unit} className={cn(JOB_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col">
               <span
-                className="truncate font-mono text-[0.76rem] text-foreground @max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]"
+                className="truncate font-mono text-note text-foreground @max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]"
                 title={j.unit}
               >
                 {j.unit}
               </span>
               {/* On a phone how it is watched and the two times are this line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground @max-[38rem]/table:block">
-                <span className={cn(j.slug !== null && j.status !== 'up' && 'text-warning')}>
+              <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
+                <span className={cn(j.slug !== null && j.status !== 'up' && 'text-warning-ink')}>
                   {j.slug === null
                     ? 'mail on failure'
                     : j.status === 'up'
@@ -154,7 +154,7 @@ function ScheduledJobsBoard({ f }: { f: JobsFacts }) {
                 the timer table is information, not a gap. */}
             <span>
               {j.result === null ? (
-                <span className={cn(QUIET, 'text-muted-foreground/60')}>{DASH}</span>
+                <span className={cn(QUIET, 'text-muted-foreground')}>{DASH}</span>
               ) : j.result === 'success' ? (
                 <span className={QUIET}>success</span>
               ) : (
@@ -194,7 +194,7 @@ function ScheduledJobsBoard({ f }: { f: JobsFacts }) {
 
 /** Check · state · due. */
 const CHECK_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(8rem,1fr)_6rem_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.state]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(8rem,1fr)_6rem_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.state]:hidden'
 
 function DeadManSSwitchesBoard({ f }: { f: JobsFacts }) {
   const { d } = f
@@ -221,8 +221,9 @@ function DeadManSSwitchesBoard({ f }: { f: JobsFacts }) {
               <span className="text-foreground [overflow-wrap:anywhere]">{c.name}</span>
               <span
                 className={cn(
-                  'hidden text-[0.75rem] text-muted-foreground @max-[30rem]/table:block',
-                  c.status !== 'up' && (c.status === 'grace' ? 'text-warning' : 'text-danger'),
+                  'hidden text-note text-muted-foreground @max-[30rem]/table:block',
+                  c.status !== 'up' &&
+                    (c.status === 'grace' ? 'text-warning-ink' : 'text-danger-ink'),
                 )}
               >
                 {c.status === 'grace' ? 'late' : c.status}
@@ -241,7 +242,7 @@ function DeadManSSwitchesBoard({ f }: { f: JobsFacts }) {
               className={cn(
                 CELL_QUIET,
                 'text-right',
-                c.dueIn !== null && c.dueIn < 0 && 'text-danger',
+                c.dueIn !== null && c.dueIn < 0 && 'text-danger-ink',
               )}
             >
               {c.dueIn === null ? DASH : c.dueIn < 0 ? 'overdue' : until(c.dueIn)}
@@ -272,8 +273,8 @@ function ArmedButNeverFiredBoard({ f }: { f: JobsFacts }) {
       >
         <ul className={TABLE} aria-label="Armed but never fired">
           {d.orphaned.map((u) => (
-            <li key={u} className={cn(TABLE_ROW_DENSE, 'flex items-center gap-3 px-5')}>
-              <span className="min-w-0 flex-auto truncate font-mono text-[0.76rem] text-foreground">
+            <li key={u} className={cn(TABLE_ROW_DENSE, 'flex items-center gap-3')}>
+              <span className="min-w-0 flex-auto truncate font-mono text-note text-foreground">
                 {u}
               </span>
               <Chip tone="bad">no check</Chip>

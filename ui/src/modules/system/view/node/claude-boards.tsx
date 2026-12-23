@@ -196,7 +196,7 @@ export function MachineBoard({ f }: { f: ClaudeFacts }) {
       <p className={FOOT}>
         Whether Claude runs here at all, and whether the machine is held awake, are its policy on{' '}
         <Link to="/settings" search={{ tab: 'machines' }}>
-          Settings › Machines
+          Devices › Add and manage
         </Link>
         , with the rest of the machine: what it is, whether it answers, and whether the box trusts
         it.
@@ -253,7 +253,7 @@ function UpdateControl({ node, claude }: { node: NodeRow; claude: NodeClaudeData
           of them shows up in a version number. */}
       {last !== null && (
         <span
-          className={`w-full text-[0.75rem] ${last.ok ? 'text-muted-foreground' : 'text-destructive'}`}
+          className={`w-full text-note ${last.ok ? 'text-muted-foreground' : 'text-danger-ink'}`}
         >
           last update <Ago at={last.at} />:{' '}
           {last.from !== null && last.to !== null && last.from !== last.to

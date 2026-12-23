@@ -1,111 +1,85 @@
-import { Outlet, useRouterState } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { useRouterState } from '@tanstack/react-router'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import type { Account } from '../../core/settings/types'
-import { cn } from '../../lib/cn'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import type { ThemeChoice } from '../../lib/theme'
 import { ConnectionNotice } from '../connection'
 import { ControllerBanner } from '../controller-banner'
 import { EngineOverrideBanner } from '../engine-override-banner'
 import { PendingApplyBar } from '../pending-apply-bar'
-import { useAppRailContext } from './app-rail'
-import { CommandPalette, usePaletteHotkey } from './command-palette'
-import { PhoneBar } from './phone-bar'
-import { PhoneDrawer } from './phone-drawer'
-import { Rail } from './rail'
-import { useDrawer, useRailCollapse } from './use-rail'
-import { useRailBadges } from './use-rail-badges'
+import { Bar } from './bar'
+import { placeDots } from './dots'
+import { useOpen } from './open'
+import { PhonePlaces, PhoneTop } from './phone'
+import { Search } from './search'
+import { useBadges } from './use-badges'
+import { useBar } from './use-bar'
+import { useKeys } from './use-keys'
 
-// The frame around every page: the navigation rail and the page area.
-//
-//   ┌──────────┬───────────────────────────────┐
-//   │  Rail    │  main                         │   desktop: a two-column grid,
-//   │          │    EngineOverrideBanner       │   the first column as wide as
-//   │          │    ControllerBanner           │
-//   │          │    {children}   ← the page    │   --sidebar-w (theme.css)
-//   │          │    PendingApplyBar            │
-//   └──────────┴───────────────────────────────┘
-//
-//   phone: PhoneBar on top; the rail's body is a drawer over the page
-//   (PhoneDrawer); --sidebar-w is 0.
-//
-// Rendered by __root.tsx's document. The pieces live beside this file:
-// use-rail.ts (collapse + drawer state), rail.tsx, app-rail.tsx,
-// phone-bar.tsx, phone-drawer.tsx, styles.ts.
-
-type ShellProps = {
+/**
+ * The frame around every page: the bar at the left, the page as a sheet beside it, and on a phone the
+ * places at the bottom. The window scrolls, so a phone's own gestures and the router's scroll memory
+ * work as everywhere; the sheet's round corners are drawn over it.
+ */
+export function Shell({
+  children,
+  theme,
+  account,
+  modules,
+  engineOverride,
+}: {
   children: ReactNode
   theme: ThemeChoice
   account: Promise<Account | null>
   modules: ModuleManifest[]
   engineOverride: boolean
-}
-
-export function Shell({ children, theme, account, modules, engineOverride }: ShellProps) {
-  const path = useRouterState({ select: (s) => s.location.pathname })
-  const { collapsed, toggle } = useRailCollapse()
-  const drawer = useDrawer(path)
-  // Inside an app the rail changes subject: that app's sections, with a way
-  // back. Matched here (not in the route) because the rail is the shell's.
-  const app = useAppRailContext()
-  const badges = useRailBadges()
-  const [palette, setPalette] = useState(false)
-  usePaletteHotkey(setPalette)
-  const onOpenPalette = () => setPalette(true)
-  const rail = {
-    modules,
-    badges,
-    app,
-    path,
-    account,
-    theme,
-    collapsed,
-    onToggleCollapse: toggle,
-    onOpenPalette,
-  }
+}) {
+  const path = useRouterState({ select: (s) => s.location.href })
+  const open = useOpen(modules)
+  const { peek, toggle, close } = useBar(path)
+  const badges = useBadges()
+  const dots = useMemo(() => placeDots(badges), [badges])
+  const [searching, setSearching] = useState(false)
+  const search = useCallback(() => setSearching(true), [])
+  useKeys({ open, modules, peek, fold: toggle, unpeek: close, search: setSearching })
+  const person = { account, theme }
 
   return (
-    // Grid on a desktop, block on a phone. Block, not a one-column grid: as a
-    // grid with `min-height: 100vh` a short page left spare height divided
-    // between the rows, floating the phone bar down the middle of it.
-    <div className="grid min-h-screen grid-cols-[var(--sidebar-w)_1fr] max-rail:block">
-      <CommandPalette
-        open={palette}
-        onOpenChange={setPalette}
+    <>
+      <Search
+        open={searching}
+        onOpenChange={setSearching}
         modules={modules}
         theme={theme}
-        onToggleRail={toggle}
+        onFold={toggle}
       />
-      {/* Behind an iPad's clock, inside the app; no height in a browser. */}
       <div
         aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-chrome backdrop-blur-2xl max-rail:hidden"
+        className="pointer-events-none fixed inset-y-0 right-0 left-(--sidebar-w) z-10 rounded-l-[14px] shadow-[0_0_0_1px_var(--border),0_0_0_20px_var(--sidebar)] max-rail:hidden"
       />
-      <PhoneBar drawer={drawer} onOpenPalette={onOpenPalette} />
-      <PhoneDrawer drawer={drawer} {...rail} />
-      <Rail {...rail} />
-      <main
-        className={cn(
-          'col-start-2 min-w-0 bg-background px-[clamp(1rem,3.2vw,3rem)] pt-8 pb-12 max-rail:pt-6 max-rail:pb-[calc(3rem+env(safe-area-inset-bottom))]',
-          // The insets are an iPhone's or iPad's, inside the app: nothing in a browser.
-          'pr-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-right))] max-rail:pl-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-left))]',
-          // The content is a panel inset into the canvas the rail sits on,
-          // one grey lighter: the rail reads as chrome, the page as the work.
-          'rail:mt-[calc(0.5rem+env(safe-area-inset-top))] rail:mr-2 rail:mb-[calc(0.5rem+env(safe-area-inset-bottom))] rail:min-h-[calc(100vh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-rail:min-h-[calc(100dvh-3rem-env(safe-area-inset-top))] rail:rounded-[14px] rail:border rail:border-hairline rail:shadow-board',
-          // A whisper of the accent at the panel's head — light, not paint.
-          '[background-image:radial-gradient(44rem_22rem_at_15%_-6rem,var(--glow-a),transparent_70%),radial-gradient(48rem_24rem_at_95%_-8rem,var(--glow-b),transparent_70%)] bg-no-repeat',
-        )}
-      >
-        {/* A measure for very wide windows: past it the boards would only
-            grow emptier, so the column stops and centres. */}
-        <div className="mx-auto w-full max-w-[112rem]">
-          <ConnectionNotice />
-          <EngineOverrideBanner on={engineOverride} />
-          <ControllerBanner />
-          {children ?? <Outlet />}
+      <Bar
+        open={open}
+        modules={modules}
+        dots={dots}
+        {...person}
+        peek={peek}
+        onFold={toggle}
+        onClose={close}
+        onSearch={search}
+      />
+      <main className="relative ml-(--sidebar-w) min-h-dvh bg-background max-rail:ml-0">
+        <PhoneTop open={open} {...person} onSearch={search} />
+        <div className="pt-[calc(56px+env(safe-area-inset-top))] pr-[calc(56px+env(safe-area-inset-right))] pb-24 pl-14 max-[62.5rem]:px-8 max-rail:pt-[calc(16px+env(safe-area-inset-top))] max-rail:pr-[calc(20px+env(safe-area-inset-right))] max-rail:pb-[calc(112px+env(safe-area-inset-bottom))] max-rail:pl-[calc(20px+env(safe-area-inset-left))] max-rail:[[data-phone-bar]+&]:pt-3">
+          <div className="@container/page relative mx-auto max-w-[1072px] min-[106.25rem]:max-w-[1320px]">
+            <ConnectionNotice />
+            <EngineOverrideBanner on={engineOverride} />
+            <ControllerBanner />
+            {children}
+          </div>
         </div>
         <PendingApplyBar />
       </main>
-    </div>
+      <PhonePlaces open={open} modules={modules} dots={dots} />
+    </>
   )
 }

@@ -19,7 +19,7 @@ export const POLICY_DEFAULTS = {
 
 /**
  * How long a controller key rotation serves both keys before the old one
- * retires, as Settings › Machines offers it (link/rotation.rs takes 60 s to
+ * retires, as Devices › Add and manage offers it (link/rotation.rs takes 60 s to
  * 90 days). A week is the agent's own default: long enough for a machine
  * that is off for a few days to connect once and re-pin itself.
  */

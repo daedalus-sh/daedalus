@@ -17,13 +17,13 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
 import { Board, Facts } from '../viz'
-import { type AppRecord, GHOST_BTN } from './shared'
+import type { AppRecord } from './shared'
 
-// Apps › <name> › Settings › Builds. These save on their own server function,
+// Apps › <name> › Server › Builds. These save on their own server function,
 // not saveApp: the columns are engine-only, so a change here is live at once
 // and never waits for, or shows up in, an Apply.
 
-const FIELD_LABEL = 'text-[0.75rem] text-muted-foreground'
+const FIELD_LABEL = 'text-note text-muted-foreground'
 
 export function BuildSettings({ app }: { app: AppRecord }) {
   const repo = appRepo(useSite(), app.name)
@@ -36,7 +36,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
   }
 
   return (
-    <Board title="Builds" icon="⚙" span={12}>
+    <Board title="Builds" span={12}>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-4 max-[50rem]:grid-cols-[minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <Toggle
@@ -104,7 +104,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
                       <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer">
                         {repo}
                       </a>{' '}
-                      <span className="font-mono text-[0.75rem] text-muted-foreground">
+                      <span className="font-mono text-note text-muted-foreground">
                         #{app.githubRepoId}
                       </span>
                     </span>
@@ -119,7 +119,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
             </p>
           )}
           {error !== null && (
-            <p role="alert" className="m-0 text-[0.78rem] text-danger">
+            <p role="alert" className="m-0 text-note text-danger-ink">
               {error}
             </p>
           )}
@@ -186,7 +186,7 @@ function EnvMapEditor({
 
   return (
     <section aria-labelledby={headId} className="flex flex-col gap-2">
-      <h4 id={headId} className="m-0 text-[0.84rem] [font-weight:550]">
+      <h4 id={headId} className="m-0 text-ui font-semibold">
         {title}
       </h4>
       <p className={FOOT}>{help}</p>
@@ -239,7 +239,7 @@ function EnvMapEditor({
         </ul>
       )}
       {problem !== null && dirty && (
-        <p role="alert" className="m-0 text-[0.75rem] text-danger">
+        <p role="alert" className="m-0 text-note text-danger-ink">
           {problem}
         </p>
       )}
@@ -248,7 +248,6 @@ function EnvMapEditor({
           type="button"
           variant="outline"
           size="sm"
-          className={GHOST_BTN}
           disabled={rows.length >= ENV_ENTRIES_MAX}
           onClick={() => {
             setRows((rs) => [...rs, { id: next, key: '', value: '' }])

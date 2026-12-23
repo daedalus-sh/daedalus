@@ -99,8 +99,8 @@ function Switches({ here, d }: { here: Here; d: Dashboard }) {
             className="flex items-center gap-4 border-hairline border-t py-2.5 first:border-t-0"
           >
             <div className="min-w-0 flex-1">
-              <p className="m-0 text-[0.84rem]">{s.name}</p>
-              <p className={wrong === null ? CAPTION : `${CAPTION} text-danger`}>
+              <p className="m-0 text-ui">{s.name}</p>
+              <p className={wrong === null ? CAPTION : `${CAPTION} text-danger-ink`}>
                 {wrong ??
                   (waits === undefined
                     ? s.what

@@ -16,7 +16,7 @@ const MAX_LINES = 400
 
 const ALLOWED: Record<string, string> = {
   'modules/system/view/updates.tsx':
-    'System › Updates: its data plumbing is being moved onto the root helper; split after that lands',
+    'Server › Updates: its data plumbing is being moved onto the root helper; split after that lands',
 }
 
 /** As `wc -l` counts them: the newline that ends the last line is not a line. */

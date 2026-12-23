@@ -18,11 +18,11 @@ import { CAPTION, DottedName, FOOT } from './shared'
 
 /** Service · split bar · in · out · total. The two directions step away first. */
 const SERVICES_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(7rem,11rem)_minmax(4rem,1fr)_4.5rem_4.5rem_5rem] @max-[38rem]/table:grid-cols-[minmax(5rem,0.7fr)_minmax(0,1.3fr)_4.5rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.dir]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(7rem,11rem)_minmax(4rem,1fr)_4.5rem_4.5rem_5rem] @max-[38rem]/table:grid-cols-[minmax(5rem,0.7fr)_minmax(0,1.3fr)_4.5rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.dir]:hidden'
 
 /** Domain · share · lookups. The bar steps away on a narrow column. */
 const DOMAINS_GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[minmax(0,1fr)_minmax(2.5rem,4.5rem)_4rem] @max-[24rem]/table:grid-cols-[minmax(0,1fr)_4rem] @max-[24rem]/table:[&>.bar]:hidden'
+  'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_minmax(2.5rem,4.5rem)_4rem] @max-[24rem]/table:grid-cols-[minmax(0,1fr)_4rem] @max-[24rem]/table:[&>.bar]:hidden'
 
 /** A number column: right-aligned, tabular, quiet. */
 const NUM = cn(CELL_QUIET, 'text-right')
@@ -114,7 +114,7 @@ function TrafficRow({ row, ceiling }: { row: General['services'][number]; ceilin
       <span className="truncate text-foreground" title={row.name}>
         {row.name}
       </span>
-      <span className="flex h-1.5 min-w-0 overflow-hidden rounded-full bg-foreground/[0.06]">
+      <span className="flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
         <span
           className="bg-primary"
           style={{ width: width(row.in) }}
@@ -155,7 +155,7 @@ export function WhatThisHouseAsksForBoard({ f }: { f: GeneralFacts }) {
             <span className="min-w-0 text-foreground [overflow-wrap:break-word]" title={d.label}>
               <DottedName name={d.label} />
             </span>
-            <span className="bar flex h-1.5 min-w-0 overflow-hidden rounded-full bg-foreground/[0.06]">
+            <span className="bar flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
               <span
                 className="rounded-full bg-muted-foreground/55"
                 style={{ width: `${String(Math.max(3, (d.value / ceiling) * 100))}%` }}

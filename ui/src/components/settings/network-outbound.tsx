@@ -8,14 +8,14 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
 
-// Settings › Network › Outbound (wave 6.6.5): exits, their tenants and the
+// Server › Network › Addresses › Outbound (wave 6.6.5): exits, their tenants and the
 // forward proxies, with what a move would restart. Each choice goes into the
 // site draft and reaches site/network.json with the next Apply
 // (core/site/network-edit.ts). Inbound and the section switch are
 // ./network-routes.tsx.
 
 export const ROW =
-  'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-5 py-3 last:border-b-0'
+  'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b py-3 last:border-b-0'
 
 const SOURCE: Record<string, string> = {
   module: 'its default',
@@ -56,7 +56,7 @@ function Edit({
       >
         {label}
       </Button>
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </>
   )
 }
@@ -129,7 +129,7 @@ function AddExit() {
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
         Cancel
       </Button>
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }

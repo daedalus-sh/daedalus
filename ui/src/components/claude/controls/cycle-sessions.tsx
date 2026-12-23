@@ -10,7 +10,6 @@ import { followRequest } from '../../../lib/follow-request'
 import { num, text } from '../../../lib/format'
 import { errorText } from '../../../lib/redact'
 import { claudeSessionFn, fetchClaudeActionFn } from '../../../server/claude'
-import { GHOST_BTN } from '../../apps/shared'
 import { ARM_MS, ArmedConfirm, RESTART, RESTART_NOTE, RESTART_STATE } from '../../armed-confirm'
 import { MONO } from '../../tokens'
 import { Button } from '../../ui/button'
@@ -136,16 +135,9 @@ export function CycleSessionsControl({
 
   return (
     <div className={RESTART}>
-      {error !== null && <p className={cn(RESTART_STATE, 'text-danger')}>{error}</p>}
+      {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={GHOST_BTN}
-          disabled={boardBusy}
-          onClick={arm}
-        >
+        <Button type="button" variant="outline" size="sm" disabled={boardBusy} onClick={arm}>
           Restart {num(stale.length)} session{stale.length === 1 ? '' : 's'} onto {text(holds)}
         </Button>
         <span className={RESTART_NOTE}>

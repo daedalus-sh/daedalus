@@ -278,7 +278,7 @@ let
       tag = "GATEWAY_LEDGER";
       service = "litellm";
     };
-    # AI › Gateway's and AI › Providers' routing table, `/model/info`; the
+    # AI › Gateway's and Server › AI' routing table, `/model/info`; the
     # Providers read asks Subgen's `/status` too, for the box's row.
     "ai.gateway.routes" = {
       tag = "GATEWAY_ROUTES";

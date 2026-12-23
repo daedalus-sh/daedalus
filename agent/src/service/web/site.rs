@@ -145,7 +145,7 @@ pub(super) fn apply_entry(_: &Context, value: Value) -> Boxed<'_> {
         let In { digest } = input(value)?;
         let actor = actor()?;
         let flow = super::mcp::apply_flow(actor, digest.unwrap_or_default()).await;
-        // An Apply may change what Settings › Integrations answers.
+        // An Apply may change what Settings › Accounts answers.
         super::deploy::site_state::invalidate_integrations();
         let flow = flow?;
         match flow {

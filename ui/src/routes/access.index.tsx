@@ -40,12 +40,12 @@ function AccountPage() {
         <Off reason={me.reason} />
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-raised px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-raised px-3.5 py-2.5">
             <div className="flex min-w-0 flex-col gap-1">
               <p className={NOTE_SHOWN}>
                 Signed in as <Mono>{me.username}</Mono>, {me.role}.
               </p>
-              <p className="m-0 text-[0.75rem] text-muted-foreground">
+              <p className="m-0 text-note text-muted-foreground">
                 This session ends in at most <Until at={me.expiresAt * 1000} />, or after{' '}
                 {duration(me.limits.idleSeconds)} unused.
               </p>

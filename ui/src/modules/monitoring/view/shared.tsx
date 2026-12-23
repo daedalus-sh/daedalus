@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LogNeighbour } from '../../../components/logs'
-import { Pulse } from '../../../components/viz'
+import { Dot } from '../../../components/viz'
 
 // What the Monitoring tabs draw with: the row-list vocabulary every tab
 // shares, the severity → tone map (Alerts only) and the scrape exporters'
@@ -11,12 +11,12 @@ import { Pulse } from '../../../components/viz'
    pills: a hairline between rows says the same thing at a fraction of the ink.
    The row rules hang off the list so the <li>s stay bare. */
 export const LIST =
-  'flex list-none flex-col [&>li]:flex [&>li]:min-w-0 [&>li]:items-center [&>li]:gap-2 [&>li]:px-0.5 [&>li]:py-2 [&>li]:text-[0.8rem] [&>li+li]:border-t [&>li+li]:border-hairline'
+  'flex list-none flex-col [&>li]:flex [&>li]:min-w-0 [&>li]:items-center [&>li]:gap-2 [&>li]:px-0.5 [&>li]:py-2 [&>li]:text-ui [&>li+li]:border-t [&>li+li]:border-hairline'
 /* The name takes the slack, so the detail is pushed right without a spacer.
    Both truncate: one long row must not widen the panel. */
 export const MAIN = 'min-w-0 flex-auto truncate text-foreground'
 export const SIDE =
-  'max-w-[60%] min-w-0 flex-[0_1_auto] truncate text-[0.75rem] tabular-nums text-muted-foreground'
+  'max-w-[60%] min-w-0 flex-[0_1_auto] truncate text-note tabular-nums text-muted-foreground'
 export const NUM = 'min-w-[1.4rem] text-right tabular-nums text-foreground'
 
 export const SEVERITY: Record<string, 'bad' | 'warn' | 'info'> = {
@@ -39,7 +39,7 @@ export const SCRAPE_NEIGHBOURS: readonly LogNeighbour[] = [
     source: { container: 'node-exporter' },
     label: 'node-exporter',
     role: 'the host’s own numbers',
-    note: 'Everything the System › Host and Memory tabs draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
+    note: 'Everything the Server › Overview and System pages draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
   },
   {
     source: { unit: 'host-liveness-exporter.service' },
@@ -70,19 +70,17 @@ export function AllClear({
   note?: string
 }) {
   return (
-    <p className="col-span-12 m-0 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.84rem] text-muted-foreground">
-      <Pulse on={false} tone="ok" />
-      <span className="text-foreground [font-weight:560]">{title}</span>
+    <p className="col-span-12 m-0 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-ui text-muted-foreground">
+      <Dot state="ok" />
+      <span className="text-foreground font-semibold">{title}</span>
       <span>{detail}</span>
       {aside !== undefined && (
-        <span className="ml-auto min-w-0 max-w-full text-[0.75rem] text-muted-foreground [overflow-wrap:anywhere]">
+        <span className="ml-auto min-w-0 max-w-full text-note text-muted-foreground [overflow-wrap:anywhere]">
           {aside}
         </span>
       )}
       {note !== undefined && (
-        <span className="basis-full max-w-[40rem] text-[0.78rem] leading-[1.5] text-muted-foreground">
-          {note}
-        </span>
+        <span className="basis-full max-w-[40rem] text-note text-muted-foreground">{note}</span>
       )}
     </p>
   )

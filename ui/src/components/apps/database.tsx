@@ -90,7 +90,7 @@ export function Database({
       </StatStrip>
 
       <BoardGrid>
-        <Board title="Connection" icon="◧" span={4}>
+        <Board title="Connection" span={4}>
           <Facts
             list
             rows={[
@@ -113,7 +113,7 @@ export function Database({
           </p>
         </Board>
 
-        <Board title="Rows per second" icon="≣" span={4}>
+        <Board title="Rows per second" span={4}>
           <Facts
             list
             rows={[
@@ -126,7 +126,7 @@ export function Database({
           <p className={CAPTION}>10-minute average, from the cluster’s own counters.</p>
         </Board>
 
-        <Board title="Against the cluster" icon="rows" span={4}>
+        <Board title="Against the cluster" span={4}>
           <BarList
             items={data.cluster.map((c) => ({
               label: c.label,

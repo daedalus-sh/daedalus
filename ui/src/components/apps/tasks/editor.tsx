@@ -8,12 +8,10 @@ import {
   taskScheduleError,
   taskTimeoutError,
 } from '../../../lib/tasks'
-import { INPUT_FORM } from '../../tokens'
+import { BOX, INPUT_FORM } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '../../ui/field'
 import { Input } from '../../ui/input'
-import { GLASS } from '../../viz/board'
-import { GHOST_BTN } from '../shared'
 import { ScheduleField, type ScheduleMode, scheduleModeOf, scheduleOf } from './schedule'
 import type { TaskDraft } from './types'
 
@@ -99,13 +97,10 @@ export function TaskEditor({
   const commandTouched = args.length > 1 || command.some((a) => a !== '')
 
   return (
-    <li className={cn(GLASS, 'rounded-xl border-foreground/15 px-4 py-4')}>
+    <li className={cn(BOX, 'px-4 py-4')}>
       <div className="grid grid-cols-2 gap-x-5 gap-y-1 max-[46rem]:grid-cols-1">
         <Field className="gap-1.5 py-2">
-          <FieldLabel
-            htmlFor={idField}
-            className="text-[0.75rem] font-normal text-muted-foreground"
-          >
+          <FieldLabel htmlFor={idField} className="text-note font-normal text-muted-foreground">
             Id
           </FieldLabel>
           <Input
@@ -124,9 +119,9 @@ export function TaskEditor({
             }}
           />
           {idErr !== null && id !== '' ? (
-            <FieldError className="text-[0.75rem] leading-[1.5]">{idErr}</FieldError>
+            <FieldError className="text-note">{idErr}</FieldError>
           ) : (
-            <FieldDescription className="text-[0.75rem] leading-[1.5]">
+            <FieldDescription className="text-note">
               {initial === undefined ? (
                 <>
                   Becomes{' '}
@@ -151,7 +146,7 @@ export function TaskEditor({
         <Field className="gap-1.5 py-2">
           <FieldLabel
             htmlFor={timeoutField}
-            className="text-[0.75rem] font-normal text-muted-foreground"
+            className="text-note font-normal text-muted-foreground"
           >
             Timeout
           </FieldLabel>
@@ -168,9 +163,9 @@ export function TaskEditor({
             }}
           />
           {timeoutErr !== null ? (
-            <FieldError className="text-[0.75rem] leading-[1.5]">{timeoutErr}</FieldError>
+            <FieldError className="text-note">{timeoutErr}</FieldError>
           ) : (
-            <FieldDescription className="text-[0.75rem] leading-[1.5]">
+            <FieldDescription className="text-note">
               Seconds. <code>TimeoutStartSec</code> on the generated unit: a run still going at{' '}
               {timeoutText}s is killed and mailed as a failure.
             </FieldDescription>
@@ -181,13 +176,13 @@ export function TaskEditor({
       <ScheduleField app={app} mode={mode} onMode={setMode} custom={custom} onCustom={setCustom} />
 
       <Field className="gap-1.5 py-2">
-        <FieldLabel className="text-[0.75rem] font-normal text-muted-foreground">
+        <FieldLabel className="text-note font-normal text-muted-foreground">
           Command (argv)
         </FieldLabel>
         <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
           {args.map((a, i) => (
             <li key={a.key} className="flex items-center gap-2">
-              <span className="w-[1.1rem] shrink-0 text-right text-[0.72rem] text-muted-foreground">
+              <span className="w-[1.1rem] shrink-0 text-right text-note text-muted-foreground">
                 {i + 1}
               </span>
               <Input
@@ -205,7 +200,7 @@ export function TaskEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className={cn(GHOST_BTN, 'shrink-0')}
+                className="shrink-0"
                 aria-label={`remove argument ${String(i + 1)}`}
                 disabled={args.length === 1}
                 onClick={() => {
@@ -222,7 +217,7 @@ export function TaskEditor({
             type="button"
             variant="outline"
             size="sm"
-            className={cn(GHOST_BTN, 'mt-0.5')}
+            className="mt-0.5"
             onClick={() => {
               setArgs((prev) => [...prev, { key: nextKey, value: '' }])
               setNextKey((k) => k + 1)
@@ -232,9 +227,9 @@ export function TaskEditor({
           </Button>
         </div>
         {commandErr !== null && commandTouched ? (
-          <FieldError className="text-[0.75rem] leading-[1.5]">{commandErr}</FieldError>
+          <FieldError className="text-note">{commandErr}</FieldError>
         ) : (
-          <FieldDescription className="text-[0.75rem] leading-[1.5]">
+          <FieldDescription className="text-note">
             One argument per box, passed through exactly as typed — no shell, so nothing is split on
             spaces and nothing in an argument is interpreted. Runs as:{' '}
             <code className="[overflow-wrap:anywhere]">
@@ -255,17 +250,10 @@ export function TaskEditor({
         >
           {busy ? 'Saving…' : initial === undefined ? 'Add task' : 'Save task'}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={GHOST_BTN}
-          disabled={busy}
-          onClick={onCancel}
-        >
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <span className="text-[0.75rem] text-muted-foreground">
+        <span className="text-note text-muted-foreground">
           Saved to the registry; the unit appears on the next Apply.
         </span>
       </div>

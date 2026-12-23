@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { Ago } from '../../../../components/ago'
-import { GHOST_BTN } from '../../../../components/apps/shared'
 import { WipBoard } from '../../../../components/machine-head'
 import { Button } from '../../../../components/ui/button'
 import { Board, BoardGrid, Chip, Facts } from '../../../../components/viz'
@@ -38,7 +37,7 @@ export function NodeSoftwareView({ d }: { d: NodeSystemData }) {
   if (none) {
     return (
       <BoardGrid>
-        <Board title={mac ? 'Apps' : 'Software'} icon="⧉" span={12}>
+        <Board title={mac ? 'Apps' : 'Software'} span={12}>
           <p className={EMPTY}>The inventory is on the full document.</p>
         </Board>
       </BoardGrid>
@@ -62,7 +61,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
     <BoardGrid>
       <Board
         title={games.length === 0 ? 'Games' : `${num(games.length)} games`}
-        icon="◆"
         span={4}
         aside={gameBytes > 0 ? <span className={NOTE}>{bytes(gameBytes)}</span> : undefined}
       >
@@ -80,7 +78,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
 
       <Board
         title={launchers.length === 0 ? 'Launchers' : `${num(launchers.length)} launchers`}
-        icon="▷"
         span={4}
       >
         <AppList apps={launchers} empty="No game launcher is installed." side={version} />
@@ -91,7 +88,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
 
       <Board
         title={drivers.length === 0 ? 'Drivers & tools' : `${num(drivers.length)} drivers & tools`}
-        icon="⚙"
         span={4}
       >
         <AppList apps={drivers} empty="No vendor driver package is registered." side={version} />
@@ -111,7 +107,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
 
       <Board
         title={runtimes.length === 0 ? 'Runtimes' : `${num(runtimes.length)} runtimes`}
-        icon="⧉"
         span={6}
       >
         <AppList
@@ -128,7 +123,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
 
       <Board
         title={store.length === 0 ? 'From the Store' : `${num(store.length)} from the Store`}
-        icon="⊞"
         span={6}
       >
         <AppList
@@ -146,7 +140,6 @@ function WindowsSoftware({ d, apps }: { d: NodeSystemData; apps: App[] }) {
 
       <Board
         title={rest.length === 0 ? 'Programs' : `${num(rest.length)} programs`}
-        icon="▣"
         span={12}
         aside={<span className={NOTE}>{num(t?.app_count ?? apps.length)} registered in all</span>}
       >
@@ -190,7 +183,6 @@ function MacApps({ d, apps }: { d: NodeSystemData; apps: App[] }) {
     <BoardGrid>
       <Board
         title={appStore.length === 0 ? 'App Store' : `${num(appStore.length)} from the App Store`}
-        icon="◎"
         span={4}
       >
         <AppList
@@ -203,11 +195,7 @@ function MacApps({ d, apps }: { d: NodeSystemData; apps: App[] }) {
         </p>
       </Board>
 
-      <Board
-        title={brew.length === 0 ? 'Homebrew' : `${num(brew.length)} from Homebrew`}
-        icon="⌂"
-        span={4}
-      >
+      <Board title={brew.length === 0 ? 'Homebrew' : `${num(brew.length)} from Homebrew`} span={4}>
         <AppList apps={[...brew].sort(byName)} empty="No cask is installed." side={version} />
         <p className={FOOT}>
           Casks: apps Homebrew put in the Applications folder. Moved by{' '}
@@ -221,7 +209,6 @@ function MacApps({ d, apps }: { d: NodeSystemData; apps: App[] }) {
             ? 'Downloaded'
             : `${num(loose.length + setapp.length)} downloaded`
         }
-        icon="⇣"
         span={4}
       >
         <AppList
@@ -243,7 +230,6 @@ function MacApps({ d, apps }: { d: NodeSystemData; apps: App[] }) {
           runs as the person and could ask it, and does not yet. */}
       <WipBoard
         title="Homebrew formulae"
-        icon="⌂"
         span={12}
         waits="Homebrew refuses root and the agent’s daemon is root; the tray, which runs as the person, can ask it next — then this lists the formulae and which are outdated."
       >
@@ -257,7 +243,7 @@ function MacApps({ d, apps }: { d: NodeSystemData; apps: App[] }) {
       </WipBoard>
 
       {apple.length > 0 && (
-        <Board title={`${num(apple.length)} of Apple’s`} icon="⌘" span={12}>
+        <Board title={`${num(apple.length)} of Apple’s`} span={12}>
           <AppList apps={[...apple].sort(byName)} empty="" side={version} fold={12} />
           <p className={FOOT}>
             Apple&rsquo;s own apps that live in the Applications folder rather than inside the
@@ -300,13 +286,7 @@ function AppList({
       </ul>
       {apps.length > fold && (
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={GHOST_BTN}
-            onClick={() => setOpen((v) => !v)}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => setOpen((v) => !v)}>
             {open ? 'Fewer' : `All ${num(apps.length)}`}
           </Button>
           {!open && <Chip tone="muted">{num(apps.length - fold)} more</Chip>}

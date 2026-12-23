@@ -102,7 +102,6 @@ function WatchName({ w }: { w: Accessory }) {
   return (
     <>
       <Rows
-        framed
         rows={[
           {
             k: 'Display name',
@@ -152,7 +151,7 @@ export function WatchRow({ w, open, fixed }: { w: Accessory; open: boolean; fixe
         sub={subOf(w)}
         os="watchos"
         status={
-          <span className="text-[0.78rem] text-muted-foreground">
+          <span className="text-note text-muted-foreground">
             via {w.phone.name} · reported <Ago at={w.facts.at} />
           </span>
         }

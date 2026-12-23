@@ -1028,6 +1028,16 @@ pub struct UpdatesListWritten {
 pub struct ApplyChange {
     pub name: String,
     pub fields: Vec<String>,
+    /// Of `fields`, those with a plain value: the old one and the new one.
+    pub moves: Vec<ApplyMove>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ApplyMove {
+    pub field: String,
+    pub from: String,
+    pub to: String,
 }
 
 /// `apply.preview` (wave 6.5.4): the app's `applyPreview` shape, planned by

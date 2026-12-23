@@ -216,7 +216,7 @@ fn engine() -> OJson {
 }
 
 /// `loadEngine` but its status, as compact JSON `{ pinned, clone, verdict,
-/// override }`: System › Updates (web/boards/system.rs).
+/// override }`: Server › Updates (web/boards/system.rs).
 pub(in crate::service::web) fn engine_board() -> String {
     let (lock, clone, enabled) = engine_reads();
     let facts = engine_facts(

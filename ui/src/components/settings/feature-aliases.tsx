@@ -16,12 +16,12 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono } from './shared'
 
-// One model alias on Settings › Features (wave 6.6.6): the machine the plan
+// One model alias on Devices › What each does (wave 6.6.6): the machine the plan
 // chooses, what the gateway routes to now, every offer with its last report,
 // and the confirm that assigns or withdraws it. Nothing here moves an alias
 // without that confirm.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function targetWords(t: Target, names: Map<string, string>): string {
   const machine = t.machine === 'box' ? 'this box' : (names.get(t.machine) ?? t.machine)
@@ -72,7 +72,7 @@ export function AliasRow({
           </Button>
         )}
       </div>
-      <dl className="m-0 grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1 text-[0.8rem]">
+      <dl className="m-0 grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1 text-ui">
         <dt className="text-muted-foreground">Assigned</dt>
         <dd className="m-0">
           {view.binding === null ? (
@@ -132,7 +132,7 @@ export function AliasRow({
           </>
         )}
       </dl>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[0.8rem]">
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-ui">
         {view.offers.map((o) => {
           const why = whyNot(o)
           const can = choices.some(
@@ -159,7 +159,7 @@ export function AliasRow({
         })}
       </ul>
       {asked !== null && (
-        <div className="flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-[0.8rem]">
+        <div className="flex flex-col gap-2 rounded-2xl bg-raised px-4.5 py-3.5 text-ui">
           <span>
             {asked === 'withdraw'
               ? `Stop serving ${view.alias} from every machine that offers it. It stays off until you assign it again.`
@@ -192,7 +192,7 @@ export function AliasRow({
           </div>
         </div>
       )}
-      {error !== null && <span className="text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }

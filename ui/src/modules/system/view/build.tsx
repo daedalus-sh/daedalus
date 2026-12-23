@@ -83,7 +83,6 @@ function MotherboardBoard({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Motherboard"
-      icon="hash"
       span={6}
       aside={
         <span className={NOTE}>
@@ -136,12 +135,7 @@ function MotherboardBoard({ f }: { f: BuildFacts }) {
 function ProcessorBoard({ f }: { f: BuildFacts }) {
   const { d, hw, cpuPart } = f
   return (
-    <Board
-      title="Processor"
-      icon="◈"
-      span={4}
-      aside={<span className={NOTE}>{temp(d.cpu.tempC)}</span>}
-    >
+    <Board title="Processor" span={4} aside={<span className={NOTE}>{temp(d.cpu.tempC)}</span>}>
       <div className={PART}>
         {cpuPart !== null && <PartPhoto part={cpuPart} />}
         <div className={PART_ID}>
@@ -179,7 +173,6 @@ function CoolingBoard({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Cooling"
-      icon="❋"
       span={4}
       aside={
         <span className={NOTE}>
@@ -231,7 +224,6 @@ function MemoryBoard({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Memory"
-      icon="rows"
       span={6}
       aside={
         <span className={NOTE}>
@@ -294,7 +286,6 @@ function GraphicsBoard({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Graphics"
-      icon="◐"
       span={4}
       aside={
         <span className={NOTE}>
@@ -345,7 +336,6 @@ function PowerBoard({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Power"
-      icon="⚡"
       span={4}
       aside={<span className={NOTE}>{PARTS.psu.specs[0]?.v ?? DASH}</span>}
     >
@@ -376,7 +366,7 @@ function PowerBoard({ f }: { f: BuildFacts }) {
 
 function TheCaseBoard() {
   return (
-    <Board title="The case" icon="▣" span={8}>
+    <Board title="The case" span={8}>
       {/* The full-width panel (`PART_WIDE`): the photo earns real size here
           and the specs sit beside it rather than under it. */}
       <div className={PART_WIDE}>

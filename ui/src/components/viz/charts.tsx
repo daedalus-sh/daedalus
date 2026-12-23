@@ -1,127 +1,123 @@
-// The charts (rules in ./index.ts).
-import { type ReactNode, useId } from 'react'
+// The charts (rules in ./index.ts). Ink on the page: colour is only for what failed or is refused.
+import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { EMPTY } from '../tokens'
 
-/* ── ring gauge ───────────────────────────────────────────────────────── */
+/** The colour of a mark: its own for a warning or a failure, the chart's quiet one for the rest. */
+function markStyle(tone: Tone | undefined, plain: string) {
+  return tone === 'warn' || tone === 'bad'
+    ? toneStyle(tone)
+    : { ['--tone' as string]: `var(${plain})` }
+}
+
+/* ── one bar ──────────────────────────────────────────────────────────── */
 
 /**
- * A proportion, as a ring.
- *
- * Chosen over a bar wherever the number is a *share of a whole* that the eye
- * should read without comparing to anything else — stills against video, a
- * library's share of its disk. The ring is drawn as a stroke-dasharray on a circle and grows from
- * empty on mount, so a page load reads as the numbers arriving.
- *
- * `pct === null` draws the track alone with the value slot showing an em dash:
- * an empty ring, not a zero ring.
+ * How much of something: 4px, ink. Nothing known draws the empty track.
+ * `active={false}` is work that stands still, and its bar is grey.
  */
-export function Ring({
+export function Progress({
   pct,
-  value,
-  label,
-  tone = 'accent',
-  size = 108,
+  tone,
+  active,
+  className,
 }: {
   pct: number | null
-  value: string
-  label?: string
   tone?: Tone
-  size?: number
+  active?: boolean
+  className?: string
 }) {
-  const r = 46
-  const circumference = 2 * Math.PI * r
-  const clamped = pct === null ? 0 : Math.max(0, Math.min(100, pct))
-  const dash = (clamped / 100) * circumference
-
+  const share = pct === null ? 0 : Math.max(0, Math.min(100, pct))
   return (
-    <div className="relative aspect-square flex-none" style={toneStyle(tone, { width: size })}>
-      <svg viewBox="0 0 108 108" className="block h-full w-full" aria-hidden="true">
-        <circle
-          className="fill-none stroke-foreground/[0.08] [stroke-width:9]"
-          cx="54"
-          cy="54"
-          r={r}
-        />
-        {pct !== null && (
-          <circle
-            // ring-sweep runs once on mount so the page reads as its numbers
-            // arriving; the keyframe stays in styles.css because Tailwind has
-            // no dasharray animation.
-            className="animate-[ring-sweep_900ms_cubic-bezier(0.2,0.8,0.2,1)_both] fill-none stroke-(--tone) [stroke-linecap:round] [stroke-width:9] motion-reduce:animate-none"
-            cx="54"
-            cy="54"
-            r={r}
-            // Drawn from 12 o'clock: a gauge that starts at 3 o'clock reads as
-            // an arbitrary slice rather than as "this much of the whole".
-            transform="rotate(-90 54 54)"
-            strokeDasharray={`${dash.toFixed(2)} ${circumference.toFixed(2)}`}
-            style={{ ['--ring-dash' as string]: `${dash.toFixed(2)}` }}
+    <span
+      className={cn('block h-1 w-full min-w-0 overflow-hidden rounded-full bg-lifted', className)}
+      style={markStyle(tone, active === false ? '--off' : '--foreground')}
+    >
+      <span
+        className="block h-full rounded-full bg-(--tone) transition-[width] duration-[400ms] motion-reduce:transition-none"
+        // A little of something is never drawn as nothing.
+        style={{ width: share === 0 ? 0 : `max(3px, ${String(share)}%)` }}
+      />
+    </span>
+  )
+}
+
+/** What a whole is made of: one 28px bar in greys, dark to light, and a line that names each part. */
+export function Parts({
+  parts,
+  total,
+}: {
+  parts: { label: string; value: number; display: string }[]
+  /** The whole, when it is more than the parts: the rest stays empty. */
+  total?: number
+}) {
+  const whole = Math.max(total ?? 0, ...[parts.reduce((n, p) => n + p.value, 0)], 0.0001)
+  const ink = [68, 52, 40, 30, 22, 16]
+  const shade = (i: number) =>
+    `color-mix(in srgb, var(--foreground) ${String(ink[Math.min(i, ink.length - 1)])}%, transparent)`
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex h-7 gap-0.5 overflow-hidden rounded-lg bg-lifted">
+        {parts.map((p, i) => (
+          <span
+            key={p.label}
+            className="min-w-[3px] first:rounded-l-lg"
+            style={{ width: `${String((p.value / whole) * 100)}%`, background: shade(i) }}
+            title={`${p.label}: ${p.display}`}
           />
-        )}
-      </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[0.05rem]">
-        <strong className="text-[0.95rem] tracking-[-0.01em] tabular-nums [font-weight:620]">
-          {value}
-        </strong>
-        {label !== undefined && (
-          <span className="text-[0.7rem] text-muted-foreground">{label}</span>
-        )}
+        ))}
       </div>
+      <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0 text-ui">
+        {parts.map((p, i) => (
+          <li key={p.label} className="inline-flex items-center gap-2">
+            <span className="size-2.5 flex-none rounded-[3px]" style={{ background: shade(i) }} />
+            <span className="text-muted-foreground">{p.label}</span>
+            <span className="tabular-nums">{p.display}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
 
-/* ── bars ─────────────────────────────────────────────────────────────── */
+/* ── the biggest ──────────────────────────────────────────────────────── */
 
 type BarItem = { label: string; value: number; display?: string; tone?: Tone }
 
 /**
- * A ranked list as proportional bars — "which of these is the big one".
- *
- * Scaled against the largest item rather than a total, because these lists are
- * almost always a top-N of a longer tail: normalising to the visible sum would
- * silently inflate every bar by however much was cut off.
+ * Which of these is the big one: name left, figure right, a bar under both. Scaled to the largest, not
+ * to a sum: the list is the top of a longer one.
  */
 export function BarList({
   items,
-  tone = 'muted',
+  tone,
   max,
-  empty = 'no data',
+  empty = 'Nothing yet',
 }: {
   items: BarItem[]
   tone?: Tone
-  /** Override the scale — for bars that must be comparable across panels. */
+  /** The scale, for bars compared across lists. */
   max?: number
   empty?: string
 }) {
   if (items.length === 0) return <p className={EMPTY}>{empty}</p>
   const ceiling = max ?? Math.max(...items.map((i) => i.value), 0.0001)
-
   return (
-    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+    <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
       {items.map((i, n) => (
-        <li
-          // Two rows can share a label — a machine running two claude.exe —
-          // and the same label twice is still two rows.
-          key={`${i.label}#${String(n)}`}
-          className="grid min-w-0 grid-cols-[minmax(5.5rem,40%)_1fr_auto] items-center gap-2.5"
-          style={toneStyle(i.tone ?? tone)}
-        >
-          <span className="min-w-0 break-words text-[0.78rem] text-subdued" title={i.label}>
-            {i.label}
+        // Two rows can share a label (two processes of one name) and are still two rows.
+        <li key={`${i.label}#${String(n)}`} className="flex min-w-0 flex-col gap-1.5">
+          <span className="flex min-w-0 items-baseline justify-between gap-3 text-ui">
+            <span className="min-w-0 truncate" title={i.label}>
+              {i.label}
+            </span>
+            <span className="flex-none text-muted-foreground tabular-nums">
+              {i.display ?? num(i.value)}
+            </span>
           </span>
-          <span className="block h-1.5 min-w-0 overflow-hidden rounded-full bg-foreground/[0.08]">
-            <span
-              className="block h-full origin-left animate-[bar-grow_700ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-(--tone) motion-reduce:animate-none"
-              style={{ width: `${String(Math.max(1.5, (i.value / ceiling) * 100))}%` }}
-            />
-          </span>
-          <span className="text-[0.8rem] whitespace-nowrap tabular-nums [font-weight:560]">
-            {i.display ?? i.value.toLocaleString('en-US')}
-          </span>
+          <Progress pct={(i.value / ceiling) * 100} tone={i.tone ?? tone} />
         </li>
       ))}
     </ul>
@@ -129,25 +125,8 @@ export function BarList({
 }
 
 /**
- * One row of a ranking, in two lines.
- *
- * The bar carries the comparison — the whole question a ranking answers is
- * which of these is the big one — and the line under it carries everything the
- * bar cannot: what it cost, how slowly it went, when it was last seen — what
- * a `BarList` has no room for.
- *
- * Shared by the gateway's callers, n8n's workflows, Prowlarr's indexers and
- * Seerr's requesters because they are the same object: a named thing, a count worth comparing, and
- * a few facts that only make sense next to it.
- *
- * `note` is the answer to "what IS this row" — a bare hash, a name that turns
- * out to be six services sharing one credential — and it hangs off the name
- * rather than the caption, where it would have to be written once per case and
- * read every time. `badges` are for the states that change what the numbers
- * mean: a key the gateway no longer holds, a schedule that has stopped firing,
- * an indexer that is answering but failing every grab. A list rather than one,
- * because those are independent — a workflow can be both stalled and
- * unpublished, and picking one to show would hide the other.
+ * A row of the biggest with its story: the same name, figure and bar, then what the bar cannot say.
+ * `note` answers what a bare name is; `badges` are states that change what the figure means.
  */
 export function RankRow({
   name,
@@ -165,133 +144,94 @@ export function RankRow({
   meta: ReactNode
 }) {
   return (
-    // Fixed name and count tracks, not `auto`. Each row is its own grid
-    // container, so a content-sized column is measured per row — the bars
-    // would start at a different x on every line and stop at a different one,
-    // which is the entire comparison this list exists to make.
-    <li className="grid min-w-0 grid-cols-[9.5rem_minmax(2rem,1fr)_2.6rem] items-center gap-x-2.5 gap-y-0.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-foreground/[0.04]">
-      <span className="flex min-w-0 items-baseline gap-1.5 text-[0.8rem]">
-        <span
-          // A name that cannot be read at face value — an internal credential,
-          // or a hash — carries its explanation on a hover, and says so with
-          // a dotted underline, the same promise the Disks tab's model names make.
-          className={cn('min-w-0 truncate', note !== null && 'cursor-help border-b border-dotted')}
-          title={note ?? name}
-        >
-          {name}
-        </span>
-        {badges.map((b) => (
-          <em
-            key={b.text}
-            // Warn, not bad: a state that changes what the numbers mean is
-            // something to look into, not something that is on fire. Muted is
-            // "deliberately switched off", which explains the silence rather
-            // than reporting it.
+    <li className="flex min-w-0 flex-col gap-1.5 py-1.5">
+      <span className="flex min-w-0 items-baseline justify-between gap-3 text-ui">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span
             className={cn(
-              'flex-none rounded-full px-1.5 text-[0.68rem] leading-4 not-italic ring-1 ring-inset [font-weight:550]',
-              b.tone === 'muted'
-                ? 'text-muted-foreground ring-hairline'
-                : 'bg-warning/10 text-warning ring-warning/25',
+              'min-w-0 truncate font-semibold',
+              note !== null && 'cursor-help border-border border-b border-dotted',
             )}
-            title={b.why ?? note ?? undefined}
+            title={note ?? name}
           >
-            {b.text}
-          </em>
-        ))}
+            {name}
+          </span>
+          {badges.map((b) => (
+            <em
+              key={b.text}
+              className={cn(
+                'flex-none rounded-sm px-1.5 text-axis font-semibold not-italic',
+                b.tone === 'muted'
+                  ? 'bg-lifted text-muted-foreground'
+                  : 'bg-warning/16 text-warning-ink',
+              )}
+              title={b.why ?? note ?? undefined}
+            >
+              {b.text}
+            </em>
+          ))}
+        </span>
+        <span className="flex-none tabular-nums">{num(value)}</span>
       </span>
-      <span className="block h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
-        <span
-          // Same growth as every other bar on these pages — `bar-grow` scales
-          // on X from the left, so the origin has to be set for it to read as
-          // filling rather than as sliding in.
-          className="block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground/55 motion-reduce:animate-none"
-          style={{ width: `${String(Math.max(1.5, (value / max) * 100))}%` }}
-        />
-      </span>
-      <span className="text-right text-[0.8rem] whitespace-nowrap tabular-nums">{num(value)}</span>
-      {/* Interpuncts are generated between the items rather than typed, so a
-          caller with no tokens and no latency does not trail a separator into
-          empty space. */}
-      <span className="col-span-full flex min-w-0 flex-wrap gap-x-1.5 gap-y-0 text-[0.72rem] text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:text-border [&>span+span]:before:content-['·']">
+      <Progress pct={(value / Math.max(max, 0.0001)) * 100} />
+      <span className="flex min-w-0 flex-wrap gap-x-1.5 text-note text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']">
         {meta}
       </span>
     </li>
   )
 }
 
-/* ── time series ──────────────────────────────────────────────────────── */
+/* ── over time ────────────────────────────────────────────────────────── */
 
-/**
- * A continuous series as a filled line — for anything sampled on a fixed
- * interval, where the line between two points is a fair claim.
- */
+/** Something read at a steady beat: a line in ink over a faint area, on a base line. */
 export function Trend({
   values,
-  tone = 'muted',
-  height = 90,
-  empty = 'no data',
+  tone,
+  height = 72,
+  empty = 'Nothing yet',
 }: {
   values: number[]
   tone?: Tone
   height?: number
   empty?: string
 }) {
-  // useId, not the tone: SVG ids are document-global, and a page renders many
-  // Trends. Keyed by tone, a chart resolved `url(#…)` into whichever sibling
-  // rendered first — invalid markup, and Safari drops the fill entirely when
-  // that sibling is off-screen.
-  const gradientId = useId()
-
   if (values.length < 2) return <p className={EMPTY}>{empty}</p>
-
   const w = 600
   const max = Math.max(...values, 0.0001)
   const step = w / (values.length - 1)
-  const pts = values.map((v, i) => [i * step, height - (v / max) * (height - 6) - 3] as const)
-  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-
+  const line = values
+    .map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * (height - 4) - 2).toFixed(1)}`)
+    .join(' ')
   return (
     <svg
-      // The stroke is scoped to the polyline: `stroke` inherits, and on the
-      // svg it would outline the gradient-filled path too.
-      className="block w-full [&>polyline]:stroke-(--tone)"
+      className="block w-full border-input border-b"
       viewBox={`0 0 ${String(w)} ${String(height)}`}
       preserveAspectRatio="none"
-      style={toneStyle(tone, { height })}
+      style={{ ...markStyle(tone, '--foreground'), height }}
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" className="[stop-color:var(--tone)] [stop-opacity:0.28]" />
-          <stop offset="100%" className="[stop-color:var(--tone)] [stop-opacity:0]" />
-        </linearGradient>
-      </defs>
-      <path
-        d={`M0,${String(height)} L${line.split(' ').join(' L')} L${String(w)},${String(height)} Z`}
-        fill={`url(#${gradientId})`}
+      <polygon
+        points={`0,${String(height)} ${line} ${String(w)},${String(height)}`}
+        className="fill-(--tone) opacity-5"
       />
-      <polyline points={line} fill="none" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline
+        points={line}
+        className="fill-none stroke-(--tone)"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   )
 }
 
 /**
- * A short series as a bare line, scaled to its own band.
- *
- * The band, not zero, is the whole point. A container resting at a steady
- * 83 MB drawn against zero is a filled rectangle — a shape that says "full"
- * about a number that means "unchanged". Against the series' own minimum and
- * maximum the same numbers are a flat line, which is the true statement.
- *
- * A band narrower than 2% of its midpoint is drawn dead flat rather than
- * stretched to fill the box: below that the shape is quantisation noise on a
- * resting value, and magnifying it into a mountain range invents movement
- * that is not there. Stroke only — a fill reads as a quantity, and this is a
- * shape.
+ * The shape of a short series, scaled to its own band: a steady 83 MB is a flat line, not a full box.
+ * A band under 2% of its middle is noise, and is drawn flat.
  */
 export function Spark({
   values,
-  tone = 'muted',
+  tone,
   width = 64,
   height = 18,
 }: {
@@ -301,7 +241,6 @@ export function Spark({
   height?: number
 }) {
   if (values.length < 2) return null
-
   const lo = Math.min(...values)
   const hi = Math.max(...values)
   const mid = (lo + hi) / 2
@@ -311,15 +250,13 @@ export function Spark({
     const y = flat ? height / 2 : height - 1.5 - ((v - lo) / (hi - lo)) * (height - 3)
     return `${(i * step).toFixed(1)},${y.toFixed(1)}`
   })
-
   return (
-    // No width: the box it lands in decides. `Stat` stretches it across the
-    // cell; the app cards size it from its height and push it right.
+    // No width of its own: the box it lands in decides.
     <svg
       className="h-4 self-end stroke-(--tone)"
       viewBox={`0 0 ${String(width)} ${String(height)}`}
       preserveAspectRatio="none"
-      style={toneStyle(tone)}
+      style={markStyle(tone, '--foreground')}
       aria-hidden="true"
     >
       <polyline
@@ -330,4 +267,38 @@ export function Spark({
       />
     </svg>
   )
+}
+
+export type Day = { label: string; state: 'ok' | 'warn' | 'bad' | 'none'; note?: string }
+
+/** Thirty days, one mark each: how it went, oldest first. `inline` is the row's size. */
+export function Days({ days, inline = false }: { days: Day[]; inline?: boolean }) {
+  return (
+    <div
+      className={cn('flex gap-[3px]', inline ? 'h-[18px] w-[170px] gap-0.5' : 'h-7 w-full')}
+      role="img"
+      aria-label={dayWords(days)}
+    >
+      {days.map((d) => (
+        <span
+          key={d.label}
+          title={d.note === undefined ? d.label : `${d.label}: ${d.note}`}
+          className={cn(
+            'min-w-0 flex-1 rounded-[3px]',
+            d.state === 'ok' && 'bg-chart-1',
+            d.state === 'warn' && 'bg-warning',
+            d.state === 'bad' && 'bg-danger',
+            d.state === 'none' && 'bg-lifted',
+          )}
+        />
+      ))}
+    </div>
+  )
+}
+
+function dayWords(days: Day[]): string {
+  const off = days.filter((d) => d.state === 'bad' || d.state === 'warn').length
+  return off === 0
+    ? `${String(days.length)} days, all fine`
+    : `${String(days.length)} days, ${String(off)} with trouble`
 }

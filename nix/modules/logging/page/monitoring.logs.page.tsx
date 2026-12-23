@@ -46,7 +46,7 @@ export default function LogsView({ data: d }: { data: Logs }) {
 
       <BoardGrid>
         {d.logState === 'disabled' || d.logState === 'unavailable' ? (
-          <Board title="Log activity" span={12} icon="warn">
+          <Board title="Log activity" span={12}>
             <p className={NOTE}>
               {d.logState === 'disabled'
                 ? 'Log collection is disabled.'
@@ -57,11 +57,11 @@ export default function LogsView({ data: d }: { data: Logs }) {
           <>
             <VolumeBoard f={f} />
 
-            <Board title="By level" icon="◱" span={4}>
+            <Board title="By level" span={4}>
               <BarList items={d.byLevel} empty="nothing labelled" />
             </Board>
 
-            <Board title="Noisiest errors, 24h" icon="warn" span={4}>
+            <Board title="Noisiest errors, 24h" span={4}>
               <BarList items={d.noisiest} empty="no errors" />
               <p className={FOOT}>
                 Host journal lines carry <span className={MONO}>unit</span> rather than{' '}
@@ -114,7 +114,6 @@ function VolumeBoard({ f }: { f: LogsFacts }) {
   return (
     <Board
       title="Volume"
-      icon="logs"
       span={8}
       aside={<span className={NOTE}>{compact(d.lines1h)} lines in the last hour</span>}
     >
@@ -141,7 +140,6 @@ function CoverageBoard({ f }: { f: LogsFacts }) {
   return (
     <Board
       title="Coverage"
-      icon="▣"
       span={8}
       aside={
         d.unregistered === null ? (
@@ -168,7 +166,7 @@ function CoverageBoard({ f }: { f: LogsFacts }) {
 function ShippingBoard({ f }: { f: LogsFacts }) {
   const { d } = f
   return (
-    <Board title="Shipping" icon="⇥" span={4} aside={<span className={NOTE}>alloy → loki</span>}>
+    <Board title="Shipping" span={4} aside={<span className={NOTE}>alloy → loki</span>}>
       <Facts
         rows={[
           {
@@ -193,7 +191,7 @@ function ShippingBoard({ f }: { f: LogsFacts }) {
               d.ship.dropped24h === null ? (
                 DASH
               ) : d.ship.dropped24h > 0 ? (
-                <span className="text-warning">{num(d.ship.dropped24h)}</span>
+                <span className="text-warning-ink">{num(d.ship.dropped24h)}</span>
               ) : (
                 'none'
               ),
@@ -204,7 +202,7 @@ function ShippingBoard({ f }: { f: LogsFacts }) {
               d.ship.retries24h === null ? (
                 DASH
               ) : d.ship.retries24h > 0 ? (
-                <span className="text-warning">{num(d.ship.retries24h)}</span>
+                <span className="text-warning-ink">{num(d.ship.retries24h)}</span>
               ) : (
                 'none'
               ),

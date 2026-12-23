@@ -54,7 +54,7 @@ export function Access({
   if (stage !== 'live') {
     return (
       <BoardGrid>
-        <Board title="Access patterns" icon="⊕" span={12}>
+        <Board title="Access patterns" span={12}>
           <p className={EMPTY}>
             {name} is {stage === 'off' ? 'not exposed' : 'on the LAN only'}, so there are no remote
             clients to break down.
@@ -83,11 +83,7 @@ export function Access({
           to="/apps/$name"
           params={{ name }}
           search={(prev) => ({ ...prev, tab: 'access' as const, range: w })}
-          className={cn(
-            SEGMENT_ITEM,
-            'px-2.5 py-0.5 text-[0.78rem]',
-            w === range && SEGMENT_ITEM_ON,
-          )}
+          className={cn(SEGMENT_ITEM, 'px-2.5 py-0.5 text-note', w === range && SEGMENT_ITEM_ON)}
           // "true", not "page": the active window is the current selection,
           // not the current location — the page is the same either side.
           aria-current={w === range ? 'true' : undefined}
@@ -102,7 +98,7 @@ export function Access({
   if (!access.available) {
     return (
       <BoardGrid>
-        <Board title="Access patterns" icon="⊕" span={12} aside={picker}>
+        <Board title="Access patterns" span={12} aside={picker}>
           <p className={EMPTY}>Loki did not answer. The access log is the only source here.</p>
         </Board>
       </BoardGrid>
@@ -127,7 +123,7 @@ export function Access({
       </div>
 
       {access.truncated && (
-        <Alert className="mb-5 border-info/35 bg-info/7 text-subdued">
+        <Alert className="mb-5">
           <AlertDescription>
             More requests than one query can return. The totals below are exact; the breakdowns
             describe the most recent {num(access.sampled)}.
@@ -163,7 +159,7 @@ export function Access({
 
       {access.total === 0 ? (
         <BoardGrid>
-          <Board title="Where from" icon="⊕" span={12}>
+          <Board title="Where from" span={12}>
             <p className={EMPTY}>
               Nothing arrived through the tunnel in {spec.prose}. The route exists; nothing outside
               is visiting it.

@@ -98,7 +98,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ id: string; app: string }")
         .answers("RetryReportResult")
         .browser("builds", "retryReportFn"),
-    // Apps › <name> › Settings › Builds.
+    // Apps › <name> › Server › Builds.
     write("builds.set_build_settings", Owner)
         .takes("{ app: string } & BuildSettingsPatch")
         .answers("BuildSettingsResult")

@@ -37,8 +37,7 @@ type Host = Extract<SystemData, { tab: 'host' }>
 // large, and everything else steps down from it.
 
 /** The figure the page is about: set larger than anything else on the tab. */
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 /** A temperature only takes colour when it is one to worry about. */
 function heat(c: number): Tone {
@@ -54,7 +53,6 @@ function ControllerBoard({ c }: { c: Host['controller'] }) {
   return (
     <Board
       title="Controller"
-      icon="⌬"
       span={8}
       aside={
         c.reachable ? <span className={NOTE}>running</span> : <Chip tone="bad">not reachable</Chip>
@@ -123,7 +121,6 @@ export function HostView({ d }: { d: Host }) {
 
       <Board
         title="Temperature"
-        icon="◉"
         span={4}
         aside={
           d.temps.length > 0 && (
@@ -176,13 +173,12 @@ function LoadBoard({ d }: { d: Host }) {
   return (
     <Board
       title="Load"
-      icon="◔"
       span={8}
       aside={<span className={NOTE}>{num(d.cores)} threads · last 6h</span>}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[0.75rem] text-muted-foreground">cpu now</span>
+          <span className="text-note text-muted-foreground">cpu now</span>
           <p className={HEADLINE}>{pct(d.cpuPct, 1)}</p>
         </div>
         <Measures
@@ -205,7 +201,7 @@ function LoadBoard({ d }: { d: Host }) {
 
 function PressureBoard({ d }: { d: Host }) {
   return (
-    <Board title="Pressure" icon="⌁" span={4} aside={<span className={NOTE}>share of time</span>}>
+    <Board title="Pressure" span={4} aside={<span className={NOTE}>share of time</span>}>
       {/* PSI — see `HostData.pressure`. */}
       <div className="[&>dl]:grid-cols-3">
         <Facts
@@ -227,7 +223,7 @@ function PressureBoard({ d }: { d: Host }) {
 
 function TheBoxBoard({ d }: { d: Host }) {
   return (
-    <Board title="The box" icon="▣" span={4}>
+    <Board title="The box" span={4}>
       {/* Recognition, not a catalogue plate: the photo is held small so the
           board stands at the height of the two fact boards beside it. */}
       <div className={cn(PART, 'pb-0 [&>img]:w-16')}>
@@ -247,7 +243,7 @@ function TheBoxBoard({ d }: { d: Host }) {
 
 function RunningBoard({ d, failing }: { d: Host; failing: boolean }) {
   return (
-    <Board title="Running" icon="▣" span={4}>
+    <Board title="Running" span={4}>
       <Facts
         rows={[
           { k: 'Uptime', v: duration(d.uptimeSeconds) },
@@ -260,7 +256,7 @@ function RunningBoard({ d, failing }: { d: Host; failing: boolean }) {
               d.failedUnits === null ? (
                 DASH
               ) : d.failedUnits > 0 ? (
-                <span className="text-danger">{num(d.failedUnits)}</span>
+                <span className="text-danger-ink">{num(d.failedUnits)}</span>
               ) : (
                 <span className="text-muted-foreground">none</span>
               ),
@@ -269,7 +265,9 @@ function RunningBoard({ d, failing }: { d: Host; failing: boolean }) {
       />
       {d.containers.down.length > 0 && (
         // Named, not counted — "3 containers down" makes you go hunting.
-        <p className={cn(CAPTION, 'text-danger')}>Not answering: {d.containers.down.join(', ')}</p>
+        <p className={cn(CAPTION, 'text-danger-ink')}>
+          Not answering: {d.containers.down.join(', ')}
+        </p>
       )}
       {!failing && (
         <p className={FOOT}>
@@ -297,7 +295,6 @@ function FailedUnitsBoard({ d }: { d: Host }) {
   return (
     <Board
       title={d.failedUnitsList.length === 0 ? 'No failed units' : 'Failed units'}
-      icon="⚑"
       span={12}
       aside={
         d.failedUnitsList.length === 0 ? (
@@ -332,7 +329,6 @@ function GenerationsBoard({ d }: { d: Host }) {
   return (
     <Board
       title="Generations"
-      icon="⎌"
       span={4}
       // Beside nothing between the drawer and a laptop: fill the row there.
       spanMd={12}

@@ -48,7 +48,6 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
     <BoardGrid>
       <Board
         title={`This ${kind} runs`}
-        icon="⌘"
         span={4}
         aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
       >
@@ -80,7 +79,6 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
 
       <Board
         title="Apple ships"
-        icon="⇣"
         span={8}
         aside={
           m !== null && (
@@ -120,7 +118,6 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
         title={
           failed ? 'Since this version' : behind === 0 ? 'Nothing newer' : `${num(behind)} newer`
         }
-        icon="⎌"
         span={12}
         aside={
           m !== null && (

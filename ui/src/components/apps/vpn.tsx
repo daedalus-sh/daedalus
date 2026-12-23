@@ -49,7 +49,7 @@ export function Vpn({
       </StatStrip>
 
       <BoardGrid>
-        <Board title="Namespace" icon="⇄" span={6}>
+        <Board title="Namespace" span={6}>
           <Facts
             list
             rows={[
@@ -69,7 +69,7 @@ export function Vpn({
           </p>
         </Board>
 
-        <Board title="What this protects" icon="⛨" span={6}>
+        <Board title="What this protects" span={6}>
           <Facts
             list
             rows={[

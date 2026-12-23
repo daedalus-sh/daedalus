@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
-import { GHOST_BTN } from '../../../../components/apps/shared'
 import { NodeCommandButton } from '../../../../components/node-command'
+import { OutIcon } from '../../../../components/out-icon'
 import { Board, BoardGrid, Chip, Facts } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
@@ -37,7 +37,7 @@ function severityTone(s: string | null): Tone {
 }
 
 /**
- * The "Check for updates" row: the same request Settings › Machines makes, here
+ * The "Check for updates" row: the same request Devices › Add and manage makes, here
  * because this is where you are when you notice the version.
  */
 export function AgentUpdate({ node }: { node: NodeSystemData['node'] }) {
@@ -47,8 +47,7 @@ export function AgentUpdate({ node }: { node: NodeSystemData['node'] }) {
         id={node.id}
         command="check_update"
         label="Check for updates"
-        className={GHOST_BTN}
-        note="the agent looks every ten minutes on its own; this makes it look now. A new release installs when you press Apply in Settings › Machines"
+        note="the agent looks every ten minutes on its own; this makes it look now. A new release installs when you press Apply in Devices › Add and manage"
       />
     </div>
   )
@@ -73,7 +72,7 @@ function windowsVersion(v: string): { release: string; build: string | null } {
  * Mac, which it draws with the same Windows labels.)
  *
  * A node has two kinds of thing that update: the agent, which installs the
- * release applied to it in Settings › Machines, and the OS,
+ * release applied to it in Devices › Add and manage, and the OS,
  * which only the person at the keyboard can move. Windows Update is the one
  * list that matters on a PC, and it is already
  * the vendor's list of what has not been taken — with a KB number on each
@@ -125,7 +124,6 @@ function WindowsBoard({ f }: { f: NodeUpdatesFacts }) {
   return (
     <Board
       title="Windows"
-      icon="▣"
       span={4}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
@@ -176,7 +174,6 @@ function AgentBoard({ f }: { f: NodeUpdatesFacts }) {
   return (
     <Board
       title="Agent"
-      icon="◎"
       span={4}
       aside={
         status.restart_pending ? (
@@ -225,7 +222,6 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
               ? 'Nothing pending'
               : `${num(pending.length)} pending`
       }
-      icon="⇣"
       span={12}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
@@ -241,7 +237,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
           starting and hourly after.
         </p>
       ) : u.error !== null && pending.length === 0 ? (
-        <p className={cn(EMPTY, 'text-warning')}>The search did not answer: {u.error}</p>
+        <p className={cn(EMPTY, 'text-warning-ink')}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
         <p className={EMPTY}>Windows Update has nothing to offer.</p>
       ) : (
@@ -259,7 +255,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
                         <span className={MONO}>{p.id}</span>
                       ) : (
                         <a href={link} target="_blank" rel="noreferrer" className={MONO}>
-                          {p.id} ↗
+                          {p.id} <OutIcon />
                         </a>
                       )}
                       {' · '}
@@ -292,7 +288,6 @@ function InstalledLatelyBoard({ f }: { f: NodeUpdatesFacts }) {
   return (
     <Board
       title="Installed lately"
-      icon="✓"
       span={12}
       aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
     >
@@ -311,7 +306,7 @@ function InstalledLatelyBoard({ f }: { f: NodeUpdatesFacts }) {
                     x.title
                   ) : (
                     <a href={link} target="_blank" rel="noreferrer">
-                      {x.title} ↗
+                      {x.title} <OutIcon />
                     </a>
                   )}
                 </span>
@@ -334,7 +329,6 @@ function ClaudeCodeBoard({ f }: { f: NodeUpdatesFacts }) {
   return (
     <Board
       title="Claude Code"
-      icon="claude"
       span={4}
       aside={
         status.claude === null ? undefined : // Running is the norm and reads as a word.

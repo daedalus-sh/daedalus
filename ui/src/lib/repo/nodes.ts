@@ -6,7 +6,7 @@ import type { DeviceFacts } from '../agent/light'
 // controller's rows since wave 6.3.4, and its alone since 6.3.6 (the app's
 // `nodes` table is gone; host/machines-shapes.ts keeps its shape, which is
 // the shape the controller answers in). A row carries the decision, the
-// policy Settings › Machines sets, and the machine's last-known facts.
+// policy Devices › Add and manage sets, and the machine's last-known facts.
 // Whether a machine is connected, and its Claude summary, are the
 // controller's word, joined in on every read.
 //

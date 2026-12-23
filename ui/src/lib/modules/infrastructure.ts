@@ -1,6 +1,6 @@
 /**
  * What switching a role's provider off (or on) would take, said before the
- * switch reaches the draft (Settings › Infrastructure, wave 6.6.4).
+ * switch reaches the draft (Server › System › Who does what, wave 6.6.4).
  *
  * The facts are the export's (agent/src/service/web/infrastructure.rs): a
  * dependent that blocks without the provider makes the switch refused, never

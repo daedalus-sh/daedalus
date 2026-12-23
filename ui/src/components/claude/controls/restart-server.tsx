@@ -4,7 +4,6 @@
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
 import { restartClaudeFn } from '../../../server/claude'
-import { GHOST_BTN } from '../../apps/shared'
 import { ARM_MS, ArmedConfirm, RESTART, RESTART_STATE } from '../../armed-confirm'
 import { MONO } from '../../tokens'
 import { Button } from '../../ui/button'
@@ -21,7 +20,7 @@ import { useArmed } from '../../use-armed'
  * one, is this button or a reboot. A remote session running the restart
  * itself would end with it.
  *
- * Two steps like the box restart on System › Host, but the cost spelled out at
+ * Two steps like the box restart on Server › Overview, but the cost spelled out at
  * arm time is a different one: sessions, not the house. The controller answers
  * at once — the instruction is queued for its session, which acts on it with
  * its next report — so the outcome shown is "queued", and the boards show the
@@ -73,18 +72,11 @@ export function RestartServerControl({ live, reporting }: { live: number; report
   return (
     <div className={RESTART}>
       {(error ?? notice) !== null && (
-        <p className={cn(RESTART_STATE, error !== null ? 'text-danger' : 'text-success')}>
+        <p className={cn(RESTART_STATE, error !== null ? 'text-danger-ink' : 'text-foreground')}>
           {error ?? notice}
         </p>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={GHOST_BTN}
-        onClick={arm}
-        disabled={!reporting}
-      >
+      <Button type="button" variant="outline" size="sm" onClick={arm} disabled={!reporting}>
         Restart the server
       </Button>
     </div>

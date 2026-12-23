@@ -76,7 +76,7 @@ export function RestartStep({ r }: { r: T3Restart }) {
   }
   if (r.answer === null || r.answer.outcome === 'done') return null
   return (
-    <p className={cn(NOTE, 'm-0 mb-6 text-danger')}>
+    <p className={cn(NOTE, 'm-0 mb-6 text-danger-ink')}>
       {r.answer.detail === '' ? `The restart ${r.answer.outcome}.` : r.answer.detail}
     </p>
   )

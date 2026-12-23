@@ -1,4 +1,4 @@
-// Which service each pinned image belongs to — the unit System › Updates
+// Which service each pinned image belongs to — the unit Server › Updates
 // groups by.
 //
 // The unit is what gets UPDATED TOGETHER. Immich's server, machine learning,

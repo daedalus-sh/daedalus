@@ -1,6 +1,6 @@
 # Publish the state of the configuration repository — the flake a rebuild
 # reads — and of the SITE DIRECTORY inside it (fleet.site.path), the one
-# directory daedalus writes, for the Settings › Site tab.
+# directory daedalus writes, for the Settings › Site files tab.
 #
 # The container never mounts the configuration repository (site/ alone, read-
 # only): root inside it is the operator uid, and a checkout can hold untracked

@@ -33,17 +33,17 @@ import type { Wanted } from './shared'
    goes grey, since there is nothing left to wait for. */
 const UPNEXT = LIST
 const UPNEXT_ROW =
-  'flex items-baseline justify-between gap-3 border-hairline border-t py-2 text-[0.8125rem] first:border-t-0 first:pt-0'
+  'flex items-baseline justify-between gap-3 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0'
 const UPNEXT_TITLE = 'min-w-0 truncate'
-const UPNEXT_SUB = 'block truncate text-[0.72rem] text-muted-foreground not-italic'
-const UPNEXT_WHEN = 'whitespace-nowrap text-[0.75rem]'
+const UPNEXT_SUB = 'block truncate text-note text-muted-foreground not-italic'
+const UPNEXT_WHEN = 'whitespace-nowrap text-note'
 
 /* Only failures are coloured in the feed; a tone per event, as literal strings
    so the scanner sees them. */
 const EVENT_INK: Record<Wanted['sonarr']['history'][number]['tone'], string> = {
-  ok: 'text-success',
-  warn: 'text-warning',
-  bad: 'text-danger',
+  ok: 'text-foreground',
+  warn: 'text-warning-ink',
+  bad: 'text-danger-ink',
   muted: '',
 }
 
@@ -96,7 +96,6 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
         {healthFailing(d.health, reachable) && (
           <Board
             title="What it says is wrong"
-            icon="warn"
             span={12}
             aside={<span className={NOTE}>its own health checks</span>}
           >
@@ -133,7 +132,7 @@ type ArrFacts = NonNullable<ReturnType<typeof arrFacts>>
 function TheLibraryBoard({ f }: { f: ArrFacts }) {
   const { d, copy, counts } = f
   return (
-    <Board title="The library" icon="grid" span={4}>
+    <Board title="The library" span={4}>
       <Facts
         rows={[
           { k: copy.unit, v: num(counts.library) },
@@ -145,7 +144,7 @@ function TheLibraryBoard({ f }: { f: ArrFacts }) {
               (counts.wanted ?? 0) === 0 ? (
                 num(counts.wanted)
               ) : (
-                <span className="text-warning">{num(counts.wanted)}</span>
+                <span className="text-warning-ink">{num(counts.wanted)}</span>
               ),
           },
         ]}
@@ -173,7 +172,7 @@ function TheLibraryBoard({ f }: { f: ArrFacts }) {
 function Panel({ f }: { f: ArrFacts }) {
   const { d, copy } = f
   return (
-    <Board title={copy.upcoming} icon="clock" span={8}>
+    <Board title={copy.upcoming} span={8}>
       {d.upcoming.length === 0 ? (
         <p className={EMPTY}>Nothing scheduled in the next fortnight.</p>
       ) : (
@@ -224,7 +223,7 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
           detail: (
             <>
               {bytes(q.sizeBytes)}
-              {q.issue !== null && <span className="text-danger"> · {q.issue}</span>}
+              {q.issue !== null && <span className="text-danger-ink"> · {q.issue}</span>}
             </>
           ),
         }))}
@@ -236,7 +235,7 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
 /* Event, title, when. The event is a fixed column because its vocabulary is
    small and repeated, so a reader scanning for one is scanning one column. */
 const FEED_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[8rem_minmax(0,1fr)_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_5.5rem]',
 )

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { GHOST_BTN } from '../../../components/apps/shared'
 import {
   ARM_MS,
   ArmedConfirm,
@@ -73,8 +72,8 @@ export function RestartControl({
         cost={
           <>
             Everything on this box stops for a couple of minutes.{' '}
-            <strong className="font-medium text-warning">LAN DNS goes down with it</strong>: pi-hole
-            is this machine, so no device in the house resolves a name until it is back.{' '}
+            <strong className="font-medium text-warning-ink">LAN DNS goes down with it</strong>:
+            pi-hole is this machine, so no device in the house resolves a name until it is back.{' '}
             {containers === null ? 'Every container' : `All ${num(containers)} containers`} stop and
             start again, and {duration(uptimeSeconds)} of uptime goes back to zero.
           </>
@@ -134,16 +133,15 @@ export function RestartControl({
   return (
     <div className={RESTART}>
       {phase === 'back' && (
-        <p className={cn(RESTART_STATE, 'text-success')}>
+        <p className={cn(RESTART_STATE, 'text-foreground')}>
           The box is reachable again. Refresh to check its uptime.
         </p>
       )}
-      {phase === 'refused' && <p className={cn(RESTART_STATE, 'text-danger')}>{refusal}</p>}
+      {phase === 'refused' && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         onClick={() => {
           setPhase('idle')
           arm()

@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn'
 import { ms } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { When } from '../ago'
+import { OutIcon } from '../out-icon'
 import {
   CELL_MONO,
   CELL_QUIET,
@@ -17,7 +18,7 @@ import {
 import { EMPTY, FOOT } from '../tokens'
 import { Board, BoardGrid, Chip } from '../viz'
 import { BuildsBoard } from './builds'
-import { type AppRecord, CHIP, LEDE } from './shared'
+import { type AppRecord, LEDE } from './shared'
 
 type ActivityData = Extract<AppTabData, { kind: 'deployments' }>['activity']
 type DeployRow = Extract<AppTabData, { kind: 'deployments' }>['deployments'][number]
@@ -25,7 +26,7 @@ type DeployRow = Extract<AppTabData, { kind: 'deployments' }>['deployments'][num
 /** Revision · result · when · took · digest · HTTP · commit. The numbers and
     the digest step away first; revision, result and when never do. */
 const DEPLOY_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_3.5rem_7rem_3.5rem_9.5rem]',
   '@max-[60rem]/table:grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_7rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
@@ -113,21 +114,21 @@ export function Deployments({
     reads quiet; a failure is loud. */
 function DeployLine({ d }: { d: DeployRow }) {
   return (
-    <li className={cn(DEPLOY_GRID, TABLE_ROW, d.isCurrent && 'bg-foreground/[0.025]')}>
+    <li className={cn(DEPLOY_GRID, TABLE_ROW)}>
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-2.5">
           <code
             className={cn(
-              'truncate text-[0.8rem]',
-              d.isCurrent ? 'text-foreground [font-weight:600]' : 'text-subdued',
+              'truncate text-ui',
+              d.isCurrent ? 'text-foreground font-semibold' : 'text-subdued',
             )}
           >
             {d.shortRevision ?? d.digest.slice(0, 12)}
           </code>
-          {d.isCurrent && <Chip className={CHIP}>current</Chip>}
+          {d.isCurrent && <Chip>current</Chip>}
         </span>
         {/* On a phone the hidden columns live here, under the revision. */}
-        <span className="mt-0.5 hidden text-[0.75rem] text-muted-foreground @max-[40rem]/table:block">
+        <span className="mt-0.5 hidden text-note text-muted-foreground @max-[40rem]/table:block">
           <span className="whitespace-nowrap">
             <When at={d.startedAt} />
           </span>{' '}
@@ -139,18 +140,16 @@ function DeployLine({ d }: { d: DeployRow }) {
               rel="noreferrer"
               className="relative z-10 block whitespace-nowrap"
             >
-              view commit ↗
+              view commit <OutIcon />
             </a>
           ) : null}
         </span>
       </span>
       <span>
         {d.result === 'ok' ? (
-          <span className="text-[0.78rem] text-muted-foreground">success</span>
+          <span className="text-note text-muted-foreground">success</span>
         ) : (
-          <Chip tone="bad" className={CHIP}>
-            failed
-          </Chip>
+          <Chip tone="bad">failed</Chip>
         )}
       </span>
       <span className={cn(CELL_QUIET, 'truncate', NARROW)}>
@@ -163,12 +162,12 @@ function DeployLine({ d }: { d: DeployRow }) {
           CELL_QUIET,
           'text-right',
           WIDE,
-          d.httpCode !== null && !d.httpCode.startsWith('2') && 'text-danger',
+          d.httpCode !== null && !d.httpCode.startsWith('2') && 'text-danger-ink',
         )}
       >
         {d.httpCode ?? '—'}
       </span>
-      <span className={cn('min-w-0 truncate text-right text-[0.78rem]', NARROW)}>
+      <span className={cn('min-w-0 truncate text-right text-note', NARROW)}>
         {d.commitUrl ? (
           <a
             href={d.commitUrl}
@@ -176,10 +175,10 @@ function DeployLine({ d }: { d: DeployRow }) {
             rel="noreferrer"
             className="text-muted-foreground hover:text-foreground"
           >
-            view commit ↗
+            view commit <OutIcon />
           </a>
         ) : (
-          <span className="text-muted-foreground/70">
+          <span className="text-muted-foreground">
             {d.shortRevision ? 'no source link' : 'image labels unavailable'}
           </span>
         )}
@@ -210,9 +209,8 @@ function Activity({ activity }: { activity: ActivityData }) {
       <BoardGrid>
         <Board
           title="Deploy activity"
-          icon="logs"
           span={12}
-          aside={<span className="text-[0.75rem] text-muted-foreground">last 6 hours</span>}
+          aside={<span className="text-note text-muted-foreground">last 6 hours</span>}
         >
           {rolled.length === 0 ? (
             <p className={EMPTY}>Nothing in the last 6 hours.</p>
@@ -220,7 +218,7 @@ function Activity({ activity }: { activity: ActivityData }) {
             // Scrolls inside its own bordered box, and takes no negative margins
             // to bleed to the board's edges: a caption follows it, and margins
             // that pulled outward would pull that caption up over the last rows.
-            <div className="max-h-80 overflow-auto overscroll-contain rounded-xl border border-hairline bg-foreground/[0.03] font-mono text-[0.75rem]">
+            <div className="max-h-80 overflow-auto overscroll-contain rounded-xl bg-raised font-mono text-note">
               {rolled.map((l) => (
                 <div
                   key={l.key}
@@ -237,7 +235,7 @@ function Activity({ activity }: { activity: ActivityData }) {
                     // The repeat count for a folded run. Right-aligned in its own
                     // column so the messages stay on one left edge.
                     <span
-                      className="rounded-[5px] bg-foreground/[0.06] px-1 tabular-nums whitespace-nowrap text-muted-foreground"
+                      className="rounded-sm bg-lifted px-1 tabular-nums whitespace-nowrap text-muted-foreground"
                       title={`Repeated ${String(l.count)} times, most recently at ${l.lastAt}`}
                     >
                       ×{l.count}

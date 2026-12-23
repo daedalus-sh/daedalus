@@ -20,10 +20,8 @@ export const OS_MARK: Record<string, { src: string; invert: boolean }> = {
   watchos: { src: '/icon-watch.svg', invert: true },
 }
 
-/* The compact strip: a caption that hugs the picker above it, and sits flush
-   when the picker draws it in its own identity slot (`nav` ancestor). */
-const COMPACT =
-  'm-0 -mt-2 mb-4 flex min-h-5 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8rem] text-muted-foreground leading-snug [nav_&]:m-0'
+/** A page's line, under its title. */
+const COMPACT = 'contents'
 
 /**
  * The strip above every System tab: the machine, its OS, and how it is.
@@ -49,10 +47,7 @@ export function HeadStrip({
   aside?: ReactNode
   line: ReactNode
   /**
-   * One quiet line under (or, in its `identity` slot, beside) the machine
-   * picker: the picker already shows the mark and the name is the item it has
-   * selected, so the strip stops being a third level of navigation and
-   * becomes the picked machine's caption. System's heads use it.
+   * The line under the page's title, which is the machine's name already.
    */
   compact?: boolean
   /** The whole line as plain text, for the hover when a phone truncates it. */
@@ -61,10 +56,6 @@ export function HeadStrip({
   if (compact === true) {
     return (
       <p className={COMPACT} title={title}>
-        <span className="flex-none text-foreground [font-weight:520]">{name}</span>
-        {/* One line on a phone, cut with an ellipsis; the full text is the hover
-            and the long-press title, and every word of it is still on the page
-            as the machine's own Host and Build tabs. */}
         <span className="min-w-0 [overflow-wrap:anywhere]">{line}</span>
         {chip !== undefined && <Chip tone={chip.tone}>{chip.label}</Chip>}
         {aside !== undefined && <span className="flex-none">{aside}</span>}
@@ -85,13 +76,11 @@ export function HeadStrip({
       )}
       <div className="flex min-w-0 flex-auto flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h2 className="m-0 text-[1.05rem] text-foreground leading-tight tracking-[-0.015em] [font-weight:600]">
-            {name}
-          </h2>
+          <h2 className="m-0 text-detail text-foreground leading-tight font-semibold">{name}</h2>
           {chip !== undefined && <Chip tone={chip.tone}>{chip.label}</Chip>}
           {aside !== undefined && <span className={NOTE}>{aside}</span>}
         </div>
-        <p className="m-0 text-[0.8rem] text-muted-foreground leading-snug [overflow-wrap:anywhere]">
+        <p className="m-0 text-ui text-muted-foreground leading-snug [overflow-wrap:anywhere]">
           {line}
         </p>
       </div>
@@ -110,26 +99,24 @@ export function HeadStrip({
  */
 export function WipBoard({
   title,
-  icon,
   span,
   waits,
   children,
 }: {
   title: string
-  icon?: string
   span: 4 | 6 | 8 | 12
   /** "needs the SMC, which the agent does not read yet" */
   waits: string
   children: ReactNode
 }) {
   return (
-    <Board title={title} icon={icon} span={span} aside={<Chip tone="muted">in progress</Chip>}>
+    <Board title={title} span={span} aside={<Chip tone="muted">in progress</Chip>}>
       <div className="relative">
         <div aria-hidden className="pointer-events-none select-none opacity-50 blur-[3px]">
           {children}
         </div>
         <div className="absolute inset-0 flex items-center justify-center p-3">
-          <span className="rounded-xl border border-hairline bg-popover px-3 py-1.5 text-center text-[0.75rem] text-muted-foreground leading-[1.4] shadow-[inset_0_1px_0_var(--hairline-hi)]">
+          <span className="rounded-xl bg-raised px-3 py-1.5 text-center text-note text-muted-foreground">
             {waits}
           </span>
         </div>

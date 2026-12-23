@@ -22,7 +22,6 @@ export function RemoteControlBoard({
   return (
     <Board
       title="Remote control"
-      icon="panels"
       span={12}
       aside={
         <span className={NOTE}>

@@ -12,10 +12,10 @@ import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
 import { COUNT } from './idp-apps'
 
 /* A name and one reading beside it: the shape of the two small tables. */
-const PAIR = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5'
+const PAIR = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4'
 /* The devices add a count. */
-const TRIPLE = 'grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4 px-5'
-const NAME = 'flex min-w-0 items-center gap-2 text-[0.84rem] text-foreground'
+const TRIPLE = 'grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4'
+const NAME = 'flex min-w-0 items-center gap-2 text-ui text-foreground'
 
 export function AccountsSection({ d }: { d: IdpData }) {
   return (
@@ -29,7 +29,7 @@ export function AccountsSection({ d }: { d: IdpData }) {
           <li key={u.username} className={cn(PAIR, TABLE_ROW)} title={u.groups.join(', ')}>
             <span className={NAME}>
               <span className="truncate">{u.displayName === '' ? u.username : u.displayName}</span>
-              {u.admin && <span className="text-[0.75rem] text-muted-foreground">admin</span>}
+              {u.admin && <span className="text-note text-muted-foreground">admin</span>}
               {u.disabled && <Chip tone="bad">disabled</Chip>}
               {/* An admin account that is not a person, and the only place
                   on this dashboard it is visible at all. */}

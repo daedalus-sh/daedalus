@@ -8,27 +8,17 @@ import { cn } from '../../lib/cn'
 import { PLATFORMS } from '../../lib/external-apps'
 import { APP_STAGES, type AppStage, STAGE_LABEL } from '../../lib/stage'
 import type { fetchApps } from '../../server/registry'
-import { type AppState, StateDot } from '../controls'
-import { SECTION_NOTE, SECTION_TITLE } from '../table'
+import { type AppState, Segmented, StateDot } from '../controls'
+import { SECTION_NOTE, SECTION_TITLE, TABLE, TableGroup } from '../table'
 import { Input } from '../ui/input'
 import { Picker } from '../ui/picker'
-import {
-  APP_TABLE,
-  AppRow,
-  AppTableHead,
-  ExternalRow,
-  GroupRow,
-  PLATFORM_ICONS,
-  SiteTableHead,
-} from './app-card'
-import { SegmentPicker } from './shared'
+import { AppRow, AppTableHead, ExternalRow, PLATFORM_ICONS, SiteTableHead } from './app-card'
 
 type ListData = Awaited<ReturnType<typeof fetchApps>>
 export type Row = ListData['apps'][number]
 export type ExternalEntry = ListData['external'][number]
 
 /** Exported for `RowsSkeleton`, so the placeholder reserves the real frame. */
-export const APP_LIST = APP_TABLE
 
 /** Search, the two filters and the one action: one row, one height. */
 const TOOLBAR = 'mb-3 flex flex-wrap items-center gap-2'
@@ -88,7 +78,7 @@ export function AppsList({ data }: { data: ListData }) {
             className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <Input
-            className="h-8.5 pl-8.5 md:text-[0.82rem]"
+            className="h-8.5 pl-8.5 md:text-ui"
             type="search"
             placeholder="Search apps"
             aria-label="Search apps"
@@ -100,7 +90,7 @@ export function AppsList({ data }: { data: ListData }) {
         </div>
         {/* The state filter IS the tally: each option carries its count, so
             "how many are down" and "show me those" are one control. */}
-        <SegmentPicker
+        <Segmented
           value={state}
           onChange={setState}
           label="Filter by state"
@@ -136,22 +126,23 @@ export function AppsList({ data }: { data: ListData }) {
             a state most of the fleet is never in. */}
         {counts.settingUp > 0 && (
           <span
-            className="inline-flex items-center gap-1.5 text-[0.8rem] text-muted-foreground"
+            className="inline-flex items-center gap-1.5 text-ui text-muted-foreground"
             title="New apps on their way to their first container: registered, building, or starting. Each app's page says which."
           >
             <span aria-hidden="true">◌</span>
-            <b className="font-[560] text-foreground tabular-nums">{counts.settingUp}</b> setting up
+            <b className="font-semibold text-foreground tabular-nums">{counts.settingUp}</b> setting
+            up
           </span>
         )}
       </div>
 
-      <ul className={APP_TABLE} aria-label="Apps on this box">
+      <ul className={TABLE} aria-label="Apps on this box">
         <AppTableHead />
         {managed.map((r) => (
           <AppRow key={r.name} row={r} />
         ))}
         {managed.length === 0 && (
-          <li className="px-5 py-12 text-center text-[0.85rem] text-muted-foreground">
+          <li className="py-12 text-center text-ui text-muted-foreground">
             No apps match that filter.
           </li>
         )}
@@ -159,7 +150,7 @@ export function AppsList({ data }: { data: ListData }) {
             It is not one of the things being managed — it is the thing doing
             the managing, declared by hand in Nix, every control on it
             read-only — so it is set apart rather than mixed in. */}
-        {platform.length > 0 && <GroupRow title="Control plane" note="Declared in Nix" />}
+        {platform.length > 0 && <TableGroup title="Control plane" note="Declared in Nix" />}
         {platform.map((r) => (
           <AppRow key={r.name} row={r} />
         ))}
@@ -178,7 +169,7 @@ export function AppsList({ data }: { data: ListData }) {
           <div key={p.id}>
             <GroupHead icon={PLATFORM_ICONS[p.id]} title={p.id} sub={p.description} />
             {notes.length > 0 && (
-              <ul className="m-0 mb-3 flex list-none flex-col gap-1.5 p-0 text-[0.8rem] text-subdued">
+              <ul className="m-0 mb-3 flex list-none flex-col gap-1.5 p-0 text-ui text-subdued">
                 {notes.map((n) => (
                   <li
                     key={`${n.account ?? ''}:${n.detail ?? ''}`}
@@ -187,7 +178,7 @@ export function AppsList({ data }: { data: ListData }) {
                     <StateDot state={n.state === 'error' ? 'attention' : 'unknown'} />
                     <span>
                       {n.account !== null && (
-                        <b className="font-[560] text-foreground">{n.account}: </b>
+                        <b className="font-semibold text-foreground">{n.account}: </b>
                       )}
                       {n.detail}
                       {n.state !== 'error' && (
@@ -204,7 +195,7 @@ export function AppsList({ data }: { data: ListData }) {
               </ul>
             )}
             {entries.length > 0 && (
-              <ul className={APP_TABLE} aria-label={p.id}>
+              <ul className={TABLE} aria-label={p.id}>
                 <SiteTableHead />
                 {entries.map((e) => (
                   <ExternalRow key={e.id} entry={e} />

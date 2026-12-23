@@ -15,7 +15,7 @@ import { FOOT, MONO, NOTE, NotReadable } from './shared'
  * processor, graphics, memory — comes from its firmware through the agent,
  * and the catalog (lib/hardware/catalog.ts) adds a photograph and a sentence
  * where it recognises the model. What nothing in a PC reports — the case,
- * the cooler, the supply — is CHOSEN on Settings › Machines, from the same
+ * the cooler, the supply — is CHOSEN on Devices › Add and manage, from the same
  * catalog, and drawn here with its photo and spec; unchosen, the board says
  * where to choose it rather than showing a stock picture of "a case".
  * A laptop is its own case, cooler and supply, so those boards give way to
@@ -97,7 +97,6 @@ function BoardPanel({ f }: { f: BuildFacts }) {
   return (
     <Board
       title={mac ? 'Logic board' : 'Motherboard'}
-      icon="hash"
       span={4}
       aside={
         <span className={NOTE}>
@@ -142,7 +141,6 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Processor"
-      icon="◈"
       span={4}
       aside={<span className={NOTE}>{temp(t.cpu.temperature_c)}</span>}
     >
@@ -182,13 +180,12 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
 function CoolingPanel({ f }: { f: BuildFacts }) {
   const { node, m, first, soldered, laptop, memPart, chosenCooler } = f
   return laptop ? (
-    <Board title="Memory" icon="rows" span={4} aside={<span className={NOTE}>on the package</span>}>
+    <Board title="Memory" span={4} aside={<span className={NOTE}>on the package</span>}>
       <MemoryFacts m={m} first={first} soldered={soldered} memPart={memPart} />
     </Board>
   ) : (
     <ChosenBoard
       title="Cooling"
-      icon="❋"
       kind="cooler"
       part={chosenCooler}
       node={node}
@@ -203,7 +200,6 @@ function MemoryPanel({ f }: { f: BuildFacts }) {
     !laptop && (
       <Board
         title="Memory"
-        icon="rows"
         span={4}
         aside={
           <span className={NOTE}>

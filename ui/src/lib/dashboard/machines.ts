@@ -8,7 +8,7 @@ import type { DesiredSync } from '../../host/controller/nodes'
 import type { SessionHostLine } from '../../host/session-host'
 import type { NodeRow } from '../repo/nodes'
 
-// The other machines, as Settings › Machines lists them — here rather than
+// The other machines, as Devices › Add and manage lists them — here rather than
 // in a module's data tree because Settings is a route, not a dashboard
 // module, and it reaches the box the way the module loaders do, through a
 // Ctx.

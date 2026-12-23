@@ -27,7 +27,7 @@ mod box_providers;
 pub(in crate::service) mod gateway;
 pub(super) mod head;
 mod models;
-/// Settings › Features: per-machine features and model aliases (wave 6.6.6).
+/// Devices › What each does: per-machine features and model aliases (wave 6.6.6).
 pub(super) mod placement;
 /// The machine report, and the box's own Motherboard fill (daily/inputs/releases.rs).
 pub(super) mod system;

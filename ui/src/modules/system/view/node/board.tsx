@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
+import { OutIcon } from '../../../../components/out-icon'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../../components/table'
 import { TableSection } from '../../../../components/table-section'
@@ -77,15 +78,13 @@ function boardFacts({ info }: { info: BoardInfo }) {
 
 type BoardFacts = NonNullable<ReturnType<typeof boardFacts>>
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 function TheBoardBoard({ f }: { f: BoardFacts }) {
   const { info, r, part, revision } = f
   return (
     <Board
       title="The board"
-      icon="hash"
       span={4}
       aside={
         <span className={NOTE}>
@@ -129,18 +128,13 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
 function FirmwareBoard({ f }: { f: BoardFacts }) {
   const { info, r, newest, verdict } = f
   return (
-    <Board
-      title="Firmware"
-      icon="◈"
-      span={8}
-      aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
-    >
+    <Board title="Firmware" span={8} aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}>
       {/* The focal point: where the firmware is, and where the maker is. */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] text-muted-foreground">running → newest</span>
+        <span className="text-note text-muted-foreground">running → newest</span>
         <p className={HEADLINE}>
           {r.running ?? info.bios.version ?? DASH}
-          <span className="mx-2.5 text-muted-foreground [font-weight:400]">→</span>
+          <span className="mx-2.5 text-muted-foreground font-normal">→</span>
           <span
             className={
               r.behind !== null && r.behind > 0 ? 'text-foreground' : 'text-muted-foreground'
@@ -222,7 +216,7 @@ function FirmwareBoard({ f }: { f: BoardFacts }) {
    title already counts the newer ones, so no row says "newer" — only the
    running one is marked, as the line the rest are measured from. */
 const REL_GRID = cn(
-  'grid items-start gap-x-6 px-5',
+  'grid items-start gap-x-6',
   'grid-cols-[5rem_6rem_minmax(0,1fr)_6rem]',
   '@max-[40rem]/table:grid-cols-[5rem_minmax(0,1fr)_5rem]',
 )
@@ -273,7 +267,7 @@ function Panel({ f }: { f: BoardFacts }) {
                 <span
                   className={cn(
                     MONO_FACE,
-                    'text-[0.8rem]',
+                    'text-ui',
                     running ? 'text-muted-foreground' : 'text-foreground',
                   )}
                 >
@@ -285,7 +279,7 @@ function Panel({ f }: { f: BoardFacts }) {
               {rel.notes.length === 0 ? (
                 <span className={CELL_QUIET}>no note in the package</span>
               ) : (
-                <span className="flex min-w-0 flex-col gap-0.5 text-[0.8rem] text-subdued leading-[1.5]">
+                <span className="flex min-w-0 flex-col gap-0.5 text-ui text-subdued">
                   {rel.notes.map((n) => (
                     <span key={n}>{n}</span>
                   ))}
@@ -301,7 +295,7 @@ function Panel({ f }: { f: BoardFacts }) {
                     rel="noreferrer"
                     className="text-muted-foreground no-underline hover:text-foreground"
                   >
-                    {bytes(rel.sizeBytes)} ↗
+                    {bytes(rel.sizeBytes)} <OutIcon />
                   </a>
                 )}
               </span>

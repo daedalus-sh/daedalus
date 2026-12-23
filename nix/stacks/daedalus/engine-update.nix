@@ -5,7 +5,7 @@
 # pinned by rev in its flake.lock, and nothing moves that pin on its own: the
 # weekly upgrade names the inputs it touches and the engine is not one of
 # them (platform/autoupgrade). This is the deliberate move, done the way
-# System › Updates moves an image — the app asks the root helper, and this
+# Server › Updates moves an image — the app asks the root helper, and this
 # unit fast-forwards the engine clone, asks nix to re-resolve the input,
 # builds, commits the lock, switches, verifies that the control plane answers
 # again, reverts if it does not, and pushes.

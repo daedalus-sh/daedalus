@@ -13,7 +13,7 @@ import { AliasRow } from './feature-aliases'
 import { Histories } from './feature-histories'
 import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from './shared'
 
-// Settings › Features (wave 6.6.6). What each machine may offer: the fleet's
+// Devices › What each does (wave 6.6.6). What each machine may offer: the fleet's
 // default, this machine's override and what the machine refuses itself
 // (local refusal wins, whatever the box asks); the box's own features as
 // their modules stand; and each model alias: which machine the plan chooses,
@@ -24,7 +24,7 @@ import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from './shared'
 // model is shown, never served, and a machine that comes back after a move
 // stays unassigned.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function FeatureCell({
   feature,
@@ -44,7 +44,7 @@ function FeatureCell({
     run(() => saveNodePolicyFn({ data: patch }))
   }
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-[0.8rem]">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-ui">
       <span className="min-w-44 text-foreground">{feature.label}</span>
       <Chip tone={f.effective && !f.refused ? 'ok' : 'muted'}>{f.effective ? 'on' : 'off'}</Chip>
       {f.override === null ? (
@@ -56,11 +56,7 @@ function FeatureCell({
       {acknowledged === false && <Chip tone="muted">not yet reported back</Chip>}
       <span className="ml-auto flex gap-1">
         {feature.key === 'santree' && !f.effective ? (
-          <Link
-            className="text-[0.8rem] underline"
-            to="/settings"
-            search={santreeConfirm(machine.id)}
-          >
+          <Link className="text-ui underline" to="/settings" search={santreeConfirm(machine.id)}>
             Turn on…
           </Link>
         ) : (
@@ -74,7 +70,7 @@ function FeatureCell({
           </Button>
         )}
       </span>
-      {error !== null && <span className="w-full text-danger">{error}</span>}
+      {error !== null && <span className="w-full text-danger-ink">{error}</span>}
     </li>
   )
 }
@@ -173,7 +169,7 @@ export function Features({
         aside={<>{String(placement.machines.length)} machines</>}
         body={
           placement.machines.length === 0 ? (
-            <p className={`${NOTE_SHOWN} px-5 py-4`}>No approved machine yet.</p>
+            <p className={`${NOTE_SHOWN} py-4`}>No approved machine yet.</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {placement.machines.map((m) => (
@@ -221,7 +217,7 @@ export function Features({
         aside={<>{String(placement.aliases.length)} aliases</>}
         body={
           placement.aliases.length === 0 ? (
-            <p className={`${NOTE_SHOWN} px-5 py-4`}>No machine offers a model yet.</p>
+            <p className={`${NOTE_SHOWN} py-4`}>No machine offers a model yet.</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {placement.aliases.map((a) => (
@@ -238,12 +234,12 @@ export function Features({
         }
       >
         {placement.gateway.error !== null && (
-          <p className={`${NOTE_SHOWN} text-danger`}>
+          <p className={`${NOTE_SHOWN} text-danger-ink`}>
             The gateway's routes could not be read: {placement.gateway.error}
           </p>
         )}
         {sync !== null && sync.error !== null && (
-          <p className={`${NOTE_SHOWN} text-danger`}>The last sync stopped: {sync.error}</p>
+          <p className={`${NOTE_SHOWN} text-danger-ink`}>The last sync stopped: {sync.error}</p>
         )}
         <p className={NOTE}>
           Only you move a name: a second machine offering the same model is listed, not served. When

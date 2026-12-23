@@ -34,7 +34,7 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
       aria-live="polite"
     >
       <AlertDescription>
-        <p className="m-0 flex flex-wrap items-center gap-x-2 font-mono text-[0.84rem]">
+        <p className="m-0 flex flex-wrap items-center gap-x-2 font-mono text-ui">
           {SETUP_STEPS.map((s, i) => (
             <span key={s} className="inline-flex items-center gap-x-2">
               {i > 0 && (
@@ -48,7 +48,7 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
                   i < at && 'text-subdued',
                   i === at && 'font-semibold text-foreground',
                   i > at && 'text-muted-foreground',
-                  i === at && setup.failed !== null && 'text-danger',
+                  i === at && setup.failed !== null && 'text-danger-ink',
                 )}
               >
                 {i === at && setup.failed !== null ? FAILED[setup.failed.what] : s}
@@ -76,7 +76,7 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
               <Link
                 to="/apps/$name/builds/$id"
                 params={{ name, id: setup.buildId }}
-                className="text-[0.82rem]"
+                className="text-ui"
               >
                 Build log →
               </Link>

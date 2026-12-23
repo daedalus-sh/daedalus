@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -71,7 +72,7 @@ export function N8nView({ data }: { data: Data['n8n'] }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={data.url} target="_blank" rel="noreferrer">
-              Open n8n ↗
+              Open n8n <OutIcon />
             </a>
           </Button>
         }
@@ -115,7 +116,6 @@ function RunsBoard({ f }: { f: N8nFacts }) {
   return (
     <Board
       title="Runs"
-      icon="⟳"
       span={8}
       aside={
         <span className={LIVE}>
@@ -189,12 +189,7 @@ function RunsBoard({ f }: { f: N8nFacts }) {
 function WorkflowsBoard({ f }: { f: N8nFacts }) {
   const { data, total, flows } = f
   return (
-    <Board
-      title="Workflows"
-      icon="panels"
-      span={4}
-      aside={<span className={NOTE}>runs, {total.days}d</span>}
-    >
+    <Board title="Workflows" span={4} aside={<span className={NOTE}>runs, {total.days}d</span>}>
       {flows.length === 0 ? (
         <p className={EMPTY}>{data.note ?? 'nothing has run in the window'}</p>
       ) : (
@@ -209,7 +204,7 @@ function WorkflowsBoard({ f }: { f: N8nFacts }) {
               max={flows[0]?.runs ?? 1}
               meta={
                 f.runs === 0 ? (
-                  <span className="text-danger">nothing in {total.days} days</span>
+                  <span className="text-danger-ink">nothing in {total.days} days</span>
                 ) : (
                   <>
                     {f.medianMs !== null && <span>{ms(f.medianMs)}</span>}
@@ -217,7 +212,9 @@ function WorkflowsBoard({ f }: { f: N8nFacts }) {
                         latency formatter tops out at minutes — a daily
                         schedule read "1440m 0s". */}
                     {f.everyMs !== null && <span>every {until(f.everyMs / 1000)}</span>}
-                    {f.failed > 0 && <span className="text-danger">{num(f.failed)} failed</span>}
+                    {f.failed > 0 && (
+                      <span className="text-danger-ink">{num(f.failed)} failed</span>
+                    )}
                     <span>{f.ago}</span>
                   </>
                 )

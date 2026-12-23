@@ -6,7 +6,7 @@
 // adds what firmware never carries: a photograph and a sentence. What the
 // machine cannot report — the case, the cooler, the power supply — nothing
 // in a PC will ever say, so those are CHOSEN: on the box, here; on a node,
-// on Settings › Machines, from the entries of that kind below.
+// on Devices › Add and manage, from the entries of that kind below.
 //
 // Every entry is one object holding the photo, the name and the spec: when a
 // part is replaced the edit is one entry, and a part whose photo and

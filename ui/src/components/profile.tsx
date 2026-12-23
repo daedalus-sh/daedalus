@@ -45,7 +45,7 @@ import { Chip } from './viz'
 // that lands at once — no draft, no Apply bar, nothing rebuilds. The one thing
 // about the operator nix owns, the Linux account, keeps its own read-only card.
 
-const INPUT = 'md:text-[0.86rem]'
+const INPUT = 'md:text-ui'
 
 export function ProfilePage({
   operator,
@@ -234,14 +234,12 @@ function Identity({
           alt={name}
           width={112}
           height={112}
-          className="size-28 flex-none rounded-full border border-hairline object-cover"
+          className="size-28 flex-none rounded-full object-cover"
         />
         <div className="flex min-w-0 flex-col gap-1 max-sm:items-center">
-          <h2 className="m-0 truncate text-[1.4rem] leading-tight tracking-[-0.02em] [font-weight:600]">
-            {name}
-          </h2>
-          <p className="m-0 truncate text-[0.875rem] text-subdued">{p.username}</p>
-          {p.email !== '' && <p className="m-0 truncate text-[0.875rem] text-subdued">{p.email}</p>}
+          <h2 className="m-0 truncate text-[1.4rem] leading-tight font-semibold">{name}</h2>
+          <p className="m-0 truncate text-ui text-subdued">{p.username}</p>
+          {p.email !== '' && <p className="m-0 truncate text-ui text-subdued">{p.email}</p>}
           {(p.isAdmin || p.groups.length > 0) && (
             <div className="mt-1.5 flex flex-wrap gap-1.5 max-sm:justify-center">
               {p.isAdmin && <Chip tone="ok">Pocket ID admin</Chip>}
@@ -342,7 +340,7 @@ function TextInner({
   return (
     <Field invalid={error !== null} className={cn('gap-1.5', className)}>
       <div className="flex items-baseline justify-between gap-2">
-        <FieldLabel htmlFor={id} className="font-medium text-subdued text-[0.8rem]">
+        <FieldLabel htmlFor={id} className="font-medium text-subdued text-ui">
           {label}
         </FieldLabel>
         {saving && <span className={ASIDE}>Saving…</span>}
@@ -365,12 +363,10 @@ function TextInner({
         }}
       />
       {error !== null ? (
-        <FieldError className="text-[0.75rem]">{error}</FieldError>
+        <FieldError className="text-note">{error}</FieldError>
       ) : (
         hint !== undefined && (
-          <FieldDescription className="text-[0.75rem] text-muted-foreground">
-            {hint}
-          </FieldDescription>
+          <FieldDescription className="text-note text-muted-foreground">{hint}</FieldDescription>
         )
       )}
     </Field>

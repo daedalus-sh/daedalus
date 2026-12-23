@@ -29,10 +29,10 @@ import { SECTION_EXPLAIN, TabSection } from './section'
        same nothing. */
 
 const FIELD = INPUT_ROW
-const SMALL_BTN = 'h-auto flex-none rounded-[7px] px-2 py-1 text-[0.72rem] leading-none'
+const SMALL_BTN = 'h-auto flex-none rounded-md px-2 py-1 text-note leading-none'
 /** Name · when it was set · the row's actions. */
 const SECRET_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,18rem)_minmax(0,1fr)_11rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_11rem]',
 )
@@ -60,7 +60,6 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
   return (
     <TabSection
       title="Operator secrets"
-      label="Operator secrets"
       note={
         <>
           Write-only: sealed into <code>site/vault/apps/{app}-env.sops</code>, never read back.
@@ -95,14 +94,14 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
       </p>
 
       {answer !== null && answer.outcome !== 'done' && (
-        <Alert className="mb-4 border-danger/35 bg-danger/7">
+        <Alert variant="destructive" className="mb-4">
           <AlertDescription>
             {answer.detail === '' ? `the write ${answer.outcome}` : answer.detail}
           </AlertDescription>
         </Alert>
       )}
       {answer !== null && answer.outcome === 'done' && answer.detail !== '' && (
-        <Alert className="mb-4 border-info/35 bg-info/7 text-subdued">
+        <Alert className="mb-4">
           <AlertDescription>{answer.detail}</AlertDescription>
         </Alert>
       )}
@@ -122,7 +121,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
         )}
         {keys.map((k) => (
           <li className={cn(SECRET_GRID, TABLE_ROW)} key={k.key}>
-            <code className="min-w-0 font-mono text-[0.78rem] text-foreground [overflow-wrap:anywhere]">
+            <code className="min-w-0 font-mono text-note text-foreground [overflow-wrap:anywhere]">
               {k.key}
             </code>
             {form === k.key ? (
@@ -203,7 +202,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
           </li>
         ))}
         {form === '' && (
-          <li className={cn(TABLE_ROW, 'px-5 py-3')}>
+          <li className={cn(TABLE_ROW, 'py-3')}>
             <SecretForm
               app={app}
               fixedKey={null}
@@ -297,7 +296,7 @@ function SecretForm({
       >
         Cancel
       </Button>
-      {keyBad !== null && <span className="text-[0.75rem] text-danger">{keyBad}</span>}
+      {keyBad !== null && <span className="text-note text-danger-ink">{keyBad}</span>}
     </form>
   )
 }
@@ -308,7 +307,7 @@ function SecretForm({
 export const ENV_TABLE = TABLE
 
 export const ENV_ROW = cn(
-  'grid items-center gap-x-6 gap-y-1 px-5',
+  'grid items-center gap-x-6 gap-y-1',
   'grid-cols-[minmax(0,18rem)_minmax(0,1fr)]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)]',
 )

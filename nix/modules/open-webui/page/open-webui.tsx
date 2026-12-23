@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -62,7 +63,7 @@ export function OpenWebUiView({ data }: { data: Data['openWebui'] }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={data.url} target="_blank" rel="noreferrer">
-              Open the chat ↗
+              Open the chat <OutIcon />
             </a>
           </Button>
         }
@@ -95,7 +96,7 @@ export function OpenWebUiView({ data }: { data: Data['openWebui'] }) {
 /* Name, then what it is: a model's id, a tool server's own description, a
    knowledge base's file count. The kind is the group, not a chip per row. */
 const REACH_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)]',
 )
@@ -175,13 +176,13 @@ function ReachGroup({ title, rows }: { title: string; rows: Data['openWebui']['r
             >
               {r.name}
             </span>
-            <p className={cn(PHONE_SUB, r.flag && 'text-danger')}>{r.detail}</p>
+            <p className={cn(PHONE_SUB, r.flag && 'text-danger-ink')}>{r.detail}</p>
           </div>
           <span
             className={cn(
               r.kind === 'model' ? CELL_MONO : CELL_QUIET,
               'truncate @max-[38rem]/table:hidden',
-              r.flag && 'text-danger',
+              r.flag && 'text-danger-ink',
             )}
             title={r.detail}
           >

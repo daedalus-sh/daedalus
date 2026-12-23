@@ -2,6 +2,7 @@
 // table — the app and its relay, then the agent tools one build makes.
 
 import { QuietState, SECTION_SPAN } from '@daedalus/ui/components/modules/parts'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import {
   CELL_MONO,
   CELL_NAME,
@@ -24,7 +25,7 @@ type Record_ = Data
 /* The piece, the version it runs (with its state beside it when there is
    one), and where it answers. The address gives way first. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]',
   '@max-[44rem]/table:grid-cols-1 @max-[44rem]/table:gap-y-1',
 )
@@ -51,16 +52,14 @@ function PieceRow({ p }: { p: Piece }) {
       <div className="min-w-0">
         <div className={CELL_NAME}>{p.name}</div>
         {p.pkg !== undefined && (
-          <p className="m-0 text-[0.78rem] text-muted-foreground/85">
-            <span className="font-mono text-[0.7rem]">{p.pkg}</span>
+          <p className="m-0 text-note text-muted-foreground">
+            <span className="font-mono text-axis">{p.pkg}</span>
             {p.detail !== undefined && <> · {p.detail}</>}
           </p>
         )}
       </div>
       <span className="flex min-w-0 items-center gap-2.5">
-        <span
-          className={cn(CELL_MONO, 'flex-none text-[0.78rem] whitespace-nowrap text-foreground')}
-        >
+        <span className={cn(CELL_MONO, 'flex-none text-note whitespace-nowrap text-foreground')}>
           {p.version ?? DASH}
         </span>
         {p.state}
@@ -132,7 +131,7 @@ export function PiecesBoard({ d }: { d: Record_ }) {
           target="_blank"
           rel="noreferrer"
         >
-          {d.agents.library.url} ↗
+          {d.agents.library.url} <OutIcon />
         </a>
       ),
       addr: d.agents.library.url,

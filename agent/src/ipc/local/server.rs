@@ -199,7 +199,7 @@ pub(super) fn settings_set(
             .ok_or_else(|| {
                 ApiError::new(
                     ErrorCode::Unsupported,
-                    "turn santree on in Settings › Machines (the box has not told this machine \
+                    "turn santree on in Devices › Add and manage (the box has not told this machine \
                      its app's address, so it knows no page to open)",
                 )
             })?;

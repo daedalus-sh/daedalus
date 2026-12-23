@@ -5,7 +5,7 @@ import { Ago } from '../../../../components/ago'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
 import { Board, Chip, Facts } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
-import { DASH, duration, num, rate, text } from '../../../../lib/format'
+import { bytes, DASH, duration, num, rate, text } from '../../../../lib/format'
 import { linkWords } from '../../../../lib/node-link'
 import { PROVIDER_NAME, type ProviderKind } from '../../../../lib/providers/kinds'
 import type { HostFacts } from './host'
@@ -15,7 +15,7 @@ import { AgentUpdate } from './updates'
 export function MachineBoard({ f }: { f: HostFacts }) {
   const { node, t, status, mark, machinePart } = f
   return (
-    <Board title="The machine" icon="▣" span={4}>
+    <Board title="The machine" span={4}>
       <div className={PART}>
         {machinePart !== null ? (
           <PartPhoto part={machinePart} />
@@ -56,7 +56,7 @@ export function MachineBoard({ f }: { f: HostFacts }) {
 export function RunningBoard({ f }: { f: HostFacts }) {
   const { node, t, status } = f
   return (
-    <Board title="Running" icon="▣" span={4}>
+    <Board title="Running" span={4}>
       <Facts
         rows={[
           { k: 'Uptime', v: duration(status.os_uptime_secs) },
@@ -73,7 +73,7 @@ export function RunningBoard({ f }: { f: HostFacts }) {
             k: node.os === 'macos' ? 'Jobs failing' : 'Services down',
             v:
               t.services.length > 0 ? (
-                <span className="text-danger">{num(t.services.length)}</span>
+                <span className="text-danger-ink">{num(t.services.length)}</span>
               ) : (
                 // Healthy is a quiet word; the count it is out of says what
                 // "none" covered.
@@ -111,7 +111,6 @@ export function ServicesBoard({ f }: { f: HostFacts }) {
             ? 'Failing jobs'
             : 'Services down'
       }
-      icon="⚑"
       span={12}
       aside={
         t.services.length === 0 ? (
@@ -156,7 +155,6 @@ export function NetworkBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Network"
-      icon="⇵"
       span={4}
       aside={<span className={NOTE}>{num(t.network.length)} up</span>}
     >
@@ -177,7 +175,7 @@ export function NetworkBoard({ f }: { f: HostFacts }) {
       <p className={CAPTION}>
         Bytes per second since the previous sample, on the interfaces that are up. Since boot:{' '}
         {t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0) > 0
-          ? `${num(Math.round(t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0) / 1e9))} GB in, ${num(Math.round(t.network.reduce((s, n) => s + (n.tx_bytes ?? 0), 0) / 1e9))} GB out`
+          ? `${bytes(t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0))} in, ${bytes(t.network.reduce((s, n) => s + (n.tx_bytes ?? 0), 0))} out`
           : DASH}
         .
       </p>
@@ -190,7 +188,6 @@ export function ProvidersBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Providers"
-      icon="◈"
       span={f.t.battery === null ? 8 : 4}
       aside={
         providers === null ? (
@@ -251,7 +248,6 @@ export function AgentBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Agent"
-      icon="◎"
       span={12}
       aside={
         status.restart_pending ? (
@@ -292,7 +288,7 @@ export function AgentBoard({ f }: { f: HostFacts }) {
         are signed by its key, the agent verifies the signature and swaps its own binary within ten
         minutes, or now from the button. Every switch for this machine is on{' '}
         <Link to="/settings" search={{ tab: 'machines' }}>
-          Settings › Machines
+          Devices › Add and manage
         </Link>
         , and its Claude remote control on{' '}
         <Link

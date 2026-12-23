@@ -29,13 +29,13 @@ const SHOWN = 12
  * the time joins them, leaving the caller and the outcome.
  */
 const GRID =
-  'grid items-start gap-x-5 px-5 grid-cols-[7.5rem_minmax(0,1.1fr)_minmax(0,1fr)_4.5rem_minmax(0,1.3fr)_4.5rem] @max-[56rem]/table:grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] @max-[56rem]/table:gap-x-3 @max-[56rem]/table:[&>.wide]:hidden @max-[36rem]/table:grid-cols-[minmax(0,1fr)_4.5rem] @max-[36rem]/table:[&>.when]:hidden'
+  'grid items-start gap-x-5 grid-cols-[7.5rem_minmax(0,1.1fr)_minmax(0,1fr)_4.5rem_minmax(0,1.3fr)_4.5rem] @max-[56rem]/table:grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] @max-[56rem]/table:gap-x-3 @max-[56rem]/table:[&>.wide]:hidden @max-[36rem]/table:grid-cols-[minmax(0,1fr)_4.5rem] @max-[36rem]/table:[&>.when]:hidden'
 
 const NARROW = 'hidden @max-[56rem]/table:block'
 const PHONE = 'hidden @max-[36rem]/table:inline'
 
 /** An identifier on one line, cut with an ellipsis: the whole of it is on the hover. */
-const ID_MONO = 'min-w-0 truncate py-1 font-mono text-[0.72rem] text-muted-foreground'
+const ID_MONO = 'min-w-0 truncate py-1 font-mono text-note text-muted-foreground'
 
 export function DeliveriesTable({
   log,
@@ -102,12 +102,12 @@ export function DeliveriesTable({
 
 function Caller({ d }: { d: RelayDelivery }) {
   return (
-    <span className="block truncate font-mono text-[0.76rem] text-foreground" title={d.unit}>
+    <span className="block truncate font-mono text-note text-foreground" title={d.unit}>
       {d.about === null ? (
         unitName(d.unit)
       ) : (
         <>
-          {d.about} <span className="font-sans text-[0.75rem] text-muted-foreground">failed</span>
+          {d.about} <span className="font-sans text-note text-muted-foreground">failed</span>
         </>
       )}
     </span>
@@ -137,8 +137,8 @@ function Row({ d, current }: { d: RelayDelivery; current: boolean }) {
         {d.error !== null && (
           <span
             className={cn(
-              'text-[0.75rem] [overflow-wrap:break-word]',
-              current ? 'text-danger/90' : 'text-muted-foreground',
+              'text-note [overflow-wrap:break-word]',
+              current ? 'text-danger-ink/90' : 'text-muted-foreground',
             )}
           >
             {d.error}

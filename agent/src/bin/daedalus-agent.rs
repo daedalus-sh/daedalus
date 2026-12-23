@@ -372,7 +372,7 @@ fn pair(args: &[String]) -> Result<()> {
     let (pairing, _) = daedalus_agent::node::pair::parse_args(args)?;
     let Some(p) = pairing else {
         bail!(
-            "--pin is required: the controller key from Settings › Machines, as in\n  {}",
+            "--pin is required: the controller key from Devices › Add and manage, as in\n  {}",
             daedalus_agent::node::pair::command_line("<key>", None)
         );
     };

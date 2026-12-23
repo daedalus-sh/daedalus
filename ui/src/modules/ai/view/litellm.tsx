@@ -1,4 +1,5 @@
 import { ServiceLogs } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
@@ -55,7 +56,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={`${data.url}/ui`} target="_blank" rel="noreferrer">
-              Open the admin UI ↗
+              Open the admin UI <OutIcon />
             </a>
           </Button>
         }
@@ -84,7 +85,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
 
         <Changelog gap={gap} span={12} />
 
-        <Board title="Logs" icon="logs" span={12}>
+        <Board title="Logs" span={12}>
           <ServiceLogs source={{ container: 'litellm' }} title="LiteLLM logs" />
         </Board>
 

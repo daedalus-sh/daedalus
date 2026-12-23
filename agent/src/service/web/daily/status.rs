@@ -81,8 +81,7 @@ impl Target {
                     label: format!("Not answering: {}", down.join(", ")),
                 }
             };
-            let merged = badge.merge(badges.remove(&module.id));
-            badges.insert(module.id, merged);
+            badges.insert(module.id, badge);
         }
         json!(badges)
     }
@@ -126,19 +125,7 @@ struct Badge {
     tone: Tone,
     label: String,
 }
-impl Badge {
-    fn merge(mut self, other: Option<Self>) -> Self {
-        let Some(other) = other else { return self };
-        if other.tone > self.tone {
-            return other;
-        }
-        if other.tone != Tone::Ok {
-            self.label.push_str(" · ");
-            self.label.push_str(&other.label)
-        }
-        self
-    }
-}
+impl Badge {}
 
 type Dot = Option<bool>;
 // Require all expected identities. Unrelated or duplicate jobs cannot
@@ -238,10 +225,10 @@ mod tests {
         assert_eq!(all([Some(false), None]), None);
     }
     #[test]
-    fn tab_dots_keep_unknowns_and_rail_ignores_off_and_merges_warnings() {
+    fn tab_dots_keep_unknowns_and_rail_ignores_off_and_keeps_warnings() {
         let rows = observations(json!([{"field":"probe","label":"x","value":0}]));
         let facts = || {
-            serde_json::from_value(json!({"kind":"rail-","vpn":[],"produced":{"ai":{"tone":"warn","label":"Offline"}},"modules":[{"id":"ai","tabs":[
+            serde_json::from_value(json!({"kind":"rail-","vpn":[],"produced":{"ai/providers":{"tone":"warn","label":"Offline"}},"modules":[{"id":"ai","tabs":[
             {"id":"first","label":"One","probes":["x"],"off":false},
             {"id":"second","label":"Two","probes":["x"],"off":true},
             {"id":"third","label":"Three","probes":["x","y"],"off":false}
@@ -249,7 +236,7 @@ mod tests {
         };
         assert_eq!(
             Target::Rail.render(facts(), &rows),
-            json!({"ai":{"tone":"bad","label":"Not answering: One · Offline"}})
+            json!({"ai":{"tone":"bad","label":"Not answering: One"},"ai/providers":{"tone":"warn","label":"Offline"}})
         );
         assert_eq!(
             Target::Tabs("ai".into()).render(facts(), &rows),
@@ -257,7 +244,7 @@ mod tests {
         );
         assert_eq!(
             Target::Rail.render(facts(), &Projection::default()),
-            json!({"ai":{"tone":"warn","label":"Offline"}})
+            json!({"ai/providers":{"tone":"warn","label":"Offline"}})
         );
     }
 }

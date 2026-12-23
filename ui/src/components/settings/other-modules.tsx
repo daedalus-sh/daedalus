@@ -9,7 +9,7 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono, NOTE, Section } from './shared'
 
-// Settings › Infrastructure › Other modules (wave 6.6.7): the switches no
+// Server › System › Who does what › Other modules (wave 6.6.7): the switches no
 // other screen holds. An app, connector or package is installed and removed
 // in the catalog, and a role's provider is switched on its role row; what is
 // left (an exporter, a sidecar, a feature with no role) is a row here, with
@@ -22,7 +22,7 @@ import { Mono, NOTE, Section } from './shared'
 
 /** Module, where it answers, the cog, the switch — head and rows alike. */
 const GRID =
-  'grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_2rem_3.5rem] items-center gap-x-6 px-5 @max-[40rem]/table:grid-cols-[minmax(0,1fr)_2rem_3.5rem]'
+  'grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_2rem_3.5rem] items-center gap-x-6 @max-[40rem]/table:grid-cols-[minmax(0,1fr)_2rem_3.5rem]'
 /** The column that steps away on a narrow table. */
 const STEP = '@max-[40rem]/table:hidden'
 /** What the stepped-away column holds, drawn under the name instead. */
@@ -43,7 +43,7 @@ function Host({ name }: { name: string }) {
   return (
     <span>
       <span className="text-subdued">{name.slice(0, dot)}</span>
-      <span className="text-muted-foreground/60">{name.slice(dot)}</span>
+      <span className="text-muted-foreground">{name.slice(dot)}</span>
     </span>
   )
 }
@@ -52,7 +52,7 @@ function Host({ name }: { name: string }) {
 function Where({ m }: { m: ModuleSwitch }) {
   if (m.hostnames.length > 0) {
     return (
-      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-[0.78rem]">
+      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-note">
         {m.hostnames.map((h) => (
           <Host key={h} name={h} />
         ))}
@@ -79,7 +79,7 @@ function Row({ m }: { m: ModuleSwitch }) {
           {m.id}
         </Mono>
         {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
-        {refused !== null && <span className="text-[0.78rem] text-danger">{refused}</span>}
+        {refused !== null && <span className="text-note text-danger-ink">{refused}</span>}
         {/* Where it answers, when the column for it has no room (a phone). */}
         <span className={cn('hidden basis-full', SHOW_STEPPED, !on && 'opacity-60')}>
           <Where m={m} />
@@ -136,11 +136,9 @@ export function OtherModules({ rows }: { rows: ModuleSwitch[] }) {
           }
         >
           <p className={NOTE}>
-            A switch is a line in site.json, <Mono>modules.enabled</Mono>, and lands on the next
-            Apply: the module's containers stop, its hostnames stop answering, its tab stays in the
-            rail greyed, its data stays under the state root. Off is one Apply from on again. The
-            cog holds the rest: where each hostname answers, and whether the tunnel carries it (
-            <Mono>modules.web</Mono>).
+            A switch waits for the next Apply. Then what it runs stops, its addresses stop answering
+            and its page leaves the bar; its data stays, and it can be switched on again. The cog
+            holds the rest: where each address answers, and whether the tunnel carries it.
           </p>
         </Section>
       )}

@@ -9,6 +9,7 @@ import { DASH } from '../../lib/format'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { Ago } from '../ago'
+import { OutIcon } from '../out-icon'
 import {
   CELL_MONO,
   CELL_QUIET,
@@ -29,18 +30,18 @@ type Github = Builder['github']
 
 /** Event · outcome · when. */
 const DELIVERY_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,14rem)_6rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
 /** Build · state · check run · deployment · reported. */
 const REPORT_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_7rem_6rem_6.5rem_7rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_7rem]',
 )
 const REPORT_WIDE = '@max-[40rem]/table:hidden'
-const LINK_CELL = 'relative z-10 text-[0.78rem] text-muted-foreground hover:text-foreground'
+const LINK_CELL = 'relative z-10 text-note text-muted-foreground hover:text-foreground'
 
 export function GithubSection({ g }: { g: Github }) {
   const site = useSite()
@@ -48,7 +49,7 @@ export function GithubSection({ g }: { g: Github }) {
   const instOk = inst !== null && inst.state === 'ok' && !inst.stale
   return (
     <>
-      <TabSection title="GitHub" label="GitHub">
+      <TabSection title="GitHub">
         <p className={cn(FOOT, 'mb-3')}>
           Pushes reach the box through the App’s webhook; a delivery with a bad signature is refused
           before anything reads it. Each build reports back as a check run, and a live one as a
@@ -84,11 +85,7 @@ export function GithubSection({ g }: { g: Github }) {
         </StatStrip>
       </TabSection>
 
-      <TabSection
-        title="Webhook deliveries"
-        label="Webhook deliveries"
-        note="A week’s worth is kept."
-      >
+      <TabSection title="Webhook deliveries" note="A week’s worth is kept.">
         <ul className={TABLE} aria-label="Webhook deliveries">
           {g.deliveries.length === 0 ? (
             <li className={TABLE_EMPTY}>None kept.</li>
@@ -122,7 +119,7 @@ export function GithubSection({ g }: { g: Github }) {
         </ul>
       </TabSection>
 
-      <TabSection title="Reported back" label="Reported back">
+      <TabSection title="Reported back">
         <ul className={TABLE} aria-label="Reported back">
           {g.reported.length === 0 ? (
             <li className={TABLE_EMPTY}>No build has posted a check run yet.</li>
@@ -142,12 +139,12 @@ export function GithubSection({ g }: { g: Github }) {
                     params={{ name: b.app, id: b.id }}
                     className={cn(TABLE_LINK, 'flex min-w-0 items-baseline gap-2 pr-3')}
                   >
-                    <span className="truncate text-foreground [font-weight:560]">{b.app}</span>
+                    <span className="truncate text-foreground font-semibold">{b.app}</span>
                     <code className={CELL_MONO}>{sha7(b.sha)}</code>
                   </Link>
                   <span>
                     {b.state === 'succeeded' ? (
-                      <span className="text-[0.78rem] text-muted-foreground">succeeded</span>
+                      <span className="text-note text-muted-foreground">succeeded</span>
                     ) : (
                       <BuildStateChip state={b.state} />
                     )}
@@ -160,7 +157,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        check run ↗
+                        check run <OutIcon />
                       </a>
                     )}
                   </span>
@@ -172,13 +169,13 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        deployment ↗
+                        deployment <OutIcon />
                       </a>
                     )}
                   </span>
                   <span
                     className={cn(
-                      'text-[0.78rem]',
+                      'text-note',
                       REPORT_WIDE,
                       b.reported ? 'text-muted-foreground' : 'text-foreground',
                     )}
@@ -186,7 +183,7 @@ export function GithubSection({ g }: { g: Github }) {
                     {b.reported ? 'reported' : 'not reported'}
                   </span>
                   {/* The columns that step away on a phone: links and status in a line. */}
-                  <span className="col-span-full hidden flex-wrap gap-x-3 text-[0.72rem] text-muted-foreground @max-[40rem]/table:flex">
+                  <span className="col-span-full hidden flex-wrap gap-x-3 text-note text-muted-foreground @max-[40rem]/table:flex">
                     {b.checkRunId !== null && (
                       <a
                         className="relative z-10"
@@ -194,7 +191,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        check run ↗
+                        check run <OutIcon />
                       </a>
                     )}
                     {b.deploymentId !== null && (
@@ -204,7 +201,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        deployment ↗
+                        deployment <OutIcon />
                       </a>
                     )}
                     <span className={b.reported ? undefined : 'text-foreground'}>

@@ -46,20 +46,20 @@ export const RANKS = 'm-0 flex list-none flex-col gap-0.5 p-0'
    a fraction of the ink. */
 export const ITEMS = 'm-0 flex list-none flex-col p-0'
 export const ITEM =
-  'flex min-w-0 items-center gap-2 px-0.5 py-2 text-[0.8rem] not-first:border-t not-first:border-hairline'
+  'flex min-w-0 items-center gap-2 px-0.5 py-2 text-ui not-first:border-t not-first:border-hairline'
 /** The name takes the slack, so the detail is pushed right without a spacer. */
 export const ITEM_MAIN = 'min-w-0 flex-auto truncate text-foreground'
 /** Truncates too: a tool's own description of itself is a sentence, and one
     long row must not widen the panel. */
 export const ITEM_SIDE =
-  'min-w-0 max-w-[60%] flex-initial truncate text-[0.72rem] text-muted-foreground tabular-nums'
+  'min-w-0 max-w-[60%] flex-initial truncate text-note text-muted-foreground tabular-nums'
 export const ITEM_N = 'min-w-[1.4rem] text-right text-foreground tabular-nums'
 
 /* The exception a panel's main list cannot hold: keys that never got an
    answer, the runs that failed. Warn rather than bad — it is something to look
    into, not something that is currently broken. */
 export const REJECTED =
-  'm-0 rounded-xl border border-warning/30 bg-warning/[0.07] px-3 py-2 text-[0.8125rem] leading-[1.5] text-subdued [&_b]:font-semibold [&_b]:text-warning [&_b]:tabular-nums'
+  'm-0 rounded-2xl bg-raised px-4.5 py-3.5 text-ui text-subdued [&_b]:font-semibold [&_b]:text-warning-ink [&_b]:tabular-nums'
 
 /* ── a table with a heading ────────────────────────────────────────────────
    The house TableSection (components/table-section.tsx), with the two things
@@ -87,4 +87,4 @@ const SECTION_AIR = 'my-2 first:mt-0 last:mb-0'
 
 /** A phone-only second line in a table's first cell: what its hidden columns held. */
 export const PHONE_SUB =
-  'm-0 mt-0.5 hidden text-[0.75rem] text-muted-foreground [overflow-wrap:anywhere] @max-[38rem]/table:block'
+  'm-0 mt-0.5 hidden text-note text-muted-foreground [overflow-wrap:anywhere] @max-[38rem]/table:block'

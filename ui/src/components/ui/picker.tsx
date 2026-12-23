@@ -82,7 +82,7 @@ export function Picker({
     chosen !== undefined || value === ''
       ? groups
       : [{ label: 'Current', options: [{ value, label: value }] }, ...groups]
-  const itemClass = mono === true ? 'font-mono text-[0.8rem]' : undefined
+  const itemClass = mono === true ? 'font-mono text-ui' : undefined
 
   return (
     <Select

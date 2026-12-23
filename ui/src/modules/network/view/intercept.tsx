@@ -105,7 +105,6 @@ function TrafficBoard({ d }: { d: D }) {
   return (
     <Board
       title="Traffic"
-      icon="⇄"
       span={8}
       aside={
         <span className={LIVE}>
@@ -166,7 +165,6 @@ function TenantsBoard({ d }: { d: D }) {
   return (
     <Board
       title="Attached"
-      icon="panels"
       span={4}
       aside={<span className={NOTE}>{d.tenants.length} containers</span>}
     >
@@ -185,9 +183,9 @@ function TenantsBoard({ d }: { d: D }) {
                 {num(t.flows)} req{t.errors > 0 ? ` · ${num(t.errors)} failed` : ''}
               </span>
               {t.note !== '' && (
-                <span className="w-full text-[0.72rem] text-muted-foreground">{t.note}</span>
+                <span className="w-full text-note text-muted-foreground">{t.note}</span>
               )}
-              <span className="w-full text-[0.72rem] text-muted-foreground tabular-nums">
+              <span className="w-full text-note text-muted-foreground tabular-nums">
                 {t.lastSeen === null ? (
                   'no request since the proxy started'
                 ) : (
@@ -217,7 +215,6 @@ function RulesBoard({ d }: { d: D }) {
   return (
     <Board
       title="Rules"
-      icon="⑂"
       span={4}
       aside={
         <span className={NOTE}>
@@ -240,7 +237,7 @@ function RulesBoard({ d }: { d: D }) {
                 </span>
               )}
               {r.action !== '' && (
-                <span className="w-full text-[0.72rem] text-muted-foreground">{r.action}</span>
+                <span className="w-full text-note text-muted-foreground">{r.action}</span>
               )}
             </li>
           ))}
@@ -260,7 +257,6 @@ function HostsBoard({ d }: { d: D }) {
   return (
     <Board
       title="Where they go"
-      icon="◍"
       span={4}
       aside={<span className={NOTE}>{d.hosts.length} hosts</span>}
     >
@@ -283,14 +279,14 @@ function HostsBoard({ d }: { d: D }) {
 
 function CaBoard({ d }: { d: D }) {
   return (
-    <Board title="Certificate authority" icon="⛨" span={4}>
+    <Board title="Certificate authority" span={4}>
       <Facts
         rows={[
           { k: 'Subject', v: d.ca?.subject ?? DASH },
           { k: 'Expires', v: d.caExpires ?? DASH },
           {
             k: 'SHA-256',
-            v: <span className={cn(MONO, 'text-[0.7rem]')}>{d.ca?.fingerprint ?? DASH}</span>,
+            v: <span className={cn(MONO, 'text-axis')}>{d.ca?.fingerprint ?? DASH}</span>,
           },
         ]}
       />

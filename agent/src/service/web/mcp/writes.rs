@@ -749,7 +749,7 @@ pub(in crate::service::web) async fn enqueue(
         )
     } else {
         return Ok(Flow::Threw(format!(
-            "{container} has no pin on System › Updates."
+            "{container} has no pin on Server › Updates."
         )));
     };
     let (tag, lockstep, ceremony, major, updatable) = row;

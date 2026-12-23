@@ -44,15 +44,13 @@ export function NodeCommandButton({
       {said !== null ? (
         <span
           className={
-            error !== null
-              ? 'text-[0.75rem] text-destructive'
-              : 'text-[0.75rem] text-muted-foreground'
+            error !== null ? 'text-note text-danger-ink' : 'text-note text-muted-foreground'
           }
         >
           {said}
         </span>
       ) : (
-        note !== undefined && <span className="text-[0.75rem] text-muted-foreground">{note}</span>
+        note !== undefined && <span className="text-note text-muted-foreground">{note}</span>
       )}
     </span>
   )

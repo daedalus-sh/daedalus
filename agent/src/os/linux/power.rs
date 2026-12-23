@@ -15,7 +15,7 @@
 //! suspend`) for as long as the box's policy says "keep awake" — unlike
 //! Windows' and macOS's holds, which only stop the idle timer. `idle` alone
 //! would not do: GNOME's idle suspend goes through logind's sleep, not its
-//! idle lock. Turning the policy off on Settings › Machines releases the
+//! idle lock. Turning the policy off on Devices › Add and manage releases the
 //! lock at once, and suspend works again.
 
 use std::io::Read;

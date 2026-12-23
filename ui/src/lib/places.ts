@@ -1,0 +1,389 @@
+import type { NavigateOptions } from '@tanstack/react-router'
+import {
+  Activity,
+  ArrowDownToLine,
+  Clapperboard,
+  CodeXml,
+  Contrast,
+  Dumbbell,
+  Folder,
+  Gamepad2,
+  Hammer,
+  HardDrive,
+  House,
+  Layers,
+  LayoutGrid,
+  type LucideIcon,
+  MessagesSquare,
+  MonitorSmartphone,
+  Network,
+  PanelTop,
+  Plug,
+  Plus,
+  Route,
+  ScrollText,
+  Server,
+  Settings,
+  Settings2,
+  SlidersHorizontal,
+  Sofa,
+  Sparkles,
+  UserRound,
+  Users,
+} from 'lucide-react'
+import { type ModuleManifest, nixModulesOf } from './modules/manifest'
+import type { SettingsTab } from './settings-tabs'
+
+// The one map of the interface: four places, the items inside each, and which pages an item holds.
+// The bar, the tab row, a page's title, the phone and Search all read it.
+//
+// A page has a key: `<category>/<tab>` for one the modules bring, `settings:<tab>` and `apps:<tab>`
+// for the tabs of those two, a path for the rest. A page the map does not name goes to its category's
+// item (`REST`), so nothing the server runs is ever without a place.
+
+export type PlaceId = 'home' | 'apps' | 'devices' | 'server' | 'settings'
+
+export type Item = {
+  id: string
+  label: string
+  icon: LucideIcon
+  /** Its pages in the order of its tab row. */
+  pages: readonly string[]
+  /** What a person may call it in Search. */
+  words: string
+}
+
+export type Place = { id: PlaceId; label: string; icon: LucideIcon; items: readonly Item[] }
+
+export type Page = {
+  key: string
+  label: string
+  to: NavigateOptions
+  words: string
+  /** The modules it is about: what its settings button opens. */
+  fronts: readonly string[]
+  /** Its subject is switched off here. */
+  off?: boolean
+}
+
+const item = (
+  id: string,
+  label: string,
+  icon: LucideIcon,
+  words: string,
+  pages: readonly string[],
+): Item => ({ id, label, icon, words, pages })
+
+export const PLACES: readonly Place[] = [
+  { id: 'home', label: 'Home', icon: House, items: [item('home', 'Home', House, 'start', ['/'])] },
+  {
+    id: 'apps',
+    label: 'Apps',
+    icon: LayoutGrid,
+    items: [
+      item('yours', 'Your apps', LayoutGrid, 'own built sites', ['apps:apps']),
+      item('media', 'Media', Clapperboard, 'films series books music', [
+        'media/jellyfin',
+        'media/calibre',
+        'media/ryot',
+        'media/wanted',
+        'media/indexer',
+        'media/downloaders',
+        'media/cleanup',
+      ]),
+      item('household', 'Household', Sofa, 'house family', [
+        'home/photos',
+        'home/files',
+        'home/finance',
+        'home/tools',
+        'home/house',
+      ]),
+      item('ai', 'AI', Sparkles, 'assistant chat', [
+        'ai/consumers',
+        'ai/hermes-agent',
+        'system/claude',
+        'system/t3code',
+      ]),
+      item('health', 'Food and fitness', Dumbbell, 'health food training', [
+        'health/record',
+        'health/pantry',
+        'health/training',
+        'health/nutrition',
+      ]),
+      item('games', 'Games', Gamepad2, 'gaming play servers', [
+        'gaming/minecraft',
+        'gaming/factorio',
+        'gaming/league',
+        'gaming/aoe',
+      ]),
+      item('messages', 'Messages', MessagesSquare, 'communications chat mail', [
+        'communications/proton',
+        'communications/matrix',
+      ]),
+      item('add', 'Add apps', Plus, 'catalog install remove package connector', ['/catalog']),
+    ],
+  },
+  {
+    id: 'devices',
+    label: 'Devices',
+    icon: MonitorSmartphone,
+    items: [
+      item('all', 'All devices', MonitorSmartphone, 'machines computers phones', ['/devices']),
+      item('roles', 'What each does', Route, 'features models runners', ['settings:features']),
+      item('manage', 'Add and manage', Settings2, 'machines approve pair', ['settings:machines']),
+    ],
+  },
+  {
+    id: 'server',
+    label: 'Server',
+    icon: Server,
+    items: [
+      item('overview', 'Overview', PanelTop, 'host uptime load', ['system/host']),
+      item('health', 'Health', Activity, 'monitoring checks', [
+        'monitoring/alerts',
+        'monitoring/probes',
+        'monitoring/metrics',
+        'communications/relay',
+      ]),
+      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', ['system/updates']),
+      item('logs', 'Logs', ScrollText, 'lines errors loki', ['/logs', 'monitoring/logs']),
+      item('network', 'Network', Network, 'internet connection', [
+        'network/general',
+        'network/wireguard',
+        'network/outbound',
+        'network/proxy',
+        'network/dns',
+        'network/dhcp',
+        'settings:network',
+        'network/intercept',
+        'network/speed',
+      ]),
+      item('ai', 'AI', Sparkles, 'models', ['ai/providers', 'ai/gateway']),
+      item('storage', 'Storage', HardDrive, 'space data', [
+        'system/pools',
+        'system/disks',
+        'system/backups',
+        'database/postgres',
+        'database/garage',
+      ]),
+      item('builds', 'Builds', Hammer, 'deploy ci', [
+        'apps:builder',
+        'actions/runs',
+        'actions/workflows',
+        'actions/minutes',
+        'actions/runners',
+        'apps:images',
+        'apps:packages',
+        'system/zot',
+        'system/verdaccio',
+        'system/shotter',
+      ]),
+      item('system', 'System', Layers, 'machine', [
+        'system/memory',
+        'system/build',
+        'system/board',
+        'monitoring/jobs',
+        'settings:infrastructure',
+      ]),
+    ],
+  },
+]
+
+/** Reached from the person at the foot of the bar, not one of the four. */
+export const SETTINGS: Place = {
+  id: 'settings',
+  label: 'Settings',
+  icon: Settings,
+  items: [
+    item('general', 'General', SlidersHorizontal, 'identity', ['settings:general']),
+    item('you', 'You', UserRound, 'profile account', ['/profile']),
+    item('people', 'People', Users, 'accounts', ['home/signin']),
+    item('accounts', 'Accounts', Plug, 'integrations', ['settings:accounts']),
+    item('appearance', 'Appearance', Contrast, 'theme', ['settings:appearance']),
+    item('repository', 'Site files', Folder, 'config', ['settings:repository']),
+    item('developer', 'Developer', CodeXml, 'advanced', ['settings:developer']),
+  ],
+}
+
+const ALL: readonly Place[] = [...PLACES, SETTINGS]
+
+/** Where a page the map does not name goes: its category's item. */
+const REST: Record<string, readonly [PlaceId, string]> = {
+  apps: ['apps', 'yours'],
+  settings: ['settings', 'general'],
+  media: ['apps', 'media'],
+  home: ['apps', 'household'],
+  ai: ['apps', 'ai'],
+  health: ['apps', 'health'],
+  gaming: ['apps', 'games'],
+  communications: ['apps', 'messages'],
+  network: ['server', 'network'],
+  database: ['server', 'storage'],
+  actions: ['server', 'builds'],
+  monitoring: ['server', 'health'],
+  system: ['server', 'system'],
+}
+
+/** Pages with an address of their own. */
+const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string }> = {
+  '/': { label: 'Home', to: { to: '/' } },
+  '/devices': { label: 'All devices', to: { to: '/devices' } },
+  '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
+  '/logs': {
+    label: 'Every log',
+    to: { to: '/logs' },
+    words: 'search containers services units streams',
+  },
+  '/profile': { label: 'You', to: { to: '/profile' }, words: 'passkeys picture name email me' },
+}
+const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
+  apps: ['Your apps', 'list'],
+  builder: ['Builder', 'railpack buildkit queue image'],
+  images: ['Images', 'container registry zot docker'],
+  packages: ['Packages', 'npm verdaccio registry'],
+}
+const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string]> = {
+  general: ['General', 'hostname domain timezone name language mail'],
+  network: ['Addresses', 'lan ip gateway inbound outbound settings hostname'],
+  repository: ['Site files', 'git repository site.json commit'],
+  machines: ['Add and manage', 'nodes agent policy key iphone wake'],
+  features: ['What each does', 'alias placement lemonade santree claude games'],
+  infrastructure: ['Who does what', 'roles modules switch enable stacks exporters'],
+  accounts: ['Accounts', 'cloudflare github vercel token mail relay credentials'],
+  appearance: ['Appearance', 'dark light preset colour color'],
+  developer: ['Developer', 'engine override mcp tokens'],
+}
+
+/** The names of pages whose module calls them something else. */
+const LABELS: Record<string, string> = {
+  'network/general': 'Overview',
+  'monitoring/logs': 'Log store',
+  'monitoring/probes': 'Is it up',
+  'system/host': 'Overview',
+  'system/build': 'Hardware',
+  'actions/runs': 'GitHub runs',
+}
+
+/** Everyday words, and what else is on the page. */
+const WORDS: Record<string, string> = {
+  'media/jellyfin': 'tv films movies series watch streaming',
+  'media/calibre': 'books ebooks library kindle',
+  'media/ryot': 'watched read log history',
+  'media/wanted': 'radarr sonarr bazarr seerr recyclarr movies requests subtitles',
+  'media/indexer': 'prowlarr flaresolverr torrents search',
+  'media/downloaders': 'qbittorrent nzbget metube shelfmark torrent usenet downloads youtube',
+  'media/cleanup': 'cleanuparr janitorr delete space',
+  'home/photos': 'immich pictures camera',
+  'home/files': 'documents sync',
+  'home/finance': 'money investments',
+  'home/tools': 'stirling pdf',
+  'home/house': 'home assistant lights',
+  'home/signin': 'pocket id passkeys login users groups',
+  'ai/consumers': 'open webui chat n8n',
+  'ai/providers': 'lemonade models gpu',
+  'ai/gateway': 'litellm requests tokens keys mcp tools',
+  'system/claude': 'claude code sessions remote control',
+  'system/t3code': 't3 code agents',
+  'health/record': 'getbased blood labs',
+  'health/pantry': 'grocy food stock shopping',
+  'health/training': 'hevy gym workouts',
+  'health/nutrition': 'yazio calories meals',
+  'gaming/league': 'league of legends lol',
+  'gaming/aoe': 'age of empires',
+  'communications/proton': 'email mail proton bridge inbox',
+  'communications/matrix': 'whatsapp linkedin synapse chats',
+  'communications/relay': 'email smtp sending mail',
+  'system/host': 'cpu temperature fans graphics power reboot',
+  'system/memory': 'ram swap',
+  'system/build': 'parts processor case cooler',
+  'system/board': 'motherboard bios firmware',
+  'system/pools': 'zfs space snapshots',
+  'system/disks': 'drives smart ssd hdd',
+  'system/backups': 'syncoid copies restore',
+  'system/shotter': 'browser runs screenshots chromium',
+  'system/updates': 'images containers changelog nixos engine release notes',
+  'monitoring/alerts': 'grafana mail warnings problems',
+  'monitoring/probes': 'gatus up down status checks',
+  'monitoring/metrics': 'prometheus exporters figures',
+  'monitoring/logs': 'loki alloy errors',
+  'monitoring/jobs': 'healthchecks timers cron schedule',
+  'network/general': 'internet uplink ddns public address',
+  'network/wireguard': 'vpn wireguard cloudflare tunnel coming in',
+  'network/outbound': 'gluetun vpn exits going out proton',
+  'network/proxy': 'traefik web door certificates routes https',
+  'network/dns': 'pihole names blocking ads',
+  'network/dhcp': 'leases devices at home reservations ip',
+  'network/intercept': 'mitmproxy inspector traffic',
+  'network/speed': 'myspeed line speedtest bandwidth',
+  'database/postgres': 'sql database pg',
+  'database/garage': 's3 files buckets object store',
+  'actions/runs': 'github actions ci checks',
+  'actions/runners': 'github macs',
+}
+
+const HOLDER = new Map<string, readonly [Place, Item]>()
+for (const place of ALL)
+  for (const it of place.items) for (const p of it.pages) HOLDER.set(p, [place, it])
+
+/** The place and the item a page belongs to. */
+export function placeOf(key: string): readonly [Place, Item] {
+  const held = HOLDER.get(key)
+  if (held !== undefined) return held
+  const [placeId, itemId] = REST[key.split(/[/:]/)[0] ?? ''] ?? ['apps', 'household']
+  const place = ALL.find((p) => p.id === placeId) as Place
+  return [place, place.items.find((i) => i.id === itemId) as Item]
+}
+
+/** Every page this server has, in no order. */
+export function allPages(modules: readonly ModuleManifest[]): Page[] {
+  const tabs = (
+    of: 'apps' | 'settings',
+    all: Record<string, readonly [label: string, words: string]>,
+  ): Page[] =>
+    Object.entries(all).map(([tab, [label, words]]) => ({
+      key: `${of}:${tab}`,
+      label,
+      to: { to: `/${of}`, search: { tab } } as NavigateOptions,
+      words,
+      fronts: [],
+    }))
+  return [
+    ...Object.entries(FIXED).map(([key, p]) => ({ key, words: '', fronts: [], ...p })),
+    ...tabs('apps', APPS_PAGES),
+    ...tabs('settings', SETTINGS_PAGES),
+    ...modules.flatMap((m) =>
+      m.tabs.map((t): Page => {
+        const key = `${m.id}/${t.id}`
+        return {
+          key,
+          label: LABELS[key] ?? t.label,
+          to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
+          words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
+          fronts: nixModulesOf(t),
+          ...(t.off === true ? { off: true } : {}),
+        }
+      }),
+    ),
+  ]
+}
+
+/** An item's pages here, in its order; the ones the map does not name come last. */
+export function pagesOf(it: Item, modules: readonly ModuleManifest[]): Page[] {
+  const at = (p: Page) => {
+    const i = it.pages.indexOf(p.key)
+    return i === -1 ? it.pages.length : i
+  }
+  return allPages(modules)
+    .filter((p) => placeOf(p.key)[1] === it)
+    .sort((a, b) => at(a) - at(b))
+}
+
+/** A place's items here, each with its pages; one with none is not offered. */
+export function itemsOf(
+  place: Place,
+  modules: readonly ModuleManifest[],
+): { item: Item; pages: Page[] }[] {
+  return place.items
+    .map((it) => ({ item: it, pages: pagesOf(it, modules) }))
+    .filter((x) => x.pages.length > 0)
+}

@@ -52,7 +52,7 @@ function Page({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
         title={p.name}
         aside={
           <>
-            <span className="flex items-center gap-2 text-sm" style={toneStyle(words.tone)}>
+            <span className="flex items-center gap-2 text-ui" style={toneStyle(words.tone)}>
               <span className="size-2 rounded-full bg-(--tone)" aria-hidden="true" />
               {words.title}
             </span>

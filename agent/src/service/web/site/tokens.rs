@@ -1,4 +1,4 @@
-//! Settings › Integrations › Cloudflare and Vercel › Replace token (wave
+//! Settings › Accounts › Cloudflare and Vercel › Replace token (wave
 //! 6.5.6): `settings.replace_cloudflare_token` and
 //! `settings.replace_vercel_token`, the app's
 //! `core/settings/{cloudflare,vercel}-token.ts`.

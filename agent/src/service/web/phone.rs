@@ -328,7 +328,7 @@ pub(super) trait Source: Sync {
     /// The controller's own API (`ctx.controller.call`): its value, or the
     /// code and sentence it refused with.
     fn api<'a>(&'a self, method: &'a str) -> Fut<'a, Result<J, Refusal>>;
-    /// The box's vitals, as System › Host and Memory fill them.
+    /// The box's vitals, as Server › Overview and Memory fill them.
     fn vitals(&self, which: Vitals) -> Fut<'_, Result<J, Fail>>;
     /// An approved node's processor over six hours (`machine.cpu.history`).
     fn node_cpu<'a>(&'a self, id: &'a str) -> Fut<'a, J>;

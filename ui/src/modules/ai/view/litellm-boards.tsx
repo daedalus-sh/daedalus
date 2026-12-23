@@ -12,7 +12,6 @@ export function TrafficBoard({ f }: { f: LitellmFacts }) {
   return (
     <Board
       title="Traffic"
-      icon="◇"
       span={12}
       aside={
         <span className={LIVE}>
@@ -55,7 +54,7 @@ export function TrafficBoard({ f }: { f: LitellmFacts }) {
         empty="the gateway’s ledger is empty"
       />
       {daily.length > 0 && (
-        <p className={cn(AXIS, 'text-[0.75rem]')}>
+        <p className={cn(AXIS, 'text-note')}>
           <span>{firstDate.slice(5)}</span>
           <span>requests per day</span>
           <span>{todayDate.slice(5)}</span>
@@ -127,12 +126,7 @@ export function NeighbourPair({ n }: { n: NeighbourData }) {
         }
         foot={<p className={FOOT}>{n.note}</p>}
       />
-      <Board
-        title={`${n.label} logs`}
-        icon="logs"
-        span={span}
-        aside={<span className={NOTE}>{n.role}</span>}
-      >
+      <Board title={`${n.label} logs`} span={span} aside={<span className={NOTE}>{n.role}</span>}>
         <ServiceLogs source={{ container: n.container }} title={`${n.label} logs`} />
       </Board>
     </>

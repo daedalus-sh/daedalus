@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { cn } from '../../../lib/cn'
 
 import { saveApp } from '../../../server/registry'
+import { Segmented } from '../../controls'
 import { ServiceLogs } from '../../logs'
-import { CAPTION } from '../../tokens'
+import { BOX, CAPTION } from '../../tokens'
 import { Alert, AlertDescription } from '../../ui/alert'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
-import { GLASS } from '../../viz/board'
 import { SECTION_EXPLAIN, TabSection } from '../section'
-import { type AppRecord, LEDE, SegmentPicker } from '../shared'
+import { type AppRecord, LEDE } from '../shared'
 import { TaskCard } from './card'
 import { TaskEditor } from './editor'
 import type { TaskDraft, TaskRow, TasksData } from './types'
@@ -67,7 +67,6 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
       <TabSection
         first
         title="Tasks"
-        label="Tasks"
         // The sentence that keeps this tab honest. Everything below is a
         // registry row; the timer is generated from site/apps.json, which only
         // an Apply writes.
@@ -102,7 +101,7 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
         </p>
 
         {!running && (
-          <p className={cn(LEDE, 'text-danger')}>
+          <p className={cn(LEDE, 'text-danger-ink')}>
             {app.name} is not set up yet, so it has no container to run a task inside. Tasks can be
             authored now; the timers exist once its first image is in and it is set up.
           </p>
@@ -175,7 +174,7 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
       </TabSection>
 
       {tasks.length > 0 && (
-        <TabSection title="Output" note="What the last runs wrote." label="Output">
+        <TabSection title="Output" note="What the last runs wrote.">
           <TaskLogs tasks={tasks} />
         </TabSection>
       )}
@@ -200,8 +199,8 @@ function EmptyState({
   onAdd: () => void
 }) {
   return (
-    <div className={cn(GLASS, 'mt-6 border-dashed bg-transparent px-5 py-4 shadow-none')}>
-      <p className="m-0 max-w-[74ch] text-[0.9rem] text-subdued">
+    <div className={cn(BOX, 'mt-6 px-5 py-4')}>
+      <p className="m-0 max-w-[74ch] text-body text-subdued">
         {app} runs nothing on a clock. A scheduled task is a command run inside this app’s own
         container on a systemd timer — a nightly digest, an hourly sync, a weekly prune — with its
         output in Loki and a mail if it fails.
@@ -235,7 +234,7 @@ function TaskLogs({ tasks }: { tasks: TaskRow[] }) {
   return (
     <>
       {tasks.length > 1 && (
-        <SegmentPicker
+        <Segmented
           value={shown.id}
           onChange={setSelected}
           label="Task logs"

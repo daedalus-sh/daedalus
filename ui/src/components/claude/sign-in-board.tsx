@@ -17,7 +17,7 @@ export function SignInBoard({
   reporting: boolean
 }) {
   return (
-    <Board title="Sign-in" icon="▣" span={6}>
+    <Board title="Sign-in" span={6}>
       {!reporting ? (
         <p className={EMPTY}>
           Nothing reported. The login's plan and dates come with the controller's Remote Control

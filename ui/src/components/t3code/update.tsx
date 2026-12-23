@@ -40,7 +40,6 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
   return (
     <Board
       title="Pinned release"
-      icon="hash"
       span={12}
       aside={
         <span className={NOTE}>

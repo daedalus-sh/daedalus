@@ -5,7 +5,6 @@
 
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { GHOST_BTN } from '../../../../components/apps/shared'
 import { ARM_MS, ArmedConfirm, RESTART, RESTART_STATE } from '../../../../components/armed-confirm'
 import { usePoll } from '../../../../components/poll'
 import { ReleaseNotes, UpgradeChain } from '../../../../components/release-notes'
@@ -92,9 +91,9 @@ function PowerButton({ m }: { m: ProviderMachine }) {
       >
         {busy ? (running ? 'Stopping…' : 'Starting…') : running ? 'Stop' : 'Start'}
       </Button>
-      {error !== null && <span className="text-[0.75rem] text-danger">{error}</span>}
+      {error !== null && <span className="text-note text-danger-ink">{error}</span>}
       {m.asked?.wanted != null && error === null && (
-        <span className="text-[0.75rem] text-muted-foreground">
+        <span className="text-note text-muted-foreground">
           kept {m.asked.wanted === 'start' ? 'running' : 'stopped'}
         </span>
       )}
@@ -157,14 +156,14 @@ function InstallControl({ m }: { m: ProviderMachine }) {
   return (
     <div className="flex flex-col gap-2">
       {installed && (
-        <p className="m-0 text-[0.8rem] text-subdued">
+        <p className="m-0 text-ui text-subdued">
           {behind === 0
             ? 'This is the newest release.'
             : `v${latest} is out — ${String(behind)} release${behind === 1 ? '' : 's'} newer than ${m.version ?? 'what runs'}.`}
         </p>
       )}
       {installed && behind > 0 && <Notes installed={m.version} />}
-      {error !== null && <p className={cn(RESTART_STATE, 'text-danger')}>{error}</p>}
+      {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
       {offer &&
         (armed ? (
           <ArmedConfirm
@@ -183,7 +182,7 @@ function InstallControl({ m }: { m: ProviderMachine }) {
           />
         ) : (
           <span>
-            <Button type="button" variant="outline" size="sm" className={GHOST_BTN} onClick={arm}>
+            <Button type="button" variant="outline" size="sm" onClick={arm}>
               {verb}
             </Button>
           </span>
@@ -217,12 +216,12 @@ function Notes({ installed }: { installed: string | null }) {
           })
       }}
     >
-      <summary className="cursor-pointer list-none text-[0.75rem] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']">
+      <summary className="cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']">
         Release notes
       </summary>
       <div className="mt-2">
         {notes?.error != null ? (
-          <p className={cn(EMPTY, 'text-danger')}>
+          <p className={cn(EMPTY, 'text-danger-ink')}>
             Could not read the release notes (close and reopen to retry): {notes.error}
           </p>
         ) : notes?.data == null ? (

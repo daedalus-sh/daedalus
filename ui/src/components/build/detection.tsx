@@ -6,6 +6,7 @@ import { railpackSpoke } from '../../lib/build-detect'
 import { type BuildView, frameworkName, isOpenBuild } from '../../lib/build-display'
 import { cacheHitRatio } from '../../lib/build-facts'
 import { bytes, DASH, pct } from '../../lib/format'
+import { OutIcon } from '../out-icon'
 import { CAPTION, EMPTY } from '../tokens'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { BarList, Chip, Facts } from '../viz'
@@ -114,7 +115,7 @@ export function Tools({ build }: { build: BuildView }) {
       {packages.map((p) => (
         <li
           key={p.name}
-          className="grid grid-cols-[7rem_1fr] items-baseline gap-x-3 gap-y-0.5 border-hairline border-t py-2 text-[0.84rem] first:border-t-0 first:pt-0"
+          className="grid grid-cols-[7rem_1fr] items-baseline gap-x-3 gap-y-0.5 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0"
         >
           <code className="truncate" title={p.name}>
             {p.name}
@@ -126,7 +127,7 @@ export function Tools({ build }: { build: BuildView }) {
             )}
           </span>
           <span />
-          <span className="min-w-0 text-[0.78rem] text-muted-foreground [overflow-wrap:anywhere]">
+          <span className="min-w-0 text-note text-muted-foreground [overflow-wrap:anywhere]">
             from {p.source}
           </span>
         </li>
@@ -158,7 +159,7 @@ export function ImageBoard({ build }: { build: BuildView }) {
     if (image.layers !== null) rows.push({ k: 'layers', v: String(image.layers) })
     if (image.configSize !== null) rows.push({ k: 'config', v: bytes(image.configSize) })
     if (image.mediaType !== null) {
-      rows.push({ k: 'media type', v: <code className="text-[0.72rem]">{image.mediaType}</code> })
+      rows.push({ k: 'media type', v: <code className="text-note">{image.mediaType}</code> })
     }
   }
   if (run !== null) {
@@ -228,18 +229,13 @@ export function RailpackSaid({ build }: { build: BuildView }) {
       {spoken.map((l) => (
         <li
           key={`${l.level}:${l.message}`}
-          className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-hairline border-t py-2 text-[0.84rem] first:border-t-0 first:pt-0"
+          className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0"
         >
           <Chip tone={LOG_TONE[l.level.toLowerCase()] ?? 'muted'}>{l.level.toLowerCase()}</Chip>
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{l.message}</span>
           {l.docsPath !== null && (
-            <a
-              href={docsUrl(l.docsPath)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[0.78rem]"
-            >
-              docs ↗
+            <a href={docsUrl(l.docsPath)} target="_blank" rel="noreferrer" className="text-note">
+              docs <OutIcon />
             </a>
           )}
         </li>

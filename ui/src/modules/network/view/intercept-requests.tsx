@@ -23,7 +23,7 @@ import { FOOT } from './shared'
 
 /** When · tenant · request · status · time · size. Size and tenant step away first. */
 const GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[4.5rem_minmax(4rem,0.6fr)_minmax(12rem,3fr)_4.5rem_4rem_4.5rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.when]:hidden @max-[44rem]/table:[&>.tenant]:hidden @max-[44rem]/table:[&>.dur]:hidden @max-[44rem]/table:[&>.size]:hidden'
+  'grid items-center gap-x-5 grid-cols-[4.5rem_minmax(4rem,0.6fr)_minmax(12rem,3fr)_4.5rem_4rem_4.5rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.when]:hidden @max-[44rem]/table:[&>.tenant]:hidden @max-[44rem]/table:[&>.dur]:hidden @max-[44rem]/table:[&>.size]:hidden'
 
 /** Rows before the tail folds. */
 const FIRST = 25
@@ -123,7 +123,7 @@ function Row({ f, multiTenant }: { f: InterceptFlow; multiTenant: boolean }) {
       <span className={cn(CELL_QUIET, 'when')}>
         <Ago at={f.t * 1000} />
       </span>
-      <span className={cn(CELL_MONO, 'tenant', !multiTenant && 'text-muted-foreground/70')}>
+      <span className={cn(CELL_MONO, 'tenant', !multiTenant && 'text-muted-foreground')}>
         {f.tenant}
       </span>
       <span className="flex min-w-0 flex-col justify-center py-0.5">
@@ -131,14 +131,14 @@ function Row({ f, multiTenant }: { f: InterceptFlow; multiTenant: boolean }) {
           className="flex min-w-0 items-baseline gap-2"
           title={f.error ?? (f.rule ? `${target} · answered by rules/${f.rule}.py` : target)}
         >
-          <span className="shrink-0 font-mono text-[0.7rem] text-muted-foreground">{f.method}</span>
-          <span className="min-w-0 truncate font-mono text-[0.76rem] text-foreground">
+          <span className="shrink-0 font-mono text-axis text-muted-foreground">{f.method}</span>
+          <span className="min-w-0 truncate font-mono text-note text-foreground">
             {f.host}
             <span className="text-muted-foreground">{f.path}</span>
           </span>
         </span>
         {f.error !== null && (
-          <span className="truncate text-[0.72rem] text-muted-foreground">{f.error}</span>
+          <span className="truncate text-note text-muted-foreground">{f.error}</span>
         )}
       </span>
       <span className="text-right">

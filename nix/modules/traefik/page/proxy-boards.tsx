@@ -40,10 +40,10 @@ function codeTone(code: string): 'ok' | 'info' | 'warn' | 'bad' {
  * information.
  */
 const CODE_INK: Record<string, string> = {
-  '2': 'text-success',
-  '3': 'text-info',
-  '4': 'text-warning',
-  '5': 'text-danger',
+  '2': 'text-foreground',
+  '3': 'text-foreground',
+  '4': 'text-warning-ink',
+  '5': 'text-danger-ink',
 }
 
 /* What KIND of call, above the caption. Four short pairs on one line: it is a
@@ -68,7 +68,6 @@ export function TrafficBoard({
   return (
     <Board
       title="Traffic"
-      icon="◇"
       span={8}
       aside={
         <span className={LIVE}>
@@ -139,7 +138,6 @@ export function CertificatesBoard({ d }: { d: ProxyData }) {
   return (
     <Board
       title="Certificates"
-      icon="⌸"
       span={4}
       spanMd={12}
       aside={<span className={NOTE}>the store</span>}
@@ -148,7 +146,7 @@ export function CertificatesBoard({ d }: { d: ProxyData }) {
         {d.certs.map((c) => (
           <li
             key={c.cn}
-            className="grid min-w-0 grid-cols-[minmax(0,12rem)_minmax(4rem,1fr)_auto] items-center gap-3 text-[0.8rem]"
+            className="grid min-w-0 grid-cols-[minmax(0,12rem)_minmax(4rem,1fr)_auto] items-center gap-3 text-ui"
             title={c.sans.join(', ')}
           >
             <span className={cn(MONO, 'truncate text-muted-foreground')}>{c.cn}</span>
@@ -208,7 +206,6 @@ export function EntrypointsBoard({ traffic }: { traffic: ProxyData['traffic'] })
   return (
     <Board
       title="Where it goes"
-      icon="hash"
       span={4}
       spanMd={12}
       aside={<span className={NOTE}>req/min, 1h</span>}
@@ -250,12 +247,12 @@ function CodeBreakdown({ codes }: { codes: { label: string; value: number }[] })
   const dropped = codes.filter((x) => x.label === '0').reduce((n, x) => n + x.value, 0)
 
   return (
-    <details className="[&>summary]:-mx-2 [&>summary]:flex [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:flex-col [&>summary]:gap-1 [&>summary]:rounded-lg [&>summary]:px-2 [&>summary]:py-1.5 [&>summary]:transition-colors [&>summary::-webkit-details-marker]:hidden [&>summary]:hover:bg-foreground/[0.04] [&[open]>summary]:bg-foreground/[0.05]">
+    <details className="[&>summary]:-mx-2 [&>summary]:flex [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:flex-col [&>summary]:gap-1 [&>summary]:rounded-lg [&>summary]:px-2 [&>summary]:py-1.5 [&>summary]:transition-colors [&>summary::-webkit-details-marker]:hidden [&>summary]:hover:bg-raised [&[open]>summary]:bg-raised">
       <summary>
         <span className={cn(SUB, 'm-0 block')}>Response codes, 24h</span>
         {/* The digest wraps rather than scrolls: four short pairs, and at a
             quarter of the grid it lands on two lines, which is fine. */}
-        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[0.75rem] text-muted-foreground tabular-nums [&_b]:text-foreground [&_b]:[font-weight:560]">
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-note text-muted-foreground tabular-nums [&_b]:text-foreground [&_b]:font-semibold">
           {classes
             .filter((x) => x.total > 0)
             .map((x) => (

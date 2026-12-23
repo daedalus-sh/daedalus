@@ -270,7 +270,7 @@ pub(crate) fn input(args: &J) -> Result<serde_json::Value, OpError> {
     serde_json::from_str(&reports::stringify(Some(args))).map_err(|_| OpError::Failed)
 }
 
-/// The three Lemonade tools (`server.ts`): the operation AI › Providers'
+/// The three Lemonade tools (`server.ts`): the operation Server › AI'
 /// buttons run, and its refusal as the tool's.
 async fn lifecycle(
     ctx: &Context,

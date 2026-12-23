@@ -3,7 +3,7 @@
 // A table, not a wall of cards. Every row shares one column grid, so the eye
 // runs DOWN a column — every address, every traffic line, every "deployed" —
 // which is how a list of things you run is read. The grid answers to the
-// list's own width (`@container/applist`): columns step away as it narrows;
+// list's own width (`@container/table`): columns step away as it narrows;
 // the app and its status never do.
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,10 +19,10 @@ import type { Platform, SiteState } from '../../lib/external-apps'
 import { type AppStage, isAppStage } from '../../lib/stage'
 import { Ago } from '../ago'
 import { AppIcon, type AppState, StateDot } from '../controls'
+import { CELL_MONO, CELL_QUIET, TABLE_HEAD, TABLE_LINK, TABLE_ROW, TABLE_ROW_LINK } from '../table'
 import { Chip, Spark } from '../viz'
 import { CloneButton } from '../workspace'
 import type { ExternalEntry, Row } from './apps-list'
-import { CHIP } from './shared'
 
 // The two brand marks, inlined. NOT in glyph.tsx, on that file's own rule:
 // its set is stroke pictographs named by shape, and these are filled logos
@@ -51,42 +51,29 @@ export const SITE_DOT: Record<SiteState, AppState> = {
 
 /* ── the table ─────────────────────────────────────────────────────────── */
 
-/** The list's frame: one glass panel, rows inside it. A query container, so
-    the rows lay out from the width the list actually has. */
-export const APP_TABLE =
-  '@container/applist m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0 shadow-[inset_0_1px_0_var(--hairline-hi),var(--board-shadow)]'
-
 /** Six columns wide, four in a laptop half-window, two on a phone. */
-export const APP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+const APP_GRID = cn(
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_4.5rem_7.5rem_5rem_8.5rem]',
-  '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_8.5rem]',
-  '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
+  '@max-[64rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_8.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_7.25rem]',
 )
 const SITE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_5rem_8.5rem]',
-  '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]',
-  '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
+  '@max-[64rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_7.25rem]',
 )
 /** A cell that steps away below a laptop half-window, and one below a phone. */
-export const WIDE = '@max-[64rem]/applist:hidden'
-export const MID = '@max-[38rem]/applist:hidden'
+const WIDE = '@max-[64rem]/table:hidden'
+const MID = '@max-[38rem]/table:hidden'
 
-const HEAD =
-  'h-[2.125rem] border-hairline border-b bg-foreground/[0.02] text-[0.72rem] text-muted-foreground [font-weight:500]'
+/** A row: the whole of it is the link. */
+const ROW = cn(TABLE_ROW, TABLE_ROW_LINK)
 
-/** A row: the whole of it is the link (`after:` stretches the name's anchor). */
-export const ROW =
-  'group/row relative min-h-[3.25rem] border-hairline border-t py-2 transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 hover:bg-foreground/[0.025] has-[a:focus-visible]:bg-foreground/[0.04] has-[a:focus-visible]:shadow-[inset_0_0_0_2px_var(--brand-dim)]'
-const STRETCH =
-  'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'
-
-const NAME = 'flex min-w-0 items-center gap-2 text-[0.875rem] text-foreground [font-weight:560]'
+const NAME = 'flex min-w-0 items-center gap-2 text-ui text-foreground font-semibold'
 const DESC =
-  'm-0 truncate text-[0.78rem] text-muted-foreground/85 @max-[38rem]/applist:line-clamp-2 @max-[38rem]/applist:whitespace-normal'
-const MONO_CELL = 'min-w-0 truncate font-mono text-[0.72rem] text-muted-foreground'
-const QUIET = 'text-[0.78rem] text-muted-foreground tabular-nums'
+  'm-0 truncate text-note text-muted-foreground @max-[38rem]/table:line-clamp-2 @max-[38rem]/table:whitespace-normal'
 
 /** The first column: icon, name (with its badges), description. */
 function Identity({
@@ -102,7 +89,7 @@ function Identity({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span className="relative inline-flex size-7 flex-none overflow-hidden rounded-[7px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[7px] after:shadow-[inset_0_0_0_1px_var(--hairline)]">
+      <span className="relative inline-flex size-7 flex-none overflow-hidden rounded-md after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:shadow-[inset_0_0_0_1px_var(--border)]">
         {icon}
       </span>
       <div className="min-w-0">
@@ -130,8 +117,8 @@ function Status({ state, label }: { state: AppState; label?: string }) {
   return (
     <span
       className={cn(
-        'flex min-w-0 items-center gap-2 text-[0.78rem]',
-        state === 'running' ? 'text-muted-foreground' : 'text-foreground [font-weight:500]',
+        'flex min-w-0 items-center gap-2 text-note',
+        state === 'running' ? 'text-muted-foreground' : 'text-foreground font-medium',
       )}
     >
       {/* No dot for the normal case: a column of green dots says nothing. */}
@@ -151,9 +138,9 @@ function Status({ state, label }: { state: AppState; label?: string }) {
 function Host({ host, className }: { host: string; className?: string }) {
   const dot = host.indexOf('.')
   return (
-    <code className={cn(MONO_CELL, className)}>
+    <code className={cn(CELL_MONO, className)}>
       {dot < 0 ? host : host.slice(0, dot)}
-      {dot >= 0 && <span className="text-muted-foreground/50">{host.slice(dot)}</span>}
+      {dot >= 0 && <span className="text-muted-foreground">{host.slice(dot)}</span>}
     </code>
   )
 }
@@ -180,7 +167,7 @@ const EXPOSURE: Record<AppStage, { icon: ReactNode; label: string; title: string
 
 export function AppTableHead() {
   return (
-    <li aria-hidden="true" className={cn(APP_GRID, HEAD)}>
+    <li aria-hidden="true" className={cn(APP_GRID, TABLE_HEAD)}>
       <span>App</span>
       <span className={WIDE}>Address</span>
       <span className={MID}>Exposure</span>
@@ -195,7 +182,7 @@ export function AppTableHead() {
 
 export function SiteTableHead() {
   return (
-    <li aria-hidden="true" className={cn(SITE_GRID, HEAD)}>
+    <li aria-hidden="true" className={cn(SITE_GRID, TABLE_HEAD)}>
       <span>Site</span>
       <span className={MID}>Address</span>
       <span className={WIDE}>Repository</span>
@@ -221,7 +208,7 @@ export function AppRow({ row }: { row: Row }) {
             to="/apps/$name"
             params={{ name: row.name }}
             search={{ tab: 'overview' as const }}
-            className={cn(STRETCH, 'truncate')}
+            className={cn(TABLE_LINK, 'truncate')}
           >
             {row.name}
           </Link>
@@ -229,7 +216,7 @@ export function AppRow({ row }: { row: Row }) {
         badges={
           <>
             {!row.managedInNix && row.drift.length > 0 && (
-              <Chip tone="warn" className={CHIP} title={`Changed: ${row.drift.join(', ')}`}>
+              <Chip tone="warn" title={`Changed: ${row.drift.join(', ')}`}>
                 unapplied
               </Chip>
             )}
@@ -242,9 +229,9 @@ export function AppRow({ row }: { row: Row }) {
       <span
         className={cn(
           MID,
-          'inline-flex items-center gap-1.5 text-[0.78rem] [&>svg]:size-3.5 [&>svg]:opacity-70',
+          'inline-flex items-center gap-1.5 text-note [&>svg]:size-3.5 [&>svg]:opacity-70',
           // The common case recedes; an exception gets ink and its mark.
-          row.stage === 'live' && !row.isNew ? 'text-muted-foreground/85' : 'text-subdued',
+          row.stage === 'live' && !row.isNew ? 'text-muted-foreground' : 'text-subdued',
         )}
         title={row.isNew ? 'Setting up: this is where it will run' : exposure.title}
       >
@@ -256,7 +243,7 @@ export function AppRow({ row }: { row: Row }) {
           state, and a coloured line on every healthy app would make the one
           red line harder to find, not easier. */}
       <span className={cn(MID, 'flex min-w-0 items-center gap-2.5')}>
-        <span className={cn(QUIET, 'w-12 flex-none text-right')}>
+        <span className={cn(CELL_QUIET, 'w-12 flex-none text-right')}>
           {row.status.rpm === null ? '—' : row.status.rpm.toFixed(1)}
         </span>
         {/* A line with no movement is a ruler, not a reading: drawn only when
@@ -271,11 +258,11 @@ export function AppRow({ row }: { row: Row }) {
         )}
       </span>
 
-      <span className={cn(QUIET, WIDE)} title={row.deployed?.digest}>
+      <span className={cn(CELL_QUIET, WIDE)} title={row.deployed?.digest}>
         {row.deployed === null ? (
           '—'
         ) : row.deployed.result === 'failed' ? (
-          <span className="text-danger">
+          <span className="text-danger-ink">
             failed <Ago at={row.deployed.at} />
           </span>
         ) : (
@@ -299,12 +286,16 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
         icon={<AppIcon name={entry.id} hasIcon={entry.hasIcon} size={28} />}
         desc={plainDescription(entry.name, entry.description)}
         link={
-          <Link to="/apps/offbox/$id" params={{ id: entry.id }} className={cn(STRETCH, 'truncate')}>
+          <Link
+            to="/apps/offbox/$id"
+            params={{ id: entry.id }}
+            className={cn(TABLE_LINK, 'truncate')}
+          >
             {entry.name}
           </Link>
         }
         badges={entry.warnings.map((w) => (
-          <Chip key={w} tone="warn" className={CHIP}>
+          <Chip key={w} tone="warn">
             {w}
           </Chip>
         ))}
@@ -321,11 +312,11 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
 
       <span className={cn(WIDE, 'relative z-10 flex min-w-0 items-center gap-2')}>
         {entry.repo === null ? (
-          <span className={QUIET}>—</span>
+          <span className={CELL_QUIET}>—</span>
         ) : (
           <>
             <a
-              className={cn(MONO_CELL, 'min-w-0 flex-1 hover:text-foreground')}
+              className={cn(CELL_MONO, 'min-w-0 flex-1 hover:text-foreground')}
               href={`https://github.com/${entry.repo}`}
               target="_blank"
               rel="noreferrer"
@@ -342,24 +333,11 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
         )}
       </span>
 
-      <span className={cn(QUIET, WIDE)} title={entry.deployed?.sha ?? undefined}>
+      <span className={cn(CELL_QUIET, WIDE)} title={entry.deployed?.sha ?? undefined}>
         {entry.deployed === null ? '—' : <Ago at={entry.deployed.at} />}
       </span>
 
       <Status state={SITE_DOT[entry.state]} label={entry.state === 'live' ? 'Live' : undefined} />
-    </li>
-  )
-}
-
-/** A group inside a table: a quiet band with a name and a note, no header of its own. */
-export function GroupRow({ title, note }: { title: string; note: string }) {
-  return (
-    <li
-      data-group=""
-      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-foreground/[0.02] px-5 text-[0.75rem]"
-    >
-      <span className="text-foreground [font-weight:560]">{title}</span>
-      <span className="text-muted-foreground">{note}</span>
     </li>
   )
 }

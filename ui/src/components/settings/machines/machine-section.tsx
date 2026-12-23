@@ -31,7 +31,7 @@ import { Policy } from './policy'
 
 /** Machine, status, address, agent, the chevron — one grid for the head and every row. */
 export const MACHINE_GRID =
-  'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8.5rem_5.5rem_1rem] items-center gap-x-6 px-5 @max-[46rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_1rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_1rem] @max-[38rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8.5rem_5.5rem_1rem] items-center gap-x-6 @max-[46rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_1rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_1rem] @max-[38rem]/table:gap-x-3'
 /** The columns that step away on a narrow table. */
 const STEP = '@max-[46rem]/table:hidden'
 /** The status column, which on a phone moves under the name. */
@@ -55,14 +55,14 @@ export function MachinesHead() {
  * once the table is too narrow to show those columns, so it is said once.
  */
 /** An open machine: a faint well, so its story reads as inside the row and the next row as the next machine. */
-export const OPEN = 'bg-foreground/[0.018]'
+export const OPEN = 'bg-raised'
 
 export type Fact = { k: string; v: ReactNode; wide?: boolean; half?: boolean; narrow?: boolean }
 
 /** A machine's facts, label over value, as many to a line as the width takes. */
 export function Facts({ facts }: { facts: Fact[] }) {
   return (
-    <dl className="m-0 grid grid-cols-4 gap-x-8 @max-[46rem]/table:grid-cols-2 @max-[30rem]/table:grid-cols-1 gap-y-4 border-hairline border-t px-5 py-5">
+    <dl className="m-0 grid grid-cols-4 gap-x-8 @max-[46rem]/table:grid-cols-2 @max-[30rem]/table:grid-cols-1 gap-y-4 border-hairline border-t py-5">
       {facts.map((f) => (
         <div
           key={f.k}
@@ -73,8 +73,8 @@ export function Facts({ facts }: { facts: Fact[] }) {
             f.narrow === true && 'hidden @max-[46rem]/table:flex',
           )}
         >
-          <dt className="text-[0.75rem] text-muted-foreground">{f.k}</dt>
-          <dd className="m-0 min-w-0 text-[0.8125rem]">{f.v}</dd>
+          <dt className="text-note text-muted-foreground">{f.k}</dt>
+          <dd className="m-0 min-w-0 text-ui">{f.v}</dd>
         </div>
       ))}
     </dl>
@@ -126,7 +126,7 @@ export function Summary({
     <div
       className={cn(
         MACHINE_GRID,
-        'relative min-h-[3.75rem] py-2.5 text-[0.8125rem]',
+        'relative min-h-[3.75rem] py-2.5 text-ui',
         toggles && TABLE_ROW_LINK,
       )}
     >
@@ -335,11 +335,7 @@ export function PendingRow({
             ? [
                 {
                   k: 'Six digits',
-                  v: (
-                    <span className="font-mono text-[1.5rem] leading-none tracking-wide">
-                      {p.pairing_code}
-                    </span>
-                  ),
+                  v: <span className="font-mono text-section">{p.pairing_code}</span>,
                   wide: true,
                 },
               ]

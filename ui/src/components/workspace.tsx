@@ -1,7 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { ArrowDownToLineIcon } from 'lucide-react'
 import { cloneWorkspaceFn } from '../server/registry'
-import { GHOST_BTN } from './apps/shared'
 import { useRootAction } from './root-action'
 import { Button } from './ui/button'
 
@@ -26,7 +25,7 @@ export function CloneButton({ repo, cloned }: { repo: string; cloned: boolean })
   return (
     <span className="inline-flex items-center gap-2">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-[0.75rem] text-danger" title={answer.detail || undefined}>
+        <span className="text-note text-danger-ink" title={answer.detail || undefined}>
           {answer.outcome === 'refused' ? answer.detail : 'failed'}
         </span>
       )}
@@ -34,7 +33,6 @@ export function CloneButton({ repo, cloned }: { repo: string; cloned: boolean })
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         disabled={running}
         onClick={() => {
           start(() => cloneWorkspaceFn({ data: { repo } }))

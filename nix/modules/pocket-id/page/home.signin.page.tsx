@@ -1,3 +1,4 @@
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -57,7 +58,7 @@ export default function IdpView({ data: d }: { data: IdpData }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={d.url} target="_blank" rel="noreferrer">
-              Open Pocket ID ↗
+              Open Pocket ID <OutIcon />
             </a>
           </Button>
         }

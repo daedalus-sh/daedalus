@@ -9,7 +9,6 @@ import type { ClaudeCodeUpdateStatus } from '../../../host/update-status'
 import { cn } from '../../../lib/cn'
 import { num, text } from '../../../lib/format'
 import { fetchClaudeCodeUpdateStatus, requestClaudeCodeUpdateFn } from '../../../server/claude'
-import { GHOST_BTN } from '../../apps/shared'
 import { RESTART, RESTART_NOTE, RESTART_STATE } from '../../armed-confirm'
 import { usePolledStatus } from '../../status'
 import { Button } from '../../ui/button'
@@ -44,7 +43,7 @@ const CC_IDLE: ClaudeCodeUpdateStatus = {
  * status is one file with one run in it, so a second poller here would
  * either report somebody else's history — the stale-status bug
  * `usePolledStatus`'s claim mechanism exists to prevent — or need its own
- * copy of that mechanism plus the nine-phase tracker System › Updates
+ * copy of that mechanism plus the nine-phase tracker Server › Updates
  * already draws. Naming where the rest of the move is being narrated costs a
  * sentence and cannot be wrong.
  *
@@ -90,26 +89,25 @@ export function UpdateClaudeCodeControl({
         <p className={RESTART_STATE}>Already pinned to {status.to} — nothing to move.</p>
       )}
       {moved && (
-        <p className={cn(RESTART_STATE, 'text-success')}>
+        <p className={cn(RESTART_STATE, 'text-foreground')}>
           Pinned {status.from} → {status.to}
           {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. The rebuild
           that installs it is running as an engine update —{' '}
           <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-            System › Updates
+            Server › Updates
           </Link>{' '}
           narrates it. Every live session keeps the binary it started on until the server restarts.
         </p>
       )}
-      {refusal !== null && <p className={cn(RESTART_STATE, 'text-danger')}>{refusal}</p>}
+      {refusal !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}
       {refusal === null && status.state === 'failed' && (
-        <p className={cn(RESTART_STATE, 'text-danger')}>{status.error}</p>
+        <p className={cn(RESTART_STATE, 'text-danger-ink')}>{status.error}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className={GHOST_BTN}
           disabled={upToDate}
           onClick={() => {
             start(async () => {

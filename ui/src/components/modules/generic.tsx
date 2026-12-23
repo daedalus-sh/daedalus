@@ -87,14 +87,14 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
           return data !== null && hasSource(data) ? (
             <NotesPanel key={`notes-${run}`} notes={n} hasNotes />
           ) : (
-            <Board key={`notes-${run}`} title={`${run} changelog`} icon="rows" span={12}>
+            <Board key={`notes-${run}`} title={`${run} changelog`} span={12}>
               <NotesPanel notes={n} hasNotes={data === null} />
             </Board>
           )
         })}
 
         {s.services.length > 0 && (
-          <Board title="Health" icon="◉" span={6}>
+          <Board title="Health" span={6}>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {s.services.map((svc) => (
                 <li key={svc.name} className="flex items-center justify-between gap-3">
@@ -110,7 +110,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
           </Board>
         )}
 
-        <Board title="Settings" icon="⚙" span={6}>
+        <Board title="Settings" span={6}>
           {Object.keys(s.settings).length === 0 ? (
             <p className={NOTE}>No settings of its own beyond its switch and where it answers.</p>
           ) : (
@@ -127,7 +127,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         </Board>
 
         {s.setup.length > 0 && (
-          <Board title="Setup" icon="✓" span={6}>
+          <Board title="Setup" span={6}>
             <ol className="m-0 flex flex-col gap-1.5 pl-5">
               {s.setup.map((step) => (
                 <li key={step}>{step}</li>
@@ -137,7 +137,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         )}
 
         {page.actions.length > 0 && (
-          <Board title="Actions" icon="▣" span={6}>
+          <Board title="Actions" span={6}>
             <div className="flex flex-col gap-3">
               {page.actions.map((a) => (
                 <NamedActionControl

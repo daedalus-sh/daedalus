@@ -65,7 +65,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
                 <span
                   className={cn(
                     'text-right tabular-nums',
-                    w.uptime < 99 ? 'text-warning [font-weight:560]' : 'text-subdued',
+                    w.uptime < 99 ? 'text-warning-ink font-semibold' : 'text-subdued',
                   )}
                 >
                   {pct(w.uptime, 2)}
@@ -105,7 +105,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
           </p>
         </TableSection>
 
-        <Board title="Certificates" icon="key" span={4}>
+        <Board title="Certificates" span={4}>
           <Facts
             rows={[
               {
@@ -114,7 +114,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
                   d.cert.days === null ? (
                     DASH
                   ) : (
-                    <span className={cn(d.cert.days < 30 && 'text-warning')}>
+                    <span className={cn(d.cert.days < 30 && 'text-warning-ink')}>
                       {num(d.cert.days)} days
                     </span>
                   ),
@@ -151,7 +151,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
 }
 
 /** Endpoint · one figure. */
-const RANK_GRID = 'grid items-center gap-x-6 px-5 grid-cols-[minmax(8rem,1fr)_7rem]'
+const RANK_GRID = 'grid items-center gap-x-6 grid-cols-[minmax(8rem,1fr)_7rem]'
 
 /** Every endpoint answering is one quiet line; anything down is a board listing it. */
 function Status({ d }: { d: Probes }) {
@@ -168,7 +168,6 @@ function Status({ d }: { d: Probes }) {
   return (
     <Board
       title="Not answering"
-      icon="◎"
       span={12}
       aside={
         <span className={NOTE}>

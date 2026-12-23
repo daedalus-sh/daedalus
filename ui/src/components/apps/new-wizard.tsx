@@ -24,7 +24,7 @@ import { RepoPicker } from './repo-picker'
 
 /** A step's heading: the house section title, its note inline in muted ink. */
 const SECTION_HEAD = SECTION_TITLE
-const SECTION_HEAD_SMALL = 'text-[0.8rem] font-normal text-muted-foreground'
+const SECTION_HEAD_SMALL = 'text-ui font-normal text-muted-foreground'
 
 import { WizardField } from './wizard-field'
 
@@ -231,7 +231,7 @@ export function Wizard({ options }: { options: Options }) {
             )}
 
             <BoardGrid>
-              <Board title="Identity" icon="✦" span={4}>
+              <Board title="Identity" span={4}>
                 <WizardField
                   label="Name"
                   value={name}
@@ -260,7 +260,7 @@ export function Wizard({ options }: { options: Options }) {
                     shows a monogram in the meantime. */}
               </Board>
 
-              <Board title="Platform" icon="◱" span={4}>
+              <Board title="Platform" span={4}>
                 <Toggle
                   checked={postgres}
                   onChange={setPostgres}
@@ -296,7 +296,7 @@ export function Wizard({ options }: { options: Options }) {
                 </p>
               </Board>
 
-              <Board title="Address" icon="↗" span={4}>
+              <Board title="Address" span={4}>
                 <Segmented
                   value={stage}
                   onChange={setStage}
@@ -373,7 +373,7 @@ export function Wizard({ options }: { options: Options }) {
               <Button type="button" size="sm" disabled={!canCreate} onClick={create}>
                 {busy ? 'Creating…' : 'Create app'}
               </Button>
-              <p className="m-0 max-w-[46rem] text-[0.8rem] text-muted-foreground">
+              <p className="m-0 max-w-[46rem] text-ui text-muted-foreground">
                 Commits its entry to site/apps.json without a rebuild and queues its first build.
                 Once that build has published, one Apply creates its database, secrets, sign-in,
                 container, route and probe, and starts it.
