@@ -67,7 +67,7 @@ export function RecordPanel({
   const options: View[] = parts ? ['Formatted', 'Fields', 'Raw'] : ['Raw', 'Fields']
   let remaining = 64
   return (
-    <div className="my-1 min-w-0 overflow-hidden rounded-md border border-subtle bg-raised whitespace-normal">
+    <div className="my-1 min-w-0 overflow-hidden rounded-lg bg-raised whitespace-normal">
       <div className="flex flex-wrap items-center justify-between gap-1 border-b border-subtle px-2 py-1">
         <Segmented<View>
           label="Log record view"

@@ -12,7 +12,7 @@ import { CELL_QUIET } from '../table'
 // The catalog's three preview tiles: what installing an entry takes, what
 // removing it keeps, and what a package changes in its members (wave 6.6.6).
 
-const TILE = 'flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-ui'
+const TILE = 'flex flex-col gap-2 rounded-2xl bg-raised px-4.5 py-3.5 text-ui'
 
 export function needWords(n: CatalogNeed): string {
   const what = n.kind === 'capability' ? `a machine offering ${n.target}` : n.target

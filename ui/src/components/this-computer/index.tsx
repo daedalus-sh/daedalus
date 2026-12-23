@@ -43,7 +43,7 @@ export function ThisComputerPage({ computer }: { computer: Computer }) {
         <p
           role="status"
           style={toneStyle(said.tone)}
-          className="fixed right-6 bottom-6 z-50 m-0 max-w-[32rem] whitespace-pre-wrap rounded-xl border border-hairline bg-popover px-4 py-3 text-(--tone-ink) text-sm shadow-float [overflow-wrap:anywhere]"
+          className="fixed right-6 bottom-6 z-50 m-0 max-w-[32rem] whitespace-pre-wrap rounded-2xl bg-popover px-4 shadow-float py-3 text-(--tone-ink) text-sm shadow-float [overflow-wrap:anywhere]"
         >
           {said.text}
         </p>

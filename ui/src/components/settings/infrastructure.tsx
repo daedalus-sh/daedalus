@@ -51,7 +51,7 @@ function Dependents({ list }: { list: Need[] }) {
 function Preview({ p, on }: { p: SwitchPreview; on: boolean }) {
   const stops = [...p.runs.map((r) => `${r} (container)`), ...p.units.map((u) => `${u} (unit)`)]
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-ui">
+    <div className="flex flex-col gap-2 rounded-2xl bg-raised px-4.5 py-3.5 text-ui">
       <span>
         {on ? 'Starts' : 'Stops'}:{' '}
         {stops.length === 0 ? (

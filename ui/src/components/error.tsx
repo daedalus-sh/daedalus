@@ -75,7 +75,7 @@ export function NotFoundPanel() {
       </PageHead>
       <p>
         <Button asChild>
-          <a href="/apps">Back to Apps</a>
+          <a href="/">Back to Home</a>
         </Button>
       </p>
     </>
@@ -87,7 +87,7 @@ function AwaitError({ error, reset }: ErrorComponentProps) {
   return (
     <Alert
       variant="destructive"
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border-destructive/25 px-4 py-3 text-ui text-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 before:hidden"
     >
       <span>
         This section failed to load.{' '}

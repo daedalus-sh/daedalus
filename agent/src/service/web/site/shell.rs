@@ -505,7 +505,7 @@ async fn lemonade_facts(ctx: &Context) -> Result<Vec<Facts>, OpError> {
 }
 
 /// `shell.rail_badges` (`fetchRailBadgesFn`): the module roll-ups and the
-/// AI row's Lemonade verdict, the worse of the two per module.
+/// Lemonade verdict, filed under the page that shows it.
 pub(in crate::service::web) fn rail_badges_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);
@@ -523,7 +523,7 @@ pub(in crate::service::web) fn rail_badges_entry(ctx: &Context, input: Value) ->
             .ok()
             .and_then(|f| lemonade_badge(&f))
         {
-            produced.insert("ai".into(), badge);
+            produced.insert("ai/providers".into(), badge);
         }
         let facts = serde_json::json!({
             "kind": "rail-",

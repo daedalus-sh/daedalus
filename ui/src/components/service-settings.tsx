@@ -37,7 +37,7 @@ import { Chip } from './viz'
 const OVERLAY = 'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 const PANEL = cn(
   'fixed top-1/2 left-1/2 z-[71] w-[min(92vw,36rem)] max-h-[88vh] overflow-y-auto',
-  '-translate-x-1/2 -translate-y-1/2 rounded-2xl border border-hairline bg-popover p-5',
+  '-translate-x-1/2 -translate-y-1/2 rounded-2xl bg-popover p-5 shadow-float',
   'text-foreground shadow-float outline-none',
 )
 const INPUT = cn(INPUT_MONO, 'w-[11rem] max-w-full')
@@ -189,7 +189,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
   }
 
   return (
-    <section className="rounded-xl border border-hairline bg-surface px-4 py-3.5">
+    <section className="rounded-2xl bg-raised px-4.5 py-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn(MONO, 'text-ui')}>{m.id}</span>
         <Chip tone={desired ? 'ok' : 'muted'}>{desired ? 'on' : 'off'}</Chip>

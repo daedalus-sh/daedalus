@@ -3,7 +3,7 @@
 // A table, not a wall of cards. Every row shares one column grid, so the eye
 // runs DOWN a column — every address, every traffic line, every "deployed" —
 // which is how a list of things you run is read. The grid answers to the
-// list's own width (`@container/applist`): columns step away as it narrows;
+// list's own width (`@container/table`): columns step away as it narrows;
 // the app and its status never do.
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,6 +19,7 @@ import type { Platform, SiteState } from '../../lib/external-apps'
 import { type AppStage, isAppStage } from '../../lib/stage'
 import { Ago } from '../ago'
 import { AppIcon, type AppState, StateDot } from '../controls'
+import { CELL_MONO, CELL_QUIET, TABLE_HEAD, TABLE_LINK, TABLE_ROW, TABLE_ROW_LINK } from '../table'
 import { Chip, Spark } from '../viz'
 import { CloneButton } from '../workspace'
 import type { ExternalEntry, Row } from './apps-list'
@@ -50,42 +51,29 @@ export const SITE_DOT: Record<SiteState, AppState> = {
 
 /* ── the table ─────────────────────────────────────────────────────────── */
 
-/** The list's frame: one glass panel, rows inside it. A query container, so
-    the rows lay out from the width the list actually has. */
-export const APP_TABLE =
-  '@container/applist m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0'
-
 /** Six columns wide, four in a laptop half-window, two on a phone. */
-export const APP_GRID = cn(
+const APP_GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_4.5rem_7.5rem_5rem_8.5rem]',
-  '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_8.5rem]',
-  '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
+  '@max-[64rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_8.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_7.25rem]',
 )
 const SITE_GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_5rem_8.5rem]',
-  '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]',
-  '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
+  '@max-[64rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_7.25rem]',
 )
 /** A cell that steps away below a laptop half-window, and one below a phone. */
-export const WIDE = '@max-[64rem]/applist:hidden'
-export const MID = '@max-[38rem]/applist:hidden'
+const WIDE = '@max-[64rem]/table:hidden'
+const MID = '@max-[38rem]/table:hidden'
 
-const HEAD =
-  'h-[2.125rem] border-hairline border-b bg-raised text-note text-muted-foreground font-medium'
-
-/** A row: the whole of it is the link (`after:` stretches the name's anchor). */
-export const ROW =
-  'group/row relative min-h-[3.25rem] border-hairline border-t py-2 transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 hover:bg-raised has-[a:focus-visible]:bg-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset'
-const STRETCH =
-  'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'
+/** A row: the whole of it is the link. */
+const ROW = cn(TABLE_ROW, TABLE_ROW_LINK)
 
 const NAME = 'flex min-w-0 items-center gap-2 text-ui text-foreground font-semibold'
 const DESC =
-  'm-0 truncate text-note text-muted-foreground @max-[38rem]/applist:line-clamp-2 @max-[38rem]/applist:whitespace-normal'
-const MONO_CELL = 'min-w-0 truncate font-mono text-note text-muted-foreground'
-const QUIET = 'text-note text-muted-foreground tabular-nums'
+  'm-0 truncate text-note text-muted-foreground @max-[38rem]/table:line-clamp-2 @max-[38rem]/table:whitespace-normal'
 
 /** The first column: icon, name (with its badges), description. */
 function Identity({
@@ -150,7 +138,7 @@ function Status({ state, label }: { state: AppState; label?: string }) {
 function Host({ host, className }: { host: string; className?: string }) {
   const dot = host.indexOf('.')
   return (
-    <code className={cn(MONO_CELL, className)}>
+    <code className={cn(CELL_MONO, className)}>
       {dot < 0 ? host : host.slice(0, dot)}
       {dot >= 0 && <span className="text-muted-foreground">{host.slice(dot)}</span>}
     </code>
@@ -179,7 +167,7 @@ const EXPOSURE: Record<AppStage, { icon: ReactNode; label: string; title: string
 
 export function AppTableHead() {
   return (
-    <li aria-hidden="true" className={cn(APP_GRID, HEAD)}>
+    <li aria-hidden="true" className={cn(APP_GRID, TABLE_HEAD)}>
       <span>App</span>
       <span className={WIDE}>Address</span>
       <span className={MID}>Exposure</span>
@@ -194,7 +182,7 @@ export function AppTableHead() {
 
 export function SiteTableHead() {
   return (
-    <li aria-hidden="true" className={cn(SITE_GRID, HEAD)}>
+    <li aria-hidden="true" className={cn(SITE_GRID, TABLE_HEAD)}>
       <span>Site</span>
       <span className={MID}>Address</span>
       <span className={WIDE}>Repository</span>
@@ -220,7 +208,7 @@ export function AppRow({ row }: { row: Row }) {
             to="/apps/$name"
             params={{ name: row.name }}
             search={{ tab: 'overview' as const }}
-            className={cn(STRETCH, 'truncate')}
+            className={cn(TABLE_LINK, 'truncate')}
           >
             {row.name}
           </Link>
@@ -255,7 +243,7 @@ export function AppRow({ row }: { row: Row }) {
           state, and a coloured line on every healthy app would make the one
           red line harder to find, not easier. */}
       <span className={cn(MID, 'flex min-w-0 items-center gap-2.5')}>
-        <span className={cn(QUIET, 'w-12 flex-none text-right')}>
+        <span className={cn(CELL_QUIET, 'w-12 flex-none text-right')}>
           {row.status.rpm === null ? '—' : row.status.rpm.toFixed(1)}
         </span>
         {/* A line with no movement is a ruler, not a reading: drawn only when
@@ -270,7 +258,7 @@ export function AppRow({ row }: { row: Row }) {
         )}
       </span>
 
-      <span className={cn(QUIET, WIDE)} title={row.deployed?.digest}>
+      <span className={cn(CELL_QUIET, WIDE)} title={row.deployed?.digest}>
         {row.deployed === null ? (
           '—'
         ) : row.deployed.result === 'failed' ? (
@@ -298,7 +286,11 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
         icon={<AppIcon name={entry.id} hasIcon={entry.hasIcon} size={28} />}
         desc={plainDescription(entry.name, entry.description)}
         link={
-          <Link to="/apps/offbox/$id" params={{ id: entry.id }} className={cn(STRETCH, 'truncate')}>
+          <Link
+            to="/apps/offbox/$id"
+            params={{ id: entry.id }}
+            className={cn(TABLE_LINK, 'truncate')}
+          >
             {entry.name}
           </Link>
         }
@@ -320,11 +312,11 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
 
       <span className={cn(WIDE, 'relative z-10 flex min-w-0 items-center gap-2')}>
         {entry.repo === null ? (
-          <span className={QUIET}>—</span>
+          <span className={CELL_QUIET}>—</span>
         ) : (
           <>
             <a
-              className={cn(MONO_CELL, 'min-w-0 flex-1 hover:text-foreground')}
+              className={cn(CELL_MONO, 'min-w-0 flex-1 hover:text-foreground')}
               href={`https://github.com/${entry.repo}`}
               target="_blank"
               rel="noreferrer"
@@ -341,24 +333,11 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
         )}
       </span>
 
-      <span className={cn(QUIET, WIDE)} title={entry.deployed?.sha ?? undefined}>
+      <span className={cn(CELL_QUIET, WIDE)} title={entry.deployed?.sha ?? undefined}>
         {entry.deployed === null ? '—' : <Ago at={entry.deployed.at} />}
       </span>
 
       <Status state={SITE_DOT[entry.state]} label={entry.state === 'live' ? 'Live' : undefined} />
-    </li>
-  )
-}
-
-/** A group inside a table: a quiet band with a name and a note, no header of its own. */
-export function GroupRow({ title, note }: { title: string; note: string }) {
-  return (
-    <li
-      data-group=""
-      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-raised text-note"
-    >
-      <span className="text-foreground font-semibold">{title}</span>
-      <span className="text-muted-foreground">{note}</span>
     </li>
   )
 }

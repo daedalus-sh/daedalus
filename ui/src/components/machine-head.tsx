@@ -116,7 +116,7 @@ export function WipBoard({
           {children}
         </div>
         <div className="absolute inset-0 flex items-center justify-center p-3">
-          <span className="rounded-xl border border-hairline bg-popover px-3 py-1.5 text-center text-note text-muted-foreground">
+          <span className="rounded-xl bg-raised px-3 py-1.5 text-center text-note text-muted-foreground">
             {waits}
           </span>
         </div>

@@ -1,5 +1,4 @@
 import { cn } from '../lib/cn'
-import { APP_LIST } from './apps/apps-list'
 import { FIRST_STEP_HEAD, WIZARD, WIZARD_STEP } from './apps/new-wizard'
 import {
   PICKER_BOX,
@@ -12,6 +11,7 @@ import {
   REPO_ROW,
 } from './apps/repo-picker'
 import { SVC_HEAD, SVC_LOGO } from './service-head'
+import { TABLE } from './table'
 import { BOARD, BOARD_BODY, BOARD_GRID, BOARD_HEAD, BOARD_TITLE, STAT, STAT_STRIP } from './viz'
 
 // Placeholders for content that has not arrived yet.
@@ -149,7 +149,7 @@ export function StripSkeleton({ count = 6 }: { count?: number }) {
 /** The app list on /apps, and anything else that is a stack of equal rows. */
 export function RowsSkeleton({ count = 3, height = 58 }: { count?: number; height?: number }) {
   return (
-    <ul className={APP_LIST}>
+    <ul className={TABLE}>
       <li className="h-9 border-hairline border-b" />
       {Array.from({ length: count }, (_, i) => (
         <li

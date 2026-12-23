@@ -234,7 +234,7 @@ function Identity({
           alt={name}
           width={112}
           height={112}
-          className="size-28 flex-none rounded-full border border-hairline object-cover"
+          className="size-28 flex-none rounded-full object-cover"
         />
         <div className="flex min-w-0 flex-col gap-1 max-sm:items-center">
           <h2 className="m-0 truncate text-[1.4rem] leading-tight font-semibold">{name}</h2>

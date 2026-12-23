@@ -94,14 +94,14 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
       </p>
 
       {answer !== null && answer.outcome !== 'done' && (
-        <Alert className="mb-4 border-danger/35 bg-danger/7">
+        <Alert variant="destructive" className="mb-4">
           <AlertDescription>
             {answer.detail === '' ? `the write ${answer.outcome}` : answer.detail}
           </AlertDescription>
         </Alert>
       )}
       {answer !== null && answer.outcome === 'done' && answer.detail !== '' && (
-        <Alert className="mb-4 border-info/35 bg-info/7 text-subdued">
+        <Alert className="mb-4">
           <AlertDescription>{answer.detail}</AlertDescription>
         </Alert>
       )}

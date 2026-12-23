@@ -11,11 +11,11 @@ import { REBOOT_REQUIRED } from '../../../lib/reboot-required'
 // report. System › T3 Code draws its run with this too.
 
 export const OPTION = cn(
-  'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
-  'border-hairline bg-raised hover:bg-raised',
+  'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors',
+  'bg-raised hover:bg-lifted',
 )
-export const OPTION_ON = 'border-primary/60 bg-lifted hover:bg-lifted'
-export const CONFIRM = 'rounded-xl border border-warning/30 bg-warning/[0.07] px-3.5 py-3'
+export const OPTION_ON = 'bg-lifted hover:bg-lifted'
+export const CONFIRM = 'rounded-2xl bg-raised px-4.5 py-3.5'
 
 const PHASE: Record<string, string> = {
   validating: 'checking the request',

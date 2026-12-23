@@ -50,7 +50,7 @@ export function Frame({
 
 export function OutOfReach() {
   return (
-    <p className="mb-6 rounded-xl border border-hairline bg-surface px-4 py-3 text-ui text-muted-foreground">
+    <p className="mb-6 rounded-2xl bg-raised px-4.5 py-3.5 text-ui text-muted-foreground">
       The box is out of reach. This page works without it, and Daedalus comes back by itself when
       the box answers.
     </p>

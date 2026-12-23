@@ -49,11 +49,8 @@ export function TaskCard({
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant={confirming ? 'destructive' : 'outline'}
                 size="sm"
-                className={cn(
-                  confirming && 'border-danger/50 text-danger-ink hover:text-danger-ink',
-                )}
                 disabled={busy}
                 onBlur={() => {
                   setConfirming(false)

@@ -6,7 +6,8 @@ import { cn } from '../../lib/cn'
 /**
  * Every button of the app. `default` is the one main action of a page, a
  * panel or a problem; everything beside it is `outline` (the plain fill).
- * `ghost` has no fill at rest, `destructive` is red words on the plain fill.
+ * `ghost` has no fill at rest, `destructive` is red words on the plain fill,
+ * grey until it can be pressed.
  *
  * `sm` is for a row, `lg` for a page whose whole point is the button. An
  * icon alone (`icon`, `icon-sm`) is round and always has an `aria-label`.
@@ -15,12 +16,12 @@ const PLAIN =
   'bg-raised text-foreground hover:not-disabled:bg-lifted active:not-disabled:bg-press aria-pressed:bg-lifted aria-expanded:bg-lifted'
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-[7px] whitespace-nowrap rounded-full border-0 text-ui font-semibold no-underline transition-[background-color,opacity] duration-[120ms] hover:no-underline disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-[7px] whitespace-nowrap rounded-full border-0 text-ui font-semibold no-underline transition-[background-color,opacity] duration-[120ms] hover:no-underline disabled:cursor-not-allowed disabled:text-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground hover:not-disabled:opacity-86 active:not-disabled:opacity-75',
+          'bg-primary text-primary-foreground disabled:bg-raised hover:not-disabled:opacity-86 active:not-disabled:opacity-75',
         outline: PLAIN,
         ghost:
           'bg-transparent text-muted-foreground hover:not-disabled:bg-raised hover:not-disabled:text-foreground active:not-disabled:bg-press aria-expanded:bg-raised aria-expanded:text-foreground',

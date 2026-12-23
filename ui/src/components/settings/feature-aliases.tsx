@@ -159,7 +159,7 @@ export function AliasRow({
         })}
       </ul>
       {asked !== null && (
-        <div className="flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-ui">
+        <div className="flex flex-col gap-2 rounded-2xl bg-raised px-4.5 py-3.5 text-ui">
           <span>
             {asked === 'withdraw'
               ? `Stop serving ${view.alias} from every machine that offers it. It stays off until you assign it again.`

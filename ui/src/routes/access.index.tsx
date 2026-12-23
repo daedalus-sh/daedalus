@@ -40,7 +40,7 @@ function AccountPage() {
         <Off reason={me.reason} />
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-raised px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-raised px-3.5 py-2.5">
             <div className="flex min-w-0 flex-col gap-1">
               <p className={NOTE_SHOWN}>
                 Signed in as <Mono>{me.username}</Mono>, {me.role}.

@@ -125,7 +125,7 @@ export function Variables({
       </p>
 
       {error !== null && (
-        <Alert className="mb-4 border-danger/35 bg-danger/7">
+        <Alert variant="destructive" className="mb-4">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}

@@ -9,25 +9,16 @@ import { PLATFORMS } from '../../lib/external-apps'
 import { APP_STAGES, type AppStage, STAGE_LABEL } from '../../lib/stage'
 import type { fetchApps } from '../../server/registry'
 import { type AppState, Segmented, StateDot } from '../controls'
-import { SECTION_NOTE, SECTION_TITLE } from '../table'
+import { SECTION_NOTE, SECTION_TITLE, TABLE, TableGroup } from '../table'
 import { Input } from '../ui/input'
 import { Picker } from '../ui/picker'
-import {
-  APP_TABLE,
-  AppRow,
-  AppTableHead,
-  ExternalRow,
-  GroupRow,
-  PLATFORM_ICONS,
-  SiteTableHead,
-} from './app-card'
+import { AppRow, AppTableHead, ExternalRow, PLATFORM_ICONS, SiteTableHead } from './app-card'
 
 type ListData = Awaited<ReturnType<typeof fetchApps>>
 export type Row = ListData['apps'][number]
 export type ExternalEntry = ListData['external'][number]
 
 /** Exported for `RowsSkeleton`, so the placeholder reserves the real frame. */
-export const APP_LIST = APP_TABLE
 
 /** Search, the two filters and the one action: one row, one height. */
 const TOOLBAR = 'mb-3 flex flex-wrap items-center gap-2'
@@ -145,7 +136,7 @@ export function AppsList({ data }: { data: ListData }) {
         )}
       </div>
 
-      <ul className={APP_TABLE} aria-label="Apps on this box">
+      <ul className={TABLE} aria-label="Apps on this box">
         <AppTableHead />
         {managed.map((r) => (
           <AppRow key={r.name} row={r} />
@@ -159,7 +150,7 @@ export function AppsList({ data }: { data: ListData }) {
             It is not one of the things being managed — it is the thing doing
             the managing, declared by hand in Nix, every control on it
             read-only — so it is set apart rather than mixed in. */}
-        {platform.length > 0 && <GroupRow title="Control plane" note="Declared in Nix" />}
+        {platform.length > 0 && <TableGroup title="Control plane" note="Declared in Nix" />}
         {platform.map((r) => (
           <AppRow key={r.name} row={r} />
         ))}
@@ -204,7 +195,7 @@ export function AppsList({ data }: { data: ListData }) {
               </ul>
             )}
             {entries.length > 0 && (
-              <ul className={APP_TABLE} aria-label={p.id}>
+              <ul className={TABLE} aria-label={p.id}>
                 <SiteTableHead />
                 {entries.map((e) => (
                   <ExternalRow key={e.id} entry={e} />

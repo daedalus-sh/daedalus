@@ -1,4 +1,3 @@
-import { UnplugIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ControllerLink } from '../host/controller/client'
 import { controllerSkew } from '../lib/controller-version'
@@ -21,13 +20,6 @@ import { Alert, AlertDescription } from './ui/alert'
 
 const POLL_MS = 10_000
 
-// A calm inline notice, not a loud bar: the tint and the hairline carry the
-// tone, the sentence stays in body ink so it reads as text.
-const CALM =
-  'mb-6 rounded-xl border-warning/25 bg-warning/8 px-4 py-3 text-foreground [&>svg]:text-warning-ink'
-const CALM_BODY =
-  'text-ui text-muted-foreground opacity-100 [&_strong]:text-foreground [&_strong]:font-semibold'
-
 // A read that fails keeps the last answer: the banner is not the page's to break.
 const read = (set: (l: ControllerLink) => void) =>
   fetchControllerLinkFn().then(set, () => undefined)
@@ -44,13 +36,11 @@ export function ControllerBanner() {
     const skew = controllerSkew(link.version)
     if (skew === null) return null
     return (
-      <Alert variant="warning" className={CALM}>
-        <UnplugIcon />
-        <AlertDescription className={CALM_BODY}>
+      <Alert variant="warning" className="mb-8">
+        <AlertDescription className="[&_strong]:text-foreground [&_strong]:font-semibold">
           <p className="m-0">
-            <strong>Controller out of date</strong>: it runs agent {skew.runs}, and this app was
-            built beside {skew.ships}. Applying the engine brings them together; until then, an
-            answer the two do not share fails rather than reading as a guess.
+            <strong>The server is on another version</strong>: it runs {skew.runs}, and these pages
+            were made for {skew.ships}. Updating the engine brings them together.
           </p>
         </AlertDescription>
       </Alert>
@@ -59,13 +49,12 @@ export function ControllerBanner() {
   if (link?.state !== 'down') return null
   const at = Date.parse(link.since)
   return (
-    <Alert variant="warning" className={CALM}>
-      <UnplugIcon />
-      <AlertDescription className={CALM_BODY}>
+    <Alert variant="warning" className="mb-8">
+      <AlertDescription className="[&_strong]:text-foreground [&_strong]:font-semibold">
         <p className="m-0">
-          <strong>Controller unreachable</strong>
-          {now !== null && `, ${since((now - at) / 1000)}`}: {link.error}. Machine links, their
-          Claude sessions and root actions read as unknown until it answers.
+          <strong>The server does not answer</strong>
+          {now !== null && `, ${since((now - at) / 1000)}`}: {link.error}. What your devices do is
+          not known until it is back.
         </p>
       </AlertDescription>
     </Alert>

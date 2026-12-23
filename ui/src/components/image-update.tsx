@@ -57,7 +57,7 @@ const NOTE = 'm-0 text-note text-muted-foreground'
 /* The confirmation gate, drawn as a warning rather than as a form: its job is
    to interrupt, and the blast radius sentence above the input is the reason it
    exists — the typing is only what makes the interruption deliberate. */
-const CEREMONY = 'w-full rounded-xl border border-warning/40 bg-warning/8 px-3 py-2.5'
+const CEREMONY = 'w-full rounded-2xl bg-raised px-4.5 py-3.5'
 
 /** Everything the control needs, and nothing a caller cannot already answer. */
 type UpdateTarget = {

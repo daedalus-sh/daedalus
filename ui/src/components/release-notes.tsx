@@ -39,7 +39,7 @@ const REL_ITEM = 'max-w-[90ch] text-note text-muted-foreground'
    it carries the reading colour and the warning-tinted edge instead of an
    arrow. */
 const CHAIN_STEP =
-  "flex items-center gap-1 rounded-md border border-hairline px-2 py-0.5 text-note text-muted-foreground after:ml-0.5 after:text-muted-foreground after:content-['→']"
+  "flex items-center gap-1 rounded-md bg-raised px-2 py-0.5 text-note text-muted-foreground after:ml-0.5 after:text-muted-foreground after:content-['→']"
 const CHAIN_LAST =
   'border-[color-mix(in_oklch,var(--warning)_45%,transparent)] text-foreground after:content-none'
 

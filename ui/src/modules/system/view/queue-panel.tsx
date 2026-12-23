@@ -153,7 +153,7 @@ export function QueuePanel({
               // Restated here even though each was confirmed in its own row: by
               // the time six are queued, the one that takes the netns down with
               // it is three screens up.
-              <ul className="m-0 flex list-none flex-col gap-1 rounded-xl border border-warning/40 bg-warning/8 px-3 py-2.5 text-note text-foreground">
+              <ul className="m-0 flex list-none flex-col gap-1 rounded-2xl bg-raised px-4.5 py-3.5 text-note text-foreground">
                 {ceremonies.map((q) => (
                   <li key={q.container}>
                     <strong>{q.container}</strong> {q.ceremony}.

@@ -86,13 +86,10 @@ export function RemovePanel({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {/* Destructive, and coloured like it — but only on hover, so the
-              panel does not read as an alarm just for existing. */}
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             size="sm"
-            className="border-danger/50 bg-transparent text-ui text-danger-ink hover:bg-danger/12 hover:text-danger-ink dark:bg-transparent"
             disabled={confirm !== name || busy}
             onClick={remove}
           >

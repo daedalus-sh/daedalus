@@ -2,10 +2,12 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { ApplyStatus } from '../host/apply'
 import type { ApplyPlan } from '../host/pending-apply'
+import { changeLines } from '../lib/apply-words'
 import { cn } from '../lib/cn'
 import { REBOOT_REQUIRED } from '../lib/reboot-required'
 import { applyRegistry, discardPending, fetchApplyStatus } from '../server/registry'
 import { ARM_MS } from './armed-confirm'
+import { ChangeLines } from './change-lines'
 import { RebootRequired } from './reboot-required'
 import { usePolledStatus } from './status'
 import { Button } from './ui/button'
@@ -59,28 +61,6 @@ export function leftUnwell(
     s.finishedAt !== null &&
     now - Date.parse(s.finishedAt) < UNWELL_MS
   )
-}
-
-/**
- * "2 apps changed", "The site changed", "1 app and the site changed", "The
- * machines changed". The entries named `site` and `nodes` are the site
- * document and the machines (the controller's `apply.preview`), not apps, and counting
- * either as one would misstate what the rebuild is for.
- */
-function heading(changed: { name: string }[]): string {
-  const apps = changed.filter((c) => c.name !== 'site' && c.name !== 'nodes').length
-  const site = changed.some((c) => c.name === 'site')
-  const machines = changed.some((c) => c.name === 'nodes')
-  const parts = [
-    apps > 0 && `${String(apps)} app${apps === 1 ? '' : 's'}`,
-    site && 'the site',
-    machines && 'the machines',
-  ]
-    .filter((p): p is string => typeof p === 'string')
-    .join(', ')
-    .replace(/, ([^,]*)$/, ' and $1')
-  const s = `${parts} changed`
-  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 export function ApplyBar({
@@ -146,6 +126,7 @@ export function ApplyBar({
   // slot rather than appearing as an unknown phase after it.
   const phases =
     status.phase === 'testing' ? PHASES.map((p) => (p === 'switching' ? 'testing' : p)) : PHASES
+  const lines = changeLines(changed)
   const activeIndex = phases.indexOf(status.phase)
 
   return (
@@ -155,28 +136,10 @@ export function ApplyBar({
       <div aria-hidden="true" style={{ height: room }} />
       <div
         ref={bar}
-        className={cn(
-          // `left` is the sidebar's width, not a copy of it: the bar is fixed,
-          // so it cannot inherit the grid column, and the collapsed rail moves
-          // that variable rather than this rule.
-          // A dock floating over the page's foot, inset like the rail.
-          'fixed right-[calc(clamp(0.75rem,2.5vw,2.5rem)+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] left-[calc(var(--sidebar-w)+clamp(0.75rem,2.5vw,2.5rem))] z-20',
-          'max-rail:right-[calc(0.75rem+env(safe-area-inset-right))] max-rail:left-[calc(0.75rem+env(safe-area-inset-left))]',
-          // One line on a desktop; on a phone the words take the full width
-          // and the buttons a row of their own, right-aligned.
-          'flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5',
-          'rounded-2xl px-5 py-3 max-[40rem]:px-4',
-          // Glass rather than opaque: the bar sits over the end of a scrolling
-          // page, and content disappearing under a hard edge reads as the page
-          // having ended. The edge carries the state; a glow under it, the urgency.
-          'border bg-popover',
-          'shadow-float',
-          status.state === 'failed' || unwell
-            ? 'border-danger/50 shadow-float'
-            : 'border-primary/35 shadow-float',
-        )}
+        id="apply-bar"
+        className="fixed right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(20px+env(safe-area-inset-bottom))] left-[calc(var(--sidebar-w)+24px)] z-20 mx-auto flex max-w-[760px] flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[18px] bg-popover py-3 pr-3 pl-5 shadow-float max-rail:right-3 max-rail:bottom-[calc(88px+env(safe-area-inset-bottom))] max-rail:left-3 max-rail:pr-3 max-rail:pl-4"
       >
-        <div className="min-w-0 flex-[1_1_20rem] text-ui max-[40rem]:basis-full">
+        <div className="min-w-0 flex-[1_1_18rem] text-ui [&_strong]:font-bold">
           {running ? (
             <>
               <strong aria-live="polite">
@@ -184,13 +147,13 @@ export function ApplyBar({
                   ? 'Queued for the server. Apply will start automatically when the configuration is free.'
                   : 'Applying…'}
               </strong>
-              <ol className="ml-3.5 inline-flex max-w-full list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-muted-foreground text-xs max-[40rem]:mt-1 max-[40rem]:ml-0 max-[40rem]:flex">
+              <ol className="ml-3.5 inline-flex max-w-full list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-muted-foreground text-note max-rail:mt-1 max-rail:ml-0 max-rail:flex">
                 {phases.map((p, i) => (
                   <li
                     key={p}
                     className={cn(
                       p === status.phase && 'text-foreground',
-                      i < activeIndex && 'text-subdued line-through',
+                      i < activeIndex && 'text-faint',
                     )}
                   >
                     {p}
@@ -205,9 +168,14 @@ export function ApplyBar({
             <>
               <strong>{failedTitle(status)}</strong>{' '}
               <span className="break-words">{status.note}</span>
-              <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-[40rem]:max-h-[34vh] whitespace-pre-wrap text-note text-danger-ink">
+              <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-rail:max-h-[34vh] whitespace-pre-wrap text-note text-danger-ink">
                 {status.error}
               </pre>
+              {lines.length > 0 && (
+                <div className="mt-1.5">
+                  <ChangeLines lines={lines} />
+                </div>
+              )}
             </>
           ) : unwell && changed.length === 0 ? (
             <>
@@ -223,30 +191,23 @@ export function ApplyBar({
             </>
           ) : (
             <>
-              <strong className="mr-2.5">{heading(changed)}</strong>
-              {/* One line on a phone, the whole list on hover. */}
-              <span
-                className="text-muted-foreground max-[40rem]:block max-[40rem]:truncate"
-                title={changed.map((c) => `${c.name} (${c.fields.join(', ')})`).join(' · ')}
-              >
-                {changed.map((c) => `${c.name} (${c.fields.join(', ')})`).join(' · ')}
-              </span>
-              {refusal !== null && <span className="ml-2.5 text-danger-ink">{refusal}</span>}
+              <ChangeLines lines={lines} />
+              {refusal !== null && <p className="m-0 mt-1 text-danger-ink">{refusal}</p>}
               {discard.error !== null && (
-                <span className="ml-2.5 text-danger-ink">{discard.error}</span>
+                <p className="m-0 mt-1 text-danger-ink">{discard.error}</p>
               )}
               {discard.notice !== null && (
-                <span className="ml-2.5 text-muted-foreground">{discard.notice}</span>
+                <p className="m-0 mt-1 text-muted-foreground">{discard.notice}</p>
               )}
             </>
           )}
         </div>
 
-        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-rail:ml-0 max-rail:w-full max-rail:[&>button]:flex-1">
           {!running && changed.length > 0 && armed && (
             <>
-              <span className="text-muted-foreground text-xs">
-                Back to the last Apply: every edit above is lost.
+              <span className="text-muted-foreground text-note max-rail:w-full">
+                Every change above is lost.
               </span>
               <Button
                 type="button"
@@ -257,8 +218,8 @@ export function ApplyBar({
                   discard.run(() => discardPending(), {
                     notice: ({ value: v }) =>
                       v.kept.length === 0
-                        ? 'Discarded.'
-                        : `Discarded; kept ${v.kept.join(', ')}, which an Apply carries or a page undoes.`,
+                        ? 'Back to what the server runs.'
+                        : `Back to what the server runs, but for ${v.kept.join(', ')}: apply it, or undo it on its page.`,
                   })
                 }}
               >

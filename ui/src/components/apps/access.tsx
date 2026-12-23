@@ -123,7 +123,7 @@ export function Access({
       </div>
 
       {access.truncated && (
-        <Alert className="mb-5 border-info/35 bg-info/7 text-subdued">
+        <Alert className="mb-5">
           <AlertDescription>
             More requests than one query can return. The totals below are exact; the breakdowns
             describe the most recent {num(access.sampled)}.
