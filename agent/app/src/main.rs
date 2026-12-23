@@ -19,6 +19,7 @@ mod menu;
 mod model;
 mod os;
 mod prefs;
+mod report;
 mod window;
 
 use std::sync::{Mutex, OnceLock};
@@ -122,7 +123,8 @@ fn run() -> Result<()> {
             act,
             computer,
             ask_computer,
-            join
+            join,
+            report
         ])
         .register_asynchronous_uri_scheme_protocol("box", |ctx, req, answer| {
             let way = ctx.app_handle().state::<App>().device.way();
@@ -170,8 +172,8 @@ fn begin(app: &AppHandle, cfg: &Config, show: bool) -> Result<()> {
     }
     if state.smoke {
         std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(30));
-            os::write_failure(&anyhow::anyhow!("the page did not load"));
+            std::thread::sleep(Duration::from_secs(90));
+            os::write_failure(&anyhow::anyhow!("the pages did not load"));
             std::process::exit(1);
         });
         window::show(app);
@@ -240,11 +242,26 @@ fn screens(cfg: &Config) {
     let _ = cfg;
 }
 
-/// The page is up: what the smoke run waits for.
+/// The page is up: the smoke run goes through this computer's pages.
 fn loaded(app: &AppHandle) {
-    if app.state::<App>().smoke {
-        app.exit(0);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if !app.state::<App>().smoke {
+        return;
     }
+    if let Err(e) = os::check_window(app) {
+        os::write_failure(&e);
+        std::process::exit(1);
+    }
+    let app = app.clone();
+    ONCE.call_once(|| {
+        std::thread::spawn(move || {
+            if let Err(e) = window::walk(&app) {
+                os::write_failure(&e);
+                std::process::exit(1);
+            }
+            app.exit(0);
+        });
+    });
 }
 
 fn quit(app: &AppHandle) {
@@ -267,7 +284,7 @@ fn set_prefs(app: &AppHandle, state: &App, c: &prefs::Change) -> Result<(), Stri
     prefs::save(&p).map_err(|e| format!("Not saved: {e:#}"))
 }
 
-// ── the page's five commands ─────────────────────────────────────────────
+// ── the page's six commands ─────────────────────────────────────────────
 
 /// Off the event loop: each of these waits on a socket or a person.
 async fn apart<T: Send + 'static>(
@@ -279,6 +296,11 @@ async fn apart<T: Send + 'static>(
 }
 
 const NOT_JOINED: &str = "this app has not been let in yet";
+
+#[tauri::command]
+async fn report() -> Result<Vec<report::File>, String> {
+    apart(|| Ok(report::files())).await
+}
 
 #[tauri::command]
 async fn bootstrap(app: State<'_, App>, kept: Option<bool>) -> Result<Option<Answer>, String> {

@@ -26,6 +26,7 @@ pub struct DashboardParams {
 pub type Games = std::collections::BTreeMap<&'static str, Game>;
 
 /// One reader's present, under its integration's name.
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, Serialize)]
 pub struct Game {
     pub name: &'static str,
@@ -34,6 +35,7 @@ pub struct Game {
 }
 
 /// The document (module doc).
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Debug, Serialize)]
 pub struct Dashboard {
     pub status: StatusDocument,
@@ -82,5 +84,104 @@ pub fn document(shared: &Shared, p: &DashboardParams) -> Dashboard {
         service: crate::core::usage::now(),
         log: crate::core::logring::after(p.log_after, LOG_LINES),
         log_level: cfg.log_level.as_str().into(),
+    }
+}
+
+/// A document with one of everything, for the app's smoke run: its page is
+/// drawn from this in a real web view, so a list the page reads as something
+/// else breaks a build and not a person's window.
+pub fn sample() -> Dashboard {
+    use crate::node::providers::{LoadedModel, ProviderReport};
+    use crate::telemetry::{Battery, Disk, Drive, Gpu, Network, Process, Telemetry, Temperature};
+    let at = crate::core::state::now_rfc3339();
+    let mut status = StatusDocument {
+        agent: crate::SERVICE_NAME.into(),
+        version: crate::VERSION.into(),
+        hostname: "sample".into(),
+        uptime_secs: 60,
+        claude: Some(crate::claude::Summary::default()),
+        runners: Some(crate::node::runners::RunnersReport {
+            enabled: true,
+            slots: 1,
+            runs: vec![crate::node::runners::RunnerRun {
+                name: "sample".into(),
+                started_at: at.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        controller: Some(crate::link::LinkStatus {
+            state: Some(crate::link::LinkState::Approved),
+            connected: true,
+            since: Some(at.clone()),
+            tunnel: Some(crate::link::TunnelStatus::default()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    status.update_ready = Some("99.0.0".into());
+    status.facts.os = std::env::consts::OS.into();
+    let telemetry = Telemetry {
+        sampled_at: at.clone(),
+        disks: vec![Disk {
+            total_bytes: Some(1 << 40),
+            ..Default::default()
+        }],
+        drives: vec![Drive::default()],
+        gpus: vec![Gpu::default()],
+        temperatures: vec![Temperature::default()],
+        network: vec![Network::default()],
+        battery: Some(Battery::default()),
+        processes: vec![Process::default()],
+        errors: vec!["sample".into()],
+        ..Default::default()
+    };
+    Dashboard {
+        status,
+        telemetry: Some(telemetry),
+        telemetry_level: Default::default(),
+        traffic: TrafficView {
+            history: vec![Default::default(); 3],
+            bucket_secs: 5,
+            ..Default::default()
+        },
+        games: crate::integrations::ALL
+            .iter()
+            .map(|i| {
+                let playing = Playing {
+                    running: true,
+                    since: Some(at.clone()),
+                    ..Default::default()
+                };
+                (
+                    i.declared().id.as_str(),
+                    Game {
+                        name: i.declared().name.as_str(),
+                        playing,
+                    },
+                )
+            })
+            .collect(),
+        providers: Some(vec![ProviderReport {
+            running: true,
+            healthy: true,
+            read_at: at.clone(),
+            loaded: vec![LoadedModel {
+                id: "sample".into(),
+                ..Default::default()
+            }],
+            models: Some(vec![Default::default()]),
+            downloads: vec![Default::default()],
+            backends: vec![Default::default()],
+            ..Default::default()
+        }]),
+        service: crate::core::usage::now(),
+        log: vec![LogLine {
+            seq: 1,
+            at,
+            level: "info".into(),
+            text: "sample".into(),
+        }],
+        log_level: "info".into(),
     }
 }

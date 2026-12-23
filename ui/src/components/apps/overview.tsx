@@ -137,7 +137,7 @@ function How({
       )}
       {last !== undefined && (
         <DetailRow k="Answers in">
-          <span className="inline-flex items-center gap-3">
+          <span className="inline-flex items-baseline gap-3 [&>svg]:self-center">
             <Spark values={answers} tone="muted" width={120} height={20} />
             {ms(last)}
           </span>
@@ -206,7 +206,7 @@ function Uses({ r, status }: { r: Data['resources']; status: Frame['status'] }) 
 
 function Reading({ spark, children }: { spark: number[]; children: string }) {
   return (
-    <span className="inline-flex items-center gap-3">
+    <span className="inline-flex items-baseline gap-3 [&>svg]:self-center">
       <Spark values={spark} tone="muted" width={120} height={20} />
       {children}
     </span>

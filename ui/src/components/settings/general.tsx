@@ -6,6 +6,7 @@ import type { ReservedLabels } from '../../lib/hostname'
 import { controlPlaneLabelError } from '../../lib/site-fields'
 import { groupZones } from '../../lib/timezones'
 import { saveSiteEditFn } from '../../server/site'
+import { REPORT_IS, SaveReport } from '../save-report'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { SettingRow } from './parts'
@@ -86,6 +87,9 @@ export function General({
             groups={tzGroups}
             disabled={timezones.length === 0}
           />
+        </SettingRow>
+        <SettingRow wide name="Report a problem" note={REPORT_IS}>
+          <SaveReport end />
         </SettingRow>
       </div>
       <SourceNote

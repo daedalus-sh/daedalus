@@ -90,7 +90,7 @@ function Notice({ words, link }: { words: Words; link: ServerLink }) {
       role="status"
       data-connection={link.trouble ?? link.at}
       className={cn(
-        'sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]',
+        'sticky top-[calc(var(--inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(var(--inset-top)+3.5rem)]',
         UNDER_TOP,
       )}
     >

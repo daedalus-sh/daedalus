@@ -63,7 +63,15 @@ fn open(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
         .title("Daedalus")
         .inner_size(1180.0, 780.0)
         .min_inner_size(420.0, 520.0)
-        .theme(theme(prefs.theme))
+        .theme(theme(prefs.theme));
+    // The page takes the whole window: the buttons stand in its own first
+    // row (ui/src/app.css `lights`), which also moves the window.
+    #[cfg(target_os = "macos")]
+    let window = window
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(LIGHTS.0, LIGHTS.1));
+    let window = window
         .on_navigation(move |url| {
             let stays = ours(url) && box_path(url).is_none();
             if !stays {
@@ -77,12 +85,99 @@ fn open(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
         })
         .on_page_load(|w, p| {
             if p.event() == tauri::webview::PageLoadEvent::Finished {
+                #[cfg(target_os = "macos")]
+                tell_fullscreen(&w);
                 crate::loaded(w.app_handle());
             }
         })
         .build()?;
+    #[cfg(target_os = "macos")]
+    {
+        let w = window.clone();
+        window.on_window_event(move |e| {
+            if matches!(e, tauri::WindowEvent::Resized(_)) {
+                tell_fullscreen(&w);
+            }
+        });
+    }
     let _ = window.set_focus();
     Ok(())
+}
+
+/// Where the close button starts, as the window library counts it: from the
+/// left, and what is left above the row of buttons.
+#[cfg(target_os = "macos")]
+const LIGHTS: (f64, f64) = (12.0, 30.0);
+
+/// A full screen window has no buttons, so the page keeps no room for them.
+#[cfg(target_os = "macos")]
+fn tell_fullscreen(w: &tauri::WebviewWindow) {
+    if let Ok(full) = w.is_fullscreen() {
+        let _ = w.eval(format!(
+            "document.documentElement.toggleAttribute('data-fullscreen', {full})"
+        ));
+    }
+}
+
+/// This computer's pages, as the smoke run opens them.
+const PAGES: [&str; 11] = [
+    "",
+    "?tab=work",
+    "?tab=machine",
+    "?tab=machine&part=memory",
+    "?tab=machine&part=storage",
+    "?tab=machine&part=hardware",
+    "?tab=machine&part=graphics",
+    "?tab=machine&part=software",
+    "?tab=log",
+    "?tab=settings",
+    "",
+];
+
+/// Every page of this computer, drawn from the sample document in the real
+/// web view (`core::dashboard::sample`): each has its title, and none says
+/// that it broke.
+pub fn walk(app: &AppHandle) -> anyhow::Result<()> {
+    let w = app
+        .get_webview_window(LABEL)
+        .ok_or_else(|| anyhow::anyhow!("no window"))?;
+    for page in PAGES {
+        w.eval(format!("history.pushState(null, '', '{COMPUTER}{page}')"))?;
+        let mut last = String::new();
+        // Twice the same and drawn: a page that breaks does so a moment
+        // after its first picture.
+        let mut good = 0;
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            last = look(&w)?;
+            anyhow::ensure!(!last.starts_with("BROKE"), "{COMPUTER}{page}: {last}");
+            good = if last.starts_with("SHOWN") {
+                good + 1
+            } else {
+                0
+            };
+            if good == 5 {
+                break;
+            }
+        }
+        anyhow::ensure!(good == 5, "{COMPUTER}{page} was not shown: {last}");
+        println!("{COMPUTER}{page}: {last}");
+    }
+    Ok(())
+}
+
+/// What the page shows, in a word and its title.
+fn look(w: &tauri::WebviewWindow) -> anyhow::Result<String> {
+    const LOOK: &str = "(() => { const broke = document.querySelector('[data-broke]'); \
+        const title = document.querySelector('main h1')?.textContent ?? ''; \
+        const here = location.pathname === '/this-computer' && document.querySelector('[data-place^=\"device/\"]') !== null; \
+        return broke ? 'BROKE ' + broke.textContent : (here ? 'SHOWN ' : 'WAITS ') + location.href + ' ' + title })()";
+    let (tell, told) = std::sync::mpsc::channel();
+    w.eval_with_callback(LOOK, move |s| {
+        let _ = tell.send(s);
+    })?;
+    let s = told.recv_timeout(std::time::Duration::from_secs(10))?;
+    Ok(serde_json::from_str(&s).unwrap_or(s))
 }
 
 /// The app's own origin, as each web view spells it.

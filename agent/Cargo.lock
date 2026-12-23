@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-agent"
-version = "0.45.0"
+version = "0.45.1"
 dependencies = [
  "anyhow",
  "aoe2rec",
@@ -790,13 +790,15 @@ dependencies = [
 
 [[package]]
 name = "daedalus-app"
-version = "0.45.0"
+version = "0.45.1"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "daedalus-agent",
  "daedalus-controller-core",
  "daedalus-core",
  "libc",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-service-management",
  "percent-encoding",

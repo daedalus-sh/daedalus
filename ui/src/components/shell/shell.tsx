@@ -68,8 +68,12 @@ export function Shell({
         onSearch={search}
       />
       <main className="relative ml-(--sidebar-w) min-h-dvh bg-background max-rail:ml-0">
+        <div
+          aria-hidden="true"
+          className="fixed inset-x-0 top-0 z-20 hidden h-(--inset-top) bg-background/88 backdrop-blur-xl lights:max-rail:block"
+        />
         <PhoneTop open={open} {...person} onSearch={search} />
-        <div className="pt-[calc(56px+env(safe-area-inset-top))] pr-[calc(56px+env(safe-area-inset-right))] pb-24 pl-14 max-[62.5rem]:px-8 max-rail:pt-[calc(16px+env(safe-area-inset-top))] max-rail:pr-[calc(20px+env(safe-area-inset-right))] max-rail:pb-[calc(112px+env(safe-area-inset-bottom))] max-rail:pl-[calc(20px+env(safe-area-inset-left))] max-rail:[[data-phone-bar]+&]:pt-3">
+        <div className="pt-[calc(56px+var(--inset-top))] pr-[calc(56px+env(safe-area-inset-right))] pb-24 pl-14 max-[62.5rem]:px-8 max-rail:pt-[calc(16px+var(--inset-top))] max-rail:pr-[calc(20px+env(safe-area-inset-right))] max-rail:pb-[calc(112px+env(safe-area-inset-bottom))] max-rail:pl-[calc(20px+env(safe-area-inset-left))] max-rail:[[data-phone-bar]+&]:pt-3">
           <div className="@container/page relative mx-auto max-w-[1072px] min-[106.25rem]:max-w-[1320px]">
             <ConnectionNotice />
             <EngineOverrideBanner on={engineOverride} />

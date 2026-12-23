@@ -63,7 +63,7 @@ export function liveData(here: Here, server: NodeSystemData | null): NodeSystemD
     },
     status: d.status,
     telemetry: d.telemetry,
-    providers: d.providers === null ? [] : [d.providers],
+    providers: d.providers ?? [],
     releases: server?.releases ?? null,
     browserLatest: server?.browserLatest ?? null,
     macos: server?.macos ?? null,

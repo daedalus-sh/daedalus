@@ -26,7 +26,7 @@ export function BarTip({ at }: { at: At }) {
     <div
       role="tooltip"
       style={{ top: at.top, left: at.left }}
-      className="pointer-events-none fixed z-[90] -translate-y-1/2 whitespace-pre rounded-[7px] bg-primary px-[9px] py-1 text-note font-medium text-primary-foreground"
+      className="fade-in pointer-events-none fixed z-[90] animate-in duration-100 -translate-y-1/2 whitespace-pre rounded-[7px] bg-primary px-[9px] py-1 text-note font-medium text-primary-foreground"
     >
       {at.text}
     </div>,

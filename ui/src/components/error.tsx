@@ -24,7 +24,9 @@ import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react'
 import { client } from '../lib/client'
 import { isAway } from '../lib/client/error'
 import { useLink } from '../lib/client/link'
+import { noteProblem } from '../lib/problems'
 import { PageHead } from './page'
+import { REPORT_IS, SaveReport } from './save-report'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 
@@ -58,6 +60,8 @@ function useReturn(error: unknown, retry: () => void) {
 }
 
 export function ErrorPanel({ error, reset }: ErrorComponentProps) {
+  // Kept, so a report saved later from Settings still has it.
+  useEffect(() => noteProblem(error), [error])
   const retry = useRetry(reset)
   useReturn(error, retry)
   if (isAway(error))
@@ -69,17 +73,22 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
   return (
     <>
       <PageHead title="Something broke">
-        The page hit an error it could not render past. Reload re-runs its loaders; if it lands back
-        here, the message below is where to start.
+        This page could not be shown. Reload it; if it breaks again, save a report and send it to
+        whoever looks after Daedalus.
       </PageHead>
-      <p className="my-4 rounded-xl bg-raised px-4 py-3 font-mono text-note text-danger-ink break-words">
+      <p
+        data-broke=""
+        className="my-4 rounded-xl bg-raised px-4 py-3 font-mono text-note text-danger-ink break-words"
+      >
         {message(error)}
       </p>
-      <p>
+      <div className="flex flex-wrap items-start gap-2">
         <Button type="button" onClick={retry}>
           Reload
         </Button>
-      </p>
+        <SaveReport error={error} />
+      </div>
+      <p className="mt-3 max-w-[34rem] text-muted-foreground text-ui">{REPORT_IS}</p>
     </>
   )
 }
@@ -140,6 +149,7 @@ function AwaitError({ error, reset }: ErrorComponentProps) {
     )
   return (
     <Alert
+      data-broke=""
       variant="destructive"
       className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 before:hidden"
     >

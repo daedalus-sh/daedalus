@@ -182,7 +182,7 @@ export function AskDialog({
         <Dialog.Content
           {...(detail === undefined ? { 'aria-describedby': undefined } : {})}
           className={cn(
-            'fade-in fixed top-1/2 left-1/2 z-[45] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
+            'fade-in zoom-in-[0.98] ease-(--glide) motion-reduce:animate-none max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[45] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
             'max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(24px+env(safe-area-inset-bottom))]',
           )}
         >

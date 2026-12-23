@@ -44,7 +44,7 @@ export function Overview() {
   return (
     <ServerPage page="/server" state={<VerdictLine />}>
       <Machine />
-      <div className="mt-11 grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
+      <div className="mt-11 grid grid-cols-2 gap-x-12 gap-y-11 @max-[60rem]/page:gap-x-10 @max-[52rem]/page:grid-cols-1">
         <HowItIs />
         <WhatItDoes />
       </div>

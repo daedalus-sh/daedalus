@@ -4,7 +4,10 @@ import { Start } from './components/start'
 import { isAccessPage } from './lib/browser-sign-in'
 import { client } from './lib/client'
 import { keepLooking, openKept } from './lib/operation'
+import { watchProblems } from './lib/problems'
 import { getRouter } from './router'
+
+watchProblems()
 
 function page() {
   // Signing in is with the controller itself, before anyone may ask anything.

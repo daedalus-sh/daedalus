@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Ask, Computer, LogLine, ThisComputer } from '../../lib/client/computer'
+import type { LogLine } from '../../host/controller/generated'
+import type { Ask, Computer, ThisComputer } from '../../lib/client/computer'
 import type { Tone } from '../../lib/tone'
 import { usePoll } from '../poll'
 import { tellComputer } from './own'
@@ -32,6 +33,7 @@ export function useComputer(computer: Computer): {
   const [cpu, setCpu] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ text: string; tone: Tone } | null>(null)
+  const [failed, setFailed] = useState<Error | null>(null)
   const seen = useRef({ pid: 0, service: 0, own: 0 })
   const spent = useRef<Spent | null>(null)
 
@@ -73,7 +75,7 @@ export function useComputer(computer: Computer): {
   }, [computer])
 
   useEffect(() => {
-    read().catch((e: unknown) => setSaid({ text: String(e), tone: 'bad' }))
+    read().catch((e: unknown) => setFailed(e instanceof Error ? e : new Error(String(e))))
   }, [read])
   usePoll(() => read().catch(() => undefined), 1000, true, { own: true })
   useEffect(() => {
@@ -103,6 +105,8 @@ export function useComputer(computer: Computer): {
     if (was.current === false && c.device !== null) window.location.replace('/')
     was.current = c.device !== null
   }, [c])
+  // Nothing to show yet and the first read broke: the page says so, and offers a report.
+  if (c === null && failed !== null) throw failed
   if (c === null) return { here: null, said }
   return {
     here: {

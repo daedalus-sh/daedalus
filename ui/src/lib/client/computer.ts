@@ -1,59 +1,7 @@
 // The computer an app runs on, as its own service tells it: read and changed
 // without the box. Matches agent/app/src/machine.rs.
-import type {
-  ProviderReport,
-  SettingKey,
-  StatusDocument,
-  Telemetry,
-  TelemetryLevel,
-} from '../../host/controller/generated'
+import type { Dashboard, LogLine, SettingKey, Usage } from '../../host/controller/generated'
 import type { Scheme } from '../theme'
-
-/** One process (agent/src/core/usage.rs). */
-export type Usage = {
-  pid: number
-  cpu_secs: number
-  memory_bytes: number | null
-  threads: number | null
-}
-
-/** agent/src/core/logring.rs */
-export type LogLine = { seq: number; at: string; level: string; text: string }
-
-type Count = { lines: number; bytes: number; last_at: string | null }
-/** agent/src/core/shared/traffic.rs */
-export type Traffic = {
-  sent: Count
-  received: Count
-  connections: number
-  kinds: (Count & { kind: string; dir: 'out' | 'in' })[]
-  history: { start: number; sent: number; received: number; games: number }[]
-  bucket_secs: number
-}
-
-/** agent/src/node/playing.rs */
-export type Playing = {
-  /** The integration's name. */
-  name: string
-  running: boolean
-  phase: string | null
-  detail: string | null
-  since: string | null
-  error: string | null
-}
-
-export type Dashboard = {
-  status: StatusDocument
-  telemetry: Telemetry | null
-  telemetry_level: TelemetryLevel
-  traffic: Traffic | null
-  /** By the integration's id. */
-  games: Record<string, Playing>
-  providers: ProviderReport | null
-  service: Usage
-  log: LogLine[]
-  log_level: string
-}
 
 export type ThisComputer = {
   platform: 'windows' | 'macos' | 'linux'
@@ -85,6 +33,8 @@ export type Ask =
   | { do: 'update'; version: string }
   | { do: 'auto_update'; on: boolean }
   | { do: 'open_url'; url: string }
+  /** A zip, in base64: saved with the downloads. */
+  | { do: 'save_report'; data: string }
   | {
       do:
         | 'check_updates'
@@ -105,6 +55,8 @@ export type Ask =
 export type Computer = {
   /** The log lines after the ones already held. */
   read(after: { service: number; own: number }): Promise<ThisComputer>
+  /** Its logs and its state, for a report. */
+  report(): Promise<{ name: string; text: string }[]>
   /** Words to show, if any. Rejects with why not. */
   ask(what: Ask): Promise<string | null>
   /** The one text the box gives, to let this app or this computer in. */

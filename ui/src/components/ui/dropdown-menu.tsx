@@ -43,6 +43,7 @@ function DropdownMenuContent({
         className={cn(
           // Above the phone drawer (z-60) as well as the page under it.
           MENU_PANEL,
+          'data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] origin-(--radix-dropdown-menu-content-transform-origin) duration-[120ms] data-[state=open]:animate-in motion-reduce:animate-none',
           className,
         )}
         {...props}

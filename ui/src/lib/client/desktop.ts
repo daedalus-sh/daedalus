@@ -10,11 +10,31 @@ type Bridge = {
     convertFileSrc(path: string, scheme: string): string
   }
 }
+/** The height the window is moved by, from its top. */
+const ROW_PX = 48
+const PRESSED =
+  'a,button,input,textarea,select,label,summary,[role=button],[role=tab],[role=dialog],[role=menu],[contenteditable]'
+
+/**
+ * A Mac's window has no title bar of its own (agent/app/src/window.rs): its buttons stand in the
+ * page's first row, and whatever of that row is not pressed moves the window, or zooms it.
+ */
+function firstRow(invoke: Bridge['core']['invoke']) {
+  document.documentElement.dataset.lights = ''
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.clientY > ROW_PX) return
+    if (e.target instanceof Element && e.target.closest(PRESSED) !== null) return
+    e.preventDefault()
+    void invoke(`plugin:window|${e.detail === 2 ? 'internal_toggle_maximize' : 'start_dragging'}`)
+  })
+}
+
 /** Null where there is no app around the page. */
 export function desktop(): Client | null {
   const bridge = (globalThis as { __TAURI__?: Bridge }).__TAURI__
   if (bridge === undefined) return null
   const { invoke, convertFileSrc } = bridge.core
+  if (navigator.userAgent.includes('Mac OS X')) firstRow(invoke)
   let host = ''
   // The app's side knows its tunnel; that there is no network is seen from here.
   const heard = (said: Said): Said =>
@@ -45,6 +65,7 @@ export function desktop(): Client | null {
     signOut: null,
     computer: {
       read: (after) => invoke<ThisComputer>('computer', { after }),
+      report: () => invoke('report'),
       ask: (what) => invoke<string | null>('ask_computer', { what }),
       join: (text, tunnel) => invoke<string | null>('join', { text, tunnel }),
     },

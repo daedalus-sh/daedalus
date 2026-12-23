@@ -11,7 +11,7 @@ use crate::core::state::now_rfc3339;
 use crate::util::LockExt;
 
 /// One reader's present.
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "GameNow"))]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Playing {
     /// The game (or its client) is running.

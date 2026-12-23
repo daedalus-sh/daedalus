@@ -4,6 +4,7 @@ import type { NodeRow } from '../../lib/repo/nodes'
 import { isScheme } from '../../lib/theme'
 import { forgetNodeFn, revokeNodeFn } from '../../server/nodes'
 import { Ago } from '../ago'
+import { REPORT_IS, SaveReport } from '../save-report'
 import type { Here } from '../this-computer/use-computer'
 import { isJoined, linkWords, plain, tunnelWords } from '../this-computer/words'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
@@ -241,6 +242,9 @@ function Messages({ here }: { here: Here }) {
 export function WhenWrong({ here }: { here: Here }) {
   return (
     <Group title="When something is wrong" place={PLACE('When something is wrong')}>
+      <Setting name="Report" what={REPORT_IS}>
+        <SaveReport end />
+      </Setting>
       <Setting name="Log files" what="What Daedalus wrote, on this computer.">
         <Button variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
           Open

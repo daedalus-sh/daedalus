@@ -100,6 +100,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     // Logging in: the app's redeem route (enroll.rs).
     // The local socket's status document, which `nodes.get` carries.
     crate::core::status::StatusDocument::export_all(cfg)?;
+    // What the app's own page reads of the computer it runs on.
+    crate::core::dashboard::Dashboard::export_all(cfg)?;
     Ok(())
 }
 

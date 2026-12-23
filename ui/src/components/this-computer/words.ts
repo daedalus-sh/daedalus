@@ -1,10 +1,11 @@
 import type {
   ClaudeState,
+  Game,
   LinkStatus,
   RunPhase,
   TunnelStatus,
 } from '../../host/controller/generated'
-import type { Playing, ThisComputer } from '../../lib/client/computer'
+import type { ThisComputer } from '../../lib/client/computer'
 import { TROUBLE } from '../../lib/client/error'
 import type { Link } from '../../lib/client/link'
 import type { ThisPhone } from '../../lib/client/phone'
@@ -125,7 +126,7 @@ const PHASES: Record<string, string> = {
   ended: 'Game over',
 }
 
-export function gameWords(g: Playing): [Tone, string] {
+export function gameWords(g: Game): [Tone, string] {
   if (g.error !== null) return ['bad', g.error]
   if (!g.running) return ['muted', 'Not running']
   const inGame = g.phase === 'InProgress' || g.phase === 'playing'

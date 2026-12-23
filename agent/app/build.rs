@@ -3,7 +3,14 @@
 //! clippy and the tests; a release without them fails.
 use std::path::PathBuf;
 
-const COMMANDS: &[&str] = &["bootstrap", "act", "computer", "ask_computer", "join"];
+const COMMANDS: &[&str] = &[
+    "bootstrap",
+    "act",
+    "computer",
+    "ask_computer",
+    "join",
+    "report",
+];
 
 fn main() {
     let pages = PathBuf::from("../../ui/dist/controller");

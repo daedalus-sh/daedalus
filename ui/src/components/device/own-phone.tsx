@@ -7,6 +7,7 @@ import type { DeviceTab } from '../../lib/devices'
 import { bytes, DASH, duration, pct } from '../../lib/format'
 import { later } from '../later'
 import { usePoll } from '../poll'
+import { REPORT_IS, SaveReport } from '../save-report'
 import { tellPhone } from '../this-computer/own'
 import { phoneWords, wayHome } from '../this-computer/words'
 import { Button } from '../ui/button'
@@ -73,6 +74,11 @@ export function OwnPhone({
       <div className="max-w-[46rem]">
         <Home phone={phone} p={p} link={link} />
         {server?.node.paired === true && <Access node={server.node.id} name={server.node.name} />}
+        <Group title="When something is wrong" place="device/settings#When something is wrong">
+          <Setting name="Report" what={REPORT_IS}>
+            <SaveReport end />
+          </Setting>
+        </Group>
         <Group title="Leave" place="device/settings#Leave">
           <Setting name="Unpair" what="This app forgets your server. It asks you first.">
             <Button

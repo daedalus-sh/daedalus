@@ -28,6 +28,7 @@
   --raise: #e8e8ea;
   --press: #dfdfe2;
   --selected: #e3e3e6;
+  --scroll: #cfcfd4;
 
   --primary: #18181a;
   --primary-foreground: #fff;
@@ -67,6 +68,7 @@
   --raise: #37373c;
   --press: #424248;
   --selected: #34343a;
+  --scroll: #46464c;
 
   --primary: #f1f1f2;
   --primary-foreground: #18181a;
@@ -90,12 +92,34 @@
 /* The bar's width: the shell's first column, and what the apply bar and the
    panel stand clear of. `--sidebar-w` is 0 on a phone, where the places stand
    at the bottom. The insets are an iPhone's or iPad's, inside the app. */
+/* A length, so that folding the bar can glide. */
+@property --sidebar-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 :root {
+  /* How everything that moves slows down. */
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
   --bar: 236px;
   --bar-folded: 72px;
   --sidebar-w: calc(var(--bar) + env(safe-area-inset-left));
+  /* What covers the page's top: a phone's status bar, or a Mac's window
+     buttons once the window is too narrow for the bar they stand in. */
+  --inset-top: env(safe-area-inset-top);
+}
+:root[data-lights]:not([data-fullscreen]) {
+  --bar-folded: 84px;
+}
+@media (width < 45rem) {
+  :root[data-lights]:not([data-fullscreen]) {
+    --inset-top: 44px;
+  }
 }
 @media (width >= 45rem) {
+  :root {
+    transition: --sidebar-w 200ms var(--glide);
+  }
   :root[data-nav="collapsed"] {
     --sidebar-w: calc(var(--bar-folded) + env(safe-area-inset-left));
   }

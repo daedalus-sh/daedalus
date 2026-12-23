@@ -44,6 +44,11 @@ fn claim(tries: usize) -> bool {
     false
 }
 
+/// The system draws the window's own frame here.
+pub fn check_window(_: &AppHandle) -> Result<()> {
+    Ok(())
+}
+
 pub fn has_tray() -> bool {
     true
 }

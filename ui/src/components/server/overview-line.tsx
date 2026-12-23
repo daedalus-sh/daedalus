@@ -20,5 +20,5 @@ export function Line({
   what: ReactNode
   value?: ReactNode
 }) {
-  return <Row to={to} face={<Face icon={icon} />} name={name} what={what} value={value} />
+  return <Row tight to={to} face={<Face icon={icon} />} name={name} what={what} value={value} />
 }

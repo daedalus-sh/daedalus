@@ -18,7 +18,7 @@ const PLAIN =
   'bg-raised text-foreground in-[.bg-raised]:bg-lifted in-[.bg-raised]:hover:not-disabled:bg-press hover:not-disabled:bg-lifted active:not-disabled:bg-press aria-pressed:bg-lifted aria-expanded:bg-lifted'
 
 const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-[7px] whitespace-nowrap rounded-full border-0 text-ui font-semibold no-underline transition-[background-color,opacity] duration-[120ms] hover:no-underline disabled:cursor-not-allowed disabled:text-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-rail:after:absolute max-rail:after:inset-x-0 max-rail:after:inset-y-[calc((100%-44px)/2)] max-rail:after:content-['']",
+  "relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-[7px] whitespace-nowrap rounded-full border-0 text-ui font-semibold no-underline transition-[background-color,opacity,scale] duration-[120ms] active:not-disabled:scale-[0.97] hover:no-underline disabled:cursor-not-allowed disabled:text-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-rail:after:absolute max-rail:after:inset-x-0 max-rail:after:inset-y-[calc((100%-44px)/2)] max-rail:after:content-['']",
   {
     variants: {
       variant: {
@@ -28,7 +28,7 @@ const buttonVariants = cva(
         ghost:
           'bg-transparent text-muted-foreground hover:not-disabled:bg-raised hover:not-disabled:text-foreground active:not-disabled:bg-press aria-expanded:bg-raised aria-expanded:text-foreground',
         destructive: cn(PLAIN, 'text-danger-ink'),
-        link: 'rounded-sm font-medium text-foreground underline decoration-faint underline-offset-[3px] hover:underline hover:decoration-current',
+        link: 'active:not-disabled:scale-100 rounded-sm font-medium text-foreground underline decoration-faint underline-offset-[3px] hover:underline hover:decoration-current',
       },
       size: {
         sm: 'h-7 px-3 text-note max-rail:h-8.5 max-rail:text-ui',

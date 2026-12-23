@@ -80,6 +80,9 @@
   }
 }
 
+/* A Mac's app: its close buttons stand over the page, in the first row. */
+@custom-variant lights (html[data-lights]:not([data-fullscreen]) &);
+
 @layer base {
   /* Preflight leaves `border-color` at `currentColor`; every shadcn
      component assumes it is the theme's border token instead. */

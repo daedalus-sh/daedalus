@@ -42,6 +42,7 @@ export function Row({
   what,
   more,
   value,
+  tight = false,
 }: {
   /** Where it leads; `onClick` for a row that opens something here; neither is a plain row. */
   to?: NavigateOptions | null
@@ -52,13 +53,20 @@ export function Row({
   /** The rest of it, under the row. */
   more?: ReactNode
   value?: ReactNode
+  /** The names of its list are short: the rest gets the room. */
+  tight?: boolean
 }) {
   const inner = (
     <>
       {face}
       <span className={cn('min-w-0 flex-1', more !== undefined && 'py-2 max-rail:py-0')}>
         <span className="flex min-w-0 items-baseline gap-3.5 max-rail:block">
-          <b className="w-[136px] @min-[44rem]/board:w-[220px] flex-none truncate font-semibold max-rail:block max-rail:w-auto">
+          <b
+            className={cn(
+              'flex-none truncate font-semibold max-rail:block max-rail:w-auto',
+              tight ? 'w-[88px]' : 'w-[136px] @min-[44rem]/board:w-[220px]',
+            )}
+          >
             {name}
           </b>
           <span className="min-w-0 flex-1 truncate text-muted-foreground max-rail:block max-rail:text-ui">

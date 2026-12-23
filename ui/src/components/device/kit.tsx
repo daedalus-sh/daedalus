@@ -51,7 +51,7 @@ export function Lines({ rows }: { rows: LineRow[] }) {
       {rows.map((r, i) => (
         <div
           key={r.id ?? (typeof r.k === 'string' ? r.k : String(i))}
-          className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-0.5 border-border border-b py-2.5 first:pt-0.5 last:border-b-0"
+          className="flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-0.5 border-border border-b py-2 last:border-b-0"
         >
           <dt className="text-body font-semibold">{r.k}</dt>
           <dd className="m-0 min-w-0 text-body text-muted-foreground tabular-nums [overflow-wrap:anywhere]">

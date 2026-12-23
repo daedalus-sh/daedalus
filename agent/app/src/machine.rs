@@ -35,9 +35,14 @@ pub fn read(app: &App, after: &After) -> Value {
     let asked = LocalRequest::Dashboard(DashboardParams {
         log_after: after.service,
     });
-    let (error, dashboard) = match call::<Value>(&asked) {
+    let answer = if app.smoke {
+        serde_json::to_value(daedalus_agent::core::dashboard::sample()).map_err(|e| e.to_string())
+    } else {
+        call::<Value>(&asked).map_err(|e| e.to_string())
+    };
+    let (error, dashboard) = match answer {
         Ok(d) => (None, d),
-        Err(e) => (Some(e.to_string()), Value::Null),
+        Err(e) => (Some(e), Value::Null),
     };
     let may_change = serde_json::from_value::<View>(dashboard["status"]["settings"].clone())
         .is_ok_and(|s| crate::model::may_change_here(&s));
@@ -91,6 +96,10 @@ pub enum Asked {
     OpenUrl {
         url: String,
     },
+    /// The report the page put together, saved with the downloads.
+    SaveReport {
+        data: String,
+    },
     OpenLoginItems,
     /// "Reach the box away from home."
     Tunnel,
@@ -132,6 +141,11 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
         Asked::ShowStatus => show_status()?,
         Asked::OpenBox { path } => app.open_box(&path),
         Asked::OpenUrl { url } => os::open_web(&url),
+        Asked::SaveReport { data } => {
+            return crate::report::save(handle, &data)
+                .map(Some)
+                .map_err(|e| format!("Not saved: {e:#}"))
+        }
         Asked::OpenLoginItems => os::open_login_items(),
         Asked::Tunnel => {
             return said(

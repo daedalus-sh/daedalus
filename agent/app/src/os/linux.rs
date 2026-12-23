@@ -47,6 +47,11 @@ pub fn begin() -> Result<Option<bool>> {
 }
 
 /// Asked first, because the icon's crate panics without its library.
+/// The system draws the window's own frame here.
+pub fn check_window(_: &AppHandle) -> Result<()> {
+    Ok(())
+}
+
 pub fn has_tray() -> bool {
     APPINDICATOR.iter().any(|name| {
         let Ok(c) = std::ffi::CString::new(*name) else {

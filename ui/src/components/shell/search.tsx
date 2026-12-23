@@ -72,11 +72,11 @@ export function Search({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[90] bg-veil" />
+        <Dialog.Overlay className="fade-in fixed inset-0 z-[90] animate-in bg-veil duration-100" />
         <Dialog.Content
           aria-describedby={undefined}
           data-place="frame/search"
-          className="fixed top-[13vh] left-1/2 z-[95] w-[min(580px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover shadow-float outline-none max-rail:top-[calc(12px+env(safe-area-inset-top))] max-rail:w-[calc(100vw-1.5rem)]"
+          className="fade-in zoom-in-[0.98] motion-reduce:animate-none animate-in duration-[120ms] ease-(--glide) fixed top-[13vh] left-1/2 z-[95] w-[min(580px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover shadow-float outline-none max-rail:top-[calc(12px+env(safe-area-inset-top))] max-rail:w-[calc(100vw-1.5rem)]"
         >
           <Dialog.Title className="sr-only">Search</Dialog.Title>
           <Field items={items} theme={theme} onFold={onFold} onDone={() => onOpenChange(false)} />

@@ -14,8 +14,8 @@ mod imp;
 mod imp;
 
 pub use imp::{
-    app_menu, begin, has_tray, has_window, open, open_login_items, pair_elevated, quitting,
-    relaunch, service_switched_off, uninstall,
+    app_menu, begin, check_window, has_tray, has_window, open, open_login_items, pair_elevated,
+    quitting, relaunch, service_switched_off, uninstall,
 };
 
 /// The dashboard asked for: the Start menu's and the desktop entry's.

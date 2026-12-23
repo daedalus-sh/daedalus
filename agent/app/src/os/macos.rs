@@ -9,11 +9,11 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use daedalus_agent::core::paths;
 use daedalus_agent::os::mac::{self, bundle};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{ActivationPolicy, AppHandle, Wry};
+use tauri::{ActivationPolicy, AppHandle, Manager, Wry};
 
 use crate::doorbell;
 
@@ -35,6 +35,37 @@ pub fn begin() -> Result<Option<bool>> {
     std::mem::forget(lock);
     refresh_dragged_copy();
     Ok(Some(false))
+}
+
+/// The middle of the page's first row, from the window's top
+/// (ui/src/components/shell/bar.tsx).
+const ROW: f64 = 28.0;
+
+/// The smoke run's look at the window: the buttons stand in the middle of the
+/// page's first row, and clear of the name beside them.
+pub fn check_window(app: &AppHandle) -> Result<()> {
+    use objc2_app_kit::{NSView, NSWindow, NSWindowButton};
+    let window = app
+        .get_webview_window(crate::window::LABEL)
+        .context("no window")?;
+    // SAFETY: the page's load is told on the main thread, and the window
+    // outlives this call.
+    let ns: &NSWindow = unsafe { &*window.ns_window()?.cast() };
+    let place = |b: NSWindowButton| {
+        let b = ns.standardWindowButton(b).context("no window button")?;
+        let view: &NSView = &b;
+        let r = view.convertRect_toView(view.bounds(), None);
+        let middle = ns.frame().size.height - r.origin.y - r.size.height / 2.0;
+        anyhow::Ok((r.origin.x, r.origin.x + r.size.width, middle))
+    };
+    let (left, _, middle) = place(NSWindowButton::CloseButton)?;
+    let (_, right, _) = place(NSWindowButton::ZoomButton)?;
+    println!("window buttons: {left} to {right}, middle at {middle}");
+    anyhow::ensure!(
+        (middle - ROW).abs() <= 2.0 && left >= 8.0 && right <= 76.0,
+        "the window's buttons are not in the page's first row"
+    );
+    Ok(())
 }
 
 pub fn has_tray() -> bool {
