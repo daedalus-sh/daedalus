@@ -128,10 +128,9 @@ actor Keeper {
 
     /// The oldest go first.
     private func trim() {
-        let manager = FileManager.default
-        let names = (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         var files: [(name: String, at: Date, size: Int)] = names.filter { $0.hasSuffix(Self.ending) }.compactMap { name in
-            guard let facts = try? manager.attributesOfItem(atPath: folder.appending(path: name).path),
+            guard let facts = try? FileManager.default.attributesOfItem(atPath: folder.appending(path: name).path),
                   let at = facts[.modificationDate] as? Date, let size = facts[.size] as? NSNumber
             else { return nil }
             return (name, at, size.intValue)
@@ -140,7 +139,7 @@ actor Keeper {
         guard total > most else { return }
         files.sort { $0.at < $1.at }
         for file in files where total > most {
-            try? manager.removeItem(at: folder.appending(path: file.name))
+            try? FileManager.default.removeItem(at: folder.appending(path: file.name))
             total -= file.size
         }
     }
