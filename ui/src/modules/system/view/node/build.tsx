@@ -4,22 +4,15 @@ import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { cpuName, DASH, num, pct, shortVendor, temp } from '../../../../lib/format'
 import { partById, partMatching } from '../../../../lib/hardware/catalog'
 import { CasePanel, ChosenBoard, GraphicsPanel, MemoryFacts, PowerPanel } from './build-panels'
-import { FOOT, MONO, NOTE, NotReadable } from './shared'
+import { MONO, NOTE } from './shared'
 
 /* ── Build ────────────────────────────────────────────────────────────── */
 
 /**
- * The box's Build tab, for a node: the parts, as opposed to the layers.
- *
- * Two kinds of fact, as on the box. What the machine REPORTS — board,
- * processor, graphics, memory — comes from its firmware through the agent,
- * and the catalog (lib/hardware/catalog.ts) adds a photograph and a sentence
- * where it recognises the model. What nothing in a PC reports — the case,
- * the cooler, the supply — is CHOSEN on Devices › Add and manage, from the same
- * catalog, and drawn here with its photo and spec; unchosen, the board says
- * where to choose it rather than showing a stock picture of "a case".
- * A laptop is its own case, cooler and supply, so those boards give way to
- * the machine itself.
+ * The parts. What a computer reports comes from its firmware, and the catalog
+ * (lib/hardware/catalog.ts) adds a photograph; what nothing reports (the case, the
+ * cooler, the supply) is chosen in its settings from the same catalog. A laptop
+ * is its own case, cooler and supply.
  */
 export function NodeBuildView({ d }: { d: NodeSystemData }) {
   const f = buildFacts(d)
@@ -39,13 +32,11 @@ export function NodeBuildView({ d }: { d: NodeSystemData }) {
       <PowerPanel f={f} />
 
       <CasePanel f={f} />
-
-      <NotReadable t={f.t} />
     </BoardGrid>
   )
 }
 
-/** What every board of the tab reads, or null before the node has sent a document. */
+/** What every board reads, or null before the computer has sent a document. */
 function buildFacts(d: NodeSystemData) {
   const { node, status } = d
   const t = d.telemetry
@@ -101,7 +92,7 @@ function BoardPanel({ f }: { f: BuildFacts }) {
       aside={
         <span className={NOTE}>
           {mk.bios_version === null
-            ? 'no firmware reading'
+            ? 'Firmware not read'
             : `${mac ? 'firmware' : 'BIOS'} ${mk.bios_version}`}
         </span>
       }
@@ -127,17 +118,12 @@ function BoardPanel({ f }: { f: BuildFacts }) {
           ...(boardPart?.specs ?? []),
         ]}
       />
-      <p className={FOOT}>
-        {mac
-          ? 'Apple’s firmware moves with the OS, so a system update is a firmware update; the version here is what the last one left.'
-          : 'Read from SMBIOS, so a BIOS update appears here on its own. What the maker has published since is on Motherboard.'}
-      </p>
     </Board>
   )
 }
 
 function ProcessorPanel({ f }: { f: BuildFacts }) {
-  const { status, t, mac, cpuPart } = f
+  const { status, t, cpuPart } = f
   return (
     <Board
       title="Processor"
@@ -150,29 +136,23 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
           <strong className={PART_NAME}>{cpuName(t.cpu.model ?? status?.cpu)}</strong>
           <span className={PART_DETAIL}>
             {t.cpu.cores === null || t.cpu.threads === null
-              ? 'core count unread'
+              ? 'Cores not read'
               : `${num(t.cpu.cores)} cores, ${num(t.cpu.threads)} threads`}
-            {t.cpu.frequency_mhz !== null && ` · ${(t.cpu.frequency_mhz / 1000).toFixed(1)} GHz`}
+            {t.cpu.frequency_mhz !== null && `, ${(t.cpu.frequency_mhz / 1000).toFixed(1)} GHz`}
           </span>
         </div>
       </div>
       <Measures
         items={[
-          { k: 'package', v: temp(t.cpu.temperature_c) },
-          { k: 'busy', v: pct(t.cpu.usage_pct, 1) },
+          { k: 'Temperature', v: temp(t.cpu.temperature_c) },
+          { k: 'Busy', v: pct(t.cpu.usage_pct, 1) },
           {
-            k: 'clock',
+            k: 'Clock',
             v: t.cpu.frequency_mhz === null ? DASH : `${num(t.cpu.frequency_mhz)} MHz`,
           },
-          { k: 'arch', v: status?.arch ?? DASH },
+          { k: 'Kind', v: status?.arch ?? DASH },
         ]}
       />
-      <p className={FOOT}>
-        {cpuPart?.detail ??
-          (mac
-            ? 'Performance and efficiency cores counted together; Apple states the split nowhere the agent can read.'
-            : 'Cores are physical and threads are what the scheduler sees; the clock is the base frequency the firmware states.')}
-      </p>
     </Board>
   )
 }
@@ -180,17 +160,11 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
 function CoolingPanel({ f }: { f: BuildFacts }) {
   const { node, m, first, soldered, laptop, memPart, chosenCooler } = f
   return laptop ? (
-    <Board title="Memory" span={4} aside={<span className={NOTE}>on the package</span>}>
+    <Board title="Memory" span={4} aside={<span className={NOTE}>soldered</span>}>
       <MemoryFacts m={m} first={first} soldered={soldered} memPart={memPart} />
     </Board>
   ) : (
-    <ChosenBoard
-      title="Cooling"
-      kind="cooler"
-      part={chosenCooler}
-      node={node}
-      foot="Neither OS reports a fan speed without a vendor tool, so the cooler is the one board here with no reading — it is what was fitted, and the processor’s temperature beside it is how it is doing."
-    />
+    <ChosenBoard title="Cooling" kind="cooler" part={chosenCooler} node={node} />
   )
 }
 

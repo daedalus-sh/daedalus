@@ -93,7 +93,6 @@ export type Ask =
         | 'open_logs'
         | 'open_claude_log'
         | 'show_status'
-        | 'open_machine'
         | 'open_login_items'
         | 'tunnel'
         | 'log_out'

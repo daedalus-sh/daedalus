@@ -29,7 +29,7 @@ describe('what this computer says about itself', () => {
     )
     expect(linkWords(link({ state: 'approved', connected: true })).title).toBe('Connected')
     expect(linkWords(link({ state: 'approved', error: 'no route' }))).toMatchObject({
-      title: 'Disconnected',
+      title: 'Not connected',
       sub: 'no route',
     })
   })

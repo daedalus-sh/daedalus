@@ -1,17 +1,12 @@
 /**
- * Devices › What each does (wave 6.6.6): a feature's override as a machine
- * policy patch, and what an alias row says.
+ * Devices › What each does: a switch as a patch of the computer's policy, and
+ * what a model's row says.
  *
- * An override is the machine's own policy key, written as the Machines tab
- * writes it (machine.policy); a reset unsets it, so the fleet's default
- * applies again. Model hosting's key is its provider's `offer`, inside the
- * machine's `providers`. Santree is turned on only through its
- * confirmation, never a patch. Local refusal wins: a machine whose own
- * settings refuse a feature is shown so, whatever the box asks.
- *
- * An alias moves only when the operator assigns it (decision D20): the row
- * says who the plan chooses, what the gateway routes to now, the offers and
- * their last reports, and when an Apply is what is missing.
+ * A switch is the policy's own key; a reset unsets it, so the default applies
+ * again. Model hosting's key is its provider's `offer`, inside `providers`.
+ * Santree is turned on only through its confirmation, never a patch. What a
+ * computer refuses itself wins, whatever is asked of it. A model's name moves
+ * only when the operator assigns it (decision D20).
  */
 
 import type { ModuleSwitch } from '../module-switch'
@@ -61,15 +56,6 @@ export function featurePatch(
   return value === null
     ? { id: machine.id, set: {}, unset: [feature.key as keyof NodePolicy] }
     : { id: machine.id, set: { [feature.key]: value }, unset: [] }
-}
-
-/** Where Santree's confirmation is: the Machines tab, for this machine. */
-export function santreeConfirm(machineId: string): {
-  tab: 'machines'
-  node: string
-  santree: 'on'
-} {
-  return { tab: 'machines', node: machineId, santree: 'on' }
 }
 
 export function sameTarget(a: Target | null | undefined, b: Target | null | undefined): boolean {
@@ -130,8 +116,8 @@ export function assignable(view: AliasView) {
 
 /** Why an offer cannot take the alias, if it cannot. */
 export function whyNot(o: AliasView['offers'][number]): string | null {
-  if (o.refused) return 'refused by the machine'
-  if (!o.offered) return 'model hosting is off there'
+  if (o.refused) return 'refused there'
+  if (!o.offered) return 'models are off there'
   if (!o.downloaded) return 'not downloaded'
   return null
 }

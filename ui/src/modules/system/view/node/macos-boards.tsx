@@ -1,11 +1,10 @@
-import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
 import { OutIcon } from '../../../../components/out-icon'
 import { Board, Chip, Facts, Measures } from '../../../../components/viz'
 import type { MacRelease } from '../../../../lib/dashboard/macos-releases'
 import { bytes, DASH, num } from '../../../../lib/format'
 import type { NodeMacosFacts } from './macos'
-import { CAPTION, EMPTY, FOOT, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
+import { CAPTION, EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
 
 export function ThisMacRunsBoard({ f }: { f: NodeMacosFacts }) {
   const { status, t, m, verdict, lastInstalled } = f
@@ -54,22 +53,18 @@ export function ThisMacRunsBoard({ f }: { f: NodeMacosFacts }) {
                 lastInstalled.title
               ) : (
                 <>
-                  {lastInstalled.title.replace(/^macOS\s+/, '')} · <Ago at={lastInstalled.at} />
+                  {lastInstalled.title.replace(/^macOS\s+/, '')}, <Ago at={lastInstalled.at} />
                 </>
               ),
           },
         ]}
       />
-      <p className={FOOT}>
-        The firmware is iBoot&rsquo;s, and it moves with macOS: a pending system update below is a
-        pending firmware update too. Installed is when this macOS was first set up on the machine.
-      </p>
     </Board>
   )
 }
 
 export function AppleShipsBoard({ f }: { f: NodeMacosFacts }) {
-  const { node, m, newest, behind } = f
+  const { m, newest, behind } = f
   return (
     <Board
       title="Apple ships"
@@ -82,50 +77,28 @@ export function AppleShipsBoard({ f }: { f: NodeMacosFacts }) {
     >
       <Measures
         items={[
-          { k: 'newest in line', v: newest?.version ?? (m === null ? DASH : m.running.version) },
+          { k: 'Newest', v: newest?.version ?? (m === null ? DASH : m.running.version) },
           {
-            k: 'published',
+            k: 'Published',
             v: newest?.date === null || newest === null ? DASH : <Ago at={newest.date} />,
           },
-          { k: 'behind', v: m === null ? DASH : num(behind) },
+          { k: 'Behind', v: m === null ? DASH : num(behind) },
           {
-            k: 'next major',
+            k: 'Next major',
             v: m?.next === null || m === null ? DASH : `${m.next.name} ${m.next.version}`,
           },
         ]}
       />
       <p className={CAPTION}>
         {m === null ? (
-          <>
-            Apple&rsquo;s list was not read for this page. Open the tab again from{' '}
-            <Link
-              to="/c/$category"
-              params={{ category: 'system' }}
-              search={{ tab: 'macos', machine: node.id }}
-            >
-              macOS
-            </Link>
-            .
-          </>
+          'Apple’s list was not read.'
         ) : m.error !== null ? (
           m.error
         ) : (
           <>
-            From Apple&rsquo;s own release table, which lists every macOS by name and date, its
-            version feed for the builds, and its developer release notes for what changed.{' '}
-            {behind > 0 && (
-              <>
-                Being {num(behind)} behind in the {m.running.name ?? 'running'} line is a fact, not
-                a verdict: a point release is mostly fixes, and each one below says which.{' '}
-              </>
-            )}
-            {m.next !== null && (
-              <>
-                macOS {m.next.name} {m.next.version} is the next major; Apple keeps patching the
-                previous line for two years, so staying on {m.running.name ?? 'this one'} is a
-                choice, not a lapse.
-              </>
-            )}
+            From Apple’s own list.
+            {m.next !== null &&
+              ` ${m.running.name ?? 'This one'} is still patched for two years after ${m.next.name}.`}
           </>
         )}
       </p>
@@ -154,9 +127,7 @@ export function Panel({ f }: { f: NodeMacosFacts }) {
       {m === null || m.error !== null ? (
         <p className={EMPTY}>{m?.error ?? 'Not read.'}</p>
       ) : behind === 0 && m.next === null ? (
-        <p className={EMPTY}>
-          {m.running.version} is the newest macOS Apple has published; nothing waits.
-        </p>
+        <p className={EMPTY}>{m.running.version} is the newest macOS.</p>
       ) : (
         <ul className={LIST}>
           {[...(m.next === null ? [] : [m.next]), ...m.line].map((r) => (
@@ -170,12 +141,6 @@ export function Panel({ f }: { f: NodeMacosFacts }) {
           ))}
         </ul>
       )}
-      <p className={FOOT}>
-        Newest first. The notes are Apple&rsquo;s developer release notes for the version&rsquo;s
-        line — a point release shares them with its minor, and the fixes it adds on its own are
-        usually in its security content, which counts the vulnerabilities it closes. Each row links
-        to both.
-      </p>
     </Board>
   )
 }
@@ -201,10 +166,7 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
       }
     >
       {u === null ? (
-        <p className={EMPTY}>
-          The agent has not finished its first search yet; it asks within a minute of starting and
-          hourly after.
-        </p>
+        <p className={EMPTY}>The first search is not done yet.</p>
       ) : u.error !== null && pending.length === 0 ? (
         <p className={`${EMPTY} text-warning-ink`}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
@@ -219,7 +181,7 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
               {p.severity !== null && <Chip tone="warn">{p.severity}</Chip>}
               <span className={ROW_MAIN}>{p.title}</span>
               <span className={ROW_SIDE}>
-                {p.size_bytes !== null && `${bytes(p.size_bytes)} · `}
+                {p.size_bytes !== null && `${bytes(p.size_bytes)}`}
                 {p.restart === true ? 'restarts' : p.restart === false ? 'no restart' : ''}
               </span>
             </li>
@@ -232,9 +194,7 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
             Asked <Ago at={u.checked_at} />.{' '}
           </>
         )}
-        What <span className={MONO}>softwareupdate</span> lists from the Mac&rsquo;s own last scan,
-        which it runs daily: the same list System Settings shows, from the other end of
-        Apple&rsquo;s table. Installing is the person at the machine.
+        Install it on the Mac.
       </p>
     </Board>
   )
@@ -249,7 +209,7 @@ export function InstalledLatelyBoard({ f }: { f: NodeMacosFacts }) {
       aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
     >
       {u === null ? (
-        <p className={EMPTY}>not read yet</p>
+        <p className={EMPTY}>Not read yet.</p>
       ) : u.installed.length === 0 ? (
         <p className={EMPTY}>Nothing on record.</p>
       ) : (
@@ -262,9 +222,6 @@ export function InstalledLatelyBoard({ f }: { f: NodeMacosFacts }) {
           ))}
         </ul>
       )}
-      <p className={FOOT}>
-        From the install history Software Update keeps, OS updates only, newest first.
-      </p>
     </Board>
   )
 }

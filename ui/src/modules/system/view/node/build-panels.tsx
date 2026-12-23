@@ -1,5 +1,4 @@
-// A node's Build tab, its second half: graphics, power, the case, and the
-// parts chosen by hand where the machine cannot say.
+// The parts' second half: graphics, power, the case, and those chosen by hand.
 
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -14,6 +13,7 @@ import {
   PartHead,
   PartPhoto,
 } from '../../../../components/part'
+import { deviceTo } from '../../../../components/shell/open'
 import { Board, Facts, Measures } from '../../../../components/viz'
 import type { Telemetry } from '../../../../host/controller/generated'
 import { cn } from '../../../../lib/cn'
@@ -21,10 +21,10 @@ import { bytes, DASH, num, pct, shortVendor, temp } from '../../../../lib/format
 import { type ChosenKind, type Part, partMatching } from '../../../../lib/hardware/catalog'
 import type { NodeRow } from '../../../../lib/repo/nodes'
 import type { BuildFacts } from './build'
-import { EMPTY, FOOT, LIST, loadTone, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE, SUB } from './shared'
+import { EMPTY, LIST, loadTone, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE, SUB } from './shared'
 
 export function GraphicsPanel({ f }: { f: BuildFacts }) {
-  const { t, soldered, mac, laptop } = f
+  const { t, soldered, laptop } = f
   return t.gpus.length === 0 ? (
     <Board title="Graphics" span={laptop ? 6 : 4}>
       <p className={EMPTY}>
@@ -52,23 +52,18 @@ export function GraphicsPanel({ f }: { f: BuildFacts }) {
                       ? 'shares the unified memory'
                       : 'memory unread'
                     : `${bytes(g.vram_total_bytes)} of its own`)}
-                {g.driver !== null && ` · driver ${g.driver}`}
+                {g.driver !== null && `, driver ${g.driver}`}
               </span>
             </div>
           </div>
           <Measures
             items={[
-              { k: 'busy', v: pct(g.usage_pct), tone: loadTone(g.usage_pct) },
-              { k: 'memory', v: bytes(g.vram_used_bytes) },
-              { k: 'temp', v: temp(g.temperature_c) },
-              { k: 'power', v: g.power_w === null ? DASH : `${g.power_w.toFixed(1)} W` },
+              { k: 'Busy', v: pct(g.usage_pct), tone: loadTone(g.usage_pct) },
+              { k: 'Memory', v: bytes(g.vram_used_bytes) },
+              { k: 'Temperature', v: temp(g.temperature_c) },
+              { k: 'Power', v: g.power_w === null ? DASH : `${g.power_w.toFixed(1)} W` },
             ]}
           />
-          <p className={FOOT}>
-            {mac
-              ? 'Device utilisation as the accelerator driver counts it; power and temperature come from powermetrics, which on this chip does not answer inside the agent’s deadline.'
-              : 'The 3D engine’s utilisation and the dedicated memory in use, from the same counters Task Manager draws. Temperature and power need the vendor’s own tool.'}
-          </p>
         </Board>
       )
     })
@@ -83,10 +78,10 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
       span={6}
       aside={
         t.battery === null ? (
-          <span className={NOTE}>mains</span>
+          <span className={NOTE}>Mains</span>
         ) : (
           <span className={NOTE}>
-            {t.battery.charging === null ? '' : t.battery.charging ? 'charging' : 'on battery'}
+            {t.battery.charging === null ? '' : t.battery.charging ? 'Charging' : 'On battery'}
           </span>
         )
       }
@@ -97,43 +92,33 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
         <>
           <Measures
             items={[
-              { k: 'charge', v: pct(t.battery.percent) },
-              { k: 'health', v: pct(t.battery.health_pct) },
+              { k: 'Charge', v: pct(t.battery.percent) },
+              { k: 'Health', v: pct(t.battery.health_pct) },
               {
-                k: 'source',
+                k: 'From',
                 v: t.battery.charging === null ? DASH : t.battery.charging ? 'adapter' : 'battery',
               },
             ]}
           />
-          <p className={FOOT}>
-            Health is the capacity that remains against the design capacity, which is the number
-            that decides when the battery is replaced.
-          </p>
         </>
       )}
     </Board>
   ) : (
-    <ChosenBoard
-      title="Power"
-      kind="psu"
-      part={chosenPsu}
-      node={node}
-      foot="A desktop supply reports nothing from software — no load, no temperature, no fan — which is the same gap the box has. What is here is what was fitted."
-    />
+    <ChosenBoard title="Power" kind="psu" part={chosenPsu} node={node} />
   )
 }
 
 export function CasePanel({ f }: { f: BuildFacts }) {
   const { node, status, t, mk, laptop, machinePart, chosenCase } = f
   return laptop ? (
-    <Board title="The machine" span={12}>
+    <Board title="The computer" span={12}>
       <MachineWide
         part={machinePart}
         fallbackName={mk.model ?? node.name}
         detail={
           machinePart?.detail ??
-          ([shortVendor(mk.manufacturer), mk.form].filter((x) => x !== DASH && x).join(' · ') ||
-            'make unread')
+          ([shortVendor(mk.manufacturer), mk.form].filter((x) => x !== DASH && x).join(', ') ||
+            'Maker not read')
         }
         mark={OS_MARK[node.os]}
         rows={[
@@ -147,17 +132,12 @@ export function CasePanel({ f }: { f: BuildFacts }) {
           { k: 'Hardware address', v: <span className={MONO}>{node.mac ?? DASH}</span> },
         ]}
       />
-      <p className={FOOT}>
-        Model and chip from the machine&rsquo;s own inventory, which is what its About box reads. A
-        laptop is its own case, cooler and supply, which is why this page has none of those to
-        choose.
-      </p>
     </Board>
   ) : (
     <Board
       title={chosenCase === null ? 'The case' : chosenCase.name}
       span={12}
-      aside={chosenCase === null ? undefined : <span className={NOTE}>chosen on Settings</span>}
+      aside={chosenCase === null ? undefined : <span className={NOTE}>chosen</span>}
     >
       {chosenCase === null ? (
         <NotChosen kind="case" node={node} />
@@ -172,7 +152,7 @@ export function CasePanel({ f }: { f: BuildFacts }) {
                 rows={[
                   ...chosenCase.specs,
                   {
-                    k: 'Machine',
+                    k: 'Computer',
                     v: `${shortVendor(mk.manufacturer)} ${mk.model ?? ''}`.trim(),
                   },
                   {
@@ -180,10 +160,10 @@ export function CasePanel({ f }: { f: BuildFacts }) {
                     v: <span className={MONO}>{node.mac ?? DASH}</span>,
                   },
                   {
-                    k: 'Agent',
+                    k: 'Daedalus',
                     v: (
                       <>
-                        {status?.version ?? node.agentVersion} · approved{' '}
+                        {status?.version ?? node.agentVersion}, let in{' '}
                         {node.approvedAt === null ? DASH : <Ago at={node.approvedAt} />}
                       </>
                     ),
@@ -194,10 +174,6 @@ export function CasePanel({ f }: { f: BuildFacts }) {
           </div>
         </div>
       )}
-      <p className={FOOT}>
-        A case has no firmware and no way to introduce itself — SMBIOS names the board vendor as the
-        chassis vendor — so this one is chosen, not read.
-      </p>
     </Board>
   )
 }
@@ -250,19 +226,17 @@ export function ChosenBoard({
   kind,
   part,
   node,
-  foot,
 }: {
   title: string
   kind: ChosenKind
   part: Part | null
   node: NodeRow
-  foot: string
 }) {
   return (
     <Board
       title={title}
       span={4}
-      aside={part === null ? undefined : <span className={NOTE}>chosen on Settings</span>}
+      aside={part === null ? undefined : <span className={NOTE}>chosen</span>}
     >
       {part === null ? (
         <NotChosen kind={kind} node={node} />
@@ -272,7 +246,6 @@ export function ChosenBoard({
           <Facts rows={part.specs} />
         </>
       )}
-      <p className={FOOT}>{foot}</p>
     </Board>
   )
 }
@@ -281,11 +254,8 @@ function NotChosen({ kind, node }: { kind: ChosenKind; node: NodeRow }) {
   const what = kind === 'case' ? 'case' : kind === 'cooler' ? 'cooler' : 'power supply'
   return (
     <p className={EMPTY}>
-      Not chosen. Nothing in the machine reports its {what}; pick it on{' '}
-      <Link to="/settings" search={{ tab: 'machines' }}>
-        Devices › Add and manage
-      </Link>
-      , under {node.name}.
+      Not chosen: a computer does not know its {what}. Choose it in its{' '}
+      <Link {...deviceTo(node.id, 'settings')}>settings</Link>.
     </p>
   )
 }

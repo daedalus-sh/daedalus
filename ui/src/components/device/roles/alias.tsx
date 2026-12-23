@@ -1,0 +1,198 @@
+import { useState } from 'react'
+import type { ModuleSwitch } from '../../../lib/module-switch'
+import {
+  type AliasState,
+  aliasState,
+  assignable,
+  servingOffer,
+  whyNot,
+} from '../../../lib/modules/features'
+import type { AliasView, Placement, Target } from '../../../lib/operation-types'
+import { assignPlacementFn, withdrawPlacementFn } from '../../../server/placement'
+import { Ago } from '../../ago'
+import { Button } from '../../ui/button'
+import { useAction } from '../../use-action'
+import type { DotState } from '../../viz'
+import { Code, type LineRow, Lines, Wrong } from '../kit'
+import { State } from '../overview'
+
+// One model's name: which computer answers for it, and what else could. It moves only from here,
+// after a second press.
+
+function targetWords(t: Target, names: Map<string, string>): string {
+  return `${t.model} on ${t.machine === 'box' ? 'the server' : (names.get(t.machine) ?? t.machine)}`
+}
+
+const STATE: Record<AliasState, { dot: DotState; words: string }> = {
+  serving: { dot: 'ok', words: 'Answers' },
+  moving: { dot: 'warn', words: 'Moving' },
+  unavailable: { dot: 'off', words: 'Its computer is away' },
+  conflict: { dot: 'warn', words: 'Two offer it: choose one' },
+  unassigned: { dot: 'off', words: 'Nobody answers' },
+  'pending-apply': { dot: 'warn', words: 'After Apply' },
+  'no-gateway': { dot: 'off', words: 'The gateway is off' },
+}
+
+export function AliasRow({
+  view,
+  placement,
+  switches,
+  names,
+}: {
+  view: AliasView
+  placement: Placement
+  switches: ModuleSwitch[]
+  names: Map<string, string>
+}) {
+  const { run, busy, error } = useAction()
+  const [open, setOpen] = useState(false)
+  const [asked, setAsked] = useState<Target | 'withdraw' | null>(null)
+  const state = aliasState(view, placement.gateway, switches)
+  const serving = servingOffer(view)
+  const by = view.chosen ?? view.active?.target ?? null
+  const choices = assignable(view)
+  const holds = view.offers.some((o) => o.offer && o.offered)
+  const rows: LineRow[] = [
+    {
+      k: 'Given to',
+      v:
+        view.binding === null
+          ? 'Nobody yet'
+          : view.binding.machine === null
+            ? 'Taken back'
+            : targetWords({ ...view.binding, machine: view.binding.machine }, names),
+      ...(view.pending ? { sub: 'Waits for the gateway.' } : {}),
+    },
+    {
+      k: 'Requests go to',
+      v:
+        view.active === null ? (
+          'Nowhere'
+        ) : view.active.target === null ? (
+          <Code>{view.active.upstream}</Code>
+        ) : (
+          targetWords(view.active.target, names)
+        ),
+    },
+    {
+      k: 'Last heard',
+      v:
+        serving === null || serving.reportedAt === null ? (
+          serving?.machine === 'box' ? (
+            'It is the server'
+          ) : (
+            'Never'
+          )
+        ) : (
+          <>
+            <Ago at={serving.reportedAt} />
+            {!serving.reachable && ', does not answer'}
+          </>
+        ),
+    },
+    ...(view.conflict === null ? [] : [{ k: 'Why nobody answers', v: view.conflict }]),
+  ]
+  return (
+    <li className="border-border border-t py-3.5 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <p className="m-0 break-all text-body font-semibold">{view.alias}</p>
+          <p className="m-0 text-ui text-muted-foreground">
+            {by === null ? `${String(view.offers.length)} could` : targetWords(by, names)}
+          </p>
+        </div>
+        <State dot={STATE[state].dot}>{STATE[state].words}</State>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+            setAsked(null)
+          }}
+        >
+          {open ? 'Close' : 'Change'}
+        </Button>
+      </div>
+      {open && (
+        <div className="mt-3 flex flex-col gap-4 rounded-xl bg-raised p-4">
+          <Lines rows={rows} />
+          <ul className="m-0 flex list-none flex-col p-0">
+            {view.offers.map((o) => {
+              const why = whyNot(o)
+              const can = choices.some(
+                (c) => c.machine === o.machine && c.kind === o.kind && c.model === o.model,
+              )
+              return (
+                <li
+                  key={`${o.machine}/${o.kind}/${o.model}`}
+                  className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-border border-t py-2 text-body first:border-t-0"
+                >
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {targetWords(o, names)}
+                    <span className="block text-ui text-muted-foreground">
+                      {[why, o.reachable ? null : 'does not answer now']
+                        .filter((x) => x !== null)
+                        .join(', ')}
+                    </span>
+                  </span>
+                  {can && asked === null && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAsked({ machine: o.machine, kind: o.kind, model: o.model })}
+                    >
+                      Use this…
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {asked === null && holds && (
+            <div>
+              <Button size="sm" variant="outline" onClick={() => setAsked('withdraw')}>
+                Stop answering…
+              </Button>
+            </div>
+          )}
+          {asked !== null && (
+            <div className="flex flex-col gap-3 text-body">
+              <span>
+                {asked === 'withdraw'
+                  ? `Nobody answers for ${view.alias} until you give it to a computer again.`
+                  : `${view.alias} is answered by ${targetWords(asked, names)}, and by no other.`}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const answer =
+                        asked === 'withdraw'
+                          ? await withdrawPlacementFn({
+                              data: { alias: view.alias, revision: view.revision },
+                            })
+                          : await assignPlacementFn({
+                              data: { alias: view.alias, revision: view.revision, ...asked },
+                            })
+                      if (answer.ok) setAsked(null)
+                      return answer
+                    })
+                  }
+                >
+                  {asked === 'withdraw' ? 'Stop answering' : 'Use this'}
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+          {error !== null && <Wrong>{error}</Wrong>}
+        </div>
+      )}
+    </li>
+  )
+}

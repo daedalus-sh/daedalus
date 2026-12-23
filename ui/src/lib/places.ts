@@ -128,9 +128,9 @@ export const PLACES: readonly Place[] = [
     label: 'Devices',
     icon: MonitorSmartphone,
     items: [
-      item('all', 'All devices', MonitorSmartphone, 'machines computers phones', ['/devices']),
-      item('roles', 'What each does', Route, 'features models runners', ['settings:features']),
-      item('manage', 'Add and manage', Settings2, 'machines approve pair', ['settings:machines']),
+      item('all', 'All devices', MonitorSmartphone, 'computers phones', ['/devices']),
+      item('roles', 'What each does', Route, 'models runners', ['/devices/roles']),
+      item('manage', 'Add and manage', Settings2, 'approve pair remove', ['/devices/manage']),
     ],
   },
   {
@@ -228,6 +228,16 @@ const REST: Record<string, readonly [PlaceId, string]> = {
 const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string }> = {
   '/': { label: 'Home', to: { to: '/' } },
   '/devices': { label: 'All devices', to: { to: '/devices' } },
+  '/devices/roles': {
+    label: 'What each does',
+    to: { to: '/devices/roles' },
+    words: 'alias placement lemonade santree claude games switches',
+  },
+  '/devices/manage': {
+    label: 'Add and manage',
+    to: { to: '/devices/manage' },
+    words: 'join approve pair phone iphone computer install key revoke',
+  },
   '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
   '/logs': {
     label: 'Every log',
@@ -246,8 +256,6 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
   general: ['General', 'hostname domain timezone name language mail'],
   network: ['Addresses', 'lan ip gateway inbound outbound settings hostname'],
   repository: ['Site files', 'git repository site.json commit'],
-  machines: ['Add and manage', 'nodes agent policy key iphone wake'],
-  features: ['What each does', 'alias placement lemonade santree claude games'],
   infrastructure: ['Who does what', 'roles modules switch enable stacks exporters'],
   accounts: ['Accounts', 'cloudflare github vercel token mail relay credentials'],
   appearance: ['Appearance', 'dark light preset colour color'],

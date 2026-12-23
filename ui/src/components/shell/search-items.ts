@@ -16,7 +16,8 @@ import { type LogSource, logName, logSearch } from '../../lib/log-source'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { allPages, pagesOf, placeOf } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
-import { appTo, DEVICE_ICON, machineItems, machineTo } from './open'
+import { ownNow } from '../this-computer/own'
+import { appTo, DEVICE_ICON, deviceRows, deviceTo } from './open'
 
 // What Search finds, and in which order. It drops nothing: every page, app, device, log and action is
 // here under its everyday words, a weak match is only lower down, and what matches nothing is looked
@@ -73,22 +74,23 @@ export function searchItems(
       }),
     ),
   )
-  const device = (id: string, name: string, os: string, words: string) =>
-    machineItems(os).map(
+  const device = (id: string | null, name: string, os: string, words: string) =>
+    deviceRows(os, id === null).map(
       (t, i): Found => ({
-        id: `device:${id}/${t.id}`,
+        id: `device:${id ?? 'own'}/${t.id}`,
         group: 'Devices',
         label: name,
         ...(i === 0 ? {} : { sub: t.label }),
-        words: `${words} ${os} device computer`,
+        words: `${words} ${os} device computer ${t.words}`,
         icon: DEVICE_ICON[os] ?? Server,
-        go: { to: machineTo(id, t.id) },
+        go: { to: deviceTo(id, t.id) },
       }),
     )
+  const own = ownNow()
   const devices = data.nodes.flatMap((n) => {
     const watch = accessoryOf(n)
     return [
-      ...device(n.id, n.name, n.os, `${n.hostname} ${n.netName}`),
+      ...(n.id === own?.id ? [] : device(n.id, n.name, n.os, `${n.hostname} ${n.netName}`)),
       ...(watch === null ? [] : device(watch.id, watch.name, 'watchos', 'watch')),
     ]
   })
@@ -112,6 +114,7 @@ export function searchItems(
   return [
     ...pages,
     ...apps,
+    ...(own === null ? [] : device(null, own.name, own.os, 'this computer iphone here')),
     ...devices,
     act('add', 'Add an app', 'create new deploy repository', Plus, { to: { to: '/apps/new' } }),
     act('light', 'Use the light theme', 'appearance day', Sun, { verb: 'theme-light' }),

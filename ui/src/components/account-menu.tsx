@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 
 import type { Account } from '../core/settings/types'
 import { client } from '../lib/client'
+import { hasOwnPage, thisDevice } from '../lib/client/device'
 import { useSettled } from '../lib/settled'
 import { isScheme, type Scheme, type ThemeChoice } from '../lib/theme'
 import { saveTheme } from '../server/settings'
@@ -158,12 +159,12 @@ function Menu({
               Settings
             </Link>
           </DropdownMenuItem>
-          {(client.computer !== null || client.phone !== null) && (
+          {hasOwnPage && (
             <DropdownMenuItem asChild>
-              <a href="/this-computer">
+              <Link to="/this-computer">
                 {client.phone === null ? <LaptopIcon /> : <SmartphoneIcon />}
-                {client.phone === null ? 'This computer' : 'This device'}
-              </a>
+                {thisDevice()}
+              </Link>
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>

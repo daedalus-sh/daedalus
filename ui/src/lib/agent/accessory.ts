@@ -8,7 +8,7 @@ import type { DeviceAccessory, DeviceFacts } from './light'
 // phone's row. So nothing that acts on machines (the desired set, the
 // providers, the DHCP lines, site/nodes.json) ever lists it: none of the
 // readers of the nodes table return it. It becomes a machine only where one
-// is DRAWN — the Machines table, the System picker, /api/v1's list — and each
+// is DRAWN — Devices, Search, /api/v1's list — and each
 // of those derives it here, from the phone's row it already holds.
 //
 // Its id is its phone's with `.watch` after it: one watch per phone

@@ -5,19 +5,11 @@ import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { DASH, num } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
 import { ReleaseRow } from './macos-boards'
-import { CAPTION, EMPTY, FOOT, LIST, lightOsName, MONO, NOTE } from './shared'
+import { CAPTION, EMPTY, LIST, lightOsName, MONO, NOTE } from './shared'
 
 /* ── iOS / iPadOS ─────────────────────────────────────────────────────── */
 
-/**
- * A phone's or tablet's own tab, as macOS is a Mac's: the system it runs and
- * what Apple has shipped since, from Apple's release table, version feed and
- * developer notes (lib/dashboard/ios-releases.ts).
- *
- * Read from what the device last said it runs, so the tab answers while the
- * device is away. Nothing here installs anything: the box asks nothing of a
- * phone.
- */
+/** The system a phone or tablet last said it runs, and what Apple has shipped since. */
 export function NodeIosView({ d }: { d: NodeSystemData }) {
   const { node } = d
   const m = d.ios
@@ -28,8 +20,7 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
   if (m === null && running === null) {
     return (
       <p className={EMPTY}>
-        {node.name} has not said which {system} it runs yet. It does the first time its app is open
-        and connected to the box.
+        {node.name} has not said which {system} it runs yet. It does the first time its app is open.
       </p>
     )
   }
@@ -71,10 +62,6 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
             },
           ]}
         />
-        <p className={FOOT}>
-          The version is what the device said the last time Daedalus was open on it, so an update
-          installed since shows here only after the app is opened again.
-        </p>
       </Board>
 
       <Board
@@ -90,27 +77,20 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
       >
         <Measures
           items={[
-            { k: 'newest', v: m?.latest ?? DASH },
+            { k: 'Newest', v: m?.latest ?? DASH },
             {
-              k: 'published',
+              k: 'Published',
               v: newest === null || newest.date === null ? DASH : <Ago at={newest.date} />,
             },
-            { k: 'behind', v: failed ? DASH : num(behind) },
+            { k: 'Behind', v: failed ? DASH : num(behind) },
           ]}
         />
         <p className={CAPTION}>
-          {m === null ? (
-            `Apple’s list was not read for this page.`
-          ) : m.error !== null ? (
-            m.error
-          ) : (
-            <>
-              From Apple&rsquo;s own release table, which lists every {system} by date, its version
-              feed for the builds, and its developer release notes for what changed.{' '}
-              {behind > 0 &&
-                `Being ${num(behind)} behind is a fact, not a verdict: each release below says what it fixed.`}
-            </>
-          )}
+          {m === null
+            ? 'Apple’s list was not read.'
+            : m.error !== null
+              ? m.error
+              : `From Apple’s own list of every ${system}.`}
         </p>
       </Board>
 
@@ -129,7 +109,7 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
           <p className={EMPTY}>{m?.error ?? 'Not read.'}</p>
         ) : m.releases.length === 0 ? (
           <p className={EMPTY}>
-            {m.current.version} is the newest {system} Apple has published; nothing waits.
+            {m.current.version} is the newest {system}.
           </p>
         ) : (
           <ul className={LIST}>
@@ -139,16 +119,8 @@ export function NodeIosView({ d }: { d: NodeSystemData }) {
           </ul>
         )}
         {unlisted > 0 && (
-          <p className={CAPTION}>
-            And {num(unlisted)} older {unlisted === 1 ? 'release' : 'releases'} between these and
-            the running one, not listed.
-          </p>
+          <p className={CAPTION}>And {num(unlisted)} older, between these and the one it runs.</p>
         )}
-        <p className={FOOT}>
-          Newest first, across majors. The notes are Apple&rsquo;s developer release notes, one set
-          for iOS and iPadOS, shared by a point release with its minor; the security content counts
-          the vulnerabilities a release closes. Each row links to both.
-        </p>
       </Board>
     </BoardGrid>
   )

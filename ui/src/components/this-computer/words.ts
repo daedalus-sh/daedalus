@@ -15,33 +15,33 @@ import type { Tone } from '../../lib/tone'
 
 export type Said = { tone: Tone; title: string; sub: string }
 
-/** The one sentence about this computer and the box. */
+/** The one sentence about this computer and the server. */
 export function linkWords(c: ThisComputer): Said {
   if (c.switchedOff)
     return {
       tone: 'bad',
-      title: 'The agent service is switched off',
+      title: 'Daedalus’s service is switched off',
       sub: 'Turn it on in Login Items, and this page fills in.',
     }
   if (c.dashboard === null)
     return {
       tone: 'bad',
-      title: 'The agent service is not answering',
+      title: 'Daedalus’s service does not answer',
       sub: c.error ?? 'It may be starting, updating or stopped.',
     }
-  if (c.controller) return { tone: 'ok', title: 'This computer is the box', sub: '' }
+  if (c.controller) return { tone: 'ok', title: 'This computer is the server', sub: '' }
   const l = c.dashboard.status.controller
   if (l === null || l.state === 'unpaired')
-    return { tone: 'muted', title: 'Not joined', sub: 'This computer belongs to no box yet.' }
+    return { tone: 'muted', title: 'Not joined', sub: 'This computer belongs to no server yet.' }
   return joined(l)
 }
 
 function joined(l: LinkStatus): Said {
-  const box = l.address === null ? '' : `Box at ${l.address}`
-  const sub = l.error ?? box
+  const at = l.address === null ? '' : `Server at ${l.address}`
+  const sub = l.error ?? at
   switch (l.state) {
     case 'connecting':
-      return { tone: 'warn', title: 'Connecting to the box', sub }
+      return { tone: 'warn', title: 'Connecting to the server', sub }
     case 'pending':
       return {
         tone: 'warn',
@@ -54,25 +54,25 @@ function joined(l: LinkStatus): Said {
     case 'revoked':
       return {
         tone: 'bad',
-        title: 'Removed from the box',
-        sub: 'The box no longer accepts this computer.',
+        title: 'Removed from the server',
+        sub: 'It no longer accepts this computer.',
       }
     case 'key-changed':
       return {
         tone: 'bad',
-        title: "The box's key changed",
+        title: "The server's key changed",
         sub: 'This computer will not talk to it until it joins again.',
       }
     case 'refused':
-      return { tone: 'bad', title: 'Refused by the box', sub }
+      return { tone: 'bad', title: 'Refused by the server', sub }
     default:
       return l.connected
-        ? { tone: 'ok', title: 'Connected', sub: box }
-        : { tone: 'bad', title: 'Disconnected', sub }
+        ? { tone: 'ok', title: 'Connected', sub: at }
+        : { tone: 'bad', title: 'Not connected', sub }
   }
 }
 
-/** Whether this computer has a box to belong to, as far as it can tell. */
+/** Whether this computer has a server to belong to, as far as it can tell. */
 export const isJoined = (c: ThisComputer): boolean => {
   const l = c.dashboard?.status.controller
   return c.controller || (l != null && l.state !== null && l.state !== 'unpaired')
@@ -161,13 +161,13 @@ const NODE_LINK: Record<string, string> = {
   'key-changed': "The server's key changed",
 }
 
-/** How the phone's own tunnel and link stand, a row each. */
+/** How the phone's own VPN and connection stand, a row each. */
 export function wayHome(p: ThisPhone, { trouble }: Link): { k: string; v: string }[] {
   const heard = p.handshake
   const up = heard !== null && heard < STALE_SECS
   return [
     {
-      k: 'Tunnel',
+      k: 'VPN',
       v:
         trouble === 'offline' ? 'No network' : up ? 'Up' : heard === null ? 'Not up yet' : 'Silent',
     },

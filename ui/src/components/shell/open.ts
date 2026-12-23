@@ -1,30 +1,26 @@
 import { type NavigateOptions, useMatches } from '@tanstack/react-router'
 import {
   ArrowDownToLine,
-  Bot,
-  CircuitBoard,
   Cpu,
-  Globe,
-  Gpu,
-  HardDrive,
   Laptop,
-  LayoutGrid,
   type LucideIcon,
-  MemoryStick,
   Monitor,
-  Package,
   PanelTop,
+  ScrollText,
+  SlidersHorizontal,
   Smartphone,
+  SquareTerminal,
   Tablet,
   Watch,
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { accessoryOf } from '../../lib/agent/accessory'
 import { type AppTab, appItems } from '../../lib/app-items'
+import { type DevicePart, type DeviceTab, deviceItems, deviceTab } from '../../lib/devices'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { itemsOf, type Page, PLACES, type Place, placeOf } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
-import { nodeTabsFor } from '../../modules/system/view/node'
+import { ownNow } from '../this-computer/own'
 
 // What is open: its place, and below the places the thing the page is inside of, with that thing's
 // items. The bar, the phone's title and the keys draw from this one answer.
@@ -41,7 +37,14 @@ export type At =
       vpn: boolean
       build?: string
     }
-  | { kind: 'machine'; id: string; name: string; os: string; tab: string }
+  | {
+      kind: 'device'
+      /** Null: the one the app runs on, at its own address. */
+      id: string | null
+      name: string
+      os: string
+      tab: DeviceTab
+    }
 
 export type Row = {
   id: string
@@ -69,6 +72,8 @@ export type Open = {
   title: string
   /** The thing's first page, where a phone lists its items. */
   root: boolean
+  /** It is the device the app runs on. */
+  own: boolean
 }
 
 export const DEVICE_ICON: Record<string, LucideIcon> = {
@@ -80,39 +85,34 @@ export const DEVICE_ICON: Record<string, LucideIcon> = {
   watchos: Watch,
 }
 
-const MACHINE_ICON: Record<string, LucideIcon> = {
-  host: PanelTop,
-  memory: MemoryStick,
-  disks: HardDrive,
-  build: Cpu,
-  board: CircuitBoard,
-  graphics: Gpu,
-  software: Package,
-  updates: ArrowDownToLine,
-  macos: ArrowDownToLine,
-  ios: ArrowDownToLine,
-  apps: LayoutGrid,
-  claude: Bot,
-  browsers: Globe,
+const TAB_ICON: Record<DeviceTab, LucideIcon> = {
+  overview: PanelTop,
+  work: SquareTerminal,
+  machine: Cpu,
+  software: ArrowDownToLine,
+  log: ScrollText,
+  settings: SlidersHorizontal,
 }
 
-export const machineTo = (id: string, tab?: string): NavigateOptions => ({
-  to: '/c/$category',
-  params: { category: 'system' },
-  search: tab === undefined ? { machine: id } : { machine: id, tab },
-})
+/** Null is the device the app runs on, which has one address of its own. */
+export function deviceTo(id: string | null, tab?: DeviceTab, part?: DevicePart): NavigateOptions {
+  const search = {
+    ...(tab === undefined || tab === 'overview' ? {} : { tab }),
+    ...(part === undefined || part === 'health' ? {} : { part }),
+  }
+  return id === null || id === ownNow()?.id
+    ? { to: '/this-computer', search }
+    : { to: '/devices/$id', params: { id }, search }
+}
 export const appTo = (name: string, tab: AppTab = 'overview'): NavigateOptions => ({
   to: '/apps/$name',
   params: { name },
   search: { tab },
 })
 
-export const machineItems = (os: string) =>
-  nodeTabsFor(os).map((t) => ({
-    id: t.id,
-    label: t.id === 'host' ? 'Overview' : t.id === 'build' ? 'Hardware' : t.label,
-    icon: MACHINE_ICON[t.id] ?? PanelTop,
-  }))
+/** What a device's page holds, as Search offers it. */
+export const deviceRows = (os: string, own: boolean) =>
+  deviceItems(os, own).map((t) => ({ ...t, icon: TAB_ICON[t.id] }))
 
 /** Where a place opens: its first item's first page. */
 export function rootOf(place: Place, modules: readonly ModuleManifest[]): Page {
@@ -149,22 +149,25 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
       up,
       title: at.sub ?? (first ? place.label : item.label),
       root: at.key === root.key && at.sub === undefined,
+      own: false,
     }
   }
   const app = at.kind === 'app'
   const place = placed(app ? 'apps' : 'devices')
-  const items = app ? appItems(at) : machineItems(at.os)
-  const to = app ? appTo(at.name) : machineTo(at.id)
-  const rows = items.map(
+  const items = app ? appItems(at) : deviceRows(at.os, at.id === null)
+  const to = app ? appTo(at.name) : deviceTo(at.id)
+  const all = items.map(
     (t): Row => ({
       id: t.id,
       label: t.label,
       icon: t.icon,
-      to: app ? appTo(at.name, t.id as AppTab) : machineTo(at.id, t.id),
+      to: app ? appTo(at.name, t.id as AppTab) : deviceTo(at.id, t.id as DeviceTab),
       on: t.id === at.tab,
       pages: [],
     }),
   )
+  // A watch is one page: nothing to list.
+  const rows = all.length < 2 ? [] : all
   const root = at.tab === items[0]?.id
   const up: Up[] = [{ label: place.label, to: rootOf(place, modules).to }]
   if (!root) up.push({ label: at.name, to })
@@ -182,6 +185,7 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
     up,
     title: build ?? (root ? at.name : (rows.find((r) => r.on)?.label ?? at.name)),
     root,
+    own: at.kind === 'device' && at.id === null,
   }
 }
 
@@ -200,11 +204,26 @@ export function atOf(matches: readonly Match[]): At {
   const search = (m?.search ?? {}) as { tab?: string }
   const params = (m?.params ?? {}) as { name?: string; category?: string; id?: string }
   switch (m?.routeId) {
-    case '/devices':
+    case '/devices/roles':
+    case '/devices/manage':
     case '/catalog':
     case '/profile':
     case '/logs':
       return { kind: 'page', key: m.routeId }
+    case '/devices/':
+      return { kind: 'page', key: '/devices' }
+    case '/devices/$id':
+    case '/this-computer': {
+      const d = m.loaderData as { name: string; os: string } | undefined
+      const own = m.routeId === '/this-computer'
+      return {
+        kind: 'device',
+        id: own ? null : (params.id ?? ''),
+        name: d?.name ?? '',
+        os: d?.os ?? '',
+        tab: deviceTab(d?.os ?? '', own, search.tab),
+      }
+    }
     case '/apps/':
       return { kind: 'page', key: `apps:${search.tab ?? 'apps'}` }
     case '/apps/new':
@@ -235,23 +254,7 @@ export function atOf(matches: readonly Match[]): At {
       }
     }
     case '/c/$category': {
-      const d = m.loaderData as
-        | {
-            tab: string
-            machine: string | null
-            nodes: NodeRow[]
-            nodeOs: string | null
-            nodeTab: string | null
-          }
-        | undefined
-      if (d?.machine != null)
-        return {
-          kind: 'machine',
-          id: d.machine,
-          name: machineName(d.nodes, d.machine),
-          os: d.nodeOs ?? '',
-          tab: d.nodeTab ?? 'host',
-        }
+      const d = m.loaderData as { tab: string } | undefined
       return { kind: 'page', key: `${params.category ?? ''}/${d?.tab ?? search.tab ?? ''}` }
     }
     default:
@@ -259,13 +262,17 @@ export function atOf(matches: readonly Match[]): At {
   }
 }
 
-export function machineName(nodes: readonly NodeRow[], id: string): string {
+/** A device by its id, a phone's watch too; null for one this server does not know. */
+export function deviceOf(
+  nodes: readonly NodeRow[],
+  id: string,
+): { name: string; os: string } | null {
   for (const n of nodes) {
-    if (n.id === id) return n.name
+    if (n.id === id) return { name: n.name, os: n.os }
     const watch = accessoryOf(n)
-    if (watch?.id === id) return watch.name
+    if (watch?.id === id) return { name: watch.name, os: 'watchos' }
   }
-  return 'Unknown device'
+  return null
 }
 
 export function useOpen(modules: readonly ModuleManifest[]): Open {
