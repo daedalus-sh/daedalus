@@ -1,7 +1,8 @@
 // The desktop app (agent/app). The page holds no key: it names an action, and
 // the app's own side adds who this device is and sends it.
 import type { ThisComputer } from './computer.ts'
-import type { Answer, Client } from './types.ts'
+import { read, type Said, until } from './said.ts'
+import type { Client } from './types.ts'
 
 type Bridge = {
   core: {
@@ -9,27 +10,6 @@ type Bridge = {
     convertFileSrc(path: string, scheme: string): string
   }
 }
-type Said = { status: number; body: string | null; host: string | null }
-
-function read({ status, body }: Said): Answer {
-  if (body === null) return { status, body: undefined }
-  try {
-    return { status, body: JSON.parse(body) }
-  } catch {
-    return { status, body: undefined }
-  }
-}
-
-/** `p`, given up when `signal` fires. The app's own side has its deadline too. */
-function until<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((done, failed) => {
-    const stop = () => failed(signal.reason)
-    if (signal.aborted) stop()
-    signal.addEventListener('abort', stop, { once: true })
-    p.then(done, failed).finally(() => signal.removeEventListener('abort', stop))
-  })
-}
-
 /** Null where there is no app around the page. */
 export function desktop(): Client | null {
   const bridge = (globalThis as { __TAURI__?: Bridge }).__TAURI__
@@ -58,5 +38,6 @@ export function desktop(): Client | null {
       ask: (what) => invoke<string | null>('ask_computer', { what }),
       join: (text, tunnel) => invoke<string | null>('join', { text, tunnel }),
     },
+    phone: null,
   }
 }

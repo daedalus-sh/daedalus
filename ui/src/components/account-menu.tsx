@@ -8,6 +8,7 @@ import {
   MonitorIcon,
   MoonIcon,
   SettingsIcon,
+  SmartphoneIcon,
   SunIcon,
   UserIcon,
 } from 'lucide-react'
@@ -230,11 +231,11 @@ function Menu({
               Settings
             </Link>
           </DropdownMenuItem>
-          {client.computer !== null && (
+          {(client.computer !== null || client.phone !== null) && (
             <DropdownMenuItem asChild>
               <a href="/this-computer">
-                <LaptopIcon />
-                This computer
+                {client.phone === null ? <LaptopIcon /> : <SmartphoneIcon />}
+                {client.phone === null ? 'This computer' : 'This device'}
               </a>
             </DropdownMenuItem>
           )}

@@ -1,6 +1,8 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { createRoot } from 'react-dom/client'
-import { THIS_COMPUTER, ThisComputerPage } from './components/this-computer'
+import { ThisComputerPage } from './components/this-computer'
+import { THIS_COMPUTER } from './components/this-computer/frame'
+import { ThisPhonePage } from './components/this-computer/phone'
 import { isAccessPage } from './lib/browser-sign-in'
 import { client } from './lib/client'
 import { bootstrap, ControllerError } from './lib/operation'
@@ -12,10 +14,25 @@ const target = () => {
   return el
 }
 
-/** An app with no box to show shows its own computer, and comes back here. */
+/** A phone in the hand is not kept waiting: its own page asks on. Once: a slow
+ * way to the box would otherwise send the person back and forth. */
+const PHONE_MS = 4_000
+const WAITED = 'daedalus:waited'
+const patience = () =>
+  client.phone !== null && sessionStorage.getItem(WAITED) === null ? PHONE_MS : undefined
+
+/** An app with no box to show shows what it runs on, and comes back here. */
 function thisComputer() {
+  sessionStorage.setItem(WAITED, '1')
   const back = encodeURIComponent(location.pathname + location.search)
   location.replace(`${THIS_COMPUTER}?back=${back}`)
+}
+
+/** The page around the app's own computer or phone; null in a browser. */
+function own() {
+  if (client.computer !== null) return <ThisComputerPage computer={client.computer} />
+  if (client.phone !== null) return <ThisPhonePage phone={client.phone} />
+  return null
 }
 
 const LOOK_MS = 5_000
@@ -40,13 +57,16 @@ async function start() {
   } catch {
     /* Storage may be disabled. */
   }
-  if (client.computer !== null) {
+  client.phone?.fit()
+  const page = own()
+  if (page !== null) {
     if (location.pathname === THIS_COMPUTER) {
-      createRoot(target()).render(<ThisComputerPage computer={client.computer} />)
+      createRoot(target()).render(page)
       return
     }
     try {
-      await bootstrap()
+      await bootstrap(patience())
+      sessionStorage.removeItem(WAITED)
     } catch (e) {
       const known = e instanceof ControllerError && !['sign-in', 'unavailable'].includes(e.code)
       if (known) throw e

@@ -43,9 +43,9 @@ function read({ status, body }: Answer): unknown {
 const names = (v: unknown): ReadonlySet<string> | null =>
   Array.isArray(v) && v.every((k: unknown) => typeof k === 'string') ? new Set<string>(v) : null
 
-export async function bootstrap() {
+export async function bootstrap(within = timeout) {
   session = undefined
-  const info = read(await client.bootstrap(AbortSignal.timeout(timeout)))
+  const info = read(await client.bootstrap(AbortSignal.timeout(within)))
   if (field(info, 'signedIn') === false && !location.pathname.startsWith('/access'))
     throw new ControllerError('sign-in')
   if (field(info, 'version') !== version) throw new ControllerError('stale')

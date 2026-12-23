@@ -1,12 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Computer } from '../../lib/client/computer'
-import { useResolvedScheme } from '../../lib/scheme'
-import { DEFAULT_THEME, presetById, themeCss } from '../../lib/theme'
 import { toneStyle } from '../../lib/tone'
 import { Measure, PageHead } from '../page'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Button } from '../ui/button'
 import { AppSettings } from './app-settings'
+import { Frame, OutOfReach, useWayBack } from './frame'
 import { Join } from './join'
 import { LogTab } from './log'
 import { Machine } from './machine'
@@ -19,8 +18,6 @@ import { Work } from './work'
 // app shows when there is no box to show: not joined yet, or out of reach. It
 // stands outside the router, whose pages all begin by asking the box.
 
-export const THIS_COMPUTER = '/this-computer'
-
 const TABS = [
   ['overview', 'Overview'],
   ['work', 'Work'],
@@ -30,47 +27,28 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number][0]
 
-/** Where to go once the box answers: a path of this app, never an address. */
-function backTo(search: string): string | null {
-  const back = new URLSearchParams(search).get('back')
-  return back?.startsWith('/') === true && !back.startsWith('//') ? back : null
-}
-
 export function ThisComputerPage({ computer }: { computer: Computer }) {
   const { here, said } = useComputer(computer)
   const letIn = here !== null && here.c.device !== null
   const box = useBox(letIn)
-  const back = useRef(backTo(window.location.search))
-  // An app let in from here goes straight to the box's screens.
-  if (here !== null && !letIn) back.current ??= '/'
-  useEffect(() => {
-    if (box === 'here' && letIn && back.current !== null) window.location.replace(back.current)
-  }, [box, letIn])
-
-  const scheme = useResolvedScheme(here?.c.prefs.theme ?? 'system')
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = scheme
-  }, [scheme])
+  useWayBack(box, here !== null && !letIn)
   return (
-    <>
-      <style>{themeCss(presetById(DEFAULT_THEME.presetId))}</style>
-      <main className="mx-auto min-h-dvh max-w-[76rem] px-8 py-8 max-[40rem]:px-4">
-        {here === null ? (
-          <p className="text-muted-foreground text-sm">{said?.text ?? 'Reading this computer…'}</p>
-        ) : (
-          <Page here={here} box={letIn ? box : null} />
-        )}
-        {here !== null && said !== null && (
-          <p
-            role="status"
-            style={toneStyle(said.tone)}
-            className="fixed right-6 bottom-6 z-50 m-0 max-w-[32rem] whitespace-pre-wrap rounded-xl border border-hairline bg-popover px-4 py-3 text-(--tone) text-sm shadow-(--float-shadow) [overflow-wrap:anywhere]"
-          >
-            {said.text}
-          </p>
-        )}
-      </main>
-    </>
+    <Frame scheme={here?.c.prefs.theme ?? 'system'}>
+      {here === null ? (
+        <p className="text-muted-foreground text-sm">{said?.text ?? 'Reading this computer…'}</p>
+      ) : (
+        <Page here={here} box={letIn ? box : null} />
+      )}
+      {here !== null && said !== null && (
+        <p
+          role="status"
+          style={toneStyle(said.tone)}
+          className="fixed right-6 bottom-6 z-50 m-0 max-w-[32rem] whitespace-pre-wrap rounded-xl border border-hairline bg-popover px-4 py-3 text-(--tone) text-sm shadow-(--float-shadow) [overflow-wrap:anywhere]"
+        >
+          {said.text}
+        </p>
+      )}
+    </Frame>
   )
 }
 
@@ -108,12 +86,7 @@ function Page({ here, box }: { here: Here; box: Box | null }) {
       >
         {link.sub}
       </PageHead>
-      {box === 'away' && (
-        <p className="mb-6 rounded-xl border border-hairline bg-surface px-4 py-3 text-[0.84rem] text-muted-foreground">
-          The box is out of reach. This page works without it, and Daedalus comes back by itself
-          when the box answers.
-        </p>
-      )}
+      {box === 'away' && <OutOfReach />}
       {c.switchedOff && (
         <Button className="mb-6" onClick={() => here.ask({ do: 'open_login_items' })}>
           Open Login Items

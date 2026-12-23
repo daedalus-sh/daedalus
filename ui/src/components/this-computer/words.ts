@@ -5,7 +5,9 @@ import type {
   TunnelStatus,
 } from '../../host/controller/generated'
 import type { Playing, ThisComputer } from '../../lib/client/computer'
+import type { ThisPhone } from '../../lib/client/phone'
 import type { Tone } from '../../lib/tone'
+import type { Box } from './use-computer'
 
 // What this computer's page says, as pure functions of what its service said.
 
@@ -132,4 +134,18 @@ export function gameWords(g: Playing): [Tone, string] {
 export const plain = (s: string): string => {
   const t = s.replace(/[_-]/g, ' ')
   return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** The one sentence about this phone and the box. */
+export function phoneWords(p: ThisPhone, box: Box): Said {
+  if (box === 'removed' || p.link === 'revoked')
+    return {
+      tone: 'bad',
+      title: 'Removed from the box',
+      sub: 'The box no longer accepts this device.',
+    }
+  if (box === 'here') return { tone: 'ok', title: 'Connected', sub: `Box at ${p.box}` }
+  if (box === 'asking')
+    return { tone: 'warn', title: 'Connecting to the box', sub: `Box at ${p.box}` }
+  return { tone: 'bad', title: 'Disconnected', sub: p.error ?? `Box at ${p.box}` }
 }

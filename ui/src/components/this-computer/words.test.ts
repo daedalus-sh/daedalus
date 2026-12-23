@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkStatus } from '../../host/controller/generated'
 import type { ThisComputer } from '../../lib/client/computer'
-import { isJoined, linkWords } from './words'
+import type { ThisPhone } from '../../lib/client/phone'
+import { isJoined, linkWords, phoneWords } from './words'
 
 const link = (l: Partial<LinkStatus>) =>
   ({
@@ -29,6 +30,19 @@ describe('what this computer says about itself', () => {
     expect(linkWords(link({ state: 'approved', error: 'no route' }))).toMatchObject({
       title: 'Disconnected',
       sub: 'no route',
+    })
+  })
+})
+
+describe('what this phone says about itself', () => {
+  const p = { box: 'box.example', link: 'approved', error: null } as unknown as ThisPhone
+  it('the box has the last word, and an error is said', () => {
+    expect(phoneWords(p, 'here').title).toBe('Connected')
+    expect(phoneWords(p, 'asking').title).toBe('Connecting to the box')
+    expect(phoneWords(p, 'removed').title).toBe('Removed from the box')
+    expect(phoneWords({ ...p, error: 'This device is offline.' }, 'away')).toMatchObject({
+      title: 'Disconnected',
+      sub: 'This device is offline.',
     })
   })
 })
