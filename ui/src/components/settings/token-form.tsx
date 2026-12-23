@@ -6,7 +6,7 @@ import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { TextField } from './parts'
 import { ERROR_NOTE } from './shared'
-import { AskDialog, DialogFoot } from './side-panel'
+import { AskDialog, DialogCancel, DialogFoot } from './side-panel'
 
 /** When a token ends, or what its issuer says is wrong with it, as rows of its panel. */
 export function tokenEnd(configured: boolean, check: TokenCheck | undefined) {
@@ -106,9 +106,7 @@ export function TokenButton<V>({
                 </p>
               )}
               <DialogFoot>
-                <Button type="button" variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
+                <DialogCancel />
                 <Button type="submit" disabled={busy || token === '' || local !== null}>
                   {busy ? 'Trying it' : 'Try and apply'}
                 </Button>

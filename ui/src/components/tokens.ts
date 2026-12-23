@@ -65,7 +65,6 @@ export const SEGMENT_ITEM_ON =
 export const BOX = 'rounded-2xl bg-raised'
 
 /** A panel over the page, and what dims the page under it. On a phone it rises from the bottom. */
-export const DIALOG_OVERLAY =
-  'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
+export const DIALOG_OVERLAY = 'fade-in fixed inset-0 z-[70] animate-in bg-veil duration-150'
 export const DIALOG_PANEL =
-  'fixed top-1/2 left-1/2 z-[71] max-h-[88vh] w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-popover p-5 text-foreground shadow-float outline-none max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(20px+env(safe-area-inset-bottom))]'
+  'fade-in zoom-in-[0.98] animate-in duration-150 ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[71] max-h-[88vh] w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-popover p-5 text-foreground shadow-float outline-none max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(20px+env(safe-area-inset-bottom))]'

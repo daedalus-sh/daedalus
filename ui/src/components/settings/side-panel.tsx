@@ -1,12 +1,29 @@
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
 import { FACT } from '../viz'
 
 // What a row opens: beside the page on a wide window, over it on a narrow one, a sheet from below on
 // a phone. And the question a button asks before it does something, in the middle of the page.
+
+/** Shut at once, gone once it has left the screen: only then is `onClose` told. */
+function useLeaving(onClose: () => void) {
+  const [open, setOpen] = useState(true)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (open) return
+    const t = setTimeout(() => close.current(), 120)
+    return () => clearTimeout(t)
+  }, [open])
+  return { open, onOpenChange: setOpen }
+}
+
+/** What is on its way out, for every layer of a panel or a question. */
+const LEAVES =
+  'data-[state=closed]:fade-out data-[state=closed]:animate-out data-[state=closed]:fill-mode-forwards data-[state=closed]:duration-[120ms]'
 
 const typing = (e: KeyboardEvent) =>
   e.target instanceof HTMLElement &&
@@ -45,14 +62,13 @@ export function SidePanel({
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [onStep])
+  const leaving = useLeaving(onClose)
   return (
-    <Dialog.Root open modal={false} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root {...leaving} modal={false}>
       <Dialog.Portal>
-        <button
-          type="button"
+        <Dialog.Close
           aria-label="Close"
           tabIndex={-1}
-          onClick={onClose}
           className="fade-in fixed inset-0 z-[41] hidden animate-in border-0 bg-veil duration-[180ms] max-rail:block"
         />
         <Dialog.Content
@@ -63,7 +79,9 @@ export function SidePanel({
           onOpenAutoFocus={(e) => e.preventDefault()}
           className={cn(
             'fixed top-2.5 right-2.5 z-[41] flex max-h-[calc(100dvh-20px)] min-h-[min(420px,calc(100dvh-20px))] w-[440px] flex-col rounded-[14px] bg-popover text-foreground shadow-float outline-none max-[62.5rem]:w-[400px]',
-            'slide-in-from-right-4 fade-in animate-in duration-[180ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:animate-none',
+            'slide-in-from-right-4 fade-in animate-in duration-[180ms] ease-(--glide)',
+            LEAVES,
+            'data-[state=closed]:slide-out-to-right-4 max-rail:data-[state=closed]:slide-out-to-right-0 max-rail:data-[state=closed]:slide-out-to-bottom-6',
             'max-rail:slide-in-from-bottom-6 max-rail:slide-in-from-right-0 max-rail:inset-x-0 max-rail:top-auto max-rail:bottom-0 max-rail:max-h-[86dvh] max-rail:min-h-0 max-rail:w-auto max-rail:rounded-b-none max-rail:rounded-t-[18px]',
           )}
         >
@@ -79,7 +97,7 @@ export function SidePanel({
                 </Icon>
               </>
             )}
-            <Icon label="Close" onClick={onClose}>
+            <Icon label="Close" onClick={() => leaving.onOpenChange(false)}>
               <XIcon />
             </Icon>
           </div>
@@ -87,7 +105,7 @@ export function SidePanel({
             <div className="mb-4 flex items-center gap-3.5">
               {face}
               <div className="min-w-0">
-                <Dialog.Title className="m-0 text-[22px] leading-7 font-bold tracking-[-0.008em] [overflow-wrap:anywhere]">
+                <Dialog.Title className="m-0 text-section [overflow-wrap:anywhere]">
                   {title}
                 </Dialog.Title>
                 {detail !== undefined && (
@@ -118,14 +136,7 @@ function Icon({
   children: ReactNode
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="size-8"
-    >
+    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick}>
       {children}
     </Button>
   )
@@ -175,20 +186,22 @@ export function AskDialog({
   onClose: () => void
   children: ReactNode
 }) {
+  const leaving = useLeaving(onClose)
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root {...leaving}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fade-in fixed inset-0 z-[44] animate-in bg-veil duration-150" />
+        <Dialog.Overlay
+          className={cn('fade-in fixed inset-0 z-[44] animate-in bg-veil duration-150', LEAVES)}
+        />
         <Dialog.Content
           {...(detail === undefined ? { 'aria-describedby': undefined } : {})}
           className={cn(
-            'fade-in zoom-in-[0.98] ease-(--glide) motion-reduce:animate-none max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[45] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
+            'fade-in zoom-in-[0.98] ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[45] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
+            LEAVES,
             'max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(24px+env(safe-area-inset-bottom))]',
           )}
         >
-          <Dialog.Title className="m-0 text-[22px] leading-7 font-bold tracking-[-0.008em]">
-            {title}
-          </Dialog.Title>
+          <Dialog.Title className="m-0 text-section">{title}</Dialog.Title>
           {detail !== undefined && (
             <Dialog.Description asChild>
               <div className="mt-1.5 text-body text-muted-foreground">{detail}</div>
@@ -200,6 +213,15 @@ export function AskDialog({
     </Dialog.Root>
   )
 }
+
+/** The way out of a question. */
+export const DialogCancel = () => (
+  <Dialog.Close asChild>
+    <Button type="button" variant="outline">
+      Cancel
+    </Button>
+  </Dialog.Close>
+)
 
 /** The end of a dialog: the way out, then what it does. */
 export function DialogFoot({ children }: { children: ReactNode }) {

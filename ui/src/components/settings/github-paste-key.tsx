@@ -5,7 +5,7 @@ import { Textarea } from '../ui/textarea'
 import { useAction } from '../use-action'
 import { Out, TextField } from './parts'
 import { ERROR_NOTE } from './shared'
-import { AskDialog, DialogFoot } from './side-panel'
+import { AskDialog, DialogCancel, DialogFoot } from './side-panel'
 
 /**
  * A new private key for the App this home already has. The one place where three secrets are typed at
@@ -106,9 +106,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
                 </p>
               )}
               <DialogFoot>
-                <Button type="button" variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
+                <DialogCancel />
                 <Button type="submit" disabled={!ready}>
                   {busy ? 'Sealing it' : 'Seal and apply'}
                 </Button>

@@ -12,7 +12,7 @@ import { useAction } from '../use-action'
 import { Section } from '../viz'
 import { TextField } from './parts'
 import { ERROR_NOTE, NOTE_SHOWN } from './shared'
-import { AskDialog, DialogFoot } from './side-panel'
+import { AskDialog, DialogCancel, DialogFoot } from './side-panel'
 
 // The tokens an assistant shows to use this server's tools. One is shown once, when it is made: the
 // server keeps only a digest and cannot give it again. How many tools each may use is counted from the
@@ -179,9 +179,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
         </div>
         {error !== null && <p className={ERROR_NOTE}>{error}</p>}
         <DialogFoot>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button type="submit" disabled={busy || name === ''}>
             {busy ? 'Making it' : 'Make it'}
           </Button>
@@ -201,9 +199,7 @@ function Revoke({ t, onClose }: { t: McpTokenRow; onClose: () => void }) {
     >
       {error !== null && <p className={ERROR_NOTE}>{error}</p>}
       <DialogFoot>
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
+        <DialogCancel />
         <Button
           variant="destructive"
           disabled={busy}

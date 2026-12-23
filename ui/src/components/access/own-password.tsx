@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { post } from '../../lib/browser-sign-in'
 import { SettingRow, TextField } from '../settings/parts'
 import { ERROR_NOTE } from '../settings/shared'
-import { AskDialog, DialogFoot } from '../settings/side-panel'
+import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 
@@ -82,9 +82,7 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
           </p>
         )}
         <DialogFoot>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button type="submit" disabled={busy || password === '' || newPassword === ''}>
             Change it
           </Button>

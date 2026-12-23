@@ -5,7 +5,14 @@ import { cn } from '../../lib/cn'
 import { DAY, LocalTime } from '../ago'
 import { Letter, SettingRow, TextField } from '../settings/parts'
 import { ERROR_NOTE, NOTE_SHOWN } from '../settings/shared'
-import { AskDialog, DialogFoot, PanelFacts, PanelPart, SidePanel } from '../settings/side-panel'
+import {
+  AskDialog,
+  DialogCancel,
+  DialogFoot,
+  PanelFacts,
+  PanelPart,
+  SidePanel,
+} from '../settings/side-panel'
 import { Bar } from '../skeleton'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Button } from '../ui/button'
@@ -306,9 +313,7 @@ function LinkPerson({
           </p>
         )}
         <DialogFoot>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button type="submit" disabled={busy || subject.trim() === ''}>
             Link
           </Button>
@@ -370,9 +375,7 @@ function AddPerson({ onClose, onDone }: { onClose: () => void; onDone: () => voi
           </p>
         )}
         <DialogFoot>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button type="submit" disabled={busy || username === '' || password === ''}>
             Add
           </Button>

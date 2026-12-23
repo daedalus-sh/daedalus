@@ -3,7 +3,7 @@ import { post, type Recovery, recovery, recoveryKeyOf } from '../../lib/browser-
 import { DAY, LocalTime, Until } from '../ago'
 import { SettingRow, TextField } from '../settings/parts'
 import { ERROR_NOTE } from '../settings/shared'
-import { AskDialog, DialogFoot } from '../settings/side-panel'
+import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { ShownOnce } from './shown-once'
@@ -153,9 +153,7 @@ function KeyForm({
           </p>
         )}
         <DialogFoot>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button
             type="submit"
             variant={make ? 'default' : 'destructive'}
