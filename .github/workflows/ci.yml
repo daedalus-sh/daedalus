@@ -133,7 +133,7 @@ jobs:
             agent/install.sh agent/e2e-tunnel.sh agent/gate.sh
             agent/macos/package.sh agent/ci-ubuntu-packages.sh agent/e2e-join.sh
             session-host/gate.sh
-            ios/core/gate.sh ios/scripts/build-core.sh
+            ios/core/gate.sh ios/scripts/build-core.sh ios/scripts/build-screens.sh
 
   workflows:
     name: Workflows (actionlint, zizmor)

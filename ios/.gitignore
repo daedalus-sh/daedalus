@@ -13,4 +13,6 @@ build/
 *.p8
 # Built by scripts/build-core.sh from core/ (Rust)
 Packages/DaedalusKit/Frameworks/
+# Built by scripts/build-screens.sh from ui/
+Packages/DaedalusKit/Sources/DaedalusFeature/Screens/
 core/target/

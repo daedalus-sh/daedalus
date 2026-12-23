@@ -21,7 +21,8 @@
 //! - the tool lists an AI reads ([`tools`]);
 //! - the browser's functions and their types (`ui/src/server/`), the tools
 //!   Settings lists (`ui/src/server/mcp-tools.ts`) and the phone's names
-//!   (`PhoneOperation.swift`), written by `tests/generated.rs`.
+//!   (`PhoneOperation.swift`, and `PageAction.swift` for the pages inside its
+//!   app), written by `tests/generated.rs`.
 //!
 //! What it runs is in the agent (`service/web/operations.rs`,
 //! `service/web/mcp/tools.rs`); tests hold the two together. An AI's

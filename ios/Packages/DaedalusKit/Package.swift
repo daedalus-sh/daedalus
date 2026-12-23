@@ -6,6 +6,8 @@ import PackageDescription
 // `WatchFeature` is the watch app, and `DaedalusShared` what the two apps say to each other.
 // `DaedalusCoreFFI` is the Rust core (ios/core): the node link, the tunnel and its proxy, built by
 // ios/scripts/build-core.sh for iOS only, so nothing the watch builds may depend on it.
+// `Screens` is the interface the web, the desktop app and this app share (ui/), built by
+// ios/scripts/build-screens.sh.
 let uiSettings: [SwiftSetting] = [
     .defaultIsolation(MainActor.self),
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
@@ -22,7 +24,8 @@ let package = Package(
     targets: [
         .binaryTarget(name: "DaedalusCoreFFI", path: "Frameworks/DaedalusCoreFFI.xcframework"),
         .target(name: "DaedalusShared"),
-        .target(name: "DaedalusFeature", dependencies: ["DaedalusCoreFFI", "DaedalusShared"], swiftSettings: uiSettings),
+        .target(name: "DaedalusFeature", dependencies: ["DaedalusCoreFFI", "DaedalusShared"],
+                resources: [.copy("Screens")], swiftSettings: uiSettings),
         .target(name: "AppFeature", dependencies: ["DaedalusFeature"], swiftSettings: uiSettings),
         .target(name: "WatchFeature", dependencies: ["DaedalusShared"], swiftSettings: uiSettings),
 

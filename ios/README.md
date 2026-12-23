@@ -1,7 +1,8 @@
 # Daedalus for iPhone and iPad
 
 The box in your pocket: is it healthy, what is behind, what is every machine and every Claude session
-doing, and the buttons for the things worth doing from a sofa. Detail stays on the web.
+doing, and the buttons for the things worth doing from a sofa. The "Daedalus" tab holds the box's own
+screens, the ones a browser shows: files of this app, drawn in one web view.
 
 ## How it reaches the box
 
@@ -22,6 +23,11 @@ SwiftUI ── URLSession ── loopback CONNECT proxy ─┐
 node link (the agent's protocol, pinned TLS) ────┘        <LAN address>:443 and the controller's port
 ```
 
+The "Daedalus" tab goes the same way: its page has no network of its own. It asks the app for an action by
+name, and the app checks the name, adds this device's token and sends it (`PageShell`, `PageDoor`). A device
+that joined before an owner's approval was asked for (2026-12-22) has a token for `/api/v1` alone and must
+pair again to open that tab.
+
 Everything below the Swift line is Rust: `core/` is a small library over `agent/core`, the crate the
 agent itself is built from. The contract with the box is [`docs/api.md`](docs/api.md).
 
@@ -31,7 +37,8 @@ agent itself is built from. The contract with the box is [`docs/api.md`](docs/ap
 |---|---|
 | `Daedalus/`, `Daedalus.xcodeproj`, `Config/` | The thin app target: `@main`, assets, identity (`App.xcconfig`) |
 | `Packages/DaedalusKit/Sources/DaedalusFeature/Core/` | Pure logic, Foundation only: the API, the contract's types, the pair link, a join's requests |
-| `Packages/DaedalusKit/Sources/DaedalusFeature/` | `Box` (pairing, transport, calls), `NodeCore` (the Rust library), the screens |
+| `Packages/DaedalusKit/Sources/DaedalusFeature/` | `Box` (pairing, transport, calls), `NodeCore` (the Rust library), `PageShell` (the web view and what its page may do), the screens |
+| `Packages/DaedalusKit/Sources/DaedalusFeature/Screens/` | The interface (`ui/`), built by `scripts/build-screens.sh` or by CI. Not in git |
 | `DaedalusWatch/`, `Sources/WatchFeature/` | The watch app: it reads the watch (battery, watchOS, model) and hands that to the iPhone app, which reports it to the box as an accessory of its own node. It also shows the box as the iPhone last saw it |
 | `Sources/DaedalusShared/` | What the two apps say to each other (WatchConnectivity's application context) |
 | `core/` | The Rust library and its C header (`include/daedalus_ios.h`) |
@@ -43,6 +50,7 @@ iOS 27, Xcode 27, Swift 6. On a Mac with rustup:
 
 ```sh
 ios/scripts/build-core.sh          # once, and after any change under ios/core or agent/core
+ios/scripts/build-screens.sh       # once, and after any change under ui; needs Node and pnpm
 open ios/Daedalus.xcodeproj
 ```
 
@@ -58,6 +66,7 @@ Swift toolchain. The screens are compiled by CI's Mac alone.
 ## Releasing
 
 `.github/workflows/ios.yml` builds and tests every push that touches `ios/` or `agent/core/`.
+A change to `ui/` alone starts nothing: it reaches the phone with the next such push, or a run by hand.
 Its `testflight` job ships a green `main` to TestFlight once the repository variable
 `IOS_DEPLOY_ENABLED` is `true` and the `testflight` environment holds:
 

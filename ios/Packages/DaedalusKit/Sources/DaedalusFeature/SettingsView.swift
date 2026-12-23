@@ -5,6 +5,7 @@ struct SettingsView: View {
     @State private var box = Box.shared
     @State private var status: CoreStatus?
     @State private var confirmingUnpair = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -44,6 +45,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
             .confirmationDialog("Unpair this device?", isPresented: $confirmingUnpair, titleVisibility: .visible) {
                 Button("Unpair", role: .destructive) { Task { await box.unpair() } }
             }

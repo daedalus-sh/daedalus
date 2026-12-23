@@ -111,8 +111,9 @@ struct MainView: View {
             Tab("Claude", systemImage: "sparkles") {
                 ClaudeView()
             }
-            Tab("Settings", systemImage: "gearshape") {
-                SettingsView()
+            // An iPhone's bar holds five: Settings is the gear on Overview.
+            Tab("Daedalus", systemImage: "rectangle.on.rectangle") {
+                ScreensView()
             }
         }
         .tabViewStyle(.sidebarAdaptable)

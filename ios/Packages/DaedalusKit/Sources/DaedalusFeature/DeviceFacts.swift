@@ -50,6 +50,29 @@ struct DeviceFacts {
         return try? JSONEncoder().encode(JSONValue.object(sample))
     }
 
+    /// What the page about this device shows (ui/src/lib/client/phone.ts, `ThisPhone`).
+    func page(box: String, link: String?, handshake: Double?, error: String?) -> JSONValue {
+        func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
+        var storage = JSONValue.null, battery = JSONValue.null, watch = JSONValue.null
+        if let total = storageTotalBytes, let free = storageFreeBytes {
+            storage = ["total": .integer(total), "free": .integer(free)]
+        }
+        if let batteryPercent {
+            battery = ["percent": .number(batteryPercent), "charging": charging.map(JSONValue.bool) ?? .null,
+                       "lowPower": .bool(lowPower)]
+        }
+        if let facts = WatchBridge.shared.facts {
+            watch = ["name": .string(facts.name), "battery": facts.batteryPercent.map(JSONValue.number) ?? .null]
+        }
+        return [
+            "name": .string(name), "model": .string(model),
+            "os": .string("\(os == "ipados" ? "iPadOS" : "iOS") \(osVersion)"),
+            "app": .string("\(appVersion) (\(appBuild))"), "memory": .integer(Int64(clamping: memoryBytes)),
+            "storage": storage, "battery": battery, "watch": watch, "box": .string(box), "link": text(link),
+            "handshake": handshake.map(JSONValue.number) ?? .null, "error": text(error),
+        ]
+    }
+
     /// The paired watch, as its app last read it: an accessory of this node, not a node of its own.
     private static func accessory(_ watch: WatchFacts) -> JSONValue {
         var entry: [String: JSONValue] = [

@@ -27,7 +27,7 @@ nonisolated struct Pairing: Codable, Hashable, Sendable {
 /// certificate is checked as on any network and nothing else on the device is routed anywhere. Beside
 /// it, the core keeps the node's link to the controller and reports this device over it.
 @Observable
-final class Box {
+final class Box: PageBox {
     static let shared = Box()
 
     private(set) var pairing: Pairing?
@@ -289,6 +289,38 @@ final class Box {
 
     private static func bare(_ fingerprint: String) -> String {
         fingerprint.lowercased().filter(\.isHexDigit)
+    }
+
+    // MARK: The pages inside the app
+
+    /// Whether this device's key opens the box's screens: one that joined with an owner's approval has such a
+    /// key. One from before that has a key for `/api/v1` alone.
+    var opensScreens: Bool { pairing?.site != nil }
+
+    var appURL: URL? { pairing?.appURL }
+
+    /// One request of the pages'. The page wakes a moment before the app does, so a call made then waits.
+    func carry(_ make: (URL, String) throws -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+        for _ in 0 ..< 20 where suspended { try await Task.sleep(for: .milliseconds(100)) }
+        guard !suspended else { throw BoxError.unavailable("The app is closed.") }
+        guard opensScreens, let pairing, let app = pairing.appURL, !removed else { throw BoxError.notPaired }
+        let request = try make(app, pairing.token)
+        do {
+            let (data, response) = try await send(request, on: try await transport())
+            unreachable = nil
+            if response.statusCode == 401 { removed = true }
+            return (data, response)
+        } catch let error as BoxError {
+            if case .unreachable(let why) = error { unreachable = why }
+            throw error
+        }
+    }
+
+    func device() async -> JSONValue {
+        let status = await coreStatus()
+        return DeviceFacts.current().page(
+            box: appURL?.host() ?? "", link: status?.link?.state, handshake: status?.tunnel?.handshakeAgoSecs,
+            error: unreachable ?? status?.tunnel?.error ?? status?.link?.error)
     }
 
     // MARK: Transport

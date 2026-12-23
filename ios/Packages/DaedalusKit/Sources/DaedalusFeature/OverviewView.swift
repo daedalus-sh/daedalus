@@ -4,6 +4,7 @@ import SwiftUI
 struct OverviewView: View {
     @State private var box = Box.shared
     @State private var feed = Feed<Overview> { try await Box.shared.call(API.overview) }
+    @State private var showingSettings = false
 
     private let columns = [GridItem(.adaptive(minimum: 320), spacing: DS.gap, alignment: .top)]
 
@@ -53,6 +54,10 @@ struct OverviewView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(box.pairing?.boxName ?? "Overview")
+            .toolbar {
+                Button("Settings", systemImage: "gearshape") { showingSettings = true }
+            }
+            .sheet(isPresented: $showingSettings) { SettingsView() }
             .refreshable { await feed.refresh() }
             .task(id: box.epoch) { await feed.poll(every: 15) }
         }
