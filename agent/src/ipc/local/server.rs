@@ -106,7 +106,7 @@ pub(super) fn handle(
                 .settings
                 .check_allowed(crate::core::allow::Entry::Screenshots, "screen.post")?;
             // Nor while the box turned that window's reader off.
-            if !crate::node::league::screen::wanted(&shared.settings.policy(), &p.window) {
+            if !crate::integrations::machine::wanted(shared, &p.window) {
                 return Err(crate::ipc::rpc::ApiError::new(
                     crate::ipc::rpc::ErrorCode::Refused,
                     "the box turned this window's reader off on this machine",

@@ -129,14 +129,6 @@ const FEATURES: &[Feature] = &[
         module: None,
     },
     Feature {
-        id: "game-readers",
-        label: "League of Legends",
-        key: Some(Cow::Borrowed("gameReaders")),
-        default: true,
-        entries: &["league"],
-        module: None,
-    },
-    Feature {
         id: "deploy-platform",
         label: "Deploy platform",
         key: None,
@@ -1247,8 +1239,8 @@ mod tests {
         let some = json!({"entries": ["runners"], "policy_refused": []});
         assert!(refuses(Some(&some), &["providers"]));
         assert!(!refuses(Some(&some), &["runners"]));
-        let said = json!({"entries": null, "policy_refused": ["league"]});
-        assert!(refuses(Some(&said), &["league"]));
+        let said = json!({"entries": null, "policy_refused": ["sample"]});
+        assert!(refuses(Some(&said), &["sample"]));
         assert_eq!(checked_alias(" Qwen "), Some("qwen".into()));
         assert_eq!(checked_alias("no spaces"), None);
     }

@@ -5,7 +5,7 @@
 //! else in this crate names it.
 //!
 //! What the integrations share is here and beside: the reader's thread, its
-//! queue and its pictures on the machine (machine.rs), and on the box who
+//! queue (machine.rs) and its pictures (screen/) on the machine, and on the box who
 //! may send, what is kept and for how long (service/web/integrations/). The
 //! message is one type (link/wire.rs `IntegrationMessage`): an id, a
 //! version, and a body only the integration reads.
@@ -19,13 +19,17 @@ pub mod accept;
 pub mod machine;
 #[cfg(test)]
 pub mod sample;
+pub mod screen;
 
 #[path = "../../../nix/modules/aoe/mod.rs"]
 pub mod aoe;
+#[path = "../../../nix/modules/league/mod.rs"]
+pub mod league;
 
 /// Every integration in this build.
 pub const ALL: &[&Integration] = &[
     &aoe::INTEGRATION,
+    &league::INTEGRATION,
     #[cfg(test)]
     &sample::INTEGRATION,
 ];
@@ -88,8 +92,9 @@ pub struct Agent {
 }
 
 /// One table: its rows' key, and for a table of detail which table's rows it
-/// belongs to, by which field, and the days it is kept. A row that owns detail
-/// carries when it was: `started_at`, or `updated_at`.
+/// belongs to, by which field, the days it is kept, and the owner's field that
+/// counts it, set to 0 when it goes. A row that owns detail carries when it was:
+/// `started_at`, or `updated_at`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Keeps {
@@ -97,6 +102,7 @@ pub struct Keeps {
     pub detail_of: Option<String>,
     pub by: Option<String>,
     pub days: Option<u32>,
+    pub count: Option<String>,
 }
 
 static DECLARED: LazyLock<Vec<(&'static str, Declared)>> = LazyLock::new(|| {
@@ -127,6 +133,7 @@ mod tests {
                 // Detail says whose, by what and for how long, or nothing.
                 assert_eq!(k.detail_of.is_some(), k.days.is_some(), "{table}");
                 assert_eq!(k.detail_of.is_some(), k.by.is_some(), "{table}");
+                assert!(k.count.is_none() || k.detail_of.is_some(), "{table}");
                 if let Some(of) = &k.detail_of {
                     assert!(d.keeps.contains_key(of), "{table}");
                 }

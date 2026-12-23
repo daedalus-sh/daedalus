@@ -238,15 +238,9 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("runners", crate::node::runners::run_loop)
             .context("spawning the runners' loop")?;
     }
-    // League of Legends (node/league/) and the integrations (integrations/), on
-    // a node with a link, unless the machine reports nothing at all,
-    // each unless `allow` refuses it.
+    // The integrations (integrations/), on a node with a link, unless the
+    // machine reports nothing at all, each unless `allow` refuses it.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {
-        if allow.permits(Entry::League) {
-            workers
-                .spawn("league", crate::node::league::run_loop)
-                .context("spawning the League reader")?;
-        }
         for i in crate::integrations::machine::startable(&allow) {
             workers
                 .spawn(i.id, move |shared, stop| {

@@ -18,6 +18,7 @@ pub static INTEGRATION: Integration = Integration {
         answer: Some(answer),
         window: Some(Window {
             title: "A sample",
+            class: None,
             owner: |name| name == "sample",
         }),
     },

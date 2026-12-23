@@ -482,6 +482,7 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
             says("detailOf") == says("by") && says("by") == says("days"),
             "{at}"
         );
+        ensure!(!says("count") || says("detailOf"), "{at}.count");
         ensure!(
             k.get("detailOf")
                 .is_none_or(|of| keeps.contains_key(of.as_str().unwrap())),
@@ -706,6 +707,11 @@ fn an_integration_says_what_it_keeps() {
             "/keeps/sample_rows",
             json!({"key": ["key"], "days": 7}),
             "root.keeps.sample_rows",
+        ),
+        (
+            "/keeps/sample_rows",
+            json!({"key": ["key"], "count": "rows"}),
+            "root.keeps.sample_rows.count",
         ),
     ] {
         let mut m = sample();

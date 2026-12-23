@@ -231,7 +231,7 @@ fn screens(cfg: &Config) {
         if cfg.telemetry != TelemetryLevel::Off && cfg.allow().permits(Entry::Screenshots) {
             let _ = std::thread::Builder::new()
                 .name("game-screen".into())
-                .spawn(daedalus_agent::node::league::screen::run_taker);
+                .spawn(daedalus_agent::integrations::screen::run_taker);
         }
     }
     #[cfg(target_os = "linux")]

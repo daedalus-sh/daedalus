@@ -1,7 +1,6 @@
 import type { TabPayload } from '../../../lib/modules/tabs'
 import type { manifest } from '../manifest'
 import type { FactorioData } from './factorio'
-import type { LeagueData } from './league'
 import type { MinecraftData } from './minecraft'
 
 /**
@@ -12,7 +11,6 @@ import type { MinecraftData } from './minecraft'
 export type Tabs = {
   factorio: FactorioData
   minecraft: MinecraftData
-  league: LeagueData
 }
 
 export type GamingData = TabPayload<typeof manifest, Tabs>

@@ -85,8 +85,8 @@ fn repeats_an_id(body: &str) -> bool {
 #[tokio::test]
 async fn the_door_answers_every_request_as_the_app_did() {
     let (total, differs) = answered(cases()).await;
-    assert_eq!(total, 211);
-    assert_eq!(differs, 2, "one per endpoint");
+    assert_eq!(total, 117);
+    assert_eq!(differs, 1);
 }
 
 /// Every recorded request but one kind is answered here byte for byte as the app
@@ -183,31 +183,31 @@ fn a_plan_needs_no_rows() {
         "application/json, text/event-stream".parse().unwrap(),
     );
     h.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
-    let kind = |body: &str| match plan("/mcp/league", &h, body.as_bytes()) {
+    let kind = |body: &str| match plan("/mcp", &h, body.as_bytes()) {
         Plan::Rust(call) => call.kind,
         Plan::Reply(status, _) => panic!("{status}: {body}"),
     };
     let call = |args: &str| {
         format!(
-            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"league.history","arguments":{args}}}}}"#
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"logs.search","arguments":{{"container":"x",{args}}}}}}}"#
         )
     };
-    assert!(matches!(kind(&call(r#"{"limit":3}"#)), Kind::Tool { .. }));
+    assert!(matches!(kind(&call(r#""limit":3"#)), Kind::Tool { .. }));
     // Unknown properties pass, as zod strips them.
-    assert!(matches!(kind(&call(r#"{"other":1}"#)), Kind::Tool { .. }));
+    assert!(matches!(kind(&call(r#""other":1"#)), Kind::Tool { .. }));
     assert!(matches!(
         kind(r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#),
         Kind::List
     ));
     for bad in [
-        r#"{"limit":0}"#,
-        r#"{"limit":51}"#,
-        r#"{"limit":2.5}"#,
-        r#"{"limit":"3"}"#,
+        r#""limit":0"#,
+        r#""limit":201"#,
+        r#""limit":2.5"#,
+        r#""limit":"3""#,
     ] {
         assert!(matches!(kind(&call(bad)), Kind::Invalid(..)), "{bad}");
     }
-    let other = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"apps.list","arguments":{}}}"#;
+    let other = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sample.now","arguments":{}}}"#;
     assert!(matches!(kind(other), Kind::UnknownTool(_)));
 }
 
@@ -260,7 +260,6 @@ async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
     ] {
         assert_eq!(declared::find(name).unwrap().mode, mode);
         assert!(DOOR["/mcp"].schemas.contains_key(name));
-        assert!(!DOOR["/mcp/league"].schemas.contains_key(name));
         assert!(handler(name).is_some());
     }
     let refused = run(&ctx, "apply.discard", J::Obj(vec![]), "read")

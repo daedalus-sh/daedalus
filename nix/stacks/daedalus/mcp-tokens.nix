@@ -1,9 +1,8 @@
 # mcp-tokens — the /mcp door's tokens and documents (waves 6.9.4, 6.9.5).
 # Part of the daedalus stack; never imports its siblings.
 #
-# The controller alone answers /mcp, /mcp/league and each integration's
-# /mcp/<id> (6.9.5). It
-# checks a presented token against the family in its own store
+# The controller alone answers /mcp and each integration's /mcp/<id> (6.9.5).
+# It checks a presented token against the family in its own store
 # (agent/store/src/ownership/mcp.rs); Settings › MCP tokens mint and revoke
 # there, and the gateway's token (`gatewayTokenFile`) passes beside them. The
 # family starts empty with the site (enrollment.nix, first start).

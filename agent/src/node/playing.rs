@@ -1,4 +1,4 @@
-//! What a reader (league/, an integration's) is looking at now, for the machine's
+//! What an integration's reader is looking at now, for the machine's
 //! own window: whether the game runs, its phase, and since when. The frames
 //! themselves go to the box; this is the one line the window says about
 //! them, beside the link's counts of what was sent (shared/traffic.rs).
@@ -16,8 +16,7 @@ use crate::util::LockExt;
 pub struct Playing {
     /// The game (or its client) is running.
     pub running: bool,
-    /// The reader's word for where it is: League's gameflow phase
-    /// (`ChampSelect`, `InProgress`…), an integration's own word.
+    /// The reader's word for where it is: its own word.
     pub phase: Option<String>,
     /// More about it: the recording being read.
     pub detail: Option<String>,

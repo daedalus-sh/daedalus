@@ -5,6 +5,8 @@ use std::sync::Mutex;
 
 pub(crate) const ROWS: Table = Table::Kept("sample_rows", &["key"]);
 pub(crate) const DETAIL: Table = Table::Kept("sample_detail", &["key", "n"]);
+/// A row of `DETAIL`.
+pub(crate) const DETAIL_ROW: &str = r#"{"key":"k","n":1}"#;
 
 /// The last body heard.
 static HEARD: Mutex<Option<Value>> = Mutex::new(None);
@@ -22,9 +24,19 @@ pub(crate) const PART: Part = Part {
     forget: || *HEARD.lock().unwrap() = None,
     keeper: || Box::new(Rows),
     tables: &[ROWS, DETAIL],
-    operations: &[("sample.now", |_, _| {
-        Box::pin(async { super::super::operations::output(&heard()) })
-    })],
+    operations: &[
+        ("sample.now", |_, _| {
+            Box::pin(async { super::super::operations::output(&heard()) })
+        }),
+        // A request with an answer, by the key the client gives.
+        ("sample.key", |_, asked| {
+            Box::pin(async move {
+                let key = asked["key"].as_str().ok_or(OpError::Invalid)?;
+                let held = heard().filter(|b| b["key"] == key);
+                super::super::operations::output(&held.map(|b| b["n"].clone()))
+            })
+        }),
+    ],
     writes: &[(
         "sample.name",
         WriteOp {
@@ -55,7 +67,11 @@ impl Keeper for Rows {
     fn keep(&mut self, t: &mut dyn Tables, _: &str, body: &J, _: f64) -> Result<()> {
         let J::Obj(fields) = body else { return Ok(()) };
         let key = at(fields, "key").cloned().unwrap_or(J::Null);
-        let key = J::Obj(vec![(s16("key"), key), (s16("updated_at"), jsonb::now())]);
+        let key = J::Obj(vec![
+            (s16("key"), key),
+            (s16("updated_at"), jsonb::now()),
+            (s16("kept"), J::Num(1.0)),
+        ]);
         t.write(vec![
             Write::put(ROWS, key),
             Write::put(DETAIL, body.clone()),

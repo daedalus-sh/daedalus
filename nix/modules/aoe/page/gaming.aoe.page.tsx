@@ -13,7 +13,7 @@ import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Chip, Facts, type Tone } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { ago, bytes, compact } from '@daedalus/ui/lib/format'
-import { ScreenBoard } from '@daedalus/ui/modules/gaming/view/league-screen'
+import { ScreenBoard } from '@daedalus/ui/components/screen-board'
 import { Fragment, useState } from 'react'
 import { clockText } from './analysis'
 import { GameBoards } from './game'
@@ -58,7 +58,7 @@ export default function AoeView({ data }: { data: Data }) {
         </p>
       )}
       <BoardGrid>
-        {m !== null && <ScreenBoard m={m} game="aoe" alt="The Age of Empires game window" />}
+        {m !== null && <ScreenBoard m={m} integration="aoe" alt="The Age of Empires game window" />}
         {live.game !== null && <GameBoards game={live.game} />}
         <GamesBoard games={games.games} playing={live.game?.key ?? null} />
         <ReaderBoard machines={live.machines} storage={games.storage} />

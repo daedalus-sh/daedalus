@@ -6,7 +6,6 @@
   "icon": "icon-nixos.webp",
   "faces": {"pages": {
     "providers": {"category": "ai", "order": 10, "probes": ["lemonade"]},
-    "league": {"category": "gaming", "order": 30},
     "general": {"category": "network", "order": 10},
     "relay": {"category": "communications", "order": 10},
     "host": {"category": "system", "order": 10},

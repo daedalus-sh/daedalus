@@ -236,6 +236,23 @@ impl Store {
         Ok(())
     }
 
+    /// Each machine's old switch `key` becomes its word on the integration
+    /// `id`: one that said false still says so, one that said true says
+    /// nothing. How many rows held it.
+    pub fn move_switch(&mut self, key: &str, id: &str) -> Result<usize> {
+        let at = format!("$.policy.{key}");
+        let off = serde_json::json!({ id: false }).to_string();
+        Ok(self.0.execute(
+            "UPDATE machines SET image=json_remove(
+                CASE WHEN json_type(image,?1)='false'
+                THEN json_set(image,'$.policy.integrations',
+                    json_patch(coalesce(image->'$.policy.integrations','{}'),?2))
+                ELSE image END,?1)
+             WHERE json_type(image,?1) IS NOT NULL",
+            params![at, off],
+        )?)
+    }
+
     /// The journal after `after`, in order, at most `limit` entries.
     pub fn machine_journal(&self, after: i64, limit: u32) -> Result<Vec<Entry>> {
         let tx = self.0.unchecked_transaction()?;

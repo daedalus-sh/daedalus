@@ -28,7 +28,10 @@ fn up(table: Table, json: &str) -> Change<'_> {
         delete: false,
     }
 }
-/// Two tables an integration would declare.
+/// Two pairs an integration would declare: a table and its detail, the
+/// first with a count of it.
+const GAMES: Table = Table::Kept("y_games", &["game_id"]);
+const FRAMES: Table = Table::Kept("y_frames", &["game_id", "n"]);
 const ROWS: Table = Table::Kept("x_games", &["key"]);
 const DETAIL: Table = Table::Kept("x_ops", &["key", "first"]);
 
@@ -38,17 +41,17 @@ const DETAIL: Table = Table::Kept("x_ops", &["key", "first"]);
 fn only_a_started_family_writes() -> Result<()> {
     let d = dir("own");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
-    assert!(store.write_games(&[up(Table::LeagueGames, GAME)]).is_err());
+    assert!(store.write_games(&[up(GAMES, GAME)]).is_err());
     started(&mut store)?;
-    store.write_games(&[up(Table::LeagueGames, GAME)])?;
-    store.write_games(&[up(Table::LeagueGames, GAME2)])?;
+    store.write_games(&[up(GAMES, GAME)])?;
+    store.write_games(&[up(GAMES, GAME2)])?;
     // A row already gone is no error.
     store.write_games(&[Change {
         table: DETAIL,
         json: r#"{"key":"g9","first":0}"#,
         delete: true,
     }])?;
-    assert_eq!(store.game_images(Table::LeagueGames)?, [GAME2]);
+    assert_eq!(store.game_images(GAMES)?, [GAME2]);
     Ok(())
 }
 
@@ -58,24 +61,17 @@ fn reads_by_key_and_field() -> Result<()> {
     let d = dir("reads");
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
     // No table yet: no image.
-    assert_eq!(store.game_images(Table::LeagueGames)?, Vec::<String>::new());
+    assert_eq!(store.game_images(GAMES)?, Vec::<String>::new());
     const FRAME: &str =
         r#"{"n": 0, "at": "2026-12-17T21:00:00+00:00", "body": {"x": 1}, "game_id": 7}"#;
     const OPS: &str = r#"{"key": "g1", "ops": [{"i": 0}], "count": 1, "first": 0}"#;
     started(&mut store)?;
-    store.write_games(&[
-        up(Table::LeagueGames, GAME),
-        up(Table::LeagueFrames, FRAME),
-        up(DETAIL, OPS),
-    ])?;
+    store.write_games(&[up(GAMES, GAME), up(FRAMES, FRAME), up(DETAIL, OPS)])?;
     assert_eq!(
-        store.game_row(Table::LeagueGames, r#"{"game_id": 7}"#)?,
+        store.game_row(GAMES, r#"{"game_id": 7}"#)?,
         Some(GAME.to_owned())
     );
-    assert_eq!(
-        store.game_row(Table::LeagueGames, r#"{"game_id": 8}"#)?,
-        None
-    );
+    assert_eq!(store.game_row(GAMES, r#"{"game_id": 8}"#)?, None);
     assert_eq!(
         store.game_fields(DETAIL, Some(("$.key", "g1")), &["$.first", "$.ops"])?,
         vec![vec![Some("0".to_owned()), Some(r#"[{"i":0}]"#.to_owned())]]
@@ -94,16 +90,16 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
     let mut store = Store::open(&d.0.join("core.sqlite"))?;
     let games = [
         (
-            Table::LeagueGames,
+            GAMES,
             r#"{"game_id":1,"started_at":"2026-01-01T10:00:00+00:00","updated_at":"2026-12-01T10:00:00+00:00","summary":{"win":true},"frames":2}"#,
         ),
-        (Table::LeagueFrames, r#"{"game_id":1,"n":0}"#),
-        (Table::LeagueFrames, r#"{"game_id":1,"n":1}"#),
+        (FRAMES, r#"{"game_id":1,"n":0}"#),
+        (FRAMES, r#"{"game_id":1,"n":1}"#),
         (
-            Table::LeagueGames,
+            GAMES,
             r#"{"game_id":2,"started_at":null,"updated_at":"2026-12-01T10:00:00+00:00","frames":1}"#,
         ),
-        (Table::LeagueFrames, r#"{"game_id":2,"n":0}"#),
+        (FRAMES, r#"{"game_id":2,"n":0}"#),
         (
             ROWS,
             r#"{"key":"old","started_at":null,"updated_at":"2026-08-31T23:59:59.5+00:00","summary":{"won":1},"ops":1}"#,
@@ -115,29 +111,30 @@ fn old_games_keep_their_summary_and_lose_their_detail() -> Result<()> {
         ),
         (DETAIL, r#"{"key":"new","first":0}"#),
     ];
+    const BEFORE: &str = "2026-09-01T00:00:00";
+    let counted =
+        |s: &mut Store| s.expire_kept(BEFORE, "y_frames", "y_games", "game_id", Some("frames"));
+    let kept = |s: &mut Store| s.expire_kept(BEFORE, "x_ops", "x_games", "key", None);
     // No rows yet: nothing to delete.
     started(&mut store)?;
-    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
+    assert_eq!(counted(&mut store)?, 0);
     store.write_games(&games.map(|(t, json)| up(t, json)))?;
-    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 2);
-    let kept = |s: &mut Store| s.expire_kept("2026-09-01T00:00:00", "x_ops", "x_games", "key");
+    assert_eq!(counted(&mut store)?, 2);
     assert_eq!(kept(&mut store)?, 1);
-    assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
+    assert_eq!(store.game_images(GAMES)?.len(), 2);
     assert_eq!(store.game_images(ROWS)?.len(), 2);
-    assert_eq!(store.game_images(Table::LeagueFrames)?.len(), 1);
+    assert_eq!(store.game_images(FRAMES)?.len(), 1);
     assert_eq!(store.game_images(DETAIL)?.len(), 1);
-    let old = store
-        .game_row(Table::LeagueGames, r#"{"game_id":1}"#)?
-        .unwrap();
+    let old = store.game_row(GAMES, r#"{"game_id":1}"#)?.unwrap();
     let old: Value = serde_json::from_str(&old)?;
     assert_eq!(old["frames"], 0);
     assert_eq!(old["summary"]["win"], true);
-    assert_eq!(store.expire_game_detail("2026-09-01T00:00:00")?, 0);
+    assert_eq!(counted(&mut store)?, 0);
     assert_eq!(kept(&mut store)?, 0);
     // Forgetting takes those tables whole and no other's.
-    assert!(store.forget_kept(&[Table::LeagueGames]).is_err());
+    assert!(store.forget_kept(&[Table::Settings]).is_err());
     assert_eq!(store.forget_kept(&[ROWS, DETAIL])?, 3);
     assert!(store.game_images(ROWS)?.is_empty());
-    assert_eq!(store.game_images(Table::LeagueGames)?.len(), 2);
+    assert_eq!(store.game_images(GAMES)?.len(), 2);
     Ok(())
 }

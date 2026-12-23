@@ -10,12 +10,18 @@ pub(super) const ACTIONS: &[Action] = &[
     read("communications.matrix_report", Owner)
         .answers("MatrixReport")
         .browser("communications", "fetchMatrixReportFn"),
-    // A module's named action as its manifest declares it (module_page.rs).
     // Everything an integration kept, deleted: on or off.
     write("integrations.forget", Owner)
         .takes("{ id: string }")
         .answers("{ ok: true }")
         .browser("modules", "forgetIntegrationFn"),
+    // The newest picture of an integration's window on a machine, as a data
+    // URL, or null when it is still the one taken at `since`.
+    read("integrations.screen", Owner)
+        .takes("{ node: string; integration: string; since: string | null }")
+        .answers("{ at: string; width: number; height: number; src: string } | null")
+        .browser("modules", "fetchScreenFn"),
+    // A module's named action as its manifest declares it (module_page.rs).
     read("modules.action_preview", Owner)
         .takes("{ module: string; action: string }")
         .answers("ActionPreview | null")

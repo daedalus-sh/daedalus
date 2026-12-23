@@ -1,9 +1,9 @@
-//! The game pictures the MCP tools send: core/league/picture.ts (`regionOf`,
-//! `cut`) and the `reply(data, shot)` of host/mcp/league.ts. Which machine's picture, and when, is the
-//! tools' to choose.
+//! The game pictures the MCP tools send: the cut (picture.ts
+//! `cut`) and the reply that carries it. Which machine's picture, when, and
+//! which part of it is the tools' to choose.
 //!
 //! A picture is the newest one a machine pushed (frames.rs keeps it in
-//! memory, as core/league/screen.ts does): decoded once, kept decoded while
+//! memory): decoded once, kept decoded while
 //! it is the newest, and cut from there. The JPEG sent back is this crate's
 //! encoder's at the app's quality and sampling; its bytes are not jpeg-js's.
 use super::super::mcp::{Content, Outcome};
@@ -105,32 +105,6 @@ fn pixels(s: &Screen) -> Result<Arc<Pixels>, OpError> {
     Ok(px)
 }
 
-/// picture.ts `regionOf`: where a named view of League's default HUD is.
-/// `view` is minimap, hud or anything else (scores).
-pub(in crate::service::web) fn region_of(
-    view: &str,
-    w: f64,
-    h: f64,
-    minimap_scale: Option<f64>,
-    flipped: bool,
-) -> Region {
-    if view == "minimap" {
-        let side = (0.17 * minimap_scale.unwrap_or(1.0) + 0.05).clamp(0.2, 0.6) * h;
-        let fx = side / w;
-        return if flipped {
-            [0.0, 1.0 - side / h, fx, 1.0]
-        } else {
-            [1.0 - fx, 1.0 - side / h, 1.0, 1.0]
-        };
-    }
-    if view == "hud" {
-        let half = w.min(h * 1.15) / w / 2.0;
-        return [0.5 - half, 0.78, 0.5 + half, 1.0];
-    }
-    let fx = w.min(h * 0.75) / w;
-    [1.0 - fx, 0.0, 1.0, 0.32]
-}
-
 /// picture.ts `cut`: `region` of the picture as a JPEG, scaled down by a
 /// whole factor (a box filter) when wider than `MAX_WIDTH`.
 fn cut_pixels(px: &Pixels, region: Option<Region>) -> Result<Picture, OpError> {
@@ -222,7 +196,7 @@ pub(crate) async fn shot(
     })
 }
 
-/// `reply(data, shot)` of host/mcp/league.ts: compact JSON, and
+/// The reply: compact JSON, and
 /// with a picture, `picture: { ageSecs, window, view, sent }` set on the
 /// data and the image after the text.
 pub(crate) fn reply(data: &J, shot: Option<&Shot>) -> Outcome {
@@ -268,21 +242,6 @@ pub(crate) fn reply(data: &J, shot: Option<&Shot>) -> Outcome {
 mod tests {
     use super::*;
     use crate::service::web::reports::parse;
-
-    /// A view, the window's size, the HUD's minimap scale and flip, and the
-    /// region Node computes.
-    type Case = (&'static str, f64, f64, Option<f64>, bool, Region);
-
-    /// `regionOf` as Node computes it (recorded in node 24).
-    /// The `.in` file is `rec.mjs`'s output; regenerate with the same formulas.
-    #[test]
-    fn regions_are_the_apps() {
-        let cases: &[Case] = include!("picture-regions.in");
-        for (view, w, h, scale, flipped, want) in cases {
-            let got = region_of(view, *w, *h, *scale, *flipped);
-            assert_eq!(got, *want, "{view} {w}x{h} {scale:?} {flipped}");
-        }
-    }
 
     fn gradient(w: usize, h: usize) -> Pixels {
         let mut rgb = Vec::with_capacity(w * h * 3);

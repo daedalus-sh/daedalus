@@ -10,7 +10,7 @@
 //! ```toml
 //! # every entry; leave one out to refuse it
 //! allow = ["claude_sessions", "remote_control", "runners", "providers",
-//!          "santree", "league", "screenshots", "<integration>"]
+//!          "santree", "screenshots", "<integration>"]
 //! ```
 //!
 //! | entry             | what the box may do here                                          |
@@ -20,7 +20,6 @@
 //! | `runners`         | turn GitHub Actions runners on (policy) and `runner_start` one       |
 //! | `providers`       | model hosting: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
 //! | `santree`         | turn santree on: this machine's projects opened on the box          |
-//! | `league`          | the League of Legends reader runs                                  |
 //! | `screenshots`     | pictures of a game's window are taken and sent                     |
 //! | an integration's id | its reader runs (crate::integrations); an id this agent does not have is refused |
 //!
@@ -61,7 +60,6 @@ pub enum Entry {
     Runners,
     Providers,
     Santree,
-    League,
     Screenshots,
     /// An integration's reader, by its id.
     Integration(&'static str),
@@ -69,13 +67,12 @@ pub enum Entry {
 
 impl Entry {
     /// Those that are not an integration's.
-    const OWN: [Entry; 7] = [
+    const OWN: [Entry; 6] = [
         Entry::ClaudeSessions,
         Entry::RemoteControl,
         Entry::Runners,
         Entry::Providers,
         Entry::Santree,
-        Entry::League,
         Entry::Screenshots,
     ];
 
@@ -94,7 +91,6 @@ impl Entry {
             Entry::Runners => "runners",
             Entry::Providers => "providers",
             Entry::Santree => "santree",
-            Entry::League => "league",
             Entry::Screenshots => "screenshots",
             Entry::Integration(id) => id,
         }
@@ -289,7 +285,6 @@ mod tests {
                 pin: None,
             },
             agent_pin: Some("0.39.0".into()),
-            game_readers: true,
             integrations: crate::integrations::ALL
                 .iter()
                 .map(|i| i.id.to_string())
@@ -366,7 +361,7 @@ mod tests {
                     want.session_host = None;
                 }
                 // Not carried by the policy: a command, a reader.
-                Entry::ClaudeSessions | Entry::League | Entry::Screenshots => {}
+                Entry::ClaudeSessions | Entry::Screenshots => {}
                 Entry::Integration(id) => want.integrations.retain(|w| w != id),
             }
             assert_eq!(p, want, "{gone} removed");
@@ -408,7 +403,10 @@ mod tests {
             " league ",
         ])));
         assert_eq!(a.unknown(), ["screenshot"]);
-        assert_eq!(a.entries(), Some(vec![Entry::Runners, Entry::League]));
+        assert_eq!(
+            a.entries(),
+            Some(vec![Entry::Runners, Entry::Integration("league")])
+        );
         assert!(!a.permits(Entry::Screenshots));
     }
 
@@ -433,7 +431,7 @@ mod tests {
         assert_eq!(l[1].entry, Entry::Runners);
         assert_eq!((l[1].at.as_str(), l[1].count), ("t3", 2));
         for i in 0..40 {
-            note(&mut l, Entry::League, &format!("m{i}"), "t".into());
+            note(&mut l, Entry::Santree, &format!("m{i}"), "t".into());
         }
         assert_eq!(l.len(), MAX_REFUSED);
         assert_eq!(l.last().unwrap().what, "m39");

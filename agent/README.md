@@ -30,9 +30,8 @@ app beside it where there is a desktop. It
   last policy is kept in `policy.json`, so a restart starts from it. What
   the box may ask is bounded by the machine's own `allow` (see "What the
   machine accepts");
-- **reads the games it has a reader for** (League of Legends, and one per
-  integration folder, `src/integrations/`) while they are played,
-  and takes a picture of the game's window every five seconds, for the
+- **reads the games it has a reader for** (one per integration folder, `src/integrations/`) while they are
+  played, and takes a picture of the game's window every five seconds, for the
   box's Gaming pages and their MCP tools — each unless `allow` leaves it
   out, and none with `telemetry = "off"`;
 - **runs Claude Code's remote control** the way the box runs its own, as a
@@ -731,7 +730,7 @@ the link writes it. `src/core/allow.rs` is the reference.
 
 ```toml
 allow = ["claude_sessions", "remote_control", "runners", "providers",
-         "santree", "league", "<integration id>", "screenshots"]
+         "santree", "<integration id>", "screenshots"]
 ```
 
 | entry             | what the box may do here |
@@ -741,7 +740,6 @@ allow = ["claude_sessions", "remote_control", "runners", "providers",
 | `runners`         | turn GitHub Actions runners on, and start one |
 | `providers`       | model hosting: the providers' policy, their residency, install and power verbs; the providers are not read at all without it |
 | `santree`         | turn santree on |
-| `league`          | run the League of Legends reader |
 | an integration's ID | run that reader; an ID this agent has no reader for is refused |
 | `screenshots`     | take and send pictures of a game's window |
 
@@ -872,8 +870,8 @@ launchd and the ConPTY) is compile-checked for each target, not run.
 What differs per OS lives mostly in `src/os/`: one module per OS exporting
 the same names, selected once in `src/os/mod.rs`. Not all of it: a few
 hundred `cfg` tests on the target sit outside it: the app (its own
-`app/src/os/`), the session host, the binary's entry point and the League
-source. Commands whose output is captured under a deadline go through
+`app/src/os/`), the session host, the binary's entry point and an
+integration's own source. Commands whose output is captured under a deadline go through
 `src/exec.rs`.
 
 ### The app's wire types

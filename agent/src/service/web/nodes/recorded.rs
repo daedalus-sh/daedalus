@@ -43,44 +43,13 @@ use super::*;
 /// Rust sends the document as the machine sent it. The comparison projects
 /// Rust's reply onto the keys Node's decoder keeps (`NODE_POLICY`) before
 /// the rest is compared; the reply itself is not cut.
-///
-/// And one order (2026-12-18): `league.match` `keys` is Node's `frameKeys`,
-/// a GROUP BY with no ORDER BY, so its rows come in the order PostgreSQL's
-/// hash aggregate leaves them, which no page relies on; Rust lists them by
-/// kind and key. Both lists are put in that order before they are compared.
 pub(in super::super) fn own_fields(id: &str, rust: &[u8], legacy: &[u8]) -> bool {
-    if id == "league.match" {
-        return match (keys_in_order(rust), keys_in_order(legacy)) {
-            (Some(a), Some(b)) => a == b,
-            _ => false,
-        };
-    }
     match node_policy_view(id, rust) {
         Some(projected) => {
             projected.as_bytes() == legacy || masked_fields(id, projected.as_bytes(), legacy)
         }
         None => masked_fields(id, rust, legacy),
     }
-}
-/// A `league.match` reply with `value.keys` sorted by kind, then key.
-fn keys_in_order(body: &[u8]) -> Option<String> {
-    let mut v = parse(std::str::from_utf8(body).ok()?)?;
-    let J::Obj(f) = &mut v else { return None };
-    let (_, value) = f.iter_mut().find(|(k, _)| *k == s16("value"))?;
-    if let J::Obj(f) = value {
-        if let Some((_, J::Arr(keys))) = f.iter_mut().find(|(k, _)| *k == s16("keys")) {
-            let of = |k: &J, name: &str| match prop(Some(k), name) {
-                Some(J::Str(s)) => s.clone(),
-                _ => vec![],
-            };
-            keys.sort_by(|a, b| {
-                of(a, "kind")
-                    .cmp(&of(b, "kind"))
-                    .then_with(|| of(a, "key").cmp(&of(b, "key")))
-            });
-        }
-    }
-    Some(stringify(Some(&v)))
 }
 
 /// The keys of a machine's policy Node's status decoder keeps, by level:

@@ -5,6 +5,7 @@ use crate::service::web::integrations::*;
 use daedalus_queries::release::wire::VendorQuery;
 use daedalus_store::history::Table;
 use serde_json::{json, value::RawValue, Value};
+use std::collections::BTreeMap;
 
 mod heard;
 mod keep;
@@ -63,6 +64,7 @@ pub const PART: Part = Part {
 fn datasets() -> VendorQuery {
     VendorQuery::Datasets {
         integration: "aoe".into(),
+        ask: BTreeMap::new(),
     }
 }
 

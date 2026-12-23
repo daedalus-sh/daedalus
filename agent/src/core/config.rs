@@ -728,9 +728,9 @@ mod tests {
         assert_eq!(none.allow, None);
         assert!(Entry::all().all(|e| none.allow().permits(e)));
         let some: Config =
-            toml::from_str("allow = [\"runners\", \"league\", \"later_feature\"]").unwrap();
+            toml::from_str("allow = [\"runners\", \"santree\", \"later_feature\"]").unwrap();
         let a = some.allow();
-        assert_eq!(a.entries(), Some(vec![Entry::Runners, Entry::League]));
+        assert_eq!(a.entries(), Some(vec![Entry::Runners, Entry::Santree]));
         assert_eq!(a.unknown(), ["later_feature"]);
         assert!(!a.permits(Entry::Screenshots));
         let empty: Config = toml::from_str("allow = []").unwrap();

@@ -14,9 +14,9 @@ use serde_json::Value;
 use super::grants::{Binding, Guard};
 use crate::api::wire::{
     ActionOutcome, ApiEvent, Capability, ClaudeSessionSent, CommandOk, DesiredState, NodeClaude,
-    NodeClaudeRoster, NodeDetail, NodeLeft, NodePolicyRequest, NodeProviders, NodeRunners,
-    NodeSummary, ProviderInstallSent, ProviderModelSent, ProviderPowerSent, RunnerSent,
-    SetDesiredOk,
+    NodeClaudeRoster, NodeDetail, NodeIntegration, NodeLeft, NodePolicyRequest, NodeProviders,
+    NodeRunners, NodeSummary, ProviderInstallSent, ProviderModelSent, ProviderPowerSent,
+    RunnerSent, SetDesiredOk,
 };
 use crate::claude::{Report, Roster, SessionAction};
 use crate::core::state::now_rfc3339;
@@ -1159,24 +1159,6 @@ impl Registry {
                     Err(err) => bad("runners document", err),
                 }
             }
-            // Handed to the app as it came; nothing of it is kept here.
-            name::LEAGUE => match serde_json::from_value::<crate::link::wire::LeagueFrame>(p) {
-                Ok(frame) => match frame.check() {
-                    Ok(()) => {
-                        self.events
-                            .publish(&crate::api::wire::ApiEvent::NodesLeague(
-                                crate::api::wire::NodeLeague {
-                                    id: id.to_string(),
-                                    frame,
-                                },
-                            ));
-                    }
-                    Err(why) => {
-                        tracing::warn!(node = id, why, "link: a league frame refused; dropped");
-                    }
-                },
-                Err(err) => bad("league frame", err),
-            },
             name::INTEGRATION => {
                 match serde_json::from_value::<crate::link::wire::IntegrationMessage>(p) {
                     Ok(m) => {
@@ -1206,26 +1188,6 @@ impl Registry {
                     Err(err) => bad("integration message", err),
                 }
             }
-            // A picture's part, handed on as it came.
-            name::SCREEN => match serde_json::from_value::<crate::link::wire::ScreenPart>(p) {
-                // An integration's picture travels in its own message.
-                Ok(part) if crate::integrations::find(&part.window).is_some() => {}
-                Ok(part) => match part.check() {
-                    Ok(()) => {
-                        self.events
-                            .publish(&crate::api::wire::ApiEvent::NodesScreen(
-                                crate::api::wire::NodeScreen {
-                                    id: id.to_string(),
-                                    part,
-                                },
-                            ));
-                    }
-                    Err(why) => {
-                        tracing::warn!(node = id, why, "link: a screen part refused; dropped");
-                    }
-                },
-                Err(err) => bad("screen part", err),
-            },
             _ => {}
         }
     }
@@ -1359,6 +1321,18 @@ impl Registry {
             let was = before.get(&id).copied().unwrap_or(NodeState::Unknown);
             let now = reg.state_of(&id);
             let policy = reg.desired.get(&id).map(|d| reg.effective(d));
+            // What is no longer asked of it is told so: its messages stop,
+            // whatever it was reading.
+            for i in old.get(&id).iter().flat_map(|d| &d.policy.integrations) {
+                if !policy.as_ref().is_some_and(|p| p.integrations.contains(i)) {
+                    self.events
+                        .publish(&ApiEvent::NodesIntegration(NodeIntegration {
+                            id: id.clone(),
+                            integration: i.clone(),
+                            body: serde_json::Value::Null,
+                        }));
+                }
+            }
             let connected = reg.nodes.get(&id).is_some_and(|e| e.conn.is_some());
             // Offline work belongs to this approved key while it can
             // receive commands. Restoring a capability is not a new request.

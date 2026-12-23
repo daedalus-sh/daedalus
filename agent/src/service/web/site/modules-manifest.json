@@ -332,16 +332,6 @@
         "label": "Minecraft",
         "nix": "minecraft",
         "health": "minecraft-ping"
-      },
-      {
-        "id": "league",
-        "label": "League of Legends",
-        "boardSpans": [
-          6,
-          6,
-          12,
-          12
-        ]
       }
     ]
   },

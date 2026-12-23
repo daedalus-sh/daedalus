@@ -30,7 +30,10 @@ image versions and addresses in the site or runtime.
   the Controller does with it (`controller/`), the shapes both sides share and
   its pages. In the manifest `agent` says which systems it runs on, `tools`
   the connector the gateway shows for `/mcp/<id>`, and `keeps` its tables:
-  their keys, and for a detail table whose detail it is and for how many days.
+  their keys, and for a detail table whose detail it is, for how many days and
+  which field of its owner counts it. A reader may name the game's window
+  (`Window`): the shared taker then sends its picture, and any page or tool of
+  the module reads the newest one.
   One line per side registers it: `agent/src/integrations/mod.rs`,
   `agent/controller-core/src/operations.rs` and
   `agent/edge/src/feed/datasets.rs`.

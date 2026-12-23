@@ -7,7 +7,6 @@ import type { Result } from './result'
 // (agent/controller-core/src/operations/). The generated files in server/ take
 // their types from here, and so does a page that names one.
 
-export type { GameDetail, GameList, LeagueBody, LeagueLive } from '../core/league/read'
 export type {
   Account,
   BoxSettings,

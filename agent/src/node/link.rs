@@ -1091,7 +1091,6 @@ fn converse(
         apply_policy(shared, p);
     }
     let mut pushed = Pushed::default();
-    let mut league_synced = false;
     let mut integrations_synced = false;
     let mut heard = Instant::now();
     let mut said = Instant::now();
@@ -1149,19 +1148,8 @@ fn converse(
             if let Err(e) = pushed.run(tls, shared, cadence) {
                 return Ended::Dropped(format!("a write failed: {e}"));
             }
-            // League frames as they come (league/); the whole picture again
-            // the first time on each connection.
-            if !league_synced {
-                shared.league.request_resync();
-                league_synced = true;
-            }
-            for line in shared.league.drain(crate::node::league::DRAIN) {
-                if let Err(e) = tls.send(&line) {
-                    return Ended::Dropped(format!("a write failed: {e}"));
-                }
-                said = Instant::now();
-            }
-            // Each integration's messages (integrations/), by the same rule.
+            // Each integration's messages (integrations/) as they come; the
+            // whole picture again the first time on each connection.
             for hub in shared.integrations.iter() {
                 if !integrations_synced {
                     hub.request_resync();
@@ -1174,12 +1162,12 @@ fn converse(
                 }
             }
             integrations_synced = true;
-            // The newest picture of the game, its parts together (league/screen/).
+            // The newest picture of a window, its parts together (integrations/screen/).
             for part in shared.screen.take().unwrap_or_default() {
-                let line = match shared.integrations.get(&part.window) {
-                    Some(hub) => hub.line(&serde_json::json!({ "picture": part })),
-                    None => wire::event(name::SCREEN, &part),
+                let Some(hub) = shared.integrations.get(&part.window) else {
+                    continue;
                 };
+                let line = hub.line(&serde_json::json!({ "picture": part }));
                 if let Err(e) = tls.send(&line) {
                     return Ended::Dropped(format!("a write failed: {e}"));
                 }

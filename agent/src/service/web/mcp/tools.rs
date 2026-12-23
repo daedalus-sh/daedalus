@@ -1,5 +1,5 @@
 //! The tools the controller answers, by name. Each is the app's tool body
-//! (`host/mcp/server.ts`, `ops-tools.ts`, `league.ts`) over the
+//! (`host/mcp/server.ts`, `ops-tools.ts`) over the
 //! operation the browser already reads here: the same value, projected as
 //! the tool projects it, in the same key order.
 use super::super::operations::{self, Context, OpError};
@@ -34,10 +34,6 @@ pub(super) const HANDLERS: &[(&str, super::Tool)] = &[
     ("image.update", super::writes::image),
     ("images.freshness", super::updates::freshness),
     ("jobs.status", super::ops::jobs),
-    ("league.history", super::league::history),
-    ("league.match", super::league::game),
-    ("league.now", super::league::now),
-    ("league.screen", super::pictures::league_screen),
     ("logs.search", super::diagnostics::search),
     ("offbox.get", super::deployment::offbox_get),
     ("provider.always_on", provider_always_on),
@@ -190,7 +186,7 @@ fn changelog_of(container: &str, n: &J) -> J {
 
 // ── the game tools ────────────────────────────────────────────────────────────────────────────
 
-/// `reply(data)` in `league.ts`: compact JSON, one text block.
+/// The games' `reply(data)`: compact JSON, one text block.
 pub(crate) fn compact(data: &J) -> Outcome {
     Outcome {
         content: vec![super::Content::Text(reports::stringify(Some(data)))],

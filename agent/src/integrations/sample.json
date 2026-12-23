@@ -11,6 +11,6 @@
   "tools": {"connector": "Sample", "description": "A sample."},
   "keeps": {
     "sample_rows": {"key": ["key"]},
-    "sample_detail": {"key": ["key", "n"], "detailOf": "sample_rows", "by": "key", "days": 7}
+    "sample_detail": {"key": ["key", "n"], "detailOf": "sample_rows", "by": "key", "days": 7, "count": "kept"}
   }
 }

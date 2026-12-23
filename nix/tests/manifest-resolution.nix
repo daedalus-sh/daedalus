@@ -96,7 +96,7 @@ let
     multiple = true;
   };
   owner = id: (select id) // { module = exits.id; };
-  feature = make "league" {
+  feature = make "sample" {
     kind = "feature";
     agent = {
       capability = "game";

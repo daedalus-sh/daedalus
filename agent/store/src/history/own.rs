@@ -1,5 +1,5 @@
 //! The writes and reads of the rows the machines family keeps: the
-//! game loop's (League's and the integrations'), the runner pass's, and the
+//! game loop's (the integrations'), the runner pass's, and the
 //! `providers.box` setting a decision writes. The names below say "game"
 //! for all of them. Every write is a whole row image (or a key, for a
 //! deletion), and needs the family started.
@@ -87,37 +87,17 @@ impl Store {
         Ok(())
     }
 
-    /// Decision 13: League's second-by-second detail (`league_frames`) of
-    /// every game that started before `before` (a UTC timestamp as the
-    /// images spell it) goes; the games' own rows, their summaries among
-    /// them, stay. Answers how many rows went.
-    pub fn expire_game_detail(&mut self, before: &str) -> Result<usize> {
-        self.expire(before, "league_frames", "league_games", "game_id", |tx| {
-            // What the list reads as a game with nothing kept second by
-            // second, as the newest-games prune leaves it.
-            tx.execute(
-                "UPDATE game_history_rows SET image=json_set(image,'$.frames',0)
-                 WHERE source='league_games' AND image->>'$.frames'>0
-                 AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?1",
-                [before],
-            )?;
-            Ok(())
-        })
-    }
-
-    /// The same for one integration's table of detail: the rows of `detail`
-    /// whose field `by` names a row of `of` that started before `before`.
-    pub fn expire_kept(&mut self, before: &str, detail: &str, of: &str, by: &str) -> Result<usize> {
-        self.expire(before, detail, of, by, |_| Ok(()))
-    }
-
-    fn expire(
+    /// Decision 13: the rows of `detail` whose field `by` names a row of `of`
+    /// that started before `before` (a UTC timestamp as the images spell it)
+    /// go; the rows of `of` stay, their `count` of detail rows set to 0 when
+    /// they keep one. Answers how many rows went.
+    pub fn expire_kept(
         &mut self,
         before: &str,
         detail: &str,
         of: &str,
         by: &str,
-        after: impl FnOnce(&Connection) -> Result<()>,
+        count: Option<&str>,
     ) -> Result<usize> {
         let tx = self
             .0
@@ -137,7 +117,14 @@ impl Store {
                 AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?4)",
             params![detail, of, format!("$.{by}"), before],
         )?;
-        after(&tx)?;
+        if let Some(count) = count {
+            tx.execute(
+                "UPDATE game_history_rows SET image=json_set(image,?3,0)
+                 WHERE source=?1 AND image->>?3>0
+                 AND coalesce(image->>'$.started_at',image->>'$.updated_at')<?2",
+                params![of, before, format!("$.{count}")],
+            )?;
+        }
         tx.commit()?;
         Ok(gone)
     }

@@ -42,12 +42,8 @@
   "image.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"phone":"POST /api/v1/updates/run","who":"owner","writes":true},
   "images.freshness": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
   "integrations.forget": {"browser":["owner"],"device":["owner, act"],"who":"owner","writes":true},
+  "integrations.screen": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "jobs.status": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
-  "league.history": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.league_key": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.match": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.now": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.screen": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "logs.search": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":["owner, look","owner, act"],"phone":"GET /api/v1/logs","who":"owner","writes":false},
   "machine.command": {"browser":["owner"],"device":["owner, act"],"phone":"POST /api/v1/machines/:id/command","who":"owner","writes":true},
   "machine.detail": {"device":["owner, look","owner, act"],"phone":"GET /api/v1/machines/:id","who":"owner","writes":false},
@@ -172,6 +168,5 @@
   "version.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"who":"owner","writes":true},
   "versions.pending": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
   "versions.version_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "tools of /mcp": "810d359452c243708b2d87ebed4fe82808ce691527cc833566eb07a922afb638",
-  "tools of /mcp/league": "d574c2e466777ab56a097c1e878f82231f565189ce103cd509a48f4670cb5840"
+  "tools of /mcp": "810d359452c243708b2d87ebed4fe82808ce691527cc833566eb07a922afb638"
 }

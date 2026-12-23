@@ -90,7 +90,9 @@ async fn the_recorded_games_read_as_they_did() {
                 other => panic!("an unexpected call: {other:?}"),
             }),
             vendor: Box::new(move |r| match r {
-                Request::Vendor(VendorQuery::Datasets { integration }) if integration == "aoe" => {
+                Request::Vendor(VendorQuery::Datasets { integration, .. })
+                    if integration == "aoe" =>
+                {
                     Some(tables.clone())
                 }
                 other => panic!("an unexpected question: {other:?}"),

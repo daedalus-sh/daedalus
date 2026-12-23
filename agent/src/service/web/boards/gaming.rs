@@ -1,26 +1,17 @@
 //! Gaming (ui/src/modules/gaming/data/): the servers' logs, metrics and
 //! release feeds are the controller's inputs; Node writes the skeletons,
 //! the pins nix hands it, the address players dial (`wanHost`), the
-//! Minecraft roster (as committed and as the next Apply writes it), the
-//! update statuses and rows the Updates board reads too, and the League reads
-//! the controller already answers (`league.now`, `league.history`).
+//! Minecraft roster (as committed and as the next Apply writes it) and the
+//! update statuses and rows the Updates board reads too.
 use super::super::operations::{Handler, OpError};
 use super::super::reports;
-use super::{arr, b, field, n, o, opt, s, Facts, Load, J, NULL};
+use super::{arr, b, n, o, opt, s, Facts, Load, J, NULL};
 use serde_json::Value;
 
 pub(super) async fn load(f: &Facts, tab: &str) -> Load {
     match tab {
         "factorio" => factorio(f).await,
         "minecraft" => minecraft(f).await,
-        "league" => {
-            games(
-                f,
-                super::super::frames::league_now_entry,
-                super::super::machines::league_history_entry,
-            )
-            .await
-        }
         _ => Err(OpError::Failed),
     }
 }
@@ -198,16 +189,4 @@ async fn minecraft_roster() -> Load {
             })
             .collect(),
     ))
-}
-
-/// `loadLeague`: `{ live, games, storage }`.
-async fn games(f: &Facts, now: Handler, history: Handler) -> Load {
-    let live = answer(f, now).await?;
-    let read = answer(f, history).await?;
-    let take = |k: &str| field(&read, k).cloned().ok_or(OpError::Failed);
-    Ok(o(vec![
-        ("live", live),
-        ("games", take("games")?),
-        ("storage", take("storage")?),
-    ]))
 }

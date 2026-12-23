@@ -1,23 +1,21 @@
 //! Area 6.3's reads (wave 6.3.2), answered from what the
 //! controller itself holds: its API's own state, asked in-process through
-//! the same verbs Node asks over the socket, and the game history
-//! in the controller's store (store history/own.rs).
+//! the same verbs Node asks over the socket, and
+//! the controller's own store.
 //!
 //! | operation                    | Node                                        | here                         |
 //! |------------------------------|---------------------------------------------|------------------------------|
 //! | `claude.action`              | `fetchClaudeActionFn` → `actions.get`       | `actions.get`, in-process    |
 //! | `providers.provider_action`  | `fetchProviderActionFn` → `actions.get`     | `actions.get`, in-process    |
 //! | `nodes.session_host`         | `readSessionHost` → `santree.status`        | `santree.status`, its line   |
-//! | `league.history`             | `readGames` over league_games and _latest   | the store's copy of both     |
 //!
 //! Nothing here changes a machine, a table or a file.
 use super::operations::{ignored, input, output, Context, OpError, Reply};
-use super::reports::{number, parse, stringify, J};
+use super::reports::J;
 use crate::api::wire::{ActionQuery, ApiRequest};
 use crate::controller::api::Api;
 use crate::ipc::rpc::{ApiError, ErrorCode};
-use daedalus_store::history::read::{Field, Reader};
-use daedalus_store::history::Table;
+use daedalus_store::history::read::Reader;
 use serde::{Deserialize, Serialize};
 use serde_json::{value::RawValue, Value};
 use std::path::PathBuf;
@@ -88,7 +86,7 @@ pub(super) async fn call(request: ApiRequest) -> Result<Result<Box<RawValue>, Ap
 // ── actions.get ─────────────────────────────────────────────────────────────
 
 /// `NODE_ID` in `ui/src/lib/contract/fields.ts`, as the API checks it too.
-pub(super) fn node_id(id: &str) -> bool {
+pub(crate) fn node_id(id: &str) -> bool {
     crate::api::wire::valid_node_id(id)
 }
 
@@ -247,20 +245,6 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
     })
 }
 
-// ── league.history, from the store ─────────────────────────────────────────
-
-/// `readGames`'s default: the newest fifty.
-const GAMES_LISTED: usize = 50;
-/// The champion list whose names fill a game named by id alone.
-const CHAMPIONS: &str = "/lol-champions/v1/owned-champions-minimal";
-
-/// `league.history` (`ui/src/server/league.ts` → `core/league/read.ts`
-/// `readGames`). Node declares no input.
-pub(super) async fn league_history(value: Value) -> Reply {
-    ignored(value);
-    with_reader(league_games).await
-}
-
 /// `f` over the store's copy on a blocking thread, with the shared
 /// read-only connection.
 pub(crate) async fn with_reader<T: Send + 'static>(
@@ -291,64 +275,19 @@ pub(crate) async fn with_reader<T: Send + 'static>(
     .map_err(|_| OpError::Failed)?
 }
 
-/// A JavaScript object built by assignment: integer-index keys iterate
-/// first, ascending, the rest in insertion order.
-#[derive(Default)]
-struct JsObject(Vec<(String, String)>);
-impl JsObject {
-    fn set(&mut self, key: String, value: String) {
-        match self.0.iter_mut().find(|(k, _)| *k == key) {
-            Some(slot) => slot.1 = value,
-            None => self.0.push((key, value)),
-        }
-    }
-    fn get(&self, key: &str) -> Option<&str> {
-        self.0
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
-    }
-    fn entries(&self) -> impl Iterator<Item = &(String, String)> {
-        let index = |k: &str| {
-            k.parse::<u32>()
-                .ok()
-                .filter(|n| *n != u32::MAX && n.to_string() == k)
-        };
-        let mut indices: Vec<_> = self
-            .0
-            .iter()
-            .filter_map(|e| index(&e.0).map(|n| (n, e)))
-            .collect();
-        indices.sort_by_key(|(n, _)| *n);
-        indices
-            .into_iter()
-            .map(|(_, e)| e)
-            .chain(self.0.iter().filter(move |e| index(&e.0).is_none()))
-    }
-}
-
 pub(crate) fn s16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
-pub(super) fn member<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
+pub(crate) fn member<'a>(fields: &'a [(Vec<u16>, J)], key: &str) -> Option<&'a J> {
     let key = s16(key);
     fields.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
 }
 /// `obj[key] = value` on a parsed object: in place when present, else last.
-pub(super) fn assign(fields: &mut Vec<(Vec<u16>, J)>, key: &str, value: J) {
+pub(crate) fn assign(fields: &mut Vec<(Vec<u16>, J)>, key: &str, value: J) {
     let key = s16(key);
     match fields.iter_mut().find(|(k, _)| *k == key) {
         Some(slot) => slot.1 = value,
         None => fields.push((key, value)),
-    }
-}
-/// `String(v)` for what a property lookup does with a key.
-fn property_key(v: &J) -> Option<String> {
-    match v {
-        J::Num(n) => Some(number(*n)),
-        J::Str(s) => String::from_utf16(s).ok(),
-        J::Bool(b) => Some(b.to_string()),
-        _ => None,
     }
 }
 /// `Date.prototype.toISOString` of a `timestamptz` as `to_jsonb` writes it,
@@ -368,204 +307,6 @@ pub(crate) fn micros(text: &str) -> Option<i64> {
             .timestamp_micros(),
     )
 }
-fn timestamp(field: &Option<String>) -> Result<Option<String>, OpError> {
-    match field.as_deref().map(parse) {
-        None | Some(Some(J::Null)) => Ok(None),
-        Some(Some(J::Str(s))) => String::from_utf16(&s)
-            .ok()
-            .as_deref()
-            .and_then(iso)
-            .map(Some)
-            .ok_or(OpError::Failed),
-        Some(_) => Err(OpError::Failed),
-    }
-}
-
-fn league_games(reader: &mut Reader) -> Reply {
-    league_games_limit(reader, GAMES_LISTED)
-}
-
-/// `readGames(limit)` (read.ts): the MCP tools read 200 where the tab reads 50.
-pub(super) async fn league_games_up_to(limit: usize) -> Reply {
-    with_reader(move |r| league_games_limit(r, limit)).await
-}
-
-fn league_games_limit(reader: &mut Reader, limit: usize) -> Reply {
-    struct Row {
-        at: i64,
-        game_id: J,
-        started: Option<String>,
-        ended: Option<String>,
-        summary: Vec<(Vec<u16>, J)>,
-        frames: J,
-        has: [bool; 3],
-    }
-    let read = reader.read(|view| {
-        let mut games: Vec<Row> = vec![];
-        let fail = || anyhow::anyhow!("league_games");
-        view.rows(
-            Table::LeagueGames,
-            &[
-                Field::Json("$.game_id"),
-                Field::Json("$.started_at"),
-                Field::Json("$.ended_at"),
-                Field::Json("$.updated_at"),
-                Field::Json("$.summary"),
-                Field::Json("$.frames"),
-                Field::Present("$.detail"),
-                Field::Present("$.timeline"),
-                Field::Present("$.eog"),
-            ],
-            |v| {
-                let text = |i: usize| match v[i].as_deref().map(parse) {
-                    Some(Some(J::Str(s))) => String::from_utf16(&s).ok(),
-                    _ => None,
-                };
-                // coalesce(started_at, updated_at): the order of the list.
-                let at = text(1)
-                    .or_else(|| text(3))
-                    .as_deref()
-                    .and_then(micros)
-                    .ok_or_else(fail)?;
-                let Some(J::Obj(summary)) = v[4].as_deref().and_then(parse) else {
-                    return Err(fail());
-                };
-                games.push(Row {
-                    at,
-                    game_id: v[0].as_deref().and_then(parse).ok_or_else(fail)?,
-                    started: timestamp(&v[1]).map_err(|_| fail())?,
-                    ended: timestamp(&v[2]).map_err(|_| fail())?,
-                    summary,
-                    frames: v[5].as_deref().and_then(parse).ok_or_else(fail)?,
-                    has: [v[6].is_some(), v[7].is_some(), v[8].is_some()],
-                });
-                Ok(())
-            },
-        )?;
-        // championNames over every machine's newest champion list, merged
-        // in the order the machines come (Object.assign).
-        let mut names = JsObject::default();
-        view.rows(
-            Table::LeagueLatest,
-            &[
-                Field::Json("$.kind"),
-                Field::Json("$.key"),
-                Field::Json("$.body"),
-            ],
-            |v| {
-                let is = |i: usize, want: &str| {
-                    matches!(v[i].as_deref().map(parse), Some(Some(J::Str(s))) if s == s16(want))
-                };
-                if !(is(0, "lcu") && is(1, CHAMPIONS)) {
-                    return Ok(());
-                }
-                if let Some(J::Arr(items)) = v[2].as_deref().and_then(parse) {
-                    for item in &items {
-                        // `c.id` on null throws in Node: a failed read.
-                        let J::Obj(c) = item else {
-                            if matches!(item, J::Null) {
-                                return Err(fail());
-                            }
-                            continue;
-                        };
-                        if let (Some(J::Num(id)), Some(J::Str(name))) =
-                            (member(c, "id"), member(c, "name"))
-                        {
-                            names.set(
-                                number(*id),
-                                String::from_utf16(name).map_err(|_| fail())?,
-                            );
-                        }
-                    }
-                }
-                Ok(())
-            },
-        )?;
-        let mut storage = vec![];
-        for table in [Table::LeagueLatest, Table::LeagueGames, Table::LeagueFrames] {
-            let (rows, bytes) = view.size(table)?;
-            storage.push((table.name(), bytes, rows));
-        }
-        Ok((games, names, storage))
-    });
-    let Ok(Some((mut games, names, storage))) = read else {
-        return Err(OpError::Failed);
-    };
-    // The lowest id for a name: special modes add copies (Warwick 60019).
-    let mut ids: Vec<(&str, f64)> = vec![];
-    for (k, v) in names.entries() {
-        if !ids.iter().any(|(name, _)| *name == v.as_str()) {
-            ids.push((v.as_str(), k.parse().map_err(|_| OpError::Failed)?));
-        }
-    }
-    games.sort_by_key(|g| std::cmp::Reverse(g.at));
-    games.truncate(limit);
-    let key = |k: &str| (s16(k), J::Null);
-    let text = |s: &Option<String>| s.as_deref().map_or(J::Null, |s| J::Str(s16(s)));
-    let list = games
-        .into_iter()
-        .map(|mut g| {
-            let id = member(&g.summary, "championId")
-                .cloned()
-                .filter(|v| !matches!(v, J::Null));
-            let champion = member(&g.summary, "champion")
-                .cloned()
-                .filter(|v| !matches!(v, J::Null));
-            let name = champion.clone().unwrap_or_else(|| {
-                id.as_ref()
-                    .and_then(property_key)
-                    .and_then(|k| names.get(&k))
-                    .map_or(J::Null, |n| J::Str(s16(n)))
-            });
-            let found = id.unwrap_or_else(|| match &champion {
-                Some(J::Str(c)) => ids
-                    .iter()
-                    .find(|(n, _)| s16(n) == *c)
-                    .map_or(J::Null, |(_, k)| J::Num(*k)),
-                _ => J::Null,
-            });
-            assign(&mut g.summary, "champion", name);
-            assign(&mut g.summary, "championId", found);
-            let mut fields = vec![
-                key("gameId"),
-                key("startedAt"),
-                key("endedAt"),
-                key("summary"),
-                key("frames"),
-                key("has"),
-            ];
-            fields[0].1 = g.game_id;
-            fields[1].1 = text(&g.started);
-            fields[2].1 = text(&g.ended);
-            fields[3].1 = J::Obj(g.summary);
-            fields[4].1 = g.frames;
-            fields[5].1 = J::Obj(
-                ["detail", "timeline", "eog"]
-                    .iter()
-                    .zip(g.has)
-                    .map(|(k, b)| (s16(k), J::Bool(b)))
-                    .collect(),
-            );
-            J::Obj(fields)
-        })
-        .collect();
-    let storage = storage
-        .into_iter()
-        .map(|(table, bytes, rows)| {
-            J::Obj(vec![
-                (s16("table"), J::Str(s16(table))),
-                (s16("bytes"), J::Num(bytes as f64)),
-                (s16("rows"), J::Num(rows as f64)),
-            ])
-        })
-        .collect();
-    let value = J::Obj(vec![
-        (s16("games"), J::Arr(list)),
-        (s16("storage"), J::Arr(storage)),
-    ]);
-    RawValue::from_string(stringify(Some(&value))).map_err(|_| OpError::Failed)
-}
-
 // ── the registry's entries (operations.rs `HANDLERS`) ──────────────────────
 
 type Entry<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = Reply> + Send + 'a>>;
@@ -578,18 +319,13 @@ pub(super) fn provider_action_entry(_: &Context, v: Value) -> Entry<'_> {
 pub(super) fn session_host_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(session_host(v))
 }
-pub(super) fn league_history_entry(_: &Context, v: Value) -> Entry<'_> {
-    Box::pin(league_history(v))
-}
 
 #[cfg(test)]
 pub(crate) mod recorded;
 #[cfg(test)]
 mod tests {
     use super::super::operations::envelope;
-    use super::recorded::own_fields;
     use super::*;
-    use daedalus_store::history::Change;
 
     fn fixture() -> Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -665,72 +401,5 @@ mod tests {
         // No input declared: what they are given is ignored, as Node does.
         let given = || serde_json::json!({"x": 1});
         assert_ne!(session_host(given()).await.err(), Some(OpError::Invalid));
-        assert_ne!(league_history(given()).await.err(), Some(OpError::Invalid));
-    }
-
-    #[test]
-    fn league_history_answers_as_node_from_the_copy() {
-        let f = fixture();
-        let history = &f["history"];
-        let dir = std::env::temp_dir().join(format!("machines-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("core.sqlite");
-        let images = |key: &str, table: Table| -> Vec<(Table, String)> {
-            history[key]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|t| (table, t.as_str().unwrap().to_owned()))
-                .collect()
-        };
-        let mut rows = images("games", Table::LeagueGames);
-        rows.extend(images("latest", Table::LeagueLatest));
-        let changes: Vec<Change<'_>> = rows
-            .iter()
-            .map(|(table, json)| Change {
-                table: *table,
-                json,
-                delete: false,
-            })
-            .collect();
-        let mut store = daedalus_store::Store::open(&file).unwrap();
-        // Before the owner's first tick there is nothing to answer from.
-        let mut reader = Reader::open(&file).unwrap();
-        assert_eq!(league_games(&mut reader).unwrap_err(), OpError::Failed);
-        crate::controller::decisions::exec::upkeep::history_for_tests(&mut store, &changes)
-            .unwrap();
-        let id = f["requestId"].as_str().unwrap();
-        let rust = body(id, league_games(&mut reader));
-        let node = history["reply"].as_str().unwrap();
-        // Apart from the source's own sizes, byte for byte.
-        assert_ne!(rust, node);
-        assert!(own_fields(
-            "league.history",
-            rust.as_bytes(),
-            node.as_bytes()
-        ));
-        assert!(!own_fields("league.history", rust.as_bytes(), b"{}"));
-        assert!(!own_fields(
-            "league.timezones",
-            rust.as_bytes(),
-            node.as_bytes()
-        ));
-        let altered = node.replacen("Annie", "Annie2", 1);
-        assert!(!own_fields(
-            "league.history",
-            rust.as_bytes(),
-            altered.as_bytes()
-        ));
-        let fewer = node.replacen(
-            r#"{"table":"league_frames""#,
-            r#"{"table":"league_framez""#,
-            1,
-        );
-        assert!(!own_fields(
-            "league.history",
-            rust.as_bytes(),
-            fewer.as_bytes()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

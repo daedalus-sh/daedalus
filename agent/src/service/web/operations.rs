@@ -99,7 +99,7 @@ pub(crate) struct Context {
     pub(crate) matrix_status: Option<PathBuf>,
 }
 impl Context {
-    pub(super) fn configured() -> Self {
+    pub(crate) fn configured() -> Self {
         Self {
             export: std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(PathBuf::from),
             zoneinfo: "/etc/zoneinfo".into(),
@@ -320,7 +320,6 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("communications.matrix_report", matrix_report_entry),
     ("t3code.t3_restart_confirm", t3_restart_confirm_entry),
     ("claude.action", super::machines::claude_action_entry),
-    ("league.history", super::machines::league_history_entry),
     ("nodes.session_host", super::machines::session_host_entry),
     (
         "providers.provider_action",
@@ -342,10 +341,6 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::nodes::provider_notes_entry,
     ),
     ("nodes.box_providers", super::nodes::box_providers_entry),
-    ("league.league_key", super::frames::league_key_entry),
-    ("league.screen", super::frames::league_screen_entry),
-    ("league.now", super::frames::league_now_entry),
-    ("league.match", super::frames::league_match_entry),
     // The machine decisions.
     ("nodes.revoke_node", super::machine_writes::revoke_entry),
     ("nodes.forget_node", super::machine_writes::forget_entry),
@@ -424,6 +419,7 @@ const HANDLERS: &[(&str, Handler)] = &[
         "integrations.forget",
         super::machine_writes::forget_history_entry,
     ),
+    ("integrations.screen", super::frames::screen_entry),
     ("modules.tabs", super::tabs::tabs_entry),
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
@@ -474,7 +470,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("tab.read", super::boards::tab_read_entry),
 ];
 
-pub(super) fn handler(id: &str) -> Option<Handler> {
+pub(crate) fn handler(id: &str) -> Option<Handler> {
     HANDLERS
         .iter()
         .find(|(key, _)| *key == id)

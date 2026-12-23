@@ -34,31 +34,34 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod apps;
 mod builds;
 mod claude;
-mod games;
 mod health;
 mod machines;
 mod modules;
 mod people;
+mod players;
 mod providers;
 mod site;
 mod updates;
 // The integrations' own, each in its folder of the catalog.
 #[path = "../../../nix/modules/aoe/actions.rs"]
 mod aoe;
+#[path = "../../../nix/modules/league/actions.rs"]
+mod league;
 
 const DOMAINS: &[&[Action]] = &[
     apps::ACTIONS,
     builds::ACTIONS,
     claude::ACTIONS,
-    games::ACTIONS,
     health::ACTIONS,
     machines::ACTIONS,
     modules::ACTIONS,
     people::ACTIONS,
+    players::ACTIONS,
     providers::ACTIONS,
     site::ACTIONS,
     updates::ACTIONS,
     aoe::ACTIONS,
+    league::ACTIONS,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

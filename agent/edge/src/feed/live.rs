@@ -72,7 +72,8 @@ pub(super) enum Provider {
     Apple,
     Doh,
     Python,
-    Riot,
+    /// What the integrations' own datasets are read from (datasets.rs).
+    Datasets,
     /// Mojang's session server: a roster account's name and skin.
     Session,
     /// crafthead: a roster account's face.
@@ -97,13 +98,13 @@ impl Provider {
         Self::Apple,
         Self::Doh,
         Self::Python,
-        Self::Riot,
+        Self::Datasets,
         Self::Session,
         Self::Crafthead,
         Self::Profile,
     ];
-    fn hosts(self) -> &'static [&'static str] {
-        match self {
+    fn hosts(self) -> Vec<&'static str> {
+        let hosts: &[&str] = match self {
             Self::GitHub => &["api.github.com"],
             Self::Garage => &["git.deuxfleurs.fr"],
             Self::Calendar => &["endoflife.date"],
@@ -125,13 +126,16 @@ impl Provider {
             Self::Doh => &["1.1.1.1"],
             // One list, every CPython release (`catalog::PYTHON`).
             Self::Python => &["www.python.org"],
-            // Data Dragon: the item list the League pages price items with.
-            Self::Riot => &["ddragon.leagueoflegends.com"],
+            Self::Datasets => {
+                let all = super::datasets::ALL.iter();
+                return all.flat_map(|d| d.hosts).copied().collect();
+            }
             Self::Session => &["sessionserver.mojang.com"],
             Self::Crafthead => &["crafthead.net"],
             // The profile lookup alone (`player.rs`): a name to its account.
             Self::Profile => &["api.mojang.com"],
-        }
+        };
+        hosts.to_vec()
     }
     /// Requests an hour. GitHub's anonymous limit is 60 per address; the
     /// vendors publish none, so theirs are a few cold reads of their tab:
@@ -153,8 +157,7 @@ impl Provider {
             // One question per WireGuard tab read, uncached as in Node.
             Self::Doh => 120,
             Self::Garage | Self::Raw => 60,
-            // The version list every six hours and one item list per patch.
-            Self::Riot => 30,
+            Self::Datasets => 30,
             // One read per roster account every six hours (`profileOf`); a
             // cold roster is one each, and the session server rations reads
             // per address.

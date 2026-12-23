@@ -101,12 +101,6 @@ pub mod name {
     /// its own to the box, for the key it made (`TunnelRequest`); answered
     /// with where the link is inside it and the peer the box made.
     pub const TUNNEL: &str = "tunnel";
-    /// node → controller: one reading of League of Legends (`LeagueFrame`),
-    /// handed on to the app as it came and kept by nobody here.
-    pub const LEAGUE: &str = "league";
-    /// node → controller: one part of the newest picture of the League game
-    /// window (`ScreenPart`), handed on to the app as it came.
-    pub const SCREEN: &str = "screen";
     /// Either way: one integration's own message (`IntegrationMessage`). An
     /// event from the machine; a request from the controller, answered with
     /// whatever the integration's reader says.
@@ -362,67 +356,6 @@ pub struct Hello {
     pub kind: Option<NodeKind>,
 }
 
-// ── League of Legends ────────────────────────────────────────────────────
-
-/// What one `league` frame read (node/league/).
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LeagueKind {
-    /// The client itself: whether it runs, its phase, how it was reached.
-    Client,
-    /// One endpoint of the client's own API (the LCU), by its path.
-    Lcu,
-    /// The game's Live Client Data API (`127.0.0.1:2999`), by its path.
-    Live,
-    #[serde(other)]
-    Unknown,
-}
-
-/// node → controller (`league`): one reading of the League of Legends client
-/// or game on the machine, pushed when it changed and again every few
-/// minutes whatever it says. The controller keeps none of it: it hands each
-/// frame to the app as `nodes.league`, and the app stores what it wants.
-/// `body` is the endpoint's JSON as it answered, or null when there is
-/// nothing there now (the client closed, no lobby, the game ended).
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LeagueFrame {
-    /// Counts up within one run of the agent.
-    pub seq: u64,
-    /// When it was read, RFC 3339.
-    pub at: String,
-    pub kind: LeagueKind,
-    /// The path read (`/lol-gameflow/v1/session`, `/liveclientdata/allgamedata`);
-    /// empty for `client`.
-    pub key: String,
-    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
-    pub body: serde_json::Value,
-}
-
-/// The longest key a frame may name.
-pub const MAX_LEAGUE_KEY: usize = 512;
-
-impl LeagueFrame {
-    /// A key of printable ASCII within its bound, a short clock; the body is
-    /// bounded by the line it rides.
-    pub fn check(&self) -> Result<(), String> {
-        if self.key.len() > MAX_LEAGUE_KEY {
-            return Err(format!("a league key is at most {MAX_LEAGUE_KEY} bytes"));
-        }
-        if !self.key.bytes().all(|b| (0x21..0x7f).contains(&b)) {
-            return Err("a league key is printable ASCII without spaces".into());
-        }
-        if self.at.len() > 64 {
-            return Err("a league frame's clock is too long".into());
-        }
-        if self.kind == LeagueKind::Unknown {
-            return Err("a league frame of a kind this controller does not know".into());
-        }
-        Ok(())
-    }
-}
-
 // ── Integrations ─────────────────────────────────────────────────────────
 
 /// The most one message's body takes as JSON: well inside a line, and room
@@ -461,8 +394,8 @@ impl IntegrationMessage {
     }
 }
 
-/// node → controller (`screen`): one part of one picture of the League of
-/// Legends game window, taken every few seconds while a game runs. A
+/// One part of one picture of an integration's window, taken every few
+/// seconds while its game runs; it travels as its message's `picture`. A
 /// picture is a JPEG at the window's own size, base64 encoded and cut into
 /// `parts` lines, because one picture can be more than a line holds
 /// (`MAX_SCREEN_DATA` each). Parts of one picture share its `id` and travel
@@ -683,12 +616,6 @@ pub struct Policy {
     /// own `updates = "report"` still wins: then it is only reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_pin: Option<String>,
-    /// The League of Legends reader and the picture of its window: whether the box lets this machine run
-    /// it (wave 6.3.7). Absent means on, as before the key existed; said
-    /// only when off. The machine's own `allow` list still refuses it on its
-    /// own.
-    #[serde(default = "on", skip_serializing_if = "is_on")]
-    pub game_readers: bool,
     /// The integrations the box wants read here, by module id. A list of
     /// what is on: absent, none. The machine leaves out what its `allow`
     /// refuses and what it does not know.
@@ -698,14 +625,6 @@ pub struct Policy {
 
 fn is_false(b: &bool) -> bool {
     !*b
-}
-
-fn on() -> bool {
-    true
-}
-
-fn is_on(b: &bool) -> bool {
-    *b
 }
 
 /// The session host as a machine is told it.
@@ -836,7 +755,6 @@ impl Default for Policy {
             session_host: None,
             runners: RunnersPolicy::default(),
             agent_pin: None,
-            game_readers: true,
             integrations: Vec::new(),
         }
     }

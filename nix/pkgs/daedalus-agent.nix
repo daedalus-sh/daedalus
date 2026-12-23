@@ -17,17 +17,17 @@ let
   crate = ../../agent;
   cargoToml = builtins.fromTOML (builtins.readFile (crate + "/Cargo.toml"));
 
-  # An integration's Rust and the two JSON files it compiles in; its page and
-  # its tests' fixtures build nothing here.
+  # An integration's Rust and the files it compiles in (two JSON, a
+  # certificate); its page and its tests' fixtures build nothing here.
   catalog = ../modules;
   integrations = lib.filter (id: builtins.pathExists (catalog + "/${id}/mod.rs")) (
     lib.attrNames (builtins.readDir catalog)
   );
   ofIntegration =
     id:
-    lib.fileset.fileFilter (f: f.hasExt "rs" || f.name == "module.json" || f.name == "door.json") (
-      catalog + "/${id}"
-    );
+    lib.fileset.fileFilter (
+      f: f.hasExt "rs" || f.hasExt "pem" || f.name == "module.json" || f.name == "door.json"
+    ) (catalog + "/${id}");
 
   src = lib.fileset.toSource {
     root = ../../.;

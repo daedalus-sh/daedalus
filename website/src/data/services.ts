@@ -75,6 +75,7 @@ export const SERVICES: Service[] = [
   cat("downloads", "Downloads", "app", { module: "downloads", hidden: true }),
   cat("intercept", "Intercept", "app", { module: "intercept", hidden: true }),
   cat("janitorr", "Janitorr", "app", { module: "janitorr", hidden: true }),
+  cat("league-of-legends", "League of Legends", "app", { module: "league", hidden: true }),
   cat("matrix", "Matrix", "app", { module: "matrix", hidden: true }),
   cat("proton-bridge", "Proton Mail Bridge", "app", { module: "proton-bridge", hidden: true }),
   cat("recyclarr", "Recyclarr", "app", { module: "recyclarr", hidden: true }),

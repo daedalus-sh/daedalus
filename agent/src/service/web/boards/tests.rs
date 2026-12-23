@@ -229,7 +229,6 @@ fn gateway_without_a_gateway_is_nodes_not_configured() {
 const ASKS_THE_CONTROLLER: &[&str] = &[
     "ai.providers",     // the registry, nodes.providers, nodes.get
     "gaming.factorio",  // version.status
-    "gaming.league",    // league.now, league.history
     "gaming.minecraft", // the roster and version.status
     "system.host",      // system.info (`loadController`)
     "system.t3code",    // version.status

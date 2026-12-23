@@ -103,6 +103,7 @@ in
       aoe.enable = true;
       cleanuparr.enable = true;
       downloads.enable = true;
+      league.enable = true;
       factorio = {
         enable = true;
         version = "0.0.0";

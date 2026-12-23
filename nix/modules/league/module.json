@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "league",
+  "kind": "feature",
+  "name": "League of Legends",
+  "icon": "icon-league-of-legends.svg",
+  "agent": {
+    "capability": "league",
+    "protocol": 1,
+    "systems": [
+      "windows",
+      "macos"
+    ],
+    "scope": "machine"
+  },
+  "needs": {
+    "gateway": {
+      "role": "ai-gateway",
+      "version": 1,
+      "missing": "degrade",
+      "reason": "Puts its tools on the gateway; without one its page works alone"
+    }
+  },
+  "settings": {
+    "machines": {
+      "type": "boolean",
+      "scope": "machine",
+      "default": true,
+      "label": "Read on this machine"
+    }
+  },
+  "faces": {
+    "pages": {
+      "league": {
+        "category": "gaming",
+        "order": 30,
+        "label": "League of Legends"
+      }
+    }
+  },
+  "tools": {
+    "connector": "League",
+    "description": "League of Legends: the live game, the shop's sums, champion select and past games, read from the player's own client"
+  },
+  "keeps": {
+    "league_latest": {
+      "key": [
+        "node_id",
+        "kind",
+        "key"
+      ]
+    },
+    "league_games": {
+      "key": [
+        "game_id"
+      ]
+    },
+    "league_frames": {
+      "key": [
+        "game_id",
+        "n"
+      ],
+      "detailOf": "league_games",
+      "by": "game_id",
+      "count": "frames",
+      "days": 90
+    }
+  }
+}

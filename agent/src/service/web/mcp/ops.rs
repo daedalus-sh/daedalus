@@ -151,13 +151,10 @@ fn number(v: &J, key: &str) -> f64 {
 /// The game history's rows and bytes by table (decision 13's size read);
 /// null where the store cannot be read.
 async fn game_history() -> J {
-    use daedalus_store::history::Table;
     let read = with_reader(|reader| {
         reader
             .read(|view| {
-                [Table::LeagueGames, Table::LeagueFrames]
-                    .into_iter()
-                    .chain(super::super::integrations::histories())
+                super::super::integrations::histories()
                     .map(|table| view.size(table).map(|size| (table, size)))
                     .collect::<anyhow::Result<Vec<_>>>()
             })
@@ -684,17 +681,28 @@ mod tests {
         assert_eq!(reports::stringify(Some(&read(store.clone()).await)), "null");
         let mut db = daedalus_store::Store::open(&store).unwrap();
         db.stage_machines(&[]).unwrap();
+        let tables: Vec<Table> = super::super::super::integrations::histories().collect();
+        let table = super::super::super::integrations::sample::DETAIL;
         db.write_games(&[Change {
-            table: Table::LeagueFrames,
-            json: r#"{"game_id":1,"n":0}"#,
+            table,
+            json: super::super::super::integrations::sample::DETAIL_ROW,
             delete: false,
         }])
         .unwrap();
         let said = reports::stringify(Some(&read(store).await));
-        assert!(
-            said.starts_with(r#"[{"table":"league_games","rows":0,"bytes":0},{"table":"league_frames","rows":1,"bytes":19},"#),
-            "{said}"
-        );
+        let said: Value = serde_json::from_str(&said).unwrap();
+        let want: Vec<_> = tables
+            .iter()
+            .map(|t| {
+                let bytes = if *t == table {
+                    super::super::super::integrations::sample::DETAIL_ROW.len()
+                } else {
+                    0
+                };
+                json!({"table": t.name(), "rows": u8::from(*t == table), "bytes": bytes})
+            })
+            .collect();
+        assert_eq!(said, Value::from(want));
         let _ = std::fs::remove_dir_all(dir);
     }
 

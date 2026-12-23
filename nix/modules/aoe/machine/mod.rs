@@ -47,6 +47,7 @@ pub const READER: crate::integrations::machine::Reader = crate::integrations::ma
     answer: None,
     window: Some(Window {
         title: "Age of Empires II: Definitive Edition",
+        class: None,
         owner: |name| name.contains("age of empires") || name.contains("aoe2"),
     }),
 };

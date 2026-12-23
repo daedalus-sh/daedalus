@@ -96,8 +96,6 @@ function reported(
       return p.santree ?? false
     case 'runners':
       return p.runners?.enabled ?? false
-    case 'gameReaders':
-      return p.game_readers
     default:
       return key?.startsWith('integrations.')
         ? (p.integrations ?? []).includes(key.slice('integrations.'.length))

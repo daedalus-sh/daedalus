@@ -177,15 +177,6 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     showAlertLink(v)
     save(only('alertLinkDown', v))
   }
-  const [games, showGames] = useShown(
-    n.policy.gameReaders ?? POLICY_DEFAULTS.gameReaders,
-    busy,
-    failed,
-  )
-  const setGames = (v: boolean) => {
-    showGames(v)
-    save(only('gameReaders', v))
-  }
   // The agent release the box applies (wave 6.3.8): one version, or none.
   const [agentPin, showAgentPin] = useShown<string | null>(n.policy.agentPin ?? null, busy, failed)
   const applyAgent = (v: string | null) => {
@@ -246,8 +237,6 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     setClaude,
     alertLink,
     setAlertLink,
-    games,
-    setGames,
     agentPin,
     applyAgent,
     runners,

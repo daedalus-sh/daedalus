@@ -1,26 +1,16 @@
-//! The game pictures the tools send: `league.screen` (host/mcp/league.ts over
-//! the assist's `screen`), and the `picture` argument of `league.now`, which
-//! is the same shot
-//! with the answer. The cut and the reply are frames/picture.rs's.
+//! What a tools door says of the pictures a machine sends (`<id>.screen`, a
+//! `picture` argument). The cut and the reply are frames/picture.rs's.
 //!
 //! The JPEG is this crate's encoder's at the app's quality and sampling, so
 //! the image block differs from Node's in its bytes: the same rectangle at
 //! the same size, encoded by another encoder. The text beside it is the
 //! app's, `ageSecs` read at another instant.
-use super::super::frames::league_mcp::{self, Machine};
-use super::super::frames::picture::{self, Region, Shot};
+use super::super::frames::picture::{self, Region};
 use super::super::frames::{seen, Screen};
-use super::super::operations::{Context, OpError};
 use super::super::reports::J;
-use super::tools::Run;
 use super::{get, Outcome};
 
-/// core/league/assist.ts `SETTINGS`: the client's game settings, its HUD
-/// among them.
-const SETTINGS: &str = "/lol-game-settings/v1/game-settings";
-
-/// `screenSince(node, null, game)`: the machine's newest picture of `game`
-/// (`game` for League, an integration's id).
+/// The machine's newest picture of `game`, an integration's id.
 pub(crate) async fn newest(node: &str, game: &str) -> Option<Screen> {
     seen()
         .await
@@ -49,61 +39,10 @@ pub(crate) fn view_arg(args: &J, key: &str) -> String {
     super::text(get(args, key)).unwrap_or_else(|| "full".into())
 }
 
-/// League's `screen({ view, region })` for the machine `m`: none when no
-/// picture is kept.
-pub(super) async fn league_shot(
-    m: &Machine,
-    view: &str,
-    region: Option<Region>,
-) -> Result<Option<Shot>, OpError> {
-    let Some(shot) = newest(&m.id, "game").await else {
-        return Ok(None);
-    };
-    let asked = region.is_some();
-    let region = match region {
-        Some(r) => Some(r),
-        None if view == "full" => None,
-        None => {
-            let hud = get(m.body("lcu", SETTINGS), "HUD").unwrap_or(&J::Null);
-            let scale = match get(hud, "MinimapScale") {
-                Some(J::Num(n)) => Some(*n),
-                _ => None,
-            };
-            let flipped = matches!(get(hud, "FlipMiniMap"), Some(J::Bool(true)));
-            Some(picture::region_of(
-                view,
-                shot.width,
-                shot.height,
-                scale,
-                flipped,
-            ))
-        }
-    };
-    picture::shot(&shot, region, view, asked).await.map(Some)
-}
-
 pub(crate) fn none_kept(state: &str) -> Outcome {
     let key: Vec<u16> = "state".encode_utf16().collect();
     let data = J::Obj(vec![(key, J::Str(state.encode_utf16().collect()))]);
     picture::reply(&data, None)
-}
-
-/// `league.screen`.
-pub(super) fn league_screen<'a>(_ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
-    Box::pin(async move {
-        let view = view_arg(&args, "view");
-        let region = region_arg(&args);
-        let shot = match league_mcp::machine().await? {
-            None => None,
-            Some(m) => league_shot(&m, &view, region).await?,
-        };
-        Ok(match shot {
-            None => none_kept(
-                "No picture is kept. The agent takes one every 5 seconds while a game is on screen.",
-            ),
-            Some(shot) => picture::reply(&J::Obj(vec![]), Some(&shot)),
-        })
-    })
 }
 
 #[cfg(test)]

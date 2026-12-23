@@ -38,6 +38,8 @@ pub struct Reader {
 pub struct Window {
     /// Its exact title, on Windows.
     pub title: &'static str,
+    /// Its class there, for a title that is not always found.
+    pub class: Option<&'static str>,
     /// Its application's name in lower case, on macOS.
     pub owner: fn(&str) -> bool,
 }
@@ -257,7 +259,10 @@ mod tests {
     /// its reader, whatever the box asks.
     #[test]
     fn a_refused_integration_is_never_started() {
-        let refuses = Allow::of(Some(&["league".to_string(), "remote_control".to_string()]));
+        let refuses = Allow::of(Some(&[
+            "screenshots".to_string(),
+            "remote_control".to_string(),
+        ]));
         assert!(startable(&refuses).is_empty());
         let s = shared(refuses, &[sample::ID, "other", "nothing_here"]);
         assert!(s.settings.policy().integrations.is_empty());

@@ -160,19 +160,14 @@ pub enum VendorQuery {
         /// The controller's UTC offset in minutes, for `expiresOn`'s local day.
         offset_minutes: i32,
     },
-    /// `catalogue(patch, locale)` (`app/src/core/league/catalogue.ts`): the
-    /// purchasable Summoner's Rift items of Data Dragon's list for the
-    /// client's patch (the newest without one) in `locale`, as `worthOf`'s
-    /// totals and as `parseCatalogue`'s items: `{version, totals: [[id,
-    /// total], …], items: [[id, name, total, from, into, tags], …]}`, in the
-    /// list's order; no reply when Data Dragon gave none.
-    League {
-        patch: Option<String>,
-        locale: String,
-    },
     /// The public datasets an integration names in its folder, as the tables
-    /// its reads use; no reply for one that names none.
-    Datasets { integration: String },
+    /// its reads use; no reply for one that names none. `ask` is the
+    /// client's own part of the question (a language, a version).
+    Datasets {
+        integration: String,
+        #[serde(default)]
+        ask: std::collections::BTreeMap<String, String>,
+    },
     /// `lemonadeNotes(installed)` (`app/src/host/providers/lemonade-release.ts`):
     /// Lemonade's releases between what runs and the newest, a `VersionGap`
     /// read by calendar tag (`v2026.40.0`). The repository is the reader's own.

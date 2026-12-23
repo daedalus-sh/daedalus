@@ -1,7 +1,7 @@
-# daedalus's MCP tools, League's, and those of each integration that is on,
-# through the gateway.
+# daedalus's MCP tools, and those of each integration that is on, through the
+# gateway.
 #
-# The controller serves them at /mcp, /mcp/league and /mcp/<id> behind a
+# The controller serves them at /mcp and /mcp/<id> behind a
 # scoped token (the app stopped serving MCP in 6.9.5). This puts them
 # on the gateway as well, so a claude.ai connector reaches them the way it
 # reaches every other published server: a sign-in at the edge
@@ -81,18 +81,6 @@ in
         authValue = "os.environ/MCP_GATEWAY_TOKEN";
         description = "daedalus: this box's apps, builds, deploys, image pins and health";
         logoUrl = "https://daedalus.${config.fleet.baseDomain}/favicon.png";
-        exposeRemotely = true;
-      };
-
-      # The game assistant's server: the same app and the same token, but a
-      # separate, read-only set of tools (agent/src/service/web/mcp/league.rs in
-      # the engine), so the connector that holds it can change nothing on the box.
-      League = {
-        url = door "/mcp/league";
-        authType = "bearer_token";
-        authValue = "os.environ/MCP_GATEWAY_TOKEN";
-        description = "League of Legends: the live game, the shop's sums, champion select and past games, read from the player's own client";
-        logoUrl = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/league-of-legends.png";
         exposeRemotely = true;
       };
     };

@@ -1,4 +1,4 @@
-// The policy's later sections, a row list each: awake, alert, Claude, games, santree, hardware.
+// The policy's later sections, a row list each: awake, alert, Claude, santree, hardware.
 
 import type { KeyboardEvent } from 'react'
 import type { MachineShape } from '../../../lib/dashboard/machines'
@@ -59,33 +59,6 @@ export function policyAlert(ed: PolicyEditor): Row[] {
           <span className={HINT}>
             On, Grafana's Machine Link Down fires after the link has been down for 5 minutes. Turn
             it off for a laptop that sleeps or leaves the house; the pages still show it offline.
-          </span>
-        </Stack>
-      ),
-    },
-  ]
-}
-
-/** Whether the agent runs the League reader (wave 6.3.7). */
-export function policyGames(ed: PolicyEditor): Row[] {
-  return [
-    {
-      k: 'League of Legends',
-      v: (
-        <Stack>
-          <span className="inline-flex items-center gap-3">
-            <Switch
-              checked={ed.games}
-              disabled={ed.busy}
-              onCheckedChange={ed.setGames}
-              aria-label="League of Legends"
-            />
-            <span className="text-[0.82rem]">{ed.games ? 'reading' : 'off'}</span>
-          </span>
-          <span className={HINT}>
-            On, the agent reads the game while it runs, with a picture of its window every 5
-            seconds. Off, it reads nothing and takes no picture. The machine's own allow list can
-            still refuse it. The integrations are set per machine under Features.
           </span>
         </Stack>
       ),

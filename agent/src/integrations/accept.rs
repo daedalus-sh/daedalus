@@ -147,7 +147,7 @@ mod tests {
             )
         };
         assert!(matches!(take(ID), Ok(ApiEvent::NodesScreen(_))));
-        assert!(take("game").is_err());
+        assert!(take("other").is_err());
     }
 
     #[test]

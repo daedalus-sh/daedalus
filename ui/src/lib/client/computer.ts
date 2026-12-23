@@ -33,6 +33,8 @@ export type Traffic = {
 
 /** agent/src/node/playing.rs */
 export type Playing = {
+  /** The integration's name. */
+  name: string
   running: boolean
   phase: string | null
   detail: string | null
@@ -45,7 +47,8 @@ export type Dashboard = {
   telemetry: Telemetry | null
   telemetry_level: TelemetryLevel
   traffic: Traffic | null
-  games: { league: Playing; aoe: Playing }
+  /** By the integration's id. */
+  games: Record<string, Playing>
   providers: ProviderReport | null
   service: Usage
   log: LogLine[]

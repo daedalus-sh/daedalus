@@ -15,6 +15,11 @@ export const forgetIntegrationFn = operation<
   { ok: true }
 >('integrations.forget', 'W')
 
+export const fetchScreenFn = operation<
+  { node: string; integration: string; since: string | null },
+  { at: string; width: number; height: number; src: string } | null
+>('integrations.screen', 'R')
+
 export const previewModuleAction = operation<
   { module: string; action: string },
   ActionPreview | null

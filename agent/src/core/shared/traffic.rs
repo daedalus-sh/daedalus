@@ -58,7 +58,7 @@ pub struct Bucket {
     pub start: u64,
     pub sent: u64,
     pub received: u64,
-    /// Of `sent`, what the games and integrations sent.
+    /// Of `sent`, what the integrations sent.
     pub games: u64,
 }
 
@@ -66,8 +66,8 @@ pub struct Bucket {
 pub const BUCKET_SECS: u64 = 5;
 const BUCKETS: usize = 120;
 
-/// The kinds League and the integrations send (node/league, integrations/).
-const GAME_KINDS: [&str; 3] = ["league", "integration", "screen"];
+/// The kinds the integrations send (integrations/).
+const GAME_KINDS: [&str; 2] = ["integration", "screen"];
 
 /// The traffic as the window reads it.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -269,14 +269,14 @@ mod tests {
     #[test]
     fn the_history_buckets_by_five_seconds_fills_quiet_ones_and_keeps_ten_minutes() {
         let t = TrafficHub::default();
-        t.count_at("out", br#"{"e":"league","p":{}}"#, 1_000);
+        t.count_at("out", br#"{"e":"integration","p":{}}"#, 1_000);
         t.count_at("out", br#"{"e":"hb"}"#, 1_004);
         t.count_at("in", br#"{"e":"policy"}"#, 1_012);
         let v = t.view_at(1_021);
         let starts: Vec<u64> = v.history.iter().map(|b| b.start).collect();
         assert_eq!(starts, [1_000, 1_005, 1_010, 1_015, 1_020]);
-        assert_eq!(v.history[0].sent, 22 + 11);
-        assert_eq!(v.history[0].games, 22);
+        assert_eq!(v.history[0].sent, 27 + 11);
+        assert_eq!(v.history[0].games, 27);
         assert_eq!(v.history[2].received, 15);
         assert_eq!(
             v.history[1],

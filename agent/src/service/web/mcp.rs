@@ -1,6 +1,6 @@
-//! The MCP door (area 6.9). The app's endpoints (`/mcp`,
-//! `/mcp/league` and each integration's `/mcp/<id>`) keep their address, their tokens and every
-//! byte a client sees, and since wave 6.9.5 the controller alone answers
+//! The MCP door (area 6.9). The app's endpoints (`/mcp`
+//! and each integration's `/mcp/<id>`) keep their address, their tokens and
+//! every byte a client sees, and since wave 6.9.5 the controller alone answers
 //! them: the app's MCP code is gone. The store proves the token
 //! (`mcp/gate.rs`); `mcp/door.rs` answers the protocol as the app's SDK did,
 //! and each tool is an operation with a Rust handler (`mcp/tools.rs`).
@@ -24,7 +24,6 @@ mod digest;
 mod door;
 pub(in crate::service::web) use door::plan;
 pub(super) mod gate;
-mod league;
 mod ops;
 /// The phone adapter's Overview: the alert counts (`loadAlerts`).
 pub(super) use ops::alert_counts;
@@ -57,7 +56,7 @@ const SUPPORTED: [&str; 5] = [
     "2024-11-05",
     "2024-10-07",
 ];
-pub(super) const PATHS: [&str; 2] = ["/mcp", "/mcp/league"];
+pub(super) const PATHS: [&str; 1] = ["/mcp"];
 
 struct Server {
     /// `capabilities`, `serverInfo` and `instructions`, as JSON text.

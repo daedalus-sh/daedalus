@@ -14,9 +14,7 @@ use crate::claude::{Report, Roster, SessionAction, Summary};
 use crate::core::config::{Mode, TelemetryLevel};
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
-use crate::link::wire::{
-    Command, Hello, LeagueFrame, NodeState, Policy, PolicyRequest, ScreenPart,
-};
+use crate::link::wire::{Command, Hello, NodeState, Policy, PolicyRequest, ScreenPart};
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
 
@@ -110,11 +108,7 @@ pub enum ApiEvent {
     /// app decides, and its next set carries it.
     #[serde(rename = "nodes.policy_request")]
     NodesPolicyRequest(NodePolicyRequest),
-    /// One League of Legends reading from a machine (node/league/), handed
-    /// on as it came: the controller keeps none of it.
-    #[serde(rename = "nodes.league")]
-    NodesLeague(NodeLeague),
-    /// One part of a picture of a machine's League game window (link/wire.rs
+    /// One part of a picture of an integration's window (link/wire.rs
     /// `ScreenPart`), handed on as it came.
     #[serde(rename = "nodes.screen")]
     NodesScreen(NodeScreen),
@@ -679,16 +673,6 @@ pub struct NodeLeft {
 pub struct NodePolicyRequest {
     pub id: String,
     pub changes: PolicyRequest,
-}
-
-/// `nodes.league`'s payload: machine `id` read `frame` (link/wire.rs
-/// `LeagueFrame`). Lost when no subscriber takes it; the machine pushes
-/// every key again every few minutes.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct NodeLeague {
-    pub id: String,
-    pub frame: LeagueFrame,
 }
 
 /// `nodes.integration`'s payload: machine `id` sent `body`, one message of

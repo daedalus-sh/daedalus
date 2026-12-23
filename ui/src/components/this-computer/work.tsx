@@ -79,18 +79,14 @@ function Claude({ here, d }: { here: Here; d: Dashboard }) {
 }
 
 function Games({ d }: { d: Dashboard }) {
-  const games = [
-    ['League of Legends', d.games.league],
-    ['Age of Empires II', d.games.aoe],
-  ] as const
   return (
     <Board title="Games">
       <ul className={LIST}>
-        {games.map(([name, g]) => {
+        {Object.entries(d.games).map(([id, g]) => {
           const [tone, state] = gameWords(g)
           return (
-            <li key={name} className={ROW}>
-              <span className={ROW_MAIN}>{name}</span>
+            <li key={id} className={ROW}>
+              <span className={ROW_MAIN}>{g.name}</span>
               <span className={ROW_SIDE}>{g.detail}</span>
               <Chip tone={tone}>{state}</Chip>
             </li>

@@ -86,7 +86,7 @@
     "read": {"operation": "string", "binding": "string", "path": "string", "slot": "string", "inputs": "list", "fields": "list", "adapter": "string"},
     "setupStep": {"id": "id", "text": "string", "url": "string", "service": "id", "path": "string", "values": "map:literal", "slot": "string", "verify": "string"},
     "tools": {"connector": "id", "description": "string"},
-    "keep": {"key": "list", "detailOf": "id", "by": "string", "days": "integer"}
+    "keep": {"key": "list", "detailOf": "id", "by": "string", "days": "integer", "count": "string"}
   },
   "required": {
     "manifest": ["version", "id", "kind", "name", "icon"],

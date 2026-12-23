@@ -462,14 +462,16 @@ let
       )
     ) (lib.range 0 (builtins.length m.setup - 1));
     # What an integration keeps on the box, by table: its rows' key, and for a
-    # table of detail whose it is, by which field and for how many days. Its
-    # tools (`/mcp/<id>`) and its tables come with a reader on a machine.
+    # table of detail whose it is, by which field, for how many days, and the
+    # field of the owner that counts it. Its tools (`/mcp/<id>`) and its
+    # tables come with a reader on a machine.
     assert require "root.tools" (!(m ? tools) || m ? agent);
     assert require "root.keeps" (m.keeps == { } || m ? agent);
     assert each "keeps" (
       p: k:
       require "${p}.key" (k.key != [ ])
       && require p ((k ? detailOf) == (k ? by) && (k ? detailOf) == (k ? days))
+      && require "${p}.count" (!(k ? count) || k ? detailOf)
       && require "${p}.detailOf" (!(k ? detailOf) || m.keeps ? ${k.detailOf})
       && require "${p}.days" ((k.days or 1) > 0)
     );

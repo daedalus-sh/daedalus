@@ -1,8 +1,8 @@
-//! The rows the machines' owner keeps beside the registry: League's
-//! three tables, what each integration keeps, the two runner tables and the
-//! one allowlisted setting. Each is a
-//! whole row image by its table's key. The controller is their only writer
-//! (own.rs) and the store their only copy; read.rs is the handlers' read.
+//! The rows the machines' owner keeps beside the registry: what each
+//! integration keeps, the two runner tables and the one allowlisted setting.
+//! Each is a whole row image by its table's key. The controller is their only
+//! writer (own.rs) and the store their only copy; read.rs is the handlers'
+//! read.
 use super::*;
 mod own;
 pub mod read;
@@ -11,9 +11,6 @@ use serde_json::Value;
 const CAP: usize = 64 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Table {
-    LeagueLatest,
-    LeagueGames,
-    LeagueFrames,
     /// An integration's table, as its manifest's `keeps` declares it: its
     /// name and its rows' key.
     Kept(&'static str, &'static [&'static str]),
@@ -31,9 +28,6 @@ impl Table {
     }
     fn spec(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Self::LeagueLatest => ("league_latest", &["node_id", "kind", "key"]),
-            Self::LeagueGames => ("league_games", &["game_id"]),
-            Self::LeagueFrames => ("league_frames", &["game_id", "n"]),
             Self::Kept(name, key) => (name, key),
             Self::Settings => ("settings", &["key"]),
             Self::RunnerJobs => ("runner_jobs", &["id"]),
@@ -107,19 +101,20 @@ mod tests {
     #[test]
     fn exact_keys_for_each_table() -> Result<()> {
         use Table::*;
+        const FRAMES: Table = Kept("x_frames", &["game_id", "n"]);
         for (table, json, key) in [
             (
-                LeagueLatest,
+                Kept("x_latest", &["node_id", "kind", "key"]),
                 r#"{"node_id":"a","kind":"x","key":"a|b"}"#,
                 r#"["a","x","a|b"]"#,
             ),
             (
-                LeagueGames,
+                Kept("x_games", &["game_id"]),
                 r#"{"game_id":9223372036854775807}"#,
                 "[9223372036854775807]",
             ),
             (
-                LeagueFrames,
+                FRAMES,
                 r#"{"game_id":9223372036854775807,"n":2}"#,
                 "[9223372036854775807,2]",
             ),
@@ -142,7 +137,7 @@ mod tests {
             r#"{"game_id":1,"n":2147483648}"#,
             r#"{"n":0}"#,
         ] {
-            assert!(LeagueFrames.key(&serde_json::from_str(v)?).is_err());
+            assert!(FRAMES.key(&serde_json::from_str(v)?).is_err());
         }
         // A settings row the allowlist does not name is never kept.
         for v in [r#"{"key":"github.app"}"#, r#"{"key":null}"#, r#"{}"#] {

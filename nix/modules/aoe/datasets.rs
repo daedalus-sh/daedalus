@@ -1,17 +1,23 @@
 //! The public names of the game's ids: SiegeEngineers' reference data, tech
 //! tree and its English strings, as the tables the reads look ids up in.
 //! Compiled into the edge by its line in agent/edge/src/feed/datasets.rs.
-use super::{Datasets, Read};
+use super::{Ask, Datasets, Get, Read, RETRY};
 use serde_json::{json, Map, Value};
 
-pub(super) const DATASETS: Datasets = Datasets {
-    id: "aoe",
-    urls: &[
+const URLS: [&str; 3] = [
         "https://raw.githubusercontent.com/SiegeEngineers/aoc-reference-data/master/data/datasets/100.json",
         "https://raw.githubusercontent.com/SiegeEngineers/aoe2techtree/master/data/data.json",
         "https://raw.githubusercontent.com/SiegeEngineers/aoe2techtree/master/data/locales/en/strings.json",
-    ],
-    read,
+];
+
+pub(super) const DATASETS: Datasets = Datasets {
+    id: "aoe",
+    hosts: &[],
+    within: 25,
+    read: |_: &Ask, get: Get| {
+        let bodies = URLS.map(get);
+        Some(read(bodies.each_ref().map(Option::as_deref)))
+    },
 };
 
 /// `text(v)`: a string, or an object's string `name`.
@@ -70,9 +76,9 @@ fn group(tree: &Value, key: &str, strings: &Value, tech: bool) -> Value {
     Value::Object(out)
 }
 
-/// The tables, with any of the three missing; whole when the reference data
-/// and the tree both answered.
-fn read(bodies: &[Option<&[u8]>]) -> Read {
+/// The tables, with any of the three missing; whole, and kept for a day,
+/// when the reference data and the tree both answered.
+fn read(bodies: [Option<&[u8]>; 3]) -> Read {
     let parsed = |i: usize| -> Option<Value> { serde_json::from_slice(bodies[i]?).ok() };
     let (reference, tree) = (parsed(0), parsed(1));
     let whole = reference.is_some() && tree.is_some();
@@ -97,7 +103,10 @@ fn read(bodies: &[Option<&[u8]>]) -> Read {
         "building": group(&tree, "Building", &strings, false),
         "tech": group(&tree, "Tech", &strings, true),
     });
-    Read { whole, any, tables }
+    Read {
+        keep: if whole { 24 * 60 * 60 } else { RETRY },
+        tables: any.then_some(tables),
+    }
 }
 
 #[cfg(test)]
@@ -112,7 +121,9 @@ mod tests {
         let tree = br#"{"data":{"Unit":{"1790":{"LanguageNameId":5001,"Cost":{"Food":60,"Gold":20},"TrainTime":12}},
             "Building":{},"Tech":{"906":{"LanguageNameId":7,"Cost":{"Wood":100},"ResearchTime":30}}}}"#;
         let strings = br#"{"14001":"New Unit","9007":"New Tech"}"#;
-        let v = read(&[Some(reference), Some(tree), Some(strings)]).tables;
+        let v = read([Some(reference), Some(tree), Some(strings)])
+            .tables
+            .unwrap();
         assert_eq!(v["whole"], json!(true));
         assert_eq!(v["objects"], json!({"4":"Archer","5":"Hand Cannoneer"}));
         assert_eq!(
@@ -124,7 +135,7 @@ mod tests {
             json!(["New Tech", 0.0, 100.0, 0.0, 0.0, 30.0])
         );
         assert_eq!(v["terrain"], json!({"0":"#339727"}));
-        let half = read(&[None, Some(tree), None]).tables;
+        let half = read([None, Some(tree), None]).tables.unwrap();
         assert_eq!(half["whole"], json!(false));
         assert_eq!(half["unit"]["1790"][0], Value::Null);
     }
@@ -149,7 +160,11 @@ mod tests {
         let [reference, tree, strings] =
             [0, 1, 2].map(|i| serde_json::to_vec(&f["datasets"][i]).unwrap());
         assert_eq!(
-            numbers(read(&[Some(&reference), Some(&tree), Some(&strings)]).tables),
+            numbers(
+                read([Some(&reference), Some(&tree), Some(&strings)])
+                    .tables
+                    .unwrap()
+            ),
             numbers(f["tables"].clone())
         );
     }

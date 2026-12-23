@@ -245,17 +245,6 @@
       "gaming.minecraft.profiles"
     ]
   },
-  "gaming.league": {
-    "pages": null,
-    "off": false,
-    "keys": [
-      "games",
-      "live",
-      "storage"
-    ],
-    "metric": null,
-    "inputs": []
-  },
   "health.record": {
     "pages": [
       "getbased"

@@ -63,7 +63,6 @@ const POLICY_KEYS: &[&str] = &[
     "alertLinkDown",
     "runners",
     "runnersParallel",
-    "gameReaders",
     "integrations",
     "agentPin",
 ];
@@ -456,7 +455,6 @@ fn checked_policy(o: &Map<String, Value>) -> Result<Map<String, Value>, String> 
         "santree",
         "alertLinkDown",
         "runners",
-        "gameReaders",
     ] {
         if let Some(v) = o.get(k) {
             let b = v

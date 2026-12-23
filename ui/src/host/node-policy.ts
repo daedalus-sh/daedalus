@@ -79,12 +79,6 @@ export type NodePolicy = {
    */
   alertLinkDown?: boolean
   /**
-   * The League of Legends reader on this machine and the picture of its
-   * window (Daedalus 1.0 wave 6.3.7). Unset is on; the machine's own `allow`
-   * list can still refuse it.
-   */
-  gameReaders?: boolean
-  /**
    * The integrations read on this machine, by module id. One left out follows
    * its manifest's default (`settings.machines`).
    */

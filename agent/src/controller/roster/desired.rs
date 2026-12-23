@@ -32,7 +32,6 @@ pub(super) struct Settings {
     runners: Option<bool>,
     runners_parallel: Option<i64>,
     runners_pin: Option<ProviderPin>,
-    game_readers: Option<bool>,
     /// Integration id → whether this machine reads it.
     integrations: Option<std::collections::BTreeMap<String, bool>>,
     // The release the box applies (wave 6.3.8), as the agent hears it.
@@ -178,7 +177,6 @@ fn node(
                 }),
             },
             runners,
-            game_readers: settings.game_readers.unwrap_or(true),
             integrations: if light {
                 vec![]
             } else {
@@ -261,23 +259,6 @@ mod tests {
             assert_eq!(a.alert_link, b.alert_link);
             assert_eq!(a.offer_lemonade, b.offer_lemonade);
         }
-    }
-    #[test]
-    fn the_game_readers_are_on_unless_the_row_says_off_and_only_off_is_said() {
-        let mut f = fixture();
-        let on = planned(&f).unwrap();
-        assert!(on.iter().all(|e| e.policy.game_readers));
-        let wire = serde_json::to_value(&on[0].policy).unwrap();
-        assert!(wire.get("game_readers").is_none());
-        // An agent reads the absent key as on.
-        let kept: Policy = serde_json::from_value(wire).unwrap();
-        assert!(kept.game_readers);
-        let id = f["records"][0]["id"].as_str().unwrap().to_owned();
-        f["records"][0]["policy"]["gameReaders"] = serde_json::json!(false);
-        let off = planned(&f).unwrap();
-        let policy = &off.iter().find(|e| e.id == id).unwrap().policy;
-        assert!(!policy.game_readers);
-        assert_eq!(serde_json::to_value(policy).unwrap()["game_readers"], false);
     }
     /// Turned off, no machine is told of it: nothing reads there and the link
     /// takes nothing. On, each machine's row may say no.

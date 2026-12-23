@@ -17,16 +17,17 @@ use std::time::Instant;
 #[cfg(test)]
 pub(crate) mod sample;
 
-pub(crate) use super::frames::league::{display_name, screen_meta};
 pub(crate) use super::frames::picture::{self, Region, Shot};
+pub(crate) use super::frames::{display_name, screen_meta, seen, vendor, Screen, Seen};
 #[cfg(test)]
 pub(crate) use super::frames::{feed, reset};
-pub(crate) use super::frames::{seen, vendor, Seen};
 #[cfg(test)]
 pub(crate) use super::games::tests::Memory;
 pub(crate) use super::games::{at, jsonb, set, Tables, Write};
 pub(crate) use super::machine_writes::decide;
-pub(crate) use super::machines::{iso, js_space, micros, s16, with_reader};
+pub(crate) use super::machines::{
+    assign, iso, js_space, member, micros, node_id, s16, with_reader,
+};
 #[cfg(test)]
 pub(crate) use super::machines::{recorded::own_fields, Fake, FAKE};
 pub(crate) use super::mcp::pictures::{newest, none_kept, region_arg, view_arg};
@@ -35,7 +36,7 @@ pub(crate) use super::mcp::tools::{number as to_number, truthy, value, Run};
 pub(crate) use super::mcp::{get, text, Outcome, Tool};
 pub(crate) use super::nodes::{all_rows, locale_cmp};
 #[cfg(test)]
-pub(crate) use super::operations::envelope;
+pub(crate) use super::operations::{envelope, handler};
 pub(crate) use super::operations::{ignored, Context, Handler, OpError, Reply};
 pub(crate) use super::reports::{date_parse, index_key, number, parse, stringify, J};
 #[cfg(test)]
@@ -50,7 +51,9 @@ pub(crate) type Answer<'a> =
 pub struct Part {
     /// Whether a body is one of its messages, before anything reads it.
     pub(crate) check: fn(&Value) -> Result<(), String>,
-    /// One accepted message, for its newest state in memory.
+    /// One accepted message, for its newest state in memory. Here and in the
+    /// keeper a null body says the box no longer asks this machine for it:
+    /// what it was doing ends.
     pub(crate) heard: fn(node: &str, body: &Value, now: Instant),
     /// Drops that memory (its history was deleted).
     pub(crate) forget: fn(),
@@ -217,7 +220,7 @@ pub(crate) fn expire(store: &mut Store, now: chrono::DateTime<chrono::Utc>) -> R
             };
             let before = now - chrono::Duration::days(i64::from(days));
             let before = before.format("%Y-%m-%dT%H:%M:%S").to_string();
-            gone += store.expire_kept(&before, table, of, by)?;
+            gone += store.expire_kept(&before, table, of, by, k.count.as_deref())?;
         }
     }
     Ok(gone)

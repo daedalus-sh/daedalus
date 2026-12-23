@@ -187,6 +187,16 @@ assert
   && keeps (detail // { days = 0; })
   && keeps (removeAttrs detail [ "by" ])
   && keeps (detail // { key = [ ]; })
+  && keeps (
+    removeAttrs detail [
+      "detailOf"
+      "by"
+      "days"
+    ]
+    // {
+      count = "moves";
+    }
+  )
   && fails (reader.read sample.id (builtins.toJSON (removeAttrs sample [ "agent" ])));
 # Across modules: one owner per page, and a joined page must have one.
 assert

@@ -145,6 +145,7 @@ mod tests {
 
     #[test]
     fn reads_the_rows_and_refuses_to_write() -> Result<()> {
+        const GAMES: Table = Table::Kept("x_games", &["game_id"]);
         // macOS may name the system temp directory through /var. Resolve
         // only that parent, keeping SQLite's no-follow check on the file.
         let temp = std::env::temp_dir();
@@ -163,12 +164,12 @@ mod tests {
         super::super::own::tests::started(&mut db)?;
         db.write_games(&[
             Change {
-                table: Table::LeagueGames,
+                table: GAMES,
                 json: r#"{"game_id": 1, "detail": null, "summary": {"win": true, "kda": 1.50}}"#,
                 delete: false,
             },
             Change {
-                table: Table::LeagueGames,
+                table: GAMES,
                 json: &big,
                 delete: false,
             },
@@ -183,7 +184,7 @@ mod tests {
             .read(|view| {
                 let mut rows = vec![];
                 view.rows(
-                    Table::LeagueGames,
+                    GAMES,
                     &[
                         Field::Json("$.game_id"),
                         Field::Json("$.summary"),

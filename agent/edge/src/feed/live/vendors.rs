@@ -22,15 +22,14 @@
 //! deadline for the whole answer. The reply is the reader's value, which
 //! carries a `partial` key Node does not have where the feed module sets it.
 use super::{swr::Swr, Live, STALE};
+use crate::feed::datasets;
 use crate::feed::{
     apple::{self, releases},
     board, browser, games, installers, postgres, profiles,
 };
-use crate::feed::{catalogues, datasets};
 use chrono::{DateTime, FixedOffset, Utc};
 use daedalus_queries::release::wire::{InstallerQuery, VendorQuery, PROFILES};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Node caches the PostgreSQL gap and the browser feeds for six hours.
@@ -68,33 +67,23 @@ const RDAP_DEADLINE: Duration = Duration::from_secs(8);
 /// Node's ladder for 1.1.1.1 ends well inside this.
 const DOH_DEADLINE: Duration = Duration::from_secs(5);
 
-/// Data Dragon (`core/league/catalogue.ts`): a failed read waits a minute.
-const LEAGUE_RETRY: u64 = 60;
-const LEAGUE_DEADLINE: Duration = Duration::from_secs(10);
-/// Patch lists kept: a client moves patch every two weeks.
-const LEAGUE_LISTS: usize = 8;
-/// An integration's datasets: a day, or a minute when one of them failed.
-const DATASETS_KEEP: u64 = 24 * 60 * 60;
-const DATASETS_RETRY: u64 = 60;
-const DATASETS_DEADLINE: Duration = Duration::from_secs(25);
+/// Datasets kept at most, one per question.
+const DATASETS: usize = 8;
 /// `profileOf`: six hours, a failed read not tried again for five minutes.
 const PROFILE_RETRY: u64 = 5 * 60;
 /// `faceOf`'s own timeout; the session read shares the answer's deadline.
 const FACE_DEADLINE: Duration = Duration::from_secs(4);
 const PROFILE_DEADLINE: Duration = Duration::from_secs(10);
 
-/// What Data Dragon gave: the version list and when, each patch and
-/// language's catalogue (the answer whole: version, totals, items), and when
-/// a read last failed.
-#[derive(Default)]
-pub(super) struct League {
-    versions: Option<(u64, Vec<String>)>,
-    lists: Vec<(String, Value)>,
-    failed: Option<u64>,
-}
-
 /// The most browser kinds a request may name: Node's list is four.
 const KINDS: usize = 8;
+
+struct Kept {
+    id: &'static str,
+    ask: datasets::Ask,
+    until: u64,
+    tables: Option<Value>,
+}
 
 pub(super) struct Caches {
     postgres: Swr<Value>,
@@ -109,9 +98,8 @@ pub(super) struct Caches {
     apple_notes: Swr<(String, Value)>,
     apple_security: Swr<(Option<usize>, Option<String>)>,
     profiles: Swr<Value>,
-    league: std::sync::Mutex<League>,
-    /// By integration: when, whether whole, and the tables.
-    datasets: std::sync::Mutex<HashMap<&'static str, (u64, bool, Value)>>,
+    /// Each integration's question: until when it is kept, and the tables.
+    datasets: std::sync::Mutex<Vec<Kept>>,
 }
 
 impl Caches {
@@ -129,7 +117,6 @@ impl Caches {
             apple_notes: Swr::new(SIX_HOURS, PG_RETRY, STALE, 64),
             apple_security: Swr::new(SIX_HOURS, PG_RETRY, STALE, 128),
             profiles: Swr::new(SIX_HOURS, PROFILE_RETRY, STALE, 64),
-            league: Default::default(),
             datasets: Default::default(),
         }
     }
@@ -188,8 +175,7 @@ impl Live {
                 model,
             } => self.apple(os, os_version, model.as_deref()),
             VendorQuery::Resolve { name } => self.resolve(name),
-            VendorQuery::League { patch, locale } => self.league(patch.as_deref(), locale),
-            VendorQuery::Datasets { integration } => self.datasets(integration),
+            VendorQuery::Datasets { integration, ask } => self.datasets(integration, ask),
             VendorQuery::Lemonade { installed } => self.lemonade(installed.as_deref()),
             VendorQuery::Profiles { uuids } => self.profiles(uuids),
         };
@@ -277,102 +263,30 @@ impl Live {
         Some(first_a(body.as_deref()))
     }
 
-    /// `catalogue(patch, locale)` → `worthOf`: the version list kept six
-    /// hours, each patch's list for as long as the reader runs, and a failed
-    /// read not tried again for a minute. A list with no item in it, or a
-    /// version list that is not a list, answers nothing and is not a failure.
-    fn league(&self, patch: Option<&str>, locale: &str) -> Option<Value> {
-        if patch.is_some_and(|p| !plain(p, 16))
-            || locale.is_empty()
-            || locale.len() > 8
-            || !locale.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_')
-        {
-            return None;
-        }
-        let mut slot = self.vendors.league.lock().ok()?;
-        let now = (self.now)();
-        if slot
-            .failed
-            .is_some_and(|at| now.saturating_sub(at) < LEAGUE_RETRY)
-        {
-            return None;
-        }
-        let deadline = Instant::now() + LEAGUE_DEADLINE;
-        let fresh = slot
-            .versions
-            .as_ref()
-            .is_some_and(|(at, _)| now.saturating_sub(*at) <= SIX_HOURS);
-        if !fresh {
-            let url = format!("{}/api/versions.json", catalogues::DDRAGON);
-            let read = self
-                .body(&url, deadline)
-                .ok_or(())
-                .and_then(|b| catalogues::versions(&b));
-            match read {
-                Err(()) => {
-                    slot.failed = Some(now);
-                    return None;
-                }
-                Ok(None) => return None,
-                Ok(Some(list)) => slot.versions = Some((now, list)),
-            }
-        }
-        let version = catalogues::version_of(&slot.versions.as_ref()?.1, patch)?;
-        let key = format!("{version} {locale}");
-        if let Some((_, answer)) = slot.lists.iter().find(|(k, _)| *k == key) {
-            return Some(answer.clone());
-        }
-        let url = format!(
-            "{}/cdn/{version}/data/{locale}/item.json",
-            catalogues::DDRAGON
-        );
-        match self
-            .body(&url, deadline)
-            .ok_or(())
-            .and_then(|b| catalogues::catalogue(&b))
-        {
-            Err(()) => {
-                slot.failed = Some(now);
-                None
-            }
-            Ok(None) => None,
-            Ok(Some((totals, items))) => {
-                if slot.lists.len() >= LEAGUE_LISTS {
-                    slot.lists.remove(0);
-                }
-                let answer = json!({"version": version, "totals": totals, "items": items});
-                slot.lists.push((key, answer.clone()));
-                Some(answer)
-            }
-        }
-    }
-
     /// One integration's datasets as the tables its reads use.
-    fn datasets(&self, integration: &str) -> Option<Value> {
+    fn datasets(&self, integration: &str, ask: &datasets::Ask) -> Option<Value> {
         let d = datasets::ALL.iter().find(|d| d.id == integration)?;
         let mut kept = self.vendors.datasets.lock().ok()?;
         let now = (self.now)();
-        if let Some((at, whole, v)) = kept.get(d.id) {
-            let keep = if *whole {
-                DATASETS_KEEP
-            } else {
-                DATASETS_RETRY
-            };
-            if now.saturating_sub(*at) < keep {
-                return Some(v.clone());
-            }
+        let held = kept.iter().position(|k| k.id == d.id && k.ask == *ask);
+        if let Some(k) = held.map(|i| &kept[i]).filter(|k| now < k.until) {
+            return k.tables.clone();
         }
-        let deadline = Instant::now() + DATASETS_DEADLINE;
-        let bodies: Vec<_> = d.urls.iter().map(|u| self.body(u, deadline)).collect();
-        let bodies: Vec<_> = bodies.iter().map(Option::as_deref).collect();
-        let read = (d.read)(&bodies);
-        match kept.get_mut(d.id) {
-            Some(old) if !read.any => old.0 = now,
-            _ => {
-                kept.insert(d.id, (now, read.whole, read.tables));
-            }
+        let deadline = Instant::now() + Duration::from_secs(d.within);
+        let read = (d.read)(ask, &mut |url| self.body(url, deadline))?;
+        // The newest question last; one that failed keeps what it said before.
+        let before = held.and_then(|i| kept.remove(i).tables);
+        if kept.len() >= DATASETS {
+            kept.remove(0);
         }
-        kept.get(d.id).map(|(_, _, v)| v.clone())
+        let tables = read.tables.or(before);
+        kept.push(Kept {
+            id: d.id,
+            ask: ask.clone(),
+            until: now + read.keep,
+            tables: tables.clone(),
+        });
+        tables
     }
 
     fn postgres(&self, reported: Option<&str>) -> Option<Value> {

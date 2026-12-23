@@ -13,7 +13,6 @@ export const POLICY_DEFAULTS = {
   claudeRemoteControl: true,
   santree: false,
   runners: false,
-  gameReaders: true,
   /** Not the agent's: the controller's, for Machine Link Down. */
   alertLinkDown: true,
 } as const

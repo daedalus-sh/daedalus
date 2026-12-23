@@ -185,11 +185,7 @@ pub(super) const CATEGORIES: &[Category] = &[
     },
     Category {
         id: "gaming",
-        tabs: &[
-            t("factorio", &["factorio"]),
-            t("minecraft", &["minecraft"]),
-            t("league", &[]),
-        ],
+        tabs: &[t("factorio", &["factorio"]), t("minecraft", &["minecraft"])],
         aliases: &[],
     },
     Category {
