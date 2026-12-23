@@ -133,11 +133,18 @@ export function look(): Promise<void> {
 
 async function lookNow() {
   for (let second = false; ; second = true) {
-    const answer = await client.bootstrap(AbortSignal.timeout(10_000)).catch(lost)
+    // Silence for this long needs no second look.
+    const patience = AbortSignal.timeout(8_000)
+    const answer = await client.bootstrap(patience).catch(lost)
     if (answer.status === 0 && !answer.trouble) return
     const trouble = troubleOf(answer)
     if (trouble === null) return arrived(answer)
-    const sure = second || linkNow().at !== 'here' || trouble === 'offline' || trouble === 'removed'
+    const sure =
+      second ||
+      patience.aborted ||
+      linkNow().at !== 'here' ||
+      trouble === 'offline' ||
+      trouble === 'removed'
     if (sure) {
       if (outOfSight() && linkNow().at === 'here') return
       if (trouble === 'removed') session = undefined
@@ -176,15 +183,19 @@ export function keepLooking(): void {
     clearTimeout(timer)
     const { at } = linkNow()
     const fine = at === 'here' || at === 'updated'
-    timer = setTimeout(turn, fine ? QUIET_MS : AWAY_MS[Math.min(missed, AWAY_MS.length - 1)])
+    timer = setTimeout(
+      () => void turn(),
+      fine ? QUIET_MS : AWAY_MS[Math.min(missed, AWAY_MS.length - 1)],
+    )
     missed = fine ? 0 : missed + 1
   }
-  const turn = async () => {
+  /** `told`: something says it may have changed, so what was heard before does not count. */
+  const turn = async (told = false) => {
     const quiet = Date.now() - (lastHeard() ?? 0) >= QUIET_MS
-    if (!outOfSight() && (linkNow().at !== 'here' || quiet)) await look()
+    if (!outOfSight() && (told || linkNow().at !== 'here' || quiet)) await look()
     if (lookAgain) {
       lookAgain = false
-      return turn()
+      return turn(true)
     }
     again()
   }
@@ -193,7 +204,7 @@ export function keepLooking(): void {
     if (outOfSight()) return
     missed = 0
     if (looking) lookAgain = true
-    else void turn()
+    else void turn(true)
   }
   for (const event of ['online', 'offline', 'daedalus:look']) window.addEventListener(event, now)
   document.addEventListener('visibilitychange', now)

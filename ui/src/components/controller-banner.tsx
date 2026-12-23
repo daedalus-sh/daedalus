@@ -1,10 +1,11 @@
 import { UnplugIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { ControllerLink } from '../host/controller/client'
 import { useLink } from '../lib/client/link'
 import { controllerSkew } from '../lib/controller-version'
 import { since } from '../lib/format'
 import { fetchControllerLinkFn } from '../server/shell'
+import { Held } from './held'
 import { useNow, usePoll } from './poll'
 import { Alert, AlertDescription } from './ui/alert'
 
@@ -34,6 +35,10 @@ const read = (set: (l: ControllerLink) => void) =>
   fetchControllerLinkFn().then(set, () => undefined)
 
 export function ControllerBanner() {
+  return <Held>{useBanner()}</Held>
+}
+
+function useBanner(): ReactNode {
   const [link, setLink] = useState<ControllerLink | null>(null)
   useEffect(() => {
     void read(setLink)

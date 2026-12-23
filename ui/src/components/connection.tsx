@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { client } from '../lib/client'
 import { thisDevice } from '../lib/client/device'
 import { type Link, useLink } from '../lib/client/link'
 import type { Trouble } from '../lib/client/types'
 import { WAITS_ID } from '../lib/client/waits'
 import { look } from '../lib/operation'
+import { Held } from './held'
 import { OwnTheme, THIS_COMPUTER } from './this-computer/frame'
 import { Button } from './ui/button'
 
@@ -56,6 +57,10 @@ export function asOfText(at: number, now = new Date()): string {
 const CONNECTING_MS = 2_500
 
 export function ConnectionNotice() {
+  return <Held>{useNotice()}</Held>
+}
+
+function useNotice(): ReactNode {
   const link = useLink()
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -72,21 +77,9 @@ export function ConnectionNotice() {
 }
 
 function Notice({ words, link }: { words: Words; link: Link }) {
-  const box = useRef<HTMLDivElement>(null)
-  // It comes and goes above what is being read, which must not move.
-  useLayoutEffect(() => {
-    const el = box.current
-    if (el === null || window.scrollY === 0) return
-    const height = el.offsetHeight + Number.parseFloat(getComputedStyle(el).marginBottom)
-    window.scrollBy({ top: height, behavior: 'instant' })
-    return () => {
-      if (window.scrollY > 0) window.scrollBy({ top: -height, behavior: 'instant' })
-    }
-  }, [])
   const own = client.computer !== null || client.phone !== null
   return (
     <div
-      ref={box}
       role="status"
       data-connection={link.trouble ?? link.at}
       className="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-hairline bg-popover px-4 py-3 text-sm max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]"
