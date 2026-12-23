@@ -55,9 +55,9 @@ export const INPUT_ROW = 'h-8 px-2.5 max-rail:h-10'
 
 /* One of a few: the chosen one is raised. Navigation is `TabBar`, never this. */
 export const SEGMENT_TRACK =
-  'inline-flex max-w-full items-center rounded-[16px] border-0 bg-raised p-0.5'
+  'inline-flex max-w-full items-center rounded-[16px] border-0 bg-raised p-0.5 max-rail:rounded-[20px]'
 export const SEGMENT_ITEM =
-  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-8 [&>svg]:size-4'
+  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 max-rail:rounded-[18px] [&>svg]:size-4'
 export const SEGMENT_ITEM_ON =
   'bg-lifted-chip font-semibold text-foreground shadow-[0_0_0_0.5px_var(--rim),0_1px_2px_color-mix(in_srgb,var(--overlay)_8%,transparent)]'
 

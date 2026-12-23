@@ -1,10 +1,11 @@
 import { RefreshCwIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { client } from '../lib/client'
 import { useLink } from '../lib/client/link'
 import { cn } from '../lib/cn'
 import { bytes } from '../lib/format'
 import type { Tone } from '../lib/tone'
+import { useEdges } from './edges'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from './tokens'
 import { Button } from './ui/button'
 import { Dot, type DotState } from './viz'
@@ -194,14 +195,28 @@ export function Segmented<T extends string>({
   /** Extra classes on the track (a toolbar sets its height). */
   className?: string
 }) {
+  const track = useRef<HTMLDivElement>(null)
+  const edges = useEdges(track, `[data-value="${value}"]`)
   return (
-    <div role="radiogroup" aria-label={label} className={cn(SEGMENT_TRACK, 'flex-wrap', className)}>
+    <div
+      ref={track}
+      role="radiogroup"
+      aria-label={label}
+      onScroll={edges.onScroll}
+      className={cn(
+        SEGMENT_TRACK,
+        'relative overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        edges.className,
+        className,
+      )}
+    >
       {options.map((o) => (
         // biome-ignore lint/a11y/useSemanticElements: a native <input type="radio"> would trade the button markup for a hidden-input-plus-label rebuild; the role carries the same semantics on the element that already looks and acts the part.
         <button
           key={o.value}
           type="button"
           role="radio"
+          data-value={o.value}
           aria-checked={o.value === value}
           disabled={disabled ?? o.disabled}
           aria-disabled={(disabled ?? o.disabled) === true ? true : undefined}

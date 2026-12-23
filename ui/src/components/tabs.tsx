@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { cn } from '../lib/cn'
+import { useEdges } from './edges'
 
 // The row of pages inside one item. Navigation is always `replace`: stepping through tabs does not
 // fill the history with every one visited on the way.
@@ -32,46 +33,19 @@ export function TabBar<Id extends string>({
   /** A control at the row's far end. */
   trailing?: ReactNode
 }) {
-  // A row wider than the page scrolls: the edge that has more fades, and the open tab is brought to
-  // the middle.
   const nav = useRef<HTMLElement>(null)
-  const [more, setMore] = useState(false)
-  const [before, setBefore] = useState(false)
-  const measure = useCallback(() => {
-    const el = nav.current
-    if (el === null) return
-    setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
-    setBefore(el.scrollLeft > 4)
-  }, [])
-  useEffect(() => {
-    const el = nav.current
-    if (el === null) return
-    const tab = el.querySelector<HTMLElement>(`[data-tab="${active}"]`)
-    if (tab !== null) el.scrollLeft = tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [measure, active])
+  const edges = useEdges(nav, `[data-tab="${active}"]`)
   return (
     <div data-tabs="" className="mb-7 flex items-center gap-3 max-rail:mb-5">
       <nav
         ref={nav}
-        onScroll={measure}
+        onScroll={edges.onScroll}
         className={cn(
           // The first word stands on the title's left edge, so its pill starts 13px before it. On a
           // phone the row runs to the window's edges and starts at the page's padding.
           'relative -ml-[13px] flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           'max-rail:-mx-5 max-rail:flex-1 max-rail:px-5 max-rail:py-1.5 max-rail:-my-1.5',
-          more &&
-            !before &&
-            '[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]',
-          !more &&
-            before &&
-            '[mask-image:linear-gradient(to_left,black_calc(100%-2.5rem),transparent)]',
-          more &&
-            before &&
-            '[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]',
+          edges.className,
         )}
       >
         {tabs.map((t) => (
