@@ -331,6 +331,7 @@ mod tests {
     }
 }
 
+pub mod activity;
 pub mod apply_ops;
 pub mod draft;
 pub mod history;

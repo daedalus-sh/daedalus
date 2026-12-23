@@ -9,4 +9,9 @@ pub(super) const ACTIONS: &[Action] = &[
     read("runs.copies", Owner)
         .answers("CopyList")
         .browser("runs", "fetchCopies"),
+    // What happened, newest first: updates, deploys, builds, settings, restarts, joins.
+    read("runs.activity", Owner)
+        .takes("ActivityAsk")
+        .answers("Activity")
+        .browser("runs", "fetchActivity"),
 ];

@@ -1,6 +1,7 @@
 //! Controller-only HTTP boundary. One bounded runtime, one request per
 //! connection. No TCP bind, DNS, redirect following or write retries.
 mod access;
+pub(crate) mod activity;
 mod boards;
 mod compose;
 mod connectivity;

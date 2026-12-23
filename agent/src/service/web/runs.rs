@@ -140,6 +140,12 @@ impl Ownership {
         let path = ctx.export.as_ref()?.join("ownership.json");
         Self::parse(&read_bounded(&path, LIMIT).await?)
     }
+    pub(super) fn container(&self, name: &str) -> Option<Owner> {
+        self.named(self.containers.get(name)?)
+    }
+    pub(super) fn unit(&self, id: &str) -> Option<Owner> {
+        self.named(self.units.get(stem(id))?)
+    }
     pub(super) fn named(&self, owner: &str) -> Option<Owner> {
         let (kind, id) = match owner.split_once(':') {
             Some(("module", id)) => (OwnerKind::Module, id),

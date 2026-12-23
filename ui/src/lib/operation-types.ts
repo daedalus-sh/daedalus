@@ -27,6 +27,8 @@ export type { ApplyStatus } from '../host/apply'
 export type { ControllerLink } from '../host/controller/client'
 export type {
   ActionOutcome,
+  Activity,
+  ActivityAsk,
   BuildCommit,
   Command,
   CommandOk,

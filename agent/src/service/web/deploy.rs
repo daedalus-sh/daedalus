@@ -68,8 +68,16 @@ pub(super) async fn from_copy<F>(answer: F) -> Reply
 where
     F: FnOnce(&Copy) -> Result<OJson, OpError> + Send + 'static,
 {
+    raw(&with_copy(answer).await?)
+}
+
+pub(super) async fn with_copy<T, F>(answer: F) -> Result<T, OpError>
+where
+    T: Send + 'static,
+    F: FnOnce(&Copy) -> Result<T, OpError> + Send + 'static,
+{
     let door = crate::service::deploy::door().ok_or(OpError::Failed)?;
-    let value = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         door.catch_up(CATCH_UP);
         let copy = door
             .copy()
@@ -81,8 +89,7 @@ where
         answer(&copy)
     })
     .await
-    .map_err(|_| OpError::Failed)??;
-    raw(&value)
+    .map_err(|_| OpError::Failed)?
 }
 
 // ── input decoders, as lib/contract decodes them ────────────────────────────

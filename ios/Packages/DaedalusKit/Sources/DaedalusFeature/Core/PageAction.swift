@@ -110,6 +110,7 @@ nonisolated enum PageAction {
         "registry.save_app",
         "registry.set_app_secret",
         "roles.list",
+        "runs.activity",
         "runs.copies",
         "runs.list",
         "settings.box_settings",

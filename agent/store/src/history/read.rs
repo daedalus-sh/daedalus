@@ -21,7 +21,7 @@ pub enum Field<'a> {
     Present(&'a str),
 }
 
-pub struct Reader(Connection);
+pub struct Reader(pub(crate) Connection);
 
 /// One consistent read of the rows.
 pub struct View<'a>(&'a rusqlite::Transaction<'a>);

@@ -775,6 +775,15 @@ impl Ledger {
         )
     }
 
+    /// Builds asked for before `before` (milliseconds), newest first.
+    pub fn builds_before(&self, before: i64, limit: i64) -> Result<Vec<BuildRow>> {
+        select(
+            &self.db,
+            "WHERE created_at < ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            params![before, limit],
+        )
+    }
+
     /// The newest builds that posted to GitHub (`recentReported`).
     pub fn reported_builds(&self, limit: i64) -> Result<Vec<BuildRow>> {
         select(
@@ -843,13 +852,45 @@ impl Ledger {
         app_id: &str,
         limit: i64,
     ) -> Result<Vec<crate::deployments::Deployment>> {
-        let mut stmt = self.db.prepare(
+        self.deployments(
+            "WHERE app_id = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2",
+            params![app_id, limit],
+        )
+    }
+
+    /// Every app's deploys begun before `before` (milliseconds), newest first.
+    pub fn deployments_before(
+        &self,
+        before: i64,
+        limit: i64,
+    ) -> Result<Vec<crate::deployments::Deployment>> {
+        self.deployments(
+            "WHERE started_at < ?1 ORDER BY started_at DESC, id DESC LIMIT ?2",
+            params![before, limit],
+        )
+    }
+
+    /// The newest build that made this digest.
+    pub fn build_of_digest(&self, app_id: &str, digest: &str) -> Result<Option<BuildRow>> {
+        one(
+            &self.db,
+            "WHERE app_id = ?1 AND replace(digest, 'sha256:', '') = replace(?2, 'sha256:', '')
+             ORDER BY created_at DESC, id DESC LIMIT 1",
+            params![app_id, digest],
+        )
+    }
+
+    fn deployments(
+        &self,
+        filter: &str,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<crate::deployments::Deployment>> {
+        let mut stmt = self.db.prepare(&format!(
             "SELECT id, app_id, digest, previous_digest, result, http_code, started_at,
                     finished_at, duration_ms, revision, source_url, image_created_at
-             FROM deploy_deployments WHERE app_id = ?1
-             ORDER BY started_at DESC, id DESC LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![app_id, limit], |r| {
+             FROM deploy_deployments {filter}"
+        ))?;
+        let rows = stmt.query_map(args, |r| {
             Ok(crate::deployments::Deployment {
                 id: r.get(0)?,
                 app_id: r.get(1)?,
