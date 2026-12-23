@@ -1,266 +1,244 @@
-import {
-  CELL_MONO,
-  CELL_NAME,
-  CELL_QUIET,
-  TABLE,
-  TABLE_HEAD,
-  TABLE_ROW,
-} from '../../../components/table'
-import { TableSection } from '../../../components/table-section'
-import {
-  CAPTION,
-  FOOT,
-  LIST,
-  MONO,
-  NOTE,
-  ROW,
-  ROW_MAIN,
-  ROW_SIDE,
-} from '../../../components/tokens'
-import { Board, BoardGrid, Pulse, Stat, StatStrip } from '../../../components/viz'
+import { Link } from '@tanstack/react-router'
+import { Laptop, type LucideIcon, Monitor, Server } from 'lucide-react'
+import { TWO } from '../../../components/figure'
+import { Face, Row, Rows } from '../../../components/home/rows'
+import { PageState } from '../../../components/parts'
+import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
+import { MONO } from '../../../components/tokens'
+import { Dot, Facts, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num, since } from '../../../lib/format'
-import { LINK_UNKNOWN } from '../../../lib/node-link'
 import type { ActionsData } from '../data'
-import {
-  QueueBoard,
-  RunHereBoard,
-  RunnerMachinesBoard,
-  RunsBoard,
-  SetupBoard,
-} from './runners-here'
-import { accessWord, Ext, osWord } from './shared'
+import { DoneHere, Waiting } from './runners-here'
+import { Out, osWord } from './shared'
+
+// Server › Builds › Runners: your own computers doing GitHub's jobs.
 
 type Runners = Extract<ActionsData, { tab: 'runners' }>
+type Machine = Runners['machines'][number]
+type Taker = Runners['here']['machines'][number]
+
+const FACE: Record<string, LucideIcon> = { macos: Laptop, windows: Monitor, linux: Server }
+
+/** What a computer that takes jobs says of itself. */
+function ready(t: Taker): { state: 'ok' | 'off' | 'warn' | 'run'; word: string } {
+  if (t.connected === null) return { state: 'off', word: 'Not known now' }
+  if (!t.connected) return { state: 'off', word: 'Not connected' }
+  if (t.report === null) return { state: 'off', word: 'Has not said yet' }
+  if (t.report.blocked !== null) return { state: 'warn', word: t.report.blocked }
+  if (t.report.release === 'failed') return { state: 'warn', word: t.report.release_message }
+  if (t.report.release === 'downloading') return { state: 'run', word: 'Gets ready' }
+  return { state: 'ok', word: 'Ready' }
+}
 
 export function RunnersView({ d }: { d: Runners }) {
-  const f = runnersFacts({ d })
-  const { online, unknown, going, demandTotal, minutesTotal } = f
-
+  const { here } = d
+  const going = here.runs.filter((r) => r.state !== 'ended')
+  const able = here.machines.filter((m) => ready(m).state === 'ok').length
   return (
     <>
-      <StatStrip>
-        <Stat
-          label="Machines on the network"
-          value={num(d.machines.length)}
-          sub={`${num(online)} online${unknown > 0 ? ` · ${num(unknown)} unknown` : ''}`}
-        />
-        <Stat
-          label={`Hosted jobs · 30 days`}
-          value={num(demandTotal)}
-          sub={`${num(minutesTotal)} wall minutes`}
-        />
-        {d.demand.map((x) => (
-          <Stat
-            key={x.os}
-            label={`Ask for ${osWord(x.os)}`}
-            value={num(x.jobs)}
-            sub={`${num(x.workflows)} in files`}
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot
+            state={
+              going.length > 0
+                ? 'run'
+                : here.queue.some((q) => q.held !== null)
+                  ? 'warn'
+                  : able > 0
+                    ? 'ok'
+                    : 'off'
+            }
           />
-        ))}
-        <Stat
-          label="Run here · 30 days"
-          value={num(d.here.month.jobs)}
-          sub={`${num(d.here.month.minutes)} minutes`}
-        />
-        <Stat
-          label="Waiting for a runner"
-          value={num(d.here.queue.length)}
-          sub={`${num(going)} going`}
-        />
-      </StatStrip>
-
-      <BoardGrid>
-        <SetupBoard here={d.here} />
-
-        <RunnerMachinesBoard here={d.here} />
-
-        <QueueBoard here={d.here} />
-
-        <RunsBoard here={d.here} />
-
-        <RunHereBoard here={d.here} />
-
-        <RegisteredWithGitHubBoard f={f} />
-
-        <MachinesThatCouldTakeAJobTable f={f} />
-
-        <HowARunnerHereWorksBoard />
-      </BoardGrid>
+          {going.length > 0
+            ? `${num(going.length)} at work${here.queue.length > 0 ? `, ${num(here.queue.length)} waiting` : ''}`
+            : here.queue.length > 0
+              ? `${num(here.queue.length)} waiting`
+              : able > 0
+                ? `${num(able)} ready`
+                : 'None is turned on'}
+        </span>
+      </PageState>
+      <div className="flex flex-col gap-11">
+        <Computers d={d} />
+        <Waiting here={here} />
+        <DoneHere here={here} />
+        <StillThere d={d} />
+        <div className={TWO}>
+          <HowToAsk d={d} />
+          <Known d={d} />
+        </div>
+      </div>
     </>
   )
 }
 
-/** What the page's boards read. */
-function runnersFacts({ d }: { d: Runners }) {
-  const online = d.machines.filter((m) => m.online === true).length
-  const unknown = d.machines.filter((m) => m.online === null).length
-  const registered = d.registered.flatMap((r) => r.runners)
-  const demandTotal = d.demand.reduce((s, x) => s + x.jobs, 0)
-  const minutesTotal = d.demand.reduce((s, x) => s + x.minutes, 0)
-  const going = d.here.runs.filter((r) => r.state !== 'ended').length
-  return { d, online, unknown, registered, going, demandTotal, minutesTotal }
-}
-
-type RunnersFacts = NonNullable<ReturnType<typeof runnersFacts>>
-
-/** Machine · platform · labels · demand · state. Labels and platform step away first. */
-const MACHINE_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,0.9fr)_8rem] @max-[52rem]/table:grid-cols-[minmax(9rem,1fr)_minmax(8rem,0.9fr)_7rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.ask]:hidden'
-
-function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
-  const { d } = f
+function Computers({ d }: { d: Runners }) {
+  const { here } = d
   return (
-    <TableSection title="What the hosted jobs ask for" aside="this box and every approved node">
-      <ul className={TABLE} aria-label="Machines that could run a job">
-        <li className={cn(MACHINE_GRID, TABLE_HEAD)}>
-          <span>Machine</span>
-          <span className="side">Platform</span>
-          <span className="side">Would answer to</span>
-          <span className="ask">Asked for, a month</span>
-          <span className="text-right">State</span>
-        </li>
-        {d.machines.map((m) => (
-          <li key={m.id} className={cn(MACHINE_GRID, TABLE_ROW)}>
-            <span className="flex min-w-0 flex-col">
-              <span className={cn(CELL_NAME, '@max-[38rem]/table:whitespace-normal')}>
-                {m.name}
-              </span>
-              {/* On a phone platform, demand and labels are this second line. */}
-              <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
-                {osWord(m.os)} · {m.arch}
-                {m.agentVersion !== null && ` · agent ${m.agentVersion}`}
-                {' · '}
-                {m.demand === 0
-                  ? 'no job asked for this OS'
-                  : `${num(m.demand)} jobs · ${num(m.minutes)} min a month`}
-                {' · '}
-                {m.labels.join(', ')}
-              </span>
-            </span>
-            <span className={cn(CELL_QUIET, 'side truncate')}>
-              {osWord(m.os)} · {m.arch}
-              {m.agentVersion !== null && ` · agent ${m.agentVersion}`}
-            </span>
-            {/* The same labels on every row, so they recede to one quiet line
-                rather than a chip each. */}
-            <span className={cn(CELL_MONO, 'side')} title={m.labels.join(', ')}>
-              {m.labels.join(', ')}
-            </span>
-            <span className={cn(CELL_QUIET, 'ask', m.demand > 0 && 'text-subdued')}>
-              {m.demand === 0
-                ? 'no job asked for this OS'
-                : `${num(m.demand)} jobs · ${num(m.minutes)} min`}
-            </span>
-            {/* Online is the norm; only a machine that has gone quiet, or
-                cannot be read, gets a mark. */}
-            <span className="flex items-center justify-end gap-2 text-right text-note">
-              {m.box ? (
-                <span className="text-muted-foreground">the control plane</span>
-              ) : m.online === true ? (
-                <span className="text-muted-foreground">online</span>
-              ) : m.online === null ? (
-                <span className="text-muted-foreground">{LINK_UNKNOWN}</span>
-              ) : (
-                <>
-                  <Pulse on={false} tone="muted" />
-                  <span className="text-warning-ink">last heard {since(m.lastSeenAgo)}</span>
-                </>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className={FOOT}>
-        A job picks its runner by labels. A Mac switched on in Settings takes the jobs that ask for
-        its labels. Linux and Windows runners are not built yet.
-      </p>
-    </TableSection>
-  )
-}
-
-function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
-  const { d, registered } = f
-  return (
-    <Board
-      title="Registered with GitHub"
-      span={6}
-      aside={d.canListRunners ? <span className={NOTE}>read</span> : undefined}
-    >
-      {d.canListRunners ? (
-        registered.length === 0 ? (
-          <p className={CAPTION}>No self-hosted runner is registered on any watched repository.</p>
-        ) : (
-          <ul className={LIST}>
-            {registered.map((r) => (
-              <li key={r.name} className={ROW}>
-                <Pulse
-                  on={r.status === 'online'}
-                  tone={r.busy ? 'accent' : r.status === 'online' ? 'ok' : 'muted'}
-                />
-                <span className={ROW_MAIN}>{r.name}</span>
-                <span className={ROW_SIDE}>
-                  {r.os} · {r.busy ? 'busy' : r.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )
-      ) : (
-        <p className="m-0 text-ui">
-          The token this page reads GitHub with may not list a repository's runners. The runners
-          this box starts are listed above, and each removes itself from GitHub after its job.
-        </p>
-      )}
-      {d.canListRunners && (
-        <p className={CAPTION}>
-          {d.registered
-            .slice(0, 4)
-            .map((r) => `${r.repo}: ${accessWord(r.access)}`)
-            .join(' · ')}
-        </p>
-      )}
-    </Board>
-  )
-}
-
-function HowARunnerHereWorksBoard() {
-  return (
-    <Board title="How a runner here works" span={12}>
-      <ul className="m-0 grid list-none gap-x-6 gap-y-3 p-0 text-ui text-muted-foreground sm:grid-cols-2 [&_b]:text-foreground">
-        <li>
-          <b className="font-semibold">Per job, then gone.</b> GitHub tells the box when a job that
-          asks for <span className={MONO}>self-hosted</span> is queued. The box registers a one-job
-          runner on that repository and hands it to a machine with matching labels. The runner takes
-          one job and removes itself.
-        </li>
-        <li>
-          <b className="font-semibold">Through the agent.</b> The machine's agent downloads GitHub's
-          runner, checks its digest, and runs it as the logged-in account, so a job sees the Xcode
-          and Homebrew that account has. The box moves every machine to the newest runner release by
-          itself.
-        </li>
-        <li>
-          <b className="font-semibold">Never a pull request.</b> A job runs with the account's own
-          rights on that machine. Only a run started by a push, by hand, on a schedule or by a
-          release gets a runner, and never one whose code comes from a fork. While any other job of
-          a repository waits, no runner starts for that repository.
-        </li>
-        <li>
-          <b className="font-semibold">One token per runner.</b> Registering a runner needs{' '}
-          <span className={MONO}>administration: write</span>. Only root on the box mints a token
-          with it, for one repository, and revokes it in the same step.
-        </li>
-      </ul>
-      <p className={FOOT}>
-        <Ext
-          href="https://docs.github.com/en/actions/hosting-your-own-runners"
-          className="text-foreground"
+    <Section
+      title="Your computers"
+      aside={
+        <Link
+          to="/settings"
+          search={{ tab: 'machines' }}
+          className="relative font-medium text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground hover:no-underline"
         >
-          GitHub's self-hosted runner docs
-        </Ext>{' '}
-        explain labels and just-in-time runners.
+          Turn on or off
+        </Link>
+      }
+    >
+      {!here.configured && (
+        <p className="m-0 text-muted-foreground text-ui">
+          Daedalus is not connected to GitHub yet. Connect it in{' '}
+          <Link to="/settings" search={{ tab: 'accounts' }} className="text-foreground">
+            Settings, Accounts
+          </Link>
+          .
+        </p>
+      )}
+      <Rows label="Your computers">
+        {d.machines.map((m) => {
+          const t = here.machines.find((x) => x.id === m.id)
+          const now = t === undefined ? null : ready(t)
+          return (
+            <Row
+              key={m.id}
+              face={<Face icon={FACE[m.os] ?? Monitor} />}
+              name={t?.name ?? m.name}
+              what={
+                t === undefined
+                  ? osWord(m.os)
+                  : [
+                      osWord(m.os),
+                      t.parallel === 1 ? 'one job at a time' : `${num(t.parallel)} jobs at a time`,
+                      t.report?.user == null ? null : `as ${t.report.user}`,
+                      t.report?.version == null
+                        ? null
+                        : `runner ${t.report.version.replace(/^v/, '')}`,
+                    ]
+                      .filter((x) => x !== null)
+                      .join(', ')
+              }
+              value={
+                <>
+                  <Dot state={now?.state ?? 'off'} />
+                  {now?.word ?? cannot(m)}
+                </>
+              }
+            />
+          )
+        })}
+      </Rows>
+      {here.pass.notes.map((n) => (
+        <p key={n} className="m-0 text-ui">
+          {n}
+        </p>
+      ))}
+      <p className="explain">
+        GitHub tells Daedalus when a job waits for one of your computers. The computer gets a runner
+        for that one job, and it is gone after it. It runs as the person signed in there, so it sees
+        what they installed. A pull request and code from a copy of the project never get one.
       </p>
-    </Board>
+    </Section>
+  )
+}
+
+/** Only a Mac can take jobs so far. */
+const cannot = (m: Machine): string => (m.os === 'macos' ? 'Turned off' : 'Not possible yet')
+
+const OS_GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,10rem)_5rem_6rem_6rem_minmax(0,1fr)]',
+  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-y-0.5',
+)
+const WIDE = '@max-[40rem]/table:hidden'
+
+function StillThere({ d }: { d: Runners }) {
+  const jobs = d.demand.reduce((n, x) => n + x.jobs, 0)
+  const minutes = d.demand.reduce((n, x) => n + x.minutes, 0)
+  return (
+    <Section
+      title="What GitHub still runs for you"
+      aside={`${num(jobs)} jobs, ${num(minutes)} min in 30 days`}
+    >
+      <ul className={TABLE} aria-label="Jobs at GitHub by system">
+        <li className={cn(OS_GRID, TABLE_HEAD, WIDE)}>
+          <span>They ask for</span>
+          <span className="text-right">Jobs</span>
+          <span className="text-right">Minutes</span>
+          <span className="text-right">Workflows</span>
+          <span>Could run on</span>
+        </li>
+        {d.demand.map((x) => {
+          const could = d.machines.filter((m) => m.os === x.os)
+          return (
+            <li key={x.os} className={cn(OS_GRID, TABLE_ROW)}>
+              <span className="font-semibold">{osWord(x.os)}</span>
+              <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{num(x.jobs)}</span>
+              <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{num(x.minutes)}</span>
+              <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{num(x.workflows)}</span>
+              <span className="hidden text-right text-muted-foreground tabular-nums @max-[40rem]/table:block">
+                {`${num(x.jobs)} jobs, ${num(x.minutes)} min`}
+              </span>
+              <span className="min-w-0 text-muted-foreground @max-[40rem]/table:col-span-2">
+                {could.length === 0
+                  ? 'None of yours'
+                  : could
+                      .map((m) =>
+                        m.online === false && m.lastSeenAgo !== null
+                          ? `${m.name}, last seen ${since(m.lastSeenAgo)}`
+                          : m.name,
+                      )
+                      .join(', ')}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </Section>
+  )
+}
+
+function HowToAsk({ d }: { d: Runners }) {
+  return (
+    <Section title="What a job asks with">
+      <Facts
+        list
+        rows={d.machines.map((m) => ({
+          k: m.name,
+          v: <span className={MONO}>{m.labels.join(', ')}</span>,
+        }))}
+      />
+      <p className="m-0 text-muted-foreground text-ui">
+        In the file: <span className={MONO}>runs-on: [self-hosted, macOS, ARM64]</span>.{' '}
+        <Out href="https://docs.github.com/en/actions/hosting-your-own-runners">
+          GitHub on runners
+        </Out>
+      </p>
+    </Section>
+  )
+}
+
+function Known({ d }: { d: Runners }) {
+  const known = d.registered.flatMap((r) => r.runners.map((x) => ({ ...x, repo: r.repo })))
+  return (
+    <Section title="Known to GitHub">
+      {known.length > 0 ? (
+        <Facts
+          list
+          rows={known.map((r) => ({
+            k: `${r.name}, for ${r.repo}`,
+            v: r.busy ? 'At work' : r.status === 'online' ? 'Ready' : 'Not there',
+          }))}
+        />
+      ) : (
+        <p className="m-0 text-muted-foreground text-ui">
+          {d.canListRunners
+            ? 'None now. One is there only while it does its job.'
+            : 'GitHub does not let Daedalus see this list. Each runner takes itself off it after its job.'}
+        </p>
+      )}
+    </Section>
   )
 }
