@@ -11,6 +11,14 @@ generated from the action declarations and call the controller through
 `ui/src/lib/operation.ts`. Streams, redirects, files, phone calls and webhooks
 keep their own HTTP contracts.
 
+## Without the server
+
+`ui/src/lib/client/link.ts` holds how the page stands with the server, and only
+`look` in `ui/src/lib/operation.ts` moves it. The two apps keep the answers of the
+actions declared `.keep()`; a browser keeps none, and `ui/public/sw.js` shows our
+own page there. That worker serves nothing else, so it cannot serve an old
+version. Changes are refused while the server is away and never sent later.
+
 ## Test protocol
 
 The fixture answers same-origin GET /operations/bootstrap with version 1,

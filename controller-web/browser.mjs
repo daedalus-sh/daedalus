@@ -23,6 +23,7 @@ try {
   const answers = {
     'shell.shell': { theme, site, engineOverride: false, modules: [] },
     'shell.login_shell': { theme, site },
+    'modules.tabs': { categories: {} },
     'profile.account': null,
     'apps.list': { apps: [], external: [], offboxStatus: [], applyStatus: null },
     'site.site_edit': { changes: [], moduleChanges: [] },
@@ -62,7 +63,7 @@ try {
     }
     if (path.startsWith('/assets/') || path === '/icon.svg' || path === '/icon.png')
       return route.fulfill({ path: join(dist, path) })
-    if (['/', '/apps', '/profile'].includes(path))
+    if (['/', '/apps', '/profile', '/access/sign-in'].includes(path))
       return route.fulfill({ path: join(dist, 'index.html') })
     return route.fulfill({ status: 404 })
   })
@@ -82,15 +83,17 @@ try {
   await page.reload()
   await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
   for (const [mode, message] of [
-    ['offline-shell', 'unavailable'],
-    ['down', 'unavailable'],
-    ['stale', 'Reload before'],
-    ['expired', 'Sign in to continue'],
+    ['offline-shell', 'The server did not answer this'],
+    ['down', 'The server does not answer'],
+    ['stale', 'Daedalus was updated'],
   ]) {
     state = mode
     await page.reload()
     await page.getByText(message, { exact: false }).first().waitFor()
   }
+  state = 'expired'
+  await page.reload()
+  await page.waitForURL('**/access/sign-in')
   assert.deepEqual(errors, [])
   console.log('Login, icon, profile, theme round trip, mobile reload and startup failures passed')
 } finally {
