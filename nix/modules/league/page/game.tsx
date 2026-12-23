@@ -1,13 +1,19 @@
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
 import { CAPTION, SUB } from '@daedalus/ui/components/tokens'
 import { Chip, Measures, Trend } from '@daedalus/ui/components/viz'
-import type { GameDetail } from './read'
 import { cn } from '@daedalus/ui/lib/cn'
 import { compact, duration, num } from '@daedalus/ui/lib/format'
 import type { BoardTeam } from './board'
 import { ChampIcon, Items, KdaCell } from './parts'
 import { JsonFold } from './raw'
+import type { GameDetail } from './read'
 
 // One game, opened in place under its row: the final scoreboard out of the
 // match history's record, the game second by second when the agent kept it,

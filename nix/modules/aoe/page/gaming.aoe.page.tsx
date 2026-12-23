@@ -1,6 +1,7 @@
 import { When } from '@daedalus/ui/components/ago'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
 import { usePoll } from '@daedalus/ui/components/poll'
+import { ScreenBoard } from '@daedalus/ui/components/screen-board'
 import { ServiceHead } from '@daedalus/ui/components/service-head'
 import {
   CELL_NAME,
@@ -13,7 +14,6 @@ import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Chip, Facts, type Tone } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { ago, bytes, compact } from '@daedalus/ui/lib/format'
-import { ScreenBoard } from '@daedalus/ui/components/screen-board'
 import { Fragment, useState } from 'react'
 import { clockText } from './analysis'
 import { GameBoards } from './game'

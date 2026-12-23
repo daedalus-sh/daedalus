@@ -1,12 +1,18 @@
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
 import { CAPTION } from '@daedalus/ui/components/tokens'
 import { Board, Chip, Measures, Progress } from '@daedalus/ui/components/viz'
-import type { LeagueMachine } from './read'
 import { num } from '@daedalus/ui/lib/format'
 import { rankedQueues, title } from './board'
-import { queueName } from './summary'
 import { ChampIcon, ProfileIcon } from './parts'
+import type { LeagueMachine } from './read'
+import { queueName } from './summary'
 
 // What the client says before a game: champion select, the queue, and the
 // account. Riot's shapes, read defensively — a field that is not there is a

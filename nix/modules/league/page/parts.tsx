@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { Chip } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
+import { useState } from 'react'
 import { championIcon, itemIcon, profileIcon } from './board'
 import { kda } from './form'
 

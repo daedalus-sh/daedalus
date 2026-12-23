@@ -1,17 +1,23 @@
-import { Fragment, useState } from 'react'
 import { When } from '@daedalus/ui/components/ago'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
 import { CAPTION } from '@daedalus/ui/components/tokens'
 import { Board, Chip, Measures } from '@daedalus/ui/components/viz'
-import type { GameDetail, GameListItem } from './read'
 import { cn } from '@daedalus/ui/lib/cn'
 import { compact, duration, num } from '@daedalus/ui/lib/format'
+import { Fragment, useState } from 'react'
 import { finished, form } from './form'
-import { fetchLeagueGameFn } from './server'
 import { GameView } from './game'
 import { modeName } from './live'
 import { ChampIcon, KdaCell, kda, Result } from './parts'
+import type { GameDetail, GameListItem } from './read'
+import { fetchLeagueGameFn } from './server'
 
 // The games the client lists and the agent kept, newest first: how the
 // recent ones went, and each one opened in place.

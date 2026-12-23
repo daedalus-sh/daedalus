@@ -1,13 +1,13 @@
-import { useState } from 'react'
 import { Ago } from '@daedalus/ui/components/ago'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
 import { CELL_MONO, CELL_NAME, TABLE, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
 import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Button } from '@daedalus/ui/components/ui/button'
 import { Board, Chip } from '@daedalus/ui/components/viz'
-import type { LeagueKey, LeagueMachine } from './read'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, num } from '@daedalus/ui/lib/format'
+import { useState } from 'react'
+import type { LeagueKey, LeagueMachine } from './read'
 import { fetchLeagueKeyFn } from './server'
 
 // Everything the agent pushed, by key, grouped by what it is about: the raw

@@ -1,11 +1,17 @@
 import { Ago } from '@daedalus/ui/components/ago'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
-import { CELL_NAME, CELL_SUB, TABLE, TABLE_HEAD, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
+import {
+  CELL_NAME,
+  CELL_SUB,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW_DENSE,
+} from '@daedalus/ui/components/table'
 import { CAPTION, MONO } from '@daedalus/ui/components/tokens'
 import { Board, Chip, Measures } from '@daedalus/ui/components/viz'
 import { compact, duration, num } from '@daedalus/ui/lib/format'
-import type { LivePlayer, LiveSummary, LiveTeam } from './summary'
 import { ChampIcon, Items, KdaCell } from './parts'
+import type { LivePlayer, LiveSummary, LiveTeam } from './summary'
 
 // The game being played, from the game's own API, read every second: both
 // teams as the scoreboard (Tab) shows them, the active player's champion,
