@@ -56,15 +56,17 @@ export function Row({
   /** The names of its list are short: the rest gets the room. */
   tight?: boolean
 }) {
+  // With a second line everything stands on the first.
+  const row = cn(ROW, more !== undefined && 'items-start py-2')
   const inner = (
     <>
       {face}
-      <span className={cn('min-w-0 flex-1', more !== undefined && 'py-2 max-rail:py-0')}>
+      <span className={cn('min-w-0 flex-1', more !== undefined && 'pt-[5px] max-rail:pt-0')}>
         <span className="flex min-w-0 items-baseline gap-3.5 max-rail:block">
           <b
             className={cn(
               'flex-none truncate font-semibold max-rail:block max-rail:w-auto',
-              tight ? 'w-[88px]' : 'w-[136px] @min-[44rem]/board:w-[220px]',
+              tight ? 'w-[72px]' : 'w-[136px] @min-[44rem]/board:w-[220px]',
             )}
           >
             {name}
@@ -74,33 +76,48 @@ export function Row({
           </span>
         </span>
         {more !== undefined && (
-          <span className="block pl-[150px] @min-[44rem]/board:pl-[234px] text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pl-0">
+          <span
+            className={cn(
+              'block text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pl-0',
+              tight ? 'pl-[86px]' : 'pl-[150px] @min-[44rem]/board:pl-[234px]',
+            )}
+          >
             {more}
           </span>
         )}
       </span>
       {value !== undefined && value !== null && (
-        <span className="flex flex-none items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums max-rail:text-ui">
+        <span
+          className={cn(
+            'flex flex-none items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums max-rail:text-ui',
+            more !== undefined && 'mt-[5px] max-rail:mt-0',
+          )}
+        >
           {value}
         </span>
       )}
     </>
   )
-  const leads = <ChevronRight aria-hidden="true" className="-ml-1 size-4 flex-none text-faint" />
+  const leads = (
+    <ChevronRight
+      aria-hidden="true"
+      className={cn('-ml-1 size-4 flex-none text-faint', more !== undefined && 'mt-2')}
+    />
+  )
   return (
     <li className="border-border border-t first:border-t-0">
       {to != null ? (
-        <Link {...to} activeProps={{}} data-row="" className={ROW}>
+        <Link {...to} activeProps={{}} data-row="" className={row}>
           {inner}
           {leads}
         </Link>
       ) : onClick !== undefined ? (
-        <button type="button" data-row="" className={ROW} onClick={onClick}>
+        <button type="button" data-row="" className={row} onClick={onClick}>
           {inner}
           {leads}
         </button>
       ) : (
-        <div className={cn(ROW, 'cursor-default before:hidden')}>{inner}</div>
+        <div className={cn(row, 'cursor-default before:hidden')}>{inner}</div>
       )}
     </li>
   )

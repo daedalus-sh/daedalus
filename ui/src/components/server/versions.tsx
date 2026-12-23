@@ -7,7 +7,7 @@ import { num } from '../../lib/format'
 import { dayOf, timeOf } from '../../lib/home'
 import { dateOf, findsPin, type Pin, pinsOf } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
-import { Find, More } from '../cut'
+import { Find, useCut } from '../cut'
 import { Face, NoRows, Row, Rows } from '../home/rows'
 import { IconTile } from '../icon-tile'
 import { UpdateControl } from '../image-update'
@@ -88,7 +88,7 @@ function System({
   const support = supportSays(answer)
   const waits = runs !== null && runs !== d.nixos.kernel
   return (
-    <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[52rem]/page:grid-cols-1">
+    <div className="grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
       <Section title="Daedalus" place="server/updates/all#Daedalus">
         <Rows label="Daedalus">
           <Row
@@ -197,9 +197,8 @@ function Table({
   setOpen: (k: string | null) => void
 }) {
   const [q, setQ] = useState('')
-  const [all, setAll] = useState(false)
   const found = pins.filter((p) => findsPin(p, q))
-  const list = all || q !== '' ? found : found.slice(0, MANY)
+  const { shown: list, more } = useCut(found, MANY, q !== '')
   const newer = pins.filter((p) => p.behind).length
   const i = list.findIndex((p) => p.key === open)
   const at = list[i]
@@ -254,7 +253,7 @@ function Table({
       {list.length === 0 && (
         <p className="m-0 py-8 text-body text-muted-foreground">Nothing here is called that.</p>
       )}
-      <More shown={list.length} total={found.length} onAll={() => setAll(true)} />
+      {more}
       {at !== undefined && (
         <SidePanel
           title={at.name}

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { Happened } from '../../host/controller/generated'
 import { cn } from '../../lib/cn'
 import { DASH, duration, num } from '../../lib/format'
@@ -6,7 +5,7 @@ import { dayOf, lineOf, timeOf } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { RestartControl } from '../../modules/system/view/restart'
-import { More } from '../cut'
+import { useCut } from '../cut'
 import { NoRows } from '../home/rows'
 import { ServerPage } from '../parts'
 import { useNow } from '../poll'
@@ -32,7 +31,7 @@ export function Nixos() {
     <ServerPage page="/server/nixos" state={<RunsLine />}>
       <MadeOf of="system" />
       <div className="flex flex-col gap-11">
-        <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[52rem]/page:grid-cols-1">
+        <div className="grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
           <Section title="Now" place="server/system/nixos#Now">
             <Facts
               list
@@ -107,10 +106,9 @@ function States({
   all: { id: number; date: string; current: boolean }[]
   now: number
 }) {
-  const [more, setMore] = useState(false)
   const modules = useModules()
   const events = useManyEvents().value?.events ?? []
-  const list = more ? all : all.slice(0, FEW)
+  const { shown: list, more } = useCut(all, FEW)
   return (
     <>
       <ul className={TABLE} aria-label="Go back to">
@@ -127,7 +125,7 @@ function States({
             <li key={g.id} className={cn(TABLE_ROW, GRID, 'items-center')}>
               <span className={cn(CELL_NAME, 'tabular-nums')}>{g.id}</span>
               <span className={cn(CELL_QUIET, 'truncate max-rail:order-3')}>
-                {why ?? (g.current ? 'Runs now' : '')}
+                {why ?? 'Built again'}
               </span>
               <span className={cn(CELL_QUIET, 'text-right max-rail:text-left')}>
                 {Number.isFinite(at) ? `${dayOf(at, now)}, ${timeOf(at)}` : g.date}
@@ -144,7 +142,7 @@ function States({
           )
         })}
       </ul>
-      <More shown={list.length} total={all.length} onAll={() => setMore(true)} />
+      {more}
       <p className="sr-only">{`${num(all.length)} on the disk`}</p>
     </>
   )

@@ -347,7 +347,7 @@ function Reader({
               {`${view === 'repeats' ? 'In the newest ' : ''}${num(picks.length > 0 ? shown.length : lines.length)}${total !== null && total > lines.length ? ` of ${compact(total)}` : ''} lines`}
               {before !== 'none' && (
                 <Button variant="ghost" size="sm" disabled={before === 'reading'} onClick={older}>
-                  {before === 'reading' ? 'Reading…' : 'Show older'}
+                  Show older
                 </Button>
               )}
             </p>

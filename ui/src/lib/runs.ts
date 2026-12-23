@@ -1,4 +1,5 @@
 import type { Run, RunState } from '../host/controller/generated'
+import { called } from './called'
 import { duration, since, until } from './format'
 
 // Everything that runs, in words.
@@ -9,9 +10,9 @@ export const RUN_FILTERS: readonly { value: RunFilter; label: string }[] = [
   { value: 'apps', label: 'Apps' },
   { value: 'helper', label: 'Helpers' },
   { value: 'always', label: 'Always on' },
-  { value: 'scheduled', label: 'By the clock' },
+  { value: 'scheduled', label: 'Timed' },
   { value: 'start', label: 'At start' },
-  { value: 'deploy', label: 'After a deploy' },
+  { value: 'deploy', label: 'Deploys' },
 ]
 
 export const STATE: Record<RunState, string> = {
@@ -24,8 +25,16 @@ export const STATE: Record<RunState, string> = {
   failed: 'Failed',
 }
 
-export const runName = (r: Run): string =>
-  r.container ?? r.id.replace(/\.(service|timer)$/, '').replace(/^podman-/, '')
+export const runName = (r: Run): string => called(r.container ?? r.id)
+
+/** What it is for. A container says only the name of its unit, so there it is what it belongs to. */
+export function runFor(r: Run): string {
+  if (r.container === null && r.says !== r.id)
+    return r.says.replace(/^Claude Code session .*/, 'A session of Claude Code')
+  if (r.owner === null) return 'Nothing claims it'
+  if (r.owner.kind === 'app') return 'An app of yours'
+  return r.owner.name === runName(r) ? 'A service' : `Part of ${r.owner.name}`
+}
 
 export const isRun = (r: Run, f: RunFilter): boolean =>
   f === 'all' || (f === 'apps' ? r.owner?.kind === 'app' && r.kind === 'always' : r.kind === f)
