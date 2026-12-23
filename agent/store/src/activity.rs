@@ -177,6 +177,8 @@ mod tests {
         assert_eq!(acted.ended_at, None);
         // Older than the update's own start: nothing.
         assert_eq!(reader.activity(1_767_323_045, 9).unwrap(), vec![]);
+        // Windows deletes no open file.
+        drop((reader, s));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
