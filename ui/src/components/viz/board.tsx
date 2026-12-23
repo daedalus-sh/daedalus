@@ -69,7 +69,9 @@ export function Section({
           <ExplainToggle className="-my-1 hidden group-has-[.explain]/board:inline-flex" />
         </h2>
         {aside !== undefined && (
-          <div className="min-w-0 text-ui text-muted-foreground tabular-nums">{aside}</div>
+          <div className="min-w-0 text-muted-foreground text-ui tabular-nums max-rail:has-[input]:order-last max-rail:has-[input]:mt-2 max-rail:has-[input]:w-full">
+            {aside}
+          </div>
         )}
         {note !== undefined && (
           <div className="basis-full text-subdued text-ui">
