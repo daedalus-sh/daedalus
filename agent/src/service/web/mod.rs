@@ -3,6 +3,7 @@
 mod access;
 pub(crate) mod activity;
 mod boards;
+pub(crate) mod broke;
 mod compose;
 mod connectivity;
 pub(crate) mod copies;

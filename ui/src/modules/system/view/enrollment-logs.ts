@@ -5,20 +5,20 @@ import type { LogNeighbour } from '../../../components/logs'
 export const ENROLLMENT: readonly LogNeighbour[] = [
   {
     source: { container: 'daedalus-vpn' },
-    label: 'VPN broker',
-    role: 'enrollment peer changes',
+    label: 'New devices, VPN',
+    role: 'daedalus-vpn: lets a new device in',
     note: 'Check here if a device cannot join the VPN or a removed device still has a peer.',
   },
   {
     source: { unit: 'daedalus-vpn-key.service' },
-    label: 'VPN broker binding',
-    role: 'prepare provider access',
+    label: 'New devices, its key',
+    role: 'what the VPN is changed with',
     note: 'Check here when the broker fails to start after a provider credential change.',
   },
   {
     source: { unit: 'avahi-daemon.service' },
-    label: 'Avahi',
-    role: 'LAN enrollment discovery',
+    label: 'New devices, at home',
+    role: 'Avahi: how one finds the server',
     note: 'Check for announcement conflicts if a new device cannot find the controller on the LAN.',
   },
 ]

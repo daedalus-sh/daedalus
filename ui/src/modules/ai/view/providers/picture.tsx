@@ -1,0 +1,217 @@
+import { Link } from '@tanstack/react-router'
+import { Globe, Monitor } from 'lucide-react'
+import { DEVICE_ICON } from '../../../../components/shell/open'
+import { Dot } from '../../../../components/viz'
+import { cn } from '../../../../lib/cn'
+import { num } from '../../../../lib/format'
+import { type Part, partById } from '../../../../lib/hardware/catalog'
+import { PARTS } from '../../../system/view/shared'
+import type { Answerer, Job } from './jobs'
+
+// Who does what: each job with a line to the computer that answers it. The more it is asked, the
+// thicker the line; a dashed one leads to a computer that is asleep.
+
+const ROW = 46
+/** The least room a computer takes. */
+const SPOT = 118
+
+export type Seen = { says: string; policy?: { hardware?: { case?: string } } | undefined }
+
+/** Where each computer stands: at the middle of its jobs, and none over another. */
+function places(of: Answerer[]) {
+  const total = of.reduce((n, a) => n + a.jobs.length, 0)
+  const height = Math.max(total * ROW, of.length * SPOT)
+  // With fewer jobs than room, the jobs stand in the middle of it.
+  let y = (height - total * ROW) / 2
+  const at = of.map((a) => {
+    const first = y
+    y += a.jobs.length * ROW
+    return { a, first, mid: (first + y) / 2 }
+  })
+  let low = height - SPOT / 2
+  for (const p of [...at].reverse()) {
+    p.mid = Math.min(p.mid, low)
+    low = p.mid - SPOT
+  }
+  let top = SPOT / 2
+  for (const p of at) {
+    p.mid = Math.max(p.mid, top)
+    top = p.mid + SPOT
+  }
+  return { at, height }
+}
+
+export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string, Seen> }) {
+  const { at, height } = places(of)
+  const most = Math.max(1, ...of.flatMap((a) => a.jobs.map((j) => j.asked ?? 0)))
+  return (
+    <>
+      <div
+        className="grid grid-cols-[290px_minmax(60px,1fr)_minmax(0,300px)] gap-x-4 @max-[52rem]/page:grid-cols-[250px_minmax(40px,1fr)_230px] @max-[38rem]/page:hidden"
+        style={{ height }}
+      >
+        <ul className="relative m-0 list-none p-0" aria-label="What AI does">
+          {at.flatMap(({ a, first }) =>
+            a.jobs.map((j, i) => (
+              <li
+                key={`${a.key} ${j.key}`}
+                className="absolute inset-x-0 flex h-[46px] items-center"
+                style={{ top: first + i * ROW }}
+              >
+                <JobLine job={j} awake={a.awake} />
+              </li>
+            )),
+          )}
+        </ul>
+        <svg
+          viewBox={`0 0 100 ${String(height)}`}
+          preserveAspectRatio="none"
+          className="h-full w-full fill-none"
+          aria-hidden="true"
+        >
+          {at.flatMap(({ a, first, mid }) =>
+            a.jobs.map((j, i) => {
+              const y = first + (i + 0.5) * ROW
+              return (
+                <path
+                  key={`${a.key} ${j.key}`}
+                  d={`M0 ${String(y)} C55 ${String(y)} 45 ${String(mid)} 100 ${String(mid)}`}
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinecap="round"
+                  className={a.awake ? 'stroke-(--chart-1)' : 'stroke-faint'}
+                  strokeWidth={a.awake ? 1.5 + ((j.asked ?? 0) / most) * 5 : 1}
+                  strokeDasharray={a.awake ? undefined : '3 4'}
+                />
+              )
+            }),
+          )}
+        </svg>
+        <div className="relative">
+          {at.map(({ a, mid }) => (
+            <div
+              key={a.key}
+              className="absolute inset-x-0 flex -translate-y-1/2 items-center"
+              style={{ top: mid }}
+            >
+              <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* On a phone each computer comes first, then what it does. */}
+      <div className="hidden flex-col gap-8 @max-[38rem]/page:flex">
+        {of.map((a) => (
+          <section key={a.key} aria-label={a.name}>
+            <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
+            <ul className="m-0 mt-3 list-none p-0">
+              {a.jobs.map((j) => (
+                <li
+                  key={j.key}
+                  className="flex min-h-[54px] items-center border-border border-t last:border-b"
+                >
+                  <JobLine job={j} awake={a.awake} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function JobLine({ job: j, awake }: { job: Job; awake: boolean }) {
+  return (
+    <div className="flex w-full min-w-0 items-center gap-3" title={j.title}>
+      <span
+        className={cn(
+          'grid size-8 flex-none place-items-center rounded-[23%] bg-raised',
+          awake ? 'text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        <j.icon size={17} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1 leading-[1.35]">
+        <b className="block truncate text-ui font-semibold text-foreground">{j.name}</b>
+        <span className="block truncate text-note text-muted-foreground">{j.model}</span>
+      </span>
+      <span className="flex-none text-note text-muted-foreground tabular-nums">
+        {awake ? j.asked !== null && num(j.asked) : 'No answer'}
+      </span>
+    </div>
+  )
+}
+
+function photoOf(a: Answerer, seen: Seen | undefined): Part['photo'] {
+  if (a.machine === null) return null
+  if (a.machine.machine === 'box') return PARTS.case.photo
+  return partById(seen?.policy?.hardware?.case)?.photo ?? null
+}
+
+function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
+  const m = a.machine
+  const photo = photoOf(a, seen)
+  const Icon = m === null ? Globe : (DEVICE_ICON[m.os] ?? Monitor)
+  const loaded = m?.models.filter((x) => x.loaded !== null) ?? []
+  const gb = loaded.reduce((n, x) => n + (x.sizeGb ?? 0), 0)
+  return (
+    <div className="flex min-w-0 items-center gap-5">
+      <span className="grid w-[96px] flex-none place-items-center max-rail:w-16">
+        {photo !== null ? (
+          <img
+            src={photo.src}
+            width={photo.width}
+            height={photo.height}
+            alt=""
+            className={cn('h-auto max-h-24 w-auto max-w-full', !a.awake && 'opacity-45 grayscale')}
+          />
+        ) : (
+          <Icon
+            strokeWidth={1}
+            aria-hidden="true"
+            className={cn(
+              'size-[72px] max-rail:size-14',
+              a.awake ? 'text-foreground' : 'text-faint',
+            )}
+          />
+        )}
+      </span>
+      <div className="min-w-0">
+        <p className="m-0 truncate text-[1.0625rem] font-semibold text-foreground">
+          {m === null ? (
+            a.name
+          ) : (
+            <Link
+              to="/c/$category"
+              params={{ category: 'ai' }}
+              search={{ tab: 'providers', machine: m.id }}
+              hash="models"
+              className="text-inherit no-underline hover:underline"
+            >
+              {a.name}
+            </Link>
+          )}
+        </p>
+        <p className="m-0 mt-0.5 flex items-center gap-2 text-muted-foreground text-ui">
+          {m === null ? (
+            'Outside the house'
+          ) : (
+            <>
+              <Dot state={a.awake ? 'ok' : 'off'} />
+              <span className="min-w-0">
+                {a.awake ? 'Awake' : (seen?.says ?? 'Asleep').replace(/\.$/, '')}
+              </span>
+            </>
+          )}
+        </p>
+        {loaded.length > 0 && (
+          <p className="m-0 mt-0.5 text-muted-foreground text-note tabular-nums">
+            {loaded.length === 1 ? '1 model ready' : `${num(loaded.length)} models ready`}
+            {gb > 0 && `, ${num(gb, 1)} GB`}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}

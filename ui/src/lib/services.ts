@@ -1,4 +1,4 @@
-import type { LogSource } from './log-source'
+import type { Stream } from './log-source'
 
 // What people use, one by one: each has its own page at /services/<id>. A module can hold several (the
 // `tv` module runs Jellyfin and Radarr), and a page the modules bring can too (`option` picks one).
@@ -20,7 +20,7 @@ export type Service = {
   /** Its own address in the module, where the module has several. */
   web?: string
   /** Where its lines are, for what is not a container. */
-  logs?: LogSource
+  logs?: Stream
   words?: string
   /** Its picture, where its page brings one. */
   logo?: string

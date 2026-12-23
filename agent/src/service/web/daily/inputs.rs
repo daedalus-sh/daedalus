@@ -408,6 +408,7 @@ pub(super) const SPECS: &[Spec] = &[
             "/firing",
             "/pending",
             "/active",
+            "/watches",
             "/byFolder",
             "/grafana",
             "/delivery/contactPoints",

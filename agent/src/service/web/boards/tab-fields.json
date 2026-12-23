@@ -448,7 +448,8 @@
       "mail",
       "mcp",
       "pending",
-      "rules"
+      "rules",
+      "watches"
     ],
     "metric": "alert-mail",
     "inputs": [

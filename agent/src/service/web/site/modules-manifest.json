@@ -2,7 +2,7 @@
   {
     "id": "ai",
     "label": "AI",
-    "lede": "The machines that provide models, the gateway that publishes them, and what calls it.",
+    "lede": "Which computer answers what, how much it is asked and by whom.",
     "order": 10,
     "section": "Services",
     "boardSpans": [
@@ -14,7 +14,7 @@
     "tabs": [
       {
         "id": "providers",
-        "label": "Providers",
+        "label": "Overview",
         "probe": "lemonade",
         "boardSpans": [
           12,
@@ -26,7 +26,7 @@
       },
       {
         "id": "gateway",
-        "label": "Gateway",
+        "label": "Requests",
         "probe": "litellm",
         "boardSpans": [
           12,
@@ -536,7 +536,7 @@
       },
       {
         "id": "pools",
-        "label": "Pools",
+        "label": "Overview",
         "boardSpans": [
           6,
           6,
@@ -640,7 +640,7 @@
     "tabs": [
       {
         "id": "postgres",
-        "label": "Postgres",
+        "label": "Databases",
         "boardSpans": [
           8,
           4,
@@ -650,7 +650,7 @@
       },
       {
         "id": "garage",
-        "label": "Object storage",
+        "label": "Files",
         "boardSpans": [
           8,
           4,

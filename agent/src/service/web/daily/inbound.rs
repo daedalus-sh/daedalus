@@ -24,7 +24,8 @@ pub(super) fn project(data: &mut Value, time: Daily, p: Projection, history: Lin
     let tx: BTreeMap<_, _> = p.bars("tx").into_iter().collect();
     let seen: BTreeMap<_, _> = p.bars("handshake").into_iter().collect();
     let mut peers:Vec<_>=p.peers().map(|(name,ipv4,enabled,rx)|{
- let age=seen.get(name).filter(|t|**t>0.).map(|t|(at as f64-t).max(0.));
+ // The metric is an age already; 0 is never.
+ let age=seen.get(name).copied().filter(|t|*t>0.);
  let sent=tx.get(name).copied().unwrap_or_default();
  (age.unwrap_or(f64::INFINITY),json!({"name":name,"ipv4":ipv4,"enabled":enabled,"handshakeAgo":age,"rx":rx,"tx":sent}))
  }).collect();
@@ -87,7 +88,7 @@ mod tests {
         {"metric":{"projection":"rx","name":"unused","enabled":"false","ipv4Address":"192.0.2.1","extra":"private"},"value":[1800000000,"0"]},
         {"metric":{"projection":"rx","name":"active"},"value":[1800000000,"12"]},
         {"metric":{"projection":"tx","name":"active"},"value":[1800000000,"3"]},
-        {"metric":{"projection":"handshake","name":"active"},"value":[1800000000,"1799999992"]}
+        {"metric":{"projection":"handshake","name":"active"},"value":[1800000000,"8"]}
         ]}});
         let bytes = q.project(&serde_json::to_vec(&raw).unwrap()).unwrap();
         assert!(!std::str::from_utf8(&bytes).unwrap().contains("private"));

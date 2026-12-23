@@ -54,7 +54,7 @@ export function webPublicAfter(w: ModuleWeb): boolean {
 
 /** Why a structural module stays on: its own sentence, or the one for a module with none. */
 export function structuralWhy(m: Pick<ModuleSwitch, 'why'>): string {
-  return m.why ?? 'a running box cannot do without it'
+  return m.why ?? 'the server cannot do without it'
 }
 
 /** One account on a game server's roster (core/site/file.ts `SitePlayer`). */

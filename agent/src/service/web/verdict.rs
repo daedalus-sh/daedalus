@@ -375,17 +375,12 @@ fn name(run: &Run) -> &str {
 impl Parts {
     /// Whose a published name, a container or a scrape's job is.
     fn whose(&self, name: &str) -> Option<Owner> {
-        self.published
-            .get(name)
-            .and_then(|c| self.own.container(c.as_deref()?))
-            .or_else(|| self.own.container(name))
-            .or_else(|| self.own.container(&format!("app-{name}")))
-            .or_else(|| {
-                self.switches
-                    .contains_key(name)
-                    .then(|| module(&self.own, name))
-                    .flatten()
-            })
+        whose(&self.own, &self.published, name).or_else(|| {
+            self.switches
+                .contains_key(name)
+                .then(|| module(&self.own, name))
+                .flatten()
+        })
     }
 
     fn decide(&self) -> Verdict {
@@ -850,16 +845,11 @@ async fn export<T: DeserializeOwned>(ctx: &Context, file: &str, at: &str) -> Opt
 }
 
 async fn read(ctx: &Context) -> Result<Verdict, OpError> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Published {
-        service_name: Option<String>,
-    }
     let runs = runs::list(ctx).await?;
     let own = Ownership::read(ctx).await.ok_or(OpError::Unavailable)?;
     let (switches, published, infra, jobs) = tokio::join!(
         export(ctx, "modules.json", ""),
-        export::<BTreeMap<String, Published>>(ctx, "publishing.json", "/webApps"),
+        published(ctx),
         infrastructure::read(ctx),
         export(ctx, "jobs.json", "/monitoredJobs"),
     );
@@ -883,11 +873,7 @@ async fn read(ctx: &Context) -> Result<Verdict, OpError> {
         runs,
         own,
         switches: switches.unwrap_or_default(),
-        published: published
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(name, app)| (name, app.service_name))
-            .collect(),
+        published,
         base: infra
             .iter()
             .flat_map(|i| {
@@ -908,6 +894,30 @@ async fn read(ctx: &Context) -> Result<Verdict, OpError> {
         .then_some(done.events),
     };
     Ok(parts.decide())
+}
+
+/// Published name -> the container behind it.
+pub(super) type Published = BTreeMap<String, Option<String>>;
+pub(super) async fn published(ctx: &Context) -> Published {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct App {
+        service_name: Option<String>,
+    }
+    export::<BTreeMap<String, App>>(ctx, "publishing.json", "/webApps")
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, app)| (name, app.service_name))
+        .collect()
+}
+/// Whose a published name, a container or an app is.
+pub(super) fn whose(own: &Ownership, published: &Published, name: &str) -> Option<Owner> {
+    published
+        .get(name)
+        .and_then(|c| own.container(c.as_deref()?))
+        .or_else(|| own.container(name))
+        .or_else(|| own.container(&format!("app-{name}")))
 }
 
 type Cached = Mutex<Option<(Instant, Arc<Verdict>)>>;

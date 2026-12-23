@@ -37,27 +37,6 @@ export function diskPhoto(model: string | null): DiskPhoto | null {
 }
 
 /**
- * Two shapes, two sizes, because a 3.5" drive and an M.2 stick share no
- * dimension.
- *
- * Sized to land in the same height band rather than to a common width — at
- * equal width the stick dwarfs the drive it is a fraction of, and at true
- * relative scale it would be a smudge. The platter stays the taller of the
- * two, which is the one honest thing about their proportions.
- *
- * Both are a fraction of the board rather than a fixed size, and the fraction
- * is small because the board is a third of the page: the model string beside
- * it is the longest line in the panel, and a picture that took half the width
- * would wrap "Samsung SSD 990 PRO with Heatsink 4TB" over four lines to say
- * something the reader can already see. The maximum caps it on the phone,
- * where every board is full width and a percentage would run away.
- */
-export const PHOTO_W: Record<DiskPhoto['shape'], string> = {
-  platter: 'w-[clamp(52px,18%,78px)]',
-  stick: 'w-[clamp(104px,33%,150px)]',
-}
-
-/**
  * What Seagate's class code says the drive is.
  *
  * The two letters after the capacity are the only part of the part number
@@ -171,6 +150,15 @@ export function ModelDecode({ model, segments }: { model: string; segments: Segm
  * the reading; a decode that guesses is worse than no decode, because the
  * whole point of this is checking a number before spending money on it.
  */
+/** What a person calls a drive: "Seagate IronWolf Pro, 16 TB". */
+export function diskName(model: string | null): string {
+  const s = decodeSeagate(model)
+  if (s === null)
+    return model?.replace(/^(Samsung) SSD /, '$1 ').replace(/ with Heatsink/, ',') ?? 'Disk'
+  const of = (k: string) => s.find((x) => x.key === k)?.label ?? ''
+  return `Seagate ${of('class')}, ${of('capacity')}`
+}
+
 export function decodeSeagate(model: string | null): Segment[] | null {
   if (model === null) return null
   const m = /^ST(\d+)([A-Z]{2})(\d+)(?:-(.+))?$/.exec(model)

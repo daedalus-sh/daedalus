@@ -481,18 +481,18 @@ in
         "traefik"
       ];
       fleet.structuralWhy = {
-        traefik = "every published hostname rides it";
-        pocket-id = "it gates the control plane you are reading";
-        app-db = "the cluster every app and most stacks ride";
-        pihole = "the box resolves through it, and so does the house";
-        registry = "the apps pull from it and the builder pushes to it";
-        logging = "the log pipeline the pages read";
-        monitoring = "the metrics every page reads";
-        apps = "daedalus is an app on it";
-        daedalus = "this";
-        cloudflared = "the tunnel the live hostnames answer through";
-        gatus = "the probes every tab wears as a dot";
-        healthchecks = "the dead-man pings the alerts rely on";
+        traefik = "every address is answered through it";
+        pocket-id = "it signs people in, here too";
+        app-db = "every app and most services keep their data in it";
+        pihole = "the server and the whole house ask it for names";
+        registry = "every app is stored in it and started from it";
+        logging = "every log you read here comes from it";
+        monitoring = "every figure you read here comes from it";
+        apps = "it runs all of your apps";
+        daedalus = "it is what you are reading";
+        cloudflared = "what is open to everyone comes in through it";
+        gatus = "it says what is up and what is down";
+        healthchecks = "it notices when a timed job did not run";
       };
     }
     {

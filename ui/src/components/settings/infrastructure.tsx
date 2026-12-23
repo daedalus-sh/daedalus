@@ -1,160 +1,43 @@
 import { Link } from '@tanstack/react-router'
+import { Blocks } from 'lucide-react'
 import { useState } from 'react'
+import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { providerOf, type SwitchPreview, switchPreview } from '../../lib/modules/infrastructure'
 import type { Catalog, Need, Roles } from '../../lib/operation-types'
 import { setModuleEnabledFn } from '../../server/modules'
+import { AllLink, Face, Row, Rows } from '../home/rows'
+import { PageState, SidePanel } from '../parts'
+import { useAddress } from '../server/addresses'
 import { ServiceSettingsButton } from '../service-settings'
-import { CELL_QUIET } from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
-import { OtherModules, otherModules } from './other-modules'
-import { Mono, NOTE, SECTIONS, Section } from './shared'
+import { Dot, Facts, Section } from '../viz'
+import { CannotStop, nameOf, Others, otherModules } from './other-modules'
 
-// Server › System › Who does what (wave 6.6.4): each role, its provider, its state
-// and what depends on it. A role whose dependents block without it has no
-// switch. An optional one does, and the switch first says what it takes: the
-// provider's runs and units, the dependents that would refuse, the ones that
-// would degrade. Only then can it be added to the draft, as the module switch
-// that already exists, landed by Apply. What an Apply actually restarted is
-// the Apply's own report; this is the prediction, and says so.
-//
-// Since wave 6.6.7 the tab also does what the old Settings › Modules did for
-// what no other screen covers. Every role row carries its provider's cog
-// (where its hostnames answer, whether the tunnel carries them) and, when the
-// provider is structural, why it stays. Other modules lists the switches that
-// are neither a role's provider nor a catalog entry. Apps, connectors and
-// packages are installed and removed in the catalog.
+// Server › System › Who does what: each job of the server and the one program that does it. A job
+// something cannot do without has no switch. Any other says first what stops with it and what would
+// miss it; then the switch waits for Apply.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
-
-function Dependents({ list }: { list: Need[] }) {
-  const live = list.filter((d) => d.enabled)
-  if (live.length === 0)
-    return <span className={CELL_QUIET}>Nothing that is on depends on it.</span>
-  return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-ui">
-      {live.map((d) => (
-        <li key={`${d.module}/${d.need}`} className="flex flex-wrap items-baseline gap-x-2">
-          <Mono className="text-foreground">{d.module}</Mono>
-          <Chip tone={d.missing === 'block' ? 'warn' : 'info'}>
-            {d.missing === 'block' ? 'needs it' : 'works without it'}
-          </Chip>
-          <span className="text-muted-foreground">{d.reason}</span>
-        </li>
-      ))}
-    </ul>
-  )
+const JOBS: Record<string, [job: string, does: string]> = {
+  'ai-gateway': ['AI requests', 'Sends each one to its model'],
+  database: ['Database', 'Keeps what your apps know'],
+  deployment: ['Your own apps', 'Runs them, and puts new versions live'],
+  dns: ['Names', 'Answers every name asked at home'],
+  heartbeats: ['Timed jobs', 'Notices when one did not run'],
+  ingress: ['The web door', 'Leads each address to its app'],
+  logs: ['Logs', 'Keeps every line that was written'],
+  monitoring: ['Measuring', 'Keeps every figure of the server'],
+  'object-storage': ['Files of apps', 'Keeps what they are given'],
+  'package-mirror': ['Packages', 'A copy of npm at home'],
+  probes: ['Checks', 'Asks every address if it answers'],
+  publication: ['From the internet', 'Lets others in, to what you opened'],
+  registry: ['Images', 'Keeps every app that was built'],
+  'remote-access': ['Your VPN', 'Lets you in from anywhere'],
+  'sign-in': ['Signing in', 'Knows who may come in'],
+  'vpn-egress': ['Rented exits', 'What leaves under another address'],
 }
-
-function Preview({ p, on }: { p: SwitchPreview; on: boolean }) {
-  const stops = [...p.runs.map((r) => `${r} (container)`), ...p.units.map((u) => `${u} (unit)`)]
-  return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-raised px-4.5 py-3.5 text-ui">
-      <span>
-        {on ? 'Starts' : 'Stops'}:{' '}
-        {stops.length === 0 ? (
-          <span className={CELL_QUIET}>nothing it runs</span>
-        ) : (
-          stops.join(', ')
-        )}
-      </span>
-      {p.blocking.length > 0 && (
-        <span className="text-danger-ink">
-          Refused: {p.blocking.map((d) => d.module).join(', ')} cannot stay on without it. Switch
-          those off first, or keep this on.
-        </span>
-      )}
-      {p.degrading.length > 0 && (
-        <span>
-          Keeps running without it: {p.degrading.map((d) => `${d.module} (${d.reason})`).join('; ')}
-        </span>
-      )}
-      <span className={CELL_QUIET}>
-        Predicted from the modules' manifests. What Apply restarts is its own report, after it runs.
-      </span>
-    </div>
-  )
-}
-
-function RoleRow({
-  name,
-  roles,
-  switches,
-}: {
-  name: string
-  roles: Roles
-  switches: ModuleSwitch[]
-}) {
-  const role = roles.roles[name]
-  const [asked, setAsked] = useState<boolean | null>(null)
-  const { run, busy, error } = useAction()
-  if (role === undefined) return null
-  const found = providerOf(role, roles.modules)
-  const sw = found === null ? undefined : switches.find((s) => s.id === found.id)
-  const running = sw?.running ?? found?.provider.enabled ?? false
-  const desired = sw?.desired ?? running
-  const switchable = found !== null && sw !== undefined && !sw.structural && !role.required
-  const preview = found === null || asked === null ? null : switchPreview(found.provider, asked)
-
-  return (
-    <li className={ROW}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Mono className="text-foreground">{name}</Mono>
-        <span className="text-muted-foreground text-ui">
-          {found === null ? 'no provider' : found.provider.name}
-        </span>
-        <Chip tone={running ? 'ok' : 'muted'}>{running ? 'on' : 'off'}</Chip>
-        {desired !== running && (
-          <Chip tone="warn">{desired ? 'on after Apply' : 'off after Apply'}</Chip>
-        )}
-        {role.required && <Chip tone="info">required</Chip>}
-        {sw?.structural === true && (
-          <span title={structuralWhy(sw)}>
-            <Chip tone="info">always on</Chip>
-          </span>
-        )}
-        {found !== null && (
-          <span className="ml-auto">
-            <ServiceSettingsButton ids={[found.id]} size="xs" />
-          </span>
-        )}
-        {switchable && asked === null && (
-          <Button size="sm" variant="outline" onClick={() => setAsked(!desired)}>
-            {desired ? 'Switch off…' : 'Switch on…'}
-          </Button>
-        )}
-      </div>
-      <Dependents
-        list={role.consumers.length > 0 ? role.consumers : (found?.provider.dependents ?? [])}
-      />
-      {preview !== null && asked !== null && found !== null && (
-        <>
-          <Preview p={preview} on={asked} />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={preview.refused || busy}
-              onClick={() =>
-                run(async () => {
-                  await setModuleEnabledFn({ data: { id: found.id, enabled: asked } })
-                  setAsked(null)
-                })
-              }
-            >
-              Add to the draft
-            </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(null)}>
-              Cancel
-            </Button>
-            {error !== null && <span className="text-ui text-danger-ink">{error}</span>}
-          </div>
-        </>
-      )}
-    </li>
-  )
-}
+const jobOf = (role: string): [string, string] => JOBS[role] ?? [role.replace(/-/g, ' '), '']
 
 export function Infrastructure({
   roles,
@@ -163,39 +46,281 @@ export function Infrastructure({
 }: {
   roles: Roles
   switches: ModuleSwitch[]
-  /** The catalog's entries, which /catalog switches; null while the controller does not serve it. */
+  /** What Add apps switches; null while the controller does not say. */
   catalog: Catalog | null
 }) {
-  const names = Object.keys(roles.roles).sort()
+  const [open, setOpen] = useState<string | null>(null)
+  const who = useAddress()
+  const jobs = Object.keys(roles.roles).sort((a, b) => jobOf(a)[0].localeCompare(jobOf(b)[0]))
   const covered = new Set([...Object.keys(roles.modules), ...Object.keys(catalog?.entries ?? {})])
+  const others = otherModules(switches, covered)
+  const off = switches.filter((m) => !m.running && !others.includes(m))
+  const undone = jobs.filter((j) => {
+    const role = roles.roles[j]
+    return role !== undefined && providerOf(role, roles.modules)?.provider.enabled !== true
+  }).length
+  const step = (by: 1 | -1) => setOpen((was) => jobs[jobs.indexOf(was ?? '') + by] ?? was)
   return (
-    <div className={SECTIONS}>
-      <Section
-        title="Roles"
-        description="Each job the box does for its apps, who does it, and what depends on it."
-        aside={<>{String(names.length)} roles</>}
-        body={
-          <ul className="m-0 list-none p-0">
-            {names.map((n) => (
-              <RoleRow key={n} name={n} roles={roles} switches={switches} />
+    <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={undone > 0 ? 'off' : 'ok'} />
+          {undone > 0
+            ? `${num(undone)} of ${num(jobs.length)} jobs have nobody`
+            : `${num(jobs.length)} jobs, all done`}
+        </span>
+      </PageState>
+      <div className="flex flex-col gap-11">
+        <Section title="One job, one program">
+          <Rows label="Jobs of the server">
+            {jobs.map((j) => (
+              <Job key={j} job={j} roles={roles} switches={switches} onOpen={() => setOpen(j)} />
             ))}
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          A role with a dependent that cannot run without it has no switch. Switching an optional
-          one says first what stops and what depends on it; it lands with the next Apply, like any
-          module switch.
+          </Rows>
+        </Section>
+        <Others rows={others.filter((m) => !m.structural)} />
+        <CannotStop rows={switches.filter((m) => m.structural && !(m.id in roles.modules))} />
+        {off.length > 0 && (
+          <Section title="Turned off" aside={<AllLink to={{ to: '/catalog' }}>Add apps</AllLink>}>
+            <Rows label="Turned off">
+              {off.map((m) => {
+                const w = who(m.id)
+                return (
+                  <Row
+                    key={m.id}
+                    to={{ to: '/catalog' }}
+                    face={
+                      <Face
+                        owner={w.owner ?? { kind: 'module', id: m.id, name: m.id }}
+                        icon={Blocks}
+                      />
+                    }
+                    name={nameOf(m.id, w.owner)}
+                    what="Nothing of it runs. What it kept is still here"
+                    value={m.desired ? 'On after Apply' : null}
+                  />
+                )
+              })}
+            </Rows>
+          </Section>
+        )}
+      </div>
+      {open !== null && (
+        <JobPanel
+          key={open}
+          job={open}
+          roles={roles}
+          switches={switches}
+          onClose={() => setOpen(null)}
+          onStep={step}
+        />
+      )}
+    </>
+  )
+}
+
+type Of = { job: string; roles: Roles; switches: ModuleSwitch[] }
+
+function useJob({ job, roles, switches }: Of) {
+  const role = roles.roles[job]
+  const found = role === undefined ? null : providerOf(role, roles.modules)
+  const sw = switches.find((s) => s.id === found?.id)
+  const running = sw?.running ?? found?.provider.enabled ?? false
+  const desired = sw?.desired ?? running
+  const needs = (
+    role !== undefined && role.consumers.length > 0
+      ? role.consumers
+      : (found?.provider.dependents ?? [])
+  ).filter((d) => d.enabled)
+  const may = found !== null && sw !== undefined && !sw.structural && role?.required !== true
+  return { found, sw, running, desired, needs, may, required: role?.required === true }
+}
+
+function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
+  const { found, running, desired, needs } = useJob(of)
+  const [name, does] = jobOf(of.job)
+  return (
+    <Row
+      onClick={onOpen}
+      face={
+        <Face
+          owner={
+            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+          }
+          icon={Blocks}
+        />
+      }
+      name={name}
+      what={found === null ? 'Nobody does it' : `${found.provider.name}. ${does}`}
+      value={
+        desired !== running
+          ? desired
+            ? 'On after Apply'
+            : 'Off after Apply'
+          : !running
+            ? 'Off'
+            : needs.length > 0
+              ? `${num(needs.length)} need it`
+              : null
+      }
+    />
+  )
+}
+
+function JobPanel({
+  onClose,
+  onStep,
+  ...of
+}: Of & { onClose: () => void; onStep: (by: 1 | -1) => void }) {
+  const j = useJob(of)
+  const [asked, setAsked] = useState<boolean | null>(null)
+  const { run, busy, error } = useAction()
+  const [name, does] = jobOf(of.job)
+  const { found } = j
+  const p = found === null || asked === null ? null : switchPreview(found.provider, asked)
+  return (
+    <SidePanel
+      title={name}
+      face={
+        <Face
+          size={40}
+          owner={
+            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+          }
+          icon={Blocks}
+        />
+      }
+      state={
+        found === null ? 'Nobody does it' : `${found.provider.name}, ${j.running ? 'on' : 'off'}`
+      }
+      onClose={onClose}
+      onStep={onStep}
+      actions={
+        found === null ? undefined : p !== null ? (
+          <>
+            <Button
+              disabled={p.refused || busy}
+              onClick={() =>
+                run(async () => {
+                  await setModuleEnabledFn({ data: { id: found.id, enabled: asked === true } })
+                  setAsked(null)
+                })
+              }
+            >
+              {asked === true ? 'Turn on with the next Apply' : 'Turn off with the next Apply'}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => setAsked(null)}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <>
+            {j.may && (
+              <Button variant="outline" onClick={() => setAsked(!j.desired)}>
+                {j.desired ? 'Turn off…' : 'Turn on…'}
+              </Button>
+            )}
+            <ServiceSettingsButton ids={[found.id]} label="Its settings" />
+          </>
+        )
+      }
+    >
+      {p !== null ? (
+        <Before p={p} on={asked === true} />
+      ) : (
+        <>
+          {does !== '' && <p className="m-0 text-muted-foreground">{does}.</p>}
+          <Section title="What needs it" aside={num(j.needs.length)}>
+            <Needs list={j.needs} />
+          </Section>
+          {found !== null && (
+            <Section title="What it runs">
+              <Facts
+                list
+                rows={[
+                  { k: 'Containers', v: found.provider.impact.runs.join(', ') || 'None' },
+                  { k: 'Helpers', v: num(found.provider.impact.units.length) },
+                ]}
+              />
+            </Section>
+          )}
+          {!j.may && found !== null && (
+            <p className="m-0 text-muted-foreground text-ui">
+              {j.sw?.structural === true
+                ? `It cannot be turned off: ${structuralWhy(j.sw)}.`
+                : 'It cannot be turned off while something needs it.'}
+            </p>
+          )}
+        </>
+      )}
+      {error !== null && <p className="m-0 text-danger-ink text-ui">{error}</p>}
+    </SidePanel>
+  )
+}
+
+function Needs({ list }: { list: Need[] }) {
+  const who = useAddress()
+  if (list.length === 0) return <p className="m-0 text-muted-foreground text-ui">Nothing now.</p>
+  return (
+    <ul className="m-0 list-none p-0">
+      {list.map((d) => {
+        const w = who(d.module)
+        return (
+          <li
+            key={`${d.module}/${d.need}`}
+            className="flex items-start gap-3 border-border border-b py-2.5 text-ui last:border-b-0"
+          >
+            <Face size={24} owner={w.owner} icon={Blocks} />
+            <span className="min-w-0">
+              <span className="font-semibold">{nameOf(d.module, w.owner)}</span>
+              <span className="text-muted-foreground">
+                {d.missing === 'block' ? ' stops without it' : ' goes on without it'}
+              </span>
+              <span className="block text-muted-foreground text-note">{d.reason}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** What the switch takes, before it is asked for. */
+function Before({ p, on }: { p: SwitchPreview; on: boolean }) {
+  const names = (l: Need[]) => l.map((d) => d.module).join(', ')
+  return (
+    <>
+      {p.blocking.length > 0 && (
+        <p className="m-0 text-danger-ink">
+          {`Not possible: ${names(p.blocking)} cannot go on without it. Turn those off first.`}
         </p>
-      </Section>
-      <OtherModules rows={otherModules(switches, covered)} />
-      <p className={NOTE}>
-        Apps, connectors and packages are installed and removed in the{' '}
-        <Link className="underline" to="/catalog">
-          catalog
-        </Link>
-        , with what each needs and the setup it asks for.
+      )}
+      <Facts
+        list
+        rows={[
+          { k: on ? 'Starts' : 'Stops', v: p.runs.join(', ') || 'No container' },
+          { k: 'Helpers with it', v: p.units.length === 0 ? 'None' : num(p.units.length) },
+          ...p.degrading.map((d) => ({ k: `${d.module} goes on`, v: d.reason })),
+        ]}
+      />
+      {p.units.length > 0 && (
+        <p className="m-0 font-mono text-muted-foreground text-note [overflow-wrap:anywhere]">
+          {p.units.join(', ')}
+        </p>
+      )}
+      <p className="m-0 text-muted-foreground text-ui">
+        This is what it says of itself. What really stopped is told after Apply. What it keeps
+        stays.{' '}
+        {!on && (
+          <>
+            Turn it on again{' '}
+            <Link to="/settings" search={{ tab: 'infrastructure' }}>
+              here
+            </Link>
+            .
+          </>
+        )}
       </p>
-    </div>
+    </>
   )
 }

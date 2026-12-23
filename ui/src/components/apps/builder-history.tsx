@@ -1,11 +1,15 @@
-// Apps › Builder › History: the window's numbers, each stage's median, the
-// apps as a table and the latest failures as another.
+// How the builds went: the apps as a table, what did not work, how many a day and how long each step takes.
 
 import { Link } from '@tanstack/react-router'
 import { sha7 } from '../../lib/build-display'
 import { cn } from '../../lib/cn'
-import { DASH, ms, pct } from '../../lib/format'
+import { DASH, ms, num, pct } from '../../lib/format'
+import { dayOf } from '../../lib/home'
 import { Ago } from '../ago'
+import { AppIcon } from '../controls'
+import { useCut } from '../cut'
+import { Figure, TWO } from '../figure'
+import { useManyEvents } from '../server/reads'
 import {
   CELL_MONO,
   CELL_QUIET,
@@ -16,167 +20,173 @@ import {
   TABLE_ROW,
   TABLE_ROW_LINK,
 } from '../table'
-import { FOOT } from '../tokens'
-import { Stat, StatStrip } from '../viz'
+import { BarList, Columns, Dot, Section } from '../viz'
 import type { Builder } from './builder'
-import { TabSection } from './section'
+import { stepName } from './builder-now'
 
 type History = Builder['history']
 
-/** App · builds · failed · median · landed. Numbers right-aligned, units in the head. */
 const APP_GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1fr)_5rem_5rem_6rem_5rem]',
-  '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_5rem_5rem]',
+  'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem_7rem_7rem_7rem]',
+  '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
-/** Stage · median · builds. */
-const STAGE_GRID = 'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_6rem_5rem]'
-/** App + commit · stage · error · when. */
 const FAIL_GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[12.5rem_5.75rem_minmax(0,1fr)_4.5rem]',
-  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)] @max-[44rem]/table:gap-y-0.5',
+  'grid-cols-[minmax(0,14rem)_6rem_minmax(0,1fr)_7rem]',
+  '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
-const NARROW = '@max-[36rem]/table:hidden'
-const FAIL_NARROW = '@max-[44rem]/table:hidden'
+const WIDE = '@max-[46rem]/table:hidden'
+const NARROW = 'hidden @max-[46rem]/table:block'
 
-export function HistorySection({ h }: { h: History }) {
+const DAY = 86_400_000
+
+export function AppsBuilt({ h }: { h: History }) {
+  // The newest failure of an app that is also its newest build: it is still broken.
+  const broken = (a: History['apps'][number]) =>
+    h.failures.some((f) => f.app === a.app && a.lastAt !== null && f.at >= a.lastAt)
+  const apps = [...h.apps].sort(
+    (a, b) =>
+      Number(broken(b)) - Number(broken(a)) || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''),
+  )
   return (
-    <TabSection title="History" note={`The last ${String(h.days)} days.`}>
-      <p className={cn(FOOT, 'mb-3')}>
-        “Landed” is succeeded over succeeded plus failed: a cancelled or superseded build was
-        somebody’s decision, not the builder’s result. A build’s time runs from its hand-off to the
-        host to its last word, so the wait in the queue is not in it. Each stage’s figure is its
-        median over the same window, with how many builds finished it; a stage a failed build
-        completed counts.
-      </p>
-      <StatStrip>
-        <Stat label="Builds" value={String(h.total)} />
-        <Stat
-          label="Landed"
-          value={h.successRate === null ? DASH : pct(h.successRate * 100)}
-          sub={`${String(h.succeeded)} of ${String(h.succeeded + h.failed)} · ${String(h.failed)} failed`}
-        />
-        <Stat label="Median build" value={ms(h.medianMs)} sub="hand-off to finish" />
-      </StatStrip>
-      {/* The pipeline in build order: a short table, so five stages never
-          leave an orphan tile at any width. */}
-      {h.stages.some((s) => s.medianMs !== null) ? (
-        <ul className={cn(TABLE, 'mb-4')} aria-label="Median time per stage">
-          <li className={cn(STAGE_GRID, TABLE_HEAD)}>
-            <span>Stage</span>
-            <span className="text-right">Median</span>
-            <span className="text-right">Builds</span>
-          </li>
-          {h.stages
-            .filter((s) => s.medianMs !== null)
-            .map((s) => (
-              <li key={s.phase} className={cn(STAGE_GRID, TABLE_ROW)}>
-                <span className="text-foreground">{s.phase}</span>
-                <span className={cn(CELL_QUIET, 'text-right whitespace-nowrap')}>
-                  {ms(s.medianMs)}
-                </span>
-                <span className={cn(CELL_QUIET, 'text-right')}>{String(s.count)}</span>
-              </li>
-            ))}
-        </ul>
-      ) : (
-        <p className="mt-0 mb-4 text-ui text-muted-foreground">No stage has been timed yet.</p>
-      )}
-
-      <ul className={cn(TABLE, 'mt-6')} aria-label="Builds by app">
-        <li className={cn(APP_GRID, TABLE_HEAD)}>
+    <Section
+      title="Your apps"
+      aside={`${num(h.total)} builds in ${num(h.days)} days${
+        h.successRate === null ? '' : `, ${pct(h.successRate * 100)} worked`
+      }`}
+    >
+      <ul className={TABLE} aria-label="Builds by app">
+        <li className={cn(APP_GRID, TABLE_HEAD, WIDE)}>
           <span>App</span>
+          <span>The last one</span>
           <span className="text-right">Builds</span>
-          <span className="text-right">Failed</span>
-          <span className={cn('text-right', NARROW)}>Median</span>
-          <span className={cn('text-right', NARROW)}>Landed</span>
+          <span className="text-right">Did not work</span>
+          <span className="text-right">Usually takes</span>
+          <span className="text-right">When</span>
         </li>
-        {h.apps.length === 0 && <li className={TABLE_EMPTY}>No builds in this window.</li>}
-        {h.apps.map((a) => (
+        {apps.length === 0 && <li className={TABLE_EMPTY}>Nothing was built in this time.</li>}
+        {apps.map((a) => (
           <li key={a.app} className={cn(APP_GRID, TABLE_ROW, TABLE_ROW_LINK)}>
             <Link
               to="/apps/$name"
               params={{ name: a.app }}
               search={{ tab: 'deployments' }}
-              className={cn(TABLE_LINK, 'min-w-0')}
+              className={cn(TABLE_LINK, 'flex min-w-0 items-center gap-3')}
             >
-              <span className="block truncate text-ui text-foreground font-semibold">{a.app}</span>
-              <span className="hidden text-note text-muted-foreground @max-[36rem]/table:block">
-                median {ms(a.medianMs)} ·{' '}
-                {a.successRate === null ? DASH : `${pct(a.successRate * 100)} landed`}
+              <AppIcon name={a.app} hasIcon size={24} />
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-foreground">{a.app}</span>
+                <span className={cn('text-muted-foreground text-note', NARROW)}>
+                  {num(a.total)} {a.total === 1 ? 'build' : 'builds'}, usually {ms(a.medianMs)}
+                </span>
               </span>
             </Link>
-            <span className={cn(CELL_QUIET, 'text-right')}>{String(a.total)}</span>
-            <span
-              className={cn(
-                CELL_QUIET,
-                'text-right',
-                a.failed > 0 && 'text-foreground font-semibold',
-              )}
-            >
-              {a.failed > 0 ? String(a.failed) : DASH}
+            <span className="inline-flex items-center gap-2 text-ui @max-[46rem]/table:justify-self-end">
+              <Dot state={broken(a) ? 'bad' : 'ok'} />
+              {broken(a) ? 'Failed' : 'Worked'}
             </span>
-            <span className={cn(CELL_QUIET, 'text-right', NARROW)}>{ms(a.medianMs)}</span>
-            <span
-              className={cn(
-                CELL_QUIET,
-                'text-right',
-                NARROW,
-                a.successRate !== null && a.successRate < 1 && 'text-warning-ink',
-              )}
-            >
-              {a.successRate === null ? DASH : pct(a.successRate * 100)}
+            <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{num(a.total)}</span>
+            <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
+              {a.failed === 0 ? DASH : num(a.failed)}
+            </span>
+            <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{ms(a.medianMs)}</span>
+            <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
+              {a.lastAt === null ? DASH : <Ago at={a.lastAt} />}
             </span>
           </li>
         ))}
       </ul>
-    </TabSection>
+    </Section>
   )
 }
 
-export function FailuresSection({ h }: { h: History }) {
+export function BuildFigures({ h }: { h: History }) {
+  const events = useManyEvents().value
+  const builds = (events?.events ?? []).filter((e) => e.kind === 'build')
+  const first = Math.min(...(events?.events ?? []).map((e) => e.at)) * 1000
+  const now = (events?.checkedAt ?? 0) * 1000
+  // Only the days one answer reaches back to: a day that was not read is not a day without a build.
+  const days = events === null ? 0 : Math.min(30, Math.max(1, Math.ceil((now - first) / DAY)))
+  const points = Array.from({ length: days }, (_, i) => {
+    const day = dayOf((now - (days - 1 - i) * DAY) / 1000, now)
+    const on = builds.filter((b) => dayOf(b.at, now) === day)
+    return {
+      label: day,
+      value: on.length,
+      failed: on.filter((b) => b.went === 'failed').length,
+    }
+  })
+  const steps = h.stages.filter((s) => s.medianMs !== null)
   return (
-    <TabSection title="Latest failures" aside={<span>{String(h.failed)} in the window</span>}>
-      <ul className={TABLE} aria-label="Latest failures">
-        {h.failures.length === 0 ? (
-          <li className={TABLE_EMPTY}>No build failed in the last {String(h.days)} days.</li>
-        ) : (
-          <>
-            <li className={cn(FAIL_GRID, TABLE_HEAD)}>
-              <span>Build</span>
-              <span className={FAIL_NARROW}>Failed in</span>
-              <span className={FAIL_NARROW}>Error</span>
-              <span className={cn('text-right', FAIL_NARROW)}>When</span>
-            </li>
-            {h.failures.map((f) => (
-              <li key={f.id} className={cn(FAIL_GRID, TABLE_ROW, TABLE_ROW_LINK)}>
-                <Link
-                  to="/apps/$name/builds/$id"
-                  params={{ name: f.app, id: f.id }}
-                  className={cn(TABLE_LINK, 'flex min-w-0 flex-wrap items-baseline gap-x-2')}
+    <div className={cn(TWO, 'mt-11')}>
+      <Figure
+        title="Builds a day"
+        value={points.length === 0 ? null : `Peak ${num(Math.max(...points.map((p) => p.value)))}`}
+        from={points[0]?.label}
+        to={points.at(-1)?.label}
+      >
+        <Columns points={points} empty="Nothing was built lately" />
+      </Figure>
+      <Figure title="How long each step takes" value={`${ms(h.medianMs)} in all`}>
+        <BarList
+          items={steps.map((s) => ({
+            label: stepName(s.phase),
+            value: s.medianMs ?? 0,
+            display: ms(s.medianMs),
+          }))}
+          empty="No step was timed yet"
+        />
+      </Figure>
+    </div>
+  )
+}
+
+export function FailedBuilds({ h }: { h: History }) {
+  const { shown, more } = useCut(h.failures, 4)
+  if (h.failures.length === 0) return null
+  return (
+    <Section
+      title="What did not work"
+      aside={`${num(h.failed)} in ${num(h.days)} days`}
+      className="mt-11"
+    >
+      <div>
+        <ul className={TABLE} aria-label="Builds that did not work">
+          <li className={cn(FAIL_GRID, TABLE_HEAD, WIDE)}>
+            <span>App</span>
+            <span>Stopped at</span>
+            <span>Why</span>
+            <span className="text-right">When</span>
+          </li>
+          {shown.map((f) => (
+            <li key={f.id} className={cn(FAIL_GRID, TABLE_ROW, TABLE_ROW_LINK)}>
+              <Link
+                to="/apps/$name/builds/$id"
+                params={{ name: f.app, id: f.id }}
+                className={cn(TABLE_LINK, 'flex min-w-0 items-center gap-3')}
+              >
+                <AppIcon name={f.app} hasIcon size={24} />
+                <span className="truncate font-semibold text-foreground">{f.app}</span>
+                <code className={CELL_MONO}>{sha7(f.sha)}</code>
+              </Link>
+              <span className={cn('text-ui', WIDE)}>{stepName(f.phase)}</span>
+              <span className="min-w-0 text-muted-foreground text-ui @max-[46rem]/table:order-3 @max-[46rem]/table:col-span-2">
+                <span
+                  className="line-clamp-2 [overflow-wrap:anywhere]"
+                  title={f.error ?? undefined}
                 >
-                  <span className="text-foreground font-semibold">{f.app}</span>
-                  <code className={CELL_MONO}>{sha7(f.sha)}</code>
-                </Link>
-                {/* Every row here is a failure, so the stage is the fact that
-                    differs — in ink, not another red pill. */}
-                <span className={cn('text-note text-foreground', FAIL_NARROW)}>{f.phase}</span>
-                <span className="min-w-0 text-note text-muted-foreground">
-                  {f.error ?? 'no error recorded'}
-                  {/* The columns that step away on a narrow table live here. */}
-                  <span className="mt-0.5 hidden text-note @max-[44rem]/table:block">
-                    failed in {f.phase} · <Ago at={f.at} />
-                  </span>
+                  {f.error ?? 'It did not say why'}
                 </span>
-                <span className={cn(CELL_QUIET, 'text-right', FAIL_NARROW)}>
-                  <Ago at={f.at} />
-                </span>
-              </li>
-            ))}
-          </>
-        )}
-      </ul>
-    </TabSection>
+              </span>
+              <span className={cn(CELL_QUIET, 'text-right')}>
+                <Ago at={f.at} />
+              </span>
+            </li>
+          ))}
+        </ul>
+        {more}
+      </div>
+    </Section>
   )
 }

@@ -66,23 +66,23 @@ const QUIET_BTN =
 export function GatewayName({ model }: { model: CatalogEntry }) {
   if (model.routed !== null) {
     return (
-      <span className={CELL_MONO} title={`routed as ${model.routed}`}>
+      <span className={CELL_MONO} title={`Asked for as ${model.routed}`}>
         {model.routed}
       </span>
     )
   }
-  if (!model.downloaded) return <span className={CELL_QUIET}>not on disk</span>
+  if (!model.downloaded) return <span className={CELL_QUIET}>Not on its disk</span>
   if (model.offerable) {
     return (
       <span
         className={cn(CELL_MONO, 'text-foreground')}
-        title="offered, not yet written by the sync"
+        title="Shared, and not yet known to LiteLLM"
       >
-        {model.alias} · awaiting the sync
+        {model.alias}, soon
       </span>
     )
   }
-  return <span className={CELL_QUIET}>not offered</span>
+  return <span className={CELL_QUIET}>Not shared</span>
 }
 
 /** What the columns hidden on a phone held, as the muted second line. */
@@ -92,10 +92,10 @@ function phoneLine(model: CatalogEntry): string {
     model.routed !== null
       ? model.routed
       : !model.downloaded
-        ? 'not on disk'
+        ? 'Not on its disk'
         : model.offerable
-          ? `${model.alias} · awaiting the sync`
-          : 'not offered'
+          ? `${model.alias}, soon`
+          : 'Not shared'
   return [
     gateway,
     model.sizeGb === null ? null : `${num(model.sizeGb, 1)} GB`,
@@ -116,18 +116,18 @@ function phoneLine(model: CatalogEntry): string {
  */
 function Attributes({ model }: { model: CatalogEntry }) {
   const parts = [
-    model.loaded === null ? null : 'loaded',
+    model.loaded === null ? null : 'Ready',
     model.recipe,
     model.loaded?.device ?? null,
-    model.loaded?.maxContext != null ? `${num(model.loaded.maxContext / 1024)}k ctx` : null,
-    model.supportsTools ? 'tools' : null,
-    model.supportsVision ? 'vision' : null,
+    model.loaded?.maxContext != null ? `${num(model.loaded.maxContext / 1024)}k of context` : null,
+    model.supportsTools ? 'uses tools' : null,
+    model.supportsVision ? 'sees pictures' : null,
   ].filter((x): x is string => x !== null)
   if (parts.length === 0 && model.loaded?.pinned !== true) return null
   return (
     <p className={cn(CELL_SUB, 'flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal')}>
-      <span>{parts.join(' · ')}</span>
-      {model.loaded?.pinned === true && <Chip>pinned</Chip>}
+      <span>{parts.join(', ')}</span>
+      {model.loaded?.pinned === true && <Chip>Kept ready</Chip>}
     </p>
   )
 }

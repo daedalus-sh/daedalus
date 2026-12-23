@@ -118,6 +118,7 @@ mod tests {
                     line: "ok".into(),
                     shortened: false,
                     level: None,
+                    source: None,
                 })
                 .collect(),
             truncated,

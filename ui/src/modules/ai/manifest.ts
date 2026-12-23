@@ -3,7 +3,7 @@ import type { ModuleManifest } from '../../lib/modules/manifest'
 export const manifest = {
   id: 'ai',
   label: 'AI',
-  lede: 'The machines that provide models, the gateway that publishes them, and what calls it.',
+  lede: 'Which computer answers what, how much it is asked and by whom.',
   order: 10,
   section: 'Services',
   // Shaped to Providers, the tab that opens by default: the chain across
@@ -16,7 +16,7 @@ export const manifest = {
   tabs: [
     {
       id: 'providers',
-      label: 'Providers',
+      label: 'Overview',
       // The published model server's probe — every tab in this row wears a
       // dot or none does, and the rail rolls them up.
       probe: 'lemonade',
@@ -25,7 +25,7 @@ export const manifest = {
     },
     {
       id: 'gateway',
-      label: 'Gateway',
+      label: 'Requests',
       probe: 'litellm',
       boardSpans: [12, 12, 12, 12],
       nix: 'litellm',

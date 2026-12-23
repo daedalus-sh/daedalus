@@ -39,7 +39,7 @@ describe('where a thing is looked at', () => {
     expect(ownerTo(own('demo'), MODULES)).toMatchObject({ to: '/apps/$name' })
     expect(pageOfModule('immich', MODULES)?.key).toBe('service:immich')
     expect(ownerTo({ kind: 'os', id: 'os', name: 'NixOS' }, MODULES)).toMatchObject({
-      search: { tab: 'host' },
+      to: '/server',
     })
     expect(ownerTo(mod('nobody'), MODULES)).toBeNull()
   })

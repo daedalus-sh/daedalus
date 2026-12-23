@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import type { UpdateNotes } from '../../lib/dashboard/update-rows'
+import { DASH } from '../../lib/format'
 import { pageLogs } from '../../lib/modules/page-logs'
-import type { ModulePage, ModuleSubject } from '../../lib/operation-types'
+import type { ModulePage } from '../../lib/operation-types'
 import { errorText } from '../../lib/redact'
 import { fetchProbeHealth } from '../../server/modules'
 import { fetchUpdateNotes } from '../../server/updates'
+import { TWO } from '../figure'
 import { type Notes, NotesPanel } from '../image-row-parts'
 import { LogBoard } from '../logs'
+import { PageState, PartRows } from '../parts'
 import { compareOf, Open, ServiceHead, verdictOf } from '../service-head'
 import { ServiceSettingsButton } from '../service-settings'
-import { FOOT, MONO, NOTE } from '../tokens'
-import { Board, BoardGrid, Chip } from '../viz'
+import { Dot, Facts, Section } from '../viz'
 import { NamedActionControl } from './named-action'
-import { QuietState } from './parts'
 
 // The generic module page (Daedalus 1.0, wave 6.6.2): reviewed release code
 // that draws any module whose manifest selects it, from what that manifest
@@ -42,103 +43,65 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
 
   if (!page.enabled) {
     return (
-      <ServiceHead
-        logo={logo}
-        name={s.name}
-        version={null}
-        versionNote="switched off"
-        lede="Switched off on this box: nothing runs and nothing answers. The data stays where it is."
-        actions={<ServiceSettingsButton ids={[page.module]} label="Turn on in settings" />}
-      />
+      <>
+        <PageState>
+          <span className="inline-flex items-center gap-2">
+            <Dot state="off" />
+            Turned off
+          </span>
+        </PageState>
+        <p className="m-0 text-muted-foreground">
+          {`${s.name} is turned off. Nothing of it runs or answers; what it kept is still here.`}
+        </p>
+        <div className="mt-4">
+          <ServiceSettingsButton ids={[page.module]} label="Turn it on in its settings" />
+        </div>
+      </>
     )
   }
 
+  const states = s.services.map((x) => health?.[x.name] ?? null)
+  const down = states.filter((x) => x === false).length
+  const settings = Object.entries(s.settings)
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot
+            state={
+              down > 0 ? 'bad' : states.length > 0 && states.every((x) => x === true) ? 'ok' : 'off'
+            }
+          />
+          {states.length === 0
+            ? 'Turned on'
+            : down > 0
+              ? 'It does not answer'
+              : states.every((x) => x === true)
+                ? 'Answers'
+                : 'Not asked yet'}
+        </span>
+      </PageState>
       <ServiceHead
         logo={logo}
         name={s.name}
         version={gap?.installed ?? null}
-        versionNote={s.runs[0] === undefined ? 'runs no container' : `the ${s.runs[0]} image`}
+        versionNote={s.runs[0] === undefined ? 'It runs no container' : `the image of ${s.runs[0]}`}
         {...(gap === null
           ? {}
-          : { verdict: verdictOf(gap), compare: compareOf(gap, `the ${s.runs[0]} image`) })}
-        lede={
-          <>
-            Drawn from its manifest: what it runs, what it publishes and what it contributes to this
-            box, each read where it lives.
-          </>
-        }
+          : { verdict: verdictOf(gap), compare: compareOf(gap, `the image of ${s.runs[0]}`) })}
+        lede={s.runs.length > 1 ? `Runs ${s.runs.join(', ')}` : 'The service itself'}
         actions={
           <>
-            <HealthState services={s.services} health={health} />
             {s.services[0] !== undefined && <Open name={s.name} host={s.services[0].host} />}
             <ServiceSettingsButton ids={[page.module]} />
           </>
         }
       />
 
-      <BoardGrid>
-        {s.runs.map((run) => {
-          const n = notes[run] ?? null
-          const data = n?.data ?? null
-          // Once read, the notes are a Changelog board of their own; until
-          // then, and where nothing maps the image to a project, a board says so.
-          return data !== null && hasSource(data) ? (
-            <NotesPanel key={`notes-${run}`} notes={n} hasNotes />
-          ) : (
-            <Board key={`notes-${run}`} title={`${run} changelog`} span={12}>
-              <NotesPanel notes={n} hasNotes={data === null} />
-            </Board>
-          )
-        })}
-
-        {s.services.length > 0 && (
-          <Board title="Health" span={6}>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {s.services.map((svc) => (
-                <li key={svc.name} className="flex items-center justify-between gap-3">
-                  <span className={MONO}>{svc.host}</span>
-                  <Probe state={health?.[svc.name]} />
-                </li>
-              ))}
-            </ul>
-            <p className={FOOT}>
-              Each published service is probed at its health path every minute; a page is up when
-              any probe in the last three minutes answered.
-            </p>
-          </Board>
-        )}
-
-        <Board title="Settings" span={6}>
-          {Object.keys(s.settings).length === 0 ? (
-            <p className={NOTE}>No settings of its own beyond its switch and where it answers.</p>
-          ) : (
-            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-              {Object.entries(s.settings).map(([key, v]) => (
-                <div key={key} className="contents">
-                  <dt className="text-muted-foreground">{v.label}</dt>
-                  <dd className={`m-0 ${MONO}`}>{shown(v.value)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <p className={FOOT}>Changed in settings, then Apply.</p>
-        </Board>
-
-        {s.setup.length > 0 && (
-          <Board title="Setup" span={6}>
-            <ol className="m-0 flex flex-col gap-1.5 pl-5">
-              {s.setup.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </Board>
-        )}
-
+      <div className="flex flex-col gap-11">
         {page.actions.length > 0 && (
-          <Board title="Actions" span={6}>
-            <div className="flex flex-col gap-3">
+          <Section title="What you can do">
+            <div className="flex flex-col items-start gap-3">
               {page.actions.map((a) => (
                 <NamedActionControl
                   key={a.name}
@@ -148,17 +111,66 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
                 />
               ))}
             </div>
-          </Board>
+          </Section>
         )}
+        <div className={TWO}>
+          {s.services.length > 0 && (
+            <Section title="How it is reached">
+              <div>
+                <Facts
+                  list
+                  rows={s.services.map((svc) => ({
+                    k: svc.host,
+                    v: <Probe state={health?.[svc.name]} />,
+                  }))}
+                />
+                <p className="explain">
+                  Each address is asked every minute. It answers when one of the last three minutes
+                  did.
+                </p>
+              </div>
+            </Section>
+          )}
+          <Section title="How it is set">
+            {settings.length === 0 ? (
+              <p className="m-0 text-muted-foreground text-ui">
+                It has nothing to set but its switch and its address.
+              </p>
+            ) : (
+              <Facts list rows={settings.map(([, v]) => ({ k: v.label, v: shown(v.value) }))} />
+            )}
+          </Section>
+        </div>
+        {s.setup.length > 0 && (
+          <Section title="To set it up">
+            <ol className="m-0 flex flex-col gap-2 pl-5">
+              {s.setup.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </Section>
+        )}
+      </div>
 
-        {logs[0] !== undefined && (
-          <LogBoard
-            source={logs[0].source}
-            title={`${logs[0].label} logs`}
-            neighbours={logs.slice(1)}
-          />
-        )}
-      </BoardGrid>
+      {s.runs.map((run) => {
+        const n = notes[run] ?? null
+        const data = n?.data ?? null
+        if (data !== null && hasSource(data)) return <NotesPanel key={run} notes={n} hasNotes />
+        return (
+          <PartRows key={run} of="changed">
+            <li className="py-3 text-muted-foreground text-ui">
+              {n?.error != null
+                ? `What changed in ${run} could not be read: ${n.error}`
+                : n === null || n.loading
+                  ? `Reading what changed in ${run}`
+                  : `Nobody publishes what changes in ${run}`}
+            </li>
+          </PartRows>
+        )
+      })}
+      {logs[0] !== undefined && (
+        <LogBoard source={logs[0].source} title="What it wrote" neighbours={logs.slice(1)} />
+      )}
     </>
   )
 }
@@ -169,30 +181,19 @@ function hasSource(d: UpdateNotes): boolean {
 
 /** A setting's value as plain text: never markup, never a secret (the host sends none). */
 function shown(v: unknown): string {
-  if (v === null || v === undefined) return '—'
-  if (Array.isArray(v)) return v.length === 0 ? 'none' : v.map(String).join(', ')
+  if (v === null || v === undefined) return DASH
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+  if (Array.isArray(v)) return v.length === 0 ? 'None' : v.map(String).join(', ')
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 
-function HealthState({
-  services,
-  health,
-}: {
-  services: ModuleSubject['services']
-  health: Record<string, boolean | null> | null
-}) {
-  if (services.length === 0) return null
-  if (health === null) return <span className={NOTE}>health unknown</span>
-  const states = services.map((s) => health[s.name] ?? null)
-  if (states.every((x) => x === true)) return <QuietState>up</QuietState>
-  if (states.some((x) => x === false)) return <Chip tone="warn">down</Chip>
-  return <span className={NOTE}>health unknown</span>
-}
-
 function Probe({ state }: { state: boolean | null | undefined }) {
-  if (state === true) return <QuietState>up</QuietState>
-  if (state === false) return <Chip tone="warn">down</Chip>
-  return <span className={NOTE}>not seen</span>
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Dot state={state === true ? 'ok' : state === false ? 'bad' : 'off'} />
+      {state === true ? 'Answers' : state === false ? 'Does not answer' : 'Not asked yet'}
+    </span>
+  )
 }
 
 /** Each container's release notes, read once per page. */

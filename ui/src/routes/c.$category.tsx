@@ -1,15 +1,15 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { BoardsPlaceholder } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { ModuleBoards, NO_OPTION } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
+import { ServerPage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
 import { placeOf } from '../lib/places'
-import { BoxHead } from '../modules/system/view/node'
-import { fetchBoxHeadFn } from '../server/machines'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 
 // One page per module, and a tab per subject inside it.
@@ -25,9 +25,7 @@ import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 //
 // The loader returns the boards as an UNAWAITED promise. That is the whole design: the page frame — title, lede,
 // sub-tabs — comes from the module's manifest and is on screen the instant
-// you click, while the boards stream in behind their own skeleton. The one
-// awaited read (the server's head strip) is answered from this browser's
-// memory past the first visit.
+// you click, while the boards stream in behind their own skeleton.
 //
 // The router still caches a resolved loader result for `defaultStaleTime`, so
 // coming back to a page you just left renders complete, with no skeleton
@@ -82,11 +80,6 @@ export const Route = createFileRoute('/c/$category')({
     return {
       spec,
       tab,
-      // The strip above the server's own page, part of the frame.
-      boxHead:
-        spec.id === 'system' && generic === null && tab === 'host'
-          ? await known('boxHead', fetchBoxHeadFn)
-          : null,
       boards: generic === null ? fetchModuleBoards({ data: { module: spec.id, tab } }) : null,
       generic,
     }
@@ -95,14 +88,11 @@ export const Route = createFileRoute('/c/$category')({
 })
 
 function CategoryPage() {
-  const { spec, tab, boards, generic, boxHead } = Route.useLoaderData()
+  const { spec, tab, boards, generic } = Route.useLoaderData()
   // Switching page clears a caught failure; staying put does not.
   const placeholder = <BoardsPlaceholder spec={spec} tab={tab} />
   return (
-    <>
-      <PlaceHead page={`${spec.id}/${tab}`}>
-        {boxHead === null ? undefined : <BoxHead h={boxHead} />}
-      </PlaceHead>
+    <Framed page={`${spec.id}/${tab}`}>
       {generic !== null && <GenericModulePage page={generic} />}
       {boards !== null && (
         <GuardedAwait
@@ -117,6 +107,17 @@ function CategoryPage() {
           )}
         </GuardedAwait>
       )}
+    </Framed>
+  )
+}
+
+/** The page and its head; in the Server place it ends in its Parts and logs. */
+function Framed({ page, children }: { page: string; children: ReactNode }) {
+  if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{children}</ServerPage>
+  return (
+    <>
+      <PlaceHead page={page} />
+      {children}
     </>
   )
 }

@@ -1,105 +1,135 @@
-import { Link } from '@tanstack/react-router'
+import { GitCommitHorizontal, Hammer, Images as Pictures, Webhook, Wrench } from 'lucide-react'
 import type { BuilderData } from '../../lib/apps/replies'
-import { cn } from '../../lib/cn'
-import { bytes } from '../../lib/format'
+import { bytes, num } from '../../lib/format'
+import { Face, Row } from '../home/rows'
 import { ImageRow } from '../image-row'
-import { EMPTY, FOOT, LIST, MONO, ROW, ROW_N, SUB } from '../tokens'
-import { Board, BoardGrid, Facts } from '../viz'
-import { GithubSection } from './builder-github'
-import { FailuresSection, HistorySection } from './builder-history'
-import { MachineryBoard } from './builder-machinery'
-import { NowBoard } from './builder-now'
+import { PANEL_TITLE, PageState, PanelPart, PartRows } from '../parts'
+import { MONO } from '../tokens'
+import { Dot, Facts } from '../viz'
+import { Deliveries, GithubSection, Reported } from './builder-github'
+import { AppsBuilt, BuildFigures, FailedBuilds } from './builder-history'
+import { Machinery } from './builder-machinery'
+import { isBuilding, NowBuilding, useBuilding } from './builder-now'
 
-// Apps › Builder: the box's image builder, as one machine — what it is
-// building now, how its builds have gone, what it is built from, the machinery
-// under it and how GitHub reaches it. What it pushed is the Container registry
-// tab beside this one. The loader (lib/apps/builder.ts) says where each
-// section comes from.
-//
-// Only "Now" is live. It starts from the loader's rows and re-reads them in
-// place — every 3 s while anything is queued or running, every 15 s while idle
-// so a push that lands is picked up — and when a build leaves it, the page's
-// data is re-read once so History and the stage medians take it in. The rest
-// is a reading.
-// is a reading, like every other tab here.
+// Server › Builds: what is built now, how each app's builds went, and how GitHub reaches the builder.
+// What it builds with, the machinery under it and every message to and from GitHub open beside the page.
 
 export type Builder = BuilderData
 
 export function BuilderView({ d }: { d: Builder }) {
+  const now = useBuilding(d.now)
+  const on = now.filter(isBuilding)
+  const waits = now.length - on.length
+  const m = d.machinery
+  const facts = m.facts
+  const well = m.missing === null && facts?.buildkit.reachable === true
   return (
     <>
-      <BoardGrid>
-        <NowBoard initial={d.now} />
-      </BoardGrid>
-      <HistorySection h={d.history} />
-      <FailuresSection h={d.history} />
-      <div className="mt-10">
-        <BoardGrid>
-          <ToolchainBoard d={d} />
-          <MachineryBoard m={d.machinery} />
-        </BoardGrid>
-      </div>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={on.length > 0 ? 'run' : well ? 'ok' : m.missing === null ? 'bad' : 'warn'} />
+          {on.length > 0
+            ? `${on.map((b) => b.app).join(' and ')} ${on.length === 1 ? 'is' : 'are'} building`
+            : !well
+              ? m.missing === null
+                ? 'The builder does not answer'
+                : 'The builder has not reported lately'
+              : 'Ready, nothing is building'}
+          {waits > 0 && `, ${num(waits)} ${waits === 1 ? 'waits' : 'wait'}`}
+        </span>
+      </PageState>
+      <NowBuilding builds={now} />
+      <AppsBuilt h={d.history} />
+      <FailedBuilds h={d.history} />
+      <BuildFigures h={d.history} />
       <GithubSection g={d.github} />
+
+      <PanelPart
+        of="service"
+        face={<Face icon={Hammer} />}
+        name="Builder"
+        what="BuildKit, its store and what guards it"
+        value={facts?.buildkit.version}
+        state={facts === null ? 'It has not reported' : `${bytes(facts.storage.usedBytes)} kept`}
+      >
+        <Machinery m={m} />
+      </PanelPart>
+      <Tools d={d} />
+      <PanelPart
+        of="more"
+        face={<Face icon={Webhook} />}
+        name="What GitHub told us"
+        what="Every push and event of the week"
+        value={num(d.github.deliveries.length)}
+        state="The last week"
+      >
+        <Deliveries g={d.github} />
+      </PanelPart>
+      <PanelPart
+        of="more"
+        face={<Face icon={GitCommitHorizontal} />}
+        name="What we told GitHub"
+        what="How each build went, beside its commit"
+        value={num(d.github.reported.length)}
+        state={`The last ${num(d.github.reported.length)} builds`}
+      >
+        <Reported g={d.github} />
+      </PanelPart>
+      <PartRows of="service">
+        <Row
+          to={{ to: '/c/$category', params: { category: 'system' }, search: { tab: 'shotter' } }}
+          face={<Face owner={{ kind: 'module', id: 'shotter', name: 'Shotter' }} icon={Pictures} />}
+          name="Browser runs"
+          what="Opens a new version and looks at it"
+        />
+      </PartRows>
     </>
   )
 }
 
-/* ── toolchain ────────────────────────────────────────────────────────── */
-
-function ToolchainBoard({ d }: { d: Builder }) {
+/** What a build is made with, and what each app keeps between two builds. */
+function Tools({ d }: { d: Builder }) {
+  const { rows, status, apps } = d.toolchain
   const facts = d.machinery.facts
   return (
-    <Board title="Toolchain" span={6}>
-      {d.toolchain.rows.length === 0 ? (
-        <p className={EMPTY}>The build tools’ pins are not published.</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {d.toolchain.rows.map((r) => (
-            <ImageRow key={r.container} r={r} status={d.toolchain.status} />
+    <PanelPart
+      of="service"
+      face={<Face icon={Wrench} />}
+      name="Build tools"
+      what={
+        rows.length === 0
+          ? 'Their versions are not published'
+          : rows.map((r) => r.container.replace(/^build-/, '')).join(', ')
+      }
+      state="They move with Daedalus itself"
+    >
+      {rows.length > 0 && (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {rows.map((r) => (
+            <ImageRow key={r.container} r={r} status={status} />
           ))}
         </ul>
       )}
-      <Facts
-        list
-        rows={[
-          {
-            k: 'BuildKit',
-            v: <span className={MONO}>{facts?.buildkit.version ?? 'unknown'}</span>,
-          },
-        ]}
-      />
-      <h4 className={SUB}>mise caches</h4>
-      {facts === null ? (
-        <p className={EMPTY}>unknown until the builder snapshot is fresh</p>
-      ) : facts.mise.length === 0 ? (
-        <p className={EMPTY}>no app has a mise cache yet</p>
-      ) : (
-        <ul className={LIST}>
-          {facts.mise.map((m) => (
-            <li key={m.app} className={cn(ROW, 'items-start')}>
-              {/* One clean line: name … size. The note is a second line under the
-                  name, so it never pushes the size around. */}
-              <span className="min-w-0 flex-auto">
-                <span className={cn(MONO, 'block text-foreground')}>{m.app}</span>
-                {!d.toolchain.apps.includes(m.app) && (
-                  <span className="block text-note text-muted-foreground">
-                    no app of that name: inert
-                  </span>
-                )}
-              </span>
-              <span className={ROW_N}>{bytes(m.bytes)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className={FOOT}>
-        Railpack, its frontend and mise move as one set, pinned in the engine; the checks run on
-        their own node image. Release notes and the file each bump edits are on{' '}
-        <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-          Server › Updates
-        </Link>
-        .
-      </p>
-    </Board>
+      <section>
+        <h3 className={PANEL_TITLE}>Kept between two builds</h3>
+        <div className="mt-3">
+          {facts === null ? (
+            <p className="m-0 text-muted-foreground text-ui">The builder has not reported.</p>
+          ) : facts.mise.length === 0 ? (
+            <p className="m-0 text-muted-foreground text-ui">No app keeps anything yet.</p>
+          ) : (
+            <Facts
+              list
+              rows={[...facts.mise]
+                .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
+                .map((m) => ({
+                  k: apps.includes(m.app) ? m.app : `${m.app}, no such app`,
+                  v: <span className={MONO}>{bytes(m.bytes)}</span>,
+                }))}
+            />
+          )}
+        </div>
+      </section>
+    </PanelPart>
   )
 }

@@ -12,6 +12,8 @@ export type AlertsData = DeliveryRead & {
   pending: number | null
   /** Every rule currently firing or pending, named — a count sends you hunting. */
   active: { name: string; folder: string; severity: string; summary: string }[]
+  /** Every rule, in the order of its file. */
+  watches: { name: string; state: string; paused: boolean }[]
   byFolder: { label: string; value: number }[]
   grafana: { dashboards: number | null; datasources: number | null; version: string | null }
   /** Where a firing alert actually goes. */

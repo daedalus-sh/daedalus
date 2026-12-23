@@ -3,6 +3,7 @@ import { operation } from '../lib/operation'
 import type {
   Activity,
   ActivityAsk,
+  Broke,
   CopyList,
   EndingList,
   HealthAsk,
@@ -17,6 +18,11 @@ export const fetchActivity = operation<
   ActivityAsk,
   Activity
 >('runs.activity', 'R')
+
+export const fetchBroke = operation<
+  undefined,
+  Broke
+>('runs.broke', 'R')
 
 export const fetchCopies = operation<
   undefined,

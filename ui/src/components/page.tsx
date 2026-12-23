@@ -68,7 +68,7 @@ export function PageHead({
           {everything && (
             <a
               href="#everything"
-              className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:no-underline"
+              className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:no-underline [:root:not(:has(#everything_li))_&]:hidden"
             >
               Parts and logs
               <ArrowDownIcon className="size-3.5" />

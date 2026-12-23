@@ -8,6 +8,8 @@ import {
   leaseTimeError,
   upstreamsError,
 } from '../../lib/site-fields'
+import { PageState } from '../parts'
+import { Dot } from '../viz'
 import { Line, NOTE, NOTE_SHOWN, SECTIONS, Section, SourceNote, Unset, Value } from './shared'
 import { SiteList, SiteSwitch, SiteText, SiteUnwritten } from './site-fields'
 
@@ -18,54 +20,60 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
   const n = settings.network
   return (
     <div className={SECTIONS}>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state="ok" />
+          {`At ${n.lanIp} at home`}
+        </span>
+      </PageState>
       <SiteUnwritten edit={edit} />
 
       <Section
-        title="Addresses"
-        description="Where the box is on the LAN, and the one name that reaches it from anywhere."
+        title="The server"
+        description="Where it is at home, and the one name that reaches it from anywhere."
         rows={[
           {
-            k: 'LAN address',
+            k: 'Address at home',
             v: (
               <SiteText
                 edit={edit}
                 field="network.lanIp"
-                label="LAN address"
+                label="Address at home"
                 validate={ipv4Error}
               />
             ),
           },
           {
-            k: 'Interface',
+            k: 'Network card',
             v: (
               <SiteText
                 edit={edit}
                 field="network.interface"
-                label="Interface"
+                label="Network card"
                 validate={interfaceError}
                 nullable
               />
             ),
           },
           {
-            k: 'Gateway',
+            k: 'Router',
             v: (
               <SiteText
                 edit={edit}
                 field="network.gateway"
-                label="Gateway"
+                label="Router"
                 validate={gatewayError}
                 nullable
               />
             ),
           },
           {
-            k: 'Public hostname',
+            k: 'Name from outside',
             v: (
               <SiteText
                 edit={edit}
                 field="network.wanHost"
-                label="Public hostname"
+                label="Name from outside"
                 validate={hostnameShapeError}
               />
             ),
@@ -73,25 +81,25 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         ]}
       >
         <p className={NOTE_SHOWN}>
-          The LAN address is the box's own. A wrong value strands it after the rebuild — the DNS
-          server, this page and SSH all move with it — and the way back in is SSH by the new
-          address. An empty interface or gateway leaves the choice to the kernel.
+          A wrong address at home cuts the server off after Apply: names, this page and SSH all move
+          with it, and the way back in is SSH by the new address. Leave the network card or the
+          router empty and the server chooses.
         </p>
         <p className={NOTE}>
-          The public hostname is split-horizon: Pi-hole answers it with the LAN address, the public
-          record carries the WAN address. It stays DNS-only at Cloudflare — proxying it would break
-          the router-forwarded games and mask the LAN override.
+          At home, Pi-hole answers the name from outside with the address at home; everywhere else
+          it leads to the address of the house. At Cloudflare it stays without their proxy: with it,
+          the games people join from outside would stop.
         </p>
       </Section>
 
       <Section
-        title="Dynamic DNS"
+        title="The address of the house"
         icon="/icon-cloudflare.svg"
-        description="ddclient keeps the public record on the ISP's current address."
+        description="The provider changes it now and then. ddclient keeps the name pointed at it."
         rows={[
-          { k: 'Record', v: <Value v={n.ddns.host} /> },
+          { k: 'Name kept', v: <Value v={n.ddns.host} /> },
           {
-            k: 'Poll interval',
+            k: 'Looks every',
             v:
               n.ddns.interval === '' ? (
                 <Unset />
@@ -103,22 +111,22 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
       />
 
       <Section
-        title="DHCP"
+        title="Addresses for devices"
         icon="/icon-pihole.svg"
-        description="Pi-hole's scope for the household. Reservations live in an encrypted hosts file and are on the Server › Network › DHCP tab."
+        description="Pi-hole gives every device at home its address. The ones kept for a device are on Network › At home."
         rows={[
           {
-            k: 'Server',
-            v: <SiteSwitch edit={edit} field="network.dhcp.active" label="DHCP server" />,
+            k: 'Gives addresses',
+            v: <SiteSwitch edit={edit} field="network.dhcp.active" label="Gives addresses" />,
           },
           {
-            k: 'Range',
+            k: 'From and to',
             v: (
-              <Line>
+              <Line className="flex-nowrap max-rail:flex-wrap">
                 <SiteText
                   edit={edit}
                   field="network.dhcp.start"
-                  label="Range start"
+                  label="From"
                   validate={ipv4Error}
                   className="w-[9.5rem]"
                 />
@@ -126,7 +134,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
                 <SiteText
                   edit={edit}
                   field="network.dhcp.end"
-                  label="Range end"
+                  label="To"
                   validate={ipv4Error}
                   className="w-[9.5rem]"
                 />
@@ -134,24 +142,24 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
             ),
           },
           {
-            k: 'Lease',
+            k: 'Kept for',
             v: (
               <SiteText
                 edit={edit}
                 field="network.dhcp.leaseTime"
-                label="Lease"
+                label="Kept for"
                 validate={leaseTimeError}
                 className="w-[9.5rem]"
               />
             ),
           },
           {
-            k: 'Router handed out',
+            k: 'Router they use',
             v: (
               <SiteText
                 edit={edit}
                 field="network.dhcp.router"
-                label="Router handed out"
+                label="Router they use"
                 validate={ipv4Error}
               />
             ),
@@ -159,16 +167,16 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         ]}
       >
         <p className={NOTE_SHOWN}>
-          Turning the server off leaves every device on its current lease until it expires, then
-          without an address unless something else hands them out. The lease is dnsmasq syntax: a
-          number with an optional s/m/h/d/w unit, or <code>infinite</code>.
+          Turned off, every device keeps its address until its time is over, and then has none
+          unless something else gives them. The time is a number and s, m, h, d or w, or the word{' '}
+          <code>infinite</code>.
         </p>
       </Section>
 
       <Section
-        title="DNS"
+        title="Names"
         icon="/icon-pihole.svg"
-        description="Every device in the house resolves through Pi-hole; these are what Pi-hole itself asks."
+        description="Every device at home asks Pi-hole for names. These are what Pi-hole asks."
         rows={[
           {
             k: 'Nightly restart',
@@ -183,23 +191,22 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
             ),
           },
           {
-            k: 'Upstreams',
+            k: 'It asks',
             v: (
               <SiteList
                 edit={edit}
                 field="network.dnsUpstreams"
-                label="Upstreams"
+                label="It asks"
                 validate={upstreamsError}
               />
             ),
           },
-          { k: 'Local records', v: <Value v={String(n.dns.lanHosts)} unit="hosts" /> },
+          { k: 'Names of your own', v: <Value v={String(n.dns.lanHosts)} unit="names" /> },
         ]}
       >
         <p className={NOTE_SHOWN}>
-          One upstream per line, as an address with an optional <code>#port</code>. Every container
-          on the box resolves through Pi-hole too, so an upstream that does not answer is a
-          house-wide outage, not a slow lookup.
+          One on each line: an address, and <code>#port</code> if it needs one. The server's own
+          services ask Pi-hole too, so one that does not answer stops the whole house.
         </p>
       </Section>
 

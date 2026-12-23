@@ -3,10 +3,8 @@
 import { HeadStrip, OS_MARK } from '../../../../components/machine-head'
 import { BOX_MARK } from '../../../../components/machine-picker'
 import { OutIcon } from '../../../../components/out-icon'
-import { CAPTION, MONO } from '../../../../components/tokens'
+import { MONO } from '../../../../components/tokens'
 import { Button } from '../../../../components/ui/button'
-import { BoardGrid } from '../../../../components/viz'
-import { cn } from '../../../../lib/cn'
 import type { ProviderMachine } from '../../data/providers'
 import { LifecycleBoard } from './lifecycle'
 import { ModelsBoard } from './models'
@@ -79,23 +77,13 @@ export function MachineView({ m }: { m: ProviderMachine }) {
       </div>
       <DocLinks m={m} />
 
-      <BoardGrid>
+      <div className="flex flex-col gap-11">
         {/* Lemonade on a machine: install, update, power. The box's own subgen
             is a container a rebuild manages. */}
         {m.machine !== 'box' && m.kind === 'lemonade' && <LifecycleBoard m={m} />}
 
-        {/* Only for a machine that has an agent to wait on. This box has
-            none, and its provider runs on the CPU. One muted line rather than a
-            board of blurred sample figures: it is a promise, not a reading. */}
-        {m.machine !== 'box' && (
-          <p className={cn(CAPTION, 'col-span-12 -mt-1')}>
-            GPU right now — load, memory, die temperature and clock — waits on the agent's GPU live
-            figures.
-          </p>
-        )}
-
         <ModelsBoard m={m} />
-      </BoardGrid>
+      </div>
     </>
   )
 }
@@ -113,10 +101,10 @@ export function standingOf(m: ProviderMachine): {
 } {
   const absent =
     m.reported && !m.reachable && !m.offered && m.presence === null && m.machine !== 'box'
-  if (m.reachable) return { label: 'answering', tone: 'ok', absent }
-  if (!m.reported) return { label: 'no report yet', tone: 'muted', absent }
-  if (absent) return { label: 'not installed', tone: 'muted', absent }
-  return { label: 'not answering', tone: 'bad', absent }
+  if (m.reachable) return { label: 'Awake', tone: 'ok', absent }
+  if (!m.reported) return { label: 'Has not reported', tone: 'muted', absent }
+  if (absent) return { label: 'Not installed', tone: 'muted', absent }
+  return { label: 'No answer', tone: 'bad', absent }
 }
 
 /** The strip above the boards: the machine, its provider and how it stands. */
@@ -128,26 +116,27 @@ function MachineHead({ m }: { m: ProviderMachine }) {
   const presence =
     m.presence === null
       ? m.machine === 'box'
-        ? 'a service of the tv stack'
+        ? 'Runs on the server itself'
         : m.reported
-          ? 'the agent finds none'
-          : 'the gateway keeps the routes it has'
+          ? 'Nothing found on it'
+          : 'Not heard from yet. Its models keep their names'
       : m.presence.running
-        ? 'the agent sees it running'
-        : 'the agent sees it installed but not running'
+        ? 'Running'
+        : 'Installed, not running'
   return (
     <HeadStrip
       mark={m.machine === 'box' ? BOX_MARK : OS_MARK[m.os]}
-      name={m.name}
+      name={m.machine === 'box' ? 'Server' : m.name}
       chip={chip}
       aside={`${m.kindName}${board || m.version === null ? '' : ` ${m.version}`}`}
       line={
         <>
-          <span className={MONO}>{m.base}</span> · {presence} ·{' '}
-          {m.offered ? 'offered to the gateway' : 'not offered to the gateway'}
-          {m.error !== null && !absent && ` · ${m.error}`}
+          {presence}, {m.offered ? 'shared with LiteLLM' : 'not shared with LiteLLM'}
+          {m.error !== null && !absent && m.reported && `. It said: ${m.error}`}
           {absent &&
-            ` · install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and offer it on Devices › Add and manage`}
+            `. Install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and share it in Devices, Add and manage`}
+          {'. '}
+          <span className={MONO}>{m.base}</span>
         </>
       }
     />

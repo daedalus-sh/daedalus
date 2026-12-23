@@ -14,7 +14,7 @@ export const manifest = {
   // No dot on either tab: nothing probes them from outside — each page reads
   // its own service's metrics, which is the same claim made better.
   tabs: [
-    { id: 'postgres', label: 'Postgres', boardSpans: [8, 4, 12], nix: 'app-db' },
-    { id: 'garage', label: 'Object storage', boardSpans: [8, 4, 12], nix: 'garage' },
+    { id: 'postgres', label: 'Databases', boardSpans: [8, 4, 12], nix: 'app-db' },
+    { id: 'garage', label: 'Files', boardSpans: [8, 4, 12], nix: 'garage' },
   ],
 } as const satisfies ModuleManifest

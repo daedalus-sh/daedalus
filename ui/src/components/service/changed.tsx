@@ -59,7 +59,7 @@ export const owned = (e: Happened, owner: Owner, containers: readonly string[] |
       (a.owner?.kind === owner.kind &&
         a.owner.id === owner.id &&
         (containers === null || containers.some((c) => a.name.includes(c)))) ||
-      (containers !== null && containers.includes(a.name)),
+      containers?.includes(a.name),
   )
 
 /** What happened to it: updates, restarts, settings. */

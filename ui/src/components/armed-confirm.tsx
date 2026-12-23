@@ -65,7 +65,7 @@ export function ArmedConfirm({
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
         </Button>
-        <span className={noteClassName}>disarms on its own in {ms / 1000}s</span>
+        <span className={noteClassName}>Closes by itself in {ms / 1000} seconds</span>
       </div>
     </div>
   )

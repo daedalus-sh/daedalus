@@ -5,12 +5,14 @@ import { AddButton } from '../components/access/people'
 import { HAS_SESSION } from '../components/in-browser'
 import { later } from '../components/later'
 import { Measure } from '../components/page'
+import { ServerPage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
 import { BESIDE } from '../components/settings/parts'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
+import { placeOf } from '../lib/places'
 import { SETTINGS_TABS, type SettingsTab } from '../lib/settings-tabs'
 import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
@@ -177,28 +179,34 @@ function SettingsPage() {
   const [me] = useSession(HAS_SESSION && tab === 'people')
   const owner = me?.state === 'signed-in' && me.role === 'owner'
 
+  const page = `settings:${tab}`
+  const body = (
+    <>
+      {/* One place for the bytes an Apply would write, whichever tab the
+            edit was made on — the tabs show fields, this shows the file. */}
+      <SiteDiff edit={edit} />
+      <SettingsTabBody
+        key={tab}
+        tab={tab}
+        section={search.section}
+        data={data}
+        github={github}
+        adding={adding}
+        onAdding={setAdding}
+      />
+    </>
+  )
+  // Two of these tabs are pages of the Server place, with its head and its width.
+  if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{body}</ServerPage>
   return (
     <div className={BESIDE}>
       <PlaceHead
-        page={`settings:${tab}`}
+        page={page}
         aside={
           tab === 'people' && owner ? <AddButton onClick={() => setAdding(true)} /> : undefined
         }
       />
-      <Measure className="flex flex-col gap-5 pb-24">
-        {/* One place for the bytes an Apply would write, whichever tab the
-            edit was made on — the tabs show fields, this shows the file. */}
-        <SiteDiff edit={edit} />
-        <SettingsTabBody
-          key={tab}
-          tab={tab}
-          section={search.section}
-          data={data}
-          github={github}
-          adding={adding}
-          onAdding={setAdding}
-        />
-      </Measure>
+      <Measure className="flex flex-col gap-5 pb-24">{body}</Measure>
     </div>
   )
 }

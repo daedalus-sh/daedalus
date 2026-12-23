@@ -33,7 +33,7 @@ export function pageOfModule(id: string, modules: readonly ModuleManifest[]): Pa
 const pageOf = (o: Owner | null, modules: readonly ModuleManifest[]): Page | undefined => {
   if (o === null) return undefined
   if (o.kind === 'daedalus') return page('system/updates', modules)
-  if (o.kind === 'os') return page('system/host', modules)
+  if (o.kind === 'os') return page('/server', modules)
   return o.kind === 'module'
     ? (pageOfModule(o.id, modules) ?? pageOfModule(o.id.replace(/-mcp$/, ''), modules))
     : undefined
@@ -197,7 +197,7 @@ export function happenedTo(
     default:
       return (
         ownerTo(first?.owner ?? null, modules) ??
-        page(e.kind === 'update' ? 'system/updates' : 'system/host', modules)?.to ??
+        page(e.kind === 'update' ? 'system/updates' : '/server', modules)?.to ??
         null
       )
   }
@@ -224,7 +224,7 @@ export function waitingAbout(
       return {
         is: 'A new system is installed, and part of it only starts with the server. Everything runs as before until then.',
         act: 'Open the server',
-        to: at('system/host'),
+        to: at('/server'),
       }
     case 'computer':
       return {
@@ -272,6 +272,12 @@ export function dayOf(at: number, now: number): string {
   const year = then.getFullYear() !== new Date(now).getFullYear()
   const month = then.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3)
   return `${String(then.getDate())} ${month}${year ? ` ${String(then.getFullYear())}` : ''}`
+}
+/** A date somebody else wrote, "2026-09-21" or "09/21/2026", as "21 Sep 2026". */
+export function dated(s: string | null): string {
+  const t =
+    s === null ? Number.NaN : new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? `${s}T12:00` : s).getTime()
+  return Number.isNaN(t) ? '—' : dayOf(t / 1000, 0)
 }
 export const timeOf = (at: number): string =>
   new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })

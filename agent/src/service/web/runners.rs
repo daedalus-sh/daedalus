@@ -688,7 +688,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
                                 .and_then(date_parse)
                                 .unwrap_or(f64::NAN);
                             if received <= now && received > r.created_ms + START_GRACE_MS {
-                                Some("the machine has no record of it".into())
+                                Some("the computer has no record of it".into())
                             } else if age > AWAY_MAX_MS {
                                 Some("the machine did not report back".into())
                             } else {

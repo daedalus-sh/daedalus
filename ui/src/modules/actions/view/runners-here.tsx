@@ -1,200 +1,168 @@
-import { Link } from '@tanstack/react-router'
-import { CAPTION, FOOT, LIST, MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../../components/tokens'
-import { Board, Chip, Pulse } from '../../../components/viz'
+import { useCut } from '../../../components/cut'
+import {
+  CELL_QUIET,
+  TABLE,
+  TABLE_EMPTY,
+  TABLE_HEAD,
+  TABLE_LINK,
+  TABLE_ROW,
+  TABLE_ROW_LINK,
+} from '../../../components/table'
+import { Dot, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
-import { ago, bytes, duration, num, since } from '../../../lib/format'
-import { LINK_UNKNOWN } from '../../../lib/node-link'
+import { bytes, duration, num, since } from '../../../lib/format'
+import { ending, endingWord } from '../data/parse'
 import type { RunnersHere } from '../data/runners'
-import { Ext, SampleRows } from './shared'
 
-// The runners this box starts on its machines (core/runners/): what is
-// missing before one can start, the machines, the queue, the runs.
+// The jobs your own computers took, and the ones that wait for one.
 
-/** The step that is missing, when one is. Nothing when runners can start. */
-export function SetupBoard({ here }: { here: RunnersHere }) {
-  if (!here.configured) {
-    return (
-      <Board title="Set up runners" span={12} aside={<Chip tone="warn">no App</Chip>}>
-        <p className="m-0 text-ui">
-          Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
-          <Link to="/settings" search={{ tab: 'accounts' }} className="text-foreground">
-            Settings › Accounts
-          </Link>
-          .
-        </p>
-      </Board>
-    )
-  }
-  if (here.machines.length === 0) {
-    return (
-      <Board title="Set up runners" span={12} aside={<Chip>no machine</Chip>}>
-        <p className="m-0 text-ui">
-          No computer runs them. Switch one on in{' '}
-          <Link to="/devices/roles" className="text-foreground">
-            What each does
-          </Link>
-          .
-        </p>
-      </Board>
-    )
-  }
-  return null
-}
+const project = (repo: string): string => repo.split('/').at(-1) ?? repo
 
-export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
-  if (here.machines.length === 0) return null
+export function Waiting({ here }: { here: RunnersHere }) {
+  if (here.queue.length === 0) return null
   return (
-    <Board title="Machines that run runners" span={12}>
-      <ul className={LIST}>
-        {here.machines.map((m) => {
-          const r = m.report
-          const state =
-            m.connected === null
-              ? LINK_UNKNOWN
-              : !m.connected
-                ? 'not connected'
-                : r === null
-                  ? 'has not reported yet'
-                  : (r.blocked ?? 'ready')
-          const ready = m.connected === true && r !== null && r.blocked === null
-          return (
-            <li key={m.id} className={ROW}>
-              <Pulse on={ready} tone={ready ? 'ok' : 'muted'} />
-              <span className={ROW_MAIN}>
-                <b className="font-semibold">{m.name}</b>
-                <span className={cn(MONO, 'ml-2 text-muted-foreground')}>
-                  {m.labels.join(', ')}
-                </span>
+    <Section title="Waiting" aside={num(here.queue.length)}>
+      <ul className={TABLE} aria-label="Jobs that wait">
+        {here.queue.map((j) => (
+          <li
+            key={j.id}
+            className={cn('flex items-center gap-4', TABLE_ROW, j.url !== null && TABLE_ROW_LINK)}
+            title={j.labels.join(', ')}
+          >
+            <span className="min-w-0 flex-1">
+              {j.url === null ? (
+                <b className="font-semibold">{project(j.repo)}</b>
+              ) : (
+                <a
+                  href={j.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(TABLE_LINK, 'font-semibold text-foreground')}
+                >
+                  {project(j.repo)}
+                </a>
+              )}
+              <span className="text-muted-foreground">
+                {`, ${j.workflow === null ? '' : `${j.workflow}, `}${j.name}`}
               </span>
-              <span className={cn(ROW_SIDE, !ready && m.connected !== null && 'text-warning-ink')}>
-                {state}
-                {r !== null && r.version !== null && ` · runner ${r.version}`}
-                {r !== null && r.release === 'downloading' && ' · downloading'}
-                {r !== null && r.release === 'failed' && ` · ${r.release_message}`}
-                {r !== null && r.user !== null && ` · as ${r.user}`}
-                {` · ${String(m.parallel)} at once`}
-              </span>
-            </li>
-          )
-        })}
+              {j.held !== null && <span className="block text-note">{j.held}</span>}
+            </span>
+            <span className={cn(CELL_QUIET, 'flex-none')}>{duration(j.waitingSecs)}</span>
+          </li>
+        ))}
       </ul>
-      {here.pass.notes.length > 0 && (
-        <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-note text-warning-ink">
-          {here.pass.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
-      <p className={FOOT}>
-        A job asks for a machine with{' '}
-        <span className={MONO}>runs-on: [self-hosted, macOS, ARM64]</span>. Jobs run as the account
-        logged in on that machine.
-        {here.pass.at !== null && ` Last looked ${ago(here.pass.at, Date.now())}.`}
-      </p>
-    </Board>
+    </Section>
   )
 }
 
-export function QueueBoard({ here }: { here: RunnersHere }) {
-  const { queue } = here
-  return (
-    <Board title="Waiting for a runner" span={4}>
-      {queue.length === 0 ? (
-        <p className={CAPTION}>No job is waiting.</p>
-      ) : (
-        <ul className={LIST}>
-          {queue.map((j) => (
-            <li key={j.id} className={ROW}>
-              <span className={ROW_MAIN}>
-                {j.url === null ? (
-                  `${j.repo} · ${j.name}`
-                ) : (
-                  <Ext href={j.url}>
-                    {j.repo} · {j.name}
-                  </Ext>
-                )}
-                <span className={cn(MONO, 'ml-2 text-muted-foreground')}>
-                  {j.labels.join(', ')}
-                </span>
-              </span>
-              <span className={cn(ROW_SIDE, j.held !== null && 'text-warning-ink')}>
-                {j.held === null ? duration(j.waitingSecs) : `no runner: ${j.held}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Board>
-  )
+const RUN_GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,8rem)_minmax(0,1fr)_minmax(0,12rem)_minmax(0,11rem)_5rem_6rem]',
+  '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[46rem]/table:gap-y-0.5',
+)
+const WIDE = '@max-[46rem]/table:hidden'
+
+type Run = RunnersHere['runs'][number]
+
+function went(r: Run): { state: 'ok' | 'bad' | 'off' | 'run'; word: string } {
+  if (r.state === 'starting') return { state: 'run', word: 'Starts' }
+  if (r.state === 'up')
+    return { state: 'run', word: r.job === null ? 'Waits for its job' : 'Running' }
+  if (r.job?.conclusion != null)
+    return {
+      state: ending('completed', r.job.conclusion),
+      word: endingWord('completed', r.job.conclusion),
+    }
+  return { state: 'off', word: r.job === null ? 'Got no job' : 'Ended' }
 }
 
-export function RunsBoard({ here }: { here: RunnersHere }) {
-  const { runs } = here
-  return (
-    <Board title="Runners" span={8}>
-      {runs.length === 0 ? (
-        <p className={CAPTION}>No runner has been started yet.</p>
-      ) : (
-        <ul className={LIST}>
-          {runs.map((r) => (
-            <li key={r.name} className={ROW}>
-              <Pulse
-                on={r.state !== 'ended'}
-                tone={r.state === 'up' ? 'accent' : r.state === 'starting' ? 'ok' : 'muted'}
-              />
-              <span className={ROW_MAIN}>
-                <b className="font-semibold">{r.machine}</b>
-                <span className="ml-1.5 text-muted-foreground">
-                  {r.repo}
-                  {r.job !== null && ' · '}
-                  {r.job === null ? null : r.job.url === null ? (
-                    r.job.name
-                  ) : (
-                    <Ext href={r.job.url}>{r.job.name}</Ext>
-                  )}
-                </span>
-              </span>
-              <span className={ROW_SIDE} title={r.name}>
-                {r.state === 'ended'
-                  ? `${r.job?.conclusion ?? r.outcome ?? 'ended'} · ${duration(r.lasted)} · ${since(r.startedAgo)}`
-                  : r.job === null
-                    ? `waiting for a job · ${duration(r.startedAgo)}`
-                    : [
-                        r.step ?? 'running',
-                        duration(r.startedAgo),
-                        r.cpuPercent === null ? null : `${num(r.cpuPercent)}% CPU`,
-                        r.memoryBytes === null ? null : bytes(r.memoryBytes),
-                      ]
-                        .filter((x) => x !== null)
-                        .join(' · ')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className={FOOT}>
-        A runner takes one job and is gone. One that waits ten minutes with no job is stopped.
-      </p>
-    </Board>
-  )
-}
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
-export function RunHereBoard({ here }: { here: RunnersHere }) {
+/** What it does right now. */
+const more = (r: Run): string | null =>
+  r.state === 'up'
+    ? [
+        r.step,
+        r.cpuPercent === null ? null : `processor ${num(r.cpuPercent)}%`,
+        r.memoryBytes === null ? null : `memory ${bytes(r.memoryBytes)}`,
+      ]
+        .filter((x) => x !== null)
+        .join(', ') || null
+    : null
+
+export function DoneHere({ here }: { here: RunnersHere }) {
+  const { shown, more: rest } = useCut(here.runs, 8)
   const { month } = here
   return (
-    <Board title="Run here, 30 days" span={6}>
-      <SampleRows
-        rows={[
-          ['Jobs', num(month.jobs)],
-          ['Minutes', num(month.minutes)],
-          [
-            'Longest job',
-            month.longest === null
-              ? 'none'
-              : `${month.longest.name} · ${num(month.longest.minutes)} min`,
-          ],
-        ]}
-      />
-    </Board>
+    <Section
+      title="Done at home"
+      aside={`${num(month.jobs)} jobs, ${num(month.minutes)} min in 30 days`}
+    >
+      <div>
+        <ul className={TABLE} aria-label="Jobs done at home">
+          <li className={cn(RUN_GRID, TABLE_HEAD, WIDE)}>
+            <span>Project</span>
+            <span>Job</span>
+            <span>How it went</span>
+            <span>On</span>
+            <span className="text-right">Took</span>
+            <span className="text-right">When</span>
+          </li>
+          {here.runs.length === 0 && <li className={TABLE_EMPTY}>No job came here yet.</li>}
+          {shown.map((r) => {
+            const w = went(r)
+            const also = more(r)
+            const url = r.job?.url ?? null
+            return (
+              <li
+                key={r.name}
+                className={cn(RUN_GRID, TABLE_ROW, url !== null && TABLE_ROW_LINK)}
+                title={r.name}
+              >
+                {url === null ? (
+                  <b className="truncate font-semibold">{project(r.repo)}</b>
+                ) : (
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(TABLE_LINK, 'truncate font-semibold text-foreground')}
+                  >
+                    {project(r.repo)}
+                  </a>
+                )}
+                <span className="min-w-0 @max-[46rem]/table:order-3 @max-[46rem]/table:text-muted-foreground">
+                  {r.job?.name ?? (
+                    <span className="text-muted-foreground">
+                      {r.outcome === null ? 'None yet' : sentence(r.outcome)}
+                    </span>
+                  )}
+                  {also !== null && (
+                    <span className="block text-muted-foreground text-note">{also}</span>
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-2 @max-[46rem]/table:order-2">
+                  <Dot state={w.state} />
+                  {w.word}
+                </span>
+                <span className={cn(CELL_QUIET, 'truncate', WIDE)}>{r.machine}</span>
+                <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
+                  {duration(r.lasted ?? r.startedAgo)}
+                </span>
+                <span className={cn(CELL_QUIET, 'text-right @max-[46rem]/table:order-4')}>
+                  {since(r.startedAgo)}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        {rest}
+        {month.longest !== null && (
+          <p className="m-0 mt-3 text-muted-foreground text-note">
+            {`The longest took ${num(month.longest.minutes)} min: ${month.longest.name.split('/').at(-1)?.replace(' · ', ', ')}.`}
+          </p>
+        )}
+      </div>
+    </Section>
   )
 }

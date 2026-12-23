@@ -256,7 +256,10 @@ type Match = { routeId: string; params: unknown; search: unknown; loaderData?: u
 export function atOf(matches: readonly Match[]): At {
   const m = matches.at(-1)
   const search = (m?.search ?? {}) as { tab?: string }
-  const params = (m?.params ?? {}) as { name?: string; category?: string; id?: string }
+  const params = (m?.params ?? {}) as Record<
+    'name' | 'category' | 'id' | 'page',
+    string | undefined
+  >
   switch (m?.routeId) {
     case '/problems':
     case '/waiting':
@@ -281,6 +284,10 @@ export function atOf(matches: readonly Match[]): At {
         tab: deviceTab(d?.os ?? '', own, search.tab),
       }
     }
+    case '/server/':
+      return { kind: 'page', key: '/server' }
+    case '/server/$page':
+      return { kind: 'page', key: `/server/${params.page ?? ''}` }
     case '/apps/':
       return { kind: 'page', key: `apps:${search.tab ?? 'apps'}` }
     case '/services/$id':

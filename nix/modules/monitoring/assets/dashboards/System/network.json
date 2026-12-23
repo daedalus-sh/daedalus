@@ -3053,7 +3053,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - wireguard_latest_handshake_seconds",
+          "expr": "wireguard_latest_handshake_seconds > 0",
           "legendFormat": "{{peer_name}}",
           "datasource": {
             "type": "prometheus",

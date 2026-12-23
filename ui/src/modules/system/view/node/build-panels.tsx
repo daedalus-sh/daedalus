@@ -90,18 +90,16 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
       {t.battery === null ? (
         <p className={EMPTY}>No battery reported.</p>
       ) : (
-        <>
-          <Measures
-            items={[
-              { k: 'Charge', v: pct(t.battery.percent) },
-              { k: 'Health', v: pct(t.battery.health_pct) },
-              {
-                k: 'From',
-                v: t.battery.charging === null ? DASH : t.battery.charging ? 'adapter' : 'battery',
-              },
-            ]}
-          />
-        </>
+        <Measures
+          items={[
+            { k: 'Charge', v: pct(t.battery.percent) },
+            { k: 'Health', v: pct(t.battery.health_pct) },
+            {
+              k: 'From',
+              v: t.battery.charging === null ? DASH : t.battery.charging ? 'adapter' : 'battery',
+            },
+          ]}
+        />
       )}
     </Board>
   ) : (

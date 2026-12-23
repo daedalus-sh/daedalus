@@ -29,6 +29,7 @@ export type {
   ActionOutcome,
   Activity,
   ActivityAsk,
+  Broke,
   BuildCommit,
   Command,
   CommandOk,

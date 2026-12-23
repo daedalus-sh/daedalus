@@ -191,6 +191,8 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
             q.project(&fetch(address, Endpoint::Daily(q)).await?)
         } else if let Some(q) = daedalus_queries::history::History::decode(frame, now) {
             q.project(&fetch(address, Endpoint::History(q)).await?)
+        } else if let Some(q) = daedalus_queries::broke::Query::decode(frame, now) {
+            q.project(&fetch(address, Endpoint::Broke(q)).await?)
         } else if let Some(q) = Summary::decode(frame, now) {
             // LOGSHIP is a Prometheus summary. Never route on a prefix:
             // only a full validated query may choose the upstream.
@@ -707,6 +709,8 @@ mod tests {
             source: Source::Container("demo".into()),
             range: Range::Since(now - 3),
             filter: "fixture".into(),
+            levels: vec![],
+            count: false,
         };
         let allowed = std::collections::BTreeSet::from([req.source.clone()]);
         let nonce = [7; 16];

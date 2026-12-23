@@ -19,6 +19,11 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("WaitingList")
         .browser("runs", "fetchWaiting")
         .keep(),
+    // The last month: when an address did not answer, each one's days, the machine's last day.
+    read("runs.broke", Owner)
+        .answers("Broke")
+        .browser("runs", "fetchBroke")
+        .keep(),
     // When each service's data was last copied, and what nothing copies.
     read("runs.copies", Owner)
         .answers("CopyList")

@@ -17,6 +17,8 @@ fn storage_root(root: daedalus_queries::StorageRoot) -> Option<String> {
 
 pub(super) enum Endpoint<'a> {
     Viewer(&'a daedalus_queries::loki::viewer::Read<'a>),
+    /// How many lines the viewer's read covers (`viewer::counts`).
+    Count(String),
     Search(&'a daedalus_queries::loki::diagnostics::Search),
     ErrorCounts(&'a daedalus_queries::loki::diagnostics::Errors, usize),
     Vpn(&'a daedalus_queries::vpn::Bound),
@@ -42,6 +44,8 @@ pub(super) enum Endpoint<'a> {
     Loki(daedalus_queries::loki::Logs, daedalus_queries::loki::Read),
     Daily(Daily),
     History(daedalus_queries::history::History),
+    /// The last month's outages (`daedalus_queries::broke`).
+    Broke(daedalus_queries::broke::Query),
     Summary(daedalus_queries::summary::Summary),
     Version,
     Overview,
@@ -55,7 +59,7 @@ pub(super) enum Endpoint<'a> {
     TcpRouters,
 }
 pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes> {
-    let limit = if matches!(endpoint, Endpoint::Viewer(_)) {
+    let limit = if matches!(endpoint, Endpoint::Viewer(_) | Endpoint::Count(_)) {
         daedalus_queries::loki::viewer::MAX_BODY
     } else if matches!(endpoint, Endpoint::Search(_)) {
         daedalus_queries::loki::diagnostics::MAX_BODY
@@ -88,6 +92,8 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         daedalus_queries::labels::BODY
     } else if matches!(endpoint, Endpoint::Targets) {
         daedalus_queries::targets::BODY
+    } else if matches!(endpoint, Endpoint::Broke(_)) {
+        daedalus_queries::broke::BODY
     } else if matches!(endpoint, Endpoint::History(_)) {
         daedalus_queries::history::RESPONSE
     } else if matches!(
@@ -100,6 +106,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
     };
     let (host, path) = match endpoint {
         Endpoint::Viewer(q) => ("loki:3100", q.path()),
+        Endpoint::Count(path) => ("loki:3100", path),
         Endpoint::Search(q) => ("loki:3100", q.path()),
         Endpoint::ErrorCounts(q, i) => ("loki:3100", q.paths().nth(i)?),
         Endpoint::Relay(q) => ("loki:3100", q.path()),
@@ -117,6 +124,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Apps(batch, history) => ("prometheus:9090", batch.path(history)?),
         Endpoint::Health(q, days) => ("prometheus:9090", q.path(days)?),
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
+        Endpoint::Broke(q) => ("prometheus:9090", q.path()),
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),
         Endpoint::Targets => ("prometheus:9090", daedalus_queries::targets::PATH.into()),

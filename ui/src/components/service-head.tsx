@@ -6,11 +6,12 @@ import type { ImageFreshness, RunningVersion } from '../lib/dashboard/images'
 import { DASH } from '../lib/format'
 import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
-import { InfoHint } from './hint'
 import { IconTile } from './icon-tile'
+import { LinksPart, ServicePart, useFolds } from './parts'
 import { In, InHero, useOpens, usePart } from './service/parts'
 import { Button } from './ui/button'
-import { Chip, Section } from './viz'
+import { CompareFacts, VersionCompare } from './version-compare'
+import { Chip, Facts, Section } from './viz'
 
 // The header a page gets when its subject is one identifiable SERVICE.
 //
@@ -66,6 +67,7 @@ export function ServiceHead({
   actions?: ReactNode
 }) {
   const part = usePart()
+  const folds = useFolds()
   // On a service's page the hero names it; what is left of this head goes to the part it is about.
   if (part === 'own') return actions === undefined ? null : <InHero>{actions}</InHero>
   if (part === 'logs') return null
@@ -87,6 +89,31 @@ export function ServiceHead({
           <span className="text-muted-foreground text-ui">{versionNote}</span>
         )}
       </p>
+    )
+  if (folds)
+    return (
+      <ServicePart
+        logo={logo}
+        name={name}
+        version={version}
+        verdict={
+          verdict !== undefined && verdict.tone !== 'ok' && verdict.tone !== 'muted' ? (
+            <Chip tone={verdict.tone}>{verdict.label}</Chip>
+          ) : undefined
+        }
+        what={lede}
+        actions={actions}
+      >
+        <p className="m-0 text-ui">{lede}</p>
+        <Facts
+          list
+          rows={[
+            ...(versionNote === undefined ? [] : [{ k: 'This version is read', v: versionNote }]),
+            ...(verdict === undefined ? [] : [{ k: 'Against the newest', v: verdict.label }]),
+          ]}
+        />
+        {compare !== undefined && compare.length > 0 && <CompareFacts rows={compare} />}
+      </ServicePart>
     )
   return (
     <div className={SVC_HEAD}>
@@ -118,47 +145,6 @@ export function ServiceHead({
         </div>
       )}
     </div>
-  )
-}
-
-/**
- * The verdict, with what produced it one hover away.
- *
- * "current" is the answer; the versions it was compared against are the
- * working. As headline cards those comparisons would read as unrelated
- * numbers competing for the same glance, restating what the one word already
- * says. The reveal mechanics — and why `title` is not the mechanism — live on
- * InfoHint.
- */
-function VersionCompare({
-  verdict,
-  rows,
-}: {
-  verdict: { label: string; tone: Tone }
-  rows: CompareRow[]
-}) {
-  // Up to date is the norm on most service pages, so it is a quiet chip; only
-  // a version that differs from it — behind, a moved tag — carries colour.
-  const tone: Tone = verdict.tone === 'ok' ? 'muted' : verdict.tone
-  if (rows.length === 0) return <Chip tone={tone}>{verdict.label}</Chip>
-
-  return (
-    <InfoHint
-      // Position and size only — InfoHint owns the reveal and the card chrome.
-      className="inline-flex cursor-default rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      cardClassName="top-[calc(100%+0.5rem)] left-0 flex w-max max-w-[19rem] flex-col gap-2.5 px-3 py-2.5 max-[40rem]:fixed max-[40rem]:inset-x-3 max-[40rem]:top-auto max-[40rem]:bottom-3 max-[40rem]:w-auto max-[40rem]:max-w-none"
-      trigger={<Chip tone={tone}>{verdict.label}</Chip>}
-    >
-      {rows.map((r) => (
-        <span key={r.k} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-0.5">
-          <span className="text-note text-muted-foreground font-medium">{r.k}</span>
-          <span className="font-mono text-ui text-foreground tabular-nums font-medium [overflow-wrap:anywhere]">
-            {r.v ?? DASH}
-          </span>
-          <span className="col-span-full text-note text-muted-foreground">{r.note}</span>
-        </span>
-      ))}
-    </InfoHint>
   )
 }
 
@@ -334,8 +320,10 @@ export function Open({ name, host, href }: { name: string; host?: string; href?:
 /** A row of related links, for the ones worth one click but not a button. */
 export function LinkRow({ links }: { links: { label: string; href: string }[] }) {
   const part = usePart()
+  const folds = useFolds()
   // Beside its versions, where its code and its notes are looked for.
   if (part !== 'all' && part !== 'changed') return null
+  if (folds) return <LinksPart links={links} />
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.

@@ -1,50 +1,25 @@
+import { Figure, TWO } from '@daedalus/ui/components/figure'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Button } from '@daedalus/ui/components/ui/button'
-import type { Tone } from '@daedalus/ui/components/viz'
-import {
-  BarList,
-  Board,
-  BoardGrid,
-  Chip,
-  Columns,
-  Facts,
-  Measures,
-  Progress,
-} from '@daedalus/ui/components/viz'
-import { cn } from '@daedalus/ui/lib/cn'
-import { bytes, compact, DASH, ms, num, pct, since, until } from '@daedalus/ui/lib/format'
+import { compareOf, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
+import { BarList, Chip, Columns, Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { bytes, compact, ms, num, pct, since, until } from '@daedalus/ui/lib/format'
 import type { NetworkData } from '@daedalus/ui/modules/network/data'
-import {
-  CAPTION,
-  FOOT,
-  GROUP,
-  MAIN,
-  MONO,
-  N,
-  NOTE,
-  ROW,
-  ROWS,
-  SIDE,
-  SUB,
-} from '@daedalus/ui/modules/network/view/shared'
-import { DeclaredNames } from './dns-names'
-import { FOLD_STACK } from './dns-records'
+import { Globe } from 'lucide-react'
+import { HomeNames } from './dns-names'
 
-// Network › DNS, the resolver side: pi-hole, as every device in the house
-// meets it. One component per board, so the view reads as the list of them.
+// Names at home: Pi-hole answers every device in the house, the server too.
 
 type Dns = Extract<NetworkData, { tab: 'dns' }>
 type Resolver = Dns['resolver']
 
-/** The four ways a query ends — see `answeredSplit` in ../data/dns-resolver.ts. */
-const SOURCES = [
-  { k: 'cached' as const, label: 'From cache', tone: 'ok' as Tone },
-  { k: 'local' as const, label: 'Answered here', tone: 'accent' as Tone },
-  { k: 'forwarded' as const, label: 'Forwarded', tone: 'info' as Tone },
-  { k: 'blocked' as const, label: 'Blocked', tone: 'warn' as Tone },
+/** The four ways a question ends. */
+const ENDS = [
+  { k: 'cached' as const, label: 'Remembered' },
+  { k: 'forwarded' as const, label: 'Asked outside' },
+  { k: 'local' as const, label: 'Your own names' },
+  { k: 'blocked' as const, label: 'Blocked' },
 ]
 
 export function ResolverView({
@@ -56,249 +31,199 @@ export function ResolverView({
   lan: Dns['lan']
   admin: Dns['admin']
 }) {
+  const sum = d.answered.cached + d.answered.local + d.answered.forwarded + d.answered.blocked
   return (
     <>
       <ServiceHead
         logo="/icon-pihole.svg"
         name="Pi-hole"
         version={d.version}
-        versionNote="from the package the service runs"
+        versionNote="the package of the system"
         verdict={verdictOf(d.gap)}
-        compare={[
-          {
-            k: 'Latest',
-            v: d.gap.latest,
-            note:
-              d.gap.latest === null
-                ? 'GitHub did not answer'
-                : d.gap.behind.length === 0
-                  ? 'this is what is running'
-                  : `${String(d.gap.behind.length)} release${d.gap.behind.length === 1 ? '' : 's'} between them`,
-          },
-          {
-            k: 'Read from',
-            v: null,
-            // Worth stating: FTL does serve /api/info/version, and on this
-            // installation it fails — it reads a file only the Docker image
-            // writes. The NixOS package is the honest answer instead.
-            note: 'the NixOS package, not FTL’s own version endpoint',
-          },
-        ]}
-        lede={
-          <>
-            Every device in the house resolves through this, this box included: the{' '}
-            {d.clients.total === null ? 'LAN' : `${num(d.clients.total)} clients`} it has seen. What
-            it cannot answer it forwards. Their addresses are the <b>DHCP</b> tab.
-          </>
-        }
-        actions={
-          admin !== null && (
-            <Button asChild size="sm" variant="outline">
-              <a href={`${admin}/`} target="_blank" rel="noreferrer">
-                Open the admin <OutIcon />
-              </a>
-            </Button>
-          )
-        }
+        compare={compareOf(d.gap, 'the package of the system')}
+        lede="Answers every name asked at home"
       />
       <LinkRow
         links={[
+          ...(admin === null ? [] : [{ label: 'Pi-hole', href: `${admin}/` }]),
           { label: 'Docs', href: 'https://docs.pi-hole.net/' },
           { label: 'GitHub', href: 'https://github.com/pi-hole/FTL' },
         ]}
       />
-
-      <BoardGrid>
-        <Traffic d={d} />
-        <AnswerSources d={d} />
-
-        <DeclaredNames lan={lan} />
-
-        <ResolverItself d={d} />
-        <Changelog gap={d.gap} span={8} />
-
-        <LogBoard
-          source={{ unit: 'pihole-ftl.service' }}
-          title="pihole-FTL logs"
-          foot={
-            <p className={FOOT}>
-              Not the journal. FTL is the one service on this box that keeps its own log file, and
-              the only journal lines about the unit come from systemd, so these are shipped out of{' '}
-              <span className={MONO}>/var/log/pihole/FTL.log</span> by alloy. Startup, gravity runs,
-              DHCP leases, NTP and upstream trouble. Individual queries are not here and
-              deliberately never will be: that log is two gigabytes of every domain every device in
-              the house asked for.
+      <div className="flex flex-col gap-11">
+        <div className={TWO}>
+          <Section title="Names asked">
+            <Hours d={d} />
+          </Section>
+          <Section title="Who answered">
+            <BarList
+              items={ENDS.map((s) => ({
+                label: s.label,
+                value: d.answered[s.k],
+                display: `${num(d.answered[s.k])} · ${pct(sum === 0 ? 0 : (d.answered[s.k] / sum) * 100, 1)}`,
+              }))}
+              empty="Nothing was asked"
+            />
+            <p className="explain">
+              Only "Asked outside" leaves the house. An address of your own is answered here, so it
+              works also when the internet is away.
             </p>
-          }
-        />
-      </BoardGrid>
+          </Section>
+        </div>
+        <div className={TWO}>
+          <Blocking d={d} />
+          <Outside d={d} />
+        </div>
+        <HomeNames lan={lan} />
+        <div className={TWO}>
+          <Section title="Kinds of question">
+            <BarList
+              items={d.types.map((t) => ({
+                label: KIND[t.label] === undefined ? t.label : `${KIND[t.label]} (${t.label})`,
+                value: t.value,
+                display: num(t.value),
+              }))}
+              empty="Nothing was asked"
+            />
+          </Section>
+          <Section title="What it keeps">
+            <Facts
+              list
+              rows={[
+                { k: 'Questions kept', v: compact(d.store.queries) },
+                {
+                  k: 'The oldest',
+                  v: d.store.sinceSeconds === null ? 'Not known' : since(d.store.sinceSeconds),
+                },
+                { k: 'They take', v: bytes(d.store.bytes) },
+                {
+                  k: 'Room for remembered names',
+                  v:
+                    d.cache.evicted === 0 ? (
+                      'Enough'
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Dot state="warn" />
+                        {`Too small: ${num(d.cache.evicted)} were dropped`}
+                      </span>
+                    ),
+                },
+                { k: 'Devices asking now', v: num(d.clients.active) },
+              ]}
+            />
+            <p className="explain">
+              Every question, who asked it and when. It says much about the people at home, so only
+              an administrator can open Pi-hole.
+            </p>
+          </Section>
+        </div>
+      </div>
+      <Changelog gap={d.gap} />
+      <LogBoard
+        source={{ unit: 'pihole-ftl.service' }}
+        title="What answers the names wrote"
+        foot={
+          <p className="explain">
+            Its starts, its lists, the addresses it gave and trouble outside. Which names were asked
+            is not here on purpose.
+          </p>
+        }
+      />
     </>
   )
 }
 
-/** The four ways a query ends, and the upstreams the forwarded ones went to. */
-function AnswerSources({ d }: { d: Resolver }) {
-  const { answered, queries } = d
-  const sum = answered.cached + answered.local + answered.forwarded + answered.blocked
-  const share = (n: number) => (sum === 0 ? null : (n / sum) * 100)
-  return (
-    <Board
-      title="Where answers come from"
-      span={4}
-      aside={
-        <span className={NOTE}>
-          {queries.perSecond === null ? DASH : num(queries.perSecond, 1)}/s
-        </span>
-      }
-    >
-      {/* Four rows, one per way a query can end. A grid rather than the
-              flat row default because the bars only compare if they start at
-              the same x — ragged bars are four separate readings rather than
-              one breakdown. */}
-      <ul className={cn(ROWS, 'mt-[0.2rem]')}>
-        {SOURCES.map((s) => (
-          <li key={s.k} className={cn(ROW, 'grid grid-cols-[7.5rem_1fr_3.2rem] gap-[0.6rem]')}>
-            <span className={MAIN}>{s.label}</span>
-            <Progress pct={share(answered[s.k])} tone={s.tone} />
-            <span className={N}>{pct(share(answered[s.k]), 1)}</span>
-          </li>
-        ))}
-      </ul>
-      <p className={CAPTION}>{num(sum)} queries in the window FTL keeps in memory.</p>
-      <p className={FOOT}>
-        Cache and the hosts file never left the box, which is the whole job. The forwarded slice is
-        the only part any upstream sees.
-      </p>
-
-      <h4 className={SUB}>Upstreams</h4>
-      {/* Narrow board, so the address leads and everything else is allowed
-              to be small: two resolvers at the same host name are told apart by
-              their address, never by their label. The chip breaks the row's
-              grid when it is there, which is the point — it only appears for a
-              resolver that should not be in the list at all. */}
-      <ul className={ROWS}>
-        {d.upstreams.map((u) => (
-          <li
-            key={u.ip}
-            className={cn(
-              ROW,
-              'grid gap-[0.4rem]',
-              u.declared
-                ? 'grid-cols-[minmax(5.5rem,1fr)_auto_3.6rem_3rem]'
-                : 'grid-cols-[1fr_auto] gap-y-[0.15rem]',
-            )}
-          >
-            <span className={cn(MAIN, MONO)}>{u.ip}</span>
-            {!u.declared && <Chip tone="warn">not configured</Chip>}
-            <span className={N}>{u.replyMs === null ? DASH : ms(u.replyMs)}</span>
-            <span className={cn(MONO, SIDE, 'max-w-none text-right')}>{compact(u.count)}</span>
-          </li>
-        ))}
-      </ul>
-      <p className={FOOT}>
-        Mean round trip, as FTL measured it. That is what a page load waits for on a name nobody has
-        asked for recently.
-      </p>
-    </Board>
-  )
+const KIND: Record<string, string> = {
+  A: 'Address',
+  AAAA: 'New address',
+  PTR: 'Whose address',
+  HTTPS: 'Web page',
+  SRV: 'Where a service is',
+  TXT: 'Text',
+  SOA: 'Who decides',
+  NS: 'Who answers',
+  MX: 'Mail',
 }
 
-/** The last day of queries, an hour per column. */
-function Traffic({ d }: { d: Resolver }) {
-  const busiest = Math.max(...d.history.map((h) => h.total), 0)
+function Hours({ d }: { d: Resolver }) {
+  const most = Math.max(0, ...d.history.map((h) => h.total))
+  const last = d.history.at(-1)
   return (
-    <Board title="Traffic" span={8} aside={<span className={NOTE}>an hour per column</span>}>
+    <Figure
+      title={
+        d.queries.perSecond === null ? 'In an hour' : `${num(d.queries.perSecond, 1)} a second now`
+      }
+      value={most === 0 ? undefined : `Peak ${num(most)} an hour`}
+      from={d.history[0]?.label}
+      to={last === undefined ? undefined : 'Now'}
+    >
       <Columns
         points={d.history.map((h) => ({
           label: h.label,
           value: h.total,
-          display: `${num(h.total)} queries · ${num(h.forwarded)} forwarded`,
+          display: `${num(h.total)} asked, ${num(h.forwarded)} of them outside, ${num(h.blocked)} blocked`,
         }))}
-        empty="pi-hole returned no history"
+        height={120}
+        empty="Pi-hole gave no hours"
       />
-      <p className={CAPTION}>The last day. Peak {num(busiest)} an hour.</p>
-      <p className={FOOT}>
-        A house at rest still asks thousands of questions an hour, most of it background chatter
-        from devices nobody is touching, which is why the cache share above is what it is.
-      </p>
-    </Board>
+    </Figure>
   )
 }
 
-/** The settings that can go wrong quietly, and the two folds under them. */
-function ResolverItself({ d }: { d: Resolver }) {
-  const paused = d.blocking.on === false
+function Blocking({ d }: { d: Resolver }) {
   return (
-    <Board
-      title="The resolver itself"
-      span={4}
-      aside={paused ? <Chip tone="bad">blocking paused</Chip> : undefined}
-    >
-      <Measures
-        items={[
+    <Section title="Ads and trackers">
+      <Facts
+        list
+        rows={[
           {
             k: 'Blocking',
-            v:
-              d.blocking.on === null
-                ? DASH
-                : d.blocking.on
-                  ? 'on'
-                  : `off, back in ${until(d.blocking.resumesIn)}`,
-            tone: d.blocking.on === false ? 'bad' : undefined,
+            v: (
+              <span className="inline-flex items-center gap-2">
+                <Dot state={d.blocking.on === null ? 'off' : d.blocking.on ? 'ok' : 'warn'} />
+                {d.blocking.on === null
+                  ? 'Not known'
+                  : d.blocking.on
+                    ? 'On'
+                    : d.blocking.resumesIn === null
+                      ? 'Off'
+                      : `Off, on again in ${until(d.blocking.resumesIn)}`}
+              </span>
+            ),
           },
-          {
-            k: 'Cache',
-            v: d.cache.evicted === 0 ? 'not full' : `${num(d.cache.evicted)} evicted`,
-            tone: d.cache.evicted === 0 ? undefined : 'warn',
-          },
-          { k: 'Clients', v: num(d.clients.active) },
-          { k: 'On the list', v: compact(d.lists.gravity) },
+          { k: 'Names on the list', v: num(d.lists.gravity) },
+          { k: 'Always allowed, by you', v: num(d.lists.allowed) },
+          { k: 'Always blocked, by you', v: num(d.lists.denied) },
         ]}
       />
-      <p className={FOOT}>
-        The four that can go wrong quietly. Blocking is left off by a “disable for 5 minutes” nobody
-        came back to; a cache with <i>evictions</i> is too small for the traffic, which expiries do
-        not mean.
-      </p>
+    </Section>
+  )
+}
 
-      <details data-fold className={GROUP}>
-        <summary>
-          What is being asked
-          <Chip tone="muted">{d.types.length}</Chip>
-        </summary>
-        <BarList
-          items={d.types.slice(0, 6).map((t) => ({
-            label: t.label,
-            value: t.value,
-            display: compact(t.value),
-          }))}
-          empty="no query types reported"
-        />
-        <p className={FOOT}>
-          A and AAAA are one question asked twice. Every modern client wants both addresses at once.
-          PTR is reverse lookups, mostly this box naming its own LAN.
-        </p>
-      </details>
-
-      <details data-fold className={cn(GROUP, FOLD_STACK)}>
-        <summary>
-          The query store
-          <Chip tone="muted">{bytes(d.store.bytes)}</Chip>
-        </summary>
-        <Facts
-          rows={[
-            { k: 'Queries kept', v: compact(d.store.queries) },
-            { k: 'Oldest', v: since(d.store.sinceSeconds) },
-            { k: 'Allowed by hand', v: num(d.lists.allowed) },
-            { k: 'Denied by hand', v: num(d.lists.denied) },
-          ]}
-        />
-        <p className={FOOT}>
-          Every query, with the client that asked and the domain it asked for. It is the most
-          revealing file on the machine, which is why the admin sits behind the gate rather than
-          behind a password.
-        </p>
-      </details>
-    </Board>
+function Outside({ d }: { d: Resolver }) {
+  return (
+    <Section title="Asked outside">
+      <Rows label="Asked outside">
+        {d.upstreams.map((u) => (
+          <Row
+            key={u.ip}
+            face={<Face icon={Globe} />}
+            name={u.ip}
+            what={
+              u.declared ? (
+                `${num(u.count)} names`
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  {`${num(u.count)} names`}
+                  <Chip tone="warn">Not in the settings</Chip>
+                </span>
+              )
+            }
+            value={u.replyMs === null ? 'No answer yet' : ms(u.replyMs)}
+          />
+        ))}
+      </Rows>
+      <p className="explain">How long an answer takes. A name that is remembered takes no time.</p>
+    </Section>
   )
 }

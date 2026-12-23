@@ -1,323 +1,205 @@
+import { TWO } from '@daedalus/ui/components/figure'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { useNow } from '@daedalus/ui/components/poll'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { LinkRow, ServiceHead } from '@daedalus/ui/components/service-head'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
+import { compareOf, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
+  CELL_MONO,
   CELL_QUIET,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
   TABLE_ROW_DENSE,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { Board, BoardGrid, Measures, Pulse } from '@daedalus/ui/components/viz'
+import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
-import { DASH, localDay, num, until } from '@daedalus/ui/lib/format'
+import { DASH, num, until } from '@daedalus/ui/lib/format'
+import { dayOf, timeOf } from '@daedalus/ui/lib/home'
 import { useSite } from '@daedalus/ui/lib/site-context'
-import {
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIVE,
-  MAIN,
-  MONO,
-  NOTE,
-  ROW,
-  ROWS,
-  SIDE,
-} from '@daedalus/ui/modules/network/view/shared'
+import { Plug } from 'lucide-react'
 import type { Inbound } from './network.wireguard.page'
 
-/**
- * The address, and whether anything still points at it.
- *
- * This page exists because the failure is silent in both directions: a home
- * connection's address changes with no notice, and ddclient failing to notice
- * exits 0. Nothing alerts, nothing logs an error a human would see, and the
- * first symptom is somebody unable to join a Factorio game.
- */
-export function DdnsView({ d }: { d: Inbound['ddns'] }) {
-  const site = useSite()
-  const f = ddnsFacts({ d }, site)
-  const { known, match } = f
+// The way in for what is no web page: a name that leads to the house's own address, which the
+// internet provider changes without a word.
 
+type Ddns = Inbound['ddns']
+
+export function DdnsView({ d }: { d: Ddns }) {
   return (
     <>
       <ServiceHead
         logo="/icon-cloudflare.svg"
-        name="Direct"
-        version={d.resolved}
-        versionNote={`what the world resolves ${d.host} to`}
-        verdict={
-          !known
-            ? { label: 'unknown', tone: 'muted' }
-            : match
-              ? { label: 'pointing here', tone: 'ok' }
-              : { label: 'stale', tone: 'bad' }
-        }
-        compare={[
-          { k: 'Actually here', v: d.actual, note: 'the address the tunnel reports arriving from' },
-          {
-            k: 'Kept current by',
-            v: `ddclient ${d.version ?? ''}`.trim(),
-            note: 'platform/ddclient, every 5 minutes',
-          },
-        ]}
-        lede={
-          <>
-            No proxy: the house’s own address, for anything that is not HTTP. A home connection’s
-            address moves, and ddclient keeps <code>{d.host}</code> pointed at it.
-          </>
-        }
+        name="ddclient"
+        version={d.version}
+        versionNote="the package of the system"
+        verdict={verdictOf(d.gap)}
+        compare={compareOf(d.gap, 'the package of the system')}
+        lede="Keeps the name on the house's address"
       />
       <LinkRow
         links={[
+          { label: 'Cloudflare, where the name is', href: 'https://dash.cloudflare.com/' },
           { label: 'ddclient', href: 'https://github.com/ddclient/ddclient' },
-          { label: 'The record', href: `https://dash.cloudflare.com/` },
         ]}
       />
-
-      <BoardGrid>
-        <IsTheNameRightBoard f={f} />
-
-        <WhatNeedsItBoard f={f} />
-
-        <TheAddressOverTimeBoard f={f} />
-
-        <Changelog gap={d.gap} />
-
-        <DdclientLogsBoard f={f} />
-      </BoardGrid>
+      <div className="flex flex-col gap-11">
+        <div className={TWO}>
+          <TheName d={d} />
+          <ComesIn d={d} />
+        </div>
+        <History d={d} />
+      </div>
+      <Changelog gap={d.gap} />
+      <LogBoard
+        source={{ unit: 'ddclient.service' }}
+        title="What keeps the name wrote"
+        foot={<p className="explain">When nothing changed, it writes nothing.</p>}
+      />
     </>
   )
 }
 
-/** What the page's boards read. */
-function ddnsFacts({ d }: { d: Inbound['ddns'] }, site: ReturnType<typeof useSite>) {
+function TheName({ d }: { d: Ddns }) {
+  const site = useSite()
   const known = d.resolved !== null && d.actual !== null
-  const match = known && d.resolved === d.actual
-  return { d, known, match, site }
-}
-
-type DdnsFacts = NonNullable<ReturnType<typeof ddnsFacts>>
-
-function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
-  const { d, known, match, site } = f
+  const right = known && d.resolved === d.actual
+  const missed = d.lookupFailures
   return (
-    <Board
-      title="Is the name right"
-      span={8}
-      aside={
-        <span className={LIVE}>
-          <Pulse on={match} tone={known && !match ? 'bad' : 'ok'} />
-          {!known ? 'cannot tell' : match ? 'matches' : 'does not match'}
-        </span>
-      }
-    >
-      <Measures
-        items={[
-          { k: 'resolves to', v: d.resolved ?? DASH },
+    <Section title={d.host}>
+      <Facts
+        list
+        rows={[
           {
-            k: 'actually here',
-            v: d.actual ?? DASH,
-            tone: known && !match ? 'bad' : undefined,
+            k: 'Leads here',
+            v: (
+              <span className="inline-flex items-center gap-2">
+                <Dot state={!known ? 'off' : right ? 'ok' : 'bad'} />
+                {!known ? 'Not known' : right ? 'Yes' : 'No, to an old address'}
+              </span>
+            ),
           },
-          { k: 'record ttl', v: d.ttl === null ? DASH : until(d.ttl) },
+          { k: 'The name leads to', v: d.resolved ?? 'Not known' },
+          { k: 'The house is at', v: d.actual ?? 'Not known' },
           {
-            k: 'rechecked every',
-            v: d.intervalSeconds === null ? DASH : until(d.intervalSeconds),
+            k: 'Looked at every',
+            v: d.intervalSeconds === null ? 'Not known' : until(d.intervalSeconds),
+          },
+          { k: 'Next look', v: <Next at={d.nextRunAt} /> },
+          { k: 'The world sees a change within', v: until(d.ttl) },
+          {
+            k: 'Could not find the address',
+            v:
+              missed.month === null
+                ? 'Not known'
+                : missed.month === 0
+                  ? 'Never in 30 days'
+                  : `${num(missed.month)} times in 30 days, ${num(missed.week)} in 7, ${num(missed.day)} today`,
           },
         ]}
       />
-
-      <p className={CAPTION}>
-        {match ? (
-          <>
-            The name resolves to the address the tunnel reports traffic arriving from, so everything
-            below can be reached.{' '}
-          </>
-        ) : known ? (
-          <>
-            <b>They disagree.</b> The name is pointing somewhere this box is not, so everything
-            below is unreachable from outside until ddclient catches up. Its next run is within{' '}
-            {d.intervalSeconds === null ? 'five minutes' : until(d.intervalSeconds)}.{' '}
-          </>
-        ) : (
-          <>One of the two could not be read, so this check is not currently making a claim. </>
-        )}
+      <p className="explain">
+        {`The name is asked of 1.1.1.1, because inside the house every address of ${site.baseDomain} leads to the server directly. When the address cannot be found, nothing is changed until the next look. `}
+        {d.monitored ? 'If that goes on, a mail tells you.' : 'No alert tells you of it.'}
       </p>
-      <p className={FOOT}>
-        Asked of <code>1.1.1.1</code> over HTTPS rather than this box’s resolver, deliberately:
-        pi-hole short-circuits <code>*.{site.baseDomain}</code> to the LAN address, which is right
-        and would make this check answer itself.
-      </p>
-
-      {/* The failure that has no other symptom. Counted from the log
-          because the unit exits 0 either way. Warn rather than bad — it is
-          something to look into, not something that is currently broken. */}
-      {(d.lookupFailures.month ?? 0) > 0 && (
-        <p className="m-0 rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-ui text-muted-foreground [&_b]:text-warning-ink [&_b]:tabular-nums [&_b]:font-semibold">
-          ddclient could not work out this house’s address <b>{num(d.lookupFailures.day)}</b> times
-          in the last day, <b>{num(d.lookupFailures.week)}</b> in the week and{' '}
-          <b>{num(d.lookupFailures.month)}</b> in the month. Its lookup against{' '}
-          <code>cloudflare.com/cdn-cgi/trace</code> got no answer. Each run that fails publishes
-          nothing, so a real address change during one would not be noticed until the next success.{' '}
-          {d.monitored
-            ? 'It is in fleet.monitoredJobs, so a failure mails you.'
-            : 'The unit still exits 0, so nothing alerts on it, including the OnFailure hook it does not have.'}
-        </p>
-      )}
-    </Board>
+    </Section>
   )
 }
 
-function WhatNeedsItBoard({ f }: { f: DdnsFacts }) {
-  const { d } = f
+function ComesIn({ d }: { d: Ddns }) {
+  const who = useAddress()
   return (
-    <Board title="What needs it" span={4} aside={<span className={NOTE}>router-forwarded</span>}>
+    <Section title="What comes in this way">
       {d.needs.length === 0 ? (
-        <p className={EMPTY}>nothing declares a direct port</p>
+        <p className="m-0 text-muted-foreground text-ui">Nothing. No port needs to be open.</p>
       ) : (
-        <ul className={ROWS}>
-          {d.needs.map((n) => (
-            <li key={n.name} className={ROW} title={n.note}>
-              <span className="w-8 flex-none font-mono text-note text-muted-foreground">
-                {n.proto}
-              </span>
-              <span className={MAIN}>{n.name}</span>
-              <span className={cn(MONO, SIDE)}>{n.port}</span>
-            </li>
-          ))}
-        </ul>
+        <Rows label="What comes in this way">
+          {d.needs.map((n) => {
+            const owner = who(n.name === 'wireguard' ? 'wg-easy' : n.name).owner
+            return (
+              <Row
+                key={n.name}
+                face={<Face owner={owner} icon={Plug} />}
+                name={owner?.name ?? n.name}
+                what={n.proto.toUpperCase()}
+                value={`Port ${String(n.port)}`}
+              />
+            )
+          })}
+        </Rows>
       )}
-      <p className={FOOT}>
-        From <code>fleet.directIngress</code>, which each service declares beside its own firewall
-        rule. This is the one registry on the box recording something nix does not own: the router’s
-        port-forward table lives in the router. It is written next to the service so that removing
-        the service takes the note with it. Everything else reaches this house through the tunnel
-        and needs no address at all.
-      </p>
-    </Board>
+      <div className="explain">
+        <p className="m-0">
+          The router must let these ports in: that list is in the router, not here. Everything else
+          comes over Cloudflare.
+        </p>
+        {d.needs.map((n) => (
+          <p key={n.name} className="m-0 mt-2">{`${n.name}: ${n.note}`}</p>
+        ))}
+      </div>
+    </Section>
   )
 }
 
-/** Address · held for · since. */
-const ADDR_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(6rem,0.6fr)_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.held]:hidden'
+const GRID =
+  'grid items-center gap-x-6 grid-cols-[minmax(8.5rem,1fr)_minmax(0,1fr)_5rem] max-rail:gap-x-3'
 
-function TheAddressOverTimeBoard({ f }: { f: DdnsFacts }) {
-  const { d } = f
+function History({ d }: { d: Ddns }) {
+  const now = useNow(true) ?? Date.now()
   return (
-    <TableSection title="The address, over time" aside={<Countdown at={d.nextRunAt} />}>
-      <ul className={TABLE} aria-label="Address history">
-        <li className={cn(ADDR_GRID, TABLE_HEAD)}>
+    <Section title="Addresses the house had">
+      <ul className={TABLE} aria-label="Addresses the house had">
+        <li className={cn(GRID, TABLE_HEAD)}>
           <span>Address</span>
-          <span className="held">Held for</span>
+          <span>For</span>
           <span className="text-right">Since</span>
         </li>
         {d.history.length === 0 && (
           <li className={TABLE_EMPTY}>
             {d.logState === 'disabled'
-              ? 'Log collection is disabled.'
+              ? 'Logs are not kept, so this is not known'
               : d.logState === 'unavailable'
-                ? 'Address changes and lookup failures are unavailable.'
-                : 'no change recorded in the log window'}
+                ? 'This could not be read now'
+                : 'It did not change in 30 days'}
           </li>
         )}
-        {/* The current address carries the ink; the ones it replaced are
-            history and recede. */}
         {d.history.map((h) => (
-          <li key={h.at} className={cn(ADDR_GRID, TABLE_ROW_DENSE)}>
-            <span className="flex min-w-0 flex-col">
-              <span
-                className={cn(
-                  'truncate font-mono text-note',
-                  h.heldDays === null ? 'text-foreground font-semibold' : 'text-subdued',
-                )}
-              >
-                {h.ip}
-              </span>
-              {/* On a phone "held for" is this second line. */}
-              <span className="hidden text-note text-muted-foreground @max-[30rem]/table:block">
-                {h.heldDays === null ? 'current' : `held ${String(h.heldDays)}d`}
-              </span>
+          <li key={h.at} className={cn(GRID, TABLE_ROW_DENSE)}>
+            <span className={cn(CELL_MONO, h.heldDays === null && 'text-foreground')}>{h.ip}</span>
+            <span className={CELL_QUIET}>
+              {h.heldDays === null
+                ? 'Now'
+                : `${num(h.heldDays)} ${h.heldDays === 1 ? 'day' : 'days'}`}
             </span>
-            <span className={cn(CELL_QUIET, 'held')}>
-              {h.heldDays === null ? (
-                <span className="text-foreground">current</span>
-              ) : (
-                `${String(h.heldDays)}d`
-              )}
+            <span
+              className={cn(CELL_QUIET, 'text-right')}
+              title={`${dayOf(h.at / 1000, now)}, ${timeOf(h.at / 1000)}`}
+            >
+              {dayOf(h.at / 1000, now)}
             </span>
-            <span className={cn(CELL_QUIET, 'text-right')}>{localDay(h.at)}</span>
           </li>
         ))}
       </ul>
-      <p className={FOOT}>
-        {/* The pattern is the useful part: the changes and the failures
-            are the same event seen twice, which is worth saying because
-            otherwise the failures above look random. */}
-        ddclient writes a line only when it <b>changes</b> the record, so this is the change history
-        exactly, with nothing for the thousands of runs that found nothing to do. Every one of them
-        lands around 04:00, which is the ISP renewing the lease; the failed lookups above cluster at
-        the same hour, because the connection is down for the seconds it takes. Thirty days is the
-        whole window. That is how long Loki keeps a line, not a choice made here.
+      <p className="explain">
+        The last 30 days: that is how long logs are kept. A change comes most often at night, when
+        the connection is new.
       </p>
-    </TableSection>
+    </Section>
   )
 }
 
-function DdclientLogsBoard({ f }: { f: DdnsFacts }) {
-  const { d } = f
-  return (
-    <LogBoard
-      source={{ unit: 'ddclient.service' }}
-      title="ddclient logs"
-      foot={
-        <p className={FOOT}>
-          ddclient is host plumbing rather than a container, so these are journal lines. It runs
-          every {d.intervalSeconds === null ? 'five minutes' : until(d.intervalSeconds)} and says
-          nothing on a successful run that changed nothing, which is most of them.
-        </p>
-      }
-    />
-  )
-}
-
-/**
- * A live countdown to the next run of a timer.
- *
- * The timer lives in systemd and this container cannot see it, so the moment
- * is derived on the server (last run + interval) and handed over as an
- * absolute instant. The ticking is `useNow`, which is where the after-mount
- * rule it depends on is written down.
- *
- * mm:ss rather than one unit — a five-minute countdown reading "5 min" for
- * two and a half minutes is not a countdown.
- */
-function Countdown({ at }: { at: number | null }) {
-  // Always ticking: unlike a build's elapsed time there is no idle state to
-  // stop at — the timer is always on its way round.
+/** Counts down to the next look. A little late is "now". */
+function Next({ at }: { at: number | null }) {
   const now = useNow(true)
-
-  if (at === null) return <span className={NOTE}>next run unknown</span>
-
-  const left = now === null ? null : Math.max(0, Math.round((at - now) / 1000))
+  if (at === null) return <>Not known</>
+  if (now === null) return <>{DASH}</>
+  const left = Math.max(0, Math.round((at - now) / 1000))
   return (
-    <span className={NOTE}>
-      next check{' '}
-      {left === null ? (
-        'soon'
-      ) : // Overdue is a real state worth showing rather than clamping away: the
-      // timer fires a little late, and a run that is genuinely stuck reads
-      // as a countdown that sat at zero.
-      left === 0 ? (
-        'due now'
-      ) : (
-        <span className={MONO}>
-          {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
-        </span>
-      )}
-    </span>
+    <>
+      {left === 0
+        ? 'Now'
+        : `In ${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, '0')}`}
+    </>
   )
 }

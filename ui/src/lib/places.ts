@@ -161,14 +161,20 @@ export const PLACES: readonly Place[] = [
     label: 'Server',
     icon: Server,
     items: [
-      item('overview', 'Overview', PanelTop, 'host uptime load', ['system/host']),
+      item('overview', 'Overview', PanelTop, 'host uptime load', ['/server']),
       item('health', 'Health', Activity, 'monitoring checks', [
-        'monitoring/alerts',
+        '/server/health',
+        '/server/history',
         'monitoring/probes',
-        'monitoring/metrics',
+        'monitoring/alerts',
         'communications/relay',
+        'monitoring/metrics',
       ]),
-      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', ['system/updates']),
+      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', [
+        'system/updates',
+        '/server/versions',
+        '/server/updated',
+      ]),
       item('logs', 'Logs', ScrollText, 'lines errors loki', ['/logs', 'monitoring/logs']),
       item('network', 'Network', Network, 'internet connection', [
         'network/general',
@@ -190,22 +196,23 @@ export const PLACES: readonly Place[] = [
         'database/garage',
       ]),
       item('builds', 'Builds', Hammer, 'deploy ci', [
-        'apps:builder',
+        '/server/builds',
         'actions/runs',
         'actions/workflows',
         'actions/minutes',
         'actions/runners',
-        'apps:images',
-        'apps:packages',
-        'system/zot',
-        'system/verdaccio',
+        '/server/images',
+        '/server/packages',
         'system/shotter',
       ]),
       item('system', 'System', Layers, 'machine', [
+        '/server/running',
+        'monitoring/jobs',
+        'system/host',
         'system/memory',
         'system/build',
         'system/board',
-        'monitoring/jobs',
+        '/server/nixos',
         'settings:infrastructure',
       ]),
     ],
@@ -248,7 +255,10 @@ const REST: Record<string, readonly [PlaceId, string]> = {
 }
 
 /** Pages with an address of their own. */
-const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string }> = {
+const FIXED: Record<
+  string,
+  { label: string; to: NavigateOptions; words?: string; fronts?: readonly string[] }
+> = {
   '/': { label: 'Home', to: { to: '/' } },
   '/problems': { label: 'Problems', to: { to: '/problems' }, words: 'health error muted' },
   '/waiting': {
@@ -273,6 +283,58 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
     words: 'join approve pair phone iphone computer install key revoke',
   },
   '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
+  '/server': {
+    label: 'Overview',
+    to: { to: '/server' },
+    words: 'verdict heat temperature processor space reboot',
+  },
+  '/server/health': {
+    label: 'Now',
+    to: { to: '/server/$page', params: { page: 'health' } },
+    words: 'heat processor memory network vitals verdict',
+  },
+  '/server/history': {
+    label: 'History',
+    to: { to: '/server/$page', params: { page: 'history' } },
+    words: '30 days broke uptime went wrong',
+  },
+  '/server/versions': {
+    label: 'All',
+    to: { to: '/server/$page', params: { page: 'versions' } },
+    words: 'every version changelog release notes',
+  },
+  '/server/updated': {
+    label: 'History',
+    to: { to: '/server/$page', params: { page: 'updated' } },
+    words: 'updated rolled back past',
+  },
+  '/server/running': {
+    label: 'Everything that runs',
+    to: { to: '/server/$page', params: { page: 'running' } },
+    words: 'containers services units helpers timers',
+  },
+  '/server/nixos': {
+    label: 'NixOS',
+    to: { to: '/server/$page', params: { page: 'nixos' } },
+    words: 'generations go back restart operating system',
+  },
+  '/server/builds': {
+    label: 'Builds',
+    to: { to: '/server/$page', params: { page: 'builds' } },
+    words: 'builder railpack buildkit queue image',
+  },
+  '/server/images': {
+    label: 'Images',
+    to: { to: '/server/$page', params: { page: 'images' } },
+    words: 'container registry docker zot',
+    fronts: ['registry'],
+  },
+  '/server/packages': {
+    label: 'Packages',
+    to: { to: '/server/$page', params: { page: 'packages' } },
+    words: 'npm registry verdaccio',
+    fronts: ['verdaccio'],
+  },
   '/logs': {
     label: 'Every log',
     to: { to: '/logs' },
@@ -289,9 +351,6 @@ const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
   health: ['Food and fitness', ''],
   games: ['Games', ''],
   messages: ['Messages', ''],
-  builder: ['Builder', 'railpack buildkit queue image'],
-  images: ['Images', 'container registry zot docker'],
-  packages: ['Packages', 'npm verdaccio registry'],
 }
 const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string]> = {
   general: ['General', 'hostname domain timezone name language mail'],
@@ -305,12 +364,23 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 }
 
 /** The names of pages whose module calls them something else. */
+/** Module pages that a page of the server's own stands in for. */
+const DRAWN_ELSEWHERE = new Set(['system/zot', 'system/verdaccio'])
+
 const LABELS: Record<string, string> = {
   'home/signin': 'Signing in',
+  'system/shotter': 'Browser runs',
   'network/general': 'Overview',
+  'network/proxy': 'Traffic',
+  'network/dns': 'Names',
+  'network/dhcp': 'At home',
+  'network/intercept': 'Inspect',
+  'network/speed': 'Speed',
   'monitoring/logs': 'Log store',
+  'communications/relay': 'Mail',
   'monitoring/probes': 'Is it up',
-  'system/host': 'Overview',
+  'system/host': 'Performance',
+  'system/updates': 'Ready',
   'system/build': 'Hardware',
   'actions/runs': 'GitHub runs',
 }
@@ -465,8 +535,8 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
     ...modules.flatMap((m) =>
       m.tabs.flatMap((t): Page[] => {
         const key = `${m.id}/${t.id}`
-        // Its services are its pages.
-        if (placeOf(key)[0].id === 'apps') return []
+        // Its services are its pages, and some pages the server draws itself.
+        if (placeOf(key)[0].id === 'apps' || DRAWN_ELSEWHERE.has(key)) return []
         return [
           {
             key,

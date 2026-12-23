@@ -1,112 +1,127 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
-import { grafanaFind, ServiceLogs } from '../components/logs'
-import { OutIcon } from '../components/out-icon'
-import { PlaceHead } from '../components/place-head'
-import { EMPTY } from '../components/tokens'
-import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Board } from '../components/viz'
+import { createFileRoute } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { LiveToggle, LogMenu, searchOf } from '../components/log/menu'
+import { LogView, type Look } from '../components/log/view'
+import { useWho } from '../components/log/who'
+import { ServerPage } from '../components/parts'
+import { MadeOf } from '../components/server/made-of'
+import { useRuns } from '../components/server/reads'
+import { Picker, type PickerGroup } from '../components/ui/picker'
 import { known } from '../lib/known'
-import { type LogSource, logName, logSearch, readLogSearch, sourceOf } from '../lib/log-source'
-import { useSite } from '../lib/site-context'
+import { LEVEL_PICKS } from '../lib/log-lines'
+import { type LogSource, logSearch, readLogSearch, type Stream, sourceOf } from '../lib/log-source'
 import { fetchPaletteFn } from '../server/shell'
 
-// Every log this server keeps, by name, and one of them open. Search leads here with a stream, with
-// words to look for, or with both.
+// Every line the server keeps: of the whole home, or of one of its logs. What is looked at is in the
+// address, so a search is a link.
 
 export const Route = createFileRoute('/logs')({
   validateSearch: readLogSearch,
-  loader: async () => ({ logs: (await known('palette', fetchPaletteFn)).logs }),
+  // Without the list of them the page still reads: it only offers fewer to choose from.
+  loader: async () => ({
+    logs: await known('palette', fetchPaletteFn).then(
+      (p) => p.logs,
+      () => [],
+    ),
+  }),
   component: Logs,
 })
 
+const HOME = JSON.stringify({ home: true })
+
 function Logs() {
   const search = Route.useSearch()
-  const source = sourceOf(search)
-  if (source === null) return <Streams find={search.find ?? ''} />
-  const name = logName(source)
+  const navigate = Route.useNavigate()
+  const [live, setLive] = useState(false)
+  const [said, setSaid] = useState('')
+  const one = JSON.stringify(sourceOf(search) ?? { home: true })
+  const source = useMemo(() => JSON.parse(one) as LogSource, [one])
+  const who = useWho()
+  const look: Look = {
+    // Words are looked for further back, and one log is quieter than all of them.
+    range: search.range ?? (one === HOME && search.find === undefined ? '1h' : '24h'),
+    find: search.find ?? '',
+    levels: LEVEL_PICKS.map((l) => l.id).filter((id) => search.level?.split(',').includes(id)),
+    between: search.from === undefined || search.to === undefined ? null : [search.from, search.to],
+  }
+  const go = (s: LogSource, more: Partial<Look>, replace: boolean) =>
+    void navigate({ search: searchOf(s, { ...look, ...more }), replace, resetScroll: false })
   return (
-    <>
-      <PlaceHead page="/logs" sub={name} />
-      <ServiceLogs
-        key={JSON.stringify(search)}
+    <ServerPage
+      page="/logs"
+      {...(one === HOME ? {} : { sub: who(source).name })}
+      state={said}
+      aside={
+        <>
+          <LiveToggle live={live} onLive={setLive} />
+          <LogMenu source={source} look={look} />
+        </>
+      }
+    >
+      <MadeOf of="logs" />
+      <LogView
+        key={one}
         source={source}
-        title={`${name} logs`}
-        find={search.find ?? ''}
+        look={look}
+        onLook={(more) => go(source, more, true)}
+        live={live}
+        onLive={setLive}
+        onSource={(s: Stream) => go(s, {}, false)}
+        onSay={setSaid}
+        pick={
+          <Whose
+            value={one}
+            onChange={(v) => {
+              const s = JSON.parse(v) as LogSource
+              if ('home' in s) void navigate({ search: logSearch(s) })
+              else go(s, {}, false)
+            }}
+          />
+        }
       />
-    </>
+    </ServerPage>
   )
 }
 
-const KIND: Record<string, string> = {
-  container: 'Services',
-  stack: 'Several together',
-  unit: 'The server’s own jobs',
-  units: 'The server’s own jobs',
-  job: 'Files',
-}
+const KIND: [string, string][] = [
+  ['container', 'Services'],
+  ['stack', 'Several together'],
+  ['unit', 'The server’s own work'],
+  ['units', 'The server’s own work'],
+  ['job', 'Files'],
+]
 
-function Streams({ find }: { find: string }) {
+/** Whose log: the whole home, or one of all there are. */
+function Whose({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { logs } = Route.useLoaderData()
-  const site = useSite()
-  const [text, setText] = useState('')
-  const q = text.trim().toLowerCase()
-  const shown = logs.filter((s) => logName(s).toLowerCase().includes(q))
-  const groups = new Map<string, LogSource[]>()
-  for (const s of shown) {
-    const kind = KIND[Object.keys(s)[0] ?? ''] ?? 'Files'
-    groups.set(kind, [...(groups.get(kind) ?? []), s])
-  }
+  const runs = useRuns().value?.runs
+  const who = useWho()
+  const options = useMemo((): PickerGroup[] => {
+    const all = new Map<string, LogSource>()
+    for (const s of [...logs, ...(runs ?? []).flatMap((r) => (r.logs === null ? [] : [r.logs]))])
+      all.set(JSON.stringify(s), s)
+    const groups = new Map<string, { value: string; label: string }[]>([
+      ['Everything', [{ value: HOME, label: 'Whole home' }]],
+    ])
+    for (const [key, kind] of KIND)
+      for (const [v, s] of all)
+        if (key in s) {
+          const list = groups.get(kind) ?? []
+          groups.set(kind, list)
+          list.push({ value: v, label: who(s).name })
+        }
+    return [...groups].map(([label, o]) => ({
+      label,
+      options: o.sort((a, b) => a.label.localeCompare(b.label)),
+    }))
+  }, [logs, runs, who])
   return (
-    <>
-      <PlaceHead page="/logs" />
-      {find !== '' && (
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-raised px-4.5 py-3.5 text-ui">
-          <span>
-            Looking for <b className="font-semibold">“{find}”</b>. Pick a log to look in, or look in
-            all of them at once.
-          </span>
-          <Button asChild>
-            <a href={grafanaFind(site, find)} target="_blank" rel="noreferrer">
-              Look in all <OutIcon />
-            </a>
-          </Button>
-        </div>
-      )}
-      <Input
-        type="search"
-        aria-label="Find a log"
-        placeholder={`Find one of ${String(logs.length)} logs`}
-        className="mb-7 max-w-80 max-rail:max-w-none"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      {shown.length === 0 && <p className={EMPTY}>No log with that name.</p>}
-      <div className="flex flex-col gap-11">
-        {[...groups].map(([kind, sources]) => (
-          <Board key={kind} title={kind}>
-            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-8 p-0">
-              {sources.map((s) => (
-                <li key={JSON.stringify(s)} className="border-border border-t">
-                  <Link
-                    to="/logs"
-                    search={{ ...logSearch(s), ...(find === '' ? {} : { find }) }}
-                    data-row=""
-                    className="flex min-h-11 items-center gap-2 text-ui font-medium text-foreground no-underline hover:underline"
-                  >
-                    <span className="min-w-0 flex-1 truncate" title={logName(s)}>
-                      {logName(s)}
-                    </span>
-                    <ChevronRight className="size-4 flex-none text-faint" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Board>
-        ))}
-      </div>
-    </>
+    <Picker
+      aria-label="Whose log"
+      value={value}
+      onChange={onChange}
+      options={options}
+      className="w-[196px] rounded-full border-0 bg-raised font-semibold shadow-none max-rail:w-full"
+    />
   )
 }

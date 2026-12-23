@@ -1,390 +1,277 @@
+import { Plug } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { TWO } from '../../../components/figure'
+import { AllLink } from '../../../components/home/rows'
 import { LogBoard } from '../../../components/logs'
-import {
-  PART,
-  PART_DETAIL,
-  PART_ID,
-  PART_NAME,
-  PART_WIDE,
-  PartHead,
-  PartPhoto,
-} from '../../../components/part'
-import {
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIST,
-  MONO,
-  MONO_FACE,
-  NOTE,
-  ROW,
-  ROW_MAIN,
-  ROW_SIDE,
-  SUB,
-} from '../../../components/tokens'
-import { BarList, Board, BoardGrid, Facts, Measures } from '../../../components/viz'
-import { cn } from '../../../lib/cn'
+import { PageState } from '../../../components/parts'
+import { useDisks } from '../../../components/server/reads'
+import { MONO } from '../../../components/tokens'
+import { BarList, Dot, Facts, Section } from '../../../components/viz'
 import { cpuName, DASH, num, pct, shortVendor, temp } from '../../../lib/format'
 import { partMatching } from '../../../lib/hardware/catalog'
+import { dated } from '../../../lib/home'
 import type { SystemData } from '../data'
+import { diskName, diskPhoto } from './disk-model'
 import { HOST_READERS, PARTS } from './shared'
 
-/* ── Build ────────────────────────────────────────────────────────────── */
+// Server › System › Hardware: every part with its picture, and what each says of itself now.
 
 type Build = Extract<SystemData, { tab: 'build' }>
+type Photo = { src: string; width: number; height: number } | null
 
 export function BuildView({ d }: { d: Build }) {
-  const f = buildFacts({ d })
-
+  const hw = d.hardware
+  const board = hw.board
+  const spin = d.fans.filter((f) => f.rpm > 0)
+  const idle = d.fans.filter((f) => f.rpm <= 0)
+  const slot = hw.memory
+  const first = slot.modules[0]
+  const disks = useDisks().value?.disks ?? []
+  const models = [...new Set(disks.map((x) => x.model))]
   return (
-    <BoardGrid>
-      {/* Rows of peers with related heights: the three compact parts, then
-          the two with lists (the board's sensors, the memory slots), then
-          the power supply beside the case it fits. */}
-      <ProcessorBoard f={f} />
-
-      <CoolingBoard f={f} />
-
-      <GraphicsBoard f={f} />
-
-      <MotherboardBoard f={f} />
-
-      <MemoryBoard f={f} />
-
-      <PowerBoard f={f} />
-
-      <TheCaseBoard />
-
-      {/* The snapshot behind the declared-vs-read split: every fact on this
-          page that was READ came through this unit or through node-exporter,
-          and a stale snapshot shows last week's inventory as though it were
-          now. Same neighbour as Disks and Pools, for the same reason. */}
+    <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={spin.length > 0 || d.fans.length === 0 ? 'ok' : 'bad'} />
+          {[
+            d.cpu.tempC === null ? null : `Processor ${temp(d.cpu.tempC)}`,
+            d.gpu.packageWatts === null ? null : `uses ${num(Math.round(d.gpu.packageWatts))} W`,
+            d.fans.length === 0
+              ? null
+              : spin.length === 0
+                ? 'no fan turns'
+                : `fan at ${num(spin[0]?.rpm)} rpm`,
+          ]
+            .filter((x) => x !== null)
+            .join(', ')}
+        </span>
+      </PageState>
+      <div className="flex flex-col gap-11">
+        <ul className="m-0 grid list-none grid-cols-3 gap-x-5 gap-y-7 p-0 @max-[44rem]/page:grid-cols-2 max-rail:gap-x-3">
+          <Tile
+            photo={partMatching('cpu', hw.cpu.model)?.photo ?? null}
+            name={partMatching('cpu', hw.cpu.model)?.name ?? cpuName(hw.cpu.model)}
+            what={`${num(hw.cpu.cores)} cores, ${temp(d.cpu.tempC)}`}
+          />
+          <Tile
+            photo={PARTS.memory.photo}
+            name={`${num(slot.totalGb)} GB ${PARTS.memory.name}`}
+            what={`${first?.type ?? 'Memory'}, ${num(slot.populated)} of ${num(slot.slots)} slots`}
+          />
+          <Tile
+            photo={partMatching('board', board.model)?.photo ?? null}
+            name={partMatching('board', board.model)?.name ?? board.model ?? 'Motherboard'}
+            what={`Firmware ${board.bios.version ?? DASH}`}
+          />
+          <Tile
+            photo={PARTS.cooler.photo}
+            name={PARTS.cooler.name}
+            what={spin.length === 0 ? 'Does not turn' : `${num(spin[0]?.rpm)} rpm`}
+          />
+          {models.map((m) => {
+            const mine = disks.filter((x) => x.model === m)
+            const warm = Math.max(0, ...mine.map((x) => x.temperature ?? 0))
+            return (
+              <Tile
+                key={m ?? 'disk'}
+                photo={diskPhoto(m)}
+                name={`${mine.length > 1 ? `${num(mine.length)} ` : ''}${diskName(m)}`}
+                what={warm === 0 ? 'Disk' : `${num(warm)}°`}
+              />
+            )
+          })}
+          <Tile photo={PARTS.case.photo} name={PARTS.case.name} what="The case" />
+          <Tile
+            photo={PARTS.psu.photo}
+            name={PARTS.psu.name}
+            what={`Power supply, ${PARTS.psu.specs[0]?.v ?? ''}`}
+          />
+        </ul>
+        <div className={TWO}>
+          <Section title="Processor">
+            <Facts
+              list
+              rows={[
+                { k: 'Busy', v: pct(d.cpu.usagePct) },
+                {
+                  k: 'Speed now',
+                  v: ghz(d.cpu.frequencyMhz),
+                },
+                { k: 'At most', v: ghz(hw.cpu.maxMhz) },
+                { k: 'Cores', v: `${num(hw.cpu.cores)}, for ${num(hw.cpu.threads)} at once` },
+                { k: 'Socket', v: hw.cpu.socket ?? DASH },
+              ]}
+            />
+          </Section>
+          <Section title="Graphics">
+            <Facts
+              list
+              rows={[
+                { k: 'Chip', v: 'Intel UHD 770, in the processor' },
+                { k: 'Used by', v: clients(d.gpu.clients) },
+                {
+                  k: 'Busiest part',
+                  v:
+                    d.gpu.busiestEngine === null
+                      ? DASH
+                      : `${d.gpu.busiestEngine.name}, ${pct(d.gpu.busiestEngine.pct)}`,
+                },
+                {
+                  k: 'Speed now',
+                  v: d.gpu.frequencyMhz === 0 ? 'Asleep' : ghz(d.gpu.frequencyMhz),
+                },
+                { k: 'Uses', v: watts(d.gpu.powerWatts) },
+                { k: 'With the processor', v: watts(d.gpu.packageWatts) },
+              ]}
+            />
+            <p className="explain">
+              It converts films and recognises photos. When nothing needs it, it sleeps and uses
+              nothing.
+            </p>
+          </Section>
+          <Section title="Fans">
+            <Facts
+              list
+              rows={[
+                ...spin.map((f) => ({ k: f.label, v: `${num(f.rpm)} rpm` })),
+                {
+                  k: 'Fan plugs',
+                  v:
+                    d.fans.length === 0
+                      ? 'No sensor answers'
+                      : `${num(spin.length)} of ${num(d.fans.length)} used`,
+                },
+              ]}
+            />
+            {idle.length > 0 && (
+              <p className="m-0 mt-3 text-muted-foreground text-note">
+                {`Nothing in: ${idle.map((f) => f.label).join(', ')}.`}
+              </p>
+            )}
+          </Section>
+          <Section title="Voltages">
+            <Facts
+              list
+              rows={d.volts.map((v) => ({ k: v.label, v: `${v.value.toFixed(2)} V` })).slice(0, 5)}
+            />
+            {d.volts.length > 5 && (
+              <details className="mt-2 text-ui">
+                <summary className="flex min-h-8 cursor-pointer items-center text-muted-foreground hover:text-foreground">
+                  {`${num(d.volts.length - 5)} more`}
+                </summary>
+                <Facts
+                  list
+                  rows={d.volts.slice(5).map((v) => ({ k: v.label, v: `${v.value.toFixed(2)} V` }))}
+                />
+              </details>
+            )}
+            <p className="explain">
+              What arrives on the motherboard. The power supply itself reports nothing, but one that
+              begins to fail shows here first.
+            </p>
+          </Section>
+          <Section
+            title="Motherboard"
+            aside={
+              <AllLink
+                to={{
+                  to: '/c/$category',
+                  params: { category: 'system' },
+                  search: { tab: 'board' },
+                }}
+              >
+                Firmware
+              </AllLink>
+            }
+          >
+            <Facts
+              list
+              rows={[
+                { k: 'Model', v: board.model ?? DASH },
+                { k: 'Made by', v: shortVendor(board.vendor) },
+                { k: 'Revision', v: board.version ?? DASH },
+                { k: 'Firmware', v: board.bios.version ?? DASH },
+                { k: 'Firmware from', v: dated(board.bios.date) },
+                { k: 'Firmware by', v: shortVendor(board.bios.vendor) },
+              ]}
+            />
+          </Section>
+          <Section title="Heat on the motherboard">
+            <BarList
+              items={d.temps.map((t) => ({
+                label: t.label,
+                value: t.value,
+                display: `${t.value.toFixed(0)}°`,
+              }))}
+              max={100}
+              empty="No sensor answers"
+            />
+          </Section>
+          <Section title="Memory slots">
+            <Facts
+              list
+              rows={[
+                ...slot.modules.map((m) => ({
+                  k: (m.locator ?? 'Slot').replace(/^Controller\d+-DIMM/, 'Slot '),
+                  v: `${num(m.sizeGb)} GB ${m.type ?? ''}, ${num(m.speedMts)} MT/s${m.rank === null ? '' : `, rank ${num(m.rank)}`}`,
+                })),
+                { k: 'Part number', v: <span className={MONO}>{first?.partNumber ?? DASH}</span> },
+                {
+                  k: 'Room for',
+                  v:
+                    slot.maxCapacityGb === null || slot.totalGb === null
+                      ? DASH
+                      : `${num(slot.maxCapacityGb - slot.totalGb)} GB more`,
+                },
+              ]}
+            />
+          </Section>
+          <Section title="Case">
+            <Facts list rows={PARTS.case.specs} />
+          </Section>
+          <Section title="Cooler">
+            <Facts list rows={PARTS.cooler.specs} />
+          </Section>
+          <Section title="Power supply">
+            <Facts list rows={PARTS.psu.specs} />
+          </Section>
+        </div>
+      </div>
       <LogBoard
         source={{ unit: 'daedalus-system-snapshot.service' }}
-        title="System snapshot"
+        title="What read the hardware wrote"
         neighbours={HOST_READERS}
       />
-    </BoardGrid>
+    </>
   )
 }
 
-/** What the page's boards read. */
-function buildFacts({ d }: { d: Build }) {
-  const hw = d.hardware
-  const spinning = d.fans.filter((f) => f.rpm > 0)
-  const board = hw.board
-  const cpuPart = partMatching('cpu', hw.cpu.model)
-  return { d, hw, spinning, board, cpuPart }
-}
+const ghz = (mhz: number | null) => (mhz === null ? DASH : `${(mhz / 1000).toFixed(1)} GHz`)
+const watts = (w: number | null) => (w === null ? DASH : w === 0 ? 'Nothing' : `${w.toFixed(1)} W`)
+const clients = (n: number | null) =>
+  n === null ? DASH : n === 1 ? '1 program' : `${num(n)} programs`
 
-type BuildFacts = NonNullable<ReturnType<typeof buildFacts>>
-
-function MotherboardBoard({ f }: { f: BuildFacts }) {
-  const { d, board } = f
+/** One part: its picture on a quiet ground, its name, and one line. */
+function Tile({ photo, name, what }: { photo: Photo; name: string; what: ReactNode }) {
   return (
-    <Board
-      title="Motherboard"
-      span={6}
-      aside={
-        <span className={NOTE}>
-          {board.bios.version === null ? 'no BIOS reading' : `BIOS ${board.bios.version}`}
-        </span>
-      }
-    >
-      <div className={PART}>
-        <div className={PART_ID}>
-          <strong className={PART_NAME}>{board.model ?? DASH}</strong>
-          <span className={PART_DETAIL}>
-            {board.vendor === null ? 'unknown vendor' : shortVendor(board.vendor)}
-            {board.version !== null && ` · board rev ${board.version}`}
-          </span>
-        </div>
+    <li className="min-w-0">
+      <div className="flex h-36 items-center justify-center rounded-xl bg-raised p-5 max-rail:h-28 max-rail:p-3">
+        {photo === null ? (
+          <Plug aria-hidden="true" strokeWidth={1.25} className="size-10 text-faint" />
+        ) : (
+          <img
+            src={photo.src}
+            alt=""
+            width={photo.width}
+            height={photo.height}
+            className="h-auto max-h-full w-auto max-w-full object-contain"
+          />
+        )}
       </div>
-      <Facts
-        rows={[
-          { k: 'BIOS', v: <span className={MONO}>{board.bios.version ?? DASH}</span> },
-          { k: 'Built', v: board.bios.date ?? DASH },
-          {
-            k: 'BIOS vendor',
-            v: board.bios.vendor === null ? DASH : shortVendor(board.bios.vendor),
-          },
-        ]}
-      />
-      {/* The board's own sensors, on the board they are soldered to — the
-          chipset (PCH) and VRM readings included, so they are said once. */}
-      <h4 className={SUB}>Board temperatures</h4>
-      <BarList
-        items={d.temps.map((t) => ({
-          label: t.label,
-          value: t.value,
-          display: `${t.value.toFixed(0)}°`,
-        }))}
-        tone="muted"
-        empty="no board sensors"
-      />
-      <p className={FOOT}>
-        Read from SMBIOS, so a BIOS update appears here on its own. It is deliberately not compared
-        against anything: MSI publishes no machine-readable list of releases, and the only way to
-        claim &ldquo;two behind&rdquo; would be to scrape a vendor page that will change shape
-        without warning. A version panel that quietly starts lying is worse than one that only ever
-        states what is installed.
+      <p className="m-0 mt-2.5 truncate font-semibold text-body" title={name}>
+        {name}
       </p>
-    </Board>
-  )
-}
-
-function ProcessorBoard({ f }: { f: BuildFacts }) {
-  const { d, hw, cpuPart } = f
-  return (
-    <Board title="Processor" span={4} aside={<span className={NOTE}>{temp(d.cpu.tempC)}</span>}>
-      <div className={PART}>
-        {cpuPart !== null && <PartPhoto part={cpuPart} />}
-        <div className={PART_ID}>
-          <strong className={PART_NAME}>{cpuName(hw.cpu.model)}</strong>
-          <span className={PART_DETAIL}>
-            {hw.cpu.cores === null || hw.cpu.threads === null
-              ? 'core count unread'
-              : `${num(hw.cpu.cores)} cores, ${num(hw.cpu.threads)} threads`}
-            {hw.cpu.maxMhz !== null && ` · up to ${(hw.cpu.maxMhz / 1000).toFixed(1)} GHz`}
-          </span>
-        </div>
-      </div>
-      <Measures
-        items={[
-          { k: 'package', v: temp(d.cpu.tempC) },
-          { k: 'busy', v: pct(d.cpu.usagePct, 1) },
-          {
-            k: 'clock',
-            v: d.cpu.frequencyMhz === null ? DASH : `${num(Math.round(d.cpu.frequencyMhz))} MHz`,
-          },
-          { k: 'socket', v: hw.cpu.socket ?? DASH },
-        ]}
-      />
-      <p className={FOOT}>
-        Ten cores and sixteen threads is not an error: six of them are efficiency cores with no
-        hyperthread. That asymmetry is why the per-core temperature list on Host is uneven. The two
-        kinds of core do not run at the same clock and are not meant to.
-      </p>
-    </Board>
-  )
-}
-
-function CoolingBoard({ f }: { f: BuildFacts }) {
-  const { d, spinning } = f
-  return (
-    <Board
-      title="Cooling"
-      span={4}
-      aside={
-        <span className={NOTE}>
-          {spinning.length === 0
-            ? 'nothing spinning'
-            : `${num(spinning.length)} of ${num(d.fans.length)} headers`}
-        </span>
-      }
-    >
-      <PartHead part={PARTS.cooler} />
-      <h4 className={SUB}>Fan headers</h4>
-      {/* The spinning headers are rows; the empty ones are one line. Seven
-          rows of "not connected" were most of the board and said one thing. */}
-      <ul className={LIST}>
-        {d.fans
-          .filter((f) => f.rpm > 0)
-          .map((f) => (
-            <li key={f.label} className={ROW}>
-              <span className={ROW_MAIN}>{f.label}</span>
-              <span className={ROW_SIDE}>
-                <span className={MONO}>{num(f.rpm)} rpm</span>
-              </span>
-            </li>
-          ))}
-        {d.fans.length === 0 && <p className={EMPTY}>no fan sensors; see the note below</p>}
-      </ul>
-      {d.fans.some((f) => f.rpm <= 0) && (
-        <p className={CAPTION}>
-          Not connected:{' '}
-          {d.fans
-            .filter((f) => f.rpm <= 0)
-            .map((f) => f.label)
-            .join(', ')}
-          .
-        </p>
-      )}
-      <p className={FOOT}>
-        These readings exist because a driver was added for the board&rsquo;s Nuvoton super-I/O
-        chip; without it Linux sees three sensors and counts no revolutions at all, which on a
-        machine that lives in a cupboard makes a dead fan silent until it is thermal. Headers
-        reading zero are empty, not faulty.
-      </p>
-    </Board>
-  )
-}
-
-function MemoryBoard({ f }: { f: BuildFacts }) {
-  const { hw } = f
-  return (
-    <Board
-      title="Memory"
-      span={6}
-      aside={
-        <span className={NOTE}>
-          {hw.memory.populated === null || hw.memory.slots === null
-            ? DASH
-            : `${num(hw.memory.populated)} of ${num(hw.memory.slots)} slots`}
-        </span>
-      }
-    >
-      <PartHead part={PARTS.memory} />
-      <Facts
-        rows={[
-          {
-            k: 'Installed',
-            v: hw.memory.totalGb === null ? DASH : `${num(hw.memory.totalGb)} GB`,
-          },
-          { k: 'Type', v: hw.memory.modules[0]?.type ?? DASH },
-          {
-            k: 'Speed',
-            v:
-              hw.memory.modules[0]?.speedMts == null
-                ? DASH
-                : `${num(hw.memory.modules[0].speedMts)} MT/s`,
-          },
-          {
-            k: 'Part',
-            v: <span className={MONO}>{hw.memory.modules[0]?.partNumber ?? DASH}</span>,
-          },
-          {
-            k: 'Room left',
-            v:
-              hw.memory.maxCapacityGb === null || hw.memory.totalGb === null
-                ? DASH
-                : `${num(hw.memory.maxCapacityGb - hw.memory.totalGb)} GB`,
-          },
-        ]}
-      />
-      <h4 className={SUB}>Slots</h4>
-      <ul className={LIST}>
-        {hw.memory.modules.map((m) => (
-          <li key={m.locator ?? '?'} className={ROW}>
-            <span className={ROW_MAIN}>{(m.locator ?? '?').replace('Controller', 'Ch ')}</span>
-            <span className={ROW_SIDE}>{m.sizeGb === null ? DASH : `${num(m.sizeGb)} GB`}</span>
-            <span className={ROW_SIDE}>{m.rank === null ? DASH : `${num(m.rank)}R`}</span>
-          </li>
-        ))}
-        {hw.memory.modules.length === 0 && <p className={EMPTY}>no modules read</p>}
-      </ul>
-      <p className={FOOT}>
-        Both modules sit in the second slot of each channel, which is the pairing the board wants
-        for dual channel. The empty slots are the two that would break it if filled wrong. Two free
-        slots and a 128 GB ceiling is the upgrade this machine has left.
-      </p>
-    </Board>
-  )
-}
-
-function GraphicsBoard({ f }: { f: BuildFacts }) {
-  const { d } = f
-  return (
-    <Board
-      title="Graphics"
-      span={4}
-      aside={
-        <span className={NOTE}>
-          {d.gpu.clients === null ? DASH : `${num(d.gpu.clients)} clients`}
-        </span>
-      }
-    >
-      <div className={PART}>
-        <div className={PART_ID}>
-          <strong className={PART_NAME}>Intel UHD Graphics 770</strong>
-          <span className={PART_DETAIL}>
-            Integrated in the CPU; there is no card in this machine. It transcodes for Jellyfin and
-            runs Immich&rsquo;s vision models.
-          </span>
-        </div>
-      </div>
-      <Measures
-        items={[
-          {
-            k: 'power',
-            v: d.gpu.powerWatts === null ? DASH : `${d.gpu.powerWatts.toFixed(1)} W`,
-          },
-          {
-            k: 'clock',
-            v: d.gpu.frequencyMhz === null ? DASH : `${num(Math.round(d.gpu.frequencyMhz))} MHz`,
-          },
-          { k: 'busiest', v: d.gpu.busiestEngine?.name ?? DASH },
-          {
-            k: 'package',
-            v: d.gpu.packageWatts === null ? DASH : `${d.gpu.packageWatts.toFixed(1)} W`,
-          },
-        ]}
-      />
-      <p className={FOOT}>
-        A parked graphics engine reads zero watts and zero megahertz. That is the honest number
-        rather than a broken one: it wakes when something asks it to. The package figure beside it
-        is the whole chip including the cpu cores, which is why the two are shown together — on an
-        integrated part they are one piece of silicon and one power budget. The render node is
-        passed into three containers at once: jellyfin for QSV transcoding, immich for OpenVINO, and
-        the exporter these numbers come from.
-      </p>
-    </Board>
-  )
-}
-
-function PowerBoard({ f }: { f: BuildFacts }) {
-  const { d } = f
-  return (
-    <Board
-      title="Power"
-      span={4}
-      aside={<span className={NOTE}>{PARTS.psu.specs[0]?.v ?? DASH}</span>}
-    >
-      <PartHead part={PARTS.psu} />
-      <h4 className={SUB}>Rails, as the board sees them</h4>
-      <ul className={LIST}>
-        {['+12V', '+5V', '+3.3V'].map((rail) => {
-          const v = d.volts.find((x) => x.label === rail)
-          return (
-            <li key={rail} className={ROW}>
-              <span className={ROW_MAIN}>{rail}</span>
-              <span className={cn(ROW_SIDE, MONO_FACE)}>
-                {v === undefined ? DASH : `${v.value.toFixed(3)} V`}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p className={FOOT}>
-        The supply itself reports nothing. This model has no monitoring interface, so there is no
-        temperature, no load and no fan speed to show, and none of those will ever appear here. What
-        the board CAN see is what arrives on each rail, which is the next best question: a supply
-        beginning to fail sags before it dies.
-      </p>
-    </Board>
-  )
-}
-
-function TheCaseBoard() {
-  return (
-    <Board title="The case" span={8}>
-      {/* The full-width panel (`PART_WIDE`): the photo earns real size here
-          and the specs sit beside it rather than under it. */}
-      <div className={PART_WIDE}>
-        <PartPhoto part={PARTS.case} />
-        <div className={PART_ID}>
-          <strong className={PART_NAME}>{PARTS.case.name}</strong>
-          <span className={PART_DETAIL}>{PARTS.case.detail}</span>
-          <div className="mt-2 w-full">
-            <Facts rows={PARTS.case.specs} />
-          </div>
-        </div>
-      </div>
-      <p className={FOOT}>
-        Six drive bays with two filled, and a 70 mm cooler ceiling that picked the cooler. This is
-        the one part on the page that nothing in the machine can report: SMBIOS gives the board
-        vendor as the chassis vendor, because a case has no firmware and no way to introduce itself.
-        So this panel is written down rather than read.
-      </p>
-    </Board>
+      <p className="m-0 truncate text-muted-foreground text-note tabular-nums">{what}</p>
+    </li>
   )
 }

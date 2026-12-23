@@ -1,357 +1,233 @@
+import { Segmented } from '@daedalus/ui/components/controls'
+import { Find, useCut } from '@daedalus/ui/components/cut'
+import { TWO } from '@daedalus/ui/components/figure'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
+import { PageState } from '@daedalus/ui/components/parts'
 import { LinkRow, ServiceHead } from '@daedalus/ui/components/service-head'
 import {
   CELL_MONO,
+  CELL_NAME,
   CELL_QUIET,
+  CELL_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
-  TableGroup,
-  TableMore,
+  TABLE_ROW,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { Button } from '@daedalus/ui/components/ui/button'
-import { Board, BoardGrid, Chip, Facts } from '@daedalus/ui/components/viz'
+import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
-import { DASH, num, since } from '@daedalus/ui/lib/format'
+import { compact, DASH, num, since } from '@daedalus/ui/lib/format'
 import type { NetworkData } from '@daedalus/ui/modules/network/data'
-import { CAPTION, FOOT, MONO, NOTE } from '@daedalus/ui/modules/network/view/shared'
+import { Lock } from 'lucide-react'
 import { useState } from 'react'
 
-/** A device that has asked for a name today is a device that is switched on. */
-const ACTIVE = 24 * 3600
-
-type Device = Dhcp['devices'][number]
-
-/** Device · address · hardware address · last seen. The MAC steps away first. */
-const DEVICE_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.2fr)_7.5rem_minmax(9rem,1fr)_6.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.mac]:hidden @max-[38rem]/table:[&>.ipc]:hidden'
-
-/**
- * The LAN, in two groups of one table.
- *
- * Split by whether the address is ours to decide rather than by how recently
- * the thing was seen, because that is the distinction a reader is here for:
- * the fixed ones are declared in the configuration repo and changing one is a
- * rebuild, everything else took whatever the pool had. Ranking them together
- * and marking the difference would bury the handful of reservations among
- * dozens of devices.
- *
- * Within each group, most recently seen first, and the quiet tail folds. A
- * reservation that has never been seen sorts last and says so — a declared
- * address for a device that has not existed in months is the one thing in here
- * worth acting on.
- */
-function LanDevices({ devices }: { devices: Device[] }) {
-  const [all, setAll] = useState(false)
-  const fixed = devices.filter((d) => d.reserved)
-  const rest = devices.filter((d) => !d.reserved)
-  const recent = rest.filter((d) => d.lastSeenAgo !== null && d.lastSeenAgo < ACTIVE)
-  const quiet = rest.filter((d) => d.lastSeenAgo === null || d.lastSeenAgo >= ACTIVE)
-
-  return (
-    <ul className={TABLE} aria-label="Devices on the LAN">
-      <li className={cn(DEVICE_GRID, TABLE_HEAD)}>
-        <span>Device</span>
-        <span className="ipc">Address</span>
-        <span className="mac">Hardware address</span>
-        <span className="text-right">Last seen</span>
-      </li>
-      {devices.length === 0 && <li className={TABLE_EMPTY}>no devices recorded</li>}
-      {fixed.length > 0 && (
-        <TableGroup title="Fixed here" note={`${String(fixed.length)} declared`} />
-      )}
-      {fixed.map((d) => (
-        <DeviceRow key={d.mac} d={d} />
-      ))}
-      {rest.length > 0 && (
-        <TableGroup title="Given whatever was free" note={`${String(rest.length)} seen`} />
-      )}
-      {recent.map((d) => (
-        <DeviceRow key={d.mac} d={d} />
-      ))}
-      {all && quiet.map((d) => <DeviceRow key={d.mac} d={d} />)}
-      {quiet.length > 0 && (
-        <TableMore
-          open={all}
-          onToggle={() => {
-            setAll((v) => !v)
-          }}
-          more={`${String(quiet.length)} not seen today`}
-          less="Hide the ones not seen today"
-        />
-      )}
-    </ul>
-  )
-}
-
-/* Dimmed unless the thing has asked for a name today, which is the whole
-   difference between "on the network" and "was, once" — and the reason the
-   inactive ones are still printed rather than filtered out. */
-function DeviceRow({ d }: { d: Device }) {
-  const active = d.lastSeenAgo !== null && d.lastSeenAgo < ACTIVE
-  return (
-    <li className={cn(DEVICE_GRID, TABLE_ROW_DENSE)}>
-      <span className="flex min-w-0 flex-col">
-        <span
-          className={cn(
-            'truncate',
-            active ? 'text-foreground font-medium' : 'text-subdued',
-            d.name === null && 'text-muted-foreground font-normal',
-          )}
-        >
-          {d.name ?? 'unnamed'}
-        </span>
-        {/* On a phone the address and hardware address are this second line. */}
-        <span className="hidden truncate font-mono text-note text-muted-foreground @max-[38rem]/table:block">
-          {d.ip} · {d.mac}
-        </span>
-      </span>
-      <span
-        className={cn(
-          'ipc font-mono text-note tabular-nums',
-          active ? 'text-subdued' : 'text-muted-foreground',
-        )}
-      >
-        {d.ip}
-      </span>
-      <span
-        className={cn(CELL_MONO, 'mac')}
-        title={
-          d.knownForDays === null ? 'never seen' : `first seen ${num(d.knownForDays)} days ago`
-        }
-      >
-        {d.mac}
-      </span>
-      <span className={cn(CELL_QUIET, 'text-right')}>
-        {d.lastSeenAgo === null ? (
-          <span
-            className="text-warning-ink"
-            title="declared, but the resolver has never seen this address answer"
-          >
-            never
-          </span>
-        ) : (
-          since(d.lastSeenAgo)
-        )}
-      </span>
-    </li>
-  )
-}
+// Server › Network › At home: every device that was ever on the network, and the addresses that the
+// server gives them.
 
 type Dhcp = Extract<NetworkData, { tab: 'dhcp' }>
+type Device = Dhcp['devices'][number]
 
-// ── DHCP ───────────────────────────────────────────────────────────────
+/** A device that asked for a name today is one that is switched on. */
+const TODAY = 24 * 3600
+const here = (d: Device) => d.lastSeenAgo !== null && d.lastSeenAgo < TODAY
 
-/**
- * Who gets which address — a different question from what a name resolves
- * to, even though FTL serves both (the manifest's `dhcp` tab says why).
- */
-export default function DhcpView({ data }: { data: Dhcp }) {
-  const f = dhcpFacts({ data })
-  const { dhcp, admin } = f
-
+export default function DhcpView({ data: d }: { data: Dhcp }) {
+  const on = d.devices.filter(here).length
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.dhcp.active ? 'ok' : 'warn'} />
+          {d.dhcp.active
+            ? `${num(on)} devices were here today, of ${num(d.devices.length)} known`
+            : 'The server gives no addresses now'}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-pihole.svg"
         name="Pi-hole"
-        version={data.version}
-        versionNote="from the package the service runs"
-        // No verdict here. It is the same process the DNS tab reports on, and
-        // the release notes that justify the word live over there — a second
-        // copy of "3 behind" with nothing behind it to open is a claim this
-        // page cannot support.
-        lede={
-          <>
-            The same process hands out the addresses, from a pool this box decides.{' '}
-            {dhcp.reservationsKnown ? (
-              <>
-                {dhcp.reservations.length} are pinned by hardware address so the box can name them.
-              </>
-            ) : (
-              <>Some are pinned in a hostsfile this page could not read just now.</>
-            )}
-          </>
-        }
-        actions={
-          admin !== null && (
-            <Button asChild size="sm" variant="outline">
-              <a href={`${admin}/settings-dhcp`} target="_blank" rel="noreferrer">
-                DHCP settings <OutIcon />
-              </a>
-            </Button>
-          )
-        }
+        version={d.version}
+        versionNote="the package of the system"
+        lede="Gives every device its address"
       />
       <LinkRow
         links={[
-          { label: 'Docs', href: 'https://docs.pi-hole.net/docker/DHCP/' },
-          ...(admin === null
+          ...(d.admin === null
             ? []
-            : [{ label: 'Leases in the admin', href: `${admin}/settings-dhcp` }]),
+            : [{ label: 'Pi-hole, its addresses', href: `${d.admin}/settings-dhcp` }]),
+          { label: 'Docs', href: 'https://docs.pi-hole.net/docker/DHCP/' },
         ]}
       />
-
-      <BoardGrid>
-        <ThePoolBoard f={f} />
-
-        <LeasesBoard f={f} />
-
-        <EverythingOnTheLANBoard f={f} />
-
-        {/* The same log the DNS tab shows, repeated on purpose: one process
-          serves both, and a reader chasing a device should not have to know
-          they share a binary to find it. No changelog here — see the note on
-          the header above. */}
-        <PiholeFTLLogsBoard />
-      </BoardGrid>
+      <div className="flex flex-col gap-11">
+        <Devices d={d} />
+        <div className={TWO}>
+          <Given d={d} />
+          <Asked d={d} />
+        </div>
+      </div>
+      <LogBoard
+        source={{ unit: 'pihole-ftl.service' }}
+        title="What gives the addresses wrote"
+        foot={
+          <p className="explain">
+            Every address that was given or refused is here, with the hardware address of the
+            device. The same program answers the names.
+          </p>
+        }
+      />
     </>
   )
 }
 
-/** What the page's boards read. */
-function dhcpFacts({ data }: { data: Dhcp }) {
-  const { dhcp, devices, admin } = data
-  const active = devices.filter((v) => v.lastSeenAgo !== null && v.lastSeenAgo < ACTIVE)
-  const unbound = devices.filter((v) => v.reserved && v.lastSeenAgo === null)
-  return { data, dhcp, devices, admin, active, unbound }
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1.5fr)_7.5rem_minmax(8.5rem,1fr)_6rem_6.5rem]',
+  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3',
+)
+const WIDE = '@max-[44rem]/table:hidden'
+
+type Show = 'all' | 'today' | 'fixed' | 'never'
+
+function Devices({ d }: { d: Dhcp }) {
+  const [q, setQ] = useState('')
+  const [show, setShow] = useState<Show>('today')
+  const by: Record<Show, Device[]> = {
+    all: d.devices,
+    today: d.devices.filter(here),
+    fixed: d.devices.filter((x) => x.reserved),
+    never: d.devices.filter((x) => x.lastSeenAgo === null),
+  }
+  const word = q.trim().toLowerCase()
+  // A search looks at all of them: who types a name does not know which list it is in.
+  const rows = (word === '' ? by[show] : d.devices)
+    .filter((x) => `${x.name ?? ''} ${x.ip} ${x.mac}`.toLowerCase().includes(word))
+    .sort((a, b) => (a.lastSeenAgo ?? 1e12) - (b.lastSeenAgo ?? 1e12))
+  const { shown, more } = useCut(rows, 12, word !== '')
+  return (
+    <Section title="Devices" aside={<Find value={q} onChange={setQ} label="Find a device" />}>
+      <Segmented
+        value={show}
+        onChange={setShow}
+        label="Which devices"
+        className="mb-3.5 self-start"
+        options={[
+          { value: 'today', label: 'Today', count: by.today.length },
+          { value: 'all', label: 'All', count: by.all.length },
+          { value: 'fixed', label: 'Always the same address', count: by.fixed.length },
+          ...(by.never.length > 0 || show === 'never'
+            ? [{ value: 'never' as const, label: 'Never seen', count: by.never.length }]
+            : []),
+        ]}
+      />
+      <ul className={TABLE} aria-label="Devices">
+        <li className={cn(GRID, TABLE_HEAD)}>
+          <span>Device</span>
+          <span className={WIDE}>Address</span>
+          <span className={WIDE}>Hardware address</span>
+          <span className={cn(WIDE, 'text-right')}>Names asked</span>
+          <span className="text-right">Seen</span>
+        </li>
+        {rows.length === 0 && <li className={TABLE_EMPTY}>No device like that</li>}
+        {shown.map((x) => (
+          <li key={x.mac} className={cn(GRID, TABLE_ROW)}>
+            <span className="flex min-w-0 flex-col">
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={cn(CELL_NAME, x.name === null && 'font-normal text-muted-foreground')}
+                >
+                  {x.name?.replace(/\.lan$/, '') ?? 'No name'}
+                </span>
+                {x.reserved && (
+                  <Lock
+                    className="size-3.5 flex-none text-muted-foreground"
+                    aria-label="Always the same address"
+                  />
+                )}
+              </span>
+              <span className={cn(CELL_SUB, 'hidden @max-[44rem]/table:block')}>
+                {`${x.ip} · ${x.mac}`}
+              </span>
+            </span>
+            <span className={cn(CELL_MONO, WIDE)}>{x.ip}</span>
+            <span
+              className={cn(CELL_MONO, WIDE)}
+              title={
+                x.knownForDays === null ? undefined : `First seen ${num(x.knownForDays)} days ago`
+              }
+            >
+              {x.mac}
+            </span>
+            <span className={cn(CELL_QUIET, WIDE, 'text-right')}>
+              {x.queries === 0 ? DASH : compact(x.queries)}
+            </span>
+            <span className={cn(CELL_QUIET, 'text-right')}>
+              {x.lastSeenAgo === null ? 'Never' : since(x.lastSeenAgo)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {more}
+      <p className="explain">
+        Everything at home asks this server for names, so everything that was ever switched on is
+        here. A phone that hides its hardware address counts as a new device each time.
+      </p>
+    </Section>
+  )
 }
 
-type DhcpFacts = NonNullable<ReturnType<typeof dhcpFacts>>
-
-function ThePoolBoard({ f }: { f: DhcpFacts }) {
-  const { dhcp } = f
+function Given({ d }: { d: Dhcp }) {
+  const { dhcp } = d
   return (
-    <Board
-      title="The pool"
-      span={6}
-      aside={dhcp.active ? <span className={NOTE}>serving</span> : <Chip tone="warn">off</Chip>}
-    >
+    <Section title="Addresses it gives">
       <Facts
+        list
         rows={[
+          { k: 'From', v: dhcp.start },
+          { k: 'To', v: dhcp.end },
+          { k: 'For', v: dhcp.leaseTime },
+          { k: 'Router', v: dhcp.router },
           {
-            k: 'Range',
-            v: (
-              <span className={MONO}>
-                {dhcp.start} – {dhcp.end}
-              </span>
-            ),
-          },
-          { k: 'Lease', v: dhcp.leaseTime },
-          { k: 'Gateway offered', v: <span className={MONO}>{dhcp.router}</span> },
-          {
-            k: 'Fixed addresses',
-            v: dhcp.reservationsKnown ? (
-              num(dhcp.reservations.length)
-            ) : (
-              <span
-                className="text-warning-ink"
-                title="the reservations hostsfile could not be read"
-              >
-                unknown
-              </span>
-            ),
+            k: 'Always the same',
+            v: dhcp.reservationsKnown
+              ? `${num(dhcp.reservations.length)} devices`
+              : 'Could not be read now',
           },
         ]}
       />
-      <p className={FOOT}>
-        The resolver is the DHCP server too, so addresses on this LAN are decided by this box rather
-        than by the router, which is also why the device list below can exist. Everything without a
-        reservation gets whatever is free in that range, for {dhcp.leaseTime} at a time. A
-        reservation is what lets something else on this box name a device by address, which is why
-        the fixed ones are declared in the repo's encrypted hostsfile and not clicked into an admin.
+      <p className="explain">
+        A device keeps the same address when something else has to find it. Those are in the site
+        files, not in Pi-hole.
       </p>
-    </Board>
+    </Section>
   )
 }
 
-function LeasesBoard({ f }: { f: DhcpFacts }) {
-  const { dhcp } = f
+function Asked({ d }: { d: Dhcp }) {
+  const c = d.dhcp.counters
+  const watch = (n: number | null) =>
+    n !== null && n > 0 ? (
+      <span className="inline-flex items-center gap-2">
+        <Dot state="warn" />
+        {num(n)}
+      </span>
+    ) : (
+      num(n)
+    )
   return (
-    <Board title="Leases" span={6} aside={<span className={NOTE}>since FTL started</span>}>
+    <Section title="Since it started">
       <Facts
+        list
         rows={[
-          { k: 'Offers made', v: num(dhcp.counters.offers) },
-          { k: 'Accepted', v: num(dhcp.counters.acks) },
-          {
-            k: 'Declined',
-            v:
-              dhcp.counters.declines === null ? (
-                DASH
-              ) : dhcp.counters.declines === 0 ? (
-                0
-              ) : (
-                <span className="text-warning-ink">{num(dhcp.counters.declines)}</span>
-              ),
-          },
-          {
-            k: 'Refused',
-            v:
-              dhcp.counters.nak === null ? (
-                DASH
-              ) : dhcp.counters.nak === 0 ? (
-                0
-              ) : (
-                <span className="text-warning-ink">{num(dhcp.counters.nak)}</span>
-              ),
-          },
+          { k: 'Offered', v: num(c.offers) },
+          { k: 'Taken', v: num(c.acks) },
+          { k: 'Already in use', v: watch(c.declines) },
+          { k: 'Refused', v: watch(c.nak) },
         ]}
       />
-      <p className={FOOT}>
-        Offers vastly outnumber acceptances and that is normal. A device wakes, is offered an
-        address, and often already has one it is happy with. The two to watch are the bottom pair: a{' '}
-        <b>decline</b> means a client found the address already in use, a <b>refusal</b> means it
-        asked for one this server would not give it. Both are zero on a LAN with one DHCP server,
-        and non-zero is usually a second one.
+      <p className="explain">
+        The last two are 0 when one server gives the addresses. More than that is most often a
+        second one, such as a router that gives them too.
       </p>
-    </Board>
-  )
-}
-
-function EverythingOnTheLANBoard({ f }: { f: DhcpFacts }) {
-  const { dhcp, devices, active, unbound } = f
-  return (
-    <TableSection
-      title="Everything on the LAN"
-      aside={`${String(active.length)} active · ${String(devices.length)} known · ${String(dhcp.reservations.length)} fixed`}
-    >
-      <LanDevices devices={devices} />
-      <p className={FOOT}>
-        Two lists joined on the hardware address. Everything in the house resolves through this box,
-        so anything that ever asked for a name has a row here whether or not it took a lease. That
-        is what makes this more than the leases above. The <b>fixed</b> ones are the reservations,
-        and one of those with no matching device is kept and marked <b>never</b>: a declared address
-        for something that has not appeared is the only thing on this page worth acting on.{' '}
-        <b>active</b> means it looked something up in the last day. A device presenting a private,
-        rotating Wi-Fi address never matches the MAC its reservation was written for.
-      </p>
-      {unbound.length > 0 && (
-        <p className={CAPTION}>
-          {String(unbound.length)} of {String(dhcp.reservations.length)} reservations are marked{' '}
-          <b>never</b>: declared, and no device has appeared at them.
-        </p>
-      )}
-    </TableSection>
-  )
-}
-
-function PiholeFTLLogsBoard() {
-  return (
-    <LogBoard
-      source={{ unit: 'pihole-ftl.service' }}
-      title="pihole-FTL logs"
-      foot={
-        <p className={FOOT}>
-          Shipped out of <span className={MONO}>/var/log/pihole/FTL.log</span> rather than the
-          journal. FTL keeps its own file, and the unit&rsquo;s journal lines are systemd&rsquo;s
-          rather than its own. Every lease offered, acknowledged and declined is in here by hardware
-          address, which is the only place the counters above can be turned back into &ldquo;which
-          device&rdquo;.
-        </p>
-      }
-    />
+    </Section>
   )
 }

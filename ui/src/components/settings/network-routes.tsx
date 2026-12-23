@@ -1,21 +1,35 @@
-import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { Globe } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { cn } from '../../lib/cn'
+import { num } from '../../lib/format'
 import { type ModuleSwitch, webPublicAfter } from '../../lib/module-switch'
 import type { NetworkDraft, NetworkEffective } from '../../lib/operation-types'
 import { setModuleWebFn } from '../../server/modules'
+import { Segmented } from '../controls'
+import { Find, useCut } from '../cut'
 import { GuardedAwait } from '../error'
+import { Face } from '../home/rows'
+import { PageState } from '../parts'
+import { useAddress } from '../server/addresses'
 import { BoardsSkeleton } from '../skeleton'
-import { CELL_QUIET } from '../table'
+import {
+  CELL_NAME,
+  CELL_QUIET,
+  CELL_SUB,
+  TABLE,
+  TABLE_EMPTY,
+  TABLE_HEAD,
+  TABLE_ROW,
+} from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
-import { Outbound, ROW, sourceOf } from './network-outbound'
-import { Mono, NOTE, SECTIONS, Section } from './shared'
+import { Dot, Section } from '../viz'
+import { Outbound, sourceOf } from './network-outbound'
 
-// Server › Network › Addresses, Inbound and Outbound (wave 6.6.5): the effective
-// record beside the source that won it (spec 3). Reach is changed here
-// through the module's own web switch, into the draft, landed by Apply.
-// Outbound, its exits and forward proxies, is ./network-outbound.tsx.
+// Server › Network › Addresses: the server's own, who can reach each service, and what goes out
+// where (./network-outbound.tsx). A change of reach is the module's own web switch: it waits for
+// Apply.
 
 /** The module and web entry that publish a web app, for the reach switch. */
 function webOf(switches: ModuleSwitch[], name: string) {
@@ -25,6 +39,15 @@ function webOf(switches: ModuleSwitch[], name: string) {
   }
   return null
 }
+
+const REACH: Record<string, string> = { public: 'Everyone', home: 'At home' }
+const SIGN_IN: Record<string, string> = { own: 'Its own', box: 'Pocket ID', none: 'None' }
+
+const GRID = cn(
+  'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_8rem_7rem_9rem]',
+  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3',
+)
+const WIDE = '@max-[40rem]/table:hidden'
 
 function ReachRow({
   name,
@@ -36,79 +59,134 @@ function ReachRow({
   switches: ModuleSwitch[]
 }) {
   const { run, busy, error } = useAction()
+  const who = useAddress()(route.hostname)
   const owner = webOf(switches, name)
   const after = owner === null ? null : webPublicAfter(owner.w) ? 'public' : 'home'
   const moved = after !== null && after !== route.reach
   const next = (after ?? route.reach) === 'public' ? 'home' : 'public'
   const can = owner !== null && (next === 'home' || route.allows.allowPublic)
+  const reach = REACH[route.reach] ?? route.reach
+  const signIn = SIGN_IN[route.signIn] ?? route.signIn
+  const chosen = route.reachSource !== 'module' || route.signInSource !== 'module'
   return (
-    <li className={ROW}>
-      <Mono className="text-foreground">{route.hostname}</Mono>
-      <Chip tone={route.reach === 'public' ? 'warn' : 'muted'}>{route.reach}</Chip>
-      <Chip tone="muted">sign-in: {route.signIn}</Chip>
-      <span className={CELL_QUIET}>from {sourceOf(route.reachSource)}</span>
-      {moved && <Chip tone="warn">{after} after Apply</Chip>}
-      {can && owner !== null && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto"
-          disabled={busy}
-          onClick={() =>
-            run(() =>
-              setModuleWebFn({
-                data: { id: owner.id, name, public: next === 'public' },
-              }),
-            )
-          }
-        >
-          {next === 'public' ? 'Make public' : 'Home only'}
-        </Button>
+    <li className={cn(GRID, TABLE_ROW)}>
+      <span className="flex min-w-0 items-center gap-3">
+        <Face size={24} owner={who.owner} icon={Globe} />
+        <span className="min-w-0">
+          <span className={cn(CELL_NAME, 'block')}>{who.owner?.name ?? name}</span>
+          <span className={cn(CELL_SUB, 'block')}>{route.hostname}</span>
+          <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
+            {`${reach}. Sign-in: ${signIn}`}
+          </span>
+        </span>
+      </span>
+      <span className={WIDE}>
+        {reach}
+        {moved && (
+          <span className="block text-note text-warning-ink">
+            {`${REACH[after ?? ''] ?? ''} after Apply`}
+          </span>
+        )}
+        {!moved && chosen && (
+          <span className="block text-muted-foreground text-note">
+            {`Set in ${sourceOf(route.reachSource !== 'module' ? route.reachSource : route.signInSource)}`}
+          </span>
+        )}
+      </span>
+      <span className={cn(CELL_QUIET, WIDE)}>{signIn}</span>
+      <span className="flex justify-end">
+        {can && owner !== null ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              run(() => setModuleWebFn({ data: { id: owner.id, name, public: next === 'public' } }))
+            }
+          >
+            {next === 'public' ? 'Open to all' : 'Home only'}
+          </Button>
+        ) : (
+          <span className={cn(CELL_QUIET, WIDE)}>
+            {who.owner?.kind === 'app' && who.owner.id !== 'daedalus'
+              ? 'Set in the app'
+              : 'Stays home'}
+          </span>
+        )}
+      </span>
+      {moved && (
+        <span className="col-span-full hidden pl-9 text-note text-warning-ink @max-[40rem]/table:block">
+          {`${REACH[after ?? ''] ?? ''} after Apply`}
+        </span>
       )}
-      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
+      {error !== null && <span className="col-span-full text-danger-ink text-ui">{error}</span>}
     </li>
   )
 }
 
 export function Inbound({ net, switches }: { net: NetworkEffective; switches: ModuleSwitch[] }) {
-  const names = Object.keys(net.inbound).sort()
+  const [show, setShow] = useState<'all' | 'public' | 'home'>('all')
+  const [q, setQ] = useState('')
+  const all = Object.entries(net.inbound).sort((a, b) => a[0].localeCompare(b[0]))
+  const open = all.filter(([, r]) => r.reach === 'public').length
+  const s = q.trim().toLowerCase()
+  const list = all.filter(
+    ([n, r]) =>
+      (show === 'all' || r.reach === show) &&
+      (s === '' || `${n} ${r.hostname}`.toLowerCase().includes(s)),
+  )
+  const { shown, more } = useCut(list, 14, s !== '' || show === 'public')
   return (
-    <div className={SECTIONS}>
+    <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state="ok" />
+          {`${num(open)} of ${num(all.length)} open to everyone`}
+        </span>
+      </PageState>
       <Section
-        title="Inbound"
-        description="Who can reach each service the site may set, and how they sign in."
-        aside={<>{String(names.length)} services</>}
-        body={
-          <ul className="m-0 list-none p-0">
-            {names.map((n) => {
-              const r = net.inbound[n]
-              return r === undefined ? null : (
-                <ReachRow key={n} name={n} route={r} switches={switches} />
-              )
-            })}
-          </ul>
-        }
+        title="Who can reach what"
+        aside={<Find value={q} onChange={setQ} label="Find an address" />}
       >
-        <p className={NOTE}>
-          Home answers inside the house and over the VPN; public adds the tunnel. A route change
-          reloads the proxy and DNS and restarts nothing. Only services whose module allows public
-          access can be made public, and one with no login of its own keeps the box's sign-in.
-        </p>
+        <div>
+          <Segmented
+            className="mb-3.5 self-start"
+            label="Which addresses"
+            value={show}
+            onChange={setShow}
+            options={[
+              { value: 'all', label: 'All', count: all.length },
+              { value: 'public', label: 'Everyone', count: open },
+              { value: 'home', label: 'At home', count: all.length - open },
+            ]}
+          />
+          <ul className={TABLE}>
+            <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
+              <span>Service</span>
+              <span className={WIDE}>Who can reach it</span>
+              <span className={WIDE}>Sign-in</span>
+              <span />
+            </li>
+            {shown.length === 0 && <li className={TABLE_EMPTY}>None with that name</li>}
+            {shown.map(([n, r]) => (
+              <ReachRow key={n} name={n} route={r} switches={switches} />
+            ))}
+          </ul>
+          {more}
+          <p className="explain">
+            At home means inside the house and over the VPN. Everyone adds the way in from the
+            internet. A change waits for Apply and restarts nothing. Only a service that allows it
+            can be opened, and one with no sign-in of its own keeps the one of Pocket ID.
+          </p>
+        </div>
       </Section>
-    </div>
+    </>
   )
 }
 
-const SECTION_LINKS = [
-  { id: undefined, label: 'Addresses' },
-  { id: 'inbound', label: 'Inbound' },
-  { id: 'outbound', label: 'Outbound' },
-] as const
+type Which = 'own' | 'inbound' | 'outbound'
 
-/**
- * The Network tab: its addresses, and, once the controller answers the
- * effective record, Inbound and Outbound beside them (`?section=`).
- */
+/** The page: its three parts, once the controller says what is in force. */
 export function NetworkSections({
   section,
   net,
@@ -122,21 +200,26 @@ export function NetworkSections({
   draft: Promise<NetworkDraft> | null
   addresses: ReactNode
 }) {
+  const go = useNavigate()
   if (net === null) return <>{addresses}</>
   return (
-    <div className="flex flex-col gap-5">
-      <nav aria-label="Network sections" className="flex gap-4 text-ui">
-        {SECTION_LINKS.map((s) => (
-          <Link
-            key={s.label}
-            to="/settings"
-            search={s.id === undefined ? { tab: 'network' } : { tab: 'network', section: s.id }}
-            className={section === s.id ? 'text-foreground underline' : 'text-muted-foreground'}
-          >
-            {s.label}
-          </Link>
-        ))}
-      </nav>
+    <div className="flex flex-col gap-8">
+      <Segmented<Which>
+        className="self-start"
+        label="Part of this page"
+        value={section ?? 'own'}
+        onChange={(v) =>
+          void go({
+            to: '/settings',
+            search: v === 'own' ? { tab: 'network' } : { tab: 'network', section: v },
+          })
+        }
+        options={[
+          { value: 'own', label: 'Its own' },
+          { value: 'inbound', label: 'Who gets in' },
+          { value: 'outbound', label: 'What goes out' },
+        ]}
+      />
       {section === undefined && addresses}
       {section === 'inbound' && switches !== null && (
         <GuardedAwait

@@ -1,16 +1,16 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
 import type { Owner, Run, ServiceCopies } from '../../host/controller/generated'
 import { bytes, ms } from '../../lib/format'
 import { whatOf, whenOf } from '../../lib/home'
+import { groupLogs, LEVELS } from '../../lib/log-format'
+import { sayOf } from '../../lib/log-lines'
 import type { LogSource } from '../../lib/log-source'
 import { type ModuleWeb, webPublicAfter } from '../../lib/module-switch'
 import type { Service } from '../../lib/services'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
-import { readPages } from '../log-viewer'
-import { groupLogs, LEVELS, type Row } from '../log-viewer-format'
+import { useLines } from '../log/read'
 import { useNow } from '../poll'
 import { serviceTo } from '../shell/open'
 import { Chip, Dot, type DotState, Spark } from '../viz'
@@ -192,30 +192,10 @@ const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' })
 
 /** The last five lines it wrote, read once. */
 function LastLines({ source }: { source: LogSource }) {
-  const [rows, setRows] = useState<Row[] | 'failed' | null>(null)
-  useEffect(() => {
-    const abort = new AbortController()
-    void (async () => {
-      const res = await fetch('/api/log-viewer', {
-        method: 'POST',
-        mode: 'same-origin',
-        cache: 'no-store',
-        headers: { 'content-type': 'application/json' },
-        signal: abort.signal,
-        body: JSON.stringify({ source, window: 'now-24h', filter: '', live: false }),
-      })
-      if (!res.ok || res.body === null) throw new Error('Unavailable')
-      let n = 0
-      await readPages(res.body, (entries) =>
-        setRows(groupLogs(entries.map((e) => ({ ...e, id: ++n }))).slice(-5)),
-      )
-    })().catch(() => {
-      if (!abort.signal.aborted) setRows('failed')
-    })
-    return () => abort.abort()
-  }, [source])
-  if (rows === null) return <div aria-hidden="true" className="h-[148px]" />
-  if (rows === 'failed') return <NoRows failed />
+  const { lines, state } = useLines({ source, window: '24h', filter: '' }, false)
+  if (state === 'reading') return <div aria-hidden="true" className="h-[148px]" />
+  if (state === 'failed') return <NoRows failed />
+  const rows = groupLogs(lines).slice(-5)
   if (rows.length === 0)
     return <p className="m-0 py-2.5 text-muted-foreground">Nothing in 24 hours.</p>
   return (
@@ -229,9 +209,7 @@ function LastLines({ source }: { source: LogSource }) {
             title={LEVELS[r.level].label}
             className={`size-1.5 flex-none rounded-full ${LEVELS[r.level].dot}`}
           />
-          <span className="min-w-0 truncate">
-            {r.fields.find(([k]) => /^(message|msg)$/i.test(k))?.[1] ?? r.line}
-          </span>
+          <span className="min-w-0 truncate">{sayOf(r)}</span>
         </li>
       ))}
     </ol>

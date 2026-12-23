@@ -21,7 +21,7 @@ import { Chip, Section } from '../viz'
 import { FollowLog } from './follow-log'
 
 const At = ({ at }: { at: string | null }) =>
-  at === null ? <>{DASH}</> : <LocalTime at={at} opts={DAY_TIME} />
+  at === null ? DASH : <LocalTime at={at} opts={DAY_TIME} />
 
 /** What there is to know of a build, a line each. */
 export function BuildFacts({

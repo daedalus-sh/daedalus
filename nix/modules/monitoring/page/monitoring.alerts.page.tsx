@@ -1,387 +1,235 @@
+import { useCut } from '@daedalus/ui/components/cut'
+import { ProblemBox } from '@daedalus/ui/components/home/problems'
+import { useVerdict } from '@daedalus/ui/components/home/reads'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
+import { page } from '@daedalus/ui/components/server/overview'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
+  CELL_NAME,
   CELL_QUIET,
   TABLE,
+  TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
-  TableMore,
+  TABLE_ROW,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Chip, Facts } from '@daedalus/ui/components/viz'
+import { Dot, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
-import { DASH, num, since } from '@daedalus/ui/lib/format'
+import { num, since } from '@daedalus/ui/lib/format'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
-import { AllClear, LIST, MAIN, SEVERITY, SIDE } from '@daedalus/ui/modules/monitoring/view/shared'
-import { Pairs } from '@daedalus/ui/modules/network/view/shared'
-import { useState } from 'react'
+import { BellOff, Mail } from 'lucide-react'
 
-// The Alerts tab: Grafana — what is firing, where a firing alert goes, what is
-// muted on purpose, and whether the mail relay at the end of every path works.
+// Server › Health › Alerts: what is wrong now, where it tells you, what it watches, and what is quiet
+// on purpose.
 
 type Alerts = Extract<MonitoringData, { tab: 'alerts' }>
 
 export default function AlertsView({ data: d }: { data: Alerts }) {
-  const f = alertsFacts({ data: d })
-
+  const verdict = useVerdict().value
+  const firing = d.active.filter((a) => a.name !== '')
   return (
     <>
-      {d.logState === 'stale' && (
-        <p className={FOOT}>The relay log refresh failed. Showing the last successful reading.</p>
-      )}
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.rules === null ? 'off' : (d.firing ?? 0) > 0 ? 'warn' : 'ok'} />
+          {d.rules === null
+            ? 'The alerts could not be read now'
+            : (d.firing ?? 0) > 0
+              ? `${num(d.firing)} of ${num(d.rules)} alerts ${d.firing === 1 ? 'is' : 'are'} on`
+              : `${num(d.rules)} alerts, all quiet`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-grafana.svg"
         name="Grafana"
         version={d.grafana.version}
-        versionNote="reported by /api/health"
+        versionNote="from Grafana itself"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'from /api/health — what the running process says')}
-        lede={
-          <>
-            Every alert rule here is Grafana-managed and provisioned from files. Its own state
-            (users, alert history) lives in the <span className={MONO}>grafana</span> database,
-            outside the rebuild trail.
-          </>
-        }
+        compare={compareOf(d.gap, 'as it says itself')}
+        lede={`Watches the figures and sends the alerts${d.grafana.dashboards === null ? '' : `, with ${num(d.grafana.dashboards)} dashboards`}`}
         actions={<Open name="Grafana" host="grafana" />}
       />
-
-      <BoardGrid>
-        <Panel f={f} />
-
-        <WhereAnAlertGoesBoard f={f} />
-
-        <DeliberatelySilentNote />
-
-        <Panel2 f={f} />
-
-        <Changelog gap={d.gap} span={12} />
-
-        {d.mcp !== null && (
-          <Changelog
-            gap={d.mcp.gap}
-            span={12}
-            aside={<span className={NOTE}>grafana/mcp-grafana</span>}
-            foot={
-              <p className={FOOT}>
-                The MCP server Claude reads metrics, logs and alert state through, behind the LLM
-                gateway. Its token is a Viewer&rsquo;s, minted on the box, and its write tools are
-                off, so it can query Prometheus and Loki but change nothing in Grafana.
-              </p>
-            }
-          />
+      <div className="flex flex-col gap-11">
+        {verdict !== null && verdict.home.concerns.length > 0 && <ProblemBox verdict={verdict} />}
+        {firing.length > 0 && (
+          <Section title="On now">
+            <Rows label="On now">
+              {firing.map((a) => (
+                <Row
+                  key={`${a.folder}-${a.name}`}
+                  face={<Face icon={BellOff} />}
+                  name={a.name}
+                  what={a.summary}
+                  value={
+                    <>
+                      <Dot
+                        state={
+                          a.severity === 'critical' || a.severity === 'serious' ? 'bad' : 'warn'
+                        }
+                      />
+                      {a.severity === 'unknown' ? 'Waiting to be sure' : a.severity}
+                    </>
+                  }
+                />
+              ))}
+            </Rows>
+          </Section>
         )}
-
-        <GrafanaLogsBoard mcp={d.mcp !== null} />
-      </BoardGrid>
+        <Section title="Where it tells you">
+          <Rows label="Where it tells you">
+            <Row
+              to={page('communications', 'relay')}
+              face={<Face icon={Mail} />}
+              name="Mail"
+              what={
+                d.mail.failing
+                  ? 'The last mail did not leave'
+                  : d.mail.lastSend === null
+                    ? 'Nothing was sent in 30 days'
+                    : `To ${d.mail.identity?.alertTo ?? 'you'}, the last one ${since(d.mail.lastSend.agoSeconds)}`
+              }
+              value={
+                <>
+                  {d.mail.failing && <Dot state="bad" />}
+                  {d.mail.sent30d === null
+                    ? 'Not known'
+                    : `${num(d.mail.sent30d)} in 30 days${(d.mail.failed30d ?? 0) > 0 ? `, ${num(d.mail.failed30d)} failed` : ''}`}
+                </>
+              }
+            />
+          </Rows>
+          <p className="explain">
+            Only by mail. If names do not resolve at home, no mail can leave to say so.
+            {d.logState === 'stale' &&
+              ' The mail log could not be read again: this is from before.'}
+          </p>
+        </Section>
+        <Watches d={d} />
+        <Section title="Quiet on purpose">
+          {verdict === null || verdict.home.muted.length === 0 ? (
+            <p className="m-0 text-muted-foreground text-ui">Nothing. Every alert may reach you.</p>
+          ) : (
+            <Rows label="Quiet on purpose">
+              {verdict.home.muted.map((m) => (
+                <Row
+                  key={m.name}
+                  to={{ to: '/problems' }}
+                  face={<Face owner={m.owner} icon={BellOff} />}
+                  name={m.name}
+                  what={m.says}
+                />
+              ))}
+            </Rows>
+          )}
+        </Section>
+      </div>
+      <Changelog gap={d.gap} />
+      {d.mcp !== null && (
+        <Changelog
+          gap={d.mcp.gap}
+          title="What changed, Claude"
+          foot={
+            <p className="explain">
+              What Claude reads the figures, the logs and the alerts with. It can change nothing.
+            </p>
+          }
+        />
+      )}
+      <GrafanaLogs mcp={d.mcp !== null} />
     </>
   )
 }
 
-/** What the page's boards read. */
-function alertsFacts({ data: d }: { data: Alerts }) {
-  // The rules, by provisioning folder, as one phrase ("34 rules · System 34"):
-  // a bar list of one folder was a board of dead space.
-  const ruleLine = [
-    `${num(d.rules)} rules`,
-    ...d.byFolder.map((x) => `${x.label} ${num(x.value)}`),
-  ].join(' · ')
-  // Present tense only when it is true in the present: `failing` is a
-  // failure newer than the newest success (lib/dashboard/mail-relay.ts).
-  return { d, mailFailing: d.mail.failing, ruleLine }
-}
+const GRID =
+  'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_16rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto]'
 
-type AlertsFacts = NonNullable<ReturnType<typeof alertsFacts>>
-
-function Panel({ f }: { f: AlertsFacts }) {
-  const { d, ruleLine } = f
-  if (d.active.length === 0) {
-    return (
-      <AllClear
-        title="Nothing firing"
-        detail={`No rule is firing or pending. All ${num(d.rules)} are evaluating and quiet.`}
-        aside={ruleLine}
-        note="Grafana's rules, provisioned from files in assets/provisioning/alerting/ (one folder per file; UI edits do not survive). Prometheus's own /rules endpoint is empty and would report zero."
-      />
-    )
-  }
+/** A rule of its file: it says of itself only if it is on. */
+function Watches({ d }: { d: Alerts }) {
+  const rank = (s: string) => (s === 'firing' ? 0 : s === 'pending' ? 1 : 2)
+  const rows = [...(d.watches ?? [])].sort((a, b) => rank(a.state) - rank(b.state))
+  const { shown, more } = useCut(rows, 12)
   return (
-    <Board title="Firing now" span={12} aside={<span className={NOTE}>{ruleLine}</span>}>
-      <ul className={LIST}>
-        {d.active.map((a) => (
-          <li key={`${a.folder}-${a.name}`}>
-            <Chip tone={SEVERITY[a.severity] ?? 'muted'}>{a.severity}</Chip>
-            <span className={MAIN} title={a.summary}>
-              {a.name}
+    <Section title="What it watches">
+      <ul className={TABLE} aria-label="What it watches">
+        <li className={cn(GRID, TABLE_HEAD)}>
+          <span>Alert</span>
+          <span>Now</span>
+        </li>
+        {rows.length === 0 && (
+          <li className={TABLE_EMPTY}>
+            {d.rules === null ? 'The alerts could not be read now.' : 'There is no alert.'}
+          </li>
+        )}
+        {shown.map((r, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: two rules may share a name.
+          <li key={`${r.name} ${String(i)}`} className={cn(GRID, TABLE_ROW)}>
+            <span className={CELL_NAME}>{r.name}</span>
+            <span className={cn(CELL_QUIET, 'inline-flex items-center gap-2')}>
+              {r.state === 'firing' && <Dot state="bad" />}
+              {r.state === 'pending' && <Dot state="warn" />}
+              {r.paused
+                ? 'Turned off'
+                : r.state === 'firing'
+                  ? 'On'
+                  : r.state === 'pending'
+                    ? 'Waiting to be sure'
+                    : 'Quiet'}
             </span>
-            <span className={SIDE}>{a.folder}</span>
           </li>
         ))}
       </ul>
-      <p className={FOOT}>
-        These are Grafana&rsquo;s rules, not prometheus&rsquo;s. Prometheus&rsquo;s own{' '}
-        <span className={MONO}>/rules</span> endpoint is empty and would report zero on a box with{' '}
-        {num(d.rules)}. Severity is a label on the generated alert instance rather than on the rule,
-        which is why only active ones carry it.
+      {more}
+      <p className="explain">
+        They come with Daedalus and with your setup. A change made in Grafana itself is gone at its
+        next start.
       </p>
-    </Board>
+    </Section>
   )
 }
 
-function WhereAnAlertGoesBoard({ f }: { f: AlertsFacts }) {
-  const { d } = f
-  return (
-    <Board title="Where an alert goes" span={12}>
-      <Pairs
-        rows={[
-          { k: 'Contact points', v: num(d.delivery.contactPoints) },
-          { k: 'Email', v: 'msmtp relay' },
-          { k: 'Grafana', v: d.grafana.version ?? DASH },
-          { k: 'Dashboards', v: num(d.grafana.dashboards) },
-        ]}
-      />
-      <p className={FOOT}>
-        A firing rule reaches a person by email through the same relay smartd and every{' '}
-        <span className={MONO}>OnFailure</span> unit use. There is no phone alert on this box. The
-        escalation path is a mailbox.
-      </p>
-    </Board>
-  )
-}
-
-function Panel2({ f }: { f: AlertsFacts }) {
-  const { d, mailFailing } = f
-  return (
-    <>
-      <Board
-        title={mailFailing ? 'Mail relay failing' : 'The mail relay'}
-        span={12}
-        aside={
-          d.mail.failures.length === 0 ? (
-            <span className={NOTE}>
-              {d.mail.sent30d === null ? DASH : num(d.mail.sent30d)} sent in 30 days
-            </span>
-          ) : mailFailing ? (
-            <Chip tone="bad">
-              {num(d.mail.failed30d)} failed send{d.mail.failed30d === 1 ? '' : 's'} in 30 days
-            </Chip>
-          ) : (
-            // Recovered since: history, not attention — neutral text.
-            <span className={NOTE}>
-              {num(d.mail.failed30d)} failed send{d.mail.failed30d === 1 ? '' : 's'} in 30 days
-            </span>
-          )
-        }
-      >
-        <Facts
-          rows={[
-            {
-              k: 'Identity',
-              v:
-                d.mail.identity === null
-                  ? DASH
-                  : `${d.mail.identity.sender} → ${d.mail.identity.alertTo}`,
-            },
-            {
-              // Neutral on purpose: alerts are rare on a healthy box, so
-              // "nothing sent in N days" is a normal state, not a warning.
-              k: 'Last successful send',
-              v:
-                d.mail.lastSend === null ? (
-                  'nothing in the last 30 days'
-                ) : (
-                  <>
-                    {since(d.mail.lastSend.agoSeconds)}
-                    <span className="block text-note text-muted-foreground font-normal [overflow-wrap:anywhere]">
-                      from {d.mail.lastSend.unit}
-                    </span>
-                  </>
-                ),
-            },
-            {
-              k: 'Failures, 30d',
-              v:
-                d.mail.failed30d === null
-                  ? DASH
-                  : d.mail.failed30d > 0
-                    ? // Plain: the header chip already says it in amber, once.
-                      num(d.mail.failed30d)
-                    : 'none',
-            },
-          ]}
-        />
-        <p className={FOOT}>
-          Read back from what the relay logged: msmtp writes one journal line per delivery attempt,
-          filed under the unit that was sending, so this is every mail the box tried to send
-          (smartd, ZED, each <span className={MONO}>OnFailure</span> hook), not just
-          Grafana&rsquo;s. This path has no watcher of its own: a dead Gmail app password makes the
-          box <b>quieter</b>, not louder, because the failure notice would have to travel the path
-          that just broke. A long gap since the last send is normal, since alerts are rare, but a
-          red row here means something tried to reach you and could not. Known hole either way: the
-          box resolves DNS through its own pi-hole, so a pi-hole-down alert can never email out.
-        </p>
-      </Board>
-
-      <FailedSendsTable f={f} />
-    </>
-  )
-}
-
-function GrafanaLogsBoard({ mcp }: { mcp: boolean }) {
+function GrafanaLogs({ mcp }: { mcp: boolean }) {
   return (
     <LogBoard
       source={{ container: 'grafana' }}
-      title="Grafana logs"
+      title="What Grafana wrote"
       neighbours={[
         {
           source: { unit: 'daedalus-switch-quiet.service' },
-          label: 'Rebuild quiet window',
-          role: 'what mutes restart alerts during a rebuild',
-          note: 'Runs on every nixos-rebuild test or switch, including one run by hand, and opens a 25-minute Grafana silence on the restart alerts (container gone, probe failing, 5xx, scrape down). Steps aside when a daedalus Apply or update already holds one. Look here if a rebuild still mailed you.',
+          label: 'Quiet during a change',
+          role: 'keeps restarts from sending mail for 25 minutes',
+          note: 'Runs on every rebuild, also one started by hand. Look here if a rebuild still sent a mail.',
         },
         {
           source: { unit: 'daedalus-boot-quiet.service' },
-          label: 'Boot quiet window',
-          role: 'what mutes restart alerts after a boot',
-          note: 'Runs once per boot: waits up to five minutes for Grafana, then opens a 20-minute silence on the same restart alerts. Nothing is dropped; whatever still fires when the window ends is mailed then.',
+          label: 'Quiet after a start',
+          role: 'keeps a start from sending mail for 20 minutes',
+          note: 'Nothing is lost: what is still wrong when it ends is sent then.',
         },
         ...(mcp
           ? [
               {
                 source: { container: 'mcp-grafana' },
-                label: 'Grafana MCP',
-                role: 'the MCP server Claude queries Grafana through',
-                note: 'mcp-grafana behind the LLM gateway, which hands it to one virtual key, with only its read tools enabled. A 401 here means its token was revoked; the unit beside it mints a new one when the file holding it is deleted.',
+                label: 'Reading with Claude',
+                role: 'lets Claude read, and never write',
+                note: 'If it answers 401, its key was taken back: the part below makes a new one when the file with the key is deleted.',
               },
               {
                 source: { unit: 'grafana-mcp-token.service' },
-                label: 'MCP token',
-                role: 'what gives the MCP server its credentials',
-                note: 'Keeps a Viewer service account for the MCP server and, when the box holds no working token for it, revokes the old ones and mints one; also mints, once, the bearer the server demands of the gateway. Runs at boot and on every rebuild that changes it.',
+                label: 'Its key',
+                role: 'makes the key it reads Grafana with',
+                note: 'Runs at each start and on a rebuild that changes it.',
               },
               {
                 source: { unit: 'grafana-mcp-litellm-token.service' },
-                label: 'MCP bearer',
-                role: 'what hands the gateway the server’s bearer',
-                note: 'Renders the bearer from the token unit’s file into an env file LiteLLM reads at start. After a rotation, restart LiteLLM: the render runs again first.',
+                label: 'Its key, for LiteLLM',
+                role: 'hands LiteLLM the key it asks with',
+                note: 'After the key is changed, restart LiteLLM: this runs again first.',
               },
             ]
           : []),
       ]}
-      foot={
-        <p className={FOOT}>
-          Rule evaluation, provisioning and notification delivery all land here. An alert that
-          should have arrived and did not is either a contact point erroring in this log or a rule
-          that never left the pending state.
-        </p>
-      }
     />
-  )
-}
-
-/** How many units the failed-sends table shows before the rest fold. */
-const SEND_CAP = 5
-
-/** Unit · error · when. The error steps away first. */
-const SEND_GRID =
-  'grid items-start gap-x-6 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.err]:hidden'
-
-/**
- * Every send the relay logged as failed, newest first. Every row here is a
- * fault, so the table needs no per-row badge: its title says it once.
- */
-function FailedSendsTable({ f }: { f: AlertsFacts }) {
-  const { d, mailFailing } = f
-  const [all, setAll] = useState(false)
-  if (d.mail.failures.length === 0) return null
-  // One row per sending unit: the same unit failing twelve times is one fact
-  // ("x12, last 7h ago"), not twelve rows. Newest first, as the log arrives.
-  const byUnit = new Map<string, { latest: (typeof d.mail.failures)[number]; n: number }>()
-  for (const x of d.mail.failures) {
-    const g = byUnit.get(x.unit)
-    if (g === undefined) byUnit.set(x.unit, { latest: x, n: 1 })
-    else g.n += 1
-  }
-  const groups = [...byUnit.values()]
-  const shown = all ? groups : groups.slice(0, SEND_CAP)
-  return (
-    <TableSection
-      title="Failed sends"
-      aside={mailFailing ? 'newer than the last success' : 'since recovered'}
-    >
-      <ul className={TABLE} aria-label="Failed mail sends">
-        <li className={cn(SEND_GRID, TABLE_HEAD)}>
-          <span>Sending unit</span>
-          <span className="err">Error</span>
-          <span className="text-right">When</span>
-        </li>
-        {shown.map(({ latest: x, n }) => (
-          <li key={x.unit} className={cn(SEND_GRID, TABLE_ROW_DENSE)}>
-            <span className="flex min-w-0 flex-col py-1">
-              <span className="font-mono text-note text-foreground [overflow-wrap:anywhere]">
-                {x.unit}
-                {n > 1 && (
-                  <span className="ml-2 font-sans text-note text-muted-foreground">×{n}</span>
-                )}
-              </span>
-              {/* On a phone the error is this line, wrapping rather than cut. */}
-              <span
-                className={cn(
-                  'hidden text-note text-muted-foreground @max-[40rem]/table:block',
-                  mailFailing && 'text-danger-ink/90',
-                )}
-              >
-                {x.error}
-              </span>
-            </span>
-            <span
-              className={cn(
-                CELL_QUIET,
-                'err py-1 [overflow-wrap:anywhere]',
-                mailFailing && 'text-danger-ink/90',
-              )}
-            >
-              {x.error}
-            </span>
-            <span className={cn(CELL_QUIET, 'py-1 text-right')}>{since(x.agoSeconds)}</span>
-          </li>
-        ))}
-        {groups.length > SEND_CAP && (
-          <TableMore
-            open={all}
-            onToggle={() => {
-              setAll((v) => !v)
-            }}
-            more={`${String(groups.length - SEND_CAP)} more units`}
-            less={`Show the first ${String(SEND_CAP)}`}
-          />
-        )}
-      </ul>
-    </TableSection>
-  )
-}
-
-/**
- * The muted Home Assistant paths, as an inline note rather than a card: it is
- * a standing fact about what this page will never show, not a reading.
- */
-function DeliberatelySilentNote() {
-  return (
-    // Not a fault, and the page has to say so — a muted alert path and an
-    // alert path that was never built look identical from here.
-    <p className="col-span-12 m-0 max-w-[40rem] text-ui text-muted-foreground">
-      <span className="text-subdued font-semibold">Deliberately silent.</span> Every Home Assistant
-      alert path on this box is switched off on purpose, indefinitely. Nothing here will mention
-      Home Assistant while that holds, and a quiet page is not evidence that it is well.
-      <span className="mt-1 block text-note">
-        The one that used to fire was the television being turned off, so{' '}
-        <span className={MONO}>media_player</span> and <span className={MONO}>remote</span> are
-        excluded. The 25 Tuya lights sitting unavailable are genuinely not healthy, which is why the
-        entity-count rule could not be re-armed with a higher threshold. Grep{' '}
-        <span className={MONO}>HA-MUTED</span> in the configuration checkout to find every switch.
-      </span>
-    </p>
   )
 }

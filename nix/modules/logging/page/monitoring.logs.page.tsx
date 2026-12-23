@@ -1,4 +1,6 @@
+import { Level, TWO } from '@daedalus/ui/components/figure'
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import {
   compareOf,
@@ -6,253 +8,177 @@ import {
   SOURCE_NOTE,
   verdictOf,
 } from '@daedalus/ui/components/service-head'
-import { FOOT, MONO, NOTE, SUB } from '@daedalus/ui/components/tokens'
-import {
-  BarList,
-  Board,
-  BoardGrid,
-  Chip,
-  Facts,
-  Measures,
-  Trend,
-} from '@daedalus/ui/components/viz'
+import { EMPTY } from '@daedalus/ui/components/tokens'
+import { BarList, Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { bytes, compact, DASH, ms, num } from '@daedalus/ui/lib/format'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
 
-// The Logs tab: Loki and the collector that fills it — volume, levels,
-// coverage, and the shipping path that keeps talking when Loki goes quiet.
+// Server › Logs › Log store: how many lines come in, from whom, and whether any was lost on the way.
 
 type Logs = Extract<MonitoringData, { tab: 'logs' }>
 
-export default function LogsView({ data: d }: { data: Logs }) {
-  const f = logsFacts({ data: d })
+const LEVEL: Record<string, string> = {
+  critical: 'Fatal',
+  debug: 'Debug',
+  error: 'Errors',
+  fatal: 'Fatal',
+  info: 'Notes',
+  notice: 'Notices',
+  trace: 'Trace',
+  unknown: 'Not said',
+  warn: 'Warnings',
+  warning: 'Warnings',
+}
 
+export default function LogsView({ data: d }: { data: Logs }) {
+  const lost = (d.ship.dropped24h ?? 0) > 0
+  const off = d.logState === 'disabled' || d.logState === 'unavailable'
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={off ? 'off' : lost || d.ship.configOk === false ? 'warn' : 'ok'} />
+          {d.logState === 'disabled'
+            ? 'No lines are kept: it is turned off'
+            : off
+              ? 'The store did not answer'
+              : `${num(d.lines1h)} lines in the last hour, ${lost ? `${num(d.ship.dropped24h)} lost today` : 'none lost'}`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-loki.svg"
         name="Loki"
         version={d.loki.version}
-        versionNote="reported by /loki/api/v1/status/buildinfo"
+        versionNote="from Loki itself"
         verdict={verdictOf(d.loki.gap)}
-        compare={compareOf(d.loki.gap, 'from /loki/api/v1/status/buildinfo')}
-        lede={
-          <>
-            Where every log panel on this dashboard gets its lines: alloy tails journald and ships
-            here, and this stores and answers. It has no hostname; it is reached over the bridge.
-          </>
-        }
+        compare={compareOf(d.loki.gap, 'as it says itself')}
+        lede="Keeps every line that anything writes"
       />
-
-      <BoardGrid>
-        {d.logState === 'disabled' || d.logState === 'unavailable' ? (
-          <Board title="Log activity" span={12}>
-            <p className={NOTE}>
-              {d.logState === 'disabled'
-                ? 'Log collection is disabled.'
-                : 'Loki counts are unavailable. Shipping metrics are shown separately.'}
-            </p>
-          </Board>
+      <div className="flex flex-col gap-11">
+        {off ? (
+          <p className={EMPTY}>
+            {d.logState === 'disabled'
+              ? 'Turn the log store on to keep the lines.'
+              : 'The counts are not there now. How the lines travel is measured apart, below.'}
+          </p>
         ) : (
           <>
-            <VolumeBoard f={f} />
-
-            <Board title="By level" span={4}>
-              <BarList items={d.byLevel} empty="nothing labelled" />
-            </Board>
-
-            <Board title="Noisiest errors, 24h" span={4}>
-              <BarList items={d.noisiest} empty="no errors" />
-              <p className={FOOT}>
-                Host journal lines carry <span className={MONO}>unit</span> rather than{' '}
-                <span className={MONO}>container</span>, so they group together rather than
-                appearing as a missing name.
-              </p>
-            </Board>
-
-            <CoverageBoard f={f} />
+            <div className={TWO}>
+              <Level title="Lines, 24 hours" values={d.volumeHistory} hours={24} show={compact} />
+              <Level title="Errors, 24 hours" values={d.errorHistory} hours={24} show={num} />
+            </div>
+            <div className={TWO}>
+              <Section title="Who writes most, 24 hours">
+                <BarList
+                  items={d.byStack.map((x) => ({ ...x, display: compact(x.value) }))}
+                  empty="Nothing was written"
+                />
+                <p className="explain">
+                  Each line belongs to the service that wrote it. What was started by hand is
+                  together under adhoc.
+                  {(d.unregistered ?? 0) > 0 &&
+                    ` ${num(d.unregistered)} lines came from something with no service.`}
+                </p>
+              </Section>
+              <Section title="Most errors, 24 hours">
+                <BarList
+                  items={d.noisiest.map((x) => ({
+                    ...x,
+                    label: x.label === 'host units' ? 'The system' : x.label,
+                    display: num(x.value),
+                  }))}
+                  empty="No errors"
+                />
+              </Section>
+            </div>
           </>
         )}
-
-        {/* The one board on this tab that does not read Loki — see the `ship`
-            note in ../data/logs.ts: when shipping stops, everything
-            above goes quiet with it, and this is what still talks. */}
-        <ShippingBoard f={f} />
-
-        {/* Two, because this tab has two subjects on two release cycles. The
-          same shape the Downloaders and Cleanup tabs use for the services
-          they hold side by side. */}
-        <Changelog gap={d.loki.gap} span={6} aside={<span className={NOTE}>grafana/loki</span>} />
-        <Changelog
-          gap={d.alloy.gap}
-          span={6}
-          aside={<span className={NOTE}>grafana/alloy · {d.alloy.running.version ?? DASH}</span>}
-          foot={
-            <p className={FOOT}>
-              The collector, on its own release cycle. Its version is read{' '}
-              {SOURCE_NOTE[d.alloy.running.source]} rather than from the process: alloy shares a
-              stack with Loki here and publishes no hostname, so there is nothing to ask.
+        <div className={TWO}>
+          <Section title="On the way here">
+            <Facts list rows={shipping(d)} />
+            <p className="explain">
+              A line is read, left out if it is known noise, then sent. Read less left out is what
+              is sent: only what is under Lost is really gone. These figures are measured apart from
+              the store, so they are still here when it is not.
             </p>
-          }
-        />
-
-        <LokiLogsBoard />
-      </BoardGrid>
+          </Section>
+          {!off && (
+            <Section title="By level, last hour">
+              <BarList
+                items={d.byLevel.map((x) => ({
+                  label: LEVEL[x.label] ?? x.label,
+                  value: x.value,
+                  display: compact(x.value),
+                }))}
+                empty="Nothing said its level"
+              />
+            </Section>
+          )}
+        </div>
+      </div>
+      <Changelog gap={d.loki.gap} />
+      <Changelog
+        gap={d.alloy.gap}
+        title="What changed, Alloy"
+        foot={
+          <p className="explain">
+            What collects the lines, with versions of its own
+            {d.alloy.running.version !== null && `: ${d.alloy.running.version} now`}. Read{' '}
+            {SOURCE_NOTE[d.alloy.running.source]}.
+          </p>
+        }
+      />
+      <LogBoard
+        source={{ container: 'loki' }}
+        title="What the log store wrote"
+        neighbours={[
+          {
+            source: { container: 'alloy' },
+            label: 'Alloy',
+            role: 'collects the lines and sends them here',
+            note: 'It reads the journal of the server. If lines stopped arriving, look here first.',
+          },
+        ]}
+      />
     </>
   )
 }
 
-/** What the page's boards read. */
-function logsFacts({ data: d }: { data: Logs }) {
-  return { d }
-}
-
-type LogsFacts = NonNullable<ReturnType<typeof logsFacts>>
-
-function VolumeBoard({ f }: { f: LogsFacts }) {
-  const { d } = f
-  return (
-    <Board
-      title="Volume"
-      span={8}
-      aside={<span className={NOTE}>{compact(d.lines1h)} lines in the last hour</span>}
-    >
-      <Trend values={d.volumeHistory} height={90} />
-      <h4 className={SUB}>Errors only, same day</h4>
-      <Trend values={d.errorHistory} tone="bad" height={70} />
-      <Measures
-        items={[
-          { k: 'lines 1h', v: compact(d.lines1h) },
-          { k: 'ingest', v: `${bytes(d.ingestRate)}/s` },
-        ]}
-      />
-      <p className={FOOT}>
-        Two lines rather than one chart: total volume moves with how busy the box is and says
-        nothing on its own, while the error line is the one worth reading. A spike in the second
-        without a spike in the first is a service failing rather than a service working hard.
-      </p>
-    </Board>
-  )
-}
-
-function CoverageBoard({ f }: { f: LogsFacts }) {
-  const { d } = f
-  return (
-    <Board
-      title="Coverage"
-      span={8}
-      aside={
-        d.unregistered === null ? (
-          <span className={NOTE}>coverage unknown</span>
-        ) : d.unregistered > 0 ? (
-          <Chip tone="warn">{compact(d.unregistered)} unlabelled</Chip>
+function shipping(d: Logs) {
+  const rate = (n: number | null) => (n === null ? DASH : `${num(n, 1)} lines a second`)
+  const day = (n: number | null) =>
+    n === null ? (
+      DASH
+    ) : n === 0 ? (
+      'None'
+    ) : (
+      <span className="inline-flex items-center gap-2">
+        <Dot state="warn" />
+        {num(n)}
+      </span>
+    )
+  const s = d.ship
+  return [
+    { k: 'Read', v: rate(s.journalPerSec) },
+    { k: 'Left out, noise', v: rate(s.filteredPerSec) },
+    { k: 'Sent', v: rate(s.sentPerSec) },
+    { k: 'Coming in', v: d.ingestRate === null ? DASH : `${bytes(d.ingestRate)}/s` },
+    { k: 'It takes', v: ms(s.lagSeconds === null ? null : s.lagSeconds * 1000) },
+    { k: 'Lost, 24 hours', v: day(s.dropped24h) },
+    { k: 'Sent again, 24 hours', v: day(s.retries24h) },
+    {
+      k: 'Its settings',
+      v:
+        s.configOk === null ? (
+          DASH
+        ) : s.configOk ? (
+          'In use'
         ) : (
-          <span className={NOTE}>all labelled</span>
-        )
-      }
-    >
-      <BarList items={d.byStack} empty="no stack labels" />
-      <p className={FOOT}>
-        Every container&rsquo;s lines are labelled with the stack it belongs to, generated from{' '}
-        <span className={MONO}>fleet.logStacks</span>; an unregistered container falls back to its
-        own name. The <span className={MONO}>adhoc</span> bucket is the one worth watching: it
-        catches containers started by hand rather than by a unit, which once minted 77 phantom
-        services in Loki before it existed.
-      </p>
-    </Board>
-  )
-}
-
-function ShippingBoard({ f }: { f: LogsFacts }) {
-  const { d } = f
-  return (
-    <Board title="Shipping" span={4} aside={<span className={NOTE}>alloy → loki</span>}>
-      <Facts
-        rows={[
-          {
-            k: 'Ship lag, 10m mean',
-            v: ms(d.ship.lagSeconds === null ? null : d.ship.lagSeconds * 1000),
-          },
-          {
-            k: 'Journal read',
-            v: d.ship.journalPerSec === null ? DASH : `${num(d.ship.journalPerSec, 1)} lines/s`,
-          },
-          {
-            k: 'Filtered as noise',
-            v: d.ship.filteredPerSec === null ? DASH : `${num(d.ship.filteredPerSec, 1)} lines/s`,
-          },
-          {
-            k: 'Shipped',
-            v: d.ship.sentPerSec === null ? DASH : `${num(d.ship.sentPerSec, 1)} lines/s`,
-          },
-          {
-            k: 'Dropped, 24h',
-            v:
-              d.ship.dropped24h === null ? (
-                DASH
-              ) : d.ship.dropped24h > 0 ? (
-                <span className="text-warning-ink">{num(d.ship.dropped24h)}</span>
-              ) : (
-                'none'
-              ),
-          },
-          {
-            k: 'Push retries, 24h',
-            v:
-              d.ship.retries24h === null ? (
-                DASH
-              ) : d.ship.retries24h > 0 ? (
-                <span className="text-warning-ink">{num(d.ship.retries24h)}</span>
-              ) : (
-                'none'
-              ),
-          },
-          {
-            k: 'Config reload',
-            v:
-              d.ship.configOk === null ? (
-                DASH
-              ) : d.ship.configOk ? (
-                'loaded'
-              ) : (
-                <Chip tone="bad">failed — running old rules</Chip>
-              ),
-          },
-        ]}
-      />
-      <p className={FOOT}>
-        The write path, from alloy&rsquo;s own scraped metrics rather than from Loki. These are the
-        only numbers here that keep talking when shipping stops. Read minus filtered is shipped: the
-        gap is <span className={MONO}>stacks/logging</span>&rsquo;s deliberate noise-drop stages,
-        not loss. Loss is the <b>dropped</b> row. Lag includes journald&rsquo;s batching, so about a
-        second standing is normal; a retry is Loki pushing back and the batch trying again.
-      </p>
-    </Board>
-  )
-}
-
-function LokiLogsBoard() {
-  return (
-    <LogBoard
-      source={{ container: 'loki' }}
-      title="Loki logs"
-      neighbours={[
-        {
-          source: { container: 'alloy' },
-          label: 'Alloy',
-          role: 'the collector that fills it',
-          note: 'Tails journald, applies the relabel rules generated from fleet.logStacks, and pushes to Loki. This is the half that touches the journal, so “lines stopped arriving” is answered here rather than next door. A rejected push, a dropped stream or a relabel rule that stopped matching all appear in this log and in no other.',
-        },
-      ]}
-      foot={
-        <p className={FOOT}>
-          Loki&rsquo;s own stream, with the collector one disclosure below it. They were one panel
-          under the shared <span className={MONO}>stack=logging</span> label, which interleaved two
-          services whose failures mean opposite things. Loki refuses a query longer than about
-          thirty days: a wider range on any log panel in this dashboard returns an error rather than
-          fewer results.
-        </p>
-      }
-    />
-  )
+          <span className="inline-flex items-center gap-2">
+            <Dot state="bad" />
+            Refused, the ones before are in use
+          </span>
+        ),
+    },
+  ]
 }

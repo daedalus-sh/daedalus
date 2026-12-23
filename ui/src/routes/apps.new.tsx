@@ -30,21 +30,19 @@ function NewAppPage() {
   const { options } = Route.useLoaderData()
 
   return (
-    <>
-      <GuardedAwait
-        resetKey="options"
-        promise={options}
-        fallback={
-          <>
-            <PlaceHead page="/catalog" sub="An app you made">
-              Pick its repository on GitHub.
-            </PlaceHead>
-            <NewAppSkeleton />
-          </>
-        }
-      >
-        {(data) => <Wizard options={data} />}
-      </GuardedAwait>
-    </>
+    <GuardedAwait
+      resetKey="options"
+      promise={options}
+      fallback={
+        <>
+          <PlaceHead page="/catalog" sub="An app you made">
+            Pick its repository on GitHub.
+          </PlaceHead>
+          <NewAppSkeleton />
+        </>
+      }
+    >
+      {(data) => <Wizard options={data} />}
+    </GuardedAwait>
   )
 }

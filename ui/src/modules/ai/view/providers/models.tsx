@@ -60,11 +60,11 @@ function aggregateOf(group: Group): string {
   return [
     group.models.length === 1 ? '1 model' : `${String(group.models.length)} models`,
     size > 0 ? `${num(size, 1)} GB` : null,
-    requests > 0 ? `${compact(requests)} req` : null,
-    tokens > 0 ? `${compact(tokens)} tok` : null,
+    requests > 0 ? `${compact(requests)} requests` : null,
+    tokens > 0 ? `${compact(tokens)} tokens` : null,
   ]
     .filter((x) => x !== null)
-    .join(' · ')
+    .join(', ')
 }
 
 /**
@@ -89,8 +89,8 @@ function ModelKind({ group, m }: { group: Group; m: ProviderMachine }) {
             className={cn(SLOT_EMPTY, m.manageable ? 'text-warning-ink' : 'text-muted-foreground')}
           >
             {m.manageable
-              ? 'Slot free: nothing loaded. The next request cold-loads one.'
-              : 'Nothing resident right now.'}
+              ? 'None is ready. The next request loads one first.'
+              : 'None is ready now.'}
           </span>
         </li>
       ) : (
@@ -108,9 +108,9 @@ function ModelHead() {
   return (
     <li aria-hidden="true" className={cn(MODEL_GRID, TABLE_HEAD, '@max-[38rem]/table:hidden')}>
       <span>Model</span>
-      <span className={NARROWEST}>Gateway name</span>
+      <span className={NARROWEST}>Asked for as</span>
       <span className={cn(NARROWEST, 'text-right')}>Size, GB</span>
-      <span className={cn(NARROWEST, 'text-right')}>tok/s</span>
+      <span className={cn(NARROWEST, 'text-right')}>Tokens/s</span>
       <span className={cn(NARROW, 'text-right')}>First token, ms</span>
       <span className={cn(NARROW, 'text-right')}>Requests</span>
       <span className={cn(NARROW, 'text-right')}>Tokens</span>
@@ -137,12 +137,12 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
       note={
         m.models.length === 0 ? undefined : (
           <>
-            {num(m.models.length)} in the catalog · {num(onDisk.length)} on disk
-            {diskGb > 0 && ` (${num(diskGb, 1)} GB)`} ·{' '}
+            {num(m.models.length)} known, {num(onDisk.length)} on its disk
+            {diskGb > 0 && ` (${num(diskGb, 1)} GB)`},{' '}
             <span className={m.offerableCount > 0 ? undefined : 'text-warning-ink'}>
-              {num(m.offerableCount)} offered to the gateway
-            </span>{' '}
-            · {num(routed)} routed now
+              {num(m.offerableCount)} shared
+            </span>
+            , {num(routed)} asked for by name now
           </>
         )
       }
@@ -152,8 +152,8 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {!m.offered && (
             <p className={CAPTION}>
               {m.machine === 'box'
-                ? 'Speech to text, served by the box itself rather than by a node. Offer it on Devices › Add and manage to publish it through the gateway.'
-                : 'Switch "offer to the gateway" on Devices › Add and manage to publish these.'}
+                ? 'It turns speech into text on the server itself. Share it in Devices, Add and manage, and every app can ask for it.'
+                : 'Share them in Devices, Add and manage, and every app can ask for them.'}
             </p>
           )}
           {/* The build behind each runtime named on the models above — the
@@ -161,7 +161,7 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
               the thing that changes how fast a model runs. */}
           {backends.length > 0 && (
             <p className={BUILDS}>
-              <span>Runtime builds</span>
+              <span>Made with</span>
               {backends.map((b) => (
                 <span key={`${b.recipe}-${b.backend}`} className="inline-flex gap-1.5">
                   <span className="text-subdued">{b.recipe}</span>
@@ -186,16 +186,16 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           )}
           {m.offered && (
             <p className={FOOT}>
-              The gateway sync writes a route per offered model and removes it when the model
-              leaves. Which models are offered, and under what name, is Devices › Add and manage.
+              A shared model can be asked for by its name, and stops when the model goes. Which are
+              shared, and as what, is in Devices, Add and manage.
             </p>
           )}
           {/* Only where there is something for it to explain. */}
           {groups.length > 0 && (
             <p className={FOOT}>
               {m.manageable
-                ? 'One model of each kind is resident at a time, so picking a different one means putting the current one down. Switch does both in order, because a pinned model is exempt from eviction and the incoming load is refused if the slot is not freed first. Figures survive an eviction, so a model you have not run today still shows what it managed last time — but not a restart of the provider, which is where they are counted. A figure that is still zero is left blank.'
-                : 'This provider serves one model and holds it for its lifetime; there is no slot to change.'}
+                ? 'One model of each kind is ready at a time. Switch puts the ready one down first and then loads the other, also when it is kept ready. The figures are from the last time a model ran, and start again when the program does. Nothing counted is left blank.'
+                : 'It has one model, always ready.'}
             </p>
           )}
         </>
@@ -222,7 +222,7 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
         {groups.length > 0 && <ModelHead />}
         {groups.length === 0 ? (
           <li className={TABLE_EMPTY}>
-            {m.reachable ? 'The provider lists no models.' : 'Unknown until it answers.'}
+            {m.reachable ? 'It has no models' : 'Its models show when it answers'}
           </li>
         ) : (
           groups.map((g) => <ModelKind key={g.mode} group={g} m={m} />)

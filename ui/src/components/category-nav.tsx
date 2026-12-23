@@ -1,4 +1,5 @@
 import type { PageSpec } from '../lib/modules/manifest'
+import { useFolds } from './parts/host'
 import { BoardsSkeleton, ServiceHeadSkeleton } from './skeleton'
 
 /**
@@ -15,10 +16,12 @@ import { BoardsSkeleton, ServiceHeadSkeleton } from './skeleton'
  */
 export function BoardsPlaceholder({ spec, tab }: { spec: PageSpec; tab: string }) {
   const t = spec.tabs.find((x) => x.id === tab)
+  // Where the head folds into the page's last block, nothing stands here for it.
+  const folds = useFolds()
 
   return (
     <>
-      {t?.head !== false && <ServiceHeadSkeleton />}
+      {t?.head !== false && !folds && <ServiceHeadSkeleton />}
       <BoardsSkeleton spans={t?.boardSpans ?? spec.boardSpans} />
     </>
   )

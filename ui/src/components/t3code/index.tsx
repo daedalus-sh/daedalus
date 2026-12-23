@@ -147,7 +147,7 @@ function T3Stats({ f }: { f: T3Facts }) {
   const why = f.gap === null ? undefined : GAP_SUB[f.gap]
   // The server answered but the helper's own session could not list: the
   // counts would be zeros that mean "not asked".
-  const listed = live !== null && live.reader
+  const listed = live?.reader
   const unlisted = why ?? 'Could not be read'
   const people = live?.devices.filter((d) => !isBot(d)) ?? []
   const connected = people.filter((d) => d.connected).length

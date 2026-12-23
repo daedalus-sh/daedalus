@@ -26,10 +26,22 @@ pub(super) async fn read(
     payload: &[u8; INPUT],
     now: u64,
 ) -> Option<Vec<u8>> {
-    static SLOTS: Semaphore = Semaphore::const_new(2);
-    let permit = SLOTS.try_acquire().ok()?;
     let (end, nonce, req) = Request::decode(header, payload, now)?;
     let allowed = registry()?;
+    if req.count {
+        // Counting reads far more of the store than a page does: one at a time.
+        static ONE: Semaphore = Semaphore::const_new(1);
+        let _one = ONE.acquire().await.ok()?;
+        let q = req.plan(&allowed, end)?;
+        let (time, by) = tokio::join!(
+            fetch(host, Endpoint::Count(q.over_time())),
+            fetch(host, Endpoint::Count(q.by_source()))
+        );
+        let reply = serde_json::to_vec(&(end, nonce, q.count(&time?, &by?)?)).ok()?;
+        return (reply.len() <= OUTPUT).then_some(reply);
+    }
+    static SLOTS: Semaphore = Semaphore::const_new(2);
+    let permit = SLOTS.try_acquire().ok()?;
     let q = req.plan(&allowed, end)?;
     let bytes = fetch(host, Endpoint::Viewer(&q)).await?;
     tokio::task::spawn_blocking(move || {
