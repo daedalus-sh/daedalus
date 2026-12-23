@@ -23,6 +23,7 @@ import { ARM_MS } from '../../armed-confirm'
 import { TABLE, TableGroup } from '../../table'
 import { TableSection } from '../../table-section'
 import { CAPTION, EMPTY, FOOT, MONO } from '../../tokens'
+import { Button } from '../../ui/button'
 import { useArmedKey } from '../../use-armed'
 import { useVerbRequest } from '../../verb-request'
 import { CycleSessionsControl } from '../controls/cycle-sessions'
@@ -31,6 +32,8 @@ import { STATE_GROUP } from './tones'
 
 /** As many rows as read as a list rather than as a log. The rest are counted. */
 const ROSTER_ROWS = 24
+/** Drawn before one asks for all. */
+const FIRST = 6
 
 /** How long one verb may stay `running` in the roster before the board stops waiting. */
 const VERB_WAIT_MS = 60_000
@@ -66,7 +69,8 @@ export function RosterBoard({
   // running to draw — and not an error either, so a count is the whole of
   // what to say.
   const stale = sessions.filter((s) => !s.alive).length
-  const shown = rows.slice(0, ROSTER_ROWS)
+  const [all, setAll] = useState(false)
+  const shown = rows.slice(0, all ? ROSTER_ROWS : FIRST)
   const counts = countByState(rows)
 
   // ONE poller and ONE armed row for the whole board: the poller follows one
@@ -91,8 +95,8 @@ export function RosterBoard({
     // on the page, and the rows run edge to edge inside it.
     <TableSection
       className="mt-6"
-      title="Session roster"
-      aside={missing !== null && rows.length === 0 ? 'no roster yet' : populationLine(rows)}
+      title="Sessions"
+      aside={missing !== null && rows.length === 0 ? 'Not all known yet' : populationLine(rows)}
     >
       {/* Without a roster the connected sessions (from the report) are still
           drawn; what is missing is the rest — transcripts, agents, verbs. */}
@@ -120,7 +124,7 @@ export function RosterBoard({
             (i === 0 || shown[i - 1]?.state !== r.state) && (
               <TableGroup
                 key={`g-${r.state}`}
-                title={`${STATE_GROUP[r.state].title} · ${num(counts[r.state])}`}
+                title={`${STATE_GROUP[r.state].title}, ${num(counts[r.state])}`}
                 note={STATE_GROUP[r.state].note}
                 // On a phone the explanation stacks under the title instead of
                 // wrapping the title itself into three lines.
@@ -153,7 +157,21 @@ export function RosterBoard({
         </ul>
       )}
 
-      {rows.length > shown.length && (
+      {!all && rows.length > FIRST && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-4 w-fit self-start"
+          onClick={() => {
+            setAll(true)
+          }}
+        >
+          Show {num(Math.min(rows.length, ROSTER_ROWS))}
+        </Button>
+      )}
+
+      {all && rows.length > shown.length && (
         <p className={CAPTION}>
           {num(rows.length - shown.length)} older transcript
           {rows.length - shown.length === 1 ? '' : 's'} not listed, of{' '}
@@ -217,18 +235,18 @@ export function RosterBoard({
    are different things, which is easiest to see when only the present ones
    are named. */
 function populationLine(rows: RosterEntry[]): string {
-  if (rows.length === 0) return 'nothing connected, nothing on disk'
+  if (rows.length === 0) return 'None'
   const counts = countByState(rows)
   return (
     [
-      [counts.alive, 'connected'],
+      [counts.alive, 'at work'],
       [counts.background, 'background'],
-      [counts.dormant, 'dormant'],
-      [counts.orphan, 'no transcript'],
-      [counts.resumable, 'resumable'],
+      [counts.dormant, 'left over'],
+      [counts.orphan, 'without a record'],
+      [counts.resumable, 'to pick up again'],
     ] as const
   )
     .filter(([k]) => k > 0)
     .map(([k, word]) => `${num(k)} ${word}`)
-    .join(' · ')
+    .join(', ')
 }

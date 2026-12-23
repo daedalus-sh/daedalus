@@ -1,7 +1,9 @@
 // One roster row: its chip, name and side facts on the first line, the last
 // prompt and the grouped metadata under it, and — where there is an honest
 // one — its verb, armed in place.
-import { ClockIcon, FolderGit2Icon, MessagesSquareIcon } from 'lucide-react'
+
+import { ChevronDownIcon, ClockIcon, FolderGit2Icon, MessagesSquareIcon } from 'lucide-react'
+import { useState } from 'react'
 import type { ActionOutcome } from '../../../host/controller/generated'
 // Pure and client-safe — the whole reason the roster's types, its join and
 // the row's derived facts live in lib/ rather than beside the loader. See the
@@ -109,6 +111,7 @@ export function RosterRow({
   // otherwise every row would echo the same outcome.
   const mine = acting
   const prompt = promptLine(row.meta)
+  const [open, setOpen] = useState(false)
 
   return (
     <li
@@ -145,6 +148,17 @@ export function RosterRow({
           >
             {preview(row) ?? row.label}
           </span>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`More about ${row.label}`}
+            className="relative flex-none cursor-pointer border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-3 hover:text-foreground"
+            onClick={() => {
+              setOpen(!open)
+            }}
+          >
+            <ChevronDownIcon className={cn('size-4', open && 'rotate-180')} aria-hidden="true" />
+          </button>
         </div>
 
         {/* The one line of conversation on this page, and it gets a line of
@@ -159,8 +173,8 @@ export function RosterRow({
           </p>
         )}
 
-        <RowMetaLine row={row} />
-        <RowIds row={row} />
+        <RowMetaLine row={row} all={open} />
+        {open && <RowIds row={row} />}
       </div>
 
       <RowSideFacts row={row} control={control} />
@@ -229,23 +243,29 @@ function RowSideFacts({ row, control }: { row: RosterEntry; control: RowControl 
           whether or not its process is still there, so `dormant` is exempt
           for exactly the reason `background` is. */}
         {row.labelSource === 'agent' && row.state !== 'background' && row.state !== 'dormant' && (
-          <span className={ROW_SIDE}>cli name</span>
+          <span className={ROW_SIDE}>Named by Claude</span>
         )}
         {/* A session this box started says so: it is the only live population
           with a kill, and the row is where that difference is decided. */}
-        {row.managed && <span className={ROW_SIDE}>ours</span>}
+        {row.managed && <span className={ROW_SIDE}>Started here</span>}
         {/* Idle is the resting word; a session mid-turn is the one to see. */}
         {lifecycle !== null && (
-          <span className={cn(ROW_SIDE, lifecycle !== 'idle' && 'text-foreground')}>
+          <span
+            className={cn(
+              ROW_SIDE,
+              'first-letter:uppercase',
+              lifecycle !== 'idle' && 'text-foreground',
+            )}
+          >
             {lifecycle}
           </span>
         )}
         {/* Spelled out beside the lifecycle word, because that word is what
           misleads: `blocked` is an agent waiting on a human, and reads as a
           live thing pausing. The missing pid is the fact underneath it. */}
-        {row.state === 'dormant' && <span className={ROW_SIDE}>no process</span>}
+        {row.state === 'dormant' && <span className={ROW_SIDE}>Not running</span>}
         {control.kind === 'none' && control.why === 'server' && (
-          <span className={ROW_SIDE}>ends with the server</span>
+          <span className={ROW_SIDE}>Ends with the server</span>
         )}
       </div>
     </div>
@@ -291,7 +311,7 @@ function preview(row: RosterEntry): string | null {
    have an answer carry an icon in place of the word they would otherwise
    need, and the rest keep their words. See lib/claude-meta.ts for why a zero
    never reaches this line. */
-function RowMetaLine({ row }: { row: RosterEntry }) {
+function RowMetaLine({ row, all }: { row: RosterEntry; all: boolean }) {
   const groups = factGroups(
     {
       cwd: row.cwd,
@@ -302,7 +322,7 @@ function RowMetaLine({ row }: { row: RosterEntry }) {
       live: row.live,
     },
     Date.now(),
-  )
+  ).filter((g) => all || g.icon !== null)
   if (groups.length === 0) return null
   return (
     <div className={META}>

@@ -32,10 +32,10 @@ import { Chip, type Tone } from './viz'
 // once — the budget spend that keeps notes out of the rows' own loader.
 
 const VERDICT: Record<UpdateVerdict, { label: string; tone: Tone }> = {
-  'tag-moved': { label: 'tag moved', tone: 'warn' },
-  'newer-tag': { label: 'newer tag', tone: 'warn' },
-  current: { label: 'current', tone: 'ok' },
-  unknown: { label: 'no verdict', tone: 'muted' },
+  'tag-moved': { label: 'New build', tone: 'warn' },
+  'newer-tag': { label: 'Newer version', tone: 'warn' },
+  current: { label: 'Up to date', tone: 'ok' },
+  unknown: { label: 'Not known', tone: 'muted' },
 }
 
 /* ── the columns ─────────────────────────────────────────────────────────
@@ -295,7 +295,7 @@ export function ImageRow({
               </span>
             ) : r.verdict === 'tag-moved' ? (
               <span className="text-note text-subdued">
-                <span className="mr-1.5 text-muted-foreground">→</span>new digest
+                <span className="mr-1.5 text-muted-foreground">→</span>New build
               </span>
             ) : null}
           </span>
@@ -306,10 +306,10 @@ export function ImageRow({
               ) : (
                 <Chip tone={v.tone}>{v.label}</Chip>
               )}
-              {r.kind === 'container' && !r.updatable && <Chip tone="muted">pinned</Chip>}
+              {r.kind === 'container' && !r.updatable && <Chip tone="muted">Held</Chip>}
               {/* On the closed row, because the whole point of a queue is to
                   build it while scrolling past rows that are shut. */}
-              {queue?.queued === true && <Chip tone="ok">queued</Chip>}
+              {queue?.queued === true && <Chip tone="ok">Queued</Chip>}
             </span>
           )}
         </summary>

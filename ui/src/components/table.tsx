@@ -47,7 +47,7 @@ export const CELL_QUIET = 'text-ui text-muted-foreground tabular-nums'
 export const CELL_MONO = 'min-w-0 truncate font-mono text-note text-muted-foreground'
 
 /** An empty table says so in one row. */
-export const TABLE_EMPTY = 'py-12 text-center text-ui text-muted-foreground'
+export const TABLE_EMPTY = 'm-0 pt-1 pb-3.5 text-muted-foreground'
 
 /** A group inside a table: its name, a note, and the line its rows start from. */
 export function TableGroup({

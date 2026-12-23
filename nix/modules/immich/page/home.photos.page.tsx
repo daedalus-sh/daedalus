@@ -4,8 +4,8 @@ import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '@daedalus/ui/components/table'
 import { TableSection } from '@daedalus/ui/components/table-section'
-import { CAPTION, FOOT, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Facts, Measures, Parts, Progress } from '@daedalus/ui/components/viz'
+import { FOOT } from '@daedalus/ui/components/tokens'
+import { Board, BoardGrid, Measures, Parts } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, num, pct } from '@daedalus/ui/lib/format'
 import type { Data } from './home.photos.data'
@@ -23,7 +23,7 @@ const USERS_GRID = [
 const HIDE_NARROW = '@max-[34rem]/table:hidden'
 
 export default function PhotosView({ data: d }: { data: Photos }) {
-  const total = (d.photos ?? 0) + (d.videos ?? 0)
+  const rest = Math.max(0, (d.disk.usedBytes ?? 0) - (d.usageBytes ?? 0))
   const diskPct =
     d.disk.usedBytes === null || d.disk.freeBytes === null
       ? null
@@ -48,49 +48,28 @@ export default function PhotosView({ data: d }: { data: Photos }) {
       />
 
       <BoardGrid>
-        <Board title="Library" span={8} aside={<span className={NOTE}>{num(total)} items</span>}>
-          <Parts
-            parts={[
-              { label: 'Stills', value: d.photos ?? 0, display: num(d.photos) },
-              { label: 'Videos', value: d.videos ?? 0, display: num(d.videos) },
-            ]}
-          />
-          <Facts
-            rows={[
-              { k: 'Stills on disk', v: bytes(d.usagePhotos) },
-              { k: 'Video on disk', v: bytes(d.usageVideos) },
-              { k: 'Library total', v: bytes(d.usageBytes) },
-            ]}
-          />
-
-          <p className={CAPTION}>
-            Video is{' '}
-            {pct(
-              d.usageBytes === null || d.usageBytes === 0
-                ? null
-                : ((d.usageVideos ?? 0) / d.usageBytes) * 100,
-            )}{' '}
-            of what is stored and {pct(total === 0 ? null : ((d.videos ?? 0) / total) * 100)} of
-            what is in it. That ratio decides how fast this dataset grows.
-          </p>
-        </Board>
-
-        <Board
-          title="Disk"
-          span={4}
-          spanMd={12}
-          aside={<span className={NOTE}>{pct(diskPct, 1)} used</span>}
-        >
-          <Progress pct={diskPct} tone="muted" />
+        <Board title="The library" span={12}>
           <Measures
             items={[
-              { k: 'Used', v: bytes(d.disk.usedBytes) },
+              { k: 'Photos', v: num(d.photos) },
+              { k: 'Videos', v: num(d.videos) },
+              { k: 'In all', v: bytes(d.usageBytes) },
               { k: 'Free', v: bytes(d.disk.freeBytes) },
             ]}
           />
-          <p className={CAPTION}>The photo library's dataset.</p>
+        </Board>
+
+        <Board title="Room" span={12} aside={`${pct(diskPct, 1)} used`}>
+          <Parts
+            parts={[
+              { label: 'Photos', value: d.usagePhotos ?? 0, display: bytes(d.usagePhotos) },
+              { label: 'Videos', value: d.usageVideos ?? 0, display: bytes(d.usageVideos) },
+              { label: 'Previews and the rest', value: rest, display: bytes(rest) },
+            ]}
+            total={(d.disk.usedBytes ?? 0) + (d.disk.freeBytes ?? 0)}
+          />
           <p className={FOOT}>
-            Read from node_exporter. Immich&rsquo;s own storage endpoint needs a permission this API
+            Read from node_exporter: Immich&rsquo;s own storage endpoint needs a permission this API
             key does not carry, and the dataset underneath is the same disk. Hourly, daily and
             weekly snapshots; on the mirror, so a single drive failure costs nothing.
           </p>
@@ -98,12 +77,12 @@ export default function PhotosView({ data: d }: { data: Photos }) {
 
         <TableSection title="Who is backing up" className={SECTION_SPAN[12]}>
           {d.users.length === 0 ? (
-            <p className={TABLE_NONE}>could not read the user list</p>
+            <p className={TABLE_NONE}>The list could not be read.</p>
           ) : (
             <ul className={TABLE}>
               <li className={cn(USERS_GRID, TABLE_HEAD)}>
-                <span>Account</span>
-                <span className={cn(NUM_CELL, HIDE_NARROW)}>Stills</span>
+                <span>Who</span>
+                <span className={cn(NUM_CELL, HIDE_NARROW)}>Photos</span>
                 <span className={cn(NUM_CELL, HIDE_NARROW)}>Videos</span>
                 <span className={NUM_CELL}>Size</span>
               </li>
@@ -111,9 +90,9 @@ export default function PhotosView({ data: d }: { data: Photos }) {
                 <li key={u.name} className={cn(USERS_GRID, TABLE_ROW)}>
                   <span className="min-w-0">
                     <span className="block truncate text-ui text-foreground">{u.name}</span>
-                    {/* Stills and videos step away on a phone; they live here. */}
+                    {/* Photos and videos step away on a phone; they live here. */}
                     <span className="hidden text-note text-muted-foreground tabular-nums @max-[34rem]/table:block">
-                      {num(u.photos)} stills · {num(u.videos)} videos
+                      {num(u.photos)} photos, {num(u.videos)} videos
                     </span>
                   </span>
                   <span className={cn(CELL_QUIET, NUM_CELL, HIDE_NARROW)}>{num(u.photos)}</span>
@@ -125,9 +104,7 @@ export default function PhotosView({ data: d }: { data: Photos }) {
               ))}
             </ul>
           )}
-          <p className={CAPTION}>
-            Quotas are unset on every account, so the only ceiling is the dataset above.
-          </p>
+          <p className={FOOT}>No account has a limit, so the only ceiling is the disk.</p>
         </TableSection>
 
         <Changelog gap={d.gap} span={12} />

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { LogNeighbour } from '../../../components/logs'
 import { OutIcon } from '../../../components/out-icon'
+import { usePart } from '../../../components/service/parts'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection as HouseTableSection } from '../../../components/table-section'
 import { EMPTY } from '../../../components/tokens'
@@ -59,7 +60,7 @@ export function HealthChecks({
   checks: { level: 'warn' | 'bad'; source: string; message: string; url: string | null }[]
   reachable: boolean
 }) {
-  if (!reachable) return <p className={EMPTY}>could not ask</p>
+  if (!reachable) return <p className={EMPTY}>It did not answer.</p>
   if (checks.length === 0)
     return <p className={EMPTY}>No warnings. Every check this service runs is passing.</p>
 
@@ -70,7 +71,7 @@ export function HealthChecks({
           <span className="flex min-w-0 items-center gap-2 text-note text-muted-foreground">
             <span aria-hidden="true" className={cn(CHECK_DOT, CHECK_INK[c.level])} />
             <span className="truncate" title={c.source}>
-              {c.source}
+              {plain(c.source)}
             </span>
           </span>
           <span className="min-w-0 text-foreground [&_a]:whitespace-nowrap [&_a]:text-muted-foreground">
@@ -86,6 +87,15 @@ export function HealthChecks({
       ))}
     </ul>
   )
+}
+
+/** `IndexerLongTermStatusCheck`: words. */
+const plain = (source: string): string => {
+  const words = source
+    .replace(/Check$/, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /* Two columns rather than a paragraph per row: the source is the part you scan
@@ -131,12 +141,11 @@ export function HealthLine({
   checks: readonly unknown[]
   reachable: boolean
 }) {
-  if (reachable && checks.length > 0) return null
+  const part = usePart()
+  if ((reachable && checks.length > 0) || (part !== 'all' && part !== 'health')) return null
   return (
-    <p className={HEALTH_LINE}>
-      {reachable
-        ? 'Health checks: no warnings. Every check this service runs is passing.'
-        : 'Health checks: could not ask.'}
+    <p className={part === 'all' ? HEALTH_LINE : 'mt-3 mb-0 text-muted-foreground'}>
+      {reachable ? 'Its own checks all pass.' : 'Its own checks could not be read.'}
     </p>
   )
 }
@@ -219,7 +228,7 @@ export function QueueTable({
         </li>
       )}
       {rows.length === 0 ? (
-        <li className={cn(TABLE_EMPTY, 'py-6')}>{empty}</li>
+        <li className={TABLE_EMPTY}>{empty}</li>
       ) : (
         rows.map((r) => (
           <li key={r.key} className={cn(QUEUE_GRID, TABLE_ROW)}>

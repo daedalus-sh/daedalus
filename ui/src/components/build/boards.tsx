@@ -4,310 +4,149 @@ import {
   type BuildView,
   buildDurationMs,
   buildQueuedMs,
-  buildTimeline,
   type DeployOutcome,
-  isOpenBuild,
   pushedTags,
   sha7,
-  type TimelineStep,
 } from '../../lib/build-display'
 import { bytes, DASH, ms } from '../../lib/format'
-import type { BuildPageApp } from '../../lib/operation-types'
+import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
-import { stageExposed } from '../../lib/stage'
 import type { Tone } from '../../lib/tone'
-import { requesterLabel } from '../apps/builds'
-import { GuardedAwait } from '../error'
+import { DAY_TIME, LocalTime } from '../ago'
+import { askedBy } from '../apps/build-words'
 import { OutIcon } from '../out-icon'
+import { DetailRow } from '../service/detail'
 import { CAPTION, EMPTY } from '../tokens'
-import { Board, Chip, Dot, type DotState, Facts } from '../viz'
+import { Chip, Section } from '../viz'
 import { FollowLog } from './follow-log'
 
-// The build page's boards, one per question: what was built (Commit), what came
-// out (Result), how it went (Phases, Checks), what Railpack made of the repo
-// (Detection, Resolved tools, Railpack said), what the push produced (Image),
-// and the log. Commit, Result, Phases and Log draw their own card; the rest —
-// ImageBoard too, despite its name — are a card's body, placed in their card
-// by BuildDetail.
+const At = ({ at }: { at: string | null }) =>
+  at === null ? <>{DASH}</> : <LocalTime at={at} opts={DAY_TIME} />
 
-/** A moment as UTC minutes: the same string on the server and in the browser. */
-export const at = (iso: string | null): string =>
-  iso === null ? DASH : `${iso.slice(0, 16).replace('T', ' ')} UTC`
-
-export function CommitBoard({
+/** What there is to know of a build, a line each. */
+export function BuildFacts({
+  name,
   build,
   commit,
   commitUrl,
-  open,
-  now,
-}: {
-  build: BuildView
-  commit: Promise<BuildCommit | null> | null
-  commitUrl: string
-  open: boolean
-  now: number | null
-}) {
-  const took = open && now === null ? null : buildDurationMs(build, now ?? 0)
-  const waited = buildQueuedMs(build)
-  return (
-    <Board title="Commit" span={6}>
-      <Facts
-        list
-        rows={[
-          {
-            k: 'commit',
-            v: (
-              <a href={commitUrl} target="_blank" rel="noreferrer" className="font-mono">
-                {sha7(build.sha)} <OutIcon />
-              </a>
-            ),
-          },
-          {
-            k: 'message',
-            v: <CommitField commit={commit} pick={(c) => c.message.split('\n')[0] ?? ''} />,
-          },
-          { k: 'author', v: <CommitField commit={commit} pick={(c) => c.author ?? ''} /> },
-          {
-            k: 'requested by',
-            v: build.requestedBy === 'operator' ? requesterLabel(build) : build.requestedBy,
-          },
-          {
-            k: 'strategy',
-            v: (
-              <span className="font-mono">
-                {build.strategy}
-                {build.resolvedStrategy !== null && build.resolvedStrategy !== build.strategy
-                  ? ` → ${build.resolvedStrategy}`
-                  : ''}
-              </span>
-            ),
-          },
-          { k: 'publish', v: build.publish },
-          { k: 'queued', v: at(build.createdAt) },
-          { k: 'started', v: at(build.startedAt) },
-          // Two numbers, not one "took": one build runs on this box at a
-          // time, so a build can wait longer than it runs, and the wall
-          // clock from hand-off hides exactly that.
-          { k: 'waited in queue', v: waited === null ? DASH : ms(waited) },
-          { k: 'ran for', v: took === null ? DASH : ms(took) },
-        ]}
-      />
-    </Board>
-  )
-}
-
-function CommitField({
-  commit,
-  pick,
-}: {
-  commit: Promise<BuildCommit | null> | null
-  pick: (c: BuildCommit) => string
-}) {
-  const none = <span className="text-muted-foreground">{DASH}</span>
-  if (commit === null) return none
-  return (
-    <GuardedAwait resetKey="commit" promise={commit} fallback={none}>
-      {(c) =>
-        c === null || pick(c) === '' ? (
-          none
-        ) : (
-          <span className="[overflow-wrap:anywhere]">{pick(c)}</span>
-        )
-      }
-    </GuardedAwait>
-  )
-}
-
-export function ResultBoard({
-  name,
-  app,
-  build,
-  open,
+  took,
 }: {
   name: string
-  app: BuildPageApp | null
   build: BuildView
-  open: boolean
+  commit: BuildCommit | null | undefined
+  commitUrl: string
+  took: number | null
 }) {
-  const site = useSite()
+  const waited = buildQueuedMs(build)
+  const d = build.detection
+  const with_ = [
+    build.resolvedStrategy ?? build.strategy,
+    d?.node == null ? null : `Node ${d.node.version}`,
+  ]
   return (
-    <Board title="Result" span={6}>
-      {build.digest === null ? (
-        <p className={EMPTY}>
-          {open || build.state === 'queued' ? 'Nothing published yet.' : 'Nothing was published.'}
-        </p>
-      ) : (
-        <Facts
-          list
-          rows={[
-            {
-              k: 'digest',
-              v: (
-                <code title={build.digest}>{build.digest.replace('sha256:', '').slice(0, 12)}</code>
-              ),
-            },
-            {
-              k: 'image',
-              v: <code title={build.imageRef ?? undefined}>{`${site.registryHost}/${name}`}</code>,
-            },
-            tagsRow(build),
-            // Not "size": it is the manifest's compressed layers plus its
-            // config, which is what a pull moves — an unpacked image on
-            // disk is a different, larger number.
-            { k: 'pull size', v: bytes(build.sizeBytes) },
-          ]}
-        />
-      )}
-      <Facts list rows={[{ k: 'deploy', v: <Outcome outcome={build.deploy} /> }]} />
-      {app !== null && stageExposed(app.stage) && build.deploy.kind === 'deployed' && (
-        <p className="m-0 text-ui">
-          <a href={`https://${app.effectiveHostname}`} target="_blank" rel="noreferrer">
-            <OutIcon /> {app.effectiveHostname}
-          </a>
-        </p>
-      )}
-    </Board>
+    <>
+      <DetailRow k="Commit">
+        <a href={commitUrl} target="_blank" rel="noreferrer" className="font-mono">
+          {sha7(build.sha)} <OutIcon />
+        </a>
+        {commit?.author != null && <> by {commit.author}</>}
+      </DetailRow>
+      <DetailRow k="Asked by" {...(build.actor === null ? {} : { title: build.actor })}>
+        {askedBy(build)}
+      </DetailRow>
+      <DetailRow k="Asked for">
+        <At at={build.createdAt} />
+      </DetailRow>
+      <DetailRow k="Took" {...(build.startedAt === null ? {} : { title: build.startedAt })}>
+        {took === null ? DASH : ms(took)}
+        {waited !== null && waited >= 1000 && `, after ${ms(waited)} in line`}
+      </DetailRow>
+      <DetailRow k="Then">
+        <Outcome outcome={build.deploy} />
+      </DetailRow>
+      <DetailRow k="Built with">{with_.filter(Boolean).join(', ')}</DetailRow>
+      <Told name={name} build={build} />
+    </>
   )
 }
 
-/**
- * The `tags` row of the Result board. The agent reads back what the push left
- * on the registry; without it the tags are derived from the publish mode and
- * the sha, and the row says so rather than passing a guess off as a reading.
- */
-function tagsRow(build: BuildView): { k: string; v: ReactNode } {
+function Told({ name, build }: { name: string; build: BuildView }) {
+  const site = useSite()
+  if (build.reportFailure !== null) return <DetailRow k="Told GitHub">Not yet</DetailRow>
+  if (build.checkRunId === null && build.deploymentId === null)
+    return <DetailRow k="Told GitHub">No</DetailRow>
+  const base = `https://github.com/${appRepo(site, name)}`
+  return (
+    <DetailRow k="Told GitHub">
+      <span className="inline-flex flex-wrap justify-end gap-x-4">
+        {build.checkRunId !== null && (
+          <a href={`${base}/runs/${String(build.checkRunId)}`} target="_blank" rel="noreferrer">
+            Check <OutIcon />
+          </a>
+        )}
+        {build.deploymentId !== null && (
+          <a href={`${base}/deployments`} target="_blank" rel="noreferrer">
+            Deployment <OutIcon />
+          </a>
+        )}
+      </span>
+    </DetailRow>
+  )
+}
+
+/** The image a build left in the registry. */
+export function ImageRows({ name, build }: { name: string; build: BuildView }) {
+  const site = useSite()
+  if (build.digest === null) return null
   const t = pushedTags(build.publish, build.sha, build.facts?.image?.tags)
-  return {
-    k: t.actual ? 'tags' : 'tags (expected)',
-    v: (
-      <span className="inline-flex flex-wrap justify-end gap-1">
+  return (
+    <>
+      <DetailRow k="Image" title={build.imageRef ?? build.digest}>
+        <code>
+          {site.registryHost}/{name}
+        </code>
+      </DetailRow>
+      <DetailRow k="Its number" title={build.digest}>
+        <code>{build.digest.slice(0, 19)}</code>
+      </DetailRow>
+      {/* The tags the push left; without a reading, the ones it should have left. */}
+      <DetailRow k={t.actual ? 'Tags' : 'Tags, expected'}>
         {t.tags.map((tag) => (
-          <code key={tag} className="text-note" title={tag}>
+          <code key={tag} title={tag} className="ml-3">
             {tag.length > 20 ? `${tag.slice(0, tag.indexOf('-') + 8)}…` : tag}
           </code>
         ))}
-      </span>
-    ),
-  }
-}
-
-function Outcome({ outcome }: { outcome: DeployOutcome }) {
-  switch (outcome.kind) {
-    case 'none':
-      return <span className="text-muted-foreground">{DASH}</span>
-    case 'candidate':
-      return <span>candidate, not deployed</span>
-    case 'pinned':
-      return (
-        <span>
-          {outcome.why === 'frozen'
-            ? 'built, not deployed: auto-deploy is off'
-            : 'built, not deployed: the app is held on an image override'}
-        </span>
-      )
-    case 'waiting':
-      return <span className="text-subdued">waiting for the deploy</span>
-    case 'deployed':
-      return (
-        <span className={outcome.result === 'ok' ? 'text-foreground' : 'text-danger-ink'}>
-          deployed, {outcome.result}
-          {outcome.httpCode !== null ? ` (HTTP ${outcome.httpCode})` : ''} at {at(outcome.at)}
-        </span>
-      )
-  }
-}
-
-export function PhasesBoard({ build, open }: { build: BuildView; open: boolean }) {
-  return (
-    <Board title="Phases" span={6}>
-      <ol className="m-0 list-none p-0">
-        {buildTimeline(build.state, build.timings).map((s) => (
-          <Step key={s.phase} step={s} />
-        ))}
-      </ol>
-      {open && build.phase !== '' && <p className={CAPTION}>Now: {build.phase}</p>}
-    </Board>
-  )
-}
-
-const STEP_DOT: Record<TimelineStep['status'], DotState> = {
-  done: 'ok',
-  running: 'run',
-  failed: 'bad',
-  pending: 'off',
-  skipped: 'off',
-}
-
-// What the right-hand column says when there is no duration to put there. A
-// skipped phase says so in words: "—" beside a green build read as "passed,
-// too fast to time", which is how checks that never ran came to look like
-// checks that passed.
-const STEP_NOTE: Partial<Record<TimelineStep['status'], string>> = {
-  failed: 'failed',
-  skipped: 'did not run',
-}
-
-function Step({ step }: { step: TimelineStep }) {
-  return (
-    <li className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-ui first:border-t-0 first:pt-0">
-      <Dot state={STEP_DOT[step.status]} />
-      <span
-        className={
-          step.status === 'pending' || step.status === 'skipped'
-            ? 'text-muted-foreground'
-            : step.status === 'failed'
-              ? 'text-danger-ink'
-              : undefined
-        }
-      >
-        {step.phase}
-      </span>
-      <span className="ml-auto font-mono text-note text-muted-foreground">
-        {STEP_NOTE[step.status] ?? (step.ms === null ? DASH : ms(step.ms))}
-      </span>
-    </li>
-  )
-}
-
-export function Checks({ build }: { build: BuildView }) {
-  const checks = build.checks
-  if (checks === null || (checks.ran.length === 0 && checks.failed === null)) {
-    return (
-      <p className={EMPTY}>
-        {isOpenBuild(build.state) ? 'No checks have run yet.' : 'No checks ran.'}
-      </p>
-    )
-  }
-  const names =
-    checks.failed !== null && !checks.ran.includes(checks.failed)
-      ? [...checks.ran, checks.failed]
-      : checks.ran
-  return (
-    <>
-      <ol className="m-0 list-none p-0">
-        {names.map((c) => {
-          const failed = c === checks.failed
-          return (
-            <li
-              key={c}
-              className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-ui first:border-t-0 first:pt-0"
-            >
-              <span aria-hidden="true" className={failed ? 'text-danger-ink' : 'text-foreground'}>
-                {failed ? '✕' : '✓'}
-              </span>
-              <code className={failed ? 'text-danger-ink' : undefined}>{c}</code>
-              {failed && <span className="ml-auto text-note text-danger-ink">failed</span>}
-            </li>
-          )
-        })}
-      </ol>
-      <p className={CAPTION}>
-        {checks.failed === null
-          ? `${String(names.length)} ran, none failed.`
-          : `${checks.failed} failed, so nothing was built past it.`}
-      </p>
+      </DetailRow>
+      <DetailRow k="Size" title="Compressed, as it is downloaded">
+        {bytes(build.sizeBytes)}
+      </DetailRow>
     </>
   )
+}
+
+function Outcome({ outcome }: { outcome: DeployOutcome }): ReactNode {
+  switch (outcome.kind) {
+    case 'none':
+      return 'Nothing went live'
+    case 'candidate':
+      return 'A try-out: published, never put live'
+    case 'pinned':
+      return outcome.why === 'frozen'
+        ? 'Not put live: new builds do not go live by themselves'
+        : 'Not put live: the app is held on another image'
+    case 'waiting':
+      return 'Going live'
+    case 'deployed':
+      return (
+        <span className={outcome.result === 'ok' ? undefined : 'text-danger-ink'}>
+          {outcome.result === 'ok' ? 'Went live' : `Went live with a problem: ${outcome.result}`}
+          {outcome.httpCode !== null && outcome.result !== 'ok'
+            ? ` (it answered ${String(outcome.httpCode)})`
+            : ''}
+          , <At at={outcome.at} />
+        </span>
+      )
+  }
 }
 
 export const LOG_TONE: Record<string, Tone> = {
@@ -327,22 +166,28 @@ export const docsUrl = (path: string): string =>
     ? path
     : `https://railpack.com${path.startsWith('/') ? '' : '/'}${path}`
 
-export function LogBoard({ build, open }: { build: BuildView; open: boolean }) {
+/** Everything the build wrote. */
+export function BuildLog({ build, open }: { build: BuildView; open: boolean }) {
   return (
-    <Board title="Log" span={12} aside={open ? <Chip tone="info">following</Chip> : undefined}>
+    <Section title="What it wrote" aside={open ? <Chip tone="info">following</Chip> : undefined}>
       {build.log.available ? (
         <FollowLog text={build.log.text} />
       ) : (
         <p className={EMPTY}>
           {build.state === 'queued'
-            ? 'Queued. The log starts when the host picks the build up.'
-            : 'The host has no log for this build.'}
+            ? 'It starts when the build does.'
+            : 'Nothing was kept of this build.'}
         </p>
       )}
-      <p className={CAPTION}>
-        {build.log.truncated ? `The last 64 KB of ${bytes(build.log.sizeBytes)}. ` : ''}
-        Credentials are redacted twice: by the host as it writes the log, and here as it is read.
-      </p>
-    </Board>
+      {build.log.available && (
+        <p className={CAPTION}>
+          {build.log.truncated ? `The last 64 KB of ${bytes(build.log.sizeBytes)}. ` : ''}
+          Passwords and keys are taken out.
+        </p>
+      )}
+    </Section>
   )
 }
+
+export const tookOf = (build: BuildView, open: boolean, now: number | null) =>
+  open && now === null ? null : buildDurationMs(build, now ?? 0)

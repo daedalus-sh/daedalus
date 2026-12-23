@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { BuildDetail, buildAt } from '../components/build/detail'
 import { ThingHead } from '../components/place-head'
 import { isAppName } from '../lib/hostname'
-import { fetchBuild, fetchBuildApp, fetchBuildCommit } from '../server/builds'
+import { fetchBuild, fetchBuildApp } from '../server/builds'
 
 // One build on the box: what was built, how it went phase by phase, what
 // Railpack made of the repo, and the log. GitHub's check run links here
@@ -17,27 +17,21 @@ export const Route = createFileRoute('/apps_/$name/builds/$id')({
     // The server functions refuse a name that is not an app's (lib/hostname
     // isAppName), and a hand-edited URL deserves this page's own "no such
     // build", not an error boundary.
-    if (!isAppName(params.name)) return { app: null, build: null, commit: null }
+    if (!isAppName(params.name)) return { app: null, build: null }
     const [app, build] = await Promise.all([
       fetchBuildApp({ data: { app: params.name } }),
       fetchBuild({ data: { app: params.name, id: params.id } }),
     ])
-    return {
-      app,
-      build,
-      // Asks GitHub, so it streams in behind the page.
-      commit:
-        build === null ? null : fetchBuildCommit({ data: { app: params.name, sha: build.sha } }),
-    }
+    return { app, build }
   },
   component: BuildPage,
 })
 
 function BuildPage() {
-  const { app, build, commit } = Route.useLoaderData()
+  const { app, build } = Route.useLoaderData()
   const { name } = Route.useParams()
   if (build === null) return <NoSuchBuild name={name} known={app !== null} />
-  return <BuildDetail key={build.id} name={name} app={app} initial={build} commit={commit} />
+  return <BuildDetail key={build.id} name={name} app={app} initial={build} />
 }
 
 function NoSuchBuild({ name, known }: { name: string; known: boolean }) {

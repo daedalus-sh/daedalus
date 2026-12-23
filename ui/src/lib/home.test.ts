@@ -37,7 +37,7 @@ const verdict = (concerns: Concern[]): Verdict => ({
 describe('where a thing is looked at', () => {
   it('is its own page, for an app, a service and the server', () => {
     expect(ownerTo(own('demo'), MODULES)).toMatchObject({ to: '/apps/$name' })
-    expect(pageOfModule('immich', MODULES)?.key).toBe('home/photos')
+    expect(pageOfModule('immich', MODULES)?.key).toBe('service:immich')
     expect(ownerTo({ kind: 'os', id: 'os', name: 'NixOS' }, MODULES)).toMatchObject({
       search: { tab: 'host' },
     })

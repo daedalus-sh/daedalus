@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { cn } from '../lib/cn'
 import type { VersionGap } from '../lib/dashboard/github'
 import type { ImageFreshness, RunningVersion } from '../lib/dashboard/images'
 import { DASH } from '../lib/format'
@@ -7,8 +8,9 @@ import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
 import { InfoHint } from './hint'
 import { IconTile } from './icon-tile'
+import { In, InHero, useOpens, usePart } from './service/parts'
 import { Button } from './ui/button'
-import { Chip } from './viz'
+import { Chip, Section } from './viz'
 
 // The header a page gets when its subject is one identifiable SERVICE.
 //
@@ -44,6 +46,7 @@ export function ServiceHead({
   verdict,
   compare,
   lede,
+  state,
   actions,
 }: {
   /** A path under public/. */
@@ -58,8 +61,33 @@ export function ServiceHead({
   /** The working behind the verdict, shown on hover. */
   compare?: CompareRow[]
   lede: ReactNode
+  /** How it reports itself: beside the actions, or on its Health page. */
+  state?: ReactNode
   actions?: ReactNode
 }) {
+  const part = usePart()
+  // On a service's page the hero names it; what is left of this head goes to the part it is about.
+  if (part === 'own') return actions === undefined ? null : <InHero>{actions}</InHero>
+  if (part === 'logs') return null
+  if (part === 'health')
+    return (
+      <In part="health">
+        <Section title="About" className="mt-11">
+          {state !== undefined && <div>{state}</div>}
+          <p className="m-0 max-w-[44rem] text-muted-foreground">{lede}</p>
+        </Section>
+      </In>
+    )
+  if (part === 'changed')
+    return (
+      <p className="m-0 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-state">
+        <span className="tabular-nums [overflow-wrap:anywhere]">{version ?? DASH}</span>
+        {verdict !== undefined && <VersionCompare verdict={verdict} rows={compare ?? []} />}
+        {versionNote !== undefined && (
+          <span className="text-muted-foreground text-ui">{versionNote}</span>
+        )}
+      </p>
+    )
   return (
     <div className={SVC_HEAD}>
       <IconTile src={logo} size={48} />
@@ -83,8 +111,9 @@ export function ServiceHead({
       </div>
       {/* The status chip and the one action on the page, kept together at the
           far end. */}
-      {actions !== undefined && (
+      {(actions !== undefined || state !== undefined) && (
         <div className="ml-auto flex flex-none items-center gap-2 self-start max-[44rem]:ml-0 max-[44rem]:w-full">
+          {state}
           {actions}
         </div>
       )}
@@ -161,14 +190,17 @@ export function verdictOf(
 ): { label: string; tone: Tone } {
   const probe = freshness !== undefined && freshness !== null && freshness.error === null
   if (probe && freshness.moved && gap.behind.length === 0) {
-    return { label: 'pin behind tag', tone: 'warn' }
+    return { label: 'New build', tone: 'warn' }
   }
   if (gap.installed === null || gap.latest === null) {
-    if (probe && !freshness.moved) return { label: 'pin matches tag', tone: 'ok' }
-    return { label: 'unknown', tone: 'muted' }
+    if (probe && !freshness.moved) return { label: 'Up to date', tone: 'ok' }
+    return { label: 'Not known', tone: 'muted' }
   }
-  if (gap.behind.length === 0) return { label: 'current', tone: 'ok' }
-  return { label: `${String(gap.behind.length)} behind`, tone: 'warn' }
+  if (gap.behind.length === 0) return { label: 'Up to date', tone: 'ok' }
+  return {
+    label: `${String(gap.behind.length)} ${gap.behind.length === 1 ? 'release' : 'releases'} behind`,
+    tone: 'warn',
+  }
 }
 
 /**
@@ -260,10 +292,10 @@ export function compareOf(gap: VersionGap, note: string): CompareRow[] {
  * the same kind of claim.
  */
 export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
-  pin: 'from the tag the flake pins',
-  label: 'from the image’s own label',
-  config: 'from the image’s build config',
-  unknown: 'unknown — the pin names a channel',
+  pin: 'The version set here',
+  label: 'As its maker labels it',
+  config: 'As it was built',
+  unknown: 'It follows the newest build',
 }
 
 /**
@@ -274,13 +306,24 @@ export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
  * `open-webui` at `chat`) and deriving one from the other is how a dashboard
  * grows links that 404.
  */
-export function Open({ name, host }: { name: string; host: string }) {
+export function Open({ name, host, href }: { name: string; host?: string; href?: string }) {
   const site = useSite()
+  const to = href ?? `https://${host ?? ''}.${site.baseDomain}`
+  const opens = useOpens()
+  if (usePart() !== 'all' || opens === true) return null
+  if (opens === false)
+    return (
+      <Button asChild>
+        <a href={to} target="_blank" rel="noreferrer">
+          Open <ArrowUpRightIcon />
+        </a>
+      </Button>
+    )
   return (
     // Outline, not the filled primary: leaving for another app is not a
     // mutation, and a page keeps its one filled button for the one that is.
     <Button asChild size="sm" variant="outline">
-      <a href={`https://${host}.${site.baseDomain}`} target="_blank" rel="noreferrer">
+      <a href={to} target="_blank" rel="noreferrer">
         Open {name}
         <ArrowUpRightIcon />
       </a>
@@ -290,10 +333,18 @@ export function Open({ name, host }: { name: string; host: string }) {
 
 /** A row of related links, for the ones worth one click but not a button. */
 export function LinkRow({ links }: { links: { label: string; href: string }[] }) {
+  const part = usePart()
+  // Beside its versions, where its code and its notes are looked for.
+  if (part !== 'all' && part !== 'changed') return null
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.
-    <p className="-mt-8 mb-11 ml-16 flex flex-wrap gap-x-5 gap-y-1 text-ui max-[44rem]:ml-0">
+    <p
+      className={cn(
+        'mt-0 mb-11 flex flex-wrap gap-x-5 gap-y-1 text-ui',
+        part === 'all' && '-mt-8 ml-16 max-[44rem]:ml-0',
+      )}
+    >
       {links.map((l) => (
         <a
           key={l.href}

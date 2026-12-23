@@ -20,7 +20,7 @@ import { LEDE } from './shared'
 
 /** Two boards in one third-width column of the board grid, the last taking the slack. */
 const STACK =
-  'flex min-w-0 flex-col gap-4 [grid-column:span_4] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
+  'flex min-w-0 flex-col gap-11 [grid-column:span_4] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
 
 export type AccessData = Extract<AppTabData, { kind: 'access' }>['access']
 
@@ -54,10 +54,10 @@ export function Access({
   if (stage !== 'live') {
     return (
       <BoardGrid>
-        <Board title="Access patterns" span={12}>
+        <Board title="Visitors" span={12}>
           <p className={EMPTY}>
-            {name} is {stage === 'off' ? 'not exposed' : 'on the LAN only'}, so there are no remote
-            clients to break down.
+            {name} is {stage === 'off' ? 'not exposed' : 'only reachable at home'}, so there are no
+            visitors to show.
           </p>
           <p className={FOOT}>
             Client IP and country come from the headers Cloudflare adds at the edge, which only
@@ -98,26 +98,20 @@ export function Access({
   if (!access.available) {
     return (
       <BoardGrid>
-        <Board title="Access patterns" span={12} aside={picker}>
-          <p className={EMPTY}>Loki did not answer. The access log is the only source here.</p>
+        <Board title="Visitors" span={12} aside={picker}>
+          <p className={EMPTY}>The log did not answer.</p>
         </Board>
       </BoardGrid>
     )
   }
 
   return (
-    // The strip, the board grid and the range picker are plain siblings here,
-    // so the column supplies the gap between them — and the strip's own bottom
-    // margin, for normal flow, is meant to be taken back off so the two do not
-    // add up. StatStrip no longer carries a `.strip` class (its box is
-    // viz.tsx's STAT_STRIP), so `[&>.strip]:mb-0` currently matches nothing.
-    <div className="flex flex-col gap-3.5 [&>.strip]:mb-0">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2.5">
         {/* No cap on the measure: the sentence names a hostname and a window
             and belongs on one line whenever the page is wide enough for it. */}
         <p className={cn(LEDE, 'm-0 max-w-none flex-[1_1_20rem]')}>
-          Remote requests to <code>{hostname}</code> over {spec.prose}, from traefik&rsquo;s access
-          log.
+          Requests from the internet to <code>{hostname}</code> in {spec.prose}.
         </p>
         {picker}
       </div>
@@ -132,28 +126,18 @@ export function Access({
       )}
 
       <StatStrip>
+        <Stat label="Requests" value={access.total.toLocaleString('en-US')} spark={access.series} />
         <Stat
-          label="Remote requests"
-          value={access.total.toLocaleString('en-US')}
-          spark={access.series}
-          sub={spec.prose}
-        />
-        <Stat
-          label="Unique clients"
+          label="Visitors"
           value={access.clients.toLocaleString('en-US')}
-          unit="IPs"
-          sub="distinct addresses"
+          sub="Different addresses"
         />
+        <Stat label="Countries" value={access.countries.toLocaleString('en-US')} />
         <Stat
-          label="Countries"
-          value={access.countries.toLocaleString('en-US')}
-          sub="by edge header"
-        />
-        <Stat
-          label="Rejected"
+          label="Refused"
           value={access.rejected.toLocaleString('en-US')}
           tone={okRate !== null && okRate < 50 ? 'warn' : undefined}
-          sub={okRate === null ? 'nothing to rate' : `${okRate.toFixed(0)}% ok`}
+          sub={okRate === null ? 'Nothing yet' : `${okRate.toFixed(0)}% were answered`}
         />
       </StatStrip>
 

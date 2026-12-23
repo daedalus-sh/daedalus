@@ -3,6 +3,7 @@ import { Ago } from '../../../components/ago'
 import { LogBoard } from '../../../components/logs'
 import { useLiveValue } from '../../../components/poll'
 import { Changelog } from '../../../components/release-notes'
+import { In } from '../../../components/service/parts'
 import { compareOf, ServiceHead, verdictOf } from '../../../components/service-head'
 import { EMPTY, FOOT, LIVE, MONO } from '../../../components/tokens'
 import { Board, BoardGrid, Chip, Facts, Pulse, Stat, StatStrip } from '../../../components/viz'
@@ -29,13 +30,13 @@ type Row = { k: string; v: ReactNode }
 
 /** The bridge's states in the words a row says them; the norm recedes. */
 const STATE: Record<string, { label: string; tone: Tone }> = {
-  CONNECTED: { label: 'connected', tone: 'ok' },
-  CONNECTING: { label: 'connecting', tone: 'info' },
-  BACKFILLING: { label: 'syncing history', tone: 'info' },
-  TRANSIENT_DISCONNECT: { label: 'reconnecting', tone: 'warn' },
-  BAD_CREDENTIALS: { label: 'unlinked', tone: 'bad' },
-  LOGGED_OUT: { label: 'logged out', tone: 'bad' },
-  UNKNOWN_ERROR: { label: 'error', tone: 'bad' },
+  CONNECTED: { label: 'Connected', tone: 'ok' },
+  CONNECTING: { label: 'Connecting', tone: 'info' },
+  BACKFILLING: { label: 'Reading old chats', tone: 'info' },
+  TRANSIENT_DISCONNECT: { label: 'Connecting again', tone: 'warn' },
+  BAD_CREDENTIALS: { label: 'Unlinked', tone: 'bad' },
+  LOGGED_OUT: { label: 'Logged out', tone: 'bad' },
+  UNKNOWN_ERROR: { label: 'Error', tone: 'bad' },
 }
 const stateOf = (s: LoginState): { label: string; tone: Tone } =>
   STATE[s] ?? { label: s.toLowerCase().replace(/_/g, ' '), tone: 'muted' }
@@ -64,19 +65,27 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         verdict={verdictOf(d.synapse.gap)}
         compare={compareOf(d.synapse.gap, 'as Synapse reports it')}
         lede="A private homeserver that carries this box’s chat bridges. It federates with no one, takes no sign-ups, and listens only inside its own network namespace."
-        actions={<Reporting report={report} />}
+        state={<Reporting report={report} />}
       />
-      <Strip
-        cells={[
-          { key: 'synapse', label: 'Synapse', r: d.synapse.resources },
-          { key: 'whatsapp', label: 'WhatsApp bridge', r: d.whatsapp.resources },
-          ...(s?.linkedin == null
-            ? []
-            : [{ key: 'linkedin', label: 'LinkedIn bridge', r: d.linkedin.resources }]),
-        ]}
-      />
+      <In part="health">
+        <Strip
+          cells={[
+            { key: 'synapse', label: 'Synapse', r: d.synapse.resources },
+            { key: 'whatsapp', label: 'WhatsApp bridge', r: d.whatsapp.resources },
+            ...(s?.linkedin == null
+              ? []
+              : [{ key: 'linkedin', label: 'LinkedIn bridge', r: d.linkedin.resources }]),
+          ]}
+        />
+      </In>
       <BoardGrid>
-        <HomeserverBoard report={report} />
+        {s === null ? (
+          <HomeserverBoard report={report} />
+        ) : (
+          <In part="health">
+            <HomeserverBoard report={report} />
+          </In>
+        )}
         {s !== null && (
           <BridgeBoard
             title="WhatsApp"
@@ -111,7 +120,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         {s?.linkedin != null && s.linkedin.logins.length === 0 && <LinkLinkedInBoard />}
         <Changelog
           gap={d.synapse.gap}
-          title="Synapse releases"
+          title="Synapse"
           span={12}
           foot={
             <p className={FOOT}>
@@ -123,7 +132,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         />
         <Changelog
           gap={d.whatsapp.gap}
-          title="mautrix-whatsapp releases"
+          title="The WhatsApp bridge"
           span={12}
           foot={
             <p className={FOOT}>
@@ -135,7 +144,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         {s?.linkedin != null && (
           <Changelog
             gap={d.linkedin.gap}
-            title="mautrix-linkedin releases"
+            title="The LinkedIn bridge"
             span={12}
             foot={
               <p className={FOOT}>
@@ -162,11 +171,11 @@ export function MatrixView({ data: d }: { data: Matrix }) {
 
 function Reporting({ report }: { report: MatrixReport }) {
   const s = report.status
-  if (!report.reporting || s === null) return <Chip tone="bad">not reporting</Chip>
+  if (!report.reporting || s === null) return <Chip tone="bad">It says nothing</Chip>
   return (
     <span className={LIVE}>
       <Pulse on={moving(report)} tone="accent" />
-      updated <Ago at={s.generatedAt} />
+      Told <Ago at={s.generatedAt} />
     </span>
   )
 }
@@ -215,7 +224,7 @@ function HomeserverBoard({ report }: { report: MatrixReport }) {
   const s = report.reporting ? report.status : null
   if (s === null) {
     return (
-      <Board title="Homeserver" span={6} spanMd={12}>
+      <Board title="Homeserver" span={12}>
         <p className={EMPTY}>{silent(report)}</p>
       </Board>
     )
@@ -226,18 +235,18 @@ function HomeserverBoard({ report }: { report: MatrixReport }) {
     { k: 'Server name', v: <span className={MONO}>{hs.serverName}</span> },
     {
       k: 'Synapse',
-      v: hs.healthy ? 'answering' : <Chip tone="bad">{hs.error === '' ? 'down' : hs.error}</Chip>,
+      v: hs.healthy ? 'Answers' : <Chip tone="bad">{hs.error === '' ? 'Down' : hs.error}</Chip>,
     },
     { k: 'Account', v: <span className={MONO}>{op.mxid}</span> },
     {
       k: 'Signed in',
-      v: op.signedIn ? 'yes' : <Chip tone="bad">{op.error === '' ? 'no' : op.error}</Chip>,
+      v: op.signedIn ? 'Yes' : <Chip tone="bad">{op.error === '' ? 'No' : op.error}</Chip>,
     },
-    ...(op.joinedRooms === null ? [] : [{ k: 'Joined rooms', v: num(op.joinedRooms) }]),
+    ...(op.joinedRooms === null ? [] : [{ k: 'Chats', v: num(op.joinedRooms) }]),
   ]
   return (
-    <Board title="Homeserver" span={6} spanMd={12}>
-      <Facts rows={rows} />
+    <Board title="Homeserver" span={12}>
+      <Facts list rows={rows} />
       <p className={FOOT}>
         The <b>server name</b> is in every user and room ID and can never change. Federation and
         registration are off; the one account is the one logged into the bridges, so what it sends
@@ -253,11 +262,11 @@ function loginRows(l: BridgeLogin): Row[] {
   return [
     {
       k: l.name === '' ? 'Account' : l.name,
-      v: <Chip tone={st.tone}>{st.label}</Chip>,
+      v: st.tone === 'ok' ? st.label : <Chip tone={st.tone}>{st.label}</Chip>,
     },
     ...(l.phone === '' ? [] : [{ k: 'Phone', v: <span className={MONO}>{l.phone}</span> }]),
     ...(l.since === null ? [] : [{ k: 'Since', v: <Ago at={l.since * 1000} /> }]),
-    ...(l.message === '' ? [] : [{ k: 'Bridge says', v: l.message }]),
+    ...(l.message === '' ? [] : [{ k: 'It says', v: l.message }]),
   ]
 }
 
@@ -273,7 +282,7 @@ function BridgeBoard({
   foot: ReactNode
 }) {
   const rows: Row[] = [
-    { k: 'Bridge', v: w.ready ? 'ready' : <Chip tone="bad">not ready</Chip> },
+    { k: 'Bridge', v: w.ready ? 'Ready' : <Chip tone="bad">Not ready</Chip> },
     ...(version === null ? [] : [{ k: 'Version', v: <span className={MONO}>{version}</span> }]),
     ...(w.error === '' ? [] : [{ k: 'Asking it', v: <Chip tone="bad">{w.error}</Chip> }]),
     ...w.logins.flatMap(loginRows),
@@ -286,13 +295,13 @@ function BridgeBoard({
       spanMd={12}
       aside={
         w.logins.length === 0 ? (
-          <Chip tone="warn">not linked</Chip>
+          <Chip tone="warn">Not linked</Chip>
         ) : worst === undefined ? undefined : (
           <Chip tone="bad">{stateOf(worst.state).label}</Chip>
         )
       }
     >
-      <Facts rows={rows} />
+      <Facts list rows={rows} />
       <p className={FOOT}>{foot}</p>
     </Board>
   )
@@ -302,6 +311,7 @@ function LinkLinkedInBoard() {
   return (
     <Board title="Link LinkedIn" span={12}>
       <Facts
+        list
         rows={[
           {
             k: 'With your password',
@@ -329,6 +339,7 @@ function LinkWhatsAppBoard() {
   return (
     <Board title="Link WhatsApp" span={12}>
       <Facts
+        list
         rows={[
           { k: 'With a QR code', v: <span className={MONO}>matrix-whatsapp-link qr</span> },
           {

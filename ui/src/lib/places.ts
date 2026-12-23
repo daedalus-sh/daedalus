@@ -1,6 +1,7 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import {
   Activity,
+  AppWindow,
   ArrowDownToLine,
   Clapperboard,
   CodeXml,
@@ -35,6 +36,7 @@ import {
   Users,
 } from 'lucide-react'
 import { type ModuleManifest, nixModulesOf } from './modules/manifest'
+import { SERVICES, type Service, serviceKey } from './services'
 import type { SettingsTab } from './settings-tabs'
 
 // The one map of the interface: four places, the items inside each, and which pages an item holds.
@@ -65,6 +67,8 @@ export type Page = {
   words: string
   /** The modules it is about: what its settings button opens. */
   fronts: readonly string[]
+  /** The page of a module its content comes from, when that is not its key. */
+  tab?: string
   /** Its subject is switched off here. */
   off?: boolean
 }
@@ -94,8 +98,10 @@ export const PLACES: readonly Place[] = [
     label: 'Apps',
     icon: LayoutGrid,
     items: [
-      item('yours', 'Your apps', LayoutGrid, 'own built sites', ['apps:apps']),
+      item('all', 'All apps', LayoutGrid, 'services list', ['apps:apps']),
+      item('yours', 'Your apps', AppWindow, 'own built sites', ['apps:yours']),
       item('media', 'Media', Clapperboard, 'films series books music', [
+        'apps:media',
         'media/jellyfin',
         'media/calibre',
         'media/ryot',
@@ -105,6 +111,7 @@ export const PLACES: readonly Place[] = [
         'media/cleanup',
       ]),
       item('household', 'Household', Sofa, 'house family', [
+        'apps:household',
         'home/photos',
         'home/files',
         'home/finance',
@@ -112,24 +119,27 @@ export const PLACES: readonly Place[] = [
         'home/house',
       ]),
       item('ai', 'AI', Sparkles, 'assistant chat', [
-        'ai/consumers',
+        'apps:ai',
         'ai/hermes-agent',
         'system/claude',
         'system/t3code',
       ]),
       item('health', 'Food and fitness', Dumbbell, 'health food training', [
+        'apps:health',
         'health/record',
         'health/pantry',
         'health/training',
         'health/nutrition',
       ]),
       item('games', 'Games', Gamepad2, 'gaming play servers', [
+        'apps:games',
         'gaming/minecraft',
         'gaming/factorio',
         'gaming/league',
         'gaming/aoe',
       ]),
       item('messages', 'Messages', MessagesSquare, 'communications chat mail', [
+        'apps:messages',
         'communications/proton',
         'communications/matrix',
       ]),
@@ -171,7 +181,7 @@ export const PLACES: readonly Place[] = [
         'network/intercept',
         'network/speed',
       ]),
-      item('ai', 'AI', Sparkles, 'models', ['ai/providers', 'ai/gateway']),
+      item('ai', 'AI', Sparkles, 'models', ['ai/providers', 'ai/gateway', 'ai/consumers']),
       item('storage', 'Storage', HardDrive, 'space data', [
         'system/pools',
         'system/disks',
@@ -222,7 +232,7 @@ const ALL: readonly Place[] = [...PLACES, SETTINGS]
 
 /** Where a page the map does not name goes: its category's item. */
 const REST: Record<string, readonly [PlaceId, string]> = {
-  apps: ['apps', 'yours'],
+  apps: ['apps', 'all'],
   settings: ['settings', 'general'],
   media: ['apps', 'media'],
   home: ['apps', 'household'],
@@ -261,7 +271,14 @@ const FIXED: Record<string, { label: string; to: NavigateOptions; words?: string
   '/profile': { label: 'You', to: { to: '/profile' }, words: 'passkeys picture name email me' },
 }
 const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
-  apps: ['Your apps', 'list'],
+  apps: ['All apps', 'list'],
+  yours: ['Your apps', 'websites pages vercel'],
+  media: ['Media', ''],
+  household: ['Household', ''],
+  ai: ['AI', ''],
+  health: ['Food and fitness', ''],
+  games: ['Games', ''],
+  messages: ['Messages', ''],
   builder: ['Builder', 'railpack buildkit queue image'],
   images: ['Images', 'container registry zot docker'],
   packages: ['Packages', 'npm verdaccio registry'],
@@ -353,11 +370,60 @@ for (const place of ALL)
 
 /** The place and the item a page belongs to. */
 export function placeOf(key: string): readonly [Place, Item] {
+  if (key.startsWith('service:')) {
+    const [place, it] = placeOf(tabOfService(key.slice('service:'.length)))
+    if (place.id === 'apps') return [place, it]
+    // One whose content comes from a page of the server: Open WebUI, from who uses the models.
+    const apps = ALL.find((p) => p.id === 'apps') as Place
+    return [apps, apps.items.find((i) => i.id === 'ai') as Item]
+  }
   const held = HOLDER.get(key)
   if (held !== undefined) return held
   const [placeId, itemId] = REST[key.split(/[/:]/)[0] ?? ''] ?? ['apps', 'household']
   const place = ALL.find((p) => p.id === placeId) as Place
   return [place, place.items.find((i) => i.id === itemId) as Item]
+}
+
+/** What a page only some servers have is, under its name. */
+const LINES: Record<string, string> = {
+  'home/finance': 'What you own and spend',
+  'health/training': 'Your workouts',
+  'health/nutrition': 'What you ate',
+}
+
+/** Services of pages no one planned for, by id: `servicesOf` fills it. */
+const BROUGHT = new Map<string, Service>()
+
+const tabOfService = (id: string): string =>
+  (SERVICES.find((s) => s.id === id) ?? BROUGHT.get(id))?.page ?? id
+
+/** The services of this server, each with whether it is switched off, in the order of the table. */
+export function servicesOf(modules: readonly ModuleManifest[]): (Service & { off: boolean })[] {
+  const out = modules.flatMap((m) =>
+    m.tabs.flatMap((t) => {
+      const page = `${m.id}/${t.id}`
+      const known = SERVICES.filter((s) => s.page === page)
+      if (known.length > 0) return known.map((s) => ({ ...s, off: t.off === true }))
+      if (placeOf(page)[0].id !== 'apps') return []
+      const fronts = nixModulesOf(t)
+      const id = SERVICES.some((s) => s.id === t.id) ? `${m.id}-${t.id}` : t.id
+      const made: Service = {
+        id,
+        name: t.label,
+        line: LINES[page] ?? '',
+        page,
+        module: fronts[0] ?? t.id,
+        ...(t.logo === undefined ? {} : { logo: `/${t.logo.replace(/^\//, '')}` }),
+      }
+      BROUGHT.set(id, made)
+      return [{ ...made, off: t.off === true }]
+    }),
+  )
+  const at = (s: Service) => {
+    const i = SERVICES.findIndex((x) => x.id === s.id)
+    return i === -1 ? SERVICES.length : i
+  }
+  return out.sort((a, b) => at(a) - at(b))
 }
 
 /** Every page this server has, in no order. */
@@ -377,17 +443,32 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
     ...Object.entries(FIXED).map(([key, p]) => ({ key, words: '', fronts: [], ...p })),
     ...tabs('apps', APPS_PAGES),
     ...tabs('settings', SETTINGS_PAGES),
+    ...servicesOf(modules).map(
+      (s): Page => ({
+        key: serviceKey(s.id),
+        label: s.name,
+        to: { to: '/services/$id', params: { id: s.id } },
+        words: [s.line, s.words, s.module, s.page].join(' '),
+        fronts: [s.module],
+        tab: s.page,
+        ...(s.off ? { off: true } : {}),
+      }),
+    ),
     ...modules.flatMap((m) =>
-      m.tabs.map((t): Page => {
+      m.tabs.flatMap((t): Page[] => {
         const key = `${m.id}/${t.id}`
-        return {
-          key,
-          label: LABELS[key] ?? t.label,
-          to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
-          words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
-          fronts: nixModulesOf(t),
-          ...(t.off === true ? { off: true } : {}),
-        }
+        // Its services are its pages.
+        if (placeOf(key)[0].id === 'apps') return []
+        return [
+          {
+            key,
+            label: LABELS[key] ?? t.label,
+            to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
+            words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
+            fronts: nixModulesOf(t),
+            ...(t.off === true ? { off: true } : {}),
+          },
+        ]
       }),
     ),
   ]
@@ -396,7 +477,7 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
 /** An item's pages here, in its order; the ones the map does not name come last. */
 export function pagesOf(it: Item, modules: readonly ModuleManifest[]): Page[] {
   const at = (p: Page) => {
-    const i = it.pages.indexOf(p.key)
+    const i = it.pages.indexOf(p.tab ?? p.key)
     return i === -1 ? it.pages.length : i
   }
   return allPages(modules)

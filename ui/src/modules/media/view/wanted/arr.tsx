@@ -3,11 +3,10 @@
 import { LogBoard } from '../../../../components/logs'
 import { Changelog } from '../../../../components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '../../../../components/service-head'
-import { Board, BoardGrid, Facts, Progress } from '../../../../components/viz'
+import { Board, BoardGrid, Measures } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import { bytes, daysAgo, inDays, num } from '../../../../lib/format'
 import {
-  CAPTION,
   CELL_QUIET,
   EMPTY,
   FOOT,
@@ -15,10 +14,8 @@ import {
   HealthLine,
   healthFailing,
   LIST,
-  NOTE,
   PHONE_SUB,
   QueueTable,
-  SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
@@ -58,14 +55,14 @@ const ARR_COPY = {
   sonarr: {
     name: 'Sonarr',
     logo: '/icon-sonarr.svg',
-    unit: 'Series',
+    unit: 'Shows',
     lede: 'Watches series for new episodes, asks Prowlarr where to find them and hands them to a downloader. Arrivals are renamed into /s2/tv for Jellyfin.',
     upcoming: 'Airing next',
   },
   radarr: {
     name: 'Radarr',
     logo: '/icon-radarr.svg',
-    unit: 'Movies',
+    unit: 'Films',
     lede: 'The same program as Sonarr, pointed at films. Same indexers, same downloaders, same folder. The difference is that a film has a release date rather than a schedule.',
     upcoming: 'Releasing next',
   },
@@ -81,7 +78,6 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
         logo={copy.logo}
         name={copy.name}
         version={d.version}
-        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v3/system/status')}
         lede={copy.lede}
@@ -94,11 +90,7 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
         {/* Its own health checks get a board only while one is failing; a
             passing set is the quiet line under the head. */}
         {healthFailing(d.health, reachable) && (
-          <Board
-            title="What it says is wrong"
-            span={12}
-            aside={<span className={NOTE}>its own health checks</span>}
-          >
+          <Board title="What it says is wrong" span={12} aside="From its own checks">
             <HealthChecks checks={d.health} reachable={reachable} />
           </Board>
         )}
@@ -132,39 +124,23 @@ type ArrFacts = NonNullable<ReturnType<typeof arrFacts>>
 function TheLibraryBoard({ f }: { f: ArrFacts }) {
   const { d, copy, counts } = f
   return (
-    <Board title="The library" span={4}>
-      <Facts
-        rows={[
-          { k: copy.unit, v: num(counts.library) },
-          { k: 'Monitored', v: num(counts.monitored) },
-          { k: 'On disk', v: bytes(counts.sizeBytes) },
+    <Board title={copy.unit} span={12}>
+      <Measures
+        items={[
+          { k: 'In the library', v: num(counts.library) },
+          { k: 'It looks for', v: num(counts.monitored) },
           {
             k: 'Still wanted',
-            v:
-              (counts.wanted ?? 0) === 0 ? (
-                num(counts.wanted)
-              ) : (
-                <span className="text-warning-ink">{num(counts.wanted)}</span>
-              ),
+            v: num(counts.wanted),
+            tone: (counts.wanted ?? 0) > 0 ? 'warn' : undefined,
           },
+          { k: 'On disk', v: bytes(counts.sizeBytes) },
+          ...d.disk.map((disk) => ({
+            k: d.disk.length === 1 ? `Free of ${bytes(disk.totalBytes)}` : `Free on ${disk.path}`,
+            v: bytes(disk.freeBytes),
+          })),
         ]}
       />
-      {d.disk.map((disk) => (
-        <div key={disk.path}>
-          <h4 className={SUB}>{disk.path}</h4>
-          <Progress
-            pct={
-              disk.totalBytes > 0
-                ? ((disk.totalBytes - disk.freeBytes) / disk.totalBytes) * 100
-                : null
-            }
-            tone="muted"
-          />
-          <p className={CAPTION}>
-            {bytes(disk.freeBytes)} free of {bytes(disk.totalBytes)}
-          </p>
-        </div>
-      ))}
     </Board>
   )
 }
@@ -172,9 +148,9 @@ function TheLibraryBoard({ f }: { f: ArrFacts }) {
 function Panel({ f }: { f: ArrFacts }) {
   const { d, copy } = f
   return (
-    <Board title={copy.upcoming} span={8}>
+    <Board title={copy.upcoming} span={12}>
       {d.upcoming.length === 0 ? (
-        <p className={EMPTY}>Nothing scheduled in the next fortnight.</p>
+        <p className={EMPTY}>Nothing in the next two weeks.</p>
       ) : (
         <ul className={UPNEXT}>
           {d.upcoming.map((u, i) => (
@@ -186,7 +162,7 @@ function Panel({ f }: { f: ArrFacts }) {
               <span
                 className={cn(UPNEXT_WHEN, u.have ? 'text-muted-foreground' : 'text-foreground')}
               >
-                {u.have ? 'have it' : inDays(u.inDays)}
+                {u.have ? 'Here already' : inDays(u.inDays)}
               </span>
             </li>
           ))}
@@ -200,8 +176,8 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
   const { d, counts } = f
   return (
     <TableSection
-      title="Queue"
-      note={`${num(counts.queued)} item${counts.queued === 1 ? '' : 's'}`}
+      title="On its way"
+      aside={(counts.queued ?? 0) === 0 ? undefined : num(counts.queued)}
       foot={
         <p className={FOOT}>
           An item stuck at 100% with a note against it is the failure this table exists for: the
@@ -212,8 +188,8 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
     >
       <QueueTable
         label={`${f.copy.name} queue`}
-        detail="Size · issue"
-        empty="Nothing in the queue. Completed downloads are removed once imported."
+        detail="Size"
+        empty="Nothing. What finished is in the library."
         rows={d.queue.map((q, i) => ({
           key: `${q.title}-${String(i)}`,
           name: q.title,
@@ -255,13 +231,13 @@ function LatelyTable({ f }: { f: ArrFacts }) {
       <ul className={TABLE} aria-label="Lately">
         {d.history.length > 0 && (
           <li aria-hidden="true" className={cn(FEED_GRID, TABLE_HEAD)}>
-            <span className="@max-[38rem]/table:hidden">Event</span>
+            <span className="@max-[38rem]/table:hidden">What</span>
             <span>Title</span>
             <span className="text-right">When</span>
           </li>
         )}
         {d.history.length === 0 ? (
-          <li className={TABLE_EMPTY}>No recorded activity.</li>
+          <li className={TABLE_EMPTY}>Nothing yet.</li>
         ) : (
           d.history.map((h, i) => (
             <li key={`${h.title}-${String(i)}`} className={cn(FEED_GRID, TABLE_ROW)}>
@@ -276,7 +252,7 @@ function LatelyTable({ f }: { f: ArrFacts }) {
               </span>
               <div className="min-w-0">
                 <p className={cn('m-0 truncate text-foreground', WRAP_PHONE)} title={h.title}>
-                  {h.title}
+                  {h.title.split('/').at(-1)}
                 </p>
                 <p className={cn(PHONE_SUB, 'first-letter:uppercase', EVENT_INK[h.tone])}>
                   {h.event}

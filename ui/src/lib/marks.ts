@@ -12,10 +12,12 @@ const RUNS: Record<string, string> = {
   logging: 'loki',
   monitoring: 'grafana',
   'proton-bridge': 'proton-mail',
+  calibre: 'calibre-web',
   downloads: 'qbittorrent',
   registry: 'zot',
   tv: 'jellyfin',
   'wg-easy': 'wireguard',
+  whatsapp: 'matrix',
 }
 
 const FILES = new Map(

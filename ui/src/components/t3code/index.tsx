@@ -13,11 +13,10 @@ import type { T3CodeData } from '../../lib/dashboard/t3code'
 import { DASH, num } from '../../lib/format'
 import { Ago } from '../ago'
 import { LogBoard } from '../logs'
-import { OutIcon } from '../out-icon'
 import { Changelog } from '../release-notes'
-import { ServiceHead } from '../service-head'
-import { CAPTION, EMPTY, FOOT, NOTE } from '../tokens'
-import { Button } from '../ui/button'
+import { In } from '../service/parts'
+import { Open, ServiceHead } from '../service-head'
+import { CAPTION, EMPTY, FOOT } from '../tokens'
 import { BoardGrid, Stat, StatStrip } from '../viz'
 import { DevicesBoard } from './devices'
 import {
@@ -45,12 +44,14 @@ export function T3CodeView({ data }: { data: T3CodeData }) {
       <ReadingNotice f={f} />
       <T3Stats f={f} />
 
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-11">
         <ThreadsBoard f={f} />
         <DevicesBoard f={f} />
         <BoardGrid>
-          <T3UpdateBoard f={f} />
           <ProjectsBoard f={f} />
+          <In part="changed">
+            <T3UpdateBoard f={f} />
+          </In>
           <T3Releases f={f} verdict={verdict} />
           <T3Logs />
         </BoardGrid>
@@ -100,11 +101,7 @@ function T3Head({ f, verdict, restart }: { f: T3Facts; verdict: Verdict; restart
       actions={
         <>
           <RestartButton r={restart} pending={pending} />
-          <Button asChild variant="outline" size="sm">
-            <a href={data.url} target="_blank" rel="noreferrer">
-              <OutIcon /> Open
-            </a>
-          </Button>
+          <Open name="T3 Code" href={data.url} />
         </>
       }
     />
@@ -151,7 +148,7 @@ function T3Stats({ f }: { f: T3Facts }) {
   // The server answered but the helper's own session could not list: the
   // counts would be zeros that mean "not asked".
   const listed = live !== null && live.reader
-  const unlisted = why ?? 'could not list'
+  const unlisted = why ?? 'Could not be read'
   const people = live?.devices.filter((d) => !isBot(d)) ?? []
   const connected = people.filter((d) => d.connected).length
   const full = people.filter((d) => d.fullAccess).length
@@ -160,7 +157,7 @@ function T3Stats({ f }: { f: T3Facts }) {
       <Stat
         label="Projects"
         value={listed ? live.counts.projects : DASH}
-        sub={listed ? 'workspaces it can open' : unlisted}
+        sub={listed ? 'It can open' : unlisted}
       />
       <Stat
         label="Threads"
@@ -169,14 +166,14 @@ function T3Stats({ f }: { f: T3Facts }) {
           !listed
             ? unlisted
             : live.counts.failed > 0
-              ? `${num(live.counts.failed)} failed · ${num(live.counts.archived)} archived`
+              ? `${num(live.counts.failed)} failed, ${num(live.counts.archived)} archived`
               : `${num(live.counts.archived)} archived`
         }
       />
       <Stat
         label="Running now"
         value={listed ? live.counts.running : DASH}
-        sub={listed ? 'agents mid-turn' : unlisted}
+        sub={listed ? 'Agents at work' : unlisted}
         title="Threads with an agent run in progress that is not waiting on anyone."
       />
       <Stat
@@ -184,7 +181,7 @@ function T3Stats({ f }: { f: T3Facts }) {
         value={listed ? live.counts.waiting : DASH}
         // The one number here that is a request: an agent stopped until answered.
         tone={listed && live.counts.waiting > 0 ? 'warn' : undefined}
-        sub={listed ? 'stopped for an answer' : unlisted}
+        sub={listed ? 'Stopped for an answer' : unlisted}
         title="Threads whose agent asked for an approval or an answer and is stopped until it gets one."
       />
       <Stat
@@ -194,7 +191,7 @@ function T3Stats({ f }: { f: T3Facts }) {
           live === null
             ? why
             : full > 0
-              ? `${num(connected)} connected · ${num(full)} full access`
+              ? `${num(connected)} connected, ${num(full)} can do all`
               : `${num(connected)} connected`
         }
         title="Sessions held by people’s devices. The box’s own helper sessions are listed below and not counted."
@@ -204,7 +201,7 @@ function T3Stats({ f }: { f: T3Facts }) {
         value={live === null ? DASH : live.pendingPairings}
         // An unspent link is a way in for whoever holds it.
         tone={live !== null && live.pendingPairings > 0 ? 'warn' : undefined}
-        sub={live === null ? why : 'unspent'}
+        sub={live === null ? why : 'Not used yet'}
         title="One-time pairing links that were made and not used yet. Each pairs one more device."
       />
     </StatStrip>
@@ -215,8 +212,7 @@ function T3Releases({ f, verdict }: { f: T3Facts; verdict: Verdict }) {
   return (
     <Changelog
       gap={f.data.gap}
-      span={6}
-      aside={<span className={NOTE}>pingdotgg/t3code</span>}
+      span={12}
       foot={
         <>
           <p className={FOOT}>

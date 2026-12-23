@@ -17,7 +17,7 @@ export function BridgeBoard({ report }: { report: BridgeReport }) {
       ? [
           ...(s.online === null
             ? []
-            : [{ k: 'Proton', v: s.online ? 'reachable' : <Chip tone="bad">unreachable</Chip> }]),
+            : [{ k: 'Proton', v: s.online ? 'Answers' : <Chip tone="bad">Does not answer</Chip> }]),
           ...listener('IMAP', s.imap),
           ...listener('SMTP', s.smtp),
           { k: 'Started', v: <Ago at={s.startedAt} /> },
@@ -28,7 +28,7 @@ export function BridgeBoard({ report }: { report: BridgeReport }) {
   if (rows.length === 0) return null
 
   return (
-    <Board title="Bridge" span={4} spanMd={12}>
+    <Board title="Bridge" span={12}>
       {/* Short readings, so they sit two or three to a line rather than one
           per line: the board then stands as tall as the account beside it. */}
       <Facts rows={rows} />
@@ -48,14 +48,14 @@ function listener(k: string, l: BridgeStatus['imap']): Row[] {
       k,
       v: (
         <>
-          <span className={MONO}>{l.port}</span> · {l.ssl ? 'SSL' : 'STARTTLS'}
+          <span className={MONO}>{l.port}</span>, {l.ssl ? 'SSL' : 'STARTTLS'}
         </>
       ),
     },
   ]
 }
 
-const onOff = (v: boolean): string => (v ? 'on' : 'off')
+const onOff = (v: boolean): string => (v ? 'On' : 'Off')
 
 /** Each setting Bridge answered for, in the words its own settings use. */
 function settingRows(x: BridgeSettings): Row[] {
@@ -63,7 +63,7 @@ function settingRows(x: BridgeSettings): Row[] {
   if (x.keychain !== undefined)
     rows.push({ k: 'Keychain', v: <span className={MONO}>{x.keychain}</span> })
   if (x.allMailVisible !== undefined)
-    rows.push({ k: 'All Mail folder', v: x.allMailVisible ? 'shown' : 'hidden' })
+    rows.push({ k: 'All Mail folder', v: x.allMailVisible ? 'Shown' : 'Hidden' })
   if (x.alternativeRouting !== undefined)
     rows.push({ k: 'Alternative routing', v: onOff(x.alternativeRouting) })
   if (x.telemetryDisabled !== undefined)
@@ -93,7 +93,7 @@ export function SettingsBoard({ status: s }: { status: BridgeStatus }) {
       aside={
         s.disk === null ? undefined : (
           <span className={NOTE}>
-            sizes read <Ago at={s.disk.measuredAt} />
+            Sizes read <Ago at={s.disk.measuredAt} />
           </span>
         )
       }

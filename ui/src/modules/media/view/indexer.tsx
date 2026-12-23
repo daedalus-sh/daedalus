@@ -48,7 +48,6 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
         logo="/icon-prowlarr.svg"
         name="Prowlarr"
         version={d.version}
-        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v1/system/status')}
         lede={
@@ -75,7 +74,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
           title="Indexers"
           note={
             <>
-              {num(d.counts.enabled)} enabled
+              {num(d.counts.enabled)} on
               {(d.counts.disabled ?? 0) > 0 && ` · ${num(d.counts.disabled)} off`}
             </>
           }
@@ -91,15 +90,15 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
             {d.indexers.length > 0 && (
               <li aria-hidden="true" className={cn(IDX_GRID, TABLE_HEAD)}>
                 <span>Indexer</span>
-                <span className={WIDE}>Protocol</span>
+                <span className={WIDE}>Kind</span>
                 <span className="text-right">Queries</span>
                 <span className={cn(MID, 'text-right')}>Grabs</span>
-                <span className={cn(WIDE, 'text-right')}>Response, ms</span>
+                <span className={cn(WIDE, 'text-right')}>Answers in</span>
                 <span className={cn(MID, 'text-right')}>Failed</span>
               </li>
             )}
             {d.indexers.length === 0 ? (
-              <li className={TABLE_EMPTY}>No indexer statistics.</li>
+              <li className={TABLE_EMPTY}>No figures yet.</li>
             ) : (
               d.indexers.map((i) => <IndexerRow key={i.name} i={i} max={maxQueries} />)
             )}
@@ -144,13 +143,13 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
       <div className="min-w-0">
         <span className="flex min-w-0 items-center gap-2">
           <span className={cn(CELL_NAME, WRAP_PHONE)}>{i.name}</span>
-          {!i.enabled && <Chip>disabled</Chip>}
+          {!i.enabled && <Chip>Off</Chip>}
           {failing && (
             <Chip
               tone="warn"
               title={`${String(i.failedQueries)} of ${String(i.queries)} queries failed`}
             >
-              failing
+              Failing
             </Chip>
           )}
         </span>
@@ -165,7 +164,9 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
             .join(' · ')}
         </p>
       </div>
-      <span className={cn(CELL_QUIET, WIDE)}>{i.protocol}</span>
+      <span className={cn(CELL_QUIET, WIDE)}>
+        {i.protocol.charAt(0).toUpperCase() + i.protocol.slice(1)}
+      </span>
       <span className="flex min-w-0 items-center gap-3">
         <Progress pct={(i.queries / max) * 100} className="min-w-8 flex-1" />
         <span className="w-12 flex-none text-right text-foreground tabular-nums">
@@ -173,7 +174,9 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
         </span>
       </span>
       <span className={cn(NUM, MID)}>{num(i.grabs)}</span>
-      <span className={cn(NUM, WIDE)}>{i.responseMs === null ? '' : num(i.responseMs)}</span>
+      <span className={cn(NUM, WIDE)}>
+        {i.responseMs === null ? '' : `${num(i.responseMs)} ms`}
+      </span>
       <span className={cn(NUM, MID, i.failedQueries > 0 && 'text-danger-ink')}>
         {i.failedQueries > 0 ? num(i.failedQueries) : ''}
       </span>

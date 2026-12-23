@@ -35,6 +35,8 @@ const REQ_GRID = cn(
 )
 const WIDE = '@max-[38rem]/table:hidden'
 
+const sayStatus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** Available is where every request ends up: quiet. In progress is plain ink; a request that needs somebody is a chip. */
 function RequestStatus({
   status,
@@ -43,11 +45,12 @@ function RequestStatus({
   status: string
   tone: Data['seerr']['requests'][number]['tone']
 }) {
-  if (tone === 'ok' || tone === 'muted') return <span className={CELL_QUIET}>{status}</span>
-  if (tone === 'info') return <span className="text-note text-foreground">{status}</span>
+  if (tone === 'ok' || tone === 'muted')
+    return <span className={CELL_QUIET}>{sayStatus(status)}</span>
+  if (tone === 'info') return <span className="text-note text-foreground">{sayStatus(status)}</span>
   return (
     <span>
-      <Chip tone={tone}>{status}</Chip>
+      <Chip tone={tone}>{sayStatus(status)}</Chip>
     </span>
   )
 }
@@ -76,8 +79,8 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
 
       <BoardGrid>
         <TableSection
-          title="Recent requests"
-          note={`${num(counts.total)} all time`}
+          title="Asked for lately"
+          aside={`${num(counts.total)} in all`}
           foot={
             <p className={FOOT}>
               Titles are looked up per request: a request record carries a TMDB id and nothing else,
@@ -89,14 +92,14 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
             {d.requests.length > 0 && (
               <li aria-hidden="true" className={cn(REQ_GRID, TABLE_HEAD)}>
                 <span>Title</span>
-                <span>Status</span>
+                <span>State</span>
                 <span className={WIDE}>Kind</span>
                 <span className={WIDE}>Asked by</span>
                 <span className="text-right">Asked</span>
               </li>
             )}
             {d.requests.length === 0 ? (
-              <li className={TABLE_EMPTY}>Nothing has been requested.</li>
+              <li className={TABLE_EMPTY}>Nothing yet.</li>
             ) : (
               d.requests.map((r, i) => (
                 <li key={`${r.title}-${String(i)}`} className={cn(REQ_GRID, TABLE_ROW)}>
@@ -105,13 +108,11 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
                       {r.title}
                     </span>
                     <p className={PHONE_SUB}>
-                      {r.kind === 'tv' ? 'series' : 'film'} · {r.by}
+                      {r.kind === 'tv' ? 'Show' : 'Film'} · {r.by}
                     </p>
                   </div>
                   <RequestStatus status={r.status} tone={r.tone} />
-                  <span className={cn(CELL_QUIET, WIDE)}>
-                    {r.kind === 'tv' ? 'series' : 'film'}
-                  </span>
+                  <span className={cn(CELL_QUIET, WIDE)}>{r.kind === 'tv' ? 'Show' : 'Film'}</span>
                   <span className={cn(CELL_QUIET, WIDE, 'truncate')}>{r.by}</span>
                   <span className={cn(CELL_QUIET, 'whitespace-nowrap text-right')}>
                     {daysAgo(r.ageDays)}
@@ -126,25 +127,25 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           <Measures
             items={[
               {
-                k: 'Pending',
+                k: 'Waiting for you',
                 v: num(counts.pending),
                 tone: (counts.pending ?? 0) > 0 ? 'warn' : undefined,
               },
               { k: 'Approved', v: num(counts.approved) },
-              { k: 'Processing', v: num(counts.processing) },
-              { k: 'Available', v: num(counts.available) },
+              { k: 'On their way', v: num(counts.processing) },
+              { k: 'Here', v: num(counts.available) },
               { k: 'Declined', v: num(counts.declined) },
             ]}
           />
           <p className={FOOT}>
-            Pending is the only one that needs a person: everything else is either the machinery
-            working or a decision already taken.
+            Waiting for you is the only one that needs a person: everything else is either the
+            machinery working or a decision already taken.
           </p>
         </Board>
 
         <Board title="Who asks" span={6}>
           {d.people.length === 0 ? (
-            <p className={EMPTY}>no requests yet</p>
+            <p className={EMPTY}>Nobody yet.</p>
           ) : (
             <ul className={`${LIST} gap-0.5`}>
               {d.people.map((p) => (
@@ -165,7 +166,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           span={12}
           aside={
             d.selfBehind !== null && d.selfBehind > 0 ? (
-              <span className={NOTE}>{num(d.selfBehind)} commits behind, it says</span>
+              <span className={NOTE}>{num(d.selfBehind)} changes behind, it says</span>
             ) : (
               <span className={NOTE}>github</span>
             )

@@ -1,175 +1,214 @@
-import { cn } from '../../lib/cn'
-import { DASH, num } from '../../lib/format'
+import { Link } from '@tanstack/react-router'
+import { buildDurationMs, isOpenBuild } from '../../lib/build-display'
+import { ms, num } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
-import { ExplainToggle } from '../explain'
-import { SECTION_TITLE } from '../table'
-import { Board, BoardGrid, Stat, StatStrip } from '../viz'
-import { DeploymentBoard, PreviewBoard, WorkspaceBoard } from './overview-boards'
+import { Ago } from '../ago'
+import { NoRows } from '../home/rows'
+import { DETAIL_ROW, Detail, DetailRow, Details } from '../service/detail'
+import { useCopies, useHealth } from '../service/health'
+import { appTo } from '../shell/open'
+import { Chip, Dot, Spark } from '../viz'
+import { buildDot, buildSays, liveBuild, useBuilds } from './build-words'
+import { DetectionLine } from './builds'
+import { CommitTitle } from './commit-title'
 import type { AppRecord, LoaderData } from './shared'
 
-export function Overview({
-  app,
-  status,
-  lastDeploy,
-  pullBroken,
-  deployShot,
-  repo,
-  workspace,
-  workspaceRoot,
-  d,
-}: {
-  app: AppRecord
-  status: NonNullable<LoaderData>['status']
-  lastDeploy: NonNullable<LoaderData>['lastDeploy']
-  pullBroken: NonNullable<LoaderData>['pullBroken']
-  deployShot: NonNullable<LoaderData>['deployShot']
-  repo: NonNullable<LoaderData>['repo']
-  workspace: NonNullable<LoaderData>['workspace']
-  workspaceRoot: NonNullable<LoaderData>['workspaceRoot']
-  d: Extract<AppTabData, { kind: 'overview' }>
-}) {
-  // `notes` is jsonb, so the database can hand back anything — an array, a
-  // nested object, a number. Rendering an unexpected value throws
-  // "Objects are not valid as a React child" and takes down the WHOLE page,
-  // which is precisely the page you would use to fix the bad record. Coerce
-  // to string pairs and keep going; a mangled note shows as text, not a 500.
-  const notes: [string, string][] = Object.entries(
-    (app.notes ?? {}) as Record<string, unknown>,
-  ).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])
+type Data = Extract<AppTabData, { kind: 'overview' }>
+type Frame = NonNullable<LoaderData>
 
-  const healthy = status?.healthy ?? null
-  const oomKills = d.resources.oomKills
-  const oom = oomKills !== null && oomKills > 0
-  const span = deployShot === null ? 6 : 4
-
+/** An app's first page: its last changes, how it does, what it uses this minute, and how it is built. */
+export function Overview({ frame, d }: { frame: Frame; d: Data }) {
+  const { app } = frame
+  // `notes` is what the registry holds, whatever its shape: a mangled one shows as text.
+  const notes = Object.entries((app.notes ?? {}) as Record<string, unknown>).map(
+    ([k, v]): [string, string] => [k, typeof v === 'string' ? v : JSON.stringify(v)],
+  )
   return (
-    <>
-      {/* The page's one focal reading: six numbers in the order you would ask
-          them — is it up, is anyone using it, what is it costing, is it being
-          noisy. Their working folds behind the ⓘ rather than sitting under the
-          strip as a paragraph nobody reads twice. */}
-      <h2 className={cn(SECTION_TITLE, 'mt-0 gap-x-1')}>
-        Last hour
-        <ExplainToggle
-          className="-my-1 inline-flex"
-          content={
-            <p>
-              CPU and memory come from cgroup v2 at 60-second resolution. Memory is{' '}
-              <code>memory.current</code>, which counts page cache, so an app doing file I/O sits at
-              its limit and is fine. The signal that a cap is too tight is the OOM counter moving.
-            </p>
-          }
-        />
-      </h2>
-      <StatStrip>
-        {/* The probe, not the container state — the head above already
-            carries running/stopped. Only a failing probe takes a colour:
-            "ok" is the norm and reads in plain ink. */}
-        <Stat
-          label="Health"
-          value={healthy === null ? 'not probed' : healthy ? 'ok' : 'failing'}
-          tone={healthy === false ? 'bad' : healthy === null ? 'muted' : undefined}
-          sub={status?.containerUp === false ? 'container down' : 'probed every 60s'}
-          title={`gatus probes ${app.authHealthPath ?? '/'} from outside every 60s. Container liveness: ${fmtBool(status?.containerUp)}.`}
-        />
-        <Stat
-          label="Requests"
-          value={status?.rpm === null || !status ? DASH : status.rpm.toFixed(1)}
-          unit="/min"
-          tone={status?.rpm === null || !status ? 'muted' : undefined}
-          spark={status?.spark ?? []}
-          sub="last hour"
-        />
-        <Stat
-          label="CPU"
-          value={d.resources.cpu.used === null ? DASH : d.resources.cpu.used.toFixed(2)}
-          unit={d.resources.cpu.limit === null ? 'cores' : `of ${String(d.resources.cpu.limit)}`}
-          spark={d.resources.cpu.spark}
-          tone={d.resources.cpu.used === null ? 'muted' : undefined}
-          title="cgroup v2, 60-second resolution"
-        />
-        <Stat
-          label="Memory"
-          value={d.resources.memory.used === null ? DASH : fmtMb(d.resources.memory.used)}
-          unit={d.resources.memory.limit === null ? 'MB' : `of ${fmtMb(d.resources.memory.limit)}`}
-          spark={d.resources.memory.spark}
-          tone={d.resources.memory.used === null ? 'muted' : undefined}
-          title="memory.current counts page cache: an app doing file I/O sits at its limit and is fine"
-        />
-        <Stat
-          label="Processes"
-          value={d.resources.pids.used === null ? DASH : String(d.resources.pids.used)}
-          unit={d.resources.pids.limit === null ? '' : `of ${String(d.resources.pids.limit)}`}
-          // The OOM counter is the one reading here that can be a fault,
-          // so it is the one allowed to take a colour — and it replaces
-          // the caption rather than sitting beside it, because "no OOM
-          // kills" is not news and "3 OOM kills" is.
-          tone={oom ? 'bad' : d.resources.pids.used === null ? 'muted' : undefined}
-          sub={oom ? `${String(oomKills)} OOM kill${oomKills === 1 ? '' : 's'}` : 'no OOM kills'}
-        />
-        <Stat
-          label="Logs"
-          value={d.logs1h === null ? DASH : d.logs1h.toLocaleString('en-US')}
-          tone={d.logs1h === null ? 'muted' : undefined}
-          unit="/hour"
-          sub="shipped to Loki"
-        />
-      </StatStrip>
-
-      <div className="mt-6">
-        <BoardGrid>
-          {/* Three boards of one height when there is a picture of the last
-            deploy: the picture fills its board, so it never leaves the tall/
-            short pair the two fact lists used to make beside it. */}
-          {deployShot !== null && (
-            <PreviewBoard name={app.name} shot={deployShot} lastDeploy={lastDeploy} />
-          )}
-          <DeploymentBoard
-            app={app}
-            withLastDeploy={deployShot === null}
-            lastDeploy={lastDeploy}
-            pullBroken={pullBroken}
-            build={d.build}
-            span={span}
-          />
-          {/* No Database, Access or VPN boards here: each is a section in
-            the app rail with a fuller page, and the overview repeating their
-            facts was the rail's list restated as cards. */}
-          <WorkspaceBoard
-            repo={repo}
-            workspace={workspace}
-            workspaceRoot={workspaceRoot}
-            span={span}
-            loneOnTablet={deployShot !== null}
-          />
-
-          {notes.length > 0 && (
-            <Board title="Why it is configured this way" span={12}>
-              {/* Columns rather than one stack: these are several short
-                rationales, not one long document, and full-width paragraphs in
-                a 12-span board leave most of the row empty. */}
-              <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] gap-x-7 gap-y-4">
-                {notes.map(([k, v]) => (
-                  <div key={k} className="min-w-0">
-                    <dt className="text-note font-semibold text-muted-foreground">{k}</dt>
-                    <dd className="mt-1 mr-0 mb-0 ml-0 text-ui text-subdued">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Board>
-          )}
-        </BoardGrid>
-      </div>
-    </>
+    <Details>
+      {app.sourceMode !== 'local' && <Changed app={app} />}
+      <How app={app} status={frame.status} logs1h={d.logs1h} />
+      <Uses r={d.resources} status={frame.status} />
+      {d.build !== null && (
+        <Detail title="Built with">
+          <div className="py-2.5">
+            <DetectionLine app={app.name} build={d.build} />
+          </div>
+        </Detail>
+      )}
+      {notes.length > 0 && (
+        <Detail title="Why it is like this">
+          {notes.map(([k, v]) => (
+            <div key={k} className="border-border border-t py-2.5 first:border-t-0">
+              <h3 className="m-0 font-semibold text-body">{k}</h3>
+              <p className="mt-0.5 mb-0 max-w-[44rem] text-muted-foreground text-ui">{v}</p>
+            </div>
+          ))}
+        </Detail>
+      )}
+    </Details>
   )
 }
 
-function fmtBool(v: boolean | null | undefined): string {
-  if (v === null || v === undefined) return 'no data'
-  return v ? 'yes' : 'no'
+function Changed({ app }: { app: AppRecord }) {
+  const { value } = useBuilds(app.name)
+  const live = value === null ? undefined : liveBuild(value)
+  return (
+    <Detail title="What changed" to={appTo(app.name, 'deployments')} all="Every build">
+      {value === null ? (
+        <NoRows failed={false} />
+      ) : value.length === 0 ? (
+        <DetailRow k="Nothing was built yet">{null}</DetailRow>
+      ) : (
+        value.slice(0, 3).map((b) => {
+          const took = isOpenBuild(b.state) ? null : buildDurationMs(b, 0)
+          return (
+            <Link
+              key={b.id}
+              to="/apps/$name/builds/$id"
+              params={{ name: app.name, id: b.id }}
+              className={`${DETAIL_ROW} text-foreground no-underline hover:underline`}
+              title={took === null ? undefined : `Built in ${ms(took)}`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">
+                  <CommitTitle app={app.name} sha={b.sha} />
+                </span>
+                {b === live && <Chip>Live</Chip>}
+                {b.state !== 'succeeded' && (
+                  <span className="inline-flex flex-none items-center gap-2 text-muted-foreground text-ui">
+                    <Dot state={buildDot(b.state)} />
+                    {buildSays(b.state)}
+                  </span>
+                )}
+              </span>
+              <span className="flex-none text-muted-foreground">
+                <Ago at={b.createdAt} />
+              </span>
+            </Link>
+          )
+        })
+      )}
+    </Detail>
+  )
 }
 
-/** Bytes → whole MB. MiB, matching what --memory takes and cgroup enforces. */
-function fmtMb(bytes: number): string {
-  return num(Math.round(bytes / (1024 * 1024)))
+function How({
+  app,
+  status,
+  logs1h,
+}: {
+  app: AppRecord
+  status: Frame['status']
+  logs1h: number | null
+}) {
+  const health = useHealth({
+    probe: app.stage === 'off' ? null : app.name,
+    containers: [`app-${app.name}`],
+  })
+  const copies = useCopies().value?.services.find(
+    (c) => c.owner.kind === 'app' && c.owner.id === app.name,
+  )
+  const answers = (health.value?.hours.answers ?? []).filter((n) => n !== null)
+  const last = answers.at(-1)
+  return (
+    <Detail title="Health" to={appTo(app.name, 'health')} all="All of it">
+      <DetailRow
+        k={
+          <span className="inline-flex items-center gap-2.5">
+            <Dot
+              state={status?.healthy === false || status?.containerUp === false ? 'bad' : 'ok'}
+            />
+            {status?.containerUp === false
+              ? 'Stopped'
+              : status?.healthy === false
+                ? 'Not answering'
+                : status?.healthy === true
+                  ? 'Running'
+                  : 'Running, nobody asks it whether it is up'}
+          </span>
+        }
+      >
+        {health.value?.says ?? ''}
+      </DetailRow>
+      {copies !== undefined && (
+        <DetailRow k="Last copy">
+          {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}
+        </DetailRow>
+      )}
+      {last !== undefined && (
+        <DetailRow k="Answers in">
+          <span className="inline-flex items-center gap-3">
+            <Spark values={answers} tone="muted" width={120} height={20} />
+            {ms(last)}
+          </span>
+        </DetailRow>
+      )}
+      <Link
+        {...appTo(app.name, 'logs')}
+        activeProps={{}}
+        className={`${DETAIL_ROW} text-foreground no-underline hover:underline`}
+      >
+        <span>Lines in its log this hour</span>
+        <span className="text-muted-foreground tabular-nums">{num(logs1h)}</span>
+      </Link>
+    </Detail>
+  )
+}
+
+const mb = (n: number) => `${num(Math.round(n / (1024 * 1024)))} MB`
+const of = (used: string, limit: string | null) => (limit === null ? used : `${used} of ${limit}`)
+
+/** What it uses, and how much it may. */
+function Uses({ r, status }: { r: Data['resources']; status: Frame['status'] }) {
+  const killed = r.oomKills ?? 0
+  return (
+    <Detail title="Uses now">
+      <DetailRow k="Requests">
+        <Reading spark={status?.spark ?? []}>
+          {status?.rpm == null ? 'Not known' : `${status.rpm.toFixed(1)} a minute`}
+        </Reading>
+      </DetailRow>
+      <DetailRow k="Processor">
+        <Reading spark={r.cpu.spark}>
+          {r.cpu.used === null
+            ? 'Not known'
+            : of(
+                `${r.cpu.used.toFixed(2)}${r.cpu.limit === null ? ' cores' : ''}`,
+                r.cpu.limit === null ? null : `${String(r.cpu.limit)} cores`,
+              )}
+        </Reading>
+      </DetailRow>
+      <DetailRow
+        k="Memory"
+        title="Files it has read count too, so an app that works with files sits at its limit and is fine."
+      >
+        <Reading spark={r.memory.spark}>
+          {r.memory.used === null
+            ? 'Not known'
+            : of(mb(r.memory.used), r.memory.limit === null ? null : mb(r.memory.limit))}
+        </Reading>
+      </DetailRow>
+      <DetailRow k="Processes">
+        {r.pids.used === null
+          ? 'Not known'
+          : of(String(r.pids.used), r.pids.limit === null ? null : String(r.pids.limit))}
+      </DetailRow>
+      {killed > 0 && (
+        <DetailRow k="Stopped for using too much memory">
+          <span className="font-semibold text-danger-ink">
+            {killed === 1 ? 'Once' : `${String(killed)} times`}
+          </span>
+        </DetailRow>
+      )}
+    </Detail>
+  )
+}
+
+function Reading({ spark, children }: { spark: number[]; children: string }) {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <Spark values={spark} tone="muted" width={120} height={20} />
+      {children}
+    </span>
+  )
 }

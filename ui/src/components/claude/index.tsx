@@ -22,11 +22,13 @@ import { LogBoard } from '../logs'
 import { OutIcon } from '../out-icon'
 import { useNow } from '../poll'
 import { Changelog } from '../release-notes'
+import { In } from '../service/parts'
 import { ServiceHead } from '../service-head'
 import { CAPTION, EMPTY, FOOT, MONO, NOTE } from '../tokens'
 import { Button } from '../ui/button'
-import { BoardGrid, Chip, Stat, StatStrip } from '../viz'
+import { Board, BoardGrid, Chip, Stat, StatStrip } from '../viz'
 import { ConnectionBoard } from './connection-board'
+import { UpdateClaudeCodeControl } from './controls/update-claude-code'
 import { RemoteControlBoard } from './remote-control-board'
 import { RosterBoard } from './roster/board'
 import { SignInBoard } from './sign-in-board'
@@ -59,20 +61,6 @@ export function ClaudeView({ data }: { data: ClaudeData }) {
       <ClaudeStats data={data} live={live} />
 
       <BoardGrid>
-        <RemoteControlBoard data={data} live={live} />
-
-        {/* Sign-in beside the releases: the two short boards share a row. */}
-        <SignInBoard credentials={facts.credentials} reporting={data.reporting} />
-
-        <ClaudeReleases gap={data.gap} note={verdict.note} />
-
-        {/* The link's history is a feed, so a table under its own heading. */}
-        {data.logState === 'unavailable' || data.logState === 'disabled' ? (
-          <p className={EMPTY}>Connection history is {data.logState}.</p>
-        ) : (
-          <ConnectionBoard events={data.events} />
-        )}
-
         {/* The reason to open this page, so it sits where the attention goes
             rather than at the foot. It is the page's only list of sessions:
             the connected ones are its `alive` rows. */}
@@ -84,6 +72,31 @@ export function ClaudeView({ data }: { data: ClaudeData }) {
           missing={data.rosterMissing}
           errors={data.rosterErrors}
         />
+
+        <RemoteControlBoard data={data} live={live} />
+
+        <SignInBoard credentials={facts.credentials} reporting={data.reporting} />
+
+        <In part="changed">
+          <Board title="Update" span={12}>
+            <UpdateClaudeCodeControl
+              pinned={facts.cli.version}
+              latest={data.gap.latest}
+              behind={data.gap.behind.length}
+            />
+          </Board>
+        </In>
+
+        <ClaudeReleases gap={data.gap} note={verdict.note} />
+
+        {/* The link's history is a feed, so a table under its own heading. */}
+        <In part="health">
+          {data.logState === 'unavailable' || data.logState === 'disabled' ? (
+            <p className={EMPTY}>Connection history is {data.logState}.</p>
+          ) : (
+            <ConnectionBoard events={data.events} />
+          )}
+        </In>
 
         <RemoteControlLogs />
       </BoardGrid>
@@ -100,9 +113,7 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       logo="/icon-claude.svg"
       name="Claude Code"
       version={facts.remote.version ?? facts.cli.version}
-      versionNote={
-        facts.remote.version === null ? 'from the flake' : 'reported by the remote-control server'
-      }
+      versionNote={facts.remote.version === null ? 'Installed' : 'Running now'}
       verdict={{ label: verdict.label, tone: verdict.tone }}
       compare={[
         {
@@ -132,12 +143,15 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
           so every number here is the controller's report or the server's log.
         </>
       }
-      actions={
-        envId === null ? (
+      state={
+        envId === null && (
           <Chip tone={up || !data.reporting ? 'muted' : 'bad'}>
-            {up ? 'no environment yet' : data.reporting ? 'not running' : 'no report'}
+            {up ? 'No address yet' : data.reporting ? 'Not running' : 'No report'}
           </Chip>
-        ) : (
+        )
+      }
+      actions={
+        envId !== null && (
           <Button asChild variant="outline" size="sm">
             <a
               href={`https://claude.ai/code?environment=${envId}`}
@@ -171,12 +185,12 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
     <StatStrip>
       <Stat
         label="Server"
-        value={up ? 'up' : text(facts.server.state)}
+        value={up ? 'Running' : text(facts.server.state)}
         tone={up ? undefined : data.reporting ? 'bad' : 'muted'}
         sub={
           facts.server.startedAt === null || now === null
             ? undefined
-            : `${duration((now - facts.server.startedAt) / 1000)} without a restart`
+            : `For ${duration((now - facts.server.startedAt) / 1000)}`
         }
         title="The controller's report on its daedalus-claude-rc unit."
       />
@@ -185,22 +199,22 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
         value={live}
         sub={
           facts.remote.max_sessions === null
-            ? 'connected now'
-            : `of ${num(facts.remote.max_sessions)}`
+            ? 'Connected now'
+            : `Of ${num(facts.remote.max_sessions)}`
         }
         title="Session processes alive right now, not sessions this server has ever served."
       />
       <Stat
-        label="Drops"
+        label="Lost the line"
         value={data.logState === 'unavailable' || data.logState === 'disabled' ? '—' : data.drops}
         // A drop is not a fault: the server reconnects by itself and the
         // session survives. It is a fault only if it is CLIMBING, which is
         // what a count over a fortnight is for.
         tone={data.drops > 40 ? 'warn' : undefined}
-        sub="reconnect attempts, 14d"
+        sub="In 14 days"
       />
       <Stat
-        label="Login"
+        label="Sign-in lasts"
         value={refreshAt === null ? DASH : <Until at={refreshAt} />}
         // Six days out is the point at which the fix (SSH in, `/login`,
         // restart the unit) stops being a thing you can do at leisure.
@@ -209,10 +223,10 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
         }
         sub={
           refreshAt !== null
-            ? 'until re-login'
+            ? 'Until you sign in again'
             : data.reporting
-              ? 'no credentials found'
-              : 'no report'
+              ? 'No sign-in found'
+              : 'No report'
         }
       />
     </StatStrip>
@@ -223,7 +237,7 @@ function ClaudeReleases({ gap, note }: { gap: VersionGap; note: string }) {
   return (
     <Changelog
       gap={gap}
-      span={6}
+      span={12}
       aside={<span className={NOTE}>anthropics/claude-code</span>}
       foot={
         <>

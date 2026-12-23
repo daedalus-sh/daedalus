@@ -1,9 +1,9 @@
 import { DAY_TIME, LocalTime } from '@daedalus/ui/components/ago'
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '@daedalus/ui/components/modules/parts'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { ReleaseNotes, UpgradeChain } from '@daedalus/ui/components/release-notes'
-import { ServiceHead } from '@daedalus/ui/components/service-head'
+import { In } from '@daedalus/ui/components/service/parts'
+import { Open, ServiceHead } from '@daedalus/ui/components/service-head'
 import {
   CELL_QUIET,
   TABLE,
@@ -14,11 +14,10 @@ import {
 } from '@daedalus/ui/components/table'
 import { TableSection } from '@daedalus/ui/components/table-section'
 import { FOOT, MONO } from '@daedalus/ui/components/tokens'
-import { Button } from '@daedalus/ui/components/ui/button'
 import { BoardGrid, Chip, Stat, StatStrip } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import type { GamingData } from '@daedalus/ui/modules/gaming/data'
-import { EventsSection, Unknown } from '@daedalus/ui/modules/gaming/view/shared'
+import { EventsSection, NewerGame, Unknown } from '@daedalus/ui/modules/gaming/view/shared'
 import { FactorioVersionBoard } from './factorio-update'
 
 /**
@@ -56,36 +55,30 @@ export default function FactorioView({ data }: { data: Extract<GamingData, { tab
             inward.
           </>
         }
-        actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={factorio.adminUrl} target="_blank" rel="noreferrer">
-              Open server manager <OutIcon />
-            </a>
-          </Button>
-        }
+        actions={<Open name="its manager" href={factorio.adminUrl} />}
       />
 
       <StatStrip>
         <Stat
-          label="Game process"
-          value={live.game === null ? <Unknown /> : live.game}
+          label="The game"
+          value={live.game === null ? <Unknown /> : live.game === 'running' ? 'Running' : 'Stopped'}
           tone={live.game === 'stopped' ? 'warn' : undefined}
           sub={
             live.since === null ? (
-              'no log in 30 days'
+              'No log in 30 days'
             ) : (
               <>
-                since <LocalTime at={live.since} opts={DAY_TIME} />
+                Since <LocalTime at={live.since} opts={DAY_TIME} />
               </>
             )
           }
           title="The newest start/stop line in the server’s own log. The manager keeps running either way."
         />
         <Stat
-          label="Manager"
-          value={live.containerUp === null ? <Unknown /> : live.containerUp ? 'up' : 'down'}
+          label="Its manager"
+          value={live.containerUp === null ? <Unknown /> : live.containerUp ? 'Running' : 'Stopped'}
           tone={live.containerUp === false ? 'bad' : undefined}
-          sub="the ofsm container"
+          sub="Starts and stops the game"
         />
         {/* A count computed from an empty log and one computed from an
             unreachable Loki are the same array — only claim zero when the
@@ -99,19 +92,27 @@ export default function FactorioView({ data }: { data: Extract<GamingData, { tab
               events.filter((e) => e.kind === 'join').length
             )
           }
-          sub="last 30 days"
+          sub="In 30 days"
         />
       </StatStrip>
 
-      <BoardGrid>
-        <FactorioVersionBoard
-          installed={factorio.installed}
-          options={data.options}
-          gameRunning={live.game === null ? null : live.game === 'running'}
-          initialStatus={data.versionStatus}
-        />
+      {behind > 0 && factorio.stable !== null && (
+        <NewerGame id="factorio">
+          Factorio {factorio.stable} is out. Players on it cannot join {factorio.installed}.
+        </NewerGame>
+      )}
 
-        <Panel f={f} />
+      <BoardGrid>
+        <In part="changed">
+          <FactorioVersionBoard
+            installed={factorio.installed}
+            options={data.options}
+            gameRunning={live.game === null ? null : live.game === 'running'}
+            initialStatus={data.versionStatus}
+          />
+
+          <Panel f={f} />
+        </In>
 
         <ComingsAndGoingsSection f={f} />
 
@@ -170,9 +171,9 @@ const NEWS_GRID =
 function FromTheDevsSection({ f }: { f: FactorioFacts }) {
   const { news } = f
   return (
-    <TableSection title="From the devs" aside="factorio.com/blog" className={SECTION_SPAN[12]}>
+    <TableSection title="From its makers" aside="factorio.com/blog" className={SECTION_SPAN[12]}>
       {news.length === 0 ? (
-        <p className={TABLE_NONE}>could not read the feed</p>
+        <p className={TABLE_NONE}>The posts could not be read.</p>
       ) : (
         <ul className={TABLE}>
           <li className={cn(NEWS_GRID, TABLE_HEAD)}>
@@ -217,11 +218,11 @@ function ComingsAndGoingsSection({ f }: { f: FactorioFacts }) {
   return (
     <EventsSection
       events={f.events}
-      window="last 30 days"
+      window="Last 30 days"
       empty={
         f.data.logState === 'disabled' || f.data.logState === 'unavailable'
           ? 'Player history is unavailable.'
-          : 'nobody has joined this month'
+          : 'Nobody joined this month.'
       }
     >
       {/* Read from the log, as on Minecraft — see gameLines in data/factorio.ts. */}

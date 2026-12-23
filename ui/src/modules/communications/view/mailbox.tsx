@@ -32,7 +32,8 @@ function orderFolders(folders: BridgeFolder[]): Record<BridgeFolder['kind'], Bri
 }
 
 /** A folder's name as Proton shows it: without the `Folders/` or `Labels/` it is listed under. */
-const shortName = (name: string): string => name.replace(/^(?:Folders|Labels)\//, '')
+const shortName = (name: string): string =>
+  name === 'INBOX' ? 'Inbox' : name.replace(/^(?:Folders|Labels)\//, '')
 
 export function MailboxBoards({ mailbox: m, owner }: { mailbox: Mailbox; owner: string | null }) {
   return (
@@ -61,7 +62,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
     (best, d) => (best === null || d.received > best.received ? d : best),
     null,
   )
-  const atLeast = m.windowCapped ? 'at least ' : ''
+  const atLeast = m.windowCapped ? 'At least ' : ''
   return (
     <Board
       title={owner === null ? 'Mail per day' : `Mail per day, ${owner}`}
@@ -69,7 +70,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
       aside={
         m.error === null ? (
           <span className={NOTE}>
-            read <Ago at={m.readAt} />
+            Read <Ago at={m.readAt} />
           </span>
         ) : (
           <Chip tone="warn" title={m.error}>
@@ -112,7 +113,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
           </div>
           <p className={AXIS}>
             <span>{first}</span>
-            <span>by day of arrival</span>
+            <span>By the day it came</span>
             <span>{last}</span>
           </p>
         </>

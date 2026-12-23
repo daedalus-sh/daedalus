@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { LogBoard } from '../../../components/logs'
 import { Changelog } from '../../../components/release-notes'
 import {
@@ -11,39 +10,31 @@ import {
 } from '../../../components/service-head'
 import { Board, BoardGrid, Chip, Measures } from '../../../components/viz'
 import { num } from '../../../lib/format'
+import { withOptions } from '../../../lib/modules/tabs'
 import type { MediaData } from '../data'
-import { EMPTY, FOOT, MONO, NOTE, PROV, PROVS, ServiceBar, tone, VERSION_SNAPSHOT } from './shared'
+import { EMPTY, FOOT, MONO, NOTE, PROV, PROVS, VERSION_SNAPSHOT } from './shared'
 
 /* ── Cleanup: Cleanuparr, Janitorr ────────────────────────────────────── */
 
 type Cleanup = Extract<MediaData, { tab: 'cleanup' }>
 
-export function CleanupView({ d }: { d: Cleanup }) {
-  const [which, setWhich] = useState<'cleanuparr' | 'janitorr'>('cleanuparr')
-
-  return (
-    <>
-      <ServiceBar
-        value={which}
-        onChange={setWhich}
-        options={[
-          { value: 'cleanuparr', label: 'Cleanuparr', dot: tone(d.cleanuparr.removed !== null) },
-          // Whether it has SPOKEN in the last day, not whether we know its
-          // version: the version comes from the image label, which is there
-          // whether or not the container ever runs. Janitorr announces its
-          // schedules hourly, so silence for a day is the signal.
-          { value: 'janitorr', label: 'Janitorr', dot: tone(d.janitorr.schedules.length > 0) },
-        ]}
-      />
-
-      {which === 'cleanuparr' ? <CleanuparrPage d={d} /> : <JanitorrPage d={d} />}
-    </>
-  )
-}
+export const CleanupView = withOptions<Cleanup>(
+  ({ data: d, option }) =>
+    option === 'janitorr' ? <JanitorrPage d={d} /> : <CleanuparrPage d={d} />,
+  [
+    {
+      value: 'cleanuparr',
+      label: 'Cleanuparr',
+      dot: (d) => d.cleanuparr.removed !== null,
+    },
+    // Whether it has spoken in the last day: Janitorr announces its schedules every hour.
+    { value: 'janitorr', label: 'Janitorr', dot: (d) => d.janitorr.schedules.length > 0 },
+  ],
+)
 
 function CleanuparrPage({ d }: { d: Cleanup }) {
   const { cleanuparr } = d
-  const window = `last ${String(d.days)} days`
+  const window = `Last ${String(d.days)} days`
 
   return (
     <>
@@ -72,11 +63,11 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
             items={[
               { k: 'Stuck items removed', v: num(cleanuparr.removed) },
               {
-                k: 'Blocked (kept returning)',
+                k: 'Blocked, they kept coming back',
                 v: num(cleanuparr.blocked),
                 tone: (cleanuparr.blocked ?? 0) > 0 ? 'warn' : undefined,
               },
-              { k: 'Replacement searches', v: num(cleanuparr.searches) },
+              { k: 'Searches for another', v: num(cleanuparr.searches) },
             ]}
           />
           <p className={FOOT}>
@@ -128,31 +119,27 @@ function JanitorrPage({ d }: { d: Cleanup }) {
             decides and then does nothing. Its log is the whole of its output.
           </>
         }
-        actions={
+        state={
           <Chip tone={armed === 0 ? 'muted' : 'warn'}>
-            {armed === 0 ? 'dry-run' : `${String(armed)} armed`}
+            {armed === 0 ? 'Only tries, deletes nothing' : `${String(armed)} armed`}
           </Chip>
         }
       />
 
       <BoardGrid>
-        <Board
-          title="Schedules"
-          span={8}
-          aside={<span className={NOTE}>as it reports them hourly</span>}
-        >
+        <Board title="Schedules" span={6} aside="Told every hour">
           {janitorr.schedules.length === 0 ? (
             <p className={EMPTY}>
               {d.logState === 'disabled' || d.logState === 'unavailable'
                 ? 'Schedule history is unavailable.'
-                : 'Nothing in the last day’s log.'}
+                : 'Nothing in a day.'}
             </p>
           ) : (
             <ul className={PROVS}>
               {janitorr.schedules.map((s) => (
                 <li key={s.name} className={PROV}>
-                  <Chip tone={s.enabled ? 'warn' : 'muted'}>{s.enabled ? 'enabled' : 'off'}</Chip>
-                  <span>{s.name} based cleanup</span>
+                  <Chip tone={s.enabled ? 'warn' : 'muted'}>{s.enabled ? 'On' : 'Off'}</Chip>
+                  <span className="first-letter:uppercase">{s.name} cleanup</span>
                 </li>
               ))}
             </ul>
@@ -166,8 +153,10 @@ function JanitorrPage({ d }: { d: Cleanup }) {
           </p>
         </Board>
 
-        <Board title="Would delete" span={4}>
-          <Measures items={[{ k: `Last ${String(d.days)} days`, v: num(janitorr.wouldDelete) }]} />
+        <Board title="Would delete" span={6} aside={armed === 0 ? 'It only tries' : undefined}>
+          <Measures
+            items={[{ k: `In the last ${String(d.days)} days`, v: num(janitorr.wouldDelete) }]}
+          />
           <p className={FOOT}>
             Dry-run: nothing is removed, so this is what it decided it would take if it were armed.
             The image is pinned to a moving <span className={MONO}>jvm-stable</span>, which carries

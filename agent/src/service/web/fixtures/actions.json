@@ -119,6 +119,7 @@
   "runs.activity": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.copies": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.dates": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
+  "runs.health": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.list": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.now": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.verdict": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},

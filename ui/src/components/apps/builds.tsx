@@ -1,4 +1,5 @@
 import { Link, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 import type { Detection } from '../../lib/build-detect'
 import {
   type BuildSummary,
@@ -9,209 +10,146 @@ import {
 } from '../../lib/build-display'
 import type { BuildState } from '../../lib/builds'
 import { cn } from '../../lib/cn'
-import { DASH, ms, since } from '../../lib/format'
-import type { Tone } from '../../lib/tone'
-import { buildNowFn, fetchBuilds } from '../../server/builds'
-import { useLiveValue, useNow } from '../poll'
+import { ms } from '../../lib/format'
+import { buildNowFn } from '../../server/builds'
+import { Ago } from '../ago'
+import { Segmented } from '../controls'
+import { useNow } from '../poll'
 import {
+  CELL_MONO,
+  CELL_NAME,
   CELL_QUIET,
   CELL_SUB,
-  SECTION_NOTE,
-  SECTION_TITLE,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
   TABLE_LINK,
   TABLE_ROW,
   TABLE_ROW_LINK,
+  TableMore,
 } from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
+import { Chip, Dot } from '../viz'
+import { askedBy, buildDot, buildSays } from './build-words'
+import { CommitTitle } from './commit-title'
 
-// Builds on this box, as the app pages show them: the board on Deployments,
-// the Build now button, and the one-line detection summary on Overview. The
-// build page itself is routes/apps_.$name.builds.$id.tsx.
-
-const STATE_TONE: Record<BuildState, Tone> = {
-  queued: 'muted',
-  cloning: 'info',
-  detecting: 'info',
-  checking: 'info',
-  building: 'info',
-  publishing: 'info',
-  succeeded: 'ok',
-  failed: 'bad',
-  cancelled: 'muted',
-  superseded: 'muted',
-}
-
-export function BuildStateChip({ state }: { state: BuildState }) {
-  return <Chip tone={STATE_TONE[state]}>{state}</Chip>
-}
-
-/** Who asked: a push, the hourly sweep, or the person who pressed the button. */
-export function requesterLabel(b: Pick<BuildSummary, 'requestedBy' | 'actor'>): string {
-  if (b.requestedBy === 'webhook') return 'push'
-  if (b.requestedBy === 'sweep') return 'sweep'
-  return b.actor ?? 'operator'
-}
-
-/** State · commit · who asked · took · when. Two columns step away on a phone. */
-const BUILD_GRID = cn(
+/** What changed · how it went · commit · who asked · took · when. */
+const GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[7rem_5rem_minmax(0,1fr)_5.5rem_5.5rem]',
-  '@max-[40rem]/table:grid-cols-[7rem_minmax(0,1fr)]',
+  'grid-cols-[minmax(0,1fr)_5.5rem_5rem_7rem_4rem_6rem]',
+  '@max-[56rem]/table:grid-cols-[minmax(0,1fr)_5.5rem_6rem]',
+  '@max-[34rem]/table:grid-cols-[minmax(0,1fr)_5.5rem]',
 )
-const NARROW_HIDE = '@max-[40rem]/table:hidden'
+const WIDE = '@max-[56rem]/table:hidden'
+const MID = '@max-[34rem]/table:hidden'
+const FOLDED = 10
 
-/** A build's state in a table cell: the norm (succeeded) is a quiet dot and
-    word; anything else keeps its tinted chip, so the exception carries the ink. */
-function BuildStateCell({ state }: { state: BuildState }) {
-  if (state !== 'succeeded') return <BuildStateChip state={state} />
-  return <span className="text-note text-muted-foreground">succeeded</span>
-}
-
-/** The app's last ten box builds, as a table; a row opens its build page. */
-export function BuildsBoard({
+/** What an app was built from, the newest first. A row opens its build. */
+export function BuildsTable({
   app,
-  initial,
-  buildOnBox,
-  linked,
+  builds,
+  live,
 }: {
   app: string
-  initial: BuildSummary[]
-  buildOnBox: boolean
-  /** The app is pinned to its GitHub repository (core/builds/link.ts). */
-  linked: boolean
+  builds: readonly BuildSummary[]
+  live: BuildSummary | undefined
 }) {
-  const anyOpen = (bs: BuildSummary[]) => bs.some((b) => isOpenBuild(b.state))
-  const builds = useLiveValue(
-    initial,
-    () => fetchBuilds({ data: { app, limit: 10 } }),
-    3000,
-    anyOpen,
-  )
-  const open = anyOpen(builds)
-  const now = useNow(open)
-
-  // Not linked is no refusal: Build now links the repo first.
-  const refusal = !buildOnBox ? 'Box builds are off for this app.' : undefined
-
+  const [all, setAll] = useState(false)
+  const [only, setOnly] = useState<'all' | 'failed'>('all')
+  const now = useNow(builds.some((b) => isOpenBuild(b.state)))
+  const failed = builds.filter((b) => b.state === 'failed')
+  const shown = only === 'failed' ? failed : builds
+  if (builds.length === 0)
+    return (
+      <ul className={TABLE} aria-label="Builds">
+        <li className={TABLE_EMPTY}>Nothing was built yet. The next push is.</li>
+      </ul>
+    )
   return (
     <>
-      <h2 className={cn(SECTION_TITLE, 'mt-0')}>
-        Builds
-        <span className="ml-auto">
-          <BuildNowButton app={app} disabled={refusal !== undefined} reason={refusal} />
-        </span>
-      </h2>
-      <p className={SECTION_NOTE}>
-        {buildOnBox ? 'Built on this box. ' : ''}One build runs at a time. A newer push replaces a
-        build still waiting in the queue rather than lining up behind it.
-      </p>
-      {!buildOnBox && (
-        <p className="mt-0 mb-3 text-ui text-subdued">
-          Box builds are off for this app, so pushes build wherever the repo builds them today.{' '}
-          <Link to="/apps/$name" params={{ name: app }} search={{ tab: 'settings' }}>
-            Turn on Build on this box
-          </Link>{' '}
-          in its settings.
-        </p>
+      {failed.length > 0 && (
+        <Segmented
+          className="mb-3"
+          value={only}
+          onChange={setOnly}
+          label="Which builds"
+          options={[
+            { value: 'all', label: 'All', count: builds.length },
+            { value: 'failed', label: 'Failed', count: failed.length },
+          ]}
+        />
       )}
-      {buildOnBox && !linked && (
-        <p className="mt-0 mb-3 text-ui text-subdued">
-          Not linked to its GitHub repository yet. Build now or the next push links it through the
-          installed App.
-        </p>
-      )}
-
-      {builds.length === 0 && buildOnBox && (
-        <ul className={TABLE} aria-label="Builds">
-          <li className={TABLE_EMPTY}>No builds yet.</li>
-        </ul>
-      )}
-      {builds.length > 0 && (
-        <ul className={TABLE} aria-label="Builds">
-          <li className={cn(BUILD_GRID, TABLE_HEAD)}>
-            <span>State</span>
-            <span>Commit</span>
-            <span className={NARROW_HIDE}>Requested by</span>
-            <span className={cn('text-right', NARROW_HIDE)}>Took</span>
-            <span className={cn('text-right', NARROW_HIDE)}>Started</span>
-          </li>
-          {builds.map((b) => {
-            // An open build's running time waits for the browser's clock.
-            const took = isOpenBuild(b.state) && now === null ? null : buildDurationMs(b, now ?? 0)
-            return (
-              <li
-                key={b.id}
-                className={cn(BUILD_GRID, TABLE_ROW, TABLE_ROW_LINK)}
-                title={b.error ?? b.phase}
-              >
-                <span>
-                  <BuildStateCell state={b.state} />
-                </span>
+      <ul className={TABLE} aria-label="Builds">
+        <li className={cn(GRID, TABLE_HEAD)}>
+          <span>Change</span>
+          <span />
+          <span className={WIDE}>Commit</span>
+          <span className={WIDE}>Asked by</span>
+          <span className={cn('text-right', WIDE)}>Took</span>
+          <span className={cn('text-right', MID)}>When</span>
+        </li>
+        {(all ? shown : shown.slice(0, FOLDED)).map((b) => {
+          const open = isOpenBuild(b.state)
+          const took = open && now === null ? null : buildDurationMs(b, now ?? 0)
+          const news = b.state === 'failed' ? b.error : open ? b.phase : null
+          return (
+            <li key={b.id} className={cn(GRID, TABLE_ROW, TABLE_ROW_LINK)}>
+              <span className="min-w-0">
                 <Link
                   to="/apps/$name/builds/$id"
                   params={{ name: app, id: b.id }}
-                  className={cn(TABLE_LINK, 'min-w-0')}
+                  className={cn(TABLE_LINK, CELL_NAME, 'block')}
                 >
-                  <span className="font-mono text-note text-foreground">{sha7(b.sha)}</span>
-                  {/* On a phone the hidden columns live here, under the commit. */}
-                  <span
-                    className={cn(CELL_SUB, 'hidden whitespace-normal @max-[40rem]/table:block')}
-                  >
-                    <span className="block truncate">
-                      {requesterLabel(b)}
-                      {b.publish === 'candidate' ? ' · candidate' : ''}
-                    </span>
-                    <span className="whitespace-nowrap">
-                      {took === null ? '' : `${ms(took)} · `}
-                      {now === null ? '' : since((now - Date.parse(b.createdAt)) / 1000)}
-                    </span>
-                    {(b.state === 'failed' ? b.error : isOpenBuild(b.state) ? b.phase : null) && (
-                      <span className="block text-foreground">
-                        {b.state === 'failed' ? b.error : b.phase}
-                      </span>
-                    )}
-                  </span>
+                  <CommitTitle app={app} sha={b.sha} />
                 </Link>
-                {/* Who asked, and under it what is news about the build: why it
-                    failed, or where an open one is. A finished good build is
-                    one line. */}
-                <span className={cn('min-w-0', NARROW_HIDE)}>
-                  <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                    <span className="truncate">{requesterLabel(b)}</span>
-                    {b.publish === 'candidate' && <Chip>candidate</Chip>}
+                {news !== null && news !== '' && (
+                  <span className={cn(CELL_SUB, 'block')}>{news}</span>
+                )}
+                <span className={cn(CELL_SUB, 'hidden @max-[34rem]/table:block')}>
+                  <Ago at={b.createdAt} />
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-2 text-ui">
+                {b === live ? (
+                  <>
+                    <Dot state="ok" /> Live
+                  </>
+                ) : b.state === 'succeeded' ? (
+                  <span className="text-muted-foreground">
+                    {b.publish === 'candidate' ? 'Tried' : 'Built'}
                   </span>
-                  {(b.state === 'failed' ? b.error : isOpenBuild(b.state) ? b.phase : null) && (
-                    <span
-                      className={cn(CELL_SUB, 'block', b.state === 'failed' && 'text-foreground')}
-                    >
-                      {b.state === 'failed' ? b.error : b.phase}
-                    </span>
-                  )}
-                </span>
-                <span className={cn(CELL_QUIET, 'text-right', NARROW_HIDE)}>
-                  {took === null ? DASH : ms(took)}
-                </span>
-                <span className={cn(CELL_QUIET, 'text-right', NARROW_HIDE)}>
-                  {now === null ? DASH : since((now - Date.parse(b.createdAt)) / 1000)}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                ) : (
+                  <>
+                    <Dot state={buildDot(b.state)} /> {buildSays(b.state)}
+                  </>
+                )}
+              </span>
+              <span className={cn(CELL_MONO, WIDE)}>{sha7(b.sha)}</span>
+              <span className={cn(CELL_QUIET, 'truncate', WIDE)}>{askedBy(b)}</span>
+              <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
+                {took === null ? '' : ms(took)}
+              </span>
+              <span className={cn(CELL_QUIET, 'text-right', MID)}>
+                <Ago at={b.createdAt} />
+              </span>
+            </li>
+          )
+        })}
+        {shown.length > FOLDED && (
+          <TableMore
+            open={all}
+            onToggle={() => setAll(!all)}
+            more={`Show all ${String(shown.length)}`}
+            less="Show the newest only"
+          />
+        )}
+      </ul>
     </>
   )
 }
 
-/**
- * Builds the default branch's tip, then opens that build's page. The tip is
- * resolved on the server, so the button carries only the app's name.
- */
+/** Builds the newest code, then opens that build. */
 export function BuildNowButton({
   app,
   label = 'Build now',
@@ -225,7 +163,6 @@ export function BuildNowButton({
 }) {
   const router = useRouter()
   const { run: act, busy, error } = useAction()
-
   const run = () => {
     act(() => buildNowFn({ data: { app } }), {
       invalidate: false,
@@ -233,14 +170,12 @@ export function BuildNowButton({
         router.navigate({ to: '/apps/$name/builds/$id', params: { name: app, id: r.value.id } }),
     })
   }
-
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
       {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
       <Button
         type="button"
         variant="outline"
-        size="sm"
         disabled={busy || disabled === true}
         title={reason}
         onClick={run}
@@ -257,38 +192,38 @@ type OverviewBuild = {
   warningCount: number
 }
 
-/** "Built with Railpack · Node 24.18.1 (.tool-versions) · pnpm 11.18.0 · TanStack Start". */
+/** "Railpack, Node 24.18.1 (.tool-versions), pnpm 11.18.0, TanStack Start". */
 export function DetectionLine({ app, build }: { app: string; build: OverviewBuild }) {
-  const parts = detectionParts(build.summary.resolvedStrategy, build.detection)
   return (
-    // A small list, not a sentence: each finding is one item that wraps whole,
-    // so no line begins with a separator or breaks mid-finding.
-    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-1 p-0 text-ui text-subdued">
-      {parts.map((p) => (
+    <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-muted-foreground">
+      {detectionParts(build.summary.resolvedStrategy, build.detection).map((p) => (
         <li key={p.text} className="min-w-0 [overflow-wrap:anywhere]">
           {p.code === true ? (
             <>
-              start <code>{p.text}</code>
+              Starts with <code>{p.text}</code>
             </>
           ) : (
             p.text
           )}
         </li>
       ))}
-      <li className="flex min-w-0 items-center gap-2">
-        <Link
-          to="/apps/$name/builds/$id"
-          params={{ name: app, id: build.summary.id }}
-          className="font-mono text-note"
-        >
-          {sha7(build.summary.sha)}
-        </Link>
-        {build.warningCount > 0 && (
-          <Chip tone="warn">
-            {build.warningCount} {build.warningCount === 1 ? 'warning' : 'warnings'}
-          </Chip>
-        )}
-      </li>
+      {build.warningCount > 0 && (
+        <li>
+          <Link to="/apps/$name/builds/$id" params={{ name: app, id: build.summary.id }}>
+            <Chip tone="warn">
+              {build.warningCount} {build.warningCount === 1 ? 'warning' : 'warnings'}
+            </Chip>
+          </Link>
+        </li>
+      )}
     </ul>
   )
 }
+
+/* For the pages of what builds them all (Server, Builds). */
+export const BuildStateChip = ({ state }: { state: BuildState }) => (
+  <span className="inline-flex items-center gap-2 text-ui">
+    <Dot state={buildDot(state)} /> {buildSays(state)}
+  </span>
+)
+export const requesterLabel = askedBy

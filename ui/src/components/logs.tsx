@@ -12,6 +12,7 @@ import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
 import { OutIcon } from './out-icon'
+import { In, usePart } from './service/parts'
 import { FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -168,19 +169,29 @@ export function LogBoard({
   foot?: ReactNode
   neighbours?: readonly LogNeighbour[]
 }) {
-  return (
-    <Board title="Logs" span={12}>
+  const lines = (
+    <>
       <ServiceLogs source={source} title={title} foot={foot} />
       {neighbours.map((n) => (
         <LogDetails
           key={sourceKey(n.source)}
-          summary={`${n.label} — ${n.role}`}
+          summary={`${n.label}: ${n.role}`}
           source={n.source}
           title={n.title ?? `${n.label} logs`}
           foot={<p className={FOOT}>{n.note}</p>}
         />
       ))}
-    </Board>
+    </>
+  )
+  // On the Logs page the page's own title says it.
+  if (usePart() === 'logs')
+    return <div className="col-span-12 flex min-w-0 flex-col gap-3">{lines}</div>
+  return (
+    <In part="logs">
+      <Board title="Logs" span={12}>
+        {lines}
+      </Board>
+    </In>
   )
 }
 

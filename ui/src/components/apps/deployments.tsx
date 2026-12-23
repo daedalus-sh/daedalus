@@ -1,256 +1,120 @@
-import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { rollUp } from '../../lib/activity-lines'
-import { cn } from '../../lib/cn'
-import { ms } from '../../lib/format'
+import type { AppPatch } from '../../lib/apps/replies'
 import type { AppTabData } from '../../lib/operation-types'
-import { When } from '../ago'
-import { OutIcon } from '../out-icon'
-import {
-  CELL_MONO,
-  CELL_QUIET,
-  SECTION_NOTE,
-  SECTION_TITLE,
-  TABLE,
-  TABLE_HEAD,
-  TABLE_ROW,
-  TableMore,
-} from '../table'
-import { EMPTY, FOOT } from '../tokens'
-import { Board, BoardGrid, Chip } from '../viz'
-import { BuildsBoard } from './builds'
-import { type AppRecord, LEDE } from './shared'
+import { BoardGrid, Section } from '../viz'
+import { liveBuild, useBuilds } from './build-words'
+import { BuildsTable } from './builds'
+import { FromBoard, WorkspaceBoard } from './overview-boards'
+import { PutLive } from './put-live'
+import type { LoaderData } from './shared'
 
-type ActivityData = Extract<AppTabData, { kind: 'deployments' }>['activity']
-type DeployRow = Extract<AppTabData, { kind: 'deployments' }>['deployments'][number]
+type Data = Extract<AppTabData, { kind: 'deployments' }>
 
-/** Revision · result · when · took · digest · HTTP · commit. The numbers and
-    the digest step away first; revision, result and when never do. */
-const DEPLOY_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_3.5rem_7rem_3.5rem_9.5rem]',
-  '@max-[60rem]/table:grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_7rem]',
-  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
-)
-/** Deploys shown before the list folds: the recent ones are what is read. */
-const DEPLOYS_FOLDED = 10
-const WIDE = '@max-[60rem]/table:hidden'
-const NARROW = '@max-[40rem]/table:hidden'
-
+/** What changed in an app: its builds, what went live, the copy of its code here, and the log of it all. */
 export function Deployments({
-  app,
+  frame,
   td,
+  patch,
 }: {
-  app: AppRecord
-  td: Extract<AppTabData, { kind: 'deployments' }>
+  frame: NonNullable<LoaderData>
+  td: Data
+  patch: (p: AppPatch) => void
 }) {
-  const local = app.sourceMode === 'local'
-  const [showAll, setShowAll] = useState(false)
+  const { app } = frame
+  const read = useBuilds(app.name).value
+  const builds = read !== null && read.length >= td.builds.length ? read : td.builds
+  if (app.sourceMode === 'local')
+    return (
+      <p className="m-0 text-muted-foreground">
+        It runs straight from <code>stacks/{app.name}/app</code>: a change is live when the file is
+        saved, so there is nothing to build.
+      </p>
+    )
+  const current = td.deployments.find((d) => d.isCurrent)
   return (
-    <>
-      {/* Where the source is lives in the head above; what this tab adds for a
-          local-source app is that there is nothing to deploy. */}
-      {local && (
-        <p className={cn(LEDE, 'mt-0 mb-6')}>
-          Source is live from <code>stacks/{app.name}/app</code>, so there is nothing to build or
-          deploy.
-        </p>
-      )}
-
-      {!local && (
-        <BuildsBoard
+    <div className="flex flex-col gap-11">
+      <div>
+        {!app.buildOnBox && (
+          <p className="mt-0 mb-4 text-muted-foreground">
+            This server does not build it.{' '}
+            <Link to="/apps/$name" params={{ name: app.name }} search={{ tab: 'settings' }}>
+              Change that in its settings
+            </Link>
+          </p>
+        )}
+        {app.buildOnBox && app.githubRepoId === null && (
+          <p className="mt-0 mb-4 text-muted-foreground">
+            Not linked to its code on GitHub yet. Build now links it, and so does the next push.
+          </p>
+        )}
+        <BuildsTable
           app={app.name}
-          initial={td.builds}
-          buildOnBox={app.buildOnBox}
-          linked={app.githubRepoId !== null}
+          builds={builds}
+          live={liveBuild(builds, current?.revision ?? null)}
         />
-      )}
-
-      <h2 className={cn(SECTION_TITLE, local && 'mt-0')}>Deploys</h2>
-      <p className={SECTION_NOTE}>Only the runs where the image digest actually moved.</p>
-      {td.deployments.length === 0 ? (
-        <p className={cn(LEDE, 'mt-0')}>
-          {local
-            ? 'Local-source apps have no deploy history. The running code is the working tree.'
-            : 'No deploys recorded yet. History starts from the first deploy where the image digest actually moved.'}
-        </p>
-      ) : (
-        <ul className={TABLE} aria-label="Deploy history">
-          <li className={cn(DEPLOY_GRID, TABLE_HEAD)}>
-            <span>Revision</span>
-            <span>Result</span>
-            <span className={NARROW}>Deployed</span>
-            <span className={cn('text-right', WIDE)}>Took</span>
-            <span className={WIDE}>Digest</span>
-            <span className={cn('text-right', WIDE)}>HTTP</span>
-            <span className={cn('text-right', NARROW)}>Source</span>
-          </li>
-          {(showAll ? td.deployments : td.deployments.slice(0, DEPLOYS_FOLDED)).map((d) => (
-            <DeployLine key={d.id} d={d} />
-          ))}
-          {td.deployments.length > DEPLOYS_FOLDED && (
-            <TableMore
-              open={showAll}
-              onToggle={() => {
-                setShowAll((v) => !v)
-              }}
-              more={`Show all ${String(td.deployments.length)} deploys`}
-              less="Show the latest only"
-            />
-          )}
-        </ul>
-      )}
-
-      {!local &&
-        (td.logState === 'unavailable' || td.logState === 'disabled' ? (
-          <p className={EMPTY}>Deploy activity is {td.logState}.</p>
-        ) : (
-          <Activity activity={td.activity} />
-        ))}
-    </>
+      </div>
+      <PutLive app={app} deploys={td.deployments} patch={patch} />
+      <BoardGrid>
+        <FromBoard frame={frame} />
+        <WorkspaceBoard
+          repo={frame.repo}
+          workspace={frame.workspace}
+          workspaceRoot={frame.workspaceRoot}
+        />
+      </BoardGrid>
+      <Activity td={td} />
+    </div>
   )
 }
 
-/** One deploy. The current one is the row with ink; a success is the norm and
-    reads quiet; a failure is loud. */
-function DeployLine({ d }: { d: DeployRow }) {
-  return (
-    <li className={cn(DEPLOY_GRID, TABLE_ROW)}>
-      <span className="min-w-0">
-        <span className="flex min-w-0 items-center gap-2.5">
-          <code
-            className={cn(
-              'truncate text-ui',
-              d.isCurrent ? 'text-foreground font-semibold' : 'text-subdued',
-            )}
-          >
-            {d.shortRevision ?? d.digest.slice(0, 12)}
-          </code>
-          {d.isCurrent && <Chip>current</Chip>}
-        </span>
-        {/* On a phone the hidden columns live here, under the revision. */}
-        <span className="mt-0.5 hidden text-note text-muted-foreground @max-[40rem]/table:block">
-          <span className="whitespace-nowrap">
-            <When at={d.startedAt} />
-          </span>{' '}
-          <span className="whitespace-nowrap">· {ms(d.durationMs)}</span>
-          {d.commitUrl ? (
-            <a
-              href={d.commitUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="relative z-10 block whitespace-nowrap"
-            >
-              view commit <OutIcon />
-            </a>
-          ) : null}
-        </span>
-      </span>
-      <span>
-        {d.result === 'ok' ? (
-          <span className="text-note text-muted-foreground">success</span>
-        ) : (
-          <Chip tone="bad">failed</Chip>
-        )}
-      </span>
-      <span className={cn(CELL_QUIET, 'truncate', NARROW)}>
-        <When at={d.startedAt} />
-      </span>
-      <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{ms(d.durationMs)}</span>
-      <code className={cn(CELL_MONO, WIDE)}>{d.digest.slice(0, 12)}</code>
-      <span
-        className={cn(
-          CELL_QUIET,
-          'text-right',
-          WIDE,
-          d.httpCode !== null && !d.httpCode.startsWith('2') && 'text-danger-ink',
-        )}
-      >
-        {d.httpCode ?? '—'}
-      </span>
-      <span className={cn('min-w-0 truncate text-right text-note', NARROW)}>
-        {d.commitUrl ? (
-          <a
-            href={d.commitUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            view commit <OutIcon />
-          </a>
-        ) : (
-          <span className="text-muted-foreground">
-            {d.shortRevision ? 'no source link' : 'image labels unavailable'}
-          </span>
-        )}
-      </span>
-    </li>
-  )
-}
-
-/**
- * The deploy journal, folded.
- *
- * Deploys only — builds are rows with their own page (the Builds table above)
- * — so this is the deploy unit's own journal (deploy.sh's account of pull,
- * restart and health-check), the last 6 hours of it from Loki.
- */
-/** A raw 64-hex digest is unreadable and wraps ten lines on a phone: the first
-    12 characters name it, and the row's title carries the whole line. */
-const shortDigests = (line: string) =>
+/** A whole digest is ten lines on a phone: its first 12 name it, and the title has the rest. */
+const short = (line: string) =>
   line.replace(/(sha256:)?([0-9a-f]{64})/g, (_m, _p: string | undefined, h: string) =>
     h.slice(0, 12),
   )
 
-function Activity({ activity }: { activity: ActivityData }) {
-  const rolled = rollUp(activity)
-
+/** What the server wrote while it looked for a new version and put it live. */
+function Activity({ td }: { td: Data }) {
+  if (td.logState === 'unavailable' || td.logState === 'disabled')
+    return (
+      <Section title="The last 6 hours">
+        <p className="m-0 text-muted-foreground">Its log could not be read now.</p>
+      </Section>
+    )
+  const lines = rollUp(td.activity)
   return (
-    <div className="mt-10">
-      <BoardGrid>
-        <Board
-          title="Deploy activity"
-          span={12}
-          aside={<span className="text-note text-muted-foreground">last 6 hours</span>}
-        >
-          {rolled.length === 0 ? (
-            <p className={EMPTY}>Nothing in the last 6 hours.</p>
-          ) : (
-            // Scrolls inside its own bordered box, and takes no negative margins
-            // to bleed to the board's edges: a caption follows it, and margins
-            // that pulled outward would pull that caption up over the last rows.
-            <div className="max-h-80 overflow-auto overscroll-contain rounded-xl bg-raised font-mono text-note">
-              {rolled.map((l) => (
-                <div
-                  key={l.key}
-                  className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-2 border-hairline border-t py-1 pr-2 pl-3 first:border-t-0 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto] sm:gap-3"
+    <Section
+      title="The last 6 hours"
+      note="What the server wrote while it looked for a new version. It looks every two minutes; the same line again is counted."
+    >
+      {lines.length === 0 ? (
+        <p className="m-0 text-muted-foreground">Nothing.</p>
+      ) : (
+        <div className="max-h-80 overflow-auto overscroll-contain rounded-xl bg-raised py-1.5 font-mono text-note">
+          {lines.map((l) => (
+            <div
+              key={l.key}
+              className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3.5 py-1"
+            >
+              <time className="whitespace-nowrap text-muted-foreground" dateTime={l.ts}>
+                {l.at}
+              </time>
+              <span className="min-w-0 [overflow-wrap:anywhere]" title={l.line}>
+                {short(l.line)}
+              </span>
+              {l.count > 1 && (
+                <span
+                  className="whitespace-nowrap text-muted-foreground tabular-nums"
+                  title={`${String(l.count)} times, the last at ${l.lastAt}`}
                 >
-                  {/* Already formatted by the server — see ActivityRow. */}
-                  <time className="whitespace-nowrap text-muted-foreground" dateTime={l.ts}>
-                    {l.at}
-                  </time>
-                  <span className="min-w-0 text-subdued [overflow-wrap:anywhere]" title={l.line}>
-                    {shortDigests(l.line)}
-                  </span>
-                  {l.count > 1 && (
-                    // The repeat count for a folded run. Right-aligned in its own
-                    // column so the messages stay on one left edge.
-                    <span
-                      className="rounded-sm bg-lifted px-1 tabular-nums whitespace-nowrap text-muted-foreground"
-                      title={`Repeated ${String(l.count)} times, most recently at ${l.lastAt}`}
-                    >
-                      ×{l.count}
-                    </span>
-                  )}
-                </div>
-              ))}
+                  ×{l.count}
+                </span>
+              )}
             </div>
-          )}
-          <p className={FOOT}>
-            The deploy timer's own journal: pull, restart, health-check. It logs the same “no
-            change” verdict every two minutes, so runs of it are folded into one row with a count.
-          </p>
-        </Board>
-      </BoardGrid>
-    </div>
+          ))}
+        </div>
+      )}
+    </Section>
   )
 }

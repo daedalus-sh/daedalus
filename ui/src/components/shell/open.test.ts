@@ -29,6 +29,17 @@ describe('what is open', () => {
     expect(up(page('/problems'))).toEqual(['Home'])
   })
 
+  it('keeps the groups of Apps on one page, its services under theirs', () => {
+    for (const key of ['apps:apps', 'apps:yours', 'apps:media'])
+      expect(open(page(key))).toMatchObject({ title: 'Apps', root: true, thing: null, up: [] })
+    expect(up(page('/catalog'))).toEqual(['Apps'])
+    expect(up({ kind: 'service', id: 'jellyfin', tab: 'logs' })).toEqual([
+      'Apps',
+      'Media',
+      'Jellyfin',
+    ])
+  })
+
   it('puts a page under another below it', () => {
     expect(up(page('apps:apps', 'Add an app'))).toEqual(['Apps'])
     expect(up(page('/logs', 'demo'))).toEqual(['Server', 'Logs'])

@@ -1,60 +1,25 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import {
-  ArrowUpRightIcon,
-  CircleOffIcon,
-  FolderIcon,
-  GitBranchIcon,
-  GlobeIcon,
-  LoaderIcon,
-} from 'lucide-react'
+import { AppHero } from '../components/apps/app-hero'
+import { BuildNowButton } from '../components/apps/builds'
+import { AppHealth } from '../components/apps/health'
 import { SetupLine } from '../components/apps/setup-line'
-import type { AppRecord } from '../components/apps/shared'
-import { AppIcon, type AppState, Segmented, StatePill } from '../components/controls'
 import { later } from '../components/later'
-import { Inside, PlaceHead, ThingHead, WayUp } from '../components/place-head'
+import { Inside, PlaceHead, ThingHead } from '../components/place-head'
 import type { At } from '../components/shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { useAction } from '../components/use-action'
-import { Chip } from '../components/viz'
 // lib/access-window, NOT host/access. The window table is a value the picker
 // and validateSearch both need in the browser; host/access talks to Loki and
 // must never follow it there.
 import { type AccessWindow, DEFAULT_WINDOW, isAccessWindow } from '../lib/access-window'
 import { type AppTab, isAppTab } from '../lib/app-items'
 import type { AppPatch } from '../lib/apps/replies'
-import { cn } from '../lib/cn'
 import { isAppName } from '../lib/hostname'
 import { known } from '../lib/known'
-import { appRepo } from '../lib/site'
-import { useSite } from '../lib/site-context'
-import { STAGE_LABEL } from '../lib/stage'
-import { type Tone, toneStyle } from '../lib/tone'
 import { fetchApp, fetchAppTab, saveApp } from '../server/registry'
 
 const TabBody = later(() => import('../components/apps/tab-views'), 'TabBody')
 
-/** The app's own page: its picture, its name and what it is, and where it is open to. */
-const HERO =
-  'mb-11 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-5 gap-y-4 max-rail:grid-cols-[auto_minmax(0,1fr)] max-rail:gap-x-4'
-const HERO_ICON = 'grid place-items-center rounded-2xl'
-/** Only the fault tints the frame: a running app is the norm and says so with
-    its pill, so a green frame beside a green pill was the same fact twice. */
-const HERO_ICON_TONED = 'bg-[color-mix(in_oklch,var(--tone)_8%,transparent)]'
-const ICON_TONE: Partial<Record<AppState, Tone>> = { attention: 'bad' }
-const HERO_TITLE =
-  'm-0 -mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-title [overflow-wrap:anywhere]'
-const HERO_DESC = 'mt-1 mb-0 max-w-[44rem] text-state text-muted-foreground'
-/** Where it answers and where its code lives: quiet links, an icon each. */
-const HERO_LINKS =
-  'mt-2.5 mb-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ui max-[34rem]:flex-col max-[34rem]:items-start'
-const HERO_LINK =
-  'inline-flex min-w-0 items-center gap-1.5 font-mono text-note text-subdued no-underline hover:text-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:flex-none [&>svg]:text-muted-foreground'
-/* The exposure switch goes full-width below the rail breakpoint, where it sits
-   alone in its own row — the descendant rules tell it so. */
-const HERO_EXPOSURE =
-  'flex flex-col items-end gap-2 pt-1 max-rail:col-span-full max-rail:items-start max-rail:pt-0 max-rail:[&_[role=radiogroup]]:flex max-rail:[&_[role=radiogroup]]:w-full max-rail:[&_[role=radiogroup]]:max-w-[22.5rem] max-rail:[&_[role=radio]]:flex-1 max-rail:[&_[role=radio]]:justify-center max-[40rem]:items-stretch max-[40rem]:[&_[role=radiogroup]]:max-w-none'
-const EXPOSURE_NOTE =
-  'm-0 max-w-[16rem] text-right text-note text-muted-foreground max-rail:max-w-none max-rail:text-left'
 export const Route = createFileRoute('/apps/$name')({
   // The tab lives in the URL, not in component state: it survives a refresh,
   // it is linkable ("look at argus's settings"), and it renders on the
@@ -109,9 +74,12 @@ export const Route = createFileRoute('/apps/$name')({
     if (!shell) throw notFound()
     return {
       ...shell,
-      tabData: fetchAppTab({
-        data: { name: params.name, tab: deps.tab, accessWindow: deps.range },
-      }),
+      tabData:
+        deps.tab === 'health'
+          ? null
+          : fetchAppTab({
+              data: { name: params.name, tab: deps.tab, accessWindow: deps.range },
+            }),
     }
   },
   component: AppDetail,
@@ -126,7 +94,7 @@ type AppSearch = { tab: AppTab; range?: AccessWindow }
 
 function AppDetail() {
   const loaded = Route.useLoaderData()
-  const { app, status, setup, tabData } = loaded
+  const { app, setup, tabData } = loaded
   const { tab, range } = Route.useSearch()
 
   const at: At = {
@@ -138,7 +106,6 @@ function AppDetail() {
     vpn: app.egressContainer !== null,
   }
   const readOnly = app.managedInNix
-  const state = status?.state ?? 'unknown'
 
   // What un-errors a failed tab body: anything that makes the loader hand
   // over a fresh tabData promise. The range is part of it so widening the
@@ -154,166 +121,66 @@ function AppDetail() {
     save.run(() => saveApp({ data: { name: app.name, patch: p } }))
   }
 
-  return (
+  const notices = (
     <>
-      {tab === 'overview' ? (
-        <>
-          <WayUp at={at} />
-          <AppHero app={app} state={state} patch={patch} />
-          <Inside at={at} />
-        </>
-      ) : (
-        <ThingHead at={at} />
-      )}
-
       {save.error !== null && (
         <Alert variant="destructive" className="mb-5">
           <AlertTitle>The change was not saved</AlertTitle>
           <AlertDescription>{save.error}</AlertDescription>
         </Alert>
       )}
-
-      {readOnly && (
+      {readOnly && tab === 'settings' && (
         <Alert className="mb-5 text-subdued">
           <AlertDescription>
-            Declared by hand in <code>stacks/daedalus/daedalus.nix</code>, so it is read-only here.
-            An Apply that broke this entry would take down the interface you would use to undo it.
+            This is what you are looking at now, so it is not changed here: a wrong setting would
+            take away the page to undo it. It is written in{' '}
+            <code>stacks/daedalus/daedalus.nix</code>.
           </AlertDescription>
         </Alert>
       )}
-
       {/* A new app on its way to its first container (lib/apps/setup.ts). */}
       {!readOnly && setup !== null && <SetupLine name={app.name} setup={setup} />}
-
+    </>
+  )
+  const body =
+    tab === 'health' || tabData === null ? (
+      <AppHealth app={app} />
+    ) : (
       <TabBody
         tab={tab}
         tabData={tabData}
         resetKey={sectionKey}
         ctx={{ frame: loaded, range: range ?? DEFAULT_WINDOW, patch }}
       />
-    </>
-  )
-}
+    )
 
-/** Identity on the left, exposure on the right: the app's icon, name, links and stage. */
-function AppHero({
-  app,
-  state,
-  patch,
-}: {
-  app: AppRecord
-  state: AppState
-  patch: (p: AppPatch) => void
-}) {
-  const site = useSite()
-  const readOnly = app.managedInNix
-  const iconTone = ICON_TONE[state]
+  if (tab === 'overview')
+    return (
+      <AppHero at={at} frame={loaded}>
+        <Inside at={at} />
+        {notices}
+        {body}
+      </AppHero>
+    )
   return (
-    <header className={HERO}>
-      {/* Its frame turns red only when the app needs attention. */}
-      <div
-        className={cn(HERO_ICON, iconTone !== undefined && HERO_ICON_TONED)}
-        style={iconTone === undefined ? undefined : toneStyle(iconTone)}
-      >
-        <AppIcon name={app.name} hasIcon={app.hasIcon} size={60} />
-      </div>
-
-      <div className="min-w-0">
-        <h1 className={HERO_TITLE}>
-          {app.name}
-          {/* Running is the norm: the pill appears only when it is news. */}
-          {state !== 'running' && <StatePill state={state} />}
-          {readOnly && <Chip className="text-subdued">nix-managed</Chip>}
-        </h1>
-        <p className={HERO_DESC}>{app.description || 'No description.'}</p>
-        <p className={HERO_LINKS}>
-          {app.awaitingImage ? (
-            <span className={HERO_LINK}>
-              <LoaderIcon aria-hidden="true" />
-              not running yet
-            </span>
-          ) : app.stage === 'off' ? (
-            <span className={HERO_LINK}>
-              <CircleOffIcon aria-hidden="true" />
-              not exposed
-            </span>
-          ) : (
-            <a
-              className={HERO_LINK}
-              href={`https://${app.effectiveHostname}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <GlobeIcon aria-hidden="true" />
-              {app.effectiveHostname}
-              <ArrowUpRightIcon aria-hidden="true" className="-ml-0.5 size-3! opacity-60" />
-            </a>
-          )}
-          {app.sourceMode === 'local' ? (
-            <span className={HERO_LINK}>
-              <FolderIcon aria-hidden="true" />
-              stacks/{app.name}/app
-            </span>
-          ) : (
-            <a
-              className={HERO_LINK}
-              href={`https://github.com/${appRepo(site, app.name)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <GitBranchIcon aria-hidden="true" />
-              {appRepo(site, app.name)}
-              <ArrowUpRightIcon aria-hidden="true" className="-ml-0.5 size-3! opacity-60" />
-            </a>
-          )}
-        </p>
-      </div>
-
-      <div className={HERO_EXPOSURE}>
-        <div className="flex items-center gap-2.5 max-[40rem]:flex-col max-[40rem]:items-stretch max-[40rem]:gap-1.5">
-          <span className="translate-y-px text-note text-muted-foreground">Exposure</span>
-          <Segmented
-            value={app.stage}
-            disabled={readOnly}
-            // The "exposure" text beside this is a bare span, not a <label>,
-            // so the group still needs naming for assistive tech.
-            label="Exposure"
-            onChange={(v) => {
-              patch({ stage: v })
-            }}
-            // Three rungs, each adding to the last. "Off" runs the container
-            // and withholds only the ingress: no traefik router, no DNS, no
-            // probe, but it runs and it deploys. A new app picks its rung
-            // before it has an image: nothing of it exists until then
-            // (lib/apps/setup.ts), so the choice is free.
-            options={[
-              {
-                value: 'off',
-                label: STAGE_LABEL.off,
-                // The forward-auth middleware is generated FROM the ingress,
-                // so an app gated that way has nothing left to gate once the
-                // ingress is gone. The platform asserts this
-                // (nix/modules/apps/apps.nix); catching it here turns a failed
-                // Apply into an explanation.
-                disabled: app.authMode === 'proxy',
-                reason:
-                  app.authMode === 'proxy'
-                    ? 'Auth is enforced at the ingress (proxy mode), so this app cannot be unexposed while it relies on that gate.'
-                    : undefined,
-              },
-              { value: 'lab', label: STAGE_LABEL.lab },
-              { value: 'live', label: STAGE_LABEL.live },
-            ]}
-          />
-        </div>
-        {app.awaitingImage ? (
-          <p className={EXPOSURE_NOTE}>Where it runs once its first image is in.</p>
-        ) : (
-          app.stage === 'off' && (
-            <p className={EXPOSURE_NOTE}>No route, DNS or probe. The container still runs.</p>
-          )
-        )}
-      </div>
-    </header>
+    <>
+      <ThingHead
+        at={at}
+        {...(tab === 'deployments' && app.sourceMode !== 'local'
+          ? {
+              aside: (
+                <BuildNowButton
+                  app={app.name}
+                  {...(app.buildOnBox
+                    ? {}
+                    : { disabled: true, reason: 'This server does not build it.' })}
+                />
+              ),
+            }
+          : {})}
+      />
+      {notices}
+      {body}
+    </>
   )
 }

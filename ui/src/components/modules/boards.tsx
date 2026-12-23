@@ -48,7 +48,13 @@ const LOADERS = import.meta.glob<ViewsRecord>('../../modules/*/view/index.tsx', 
   import: 'views',
 })
 
-type TabProps = { tab: string; data: { tab: string }; pages?: readonly string[] }
+type TabProps = {
+  tab: string
+  data: { tab: string }
+  pages?: readonly string[]
+  /** The one service of the tab to draw: no switch then. */
+  option?: string
+}
 
 // The tabs module pages draw (lib/modules/pages.ts), each module's section
 // its own lazy chunk. Found by file name, so a build whose modules bring no
@@ -75,7 +81,7 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
   const view = lazy(async () => {
     const views = await load()
     return {
-      default: function ModuleTab({ tab, data }: TabProps) {
+      default: function ModuleTab({ tab, data, option }: TabProps) {
         const View = views[tab] as ComponentType<{ data: unknown }> | undefined
         // A payload names a tab the loader resolved from this module's own
         // manifest, so a missing view is a module that shipped a loader without
@@ -83,7 +89,8 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
         if (View === undefined) throw new Error(`module ${kind} has no view for tab ${tab}`)
         // A view that offers options draws its own switch the way a paged tab does.
         const part = categoryPart(kind, View)
-        if (part?.options !== undefined) return <TabParts parts={[part]} data={data} />
+        if (part?.options !== undefined)
+          return <TabParts parts={[part]} data={data} only={option} />
         // Rendered as an element, not called: a view is a component and may hold hooks.
         return <View data={data} />
       },
@@ -127,8 +134,8 @@ function pagedView(
     const rest = categoryPart(kind, views?.[tab])
     const parts = rest === undefined ? sections : [rest, ...sections]
     return {
-      default: function PagedTab({ data, pages: on }: TabProps) {
-        return <TabParts parts={partsOf(parts, on)} data={data} />
+      default: function PagedTab({ data, pages: on, option }: TabProps) {
+        return <TabParts parts={partsOf(parts, on)} data={data} only={option} />
       },
     }
   })
@@ -147,10 +154,21 @@ function categoryPart(kind: string, view: unknown): TabPart<PartView> | undefine
   return { module: kind, View, options: View.options, yields: true }
 }
 
+/** Only what a tab says of all its services: each of them has a page of its own. */
+export const NO_OPTION = ''
+
 /** The parts of one tab: stacked sections, or one switch over every part's options. */
-function TabParts({ parts, data }: { parts: readonly TabPart<PartView>[]; data: unknown }) {
+function TabParts({
+  parts,
+  data,
+  only,
+}: {
+  parts: readonly TabPart<PartView>[]
+  data: unknown
+  only?: string | undefined
+}) {
   const [selected, select] = useState<string>()
-  const bar = switchOf(parts, data, selected)
+  const bar = switchOf(parts, data, only ?? selected)
   if (bar === null) {
     return (
       <>
@@ -163,7 +181,7 @@ function TabParts({ parts, data }: { parts: readonly TabPart<PartView>[]; data: 
   const { current, options, always } = bar
   return (
     <>
-      {current !== null && (
+      {current !== null && only === undefined && (
         <ServiceBar
           value={current.option}
           onChange={select}
@@ -173,10 +191,15 @@ function TabParts({ parts, data }: { parts: readonly TabPart<PartView>[]; data: 
           }))}
         />
       )}
-      {current !== null && <current.part.View data={data} option={current.option} />}
-      {always.map(({ module, View }) => (
-        <View key={module} data={data} />
-      ))}
+      {current !== null && only !== NO_OPTION && (
+        <current.part.View data={data} option={current.option} />
+      )}
+      {/* A service's own page has nothing the category says of all of them. */}
+      {always
+        .filter((p) => !only || p.yields !== true)
+        .map(({ module, View }) => (
+          <View key={module} data={data} />
+        ))}
     </>
   )
 }
@@ -192,9 +215,11 @@ export type ModulePayload = {
 
 export function ModuleBoards({
   payload,
+  option,
   fallback,
 }: {
   payload: ModulePayload
+  option?: string | undefined
   /** What shows while the module's views are on their way: the boards' own placeholder. */
   fallback: ReactNode
 }) {
@@ -202,7 +227,7 @@ export function ModuleBoards({
   const View = moduleView(payload.kind, payload.data.tab)
   return (
     <Suspense fallback={fallback}>
-      <View tab={payload.data.tab} data={payload.data} pages={payload.pages} />
+      <View tab={payload.data.tab} data={payload.data} pages={payload.pages} option={option} />
     </Suspense>
   )
 }

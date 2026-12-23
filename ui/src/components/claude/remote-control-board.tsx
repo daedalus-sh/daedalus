@@ -1,13 +1,10 @@
-// The Remote control board: what the server is, what it holds, and the two
-// verbs that act on it.
+// The Remote control board: what the server is, what it holds, and its restart.
 
 import type { ClaudeData } from '../../lib/dashboard/claude'
 import { bytes, DASH, duration, num, text } from '../../lib/format'
 import { FOOT, MONO, NOTE, ROW_SIDE } from '../tokens'
 import { Board, Chip, Facts, type Tone } from '../viz'
 import { RestartServerControl } from './controls/restart-server'
-import { UpdateClaudeCodeControl } from './controls/update-claude-code'
-import { LEFT_FACTS } from './shared'
 
 export function RemoteControlBoard({
   data,
@@ -25,11 +22,11 @@ export function RemoteControlBoard({
       span={12}
       aside={
         <span className={NOTE}>
-          {facts.remote.spawn_mode === null ? 'not announced' : facts.remote.spawn_mode}
+          {facts.remote.spawn_mode === null ? 'Not told' : facts.remote.spawn_mode}
         </span>
       }
     >
-      <div className={LEFT_FACTS}>
+      <div>
         <Facts
           list
           rows={[
@@ -39,13 +36,16 @@ export function RemoteControlBoard({
               v: <span className={MONO}>{text(envId)}</span>,
             },
             { k: 'Default model', v: <span className={MONO}>{text(facts.settings.model)}</span> },
-            { k: 'Effort', v: text(facts.settings.effort_level) },
+            {
+              k: 'Effort',
+              v: <span className="capitalize">{text(facts.settings.effort_level)}</span>,
+            },
             {
               k: 'Memory',
               v: bytes(facts.server.memoryBytes),
             },
             {
-              k: 'CPU',
+              k: 'Processor time',
               v: facts.server.cpuNsec === null ? DASH : duration(facts.server.cpuNsec / 1e9),
             },
           ]}
@@ -60,15 +60,6 @@ export function RemoteControlBoard({
         Memory and CPU are the whole unit including every session under it, which is why they are
         large.
       </p>
-      {/* The two verbs, in the order they are used: move the binary,
-          then put the running server onto it. Together rather than on
-          Updates, because the version compare they act on is in this
-          page's header and the restart has always lived here. */}
-      <UpdateClaudeCodeControl
-        pinned={facts.cli.version}
-        latest={data.gap.latest}
-        behind={data.gap.behind.length}
-      />
       <RestartServerControl live={live} reporting={data.reporting} />
     </Board>
   )
@@ -88,7 +79,7 @@ function ServerState({ data }: { data: ClaudeData }) {
   return (
     <>
       {/* Running is the norm and reads as a word; any other state is a chip. */}
-      {state === 'running' ? state : <Chip tone={STATE_TONE[state] ?? 'bad'}>{state}</Chip>}
+      {state === 'running' ? 'Running' : <Chip tone={STATE_TONE[state] ?? 'bad'}>{state}</Chip>}
       {/* With no report the notice at the top already says why. */}
       {data.reporting && detail !== null && <span className={ROW_SIDE}>{detail}</span>}
       {restarts !== null && restarts > 0 && (

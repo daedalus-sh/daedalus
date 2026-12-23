@@ -30,14 +30,12 @@ const CHANNEL_TONE: Record<string, Tone> = {
 
 export function VersionBoard({
   version,
-  build,
   latest,
   players,
   update,
   initialStatus,
 }: {
   version: string | null
-  build: string | null
   latest: string | null
   players: number | null
   update: MinecraftUpdate
@@ -60,16 +58,7 @@ export function VersionBoard({
   const pf = update.paperForLatest
 
   return (
-    <Board
-      title="Game version"
-      span={12}
-      aside={
-        <span className={NOTE}>
-          running <span className={MONO}>{version ?? '?'}</span> · Paper build{' '}
-          <span className={MONO}>{build ?? '?'}</span>
-        </span>
-      }
-    >
+    <Board title="Game version" span={12}>
       {update.mojangAhead && latest !== null && (
         <Alert variant="warning">
           <AlertTitle>
@@ -92,7 +81,7 @@ export function VersionBoard({
 
       {update.options.length === 0 ? (
         <p className={EMPTY}>
-          nothing newer to move to — Paper has no newer build of {version} and no build of a newer
+          Nothing newer to move to. Paper has no newer build of {version} and no build of a newer
           game
         </p>
       ) : (
@@ -105,6 +94,7 @@ export function VersionBoard({
               key={key(o)}
               className={cn(
                 OPTION,
+                'max-rail:flex-wrap',
                 'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary-dim',
                 chosen !== null && key(o) === key(chosen) && OPTION_ON,
                 running && 'cursor-not-allowed opacity-45',
@@ -121,12 +111,18 @@ export function VersionBoard({
                   setTyped('')
                 }}
               />
-              <span className={cn(MONO, 'text-ui text-foreground')}>{o.version}</span>
-              <span className={cn(MONO, 'text-note text-subdued')}>build {o.build}</span>
-              <Chip tone={CHANNEL_TONE[o.channel] ?? 'muted'}>{o.channel.toLowerCase()}</Chip>
-              {o.newGame && <Chip tone="info">new game</Chip>}
-              {i === 0 && !o.preRelease && <Chip tone="ok">recommended</Chip>}
-              <span className={cn(NOTE, 'ml-auto')}>{o.date}</span>
+              <span className={cn(MONO, 'whitespace-nowrap text-foreground text-ui')}>
+                {o.version}
+              </span>
+              <span className={cn(MONO, 'whitespace-nowrap text-note text-subdued')}>
+                build {o.build}
+              </span>
+              <Chip tone={CHANNEL_TONE[o.channel] ?? 'muted'}>
+                {o.channel.charAt(0) + o.channel.slice(1).toLowerCase()}
+              </Chip>
+              {o.newGame && <Chip tone="info">New game</Chip>}
+              {i === 0 && !o.preRelease && <Chip tone="ok">Recommended</Chip>}
+              <span className={cn(NOTE, 'ml-auto whitespace-nowrap')}>{o.date}</span>
             </label>
           ))}
         </fieldset>
@@ -184,8 +180,8 @@ export function VersionBoard({
             </Button>
             <span className={NOTE}>
               {players !== null && players > 0
-                ? `${String(players)} online now — the restart disconnects them`
-                : 'nobody is online'}
+                ? `${String(players)} online now. The restart disconnects them.`
+                : 'Nobody is online'}
             </span>
           </div>
         </div>

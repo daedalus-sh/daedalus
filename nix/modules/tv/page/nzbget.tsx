@@ -4,7 +4,7 @@ import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components
 import { LIVE } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Chip, Facts, Measures, Pulse } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
-import { bytes, num, rate, since } from '@daedalus/ui/lib/format'
+import { bytes, duration, num, rate } from '@daedalus/ui/lib/format'
 import type { Downloaders } from '@daedalus/ui/modules/media/view/downloaders/shared'
 import { TunnelBoard } from '@daedalus/ui/modules/media/view/downloaders/shared'
 import {
@@ -43,32 +43,30 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
 
       <BoardGrid>
         <Board
-          title="Downloading"
-          span={8}
+          title="Now"
+          span={12}
           aside={
             <span className={LIVE}>
               <Pulse on={(nzb.rate ?? 0) > 0} tone="accent" />
-              {nzb.paused ? 'paused' : nzb.standby ? 'idle' : 'active'}
+              {nzb.paused ? 'Paused' : nzb.standby ? 'Waits' : 'Downloading'}
             </span>
           }
         >
           <Measures
             items={[
-              { k: 'Rate', v: rate(nzb.rate) },
-              { k: 'Remaining', v: bytes(nzb.remainingBytes) },
+              { k: 'Down', v: rate(nzb.rate) },
+              { k: 'Left', v: bytes(nzb.remainingBytes) },
               { k: 'Today', v: bytes(nzb.dayBytes) },
               { k: 'This month', v: bytes(nzb.monthBytes) },
             ]}
           />
         </Board>
 
-        <TunnelBoard vpn={d.vpn} span={4} />
-
-        <TableSection title="Queue">
+        <TableSection title="Downloads">
           <QueueTable
             label="NZBGet queue"
             detail="Left"
-            empty="Nothing in the queue."
+            empty="Nothing."
             rows={nzb.groups.map((g) => ({
               key: g.name,
               name: g.name,
@@ -82,38 +80,39 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
 
         <Board
           title="News servers"
-          span={4}
+          span={6}
           aside={
             inactive === 0 ? (
-              <span className={NOTE}>all active</span>
+              <span className={NOTE}>All answer</span>
             ) : (
-              <span className={cn(NOTE, 'text-danger-ink')}>{num(inactive)} inactive</span>
+              <span className={cn(NOTE, 'text-danger-ink')}>{num(inactive)} do not answer</span>
             )
           }
         >
           {nzb.servers.length === 0 ? (
-            <p className={EMPTY}>could not read the server list</p>
+            <p className={EMPTY}>The list could not be read.</p>
           ) : (
             <ul className={PROVS}>
               {nzb.servers.map((s) => (
                 <li key={s.id} className={PROV}>
                   {/* Active is the norm and says so quietly; inactive is the
                       fault this panel exists for. */}
-                  <span>server {s.id}</span>
+                  <span>Server {s.id}</span>
                   {s.active ? (
-                    <span className="text-note text-muted-foreground">active</span>
+                    <span className="text-note text-muted-foreground">Answers</span>
                   ) : (
-                    <Chip tone="bad">inactive</Chip>
+                    <Chip tone="bad">Does not answer</Chip>
                   )}
                 </li>
               ))}
             </ul>
           )}
           <Facts
+            list
             rows={[
-              { k: 'Uptime', v: since(nzb.uptimeSeconds) },
-              { k: 'Spent downloading', v: since(nzb.downloadSeconds) },
-              { k: 'Free where it writes', v: bytes(total) },
+              { k: 'Running for', v: duration(nzb.uptimeSeconds) },
+              { k: 'Spent downloading', v: duration(nzb.downloadSeconds) },
+              { k: 'Free', v: bytes(total) },
             ]}
           />
           <p className={FOOT}>
@@ -121,6 +120,8 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
             From Sonarr&rsquo;s side that is indistinguishable from the release not existing.
           </p>
         </Board>
+
+        <TunnelBoard vpn={d.vpn} span={6} />
 
         <Changelog gap={nzb.gap} span={8} aside={<span className={NOTE}>nzbgetcom/nzbget</span>} />
 

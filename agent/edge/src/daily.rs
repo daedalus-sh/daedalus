@@ -52,7 +52,9 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
     use daedalus_queries::app_status;
     let mut suffix = [0; app_status::SIZE];
     let rows = &frame[..8] == app_status::CURRENT || &frame[..8] == app_status::HISTORY;
-    if rows {
+    use daedalus_queries::health;
+    let service = &frame[..8] == health::DAYS || &frame[..8] == health::HOURS;
+    if rows || service {
         client.read_exact(&mut suffix).await?;
     }
     use daedalus_queries::loki::diagnostics;
@@ -92,6 +94,10 @@ async fn respond(mut client: UnixStream, address: &str, frame: [u8; 16]) -> io::
         if diagnostic {
             let host = if cfg!(test) { address } else { "loki:3100" };
             return super::diagnostics::read(host, frame, &ops, now).await;
+        }
+        if service {
+            let (q, days) = health::Health::decode(frame, &suffix, now)?;
+            return q.project(days, &fetch(address, Endpoint::Health(&q, days)).await?);
         }
         if rows {
             let (batch, history) = app_status::Batch::decode(frame, &suffix, now)?;

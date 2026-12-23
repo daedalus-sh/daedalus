@@ -66,17 +66,11 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
     <>
       <TabSection
         first
-        title="Tasks"
+        title="On a schedule"
         // The sentence that keeps this tab honest. Everything below is a
         // registry row; the timer is generated from site/apps.json, which only
         // an Apply writes.
-        note={
-          <>
-            Nothing here exists on the box until the next Apply. Adding, editing or removing a task
-            changes this app’s registry entry — the Apply is what writes <code>site/apps.json</code>
-            , rebuilds, and creates or removes the units.
-          </>
-        }
+        note={<>A change here takes effect at the next Apply.</>}
         aside={
           !readOnly && editor === null && tasks.length > 0 ? (
             <Button
@@ -201,9 +195,8 @@ function EmptyState({
   return (
     <div className={cn(BOX, 'mt-6 px-5 py-4')}>
       <p className="m-0 max-w-[74ch] text-body text-subdued">
-        {app} runs nothing on a clock. A scheduled task is a command run inside this app’s own
-        container on a systemd timer — a nightly digest, an hourly sync, a weekly prune — with its
-        output in Loki and a mail if it fails.
+        {app} runs nothing on a schedule. A task is a command this app runs by itself: a nightly
+        digest, an hourly sync, a weekly clean-up. Its output is kept, and a failed run mails you.
       </p>
       {readOnly ? (
         <p className={cn(CAPTION, 'mt-2.5')}>

@@ -1,7 +1,16 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Board, BoardGrid, Chip, Progress, Pulse, Trend } from '@daedalus/ui/components/viz'
+import {
+  Board,
+  BoardGrid,
+  Chip,
+  Facts,
+  Measures,
+  Progress,
+  Pulse,
+  Trend,
+} from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, daysAgo, num } from '@daedalus/ui/lib/format'
 import {
@@ -22,9 +31,6 @@ import {
 import type { Data } from './media.jellyfin.data'
 
 /* ── Jellyfin ─────────────────────────────────────────────────────────── */
-
-/** Idle longer than this and an account is worth noticing rather than listing. */
-const STALE_DAYS = 60
 
 export function JellyfinView({ d }: { d: Data }) {
   const f = jellyfinFacts({ d })
@@ -48,16 +54,18 @@ export function JellyfinView({ d }: { d: Data }) {
       />
 
       <BoardGrid>
+        <LibraryBoard f={f} />
+
         <PlayingNow f={f} />
 
-        <LibraryBoard f={f} />
+        <WhoWatches f={f} />
 
         <Changelog
           gap={d.gap}
           span={12}
           aside={
             d.pendingRestart ? (
-              <span className={cn(NOTE, 'text-warning-ink')}>restart pending</span>
+              <span className={cn(NOTE, 'text-warning-ink')}>It waits for a restart</span>
             ) : (
               <span className={NOTE}>github</span>
             )
@@ -101,7 +109,7 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
   return (
     <TableSection
       title="Playing now"
-      aside={transcoding === 0 ? undefined : `${num(transcoding)} transcoding`}
+      aside={transcoding === 0 ? undefined : `${num(transcoding)} converted while it plays`}
       foot={
         <p className={FOOT}>
           Only sessions actually playing something. Every poller that has ever asked Jellyfin a
@@ -118,12 +126,12 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
             <span>Title</span>
             <span className={MID}>Who</span>
             <span className={WIDE}>Device</span>
-            <span>Method</span>
+            <span>How</span>
             <span className={WIDE}>Progress</span>
           </li>
         )}
         {d.playing.length === 0 ? (
-          <li className={cn(TABLE_EMPTY, 'py-6')}>Nobody is watching anything.</li>
+          <li className={TABLE_EMPTY}>Nobody is watching.</li>
         ) : (
           d.playing.map((s, i) => (
             <li key={`${s.user}-${String(i)}`} className={cn(PLAY_GRID, TABLE_ROW)}>
@@ -149,7 +157,7 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
                   ) : (
                     <span className={CELL_QUIET}>{s.method}</span>
                   ))}
-                {s.paused && <Chip>paused</Chip>}
+                {s.paused && <Chip>Paused</Chip>}
               </span>
               <span className={WIDE}>
                 <Progress pct={s.pct} tone="muted" active={!s.paused} />
@@ -162,85 +170,48 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
   )
 }
 
-/**
- * The library: how much of the pool it fills, what it holds, how it grows —
- * and who watches. The people were a board of their own holding one row
- * beside a changelog, both near-empty; they are the library's audience, so
- * they sit under it on a hairline.
- */
+/** What it holds, how it grows, and the room left. */
 function LibraryBoard({ f }: { f: JellyfinFacts }) {
-  const { d, library, counts, total } = f
+  const { library, counts, total } = f
   const stats = [
-    { k: 'Movies', v: num(counts.movies) },
-    { k: 'Series', v: num(counts.series) },
+    { k: 'Films', v: num(counts.movies) },
+    { k: 'Shows', v: num(counts.series) },
     { k: 'Episodes', v: num(counts.episodes) },
-    { k: 'Free on pool', v: bytes(library.freeBytes) },
+    { k: 'On disk', v: bytes(library.usedBytes) },
+    { k: `Free of ${bytes(total)}`, v: bytes(library.freeBytes) },
   ]
   return (
-    <Board
-      title="Library"
-      span={12}
-      aside={
-        <span className={NOTE}>
-          {num(d.people.length)} {d.people.length === 1 ? 'account' : 'accounts'}
-        </span>
-      }
-    >
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-center gap-x-6 gap-y-5 @max-[44rem]/board:grid-cols-1">
-        <dl className="m-0 grid w-full grid-cols-2 gap-x-6 gap-y-3">
-          {stats.map((s) => (
-            <div key={s.k} className="flex min-w-0 flex-col gap-[0.05rem]">
-              <dt className="text-note text-muted-foreground">{s.k}</dt>
-              <dd className="m-0 text-body tabular-nums font-medium">{s.v}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="min-w-0">
-          <p className="m-0 mb-1.5 flex justify-between text-note text-muted-foreground">
-            <span>TV library</span>
-            <span className="tabular-nums">
-              {bytes(library.usedBytes)} of {bytes(total)}
-            </span>
+    <Board title="The library" span={12}>
+      <Measures items={stats} />
+      {library.growth.length > 1 && (
+        <div className="mt-3">
+          <Trend values={library.growth} tone="muted" height={72} />
+          <p className="mt-1.5 mb-0 flex justify-between text-muted-foreground text-note">
+            <span>30 days ago</span>
+            <span>On disk, now</span>
           </p>
-          <Progress
-            className="mb-4"
-            pct={
-              total === null || library.usedBytes === null
-                ? null
-                : (library.usedBytes / total) * 100
-            }
-          />
-          <p className="m-0 mb-1.5 text-note text-muted-foreground">Growth, 30 days</p>
-          <Trend values={library.growth} tone="muted" height={48} />
         </div>
-      </div>
+      )}
+    </Board>
+  )
+}
 
-      <div className="border-hairline border-t pt-3">
-        <p className="m-0 mb-1.5 text-note text-muted-foreground">Who watches</p>
-        {d.people.length === 0 ? (
-          <p className={EMPTY}>could not read the user list</p>
-        ) : (
-          <ul className={'m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0'}>
-            {d.people.map((p) => (
-              <li key={p.name} className="flex items-baseline gap-2 text-ui">
-                <span>{p.name}</span>
-                <span
-                  className={cn(
-                    'whitespace-nowrap text-note text-muted-foreground',
-                    p.lastSeenDays !== null && p.lastSeenDays > STALE_DAYS && 'opacity-55',
-                  )}
-                >
-                  {daysAgo(p.lastSeenDays)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className={FOOT}>
-          Last activity, not last login. A client that stays signed in reports the second one once
-          and never again, which is why an account in daily use can show a login from May.
-        </p>
-      </div>
+function WhoWatches({ f }: { f: JellyfinFacts }) {
+  const { people } = f.d
+  return (
+    <Board title="Who watches" span={12}>
+      {people.length === 0 ? (
+        <p className={EMPTY}>The list could not be read.</p>
+      ) : (
+        <Facts
+          list
+          rows={people.map((p) => ({ k: p.name, v: `Last seen ${daysAgo(p.lastSeenDays)}` }))}
+        />
+      )}
+      <p className={FOOT}>
+        Last activity, not last login. A client that stays signed in reports the second one once and
+        never again, which is why an account in daily use can show a login from May.
+      </p>
     </Board>
   )
 }

@@ -5,6 +5,8 @@ import type {
   ActivityAsk,
   CopyList,
   EndingList,
+  HealthAsk,
+  HealthDays,
   Playing,
   RunList,
   Verdict,
@@ -25,6 +27,11 @@ export const fetchDates = operation<
   undefined,
   EndingList
 >('runs.dates', 'R')
+
+export const fetchHealth = operation<
+  HealthAsk,
+  HealthDays
+>('runs.health', 'R')
 
 export const fetchRuns = operation<
   undefined,

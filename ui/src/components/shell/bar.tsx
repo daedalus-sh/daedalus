@@ -10,6 +10,7 @@ import { PLACES } from '../../lib/places'
 import type { ThemeChoice } from '../../lib/theme'
 import { AccountMenu } from '../account-menu'
 import { AppIcon } from '../controls'
+import { IconTile } from '../icon-tile'
 import { useDown } from '../tab-status'
 import { Dot } from '../viz'
 import { type Open, type Row, rootOf } from './open'
@@ -223,6 +224,12 @@ function Face({ face }: { face: NonNullable<Open['thing']>['face'] }): ReactNode
     return (
       <span className="-mx-0.5 flex-none nav-collapsed:mx-0">
         <AppIcon name={face.app} hasIcon={face.icon} size={20} />
+      </span>
+    )
+  if ('mark' in face)
+    return (
+      <span className="-mx-0.5 flex-none nav-collapsed:mx-0">
+        <IconTile src={face.mark} size={20} />
       </span>
     )
   return <face.icon />

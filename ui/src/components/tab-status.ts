@@ -44,7 +44,7 @@ export function useDown(
   modules: readonly ModuleManifest[],
 ): (some: readonly Page[]) => boolean {
   const wanted = useMemo(() => {
-    const ids = new Set(pages.map((p) => p.key.split('/')[0]))
+    const ids = new Set(pages.map((p) => (p.tab ?? p.key).split('/')[0]))
     return modules.filter((m) => ids.has(m.id) && m.tabs.some(isDotted)).map((m) => m.id)
   }, [pages, modules])
   const all = useCallback(async () => {
@@ -55,5 +55,5 @@ export function useDown(
   }, [all])
   usePoll(all, 60_000, wanted.length > 0)
   useSyncExternalStore(subscribe, () => version)
-  return (some) => some.some((p) => p.off !== true && status.get(p.key) === false)
+  return (some) => some.some((p) => p.off !== true && status.get(p.tab ?? p.key) === false)
 }

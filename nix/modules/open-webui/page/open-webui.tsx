@@ -1,8 +1,12 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Button } from '@daedalus/ui/components/ui/button'
+import {
+  freshnessRow,
+  LinkRow,
+  Open,
+  ServiceHead,
+  verdictOf,
+} from '@daedalus/ui/components/service-head'
 import { BoardGrid, Pulse } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { num } from '@daedalus/ui/lib/format'
@@ -60,13 +64,7 @@ export function OpenWebUiView({ data }: { data: Data['openWebui'] }) {
             client, so it sees whatever the gateway publishes and nothing more.
           </>
         }
-        actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={data.url} target="_blank" rel="noreferrer">
-              Open the chat <OutIcon />
-            </a>
-          </Button>
-        }
+        actions={<Open name="the chat" href={data.url} />}
       />
       <LinkRow
         links={[
@@ -120,11 +118,11 @@ function ReachTable({ data, busy }: { data: Data['openWebui']; busy: boolean }) 
   return (
     <TableSection
       title="What the chat can reach"
-      note={`${String(counts.models)} models · ${String(counts.tools)} tool servers · ${String(counts.knowledge)} knowledge`}
+      note={`${String(counts.models)} models, ${String(counts.tools)} tool servers, ${String(counts.knowledge)} ${counts.knowledge === 1 ? 'set' : 'sets'} of documents`}
       aside={
         <span className={LIVE}>
           <Pulse on={busy} tone="accent" />
-          {busy ? `${num(data.generating)} mid-answer` : 'idle'}
+          {busy ? `${num(data.generating)} answering now` : 'Waits'}
         </span>
       }
       foot={

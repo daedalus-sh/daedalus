@@ -58,7 +58,7 @@ fn now_ms() -> f64 {
         .map(|d| d.as_secs_f64() * 1000.0)
         .unwrap_or(0.0)
 }
-fn socket(name: &str) -> Option<PathBuf> {
+pub(in crate::service::web) fn socket(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())

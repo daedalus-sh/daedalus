@@ -23,8 +23,8 @@ const ARM_MS = 30_000
 
 /* This switch restarts nothing, and the verifier asks what is installed. */
 const PHASES = {
-  switching: 'switching to the new build',
-  verifying: 'checking that the new build is the installed one',
+  switching: 'Switching to the new build',
+  verifying: 'Checking that the new build is the installed one',
 }
 
 export function T3UpdateBoard({ f }: { f: T3Facts }) {
@@ -43,7 +43,7 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
       span={12}
       aside={
         <span className={NOTE}>
-          pinned <span className={MONO}>{f.data.installed ?? '?'}</span> · running{' '}
+          Set to <span className={MONO}>{f.data.installed ?? '?'}</span> · Running{' '}
           <span className={MONO}>{f.running ?? '?'}</span>
         </span>
       }
@@ -59,8 +59,8 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
             variant="default"
             cost={
               <>
-                The pin moves to {offer.version}. The box builds that release, which takes about ten
-                minutes, and switches to it. A build that fails changes nothing.{' '}
+                The pin moves to {offer.version}. The server builds that release, which takes about
+                ten minutes, and switches to it. A build that fails changes nothing.{' '}
                 {f.running === null
                   ? 'The running server keeps its current version until it is restarted.'
                   : `The running server stays on ${f.running} until it is restarted.`}
@@ -95,10 +95,10 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
       />
 
       <p className={FOOT}>
-        The box looks for a newer release every hour and works out the pin’s values ahead of time,
-        so an update has nothing to look up. It commits the pin, builds, switches, and passes when
-        the new build is the installed one. It never restarts the server: Restart, at the top of
-        this page, does that.
+        The server looks for a newer release every hour and works out the pin’s values ahead of
+        time, so an update has nothing to look up. It commits the pin, builds, switches, and passes
+        when the new build is the installed one. It never restarts the server: Restart, at the top
+        of this page, does that.
       </p>
     </Board>
   )

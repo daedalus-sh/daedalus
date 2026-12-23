@@ -21,6 +21,7 @@ pub(super) enum Endpoint<'a> {
     ErrorCounts(&'a daedalus_queries::loki::diagnostics::Errors, usize),
     Vpn(&'a daedalus_queries::vpn::Bound),
     Apps(&'a daedalus_queries::app_status::Batch, bool),
+    Health(&'a daedalus_queries::health::Health, bool),
     Relay(daedalus_queries::loki::relay::Query),
     /// Grafana's notifications per rule (`daedalus_queries::loki::notifier`).
     Notifier(daedalus_queries::loki::notifier::Query),
@@ -91,7 +92,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         daedalus_queries::history::RESPONSE
     } else if matches!(
         endpoint,
-        Endpoint::Summary(_) | Endpoint::Apps(..) | Endpoint::Vpn(_)
+        Endpoint::Summary(_) | Endpoint::Apps(..) | Endpoint::Vpn(_) | Endpoint::Health(..)
     ) {
         daedalus_queries::summary::MAX_RESPONSE
     } else {
@@ -114,6 +115,7 @@ pub(super) async fn fetch(address: &str, endpoint: Endpoint<'_>) -> Option<Bytes
         Endpoint::Loki(q, read) => ("loki:3100", q.path(read)),
         Endpoint::Vpn(bound) => ("prometheus:9090", bound.path()?),
         Endpoint::Apps(batch, history) => ("prometheus:9090", batch.path(history)?),
+        Endpoint::Health(q, days) => ("prometheus:9090", q.path(days)?),
         Endpoint::History(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Summary(q) => ("prometheus:9090", q.path(storage_root)?),
         Endpoint::Daily(q) => ("prometheus:9090", q.path()),

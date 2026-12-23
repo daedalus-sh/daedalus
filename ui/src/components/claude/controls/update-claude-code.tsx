@@ -116,12 +116,12 @@ export function UpdateClaudeCodeControl({
             })
           }}
         >
-          {upToDate ? 'Claude Code is current' : 'Update Claude Code'}
+          {upToDate ? 'This is the newest' : 'Update Claude Code'}
         </Button>
         <span className={RESTART_NOTE}>
           {upToDate
-            ? `the flake holds ${text(pinned)}, which is the current release`
-            : `pins the release manifest in the engine — signature-checked — then builds and switches onto it${behind > 0 ? `, ${num(behind)} release${behind === 1 ? '' : 's'} ahead of what the flake holds` : ''}. No session is interrupted.`}
+            ? `${text(pinned)} is installed.`
+            : `${text(latest)} is ready${behind > 0 ? `, ${num(behind)} release${behind === 1 ? '' : 's'} on` : ''}. Its signature is checked first, and no session stops.`}
         </span>
       </div>
     </div>

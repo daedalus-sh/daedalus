@@ -64,6 +64,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     crate::service::web::activity::ActivityAsk::export_all(cfg)?;
     crate::service::web::activity::Activity::export_all(cfg)?;
     crate::service::web::copies::CopyList::export_all(cfg)?;
+    crate::service::web::health_days::HealthAsk::export_all(cfg)?;
+    crate::service::web::health_days::HealthDays::export_all(cfg)?;
     crate::service::web::BuildCommit::export_all(cfg)?;
     crate::service::web::ends::EndingList::export_all(cfg)?;
     crate::service::web::verdict::Verdict::export_all(cfg)?;

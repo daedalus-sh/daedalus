@@ -60,9 +60,8 @@ export function ConsumersView({ data }: { data: ConsumersData }) {
                 <li key={a.tab} className={cn(APP_GRID, TABLE_ROW, TABLE_ROW_LINK)}>
                   <div className="min-w-0">
                     <Link
-                      to="/c/$category"
-                      params={{ category: 'ai' }}
-                      search={{ tab: a.tab }}
+                      to="/services/$id"
+                      params={{ id: a.tab }}
                       className={cn(TABLE_LINK, CELL_NAME)}
                     >
                       {a.name}

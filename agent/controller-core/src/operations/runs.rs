@@ -24,6 +24,12 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("CopyList")
         .browser("runs", "fetchCopies")
         .keep(),
+    // How one service was: thirty days of whether it answered, a day of its charts.
+    read("runs.health", Owner)
+        .takes("HealthAsk")
+        .answers("HealthDays")
+        .browser("runs", "fetchHealth")
+        .keep(),
     // What happened, newest first: updates, deploys, builds, settings, restarts, joins.
     read("runs.activity", Owner)
         .takes("ActivityAsk")

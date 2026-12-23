@@ -6,7 +6,6 @@ import { DASH, text } from '../../lib/format'
 import { Until } from '../ago'
 import { EMPTY, FOOT, MONO } from '../tokens'
 import { Board, Facts } from '../viz'
-import { LEFT_FACTS } from './shared'
 
 export function SignInBoard({
   credentials,
@@ -17,7 +16,7 @@ export function SignInBoard({
   reporting: boolean
 }) {
   return (
-    <Board title="Sign-in" span={6}>
+    <Board title="Sign-in" span={12}>
       {!reporting ? (
         <p className={EMPTY}>
           Nothing reported. The login's plan and dates come with the controller's Remote Control
@@ -30,21 +29,24 @@ export function SignInBoard({
         </p>
       ) : (
         <>
-          <div className={LEFT_FACTS}>
+          <div>
             <Facts
               list
               rows={[
-                { k: 'Plan', v: text(credentials.subscription_type) },
                 {
-                  k: 'Rate limit tier',
+                  k: 'Plan',
+                  v: <span className="capitalize">{text(credentials.subscription_type)}</span>,
+                },
+                {
+                  k: 'Limit',
                   v: <span className={MONO}>{text(credentials.rate_limit_tier)}</span>,
                 },
                 {
-                  k: 'Access token',
+                  k: 'Signs itself in again in',
                   v: credentials.expires_at === null ? DASH : <Until at={credentials.expires_at} />,
                 },
                 {
-                  k: 'Refresh token',
+                  k: 'You sign in again in',
                   v:
                     credentials.refresh_expires_at === null ? (
                       DASH
@@ -53,10 +55,10 @@ export function SignInBoard({
                     ),
                 },
                 {
-                  k: 'Scopes',
+                  k: 'It may',
                   v: (
                     <span className={MONO}>
-                      {credentials.scopes.length === 0 ? DASH : credentials.scopes.join(' · ')}
+                      {credentials.scopes.length === 0 ? DASH : credentials.scopes.join(', ')}
                     </span>
                   ),
                 },

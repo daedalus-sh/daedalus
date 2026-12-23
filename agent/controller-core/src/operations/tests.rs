@@ -44,7 +44,7 @@ fn every_action_is_declared_once_and_well() {
     }
     assert_eq!(
         (all().count(), functions.len(), routes.len()),
-        (186, 163, 23)
+        (187, 164, 23)
     );
 }
 
@@ -96,7 +96,7 @@ fn what_an_app_may_keep_is_a_read_that_says_so() {
             assert!(named || find(id).unwrap().kept.is_none(), "{id}");
         }
     }
-    assert_eq!(kept.len(), 45);
+    assert_eq!(kept.len(), 46);
 }
 
 #[test]

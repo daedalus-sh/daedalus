@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { EXPLAIN_FOLDED, ExplainToggle } from '../explain'
+import { useIn } from '../service/parts'
 
 /** The page's sections side by side. Twelve columns of the page's own column (`@container/page`), not
     of the window: a folded bar gives the same page more room. */
@@ -53,6 +54,8 @@ export function Section({
   style,
   children,
 }: SectionProps) {
+  // On a service's page a section is its own content, unless it says otherwise.
+  if (!useIn('own')) return null
   return (
     <section
       id={id}
@@ -122,17 +125,17 @@ export function BoardGrid({ children }: { children: ReactNode }) {
  */
 export function Measures({ items }: { items: { k: string; v: ReactNode; tone?: Tone }[] }) {
   return (
-    <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-5">
       {items.map((m) => (
         <div
           key={m.k}
-          className="flex flex-col"
+          className="flex min-w-0 flex-col-reverse justify-end gap-0.5"
           style={m.tone === undefined ? undefined : toneStyle(m.tone)}
         >
-          <dt className="text-note text-muted-foreground">{m.k}</dt>
+          <dt className="text-muted-foreground text-ui">{m.k}</dt>
           <dd
             className={cn(
-              'm-0 text-body font-semibold tabular-nums',
+              'm-0 text-section tabular-nums [overflow-wrap:anywhere]',
               m.tone === undefined ? 'text-foreground' : 'text-(--tone-ink)',
             )}
           >

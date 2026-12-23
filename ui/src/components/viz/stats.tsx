@@ -3,6 +3,7 @@
 import { Children, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
+import { useIn } from '../service/parts'
 import { Spark } from './charts'
 
 /** `StatStrip`'s row. Cells wrap, and share one base line in a row. */
@@ -15,6 +16,7 @@ export const STAT =
 
 /** The live readings at the top of a page. */
 export function StatStrip({ children }: { children: ReactNode }) {
+  if (!useIn('own')) return null
   return (
     <div className={STAT_STRIP} data-n={Children.toArray(children).length}>
       {children}
@@ -44,7 +46,6 @@ export function Stat({
 }) {
   return (
     <div className={STAT} title={title} style={tone === undefined ? undefined : toneStyle(tone)}>
-      <span className="truncate text-ui text-muted-foreground">{label}</span>
       <span
         className={cn(
           'text-section tabular-nums [overflow-wrap:anywhere]',
@@ -56,6 +57,7 @@ export function Stat({
           <em className="ml-1 text-ui font-normal text-muted-foreground not-italic">{unit}</em>
         )}
       </span>
+      <span className="truncate text-ui text-muted-foreground">{label}</span>
       {spark !== undefined && spark.length > 1 ? (
         <Spark values={spark} tone={tone} />
       ) : sub !== undefined ? (

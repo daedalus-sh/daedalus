@@ -1,9 +1,7 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { ServiceHead } from '@daedalus/ui/components/service-head'
+import { Open, ServiceHead } from '@daedalus/ui/components/service-head'
 import { CAPTION, FOOT } from '@daedalus/ui/components/tokens'
-import { Button } from '@daedalus/ui/components/ui/button'
 import { Board, BoardGrid } from '@daedalus/ui/components/viz'
 import type { Tone } from '@daedalus/ui/lib/tone'
 import { VersionAside } from '@daedalus/ui/modules/health/view/shared'
@@ -40,13 +38,7 @@ export default function RecordView({ data: d }: { data: Record_ }) {
             model and reviewed before saving. The record itself lives in each browser.
           </>
         }
-        actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={d.url} target="_blank" rel="noreferrer">
-              Open getbased <OutIcon />
-            </a>
-          </Button>
-        }
+        actions={<Open name="getbased" href={d.url} />}
       />
 
       <BoardGrid>

@@ -15,7 +15,7 @@
  * The hosting platforms, in the order their sections render. The UI keys its
  * brand icons off `id` (components live with the JSX, not here), so adding a
  * platform means an entry here plus a mark in PLATFORM_ICONS
- * (components/apps/app-card.tsx) — a compile error until it has one.
+ * (components/apps/platform-icons.tsx) — a compile error until it has one.
  */
 export const PLATFORMS = [
   {

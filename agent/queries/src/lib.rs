@@ -6,6 +6,7 @@ pub mod app_status;
 pub mod buildinfo;
 pub mod cloudflare;
 pub mod deploy;
+pub mod health;
 pub mod history;
 pub mod host;
 pub mod labels;

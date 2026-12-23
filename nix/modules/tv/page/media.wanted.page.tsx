@@ -1,7 +1,7 @@
 import { LogBoard, type LogNeighbour } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Board, BoardGrid, Chip, Facts } from '@daedalus/ui/components/viz'
+import { Board, BoardGrid, Chip, Measures } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { DASH, num } from '@daedalus/ui/lib/format'
 import type { PageOption } from '@daedalus/ui/lib/modules/pages'
@@ -62,11 +62,11 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
       <BoardGrid>
         <TableSection
           title="Providers"
-          note={
+          aside={
             throttled.length === 0 ? (
-              'all answering'
+              'All answer'
             ) : (
-              <span className="text-warning-ink">{num(throttled.length)} throttled</span>
+              <span className="text-warning-ink">{num(throttled.length)} made to wait</span>
             )
           }
           foot={
@@ -81,7 +81,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
             {d.providers.length > 0 && (
               <li aria-hidden="true" className={cn(PROV_GRID, TABLE_HEAD)}>
                 <span>Provider</span>
-                <span>Status</span>
+                <span>State</span>
                 <span className="text-right @max-[38rem]/table:hidden">Retry</span>
               </li>
             )}
@@ -99,7 +99,9 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
                   {/* Answering is the norm: quiet. Throttled is the row to read. */}
                   <span>
                     {p.ok ? (
-                      <span className={CELL_QUIET}>{p.status}</span>
+                      <span className={CELL_QUIET}>
+                        {p.status === 'Good' ? 'Answers' : p.status}
+                      </span>
                     ) : (
                       <Chip tone="warn">{p.status}</Chip>
                     )}
@@ -119,15 +121,16 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Still missing" span={4}>
-          <Facts
-            rows={[
+        <Board title="Still missing" span={12}>
+          <Measures
+            items={[
               { k: 'Episodes', v: num(d.wanted.episodes) },
-              { k: 'Movies', v: num(d.wanted.movies) },
-              { k: 'Sees Sonarr', v: <span className={MONO}>{d.linked.sonarr ?? DASH}</span> },
-              { k: 'Sees Radarr', v: <span className={MONO}>{d.linked.radarr ?? DASH}</span> },
+              { k: 'Films', v: num(d.wanted.movies) },
             ]}
           />
+          <p className="m-0 mt-3 text-muted-foreground">
+            It works with Sonarr {d.linked.sonarr ?? DASH} and Radarr {d.linked.radarr ?? DASH}.
+          </p>
           <p className={FOOT}>
             The two versions are Bazarr&rsquo;s own view of the *arrs it is wired to. It is a cheap
             cross-check that both connections are live, since a broken one reports zero missing

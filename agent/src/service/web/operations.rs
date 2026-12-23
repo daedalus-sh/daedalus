@@ -121,6 +121,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     // What the machine runs, and how it is (card 7.7).
     ("runs.list", super::runs::list_entry),
     ("runs.copies", super::copies::list_entry),
+    ("runs.health", super::health_days::health_entry),
     ("runs.activity", super::activity::list_entry),
     ("runs.dates", super::ends::list_entry),
     ("runs.verdict", super::verdict::verdict_entry),

@@ -42,7 +42,7 @@ export function Database({
           label="Size on disk"
           value={<Bytes value={data.sizeBytes} />}
           spark={data.sizeTrend}
-          sub="30 days"
+          sub="Last 30 days"
         />
         <Stat
           label="Connections"
@@ -52,8 +52,8 @@ export function Database({
           // the state every app here is in.
           sub={
             data.connectionLimit === null || data.connectionLimit < 0
-              ? 'cluster-wide ceiling'
-              : `capped at ${String(data.connectionLimit)}`
+              ? 'Shared by every app'
+              : `At most ${String(data.connectionLimit)}`
           }
         />
         <Stat
@@ -62,14 +62,14 @@ export function Database({
           unit="%"
           // An idle database reads nothing, so there is no ratio to report —
           // a different statement from "0% of reads were cached".
-          sub={data.cacheHitPct === null ? 'no reads in 10 min' : 'from shared buffers'}
+          sub={data.cacheHitPct === null ? 'No reads in 10 minutes' : 'Read from memory'}
         />
         <Stat
           label="Transactions"
           value={data.commitsPerSec === null ? DASH : data.commitsPerSec.toFixed(2)}
           unit="/s"
           tone={data.rollbackPct !== null && data.rollbackPct > 5 ? 'bad' : undefined}
-          sub={data.rollbackPct === null ? 'idle' : `${data.rollbackPct.toFixed(1)}% rolled back`}
+          sub={data.rollbackPct === null ? 'Idle' : `${data.rollbackPct.toFixed(1)}% undone`}
           title={
             data.rollbackPct !== null && data.rollbackPct > 5
               ? 'A high rollback share means the app is erroring, not the database.'
@@ -80,12 +80,12 @@ export function Database({
           label="Deadlocks"
           value={data.deadlocks === null ? DASH : data.deadlocks.toLocaleString('en-US')}
           tone={data.deadlocks !== null && data.deadlocks > 0 ? 'bad' : undefined}
-          sub="since cluster start"
+          sub="Since the last start"
         />
         <Stat
-          label="Temp files"
+          label="Spilled to disk"
           value={<Bytes value={data.tempBytes} />}
-          sub="spilled past work_mem"
+          sub="Queries too big for memory"
         />
       </StatStrip>
 
@@ -94,15 +94,15 @@ export function Database({
           <Facts
             list
             rows={[
-              { k: 'cluster', v: 'shared pg' },
-              { k: 'database', v: <code>{app.name}</code> },
-              { k: 'role', v: <code>{app.name}</code> },
-              { k: 'host', v: <code>pg:5432</code> },
-              { k: 'injected as', v: <code>DATABASE_URL</code> },
+              { k: 'Server', v: 'The shared Postgres' },
+              { k: 'Database', v: <code>{app.name}</code> },
+              { k: 'User', v: <code>{app.name}</code> },
+              { k: 'Address', v: <code>pg:5432</code> },
+              { k: 'The app reads it from', v: <code>DATABASE_URL</code> },
             ]}
           />
           <p className={FOOT}>
-            The password is machine-generated on the box and never enters git. Rotate it by deleting{' '}
+            The password is made here and never enters git. Rotate it by deleting{' '}
             <code>stacks/app-db/secrets/{app.name}/env</code> and rebuilding.
           </p>
           <p className={FOOT}>
@@ -117,16 +117,16 @@ export function Database({
           <Facts
             list
             rows={[
-              { k: 'fetched', v: fmtRate(data.tuples.fetched) },
-              { k: 'inserted', v: fmtRate(data.tuples.inserted) },
-              { k: 'updated', v: fmtRate(data.tuples.updated) },
-              { k: 'deleted', v: fmtRate(data.tuples.deleted) },
+              { k: 'Read', v: fmtRate(data.tuples.fetched) },
+              { k: 'Added', v: fmtRate(data.tuples.inserted) },
+              { k: 'Changed', v: fmtRate(data.tuples.updated) },
+              { k: 'Deleted', v: fmtRate(data.tuples.deleted) },
             ]}
           />
-          <p className={CAPTION}>10-minute average, from the cluster’s own counters.</p>
+          <p className={CAPTION}>The average of the last 10 minutes.</p>
         </Board>
 
-        <Board title="Against the cluster" span={4}>
+        <Board title="Beside the others" span={4}>
           <BarList
             items={data.cluster.map((c) => ({
               label: c.label,
@@ -134,7 +134,7 @@ export function Database({
               display: bytes(c.value),
               tone: c.label === app.name ? ('accent' as const) : ('muted' as const),
             }))}
-            empty="no databases reporting"
+            empty="No database answers."
           />
           <p className={FOOT}>
             Every database on the shared cluster by size, this one highlighted.

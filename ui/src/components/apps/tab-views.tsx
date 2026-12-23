@@ -52,23 +52,11 @@ export const APP_TAB_VIEWS: { [K in Kind]: K extends Inlined ? Inline : Streamed
         <BoardsSkeleton spans={[4, 4, 4]} />
       </>
     ),
-    render: (d, { frame: f }) => (
-      <Overview
-        app={f.app}
-        status={f.status}
-        lastDeploy={f.lastDeploy}
-        pullBroken={f.pullBroken}
-        deployShot={f.deployShot}
-        repo={f.repo}
-        workspace={f.workspace}
-        workspaceRoot={f.workspaceRoot}
-        d={d}
-      />
-    ),
+    render: (d, { frame }) => <Overview frame={frame} d={d} />,
   },
   deployments: {
     fallback: <BlockSkeleton h={420} />,
-    render: (td, { frame }) => <Deployments app={frame.app} td={td} />,
+    render: (td, { frame, patch }) => <Deployments frame={frame} td={td} patch={patch} />,
   },
   database: {
     fallback: (

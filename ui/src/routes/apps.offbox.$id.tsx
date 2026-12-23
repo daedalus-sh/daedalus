@@ -1,34 +1,23 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { ArrowUpRightIcon } from 'lucide-react'
 import { Ago, Until, When } from '../components/ago'
-import { PLATFORM_ICONS, SITE_DOT } from '../components/apps/app-card'
 import { VercelDeploys } from '../components/apps/offbox-deploys'
-import { TabSection } from '../components/apps/section'
-import { StateDot } from '../components/controls'
+import { PLATFORM_ICONS } from '../components/apps/platform-icons'
+import { AppIcon } from '../components/controls'
 import { GuardedAwait } from '../components/error'
 import { OutIcon } from '../components/out-icon'
 import { PlaceHead } from '../components/place-head'
+import { DETAIL_ROW, Detail, DetailRow, Details } from '../components/service/detail'
 import { BoardsSkeleton } from '../components/skeleton'
-import {
-  CELL_MONO,
-  CELL_QUIET,
-  TABLE,
-  TABLE_EMPTY,
-  TABLE_HEAD,
-  TABLE_ROW,
-} from '../components/table'
-import { Board, BoardGrid, Chip, Facts, Measures } from '../components/viz'
-
-import { cn } from '../lib/cn'
-import type { ExternalApp, PagesDetail, VercelDetail } from '../lib/external-apps'
+import { Button } from '../components/ui/button'
+import { Dot, type DotState } from '../components/viz'
+import type { ExternalApp, PagesDetail, SiteState, VercelDetail } from '../lib/external-apps'
 import { compact, DASH } from '../lib/format'
 import { known } from '../lib/known'
 import { fetchOffboxDetail, fetchOffboxSite } from '../server/registry'
 
-// One project hosted off the box, as its platform reports it. The identity
-// comes from the discovered list (cached, so the head draws at once); the
-// rest is the platform asked afresh — the publishes, the domains, and for a
-// Vercel project its traffic and firewall — streamed in behind the head.
-// Nothing here writes: the box only reads what these platforms say.
+// One site kept elsewhere, as its platform reports it. What it is comes from the list, so the head
+// draws at once; the rest is asked afresh. Nothing here writes.
 
 export const Route = createFileRoute('/apps/offbox/$id')({
   loader: async ({ params }) => {
@@ -40,273 +29,220 @@ export const Route = createFileRoute('/apps/offbox/$id')({
   },
   component: OffboxSite,
   notFoundComponent: () => (
-    <>
-      <PlaceHead page="apps:apps" sub="Not found">
-        Neither GitHub Pages nor Vercel lists a site by that id right now.
-      </PlaceHead>
-    </>
+    <PlaceHead page="apps:apps" sub="Not found">
+      Neither GitHub Pages nor Vercel has a site by that name now.
+    </PlaceHead>
   ),
 })
 
+const HOW: Record<SiteState, readonly [DotState, string]> = {
+  live: ['ok', 'Live'],
+  building: ['run', 'Building'],
+  failed: ['bad', 'The last publish failed'],
+  unknown: ['off', 'Not known'],
+}
+
 function OffboxSite() {
   const { site, detail } = Route.useLoaderData()
+  const [dot, says] = HOW[site.state]
   return (
     <>
       <PlaceHead
         page="apps:apps"
         sub={site.name}
-        aside={<StateDot state={SITE_DOT[site.state]} label={site.state} />}
+        aside={
+          <Button asChild>
+            <a href={`https://${site.host}`} target="_blank" rel="noreferrer">
+              Open <ArrowUpRightIcon />
+            </a>
+          </Button>
+        }
       >
-        {site.description ?? `Hosted on ${site.platform}.`}
+        <span className="inline-flex items-center gap-2">
+          <Dot state={dot} /> {says}
+        </span>
+        {site.description !== null && site.description !== '' && (
+          <span className="basis-full">{site.description}</span>
+        )}
       </PlaceHead>
 
-      <BoardGrid>
-        <Board title="Site" span={site.warnings.length > 0 ? 8 : 12}>
-          <Facts
-            rows={[
-              {
-                k: 'served at',
-                v: (
-                  <a href={`https://${site.host}`} target="_blank" rel="noreferrer">
-                    {site.host}
-                  </a>
-                ),
-              },
-              {
-                k: 'platform',
-                v: (
-                  <span className="inline-flex items-center gap-1.5">
-                    {PLATFORM_ICONS[site.platform]}
-                    <a href={site.dashboardUrl} target="_blank" rel="noreferrer">
-                      {site.platform}
-                    </a>
-                  </span>
-                ),
-              },
-              {
-                k: 'repository',
-                v:
-                  site.repo === null ? (
-                    DASH
-                  ) : (
-                    <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">
-                      {site.repo}
-                    </a>
-                  ),
-              },
-              {
-                k: 'last publish',
-                v: site.deployed === null ? DASH : <When at={site.deployed.at} />,
-              },
-            ]}
-          />
-        </Board>
-        {site.warnings.length > 0 && (
-          <Board title="Worth a look" span={4}>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-              {site.warnings.map((w) => (
-                <li key={w}>
-                  <Chip tone="warn">{w}</Chip>
-                </li>
-              ))}
-            </ul>
-          </Board>
-        )}
-      </BoardGrid>
-
-      <div className="mt-3">
+      <Details>
+        <Detail title="Site">
+          {site.warnings.map((w) => (
+            <div key={w} className={DETAIL_ROW}>
+              <span className="inline-flex items-center gap-2">
+                <Dot state="warn" /> {w}
+              </span>
+            </div>
+          ))}
+          <DetailRow k="Address">
+            <a href={`https://${site.host}`} target="_blank" rel="noreferrer">
+              {site.host}
+            </a>
+          </DetailRow>
+          <DetailRow k="Kept by">
+            <a
+              href={site.dashboardUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5"
+            >
+              {PLATFORM_ICONS[site.platform]} {site.platform} <OutIcon />
+            </a>
+          </DetailRow>
+          <DetailRow k="Code">
+            {site.repo === null ? (
+              DASH
+            ) : (
+              <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">
+                {site.repo} <OutIcon />
+              </a>
+            )}
+          </DetailRow>
+          <DetailRow k="Last published">
+            {site.deployed === null ? DASH : <When at={site.deployed.at} />}
+          </DetailRow>
+          <DetailRow k="Picture">
+            <AppIcon
+              name={site.id}
+              hasIcon={(site as { hasIcon?: boolean }).hasIcon ?? true}
+              size={28}
+            />
+          </DetailRow>
+        </Detail>
         <GuardedAwait
           resetKey={site.id}
           promise={detail}
-          fallback={<BoardsSkeleton spans={[6, 6]} />}
+          fallback={<BoardsSkeleton spans={[12]} />}
         >
           {(d) =>
             d === null ? (
-              <p className="text-subdued text-ui">{site.platform} did not answer for this site.</p>
+              <p className="text-muted-foreground">{site.platform} did not answer.</p>
             ) : d.kind === 'pages' ? (
-              <PagesBoards site={site} d={d.detail} />
+              <Pages site={site} d={d.detail} />
             ) : (
-              <VercelBoards d={d.detail} />
+              <Vercel d={d.detail} />
             )
           }
         </GuardedAwait>
-      </div>
+      </Details>
     </>
   )
 }
 
-const sha = (s: string | null) => (s === null ? DASH : <code>{s.slice(0, 7)}</code>)
-
-function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
+function Pages({ site, d }: { site: ExternalApp; d: PagesDetail }) {
+  const c = d.certificate
   return (
     <>
-      <BoardGrid>
-        <Board title="Build and HTTPS" span={12}>
-          <Facts
-            rows={[
-              {
-                k: 'built by',
-                v:
-                  d.buildType === 'workflow'
-                    ? 'a GitHub Actions workflow'
-                    : d.buildType === 'legacy'
-                      ? 'a branch build'
-                      : DASH,
-              },
-              {
-                k: 'source',
-                v: d.source === null ? DASH : <code>{`${d.source.branch} ${d.source.path}`}</code>,
-              },
-              { k: 'HTTPS enforced', v: d.httpsEnforced ? 'yes' : 'no' },
-              {
-                k: 'certificate',
-                v:
-                  d.certificate === null ? (
-                    DASH
-                  ) : (
-                    <>
-                      {d.certificate.state}
-                      {d.certificate.expiresAt !== null && (
-                        <>
-                          {' '}
-                          · expires {d.certificate.expiresAt.slice(0, 10)}, in{' '}
-                          <Until at={d.certificate.expiresAt} />
-                        </>
-                      )}
-                    </>
-                  ),
-              },
-            ]}
-          />
-        </Board>
-      </BoardGrid>
-      <TabSection
-        title="Publishes"
-        aside={
-          site.repo !== null && (
-            <a
-              href={`https://github.com/${site.repo}/deployments/github-pages`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-muted-foreground hover:text-foreground"
-            >
-              all <OutIcon />
-            </a>
-          )
-        }
-      >
-        <ul className={TABLE} aria-label="Publishes">
-          {d.deploys.length === 0 ? (
-            <li className={TABLE_EMPTY}>GitHub recorded none.</li>
+      <Detail title="How it is published">
+        <DetailRow k="Built by">
+          {d.buildType === 'workflow'
+            ? 'A GitHub workflow'
+            : d.buildType === 'legacy'
+              ? 'GitHub, from a branch'
+              : DASH}
+        </DetailRow>
+        <DetailRow k="From">
+          {d.source === null ? DASH : <code>{`${d.source.branch} ${d.source.path}`}</code>}
+        </DetailRow>
+        <DetailRow k="Always over HTTPS">{d.httpsEnforced ? 'Yes' : 'No'}</DetailRow>
+        <DetailRow k="Certificate">
+          {c === null ? (
+            DASH
           ) : (
             <>
-              <li className={cn(PUB_GRID, TABLE_HEAD)}>
-                <span>State</span>
-                <span>Published</span>
-                <span>Commit</span>
-              </li>
-              {d.deploys.map((x) => (
-                <li key={`${x.at}${x.sha ?? ''}`} className={cn(PUB_GRID, TABLE_ROW)}>
-                  {/* "deployed" is the norm, so it is quiet; anything else is the news. */}
-                  <span
-                    className={cn(
-                      'text-note',
-                      x.state === 'deployed' ? 'text-muted-foreground' : 'text-foreground',
-                    )}
-                  >
-                    {x.state}
-                  </span>
-                  <span className={CELL_QUIET}>
-                    <Ago at={x.at} />
-                  </span>
-                  <span className={CELL_MONO}>{sha(x.sha)}</span>
-                </li>
-              ))}
-            </>
-          )}
-        </ul>
-      </TabSection>
-    </>
-  )
-}
-
-/** State · when · commit, for a site's publishes. */
-const PUB_GRID = cn(
-  'grid items-center gap-x-6 grid-cols-[8rem_10rem_minmax(0,1fr)]',
-  '@max-[32rem]/table:grid-cols-[6rem_minmax(0,1fr)_auto] @max-[32rem]/table:gap-x-4',
-)
-
-function VercelBoards({ d }: { d: VercelDetail }) {
-  return (
-    <>
-      <BoardGrid>
-        <Board
-          title="Traffic"
-          span={4}
-          aside={<span className="text-note text-subdued">Web Analytics</span>}
-        >
-          {d.analytics === null ? (
-            <p className="m-0 text-subdued text-ui">
-              Web Analytics is off for this project, so Vercel counts nothing to show.
-            </p>
-          ) : (
-            <Measures
-              items={d.analytics.flatMap((a) => [
-                { k: `views · ${String(a.days)} d`, v: compact(a.pageviews) },
-                { k: `visitors · ${String(a.days)} d`, v: compact(a.visitors) },
-              ])}
-            />
-          )}
-        </Board>
-        <Board
-          title="Firewall"
-          span={4}
-          aside={<span className="text-note text-subdued">last 24 h</span>}
-        >
-          {d.firewall === null ? (
-            <p className="m-0 text-subdued text-ui">Vercel would not say.</p>
-          ) : (
-            <>
-              <Measures
-                items={[
-                  { k: 'actions', v: compact(d.firewall.total) },
-                  {
-                    k: 'IPs blocked',
-                    v: compact(d.firewall.blockingIps),
-                    tone: d.firewall.blockingIps > 0 ? 'warn' : undefined,
-                  },
-                  { k: 'IPs challenged', v: compact(d.firewall.challengingIps) },
-                ]}
-              />
-              {Object.keys(d.firewall.byAction).length > 0 && (
-                <Facts
-                  rows={Object.entries(d.firewall.byAction).map(([k, v]) => ({ k, v: compact(v) }))}
-                />
+              {c.state.charAt(0).toUpperCase() + c.state.slice(1)}
+              {c.expiresAt !== null && (
+                <>
+                  , ends {c.expiresAt.slice(0, 10)}, in <Until at={c.expiresAt} />
+                </>
               )}
             </>
           )}
-        </Board>
-        <Board
-          title="Domains"
-          span={4}
-          aside={d.framework !== null && <Chip tone="muted">{d.framework}</Chip>}
-        >
-          <Facts
-            list
-            rows={d.domains.map((x) => ({
-              k: x.name,
-              v:
-                x.redirect !== null
-                  ? `redirects to ${x.redirect}`
-                  : !x.verified
-                    ? 'not verified'
-                    : x.misconfigured === true
-                      ? 'misconfigured'
-                      : 'ok',
-            }))}
-          />
-        </Board>
-      </BoardGrid>
+        </DetailRow>
+      </Detail>
+      <Detail title="What changed">
+        {d.deploys.length === 0 && (
+          <p className="m-0 py-2.5 text-muted-foreground">GitHub has none.</p>
+        )}
+        {d.deploys.map((x) => (
+          <div key={`${x.at}${x.sha ?? ''}`} className={DETAIL_ROW}>
+            <span className="min-w-0">
+              {/* Published is what is expected; anything else is the news. */}
+              {x.state === 'deployed' ? 'Published' : x.state}
+              {x.sha !== null && (
+                <code className="ml-3 text-muted-foreground text-ui">{x.sha.slice(0, 7)}</code>
+              )}
+            </span>
+            <span className="flex-none text-muted-foreground tabular-nums">
+              <Ago at={x.at} />
+            </span>
+          </div>
+        ))}
+        {site.repo !== null && (
+          <a
+            href={`https://github.com/${site.repo}/deployments/github-pages`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 inline-block text-muted-foreground text-ui"
+          >
+            All on GitHub <OutIcon />
+          </a>
+        )}
+      </Detail>
+    </>
+  )
+}
+
+function Vercel({ d }: { d: VercelDetail }) {
+  const f = d.firewall
+  return (
+    <>
+      <Detail title="Visitors">
+        {d.analytics === null ? (
+          <p className="m-0 py-2.5 text-muted-foreground">
+            Counting is off for this site at Vercel (Web Analytics).
+          </p>
+        ) : (
+          d.analytics.map((a) => (
+            <DetailRow key={a.days} k={`Last ${String(a.days)} days`}>
+              {compact(a.visitors)} visitors, {compact(a.pageviews)} pages
+            </DetailRow>
+          ))
+        )}
+      </Detail>
+      <Detail title="Firewall, last 24 hours">
+        {f === null ? (
+          <p className="m-0 py-2.5 text-muted-foreground">Vercel would not say.</p>
+        ) : (
+          <>
+            <DetailRow k="Acted">{compact(f.total)}</DetailRow>
+            <DetailRow k="Addresses stopped">{compact(f.blockingIps)}</DetailRow>
+            <DetailRow k="Addresses asked to prove themselves">
+              {compact(f.challengingIps)}
+            </DetailRow>
+            {Object.entries(f.byAction).map(([k, v]) => (
+              <DetailRow key={k} k={k}>
+                {compact(v)}
+              </DetailRow>
+            ))}
+          </>
+        )}
+      </Detail>
+      <Detail title="Addresses">
+        {d.domains.map((x) => (
+          <DetailRow key={x.name} k={x.name}>
+            {x.redirect !== null
+              ? `Goes to ${x.redirect}`
+              : !x.verified
+                ? 'Not verified'
+                : x.misconfigured === true
+                  ? 'Set up wrong'
+                  : 'Works'}
+          </DetailRow>
+        ))}
+        {d.framework !== null && <DetailRow k="Built with">{d.framework}</DetailRow>}
+      </Detail>
       <VercelDeploys d={d} />
     </>
   )

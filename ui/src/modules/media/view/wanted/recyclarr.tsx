@@ -53,16 +53,16 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
             the quality sizes. A profile that reverts after a hand edit was this.
           </>
         }
-        actions={
+        state={
           recyclarr.lastRun === null ? (
             <Chip tone="muted">
               {recyclarr.logState === 'disabled' || recyclarr.logState === 'unavailable'
-                ? 'history unavailable'
-                : 'no run recorded'}
+                ? 'History unavailable'
+                : 'No run recorded'}
             </Chip>
           ) : (
             <Chip tone={recyclarr.lastRun.ok ? 'ok' : 'bad'}>
-              {recyclarr.lastRun.ok ? 'last run ok' : 'last run failed'}
+              {recyclarr.lastRun.ok ? 'Last run fine' : 'Last run failed'}
             </Chip>
           )
         }
@@ -83,29 +83,29 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
           <ul className={TABLE} aria-label="Last sync">
             {recyclarr.synced.length > 0 && (
               <li aria-hidden="true" className={cn(SYNC_GRID, TABLE_HEAD)}>
-                <span>Instance</span>
-                <span className="text-right">Custom formats updated</span>
-                <span className="text-right @max-[38rem]/table:hidden">Already current</span>
+                <span>In</span>
+                <span className="text-right">Changed</span>
+                <span className="text-right @max-[38rem]/table:hidden">Already right</span>
               </li>
             )}
             {recyclarr.synced.length === 0 ? (
-              <li className={cn(TABLE_EMPTY, 'py-6')}>
+              <li className={TABLE_EMPTY}>
                 {recyclarr.logState === 'disabled' || recyclarr.logState === 'unavailable'
                   ? 'Sync history is unavailable.'
-                  : 'No sync recorded in the window.'}
+                  : 'No sync recorded lately.'}
               </li>
             ) : (
               recyclarr.synced.map((s) => (
                 <li key={s.instance} className={cn(SYNC_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
                     <span className={cn(CELL_NAME, WRAP_PHONE, 'block')}>{s.instance}</span>
-                    <p className={PHONE_SUB}>{num(s.skipped)} already current</p>
+                    <p className={PHONE_SUB}>{num(s.skipped)} already right</p>
                   </div>
                   {/* A change is the reading; nothing changed is the norm. */}
                   <span
                     className={cn(CELL_QUIET, 'text-right', s.updated > 0 && 'text-foreground')}
                   >
-                    {s.updated === 0 ? 'nothing changed' : num(s.updated)}
+                    {s.updated === 0 ? 'Nothing' : num(s.updated)}
                   </span>
                   <span className={cn(CELL_QUIET, 'text-right @max-[38rem]/table:hidden')}>
                     {num(s.skipped)}
@@ -116,11 +116,11 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Health" span={4}>
+        <Board title="Errors" span={12}>
           <Measures
             items={[
               {
-                k: `Errors, last ${String(d.days)} days`,
+                k: `In the last ${String(d.days)} days`,
                 v: num(recyclarr.errors),
                 tone: (recyclarr.errors ?? 0) > 0 ? 'warn' : undefined,
               },
