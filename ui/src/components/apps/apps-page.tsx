@@ -164,7 +164,7 @@ export function AppsPage({
           aside={
             <Picker
               aria-label="Which of yours"
-              className="h-8 w-auto border-0 bg-transparent px-2 text-muted-foreground"
+              look="words"
               value={show}
               onChange={(v) => setShow(v as Only)}
               options={only}

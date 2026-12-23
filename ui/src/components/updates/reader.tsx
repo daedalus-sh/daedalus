@@ -165,7 +165,8 @@ export function PinReader({
                 {!p.held && r.candidates.length > 1 && !(same && chosen === null) ? (
                   <Picker
                     aria-label="Version"
-                    className="-ml-2 h-8 w-auto border-0 bg-transparent px-2 font-semibold text-foreground"
+                    look="words"
+                    className="-ml-2 font-semibold text-foreground"
                     value={to ?? ''}
                     onChange={onChoose}
                     options={r.candidates.map((c) => ({

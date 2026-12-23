@@ -121,7 +121,8 @@ function Whose({ value, onChange }: { value: string; onChange: (v: string) => vo
       value={value}
       onChange={onChange}
       options={options}
-      className="w-[196px] rounded-full border-0 bg-raised font-semibold shadow-none max-rail:w-full"
+      look="chip"
+      className="w-[196px] max-rail:w-full"
     />
   )
 }

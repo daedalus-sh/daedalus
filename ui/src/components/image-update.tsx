@@ -208,7 +208,7 @@ export function UpdateControl({
           <Picker
             aria-label="Version"
             mono
-            className="w-auto text-note data-[size=default]:h-8"
+            look="chip"
             value={to ?? ''}
             onChange={(v) => {
               setChosen(v)

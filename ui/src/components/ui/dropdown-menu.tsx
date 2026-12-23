@@ -7,6 +7,10 @@ import { cn } from '../../lib/cn'
 // dismissal come from the primitive. A row fills when it is under the pointer or
 // the arrow keys, as in the select.
 
+/** How a menu and a list open; they go at once. */
+export const MENU_OPENS =
+  'data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] duration-[120ms] ease-(--glide) data-[state=open]:animate-in'
+
 /** One row of a menu; exported for the menu that has to exist before React does (account-menu.tsx). */
 export const MENU_ITEM = cn(
   'relative flex min-h-8.5 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-1.5',
@@ -43,7 +47,8 @@ function DropdownMenuContent({
         className={cn(
           // Above the phone drawer (z-60) as well as the page under it.
           MENU_PANEL,
-          'data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] origin-(--radix-dropdown-menu-content-transform-origin) duration-[120ms] data-[state=open]:animate-in motion-reduce:animate-none',
+          'origin-(--radix-dropdown-menu-content-transform-origin) max-rail:[&>[role^=menuitem]]:min-h-11',
+          MENU_OPENS,
           className,
         )}
         {...props}

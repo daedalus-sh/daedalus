@@ -1,6 +1,4 @@
 import { useState } from 'react'
-
-import { cn } from '../../lib/cn'
 import { useShown } from '../../lib/shown'
 import {
   Select,
@@ -8,6 +6,7 @@ import {
   SelectGroup,
   SelectItem,
   SelectLabel,
+  type SelectLook,
   SelectTrigger,
   SelectValue,
 } from './select'
@@ -49,6 +48,8 @@ type Props = {
   id?: string
   'aria-label'?: string
   className?: string
+  /** A field, unless it stands over a list (`chip`) or inside a line (`words`). */
+  look?: SelectLook
   /** For lists of identifiers, which read better in the code face. */
   mono?: boolean
 }
@@ -71,6 +72,7 @@ export function Picker({
   failed = false,
   id,
   className,
+  look = 'field',
   mono,
   ...aria
 }: Props) {
@@ -96,12 +98,7 @@ export function Picker({
         onChange(v)
       }}
     >
-      <SelectTrigger
-        id={id}
-        size="sm"
-        aria-label={aria['aria-label']}
-        className={cn('w-full justify-between', className)}
-      >
+      <SelectTrigger id={id} look={look} aria-label={aria['aria-label']} className={className}>
         <SelectValue placeholder={placeholder}>
           {value === '' ? undefined : <span className={itemClass}>{chosen?.label ?? value}</span>}
         </SelectValue>
