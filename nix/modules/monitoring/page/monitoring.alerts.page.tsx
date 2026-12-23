@@ -62,6 +62,7 @@ export default function AlertsView({ data: d }: { data: Alerts }) {
                   face={<Face icon={BellOff} />}
                   name={a.name}
                   what={a.summary}
+                  more={`In ${a.folder}`}
                   value={
                     <>
                       <Dot
@@ -101,7 +102,11 @@ export default function AlertsView({ data: d }: { data: Alerts }) {
             />
           </Rows>
           <p className="explain">
-            Only by mail. If names do not resolve at home, no mail can leave to say so.
+            Only by mail
+            {d.delivery.contactPoints === null
+              ? ''
+              : `, through ${num(d.delivery.contactPoints)} contact ${d.delivery.contactPoints === 1 ? 'point' : 'points'} of Grafana`}
+            . If names do not resolve at home, no mail can leave to say so.
             {d.logState === 'stale' &&
               ' The mail log could not be read again: this is from before.'}
           </p>
@@ -151,7 +156,12 @@ function Watches({ d }: { d: Alerts }) {
   const rows = [...(d.watches ?? [])].sort((a, b) => rank(a.state) - rank(b.state))
   const { shown, more } = useCut(rows, 12)
   return (
-    <Section title="What it watches">
+    <Section title="What it watches" aside={num(d.rules)}>
+      {d.byFolder.length > 1 && (
+        <p className="m-0 mb-3 text-body text-muted-foreground">
+          {d.byFolder.map((f) => `${f.label} ${num(f.value)}`).join(', ')}
+        </p>
+      )}
       <ul className={TABLE} aria-label="What it watches">
         <li className={cn(GRID, TABLE_HEAD)}>
           <span>Alert</span>

@@ -54,6 +54,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
             : d.failing.length === 0
               ? `All ${num(all)} addresses answer`
               : `${num(d.up)} of ${num(all)} addresses answer`}
+          {d.uptime24h !== null && `, ${pct(d.uptime24h, 2)} of the time in a day`}
         </span>
       </PageState>
       <ServiceHead
@@ -117,6 +118,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
               face={<Face icon={Lock} />}
               name={`*.${site.baseDomain}`}
               what="One for every address. It renews by itself 30 days before it ends"
+              {...(d.cert.host === null ? {} : { more: `Read from ${d.cert.host}` })}
               value={
                 <>
                   {days !== null && days < 28 && <Dot state={days < 14 ? 'bad' : 'warn'} />}

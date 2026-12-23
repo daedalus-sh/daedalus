@@ -16,7 +16,9 @@ export const Route = createFileRoute('/apps/')({
 
 function AppsRoute() {
   const { list } = Route.useLoaderData()
-  const group = Route.useSearch().tab ?? null
+  const { tab } = Route.useSearch()
+  // The router keeps a word it does not know in the search: a group that is none is all.
+  const group = isGroup(tab) ? tab : null
 
   return (
     <>

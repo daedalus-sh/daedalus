@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Laptop, type LucideIcon, Monitor, Server } from 'lucide-react'
+import { Ago } from '../../../components/ago'
 import { TWO } from '../../../components/figure'
 import { Face, Row, Rows } from '../../../components/home/rows'
 import { PageState } from '../../../components/parts'
@@ -10,7 +11,7 @@ import { cn } from '../../../lib/cn'
 import { num, since } from '../../../lib/format'
 import type { ActionsData } from '../data'
 import { DoneHere, Waiting } from './runners-here'
-import { Out, osWord } from './shared'
+import { accessWord, Out, osWord } from './shared'
 
 // Server › Builds › Runners: your own computers doing GitHub's jobs.
 
@@ -138,10 +139,19 @@ function Computers({ d }: { d: Runners }) {
         GitHub tells Daedalus when a job waits for one of your computers. The computer gets a runner
         for that one job, and it is gone after it. It runs as the person signed in there, so it sees
         what they installed. A pull request and code from a copy of the project never get one.
+        {here.pass.at !== null && (
+          <>
+            {' '}
+            Daedalus looked for jobs that wait <Ago at={here.pass.at} />.
+          </>
+        )}
       </p>
     </Section>
   )
 }
+
+const archWord = (m: Machine): string =>
+  m.os === 'macos' && /^(arm64|aarch64)$/i.test(m.arch) ? 'Apple silicon' : m.arch
 
 /** Only a Mac can take jobs so far. */
 const cannot = (m: Machine): string => (m.os === 'macos' ? 'Turned off' : 'Not possible yet')
@@ -206,7 +216,14 @@ function HowToAsk({ d }: { d: Runners }) {
         list
         rows={d.machines.map((m) => ({
           k: m.name,
-          v: <span className={MONO}>{m.labels.join(', ')}</span>,
+          v: (
+            <>
+              <span className={cn(MONO, 'block')}>{m.labels.join(', ')}</span>
+              <span className="block text-muted-foreground text-note">
+                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion}`}`}
+              </span>
+            </>
+          ),
         }))}
       />
       <p className="m-0 text-muted-foreground text-ui">
@@ -238,6 +255,12 @@ function Known({ d }: { d: Runners }) {
             : 'GitHub does not let Daedalus see this list. Each runner takes itself off it after its job.'}
         </p>
       )}
+      <details className="mt-2 text-ui">
+        <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground hover:text-foreground">
+          {`${num(d.registered.length)} projects asked`}
+        </summary>
+        <Facts list rows={d.registered.map((r) => ({ k: r.repo, v: accessWord(r.access) }))} />
+      </details>
     </Section>
   )
 }

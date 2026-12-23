@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { BoardsPlaceholder } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
@@ -9,7 +9,7 @@ import { PlaceHead } from '../components/place-head'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
-import { placeOf } from '../lib/places'
+import { placeOf, servicesOf } from '../lib/places'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 
 // One page per module, and a tab per subject inside it.
@@ -76,7 +76,12 @@ export const Route = createFileRoute('/c/$category')({
     const tab =
       generic !== null && asked !== undefined ? asked : resolveModuleTab(spec.id, deps.tab)
     // What a service shows is on the service's own page.
-    if (placeOf(`${spec.id}/${tab}`)[0].id === 'apps') throw notFound()
+    if (placeOf(`${spec.id}/${tab}`)[0].id === 'apps') {
+      const modules = (await parentMatchPromise).loaderData?.modules ?? []
+      const of = servicesOf(modules).find((s) => s.page === `${spec.id}/${tab}`)
+      if (of === undefined) throw notFound()
+      throw redirect({ to: '/services/$id', params: { id: of.id }, replace: true })
+    }
     return {
       spec,
       tab,

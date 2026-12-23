@@ -13,6 +13,7 @@ import { createAppFn, fetchAppPreflight, type fetchNewAppOptions } from '../../s
 import { Segmented } from '../controls'
 import { PlaceHead } from '../place-head'
 import { Toggle } from '../slider'
+import { MONO } from '../tokens'
 import { Alert, AlertDescription } from '../ui/alert'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
@@ -236,6 +237,15 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
           <p className="mt-0.5 mb-4 text-muted-foreground">
             It is built, a few minutes the first time. Then you apply once, and it opens. Each push
             to its main branch builds it again.
+          </p>
+          <p className="-mt-2 mb-4 text-muted-foreground text-ui">
+            Its container is <span className={MONO}>app-{name}</span>
+            {postgres && (
+              <>
+                , its database and the role that owns it are <span className={MONO}>{name}</span>
+              </>
+            )}
+            .
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button

@@ -20,6 +20,9 @@ import { House, useProxy, useVpn } from './house'
 
 export type General = Extract<NetworkData, { tab: 'general' }>
 
+const OUT =
+  'font-medium text-muted-foreground no-underline hover:text-foreground hover:no-underline'
+
 /** Under a thousandth of a second at home, single digits to the internet: decimals or nothing. */
 const rtt = (v: number | null) => (v === null ? DASH : `${num(v, v < 10 ? 1 : 0)} ms`)
 const mbps = (v: number | null) => (v === null ? DASH : `${num(v, v < 10 ? 1 : 0)} Mbps`)
@@ -52,7 +55,19 @@ export function GeneralView({ data }: { data: General }) {
 
       <Places data={data} />
 
-      <Section title="What the line can carry" aside="Measured every hour" className="mt-11">
+      <Section
+        title="What the line can carry"
+        aside={
+          line.url === null ? (
+            'Measured every hour'
+          ) : (
+            <a href={line.url} target="_blank" rel="noreferrer" className={OUT}>
+              Measured every hour in MySpeed ↗
+            </a>
+          )
+        }
+        className="mt-11"
+      >
         <div className={THREE}>
           <Level title="Down" values={line.downHistory} hours={168} show={mbps} />
           <Level title="Up" values={line.upHistory} hours={168} show={mbps} />
@@ -165,12 +180,7 @@ function TheRouter({ data }: { data: General }) {
       title="The router"
       className="mt-11"
       aside={
-        <a
-          href={router.adminUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="font-medium text-muted-foreground no-underline hover:text-foreground hover:no-underline"
-        >
+        <a href={router.adminUrl} target="_blank" rel="noreferrer" className={OUT}>
           Its own page ↗
         </a>
       }
@@ -224,6 +234,17 @@ function TheRouter({ data }: { data: General }) {
             ...(router.hardware === null ? [] : [{ k: 'Hardware', v: router.hardware }]),
           ]}
         />
+      </div>
+      <div className={`${TWO} mt-6`}>
+        {hops.map((h) => (
+          <Level
+            key={h.id}
+            title={h.id === 'internet' ? 'Answers from the internet' : 'Answers from the router'}
+            values={h.history}
+            hours={6}
+            show={rtt}
+          />
+        ))}
       </div>
     </Section>
   )

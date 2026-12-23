@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Boxes, Code, Package, Snowflake } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { ImageUpdateStatus } from '../../host/update-status'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import { dayOf, timeOf } from '../../lib/home'
@@ -9,6 +10,7 @@ import type { UpdatesData } from '../../modules/system/data/updates'
 import { Find, More } from '../cut'
 import { Face, NoRows, Row, Rows } from '../home/rows'
 import { IconTile } from '../icon-tile'
+import { UpdateControl } from '../image-update'
 import { ServerPage, SidePanel } from '../parts'
 import { useNow } from '../poll'
 import {
@@ -53,7 +55,7 @@ function All({ d }: { d: UpdatesData }) {
   return (
     <div className="flex flex-col gap-11">
       <System d={d} open={open} setOpen={setOpen} />
-      <Table pins={pins} open={open} setOpen={setOpen} />
+      <Table pins={pins} status={d.status} open={open} setOpen={setOpen} />
       {open === 'daedalus' && (
         <SidePanel
           title="Daedalus"
@@ -185,10 +187,12 @@ function Newest({ p }: { p: Pin }) {
 
 function Table({
   pins,
+  status,
   open,
   setOpen,
 }: {
   pins: Pin[]
+  status: ImageUpdateStatus
   open: string | null
   setOpen: (k: string | null) => void
 }) {
@@ -288,8 +292,32 @@ function Table({
             : {})}
         >
           <PinAbout key={at.key} p={at} />
+          {!at.behind && <Again key={`again ${at.key}`} p={at} status={status} />}
         </SidePanel>
       )}
+    </Section>
+  )
+}
+
+/** What has nothing newer can still be fetched again, or go to another version. */
+function Again({ p, status }: { p: Pin; status: ImageUpdateStatus }) {
+  const r = p.row
+  if (!r.updatable || r.tag === null) return null
+  return (
+    <Section title="Another version" place="server/updates/all#Another version">
+      <UpdateControl
+        target={{
+          container: r.container,
+          tag: r.tag,
+          target: r.target ?? r.tag,
+          candidates: r.candidates,
+          updatable: r.updatable,
+          lockstep: r.lockstep,
+          ceremony: r.ceremony,
+          majorCeremony: r.majorCeremony,
+        }}
+        initialStatus={status}
+      />
     </Section>
   )
 }

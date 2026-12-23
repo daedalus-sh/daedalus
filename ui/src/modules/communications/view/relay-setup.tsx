@@ -72,7 +72,14 @@ export function WhoMay({ d, at }: { d: Relay; at: (ms: number) => string }) {
       : [
           {
             k: 'Alerts',
-            v: g.failed === null || g.failed === 0 ? 'Every one left' : lost(g.failed, null),
+            v: [
+              g.failed === null || g.failed === 0 ? 'Every one left' : lost(g.failed, null),
+              g.contactPoints === null
+                ? null
+                : `${num(g.contactPoints)} contact ${g.contactPoints === 1 ? 'point' : 'points'}`,
+            ]
+              .filter((x) => x !== null)
+              .join(', '),
           },
         ]),
     ...(own.healthchecks === null

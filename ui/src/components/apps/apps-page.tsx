@@ -22,6 +22,7 @@ import { appTo, serviceTo } from '../shell/open'
 import { useModules } from '../tab-status'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { Picker } from '../ui/picker'
 import { Section } from '../viz'
 import { OwnList, SiteNotes } from './own-list'
 import { MiniTile, PictureTile, ServiceFace, State } from './tiles'
@@ -67,6 +68,20 @@ export function AppsHead() {
   )
 }
 
+type Only = 'all' | 'wrong' | 'setup' | 'waits' | 'live' | 'lab' | 'off'
+const ONLY: readonly (readonly [Only, string])[] = [
+  ['all', 'All'],
+  ['wrong', 'Need a look'],
+  ['setup', 'Setting up'],
+  ['waits', 'Change waits'],
+  ['live', 'Open to anyone'],
+  ['lab', 'At home only'],
+  ['off', 'Closed'],
+]
+
+/** Changed here, and not applied yet. */
+const waits = (a: AppListRow) => !a.managedInNix && !a.isNew && a.drift.length > 0
+
 export function AppsPage({
   group,
   list,
@@ -81,6 +96,7 @@ export function AppsPage({
   const waiting = useWaiting().value
   const playing = usePlaying().value
   const [q, setQ] = useState('')
+  const [show, setShow] = useState<Only>('all')
   const [view, setView] = useView()
   const newer = useMemo(
     () => waiting?.things.flatMap((t) => (t.kind === 'updates' ? t.names : [])) ?? [],
@@ -94,16 +110,40 @@ export function AppsPage({
   const met = (...words: (string | null | undefined)[]) =>
     asked === '' || words.join(' ').toLowerCase().includes(asked)
 
-  const own = list.apps.filter((a) => met(a.name, a.description, a.hostname))
-  const sites = list.external.filter((e) => met(e.name, e.host, e.description, e.repo))
+  const said = (a: AppListRow): Says | null => {
+    if (a.isNew) return { dot: 'run', says: 'Setting up' }
+    const is =
+      stateOf(verdict?.services.find((v) => v.owner.kind === 'app' && v.owner.id === a.name)) ??
+      (a.stage === 'off' ? { dot: null, says: 'Closed' } : null)
+    if (!waits(a)) return is
+    return is === null
+      ? { dot: null, says: 'Change waits' }
+      : { ...is, says: `${is.says}, change waits` }
+  }
+  const wrong = (dot: Says['dot'] | undefined) => dot === 'bad' || dot === 'warn'
+  const ownIs: Record<Only, (a: AppListRow) => boolean> = {
+    all: () => true,
+    wrong: (a) => wrong(said(a)?.dot),
+    setup: (a) => a.isNew,
+    waits,
+    live: (a) => a.stage === 'live',
+    lab: (a) => a.stage === 'lab',
+    off: (a) => a.stage === 'off',
+  }
+  // A site kept elsewhere is open to anyone.
+  const siteIs = (e: ExternalApp, o: Only) =>
+    o === 'all' || o === 'live' || (o === 'wrong' && wrong(siteSays(e).dot))
+  const only: { value: Only; label: string }[] = ONLY.flatMap(([value, label]) => {
+    const n =
+      list.apps.filter(ownIs[value]).length + list.external.filter((e) => siteIs(e, value)).length
+    return n === 0 && value !== show ? [] : [{ value, label: `${label}, ${String(n)}` }]
+  })
+  const own = list.apps.filter((a) => met(a.name, a.description, a.hostname) && ownIs[show](a))
+  const sites = list.external.filter(
+    (e) => met(e.name, e.host, e.description, e.repo) && siteIs(e, show),
+  )
   const found = services.filter((e) => met(e.name, e.line, e.words, e.id))
   const groups = groupsOf(modules).filter((g) => group === null || g.id === group)
-  const said = (a: AppListRow): Says | null =>
-    a.isNew
-      ? { dot: 'run', says: 'Setting up' }
-      : (stateOf(verdict?.services.find((v) => v.owner.kind === 'app' && v.owner.id === a.name)) ??
-        (a.stage === 'off' ? { dot: null, says: 'Closed' } : null))
-
   /** What a service says when nothing is wrong: what plays in it now, or what it is. */
   const line = (e: Entry) => {
     const now = playing?.now.find((s) => s.owner?.kind === 'module' && s.owner.id === e.module)
@@ -114,10 +154,23 @@ export function AppsPage({
     if (g.id === 'yours') {
       const n = own.length + sites.length
       // Off the page, its platforms' notes are about nothing the search asked for.
-      const notes = asked === '' ? list.offboxStatus : []
+      const notes = asked === '' && show === 'all' ? list.offboxStatus : []
       if (n === 0 && asked !== '') return []
       return [
-        <Section key={g.id} title={<Counted label={g.label} n={n} />} place="apps/yours#Apps">
+        <Section
+          key={g.id}
+          title={<Counted label={g.label} n={n} />}
+          place="apps/yours#Apps"
+          aside={
+            <Picker
+              aria-label="Which of yours"
+              className="h-8 w-auto border-0 bg-transparent px-2 text-muted-foreground"
+              value={show}
+              onChange={(v) => setShow(v as Only)}
+              options={only}
+            />
+          }
+        >
           {view === 'list' ? (
             <OwnList apps={own} sites={sites} said={said} />
           ) : (

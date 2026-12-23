@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { client } from '../../lib/client'
 import type { Computer } from '../../lib/client/computer'
@@ -69,9 +70,12 @@ export function JoinForm({ here }: { here: Here }) {
         ) : (
           <p className="m-0 text-body text-muted-foreground">Asking the server…</p>
         )}
-        <Button variant="outline" onClick={() => here.ask({ do: 'cancel_join' })}>
-          Cancel the request
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {c.joining.step === 'waiting' && <OpenManage here={here} />}
+          <Button variant="outline" onClick={() => here.ask({ do: 'cancel_join' })}>
+            Cancel the request
+          </Button>
+        </div>
       </div>
     )
   return (
@@ -107,10 +111,27 @@ export function JoinForm({ here }: { here: Here }) {
           Reach the server away from home too
         </label>
       )}
-      <Button type="submit" className="self-start" disabled={here.busy || text.trim() === ''}>
-        {isJoined(c) ? 'Let this app in' : 'Join'}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={here.busy || text.trim() === ''}>
+          {isJoined(c) ? 'Let this app in' : 'Join'}
+        </Button>
+        <OpenManage here={here} />
+      </div>
       {c.joining?.step === 'failed' && <p className={ERROR_NOTE}>{c.joining.why}</p>}
     </form>
+  )
+}
+
+/** The server's page where a computer is added and let in, once this app knows its address. */
+function OpenManage({ here }: { here: Here }) {
+  if (here.c.boxUrl === null) return null
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => here.ask({ do: 'open_box', path: '/devices/manage' })}
+    >
+      Open Add and manage <ArrowUpRightIcon />
+    </Button>
   )
 }

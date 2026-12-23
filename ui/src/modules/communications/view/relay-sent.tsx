@@ -12,7 +12,7 @@ import {
 import { BarList, Chip, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import type { RelayDelivery, RelayLog } from '../../../lib/dashboard/mail-relay'
-import { bytes, DASH } from '../../../lib/format'
+import { bytes, DASH, num } from '../../../lib/format'
 import { jobName } from '../../../lib/jobs'
 import type { RelayCaller } from '../data/relay'
 import { unitName } from './shared'
@@ -25,7 +25,7 @@ const about = (x: { unit: string; about: string | null }): string =>
     ? jobName(unitName(x.unit))
     : `${jobName(unitName(x.about).replace(/^podman-/, ''))} failed`
 
-export function Callers({ callers }: { callers: RelayCaller[] }) {
+export function Callers({ callers, at }: { callers: RelayCaller[]; at: (ms: number) => string }) {
   const { shown, more } = useCut(callers, 6)
   return (
     <Section title="What they were about">
@@ -33,9 +33,13 @@ export function Callers({ callers }: { callers: RelayCaller[] }) {
         items={shown.map((c) => ({
           label: about(c),
           value: c.sent + c.failed,
-          ...(c.failed > 0
-            ? { display: `${String(c.sent + c.failed)}, ${String(c.failed)} did not leave` }
-            : {}),
+          display: [
+            num(c.sent + c.failed),
+            c.failed > 0 ? `${num(c.failed)} did not leave` : null,
+            `last ${at(c.lastAt)}`,
+          ]
+            .filter((x) => x !== null)
+            .join(', '),
         }))}
         empty="Nothing was sent"
       />

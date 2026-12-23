@@ -26,6 +26,8 @@ export function RelayView({ data: d }: { data: Relay }) {
   const day = (s: string | undefined) =>
     s === undefined ? undefined : dayOf(Date.parse(`${s}T12:00`) / 1000, now)
   const most = d.days.reduce((n, x) => Math.max(n, x.sent + x.failed), 0)
+  const busiest = most === 0 ? undefined : d.days.find((x) => x.sent + x.failed === most)
+  const sum = d.days.reduce((n, x) => n + x.sent + x.failed, 0)
   return (
     <>
       <PageState>
@@ -55,10 +57,21 @@ export function RelayView({ data: d }: { data: Relay }) {
         )}
         {log !== null && (
           <div className={TWO}>
-            <Section title="Mails a day">
+            <Section
+              title="Mails a day"
+              aside={
+                d.days.length < 7
+                  ? undefined
+                  : `About ${num((sum / d.days.length) * 7, sum * 7 < d.days.length * 10 ? 1 : 0)} a week`
+              }
+            >
               <Figure
                 title={`${num(d.days.filter((x) => x.sent + x.failed > 0).length)} of ${num(d.days.length)} days had mail`}
-                value={most === 0 ? undefined : `Peak ${num(most)}`}
+                value={
+                  busiest === undefined
+                    ? undefined
+                    : `Most on ${lowerDay(day(busiest.day) ?? busiest.day)}, ${num(most)}`
+                }
                 from={day(d.days[0]?.day)}
                 to="Today"
               >
@@ -73,7 +86,7 @@ export function RelayView({ data: d }: { data: Relay }) {
                 />
               </Figure>
             </Section>
-            <Callers callers={d.callers} />
+            <Callers callers={d.callers} at={(ms) => dayOf(ms / 1000, now)} />
           </div>
         )}
         {log !== null && all > 0 && <Sent log={log} failing={relay.failing} at={at} />}
@@ -95,6 +108,9 @@ export function RelayView({ data: d }: { data: Relay }) {
     </>
   )
 }
+
+/** "Today" and "Yesterday" within a sentence; a weekday and a month keep theirs. */
+const lowerDay = (s: string): string => (/^(Today|Yesterday)$/.test(s) ? s.toLowerCase() : s)
 
 /** The other two that send mail by themselves, each with its own log. */
 function senders(system: Relay['system']): LogNeighbour[] {

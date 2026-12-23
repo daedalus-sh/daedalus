@@ -204,9 +204,9 @@ export function UpdateControl({
 
       {t.candidates.length > 1 && (
         <span className={cn(NOTE, 'flex items-center gap-2')}>
-          <span>Target tag</span>
+          <span>Version</span>
           <Picker
-            aria-label="Target tag"
+            aria-label="Version"
             mono
             className="w-auto text-note data-[size=default]:h-8"
             value={to ?? ''}
@@ -221,7 +221,7 @@ export function UpdateControl({
             }}
             options={t.candidates.map((c) => ({
               value: c,
-              label: `${c}${c === t.target ? ' — newest of this shape' : ''}${c === t.tag ? ' — running' : ''}`,
+              label: `${c}${c === t.target ? ', the newest' : ''}${c === t.tag ? ', as it is now' : ''}`,
             }))}
           />
         </span>
@@ -274,7 +274,7 @@ export function UpdateControl({
             })
           }}
         >
-          {running ? 'Updating…' : sameTag ? `Re-pull ${t.tag}` : `Update to ${to ?? ''}`}
+          {running ? 'Updating…' : sameTag ? `Fetch ${t.tag} again` : `Update to ${to ?? ''}`}
         </Button>
 
         {/* Queueing is the same decision as updating, made now and spent

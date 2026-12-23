@@ -170,11 +170,10 @@ export function OwnList({
 }
 
 function Standing({ a, says }: { a: AppListRow; says: Says | null }) {
-  if (says !== null) return <State says={says} />
-  if (!a.managedInNix && a.drift.length > 0)
+  if (says !== null)
     return (
-      <span className="text-muted-foreground text-ui" title={`Changed: ${a.drift.join(', ')}`}>
-        Change waits
+      <span title={a.drift.length > 0 ? `Changed: ${a.drift.join(', ')}` : undefined}>
+        <State says={says} />
       </span>
     )
   return <span className="text-muted-foreground text-ui">Running</span>

@@ -79,7 +79,7 @@ function Models({ data }: { data: GatewayData }) {
     <Section
       id="models"
       title="Models"
-      note={`${num(rows.length)} can be asked for, ${num(here)} of them at home`}
+      note={`${num(rows.length)} can be asked for. ${num(here)} at home, written by Daedalus, and ${num(rows.length - here)} from the server's configuration`}
       aside={<Find value={find} onChange={setFind} label="Find a model" />}
       className="mt-11"
     >

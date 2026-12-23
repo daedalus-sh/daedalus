@@ -1,5 +1,6 @@
 import { Container } from 'lucide-react'
 import { Ago } from '../../../components/ago'
+import { useCut } from '../../../components/cut'
 import { Figure, TWO } from '../../../components/figure'
 import { Face, Row, Rows } from '../../../components/home/rows'
 import { LogBoard } from '../../../components/logs'
@@ -21,6 +22,7 @@ type D = { d: Intercept }
 
 export function InterceptView({ data: d }: { data: Intercept }) {
   const names = d.tenants.map((t) => t.name)
+  const hosts = useCut(d.hosts, 8)
   return (
     <>
       <PageState>
@@ -52,11 +54,14 @@ export function InterceptView({ data: d }: { data: Intercept }) {
           </Section>
           <Section title="Where they go">
             <BarList
-              items={d.hosts
-                .slice(0, 8)
-                .map((h) => ({ label: h.host, value: h.flows, display: num(h.flows) }))}
+              items={hosts.shown.map((h) => ({
+                label: h.host,
+                value: h.flows,
+                display: num(h.flows),
+              }))}
               empty="Nothing since it started"
             />
+            {hosts.more}
           </Section>
         </div>
         <Who d={d} />

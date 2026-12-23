@@ -118,13 +118,14 @@ const GENERAL: [(&str, &str); 13] = [
         "hopRtt",
         r#"network_hop_rtt_seconds{hop=~"gateway|internet"} * 1000"#,
     ),
+    // One-off containers leave hundreds of names in a day: past the row limit nothing is shown.
     (
         "incoming",
-        "sum by (name) (increase(container_network_receive_bytes_total[24h]))",
+        "topk(100, sum by (name) (increase(container_network_receive_bytes_total[24h])))",
     ),
     (
         "outgoing",
-        "sum by (name) (increase(container_network_transmit_bytes_total[24h]))",
+        "topk(100, sum by (name) (increase(container_network_transmit_bytes_total[24h])))",
     ),
 ];
 // Keep totals separate until after the ledger resolves rotations. Restrict

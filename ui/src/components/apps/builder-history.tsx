@@ -88,7 +88,9 @@ export function AppsBuilt({ h }: { h: History }) {
             </span>
             <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{num(a.total)}</span>
             <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
-              {a.failed === 0 ? DASH : num(a.failed)}
+              {a.failed === 0
+                ? DASH
+                : `${num(a.failed)}${a.successRate === null ? '' : `, ${pct((1 - a.successRate) * 100)}`}`}
             </span>
             <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{ms(a.medianMs)}</span>
             <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
@@ -133,10 +135,11 @@ export function BuildFigures({ h }: { h: History }) {
           items={steps.map((s) => ({
             label: stepName(s.phase),
             value: s.medianMs ?? 0,
-            display: ms(s.medianMs),
+            display: `${ms(s.medianMs)}, of ${num(s.count)}`,
           }))}
           empty="No step was timed yet"
         />
+        <p className="explain">The middle one of the builds that were timed at that step.</p>
       </Figure>
     </div>
   )

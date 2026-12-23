@@ -26,7 +26,7 @@ import { markOf } from '../lib/marks'
 import type { ModuleSwitch } from '../lib/module-switch'
 import { moduleById } from '../lib/modules/registry'
 import { servicesOf } from '../lib/places'
-import type { Service } from '../lib/services'
+import { SERVICES, type Service } from '../lib/services'
 import type { UpdatesData } from '../modules/system/data/updates'
 import { fetchModuleBoards, fetchModuleSwitchFn } from '../server/modules'
 
@@ -42,12 +42,13 @@ export const Route = createFileRoute('/services/$id')({
   loader: async ({ params, deps, parentMatchPromise }) => {
     const { loaderData } = await parentMatchPromise
     const service = servicesOf(loaderData?.modules ?? []).find((s) => s.id === params.id)
-    if (service === undefined) throw notFound()
+    if (service === undefined) return { off: await switchedOff(params.id) }
     const [category = '', tab = ''] = service.page.split('/')
     const [sw = null] = await known(`switch/${service.module}`, () =>
       fetchModuleSwitchFn({ data: { ids: [service.module] } }),
     )
     return {
+      off: null,
       service,
       sw,
       boards:
@@ -66,6 +67,29 @@ export const Route = createFileRoute('/services/$id')({
   ),
 })
 
+/** What is switched off has no page of its own in the map; it is still something this server has. */
+async function switchedOff(id: string): Promise<{ sw: ModuleSwitch; name: string }> {
+  const s = SERVICES.find((x) => x.id === id)
+  const module = s?.module ?? id
+  const [sw] = await known(`switch/${module}`, () =>
+    fetchModuleSwitchFn({ data: { ids: [module] } }),
+  )
+  if (sw === undefined || sw.running) throw notFound()
+  return { sw, name: s?.name ?? id }
+}
+
+function SwitchedOff({ sw, name }: { sw: ModuleSwitch; name: string }) {
+  const router = useRouter()
+  return (
+    <>
+      <ThingHead at={{ kind: 'service', id: '', tab: 'overview' }} title={name}>
+        It is switched off. Its data is still here, and it starts again when you switch it on.
+      </ThingHead>
+      <ServiceForm m={sw} name={name} web={[]} alone onMoved={() => void router.invalidate()} />
+    </>
+  )
+}
+
 const NONE = Promise.resolve(null)
 
 const PART: Record<Exclude<ServiceTab, 'settings'>, Part> = {
@@ -76,7 +100,13 @@ const PART: Record<Exclude<ServiceTab, 'settings'>, Part> = {
 }
 
 function ServicePage() {
-  const { service: s, sw, boards, updates } = Route.useLoaderData()
+  const d = Route.useLoaderData()
+  return d.off === null ? <Shown {...d} /> : <SwitchedOff {...d.off} />
+}
+
+type Data = Extract<ReturnType<typeof Route.useLoaderData>, { off: null }>
+
+function Shown({ service: s, sw, boards, updates }: Data) {
   const { tab = 'overview' } = Route.useSearch()
   const at: At = { kind: 'service', id: s.id, tab }
   const owner: Owner = { kind: 'module', id: s.module, name: s.name }
@@ -119,7 +149,9 @@ function ServicePage() {
         <Inside at={at} />
         {own}
         <Await promise={updates ?? NONE} fallback={brief(null)}>
-          {(p) => brief(p === null ? null : (p.data as unknown as UpdatesData))}
+          {(p: ModulePayload | null) =>
+            brief(p === null ? null : (p.data as unknown as UpdatesData))
+          }
         </Await>
       </ServiceHero>
     )
