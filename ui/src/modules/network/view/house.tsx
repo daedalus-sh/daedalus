@@ -6,6 +6,7 @@ import { Face } from '../../../components/home/rows'
 import { IconTile } from '../../../components/icon-tile'
 import { live } from '../../../components/live'
 import { useAddress, type Who } from '../../../components/server/addresses'
+import { Soon } from '../../../components/skeleton'
 import { useModules } from '../../../components/tab-status'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
@@ -211,7 +212,7 @@ export function House() {
           }
         >
           <Says>
-            <b>{proxy === null ? 'Reading…' : `${num(web.length)} addresses`}</b>
+            <b>{proxy === null ? <Soon w={92} /> : `${num(web.length)} addresses`}</b>
           </Says>
           <Marks of={web.map((r) => who(r.host))} />
         </Door>
@@ -240,7 +241,7 @@ export function House() {
         </Door>
         <Door who="Everyone else" through="No door" state="shut" last={out.length === 0}>
           <Says>
-            <b>{num(home.length)} only at home</b>
+            <b>{proxy === null ? <Soon w={92} /> : `${num(home.length)} only at home`}</b>
           </Says>
           <Marks of={home.map((r) => who(r.host))} size={26} max={18} />
         </Door>

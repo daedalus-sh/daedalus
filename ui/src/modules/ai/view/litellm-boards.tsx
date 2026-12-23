@@ -5,7 +5,7 @@ import { BarList, Columns, Dot, Facts, Section } from '../../../components/viz'
 import { compact, DASH, ms, num, pct } from '../../../lib/format'
 import { dayOf } from '../../../lib/home'
 import type { LitellmData } from '../data/litellm'
-import { FOOT } from './shared'
+import { AXIS, FOOT } from './shared'
 
 const day = (date: string | undefined, now: string | undefined): string =>
   date === undefined
@@ -51,7 +51,7 @@ function Bars({
           empty="Nothing was asked"
         />
       </div>
-      <p className="m-0 mt-1.5 flex justify-between text-muted-foreground text-note tabular-nums">
+      <p className={AXIS}>
         <span>{day(data.daily[0]?.date, last)}</span>
         <span>{day(last, last)}</span>
       </p>

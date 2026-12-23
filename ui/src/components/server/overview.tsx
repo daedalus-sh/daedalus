@@ -24,7 +24,7 @@ import { ServerPage } from '../parts'
 import { useNow } from '../poll'
 import { Dot, Progress, Section } from '../viz'
 import { MadeOf } from './made-of'
-import { Line, reading, unread } from './overview-line'
+import { Line, unread } from './overview-line'
 import {
   useBackups,
   useBuilder,
@@ -72,7 +72,7 @@ const WIRES = [
 function Machine() {
   const asked = useHost()
   const host = asked.value
-  const memory = useMemory().value
+  const memory = useMemory()
   const disks = usePools()
   const pools = disks.value
   const runs = useRuns()
@@ -125,10 +125,10 @@ function Machine() {
         title={hot === null || hot === 0 ? 'Heat' : `${hot.toFixed(0)}°`}
         tone={hot !== null && hot >= 85 ? 'bad' : hot !== null && hot >= 75 ? 'warn' : undefined}
       >
-        {host === null ? unread(asked.failed) : `${pct(host.cpuPct)} busy`}
-        {memory !== null && `, ${amount(memory.used, memory.total)}`}
+        {host === null || (memory.value === null && !memory.failed)
+          ? unread(asked.failed)
+          : `${pct(host.cpuPct)} busy${memory.value === null ? '' : `, ${amount(memory.value.used, memory.value.total)}`}`}
       </Label>
-      <Disk at="top-[193px] left-0" name="System disk" pool={system} failed={disks.failed} />
       <Label
         at="top-[33px] right-0"
         to={{ to: '/server/$page', params: { page: 'nixos' } }}
@@ -140,6 +140,7 @@ function Machine() {
             ? 'No restart is planned'
             : `Restarts at ${timeOf(restart)}`}
       </Label>
+      <Disk at="top-[193px] left-0" name="System disk" pool={system} failed={disks.failed} />
       <Disk
         at="top-[193px] right-0"
         name={other?.says ?? 'Media disk'}
@@ -246,7 +247,7 @@ function HowItIs() {
           name="Health"
           what={
             verdict === null
-              ? reading(noVerdict)
+              ? unread(noVerdict)
               : n === 0
                 ? `${num(verdict.services.length)} services watched`
                 : verdict.home.concerns.map((c) => c.name).join(', ')
@@ -271,7 +272,7 @@ function HowItIs() {
           name="Updates"
           what={
             waiting === null
-              ? reading(noWaiting)
+              ? unread(noWaiting)
               : (updates?.says ?? 'Everything is on its newest version')
           }
           value={
@@ -301,7 +302,7 @@ function HowItIs() {
           name="Network"
           what={
             net === null
-              ? reading(noNet)
+              ? unread(noNet)
               : net.line.down === null
                 ? 'The line was not measured'
                 : `${num(net.line.down)} Mbps down, ${num(net.line.up)} up`
@@ -310,7 +311,7 @@ function HowItIs() {
             net === null ? undefined : (
               <>
                 <Dot state={away === undefined ? 'ok' : 'bad'} />
-                {away === undefined ? 'Connected' : `${away.label} does not answer`}
+                {away === undefined ? 'Online' : `${away.label} does not answer`}
               </>
             )
           }
@@ -340,7 +341,7 @@ function WhatItDoes() {
           icon={Sparkles}
           name="AI"
           what={
-            ai === null ? reading(noAi) : `${num(ai.callers.filter((c) => c.live).length)} ask it`
+            ai === null ? unread(noAi) : `${num(ai.callers.filter((c) => c.live).length)} ask it`
           }
           value={ai?.today == null ? undefined : `${num(ai.today.requests)} today`}
         />
@@ -349,11 +350,7 @@ function WhatItDoes() {
           icon={HardDrive}
           name="Storage"
           what={
-            backups === null
-              ? reading(noBackups)
-              : lag === 0
-                ? 'A copy was never made'
-                : 'Copied to the second disk'
+            backups === null ? unread(noBackups) : lag === 0 ? 'A copy was never made' : 'Last copy'
           }
           value={Number.isFinite(lag) && lag !== 0 ? since(now / 1000 + lag) : undefined}
         />
@@ -363,7 +360,7 @@ function WhatItDoes() {
           name="Builds"
           what={
             building === null
-              ? reading(noBuilding)
+              ? unread(noBuilding)
               : building.length === 0
                 ? 'Nothing is building'
                 : `${building.map((b) => b.app).join(', ')} ${building.length === 1 ? 'is' : 'are'} building`
@@ -374,7 +371,7 @@ function WhatItDoes() {
           to={{ to: '/server/$page', params: { page: 'running' } }}
           icon={Layers}
           name="System"
-          what={running === undefined ? reading(every.failed) : `${num(running)} running`}
+          what={running === undefined ? unread(every.failed) : `${num(running)} running`}
           value={
             runs === undefined ? undefined : failed.length === 0 ? (
               'None failed'

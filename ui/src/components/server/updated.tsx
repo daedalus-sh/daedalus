@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import type { About, Happened } from '../../host/controller/generated'
+import { called } from '../../lib/called'
 import { cn } from '../../lib/cn'
 import { duration } from '../../lib/format'
 import { dayOf, ownerTo, timeOf } from '../../lib/home'
@@ -49,7 +50,8 @@ const linesOf = (events: readonly Happened[]): Line[] =>
 
 const version = (v: string | null | undefined) =>
   v == null ? null : plain(/^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : (v.split('@')[0] ?? v))
-const nameOf = (l: Line) => l.a?.owner?.name ?? l.a?.name ?? 'The system'
+/** One module can hold several services: then which of them it was. */
+const nameOf = (l: Line) => (l.a === null ? 'The system' : called(l.a.name))
 
 function Went({ e }: { e: Happened }) {
   if (e.went === 'done') return <span>Done</span>
@@ -174,7 +176,7 @@ export function Updated() {
                 })
               }
             >
-              {busy ? 'Reading…' : 'Show earlier'}
+              Show earlier
             </Button>
           )}
           {error !== null && <p className="m-0 mt-3 text-danger-ink text-ui">{error}</p>}
@@ -208,7 +210,7 @@ function UpdatedPanel({
 }) {
   const to = ownerTo(l.a?.owner ?? null, useModules())
   const { e, a } = l
-  const others = e.about.filter((x) => x !== a).map((x) => x.owner?.name ?? x.name)
+  const others = e.about.filter((x) => x !== a).map((x) => called(x.name))
   const facts: [string, string | null][] = [
     ['From', version(a?.from)],
     ['To', version(a?.to)],

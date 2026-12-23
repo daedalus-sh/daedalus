@@ -1,5 +1,6 @@
 import { Plug } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useCut } from '../../../components/cut'
 import { TWO } from '../../../components/figure'
 import { AllLink } from '../../../components/home/rows'
 import { LogBoard } from '../../../components/logs'
@@ -27,6 +28,7 @@ export function BuildView({ d }: { d: Build }) {
   const slot = hw.memory
   const first = slot.modules[0]
   const disks = useDisks().value?.disks ?? []
+  const volts = useCut(d.volts, 5)
   const models = [...new Set(disks.map((x) => x.model))]
   return (
     <>
@@ -150,21 +152,13 @@ export function BuildView({ d }: { d: Build }) {
             )}
           </Section>
           <Section title="Voltages">
-            <Facts
-              list
-              rows={d.volts.map((v) => ({ k: v.label, v: `${v.value.toFixed(2)} V` })).slice(0, 5)}
-            />
-            {d.volts.length > 5 && (
-              <details className="mt-2 text-ui">
-                <summary className="flex min-h-8 cursor-pointer items-center text-muted-foreground hover:text-foreground">
-                  {`${num(d.volts.length - 5)} more`}
-                </summary>
-                <Facts
-                  list
-                  rows={d.volts.slice(5).map((v) => ({ k: v.label, v: `${v.value.toFixed(2)} V` }))}
-                />
-              </details>
-            )}
+            <div>
+              <Facts
+                list
+                rows={volts.shown.map((v) => ({ k: v.label, v: `${v.value.toFixed(2)} V` }))}
+              />
+              {volts.more}
+            </div>
             <p className="explain">
               What arrives on the motherboard. The power supply itself reports nothing, but one that
               begins to fail shows here first.

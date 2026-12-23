@@ -1,5 +1,6 @@
 import { Blocks } from 'lucide-react'
 import type { Owner } from '../../host/controller/generated'
+import { called } from '../../lib/called'
 import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { useShown } from '../../lib/shown'
@@ -66,8 +67,8 @@ function Other({ m }: { m: ModuleSwitch }) {
     m.hostnames.length > 0
       ? m.hostnames.join(', ')
       : m.containers.length === 0
-        ? 'Runs no container of its own'
-        : `Runs ${m.containers.join(', ')}`
+        ? 'Runs nothing of its own'
+        : `Runs ${m.containers.map(called).join(', ')}`
   return (
     <Row
       face={<Face owner={who.owner} icon={Blocks} />}

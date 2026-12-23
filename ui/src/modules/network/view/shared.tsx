@@ -7,22 +7,3 @@ export function tone(ok: boolean | null): Tone | null {
 
 /** The bar with a tab's switch, above what it switches. */
 export const SWITCH_BAR = 'mx-0 mt-0 mb-6 flex flex-wrap items-center gap-3'
-
-/** A dotted name that breaks only after a dot. */
-export function DottedName({ name }: { name: string }) {
-  const parts = name.split('.')
-  return (
-    <>
-      {parts.map((p, i) => (
-        <span key={`${String(i)}-${p}`}>
-          {p}
-          {i < parts.length - 1 && (
-            <>
-              .<wbr />
-            </>
-          )}
-        </span>
-      ))}
-    </>
-  )
-}

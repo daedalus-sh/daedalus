@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useCut } from '../../../components/cut'
-import { Daily, TWO } from '../../../components/figure'
+import { Daily, Figure, TWO } from '../../../components/figure'
 import { PageState } from '../../../components/parts'
 import {
   CELL_QUIET,
@@ -51,7 +51,7 @@ export function MinutesView({ d }: { d: Minutes }) {
         </Section>
         <div className={TWO}>
           <Daily title="Minutes a day" days={daily(d.days)} show={min} empty="No minute was used" />
-          <Section title="What they went to" aside={`${num(d.windowDays)} days`}>
+          <Figure title="What they went to" value={`${num(d.windowDays)} days`}>
             <BarList
               items={(['linux', 'windows', 'macos', 'unknown'] as const)
                 .map((os) => ({
@@ -63,7 +63,7 @@ export function MinutesView({ d }: { d: Minutes }) {
                 .sort((a, b) => b.value - a.value)}
               empty="No minute was used"
             />
-          </Section>
+          </Figure>
         </div>
         <ByProject d={d} />
         <div className={TWO}>

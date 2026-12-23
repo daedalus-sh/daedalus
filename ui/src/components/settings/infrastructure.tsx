@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Blocks } from 'lucide-react'
 import { useState } from 'react'
+import { called } from '../../lib/called'
 import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { providerOf, type SwitchPreview, switchPreview } from '../../lib/modules/infrastructure'
@@ -244,7 +245,10 @@ function JobPanel({
               <Facts
                 list
                 rows={[
-                  { k: 'Containers', v: found.provider.impact.runs.join(', ') || 'None' },
+                  {
+                    k: 'Containers',
+                    v: found.provider.impact.runs.map(called).join(', ') || 'None',
+                  },
                   { k: 'Helpers', v: num(found.provider.impact.units.length) },
                 ]}
               />
@@ -304,7 +308,7 @@ function Before({ p, on }: { p: SwitchPreview; on: boolean }) {
       <Facts
         list
         rows={[
-          { k: on ? 'Starts' : 'Stops', v: p.runs.join(', ') || 'No container' },
+          { k: on ? 'Starts' : 'Stops', v: p.runs.map(called).join(', ') || 'No container' },
           { k: 'Helpers with it', v: p.units.length === 0 ? 'None' : num(p.units.length) },
           ...p.degrading.map((d) => ({ k: `${d.module} goes on`, v: d.reason })),
         ]}

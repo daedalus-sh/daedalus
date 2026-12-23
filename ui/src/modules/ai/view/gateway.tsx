@@ -20,11 +20,15 @@ import {
 // Server › AI › Requests: LiteLLM's page, then every model that can be asked for and who has it.
 
 const MODE: Record<string, string> = {
-  audio_speech: 'text to speech',
-  audio_transcription: 'speech to text',
-  image_generation: 'pictures',
+  audio_speech: 'Text to speech',
+  audio_transcription: 'Speech to text',
+  embedding: 'Search by meaning',
+  image_generation: 'Pictures',
 }
-const modeWord = (m: string | null): string => MODE[m ?? ''] ?? (m ?? 'chat').replace(/_/g, ' ')
+const modeWord = (m: string | null): string => {
+  const w = MODE[m ?? ''] ?? (m ?? 'chat').replace(/_/g, ' ')
+  return w.charAt(0).toUpperCase() + w.slice(1)
+}
 
 const GRID = cn(
   'grid items-center gap-x-6',

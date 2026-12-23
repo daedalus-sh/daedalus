@@ -1,4 +1,5 @@
 import type { BrokeTime } from '../host/controller/generated'
+import { called } from './called'
 import { duration, localDay } from './format'
 
 // What broke, by the day it broke on, in this browser's own days.
@@ -31,4 +32,4 @@ export const howLong = (t: BrokeTime, now: number): string =>
 export const badly = (t: BrokeTime, now: number): boolean => (t.to ?? now / 1000) - t.from >= 1800
 
 export const nameOf = (t: { name: string; owner: BrokeTime['owner'] }): string =>
-  t.owner?.kind === 'module' ? t.owner.name : t.name
+  t.owner?.kind === 'module' ? t.owner.name : called(t.name)

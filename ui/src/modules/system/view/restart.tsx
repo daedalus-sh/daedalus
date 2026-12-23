@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import {
   ARM_MS,
   ArmedConfirm,
-  RESTART,
   RESTART_NOTE,
   RESTART_STATE,
 } from '../../../components/armed-confirm'
@@ -20,6 +19,8 @@ import { requestRebootFn } from '../../../server/host'
    not primary: it is one ghost button with no colour of its own, because a
    control that looks important gets clicked to find out what it does. */
 const HEALTH_MS = 3_000
+/** Its section already says what it costs: no line of its own above it. */
+const PLAIN = 'flex flex-col items-start gap-2.5'
 
 type RestartPhase = 'idle' | 'dispatching' | 'refused' | 'unconfirmed' | 'down' | 'back'
 
@@ -115,7 +116,7 @@ export function RestartControl({
 
   if (phase === 'dispatching' || phase === 'down' || phase === 'unconfirmed') {
     return (
-      <div className={RESTART}>
+      <div className={PLAIN}>
         <p className={RESTART_STATE}>
           {phase === 'dispatching'
             ? 'Asking the server to restart…'
@@ -134,7 +135,7 @@ export function RestartControl({
   }
 
   return (
-    <div className={RESTART}>
+    <div className={PLAIN}>
       {phase === 'back' && (
         <p className={cn(RESTART_STATE, 'text-foreground')}>
           The server answers again. Reload the page to see how long it is on.

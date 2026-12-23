@@ -13,6 +13,7 @@ import {
 } from '../../../components/table'
 import { MONO } from '../../../components/tokens'
 import { BarList, Dot, Facts, Parts, Progress, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { cn } from '../../../lib/cn'
 import { bytes, DASH, num, pct } from '../../../lib/format'
 import type { SystemData } from '../data'
@@ -46,7 +47,11 @@ export function MemoryView({ d }: { d: Memory }) {
         <div className={TWO}>
           <Section title="Uses the most">
             <BarList
-              items={d.topMemory.map((m) => ({ ...m, display: bytes(m.value) }))}
+              items={d.topMemory.map((m) => ({
+                ...m,
+                label: called(m.label),
+                display: bytes(m.value),
+              }))}
               empty="Nothing was measured"
             />
             <p className="explain">
@@ -54,14 +59,17 @@ export function MemoryView({ d }: { d: Memory }) {
               near its limit, and healthy.
             </p>
           </Section>
-          <div className="flex flex-col gap-9">
+          <div className="flex flex-col gap-11">
             <Section title="Stopped for memory">
               {d.oomKills === null ? (
                 <p className="m-0 text-muted-foreground text-ui">Could not be read now.</p>
               ) : kills === 0 && d.oomKilled.length === 0 ? (
                 <p className="m-0 text-ui">Never.</p>
               ) : (
-                <BarList items={d.oomKilled} tone="warn" />
+                <BarList
+                  items={d.oomKilled.map((o) => ({ ...o, label: called(o.label) }))}
+                  tone="warn"
+                />
               )}
               <p className="explain">
                 When a program goes over its limit it is stopped. That is the sign that a limit is
@@ -143,7 +151,7 @@ function Limits({ d }: { d: Memory }) {
     c.usageBytes === null || c.limitBytes === 0 ? null : (c.usageBytes / c.limitBytes) * 100
   const all = [...d.capped]
     .sort((a, b) => (share(b) ?? -1) - (share(a) ?? -1))
-    .filter((c) => c.name.includes(find.trim().toLowerCase()))
+    .filter((c) => `${called(c.name)} ${c.name}`.toLowerCase().includes(find.trim().toLowerCase()))
   const { shown, more } = useCut(all, 10, find.trim() !== '')
   return (
     <Section
@@ -166,7 +174,7 @@ function Limits({ d }: { d: Memory }) {
           return (
             <li key={c.name} className={cn(CAP, TABLE_ROW)}>
               <span className={cn(CELL_NAME, 'truncate')} title={c.name}>
-                {c.name}
+                {called(c.name)}
               </span>
               <span className={cn(RIGHT, CELL_QUIET, 'max-rail:hidden')}>
                 {bytes(c.usageBytes)}

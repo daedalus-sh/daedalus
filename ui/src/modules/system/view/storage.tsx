@@ -99,7 +99,7 @@ const SHADE = [
 
 export function Fills({ d }: { d: Pools }) {
   return (
-    <div className="flex flex-col gap-9">
+    <div className="flex flex-col gap-11">
       {d.pools.map((p) => {
         const own = d.datasets
           .filter((x) => x.name.startsWith(`${p.name}/`) && x.name.split('/').length === 2)

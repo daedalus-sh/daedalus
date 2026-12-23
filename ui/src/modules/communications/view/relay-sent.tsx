@@ -10,20 +10,17 @@ import {
   TABLE_ROW,
 } from '../../../components/table'
 import { BarList, Chip, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { cn } from '../../../lib/cn'
 import type { RelayDelivery, RelayLog } from '../../../lib/dashboard/mail-relay'
 import { bytes, DASH, num } from '../../../lib/format'
-import { jobName } from '../../../lib/jobs'
 import type { RelayCaller } from '../data/relay'
-import { unitName } from './shared'
 
 // The mails themselves: who sent them, and each one with what the mail server answered.
 
 /** What a mail was about: the job that failed, or the program that wrote. */
 const about = (x: { unit: string; about: string | null }): string =>
-  x.about === null
-    ? jobName(unitName(x.unit))
-    : `${jobName(unitName(x.about).replace(/^podman-/, ''))} failed`
+  x.about === null ? called(x.unit) : `${called(x.about)} failed`
 
 export function Callers({ callers, at }: { callers: RelayCaller[]; at: (ms: number) => string }) {
   const { shown, more } = useCut(callers, 6)
@@ -88,7 +85,7 @@ export function Sent({
           <span>About</span>
           <span className={WIDE}>To</span>
           <span className={WIDE}>When</span>
-          <span className="text-right">It</span>
+          <span className="text-right">Result</span>
         </li>
         {shown.map((x, i) => (
           <Delivery
@@ -112,14 +109,10 @@ function Delivery({ x, when, bad }: { x: RelayDelivery; when: string; bad: boole
       <span className="min-w-0">
         <span className={cn(CELL_NAME, 'block truncate')}>{about(x)}</span>
         <span className={cn(CELL_SUB, 'hidden truncate max-rail:block')}>{when}</span>
-        {x.error !== null ? (
-          <span className="block text-muted-foreground text-note wrap-anywhere">{x.error}</span>
-        ) : (
-          said !== null && (
-            <span className={cn(CELL_SUB, 'block truncate')} title={said}>
-              {said}
-            </span>
-          )
+        {!x.ok && (x.error ?? said) !== null && (
+          <span className="block text-muted-foreground text-note wrap-anywhere">
+            {x.error ?? said}
+          </span>
         )}
       </span>
       <span className={cn('min-w-0', WIDE)}>
@@ -131,10 +124,12 @@ function Delivery({ x, when, bad }: { x: RelayDelivery; when: string; bad: boole
       <span className={cn(CELL_QUIET, WIDE)}>{when}</span>
       <span className="text-right">
         {x.ok ? (
-          <span className={CELL_QUIET}>Left</span>
+          <span className={CELL_QUIET} title={said ?? undefined}>
+            Sent
+          </span>
         ) : (
           <Chip tone={bad ? 'bad' : 'warn'} title={x.exitCode}>
-            Did not
+            Not sent
           </Chip>
         )}
       </span>

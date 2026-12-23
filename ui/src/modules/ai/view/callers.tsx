@@ -52,10 +52,12 @@ function askedFor(c: Caller): { short: string; all: string } {
   }
   const some = (of: string[]) =>
     of.length <= 3 ? of.join(', ') : `${of.slice(0, 2).join(', ')} and ${num(of.length - 2)} more`
+  // The game's name is written in one word there: "AgeOfEmpires".
+  const names = [...tools].map((t) => t.replace(/([a-z])([A-Z])(?=[a-z])/g, '$1 $2'))
   return {
     short: [
       models.length > 0 ? some(models) : null,
-      tools.size > 0 ? `tools of ${some([...tools])}` : null,
+      names.length > 0 ? `${models.length > 0 ? 'tools' : 'Tools'} of ${some(names)}` : null,
     ]
       .filter((x) => x !== null)
       .join(', '),

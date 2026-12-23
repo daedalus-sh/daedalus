@@ -200,7 +200,7 @@ function Exit({ t }: { t: Tunnel }) {
             {
               k: 'VPN from',
               v: (
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-2 align-top">
                   {t.provider === 'ProtonVPN' ? (
                     <img src="/icon-protonvpn.svg" alt="" width={16} height={16} />
                   ) : (

@@ -6,6 +6,7 @@ import { DASH, num } from '../../lib/format'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { Ago } from '../ago'
+import { OutIcon } from '../out-icon'
 import { Dot, Facts, Section } from '../viz'
 import type { Builder } from './builder'
 import { BuildStateChip } from './builds'
@@ -137,12 +138,12 @@ export function Reported({ g }: { g: Github }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Check ↗
+                  Check <OutIcon />
                 </a>
               )}
               {b.deploymentId !== null && (
                 <a className={OUT} href={`${repo}/deployments`} target="_blank" rel="noreferrer">
-                  Deployment ↗
+                  Deployment <OutIcon />
                 </a>
               )}
             </span>

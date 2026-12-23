@@ -209,7 +209,14 @@ function Daedalus({ c }: { c: Host['controller'] }) {
       <Facts
         list
         rows={[
-          { k: 'Version', v: <span className={MONO}>{c.version}</span> },
+          {
+            k: 'Version',
+            v: (
+              <span className={MONO} title={c.version}>
+                {c.version.split('+')[0]}
+              </span>
+            ),
+          },
           { k: 'On for', v: duration(c.uptimeSecs) },
           {
             k: 'Claude',
