@@ -608,7 +608,7 @@ pub struct Policy {
     /// without the tag's `agent-v` (`0.40.0`); wave 6.3.8. From 0.40.0 the
     /// machine keeps the newest signed release ready and installs one only
     /// when this names it: absent or this agent's version, nothing is
-    /// installed; newer, exactly that release; older, nothing (an apply
+    /// installed; newer, exactly that release; older, nothing (an update
     /// never downgrades, and the box refuses to store one). Only a release
     /// whose manifest is signed with a key it trusts (node/update/). An
     /// agent at 0.39.x reads it as a pin: absent, it installs

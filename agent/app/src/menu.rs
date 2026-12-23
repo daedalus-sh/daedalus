@@ -1,4 +1,5 @@
-//! The icon and its small menu: how this computer stands, the window, the
+//! The icon and its small menu: how this computer stands (a click opens its
+//! page), the window, the
 //! switches, a check for updates, quit. The rest is in the window.
 use std::sync::Mutex;
 
@@ -188,7 +189,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
     let state = app.state::<App>();
     match id {
         "header" if state.bar().is_some_and(Bar::login_items) => crate::os::open_login_items(),
-        "header" | "window" => crate::window::show(app),
+        "header" => crate::window::show_computer(app),
+        "window" => crate::window::show(app),
         "updates" => state.ask(match state.bar().and_then(Bar::ready) {
             Some(v) => Ask::Update(v),
             None => Ask::CheckUpdates,

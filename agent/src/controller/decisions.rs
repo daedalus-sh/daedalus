@@ -81,7 +81,7 @@ const PATH_MAX: usize = 260;
 /// `BOX_PROVIDERS_KEY` (lib/providers/policy.ts): the settings row.
 pub const BOX_PROVIDERS_KEY: &str = "providers.box";
 /// `AGENT_PIN_FLOOR` (lib/agent/release-version.ts): the first agent release
-/// that reads the box's apply (node/update/ `PIN_FLOOR`).
+/// that can be asked for (node/update/ `PIN_FLOOR`).
 const AGENT_PIN_FLOOR: [u64; 3] = [0, 39, 0];
 
 // ── JavaScript's strings ────────────────────────────────────────────────────
@@ -835,7 +835,7 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
             }
         }
         Decoded::Policy { id, mut set, unset } => {
-            // An apply never downgrades (node/update/): never older than the
+            // An update never downgrades (node/update/): never older than the
             // release the machine last said it runs.
             if let (Some(Value::String(pin)), Some(running)) = (
                 set.get("agentPin"),
@@ -846,7 +846,7 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
             ) {
                 if release_version(pin).is_some_and(|p| p < running) {
                     return Err(format!(
-                        "agentPin {pin} is older than the release this machine runs: an apply never downgrades"
+                        "agentPin {pin} is older than the release this machine runs: an update never downgrades"
                     ));
                 }
             }

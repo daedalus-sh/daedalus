@@ -243,9 +243,7 @@ fn settings_are_the_operator_s_to_change_and_santree_on_is_the_browser_s() {
     let a = answer(set(&root, Key::Santree, true, &with_app).unwrap());
     assert_eq!(
         a.confirm_url.as_deref(),
-        Some(
-            "https://daedalus-app.example.org/settings?tab=machines&node=0123456789abcdef&santree=on"
-        )
+        Some("https://daedalus-app.example.org/devices/0123456789abcdef?tab=settings&santree=on")
     );
     assert!(s.settings.take_request().is_none());
     let view = crate::core::status::settings_view(&s, None);

@@ -26,7 +26,7 @@
 //! key strands every agent on its version — the recovery copies are the
 //! operator's, outside this repository.
 //!
-//! Whether a newer release is fetched and applied or only reported is
+//! Whether a newer release is fetched and installed or only reported is
 //! config.toml's `updates` (`Config::self_update_off`).
 //!
 //! **Who decides.** The machine does. Every check fetches the newest signed
@@ -40,7 +40,7 @@
 //! 3. the machine updates by itself, unless its operator turned that off
 //!    (`State::manual_updates`, the app's "Update automatically").
 //!
-//! What the box names (`apply_of`) installs exactly that release when it is
+//! What the box names (`asked_of`) installs exactly that release when it is
 //! newer than this agent, and nothing otherwise: never a downgrade, never a
 //! version that is not signed and published, or that this machine rolled
 //! back from.
@@ -120,25 +120,19 @@ pub use crate::os::{ASSETS, OPTIONAL_ASSETS};
 pub(super) const TAG_PREFIX: &str = "agent-v";
 
 /// The oldest release the box may name: the first that reads `agent_pin`.
-/// One before it ignores the key and installs the newest again, so an apply
-/// below it would swing a machine back and forth.
+/// One before it ignores the key and installs the newest again, so asking
+/// for less would swing a machine back and forth.
 pub const PIN_FLOOR: semver::Version = semver::Version::new(0, 39, 0);
 
-/// What the box's apply asks of this machine (module doc).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Apply {
-    /// Nothing newer than this agent is asked for.
-    Waiting,
-    /// This newer release is asked for: install exactly it.
-    Install(semver::Version),
-}
-
-/// The box's apply (`Policy::agent_pin`) against the version `running`, or
+/// The newer release the server asks for (`Policy::agent_pin`), if any, or
 /// why it is refused (module doc): not a release's version, below
 /// `PIN_FLOOR`. One older than this agent installs nothing.
-pub fn apply_of(pin: Option<&str>, running: &semver::Version) -> Result<Apply, String> {
+pub fn asked_of(
+    pin: Option<&str>,
+    running: &semver::Version,
+) -> Result<Option<semver::Version>, String> {
     let Some(pin) = pin else {
-        return Ok(Apply::Waiting);
+        return Ok(None);
     };
     let v = semver::Version::parse(pin.trim())
         .map_err(|_| format!("{pin:?} is not a version (`<major>.<minor>.<patch>`)"))?;
@@ -147,17 +141,13 @@ pub fn apply_of(pin: Option<&str>, running: &semver::Version) -> Result<Apply, S
     }
     if v < PIN_FLOOR {
         return Err(format!(
-            "{v} is older than {PIN_FLOOR}, the first release that reads the box's apply"
+            "{v} is older than {PIN_FLOOR}, the first release that can be asked for"
         ));
     }
-    Ok(if v > *running {
-        Apply::Install(v)
-    } else {
-        Apply::Waiting
-    })
+    Ok(if v > *running { Some(v) } else { None })
 }
 
-/// The newest release, downloaded and verified, waiting to be applied.
+/// The newest release, downloaded and verified, waiting to be installed.
 pub struct Kept {
     pub version: semver::Version,
     pub staged: Staged,
@@ -191,19 +181,22 @@ pub fn keeping(
 }
 
 /// The one line the status page shows for a check: what is kept ready and
-/// what the box's apply makes of it.
-pub fn apply_line(apply: &Result<Apply, String>, ready: Option<&semver::Version>) -> String {
+/// what is asked for.
+pub fn update_line(
+    apply: &Result<Option<semver::Version>, String>,
+    ready: Option<&semver::Version>,
+) -> String {
     let ready_note = |lead: String| match ready {
         Some(r) => format!("{lead}; {r} ready to install"),
         None => lead,
     };
     match apply {
         Err(why) => ready_note(format!("the version the box asks for is refused: {why}")),
-        Ok(Apply::Waiting) => match ready {
+        Ok(None) => match ready {
             Some(r) => format!("{r} ready to install"),
             None => "up to date".into(),
         },
-        Ok(Apply::Install(v)) => format!("installing {v}"),
+        Ok(Some(v)) => format!("installing {v}"),
     }
 }
 
@@ -274,7 +267,7 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
 
         // 2. What to install (module doc).
         let pin = shared.settings.policy().agent_pin;
-        let by_box = apply_of(pin.as_deref(), &running);
+        let by_box = asked_of(pin.as_deref(), &running);
         if let Err(why) = &by_box {
             tracing::warn!(why, "the version the box asks for is refused");
         }
@@ -282,14 +275,14 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
             .then(|| kept.as_ref().map(|k| k.version.clone()))
             .flatten();
         let (by, apply) = match (asked, by_box, itself) {
-            (Some(v), ..) => ("asked for here", Ok(Apply::Install(v))),
-            (_, Ok(Apply::Install(v)), _) => ("asked for by the box", Ok(Apply::Install(v))),
-            (_, _, Some(v)) => ("by itself", Ok(Apply::Install(v))),
+            (Some(v), ..) => ("asked for here", Ok(Some(v))),
+            (_, Ok(Some(v)), _) => ("asked for by the box", Ok(Some(v))),
+            (_, _, Some(v)) => ("by itself", Ok(Some(v))),
             (_, by_box, None) => ("", by_box),
         };
         let ready = kept.as_ref().map(|k| k.version.clone());
-        let mut line = apply_line(&apply, ready.as_ref());
-        if let Ok(Apply::Install(v)) = &apply {
+        let mut line = update_line(&apply, ready.as_ref());
+        if let Ok(Some(v)) = &apply {
             let label = format!("{v} ({by})");
             if let Some(why) = off {
                 line = format!("{label} available; {why}");
@@ -301,7 +294,7 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                     p.version
                 );
             } else {
-                // The kept release when it is the one applied; else exactly
+                // The kept release when it is the one asked for; else exactly
                 // that release, fetched and verified now.
                 let staged = match kept.take() {
                     Some(k) if k.version == *v => Ok(k.staged),
@@ -333,9 +326,7 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                 }
             }
         }
-        if let (Some(why), Some(n), false) =
-            (off, newest.as_ref(), matches!(apply, Ok(Apply::Install(_))))
-        {
+        if let (Some(why), Some(n), false) = (off, newest.as_ref(), matches!(apply, Ok(Some(_)))) {
             notes.push(format!("{} available; {why}", n.version));
         }
         notes.insert(0, line);

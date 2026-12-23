@@ -806,9 +806,9 @@ fn assign_plan(seen: &Seen, a: &AssignIn, alias: &str) -> Result<(Target, Value)
     }
     if !read.provider.offered {
         return Err(if a.machine == "box" {
-            "This box's subgen is not offered. Offer it on the Machines tab first; assigning never turns an offer on."
+            "The server's own speech model is not offered. Turn it on under Devices › What each does first."
         } else {
-            "Model hosting is off on that machine. Turn it on first; assigning never turns a feature on."
+            "Models are off on that computer. Turn them on under Devices › What each does first."
         });
     }
     if a.machine != "box" && refuses(allow_of(seen.nodes.get(&a.machine)), &["providers"]) {

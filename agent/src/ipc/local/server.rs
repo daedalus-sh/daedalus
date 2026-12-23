@@ -198,10 +198,10 @@ fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
 /// `update.apply`: the updater installs that release, as when the box applies
 /// it (node/update/): signed, newer, on probation. Never a downgrade.
 fn update_apply(shared: &Shared, peer: Option<&Peer>, p: &ApplyParams) -> Result<Value, ApiError> {
-    use crate::node::update::{apply_of, running_version, Apply};
+    use crate::node::update::{asked_of, running_version};
     node_updates(shared, peer)?;
-    match apply_of(Some(&p.version), &running_version()).map_err(bad)? {
-        Apply::Install(v) => {
+    match asked_of(Some(&p.version), &running_version()).map_err(bad)? {
+        Some(v) => {
             tracing::info!(version = %v, "update asked for on this machine");
             let said = format!("Installing {v}. The service restarts on it by itself.");
             shared.update.request_apply(v);

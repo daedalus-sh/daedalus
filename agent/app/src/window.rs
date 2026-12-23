@@ -16,11 +16,29 @@ pub fn theme(t: prefs::Theme) -> Option<Theme> {
     }
 }
 
+/// This computer's own page (`ui/src/routes/this-computer.tsx`).
+const COMPUTER: &str = "/this-computer";
+
+/// In front, on the page it was on.
+pub fn show(app: &AppHandle) {
+    front(app, None);
+}
+
+/// In front, on this computer's page.
+pub fn show_computer(app: &AppHandle) {
+    front(app, Some(COMPUTER));
+}
+
 /// In front, opened when there is none. From a thread: made inside an event
 /// handler, WebView2 waits for the loop that waits for it.
-pub fn show(app: &AppHandle) {
+fn front(app: &AppHandle, page: Option<&'static str>) {
     crate::os::has_window(app, true);
     if let Some(w) = app.get_webview_window(LABEL) {
+        if let Some(page) = page {
+            // The page's router listens to `pushState`: it goes there
+            // without a reload.
+            let _ = w.eval(format!("history.pushState(null, '', '{page}')"));
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -28,17 +46,20 @@ pub fn show(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(e) = open(&app) {
+        if let Err(e) = open(&app, page) {
             tracing::warn!(error = %e, "no window");
             crate::os::write_failure(&e.into());
         }
     });
 }
 
-pub fn open(app: &AppHandle) -> tauri::Result<()> {
+fn open(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
     let prefs = app.state::<App>().prefs();
     let (go, new) = (app.clone(), app.clone());
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
+    let at = page.map_or_else(WebviewUrl::default, |p| {
+        WebviewUrl::App(p.trim_start_matches('/').into())
+    });
+    let window = WebviewWindowBuilder::new(app, LABEL, at)
         .title("Daedalus")
         .inner_size(1180.0, 780.0)
         .min_inner_size(420.0, 520.0)
