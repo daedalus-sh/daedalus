@@ -120,6 +120,7 @@
   "runs.copies": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.dates": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "runs.list": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
+  "runs.verdict": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "settings.box_settings": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
   "settings.discard_github_pending_apply": {"browser":["owner"],"device":["owner, act"],"who":"owner","writes":true},
   "settings.github_app_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},

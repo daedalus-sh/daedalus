@@ -30,6 +30,7 @@ pub(crate) mod runs;
 mod site;
 mod sole;
 mod tabs;
+pub(crate) mod verdict;
 mod viewer;
 use crate::controller::admission::{admits, Caller};
 use crate::os::neighbours::{self, UnixListener, UnixStream};

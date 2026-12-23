@@ -6,6 +6,7 @@ import type {
   CopyList,
   EndingList,
   RunList,
+  Verdict,
 } from '../lib/operation-types'
 
 export const fetchActivity = operation<
@@ -27,3 +28,8 @@ export const fetchRuns = operation<
   undefined,
   RunList
 >('runs.list', 'R')
+
+export const fetchVerdict = operation<
+  undefined,
+  Verdict
+>('runs.verdict', 'R')

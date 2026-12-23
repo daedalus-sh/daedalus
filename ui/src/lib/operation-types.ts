@@ -37,6 +37,7 @@ export type {
   Methods,
   RunList,
   SessionAction,
+  Verdict,
 } from '../host/controller/generated'
 export type { SyncSummary } from '../host/gateway-sync'
 export type { NodePolicy } from '../host/node-policy'

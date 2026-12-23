@@ -5,6 +5,10 @@ pub(super) const ACTIONS: &[Action] = &[
     read("runs.list", Owner)
         .answers("RunList")
         .browser("runs", "fetchRuns"),
+    // How each service and the home is, in a word and a sentence.
+    read("runs.verdict", Owner)
+        .answers("Verdict")
+        .browser("runs", "fetchVerdict"),
     // When each service's data was last copied, and what nothing copies.
     read("runs.copies", Owner)
         .answers("CopyList")

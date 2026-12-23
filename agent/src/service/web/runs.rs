@@ -251,14 +251,16 @@ fn kind(unit: &Unit, own: &Ownership) -> RunKind {
         RunKind::Helper
     }
 }
-fn state(unit: &Unit, kind: RunKind) -> RunState {
+fn state(unit: &Unit, kind: RunKind, owner: Option<&Owner>) -> RunState {
+    // The system skips what this machine has no use for: it was not stopped.
+    let skipped = unit.started_at.is_none() && owner.is_some_and(|o| o.kind == OwnerKind::Os);
     match unit.active {
         _ if unit.restarting => RunState::Restarting,
         Active::Failed => RunState::Failed,
         Active::Changing => RunState::Working,
         Active::Active if unit.daemon => RunState::Running,
         Active::Active => RunState::Done,
-        Active::Inactive if kind == RunKind::Always => RunState::Off,
+        Active::Inactive if kind == RunKind::Always && !skipped => RunState::Off,
         Active::Inactive if unit.started_at.is_some() => RunState::Done,
         Active::Inactive => RunState::Idle,
     }
@@ -281,7 +283,8 @@ fn join(
                 .filter(|c| unit.scope == Scope::System && own.containers.contains_key(*c))
                 .map(str::to_owned);
             let kind = kind(unit, own);
-            let state = state(unit, kind);
+            let owner = own.of(unit);
+            let state = state(unit, kind, owner.as_ref());
             let troubled = matches!(state, RunState::Failed | RunState::Restarting);
             Run {
                 logs: match (&container, unit.scope) {
@@ -298,7 +301,7 @@ fn join(
                 scope: unit.scope,
                 container,
                 says: unit.description.clone(),
-                owner: own.of(unit),
+                owner,
                 kind,
                 state,
                 why: troubled
@@ -509,6 +512,11 @@ pub(super) mod tests {
                     ..unit("run-by-hand.service")
                 },
                 unit("systemd-tmpfiles-clean.service"),
+                Unit {
+                    daemon: true,
+                    wanted: true,
+                    ..unit("rescue.service")
+                },
             ],
             vec![
                 Stray {
@@ -538,6 +546,7 @@ pub(super) mod tests {
         // One whose logs are private is listed, without them.
         assert_eq!(row("podman-chat.service").logs, None);
         assert_eq!(row("podman-app-notes.service").state, RunState::Off);
+        assert_eq!(row("rescue.service").state, RunState::Idle);
         assert_eq!(owner("app-notes-deploy.service").unwrap().0, OwnerKind::App);
         assert_eq!(row("app-notes-deploy.service").kind, RunKind::Deploy);
         let backup = row("backup.service");

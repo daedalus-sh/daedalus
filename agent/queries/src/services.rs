@@ -80,6 +80,8 @@ pub enum Read {
     Checks,
     /// Grafana's ruler (`loadAlerts`).
     Rules,
+    /// The alerts that fire now, silenced ones included.
+    Alerts,
     Stats,
     /// The contact points, kept as their count.
     Contacts,
@@ -107,9 +109,10 @@ pub const RECENT: usize = 150;
 
 pub const AUDIT_PAGES: u8 = 6;
 
-pub const ALL: [Read; 25] = [
+pub const ALL: [Read; 26] = [
     Read::Checks,
     Read::Rules,
+    Read::Alerts,
     Read::Stats,
     Read::Contacts,
     Read::Mailers,
@@ -149,6 +152,8 @@ const CHECK: Shape = Obj(&[
 const RULE: Shape = Obj(&[
     ("name", Str),
     ("state", Str),
+    ("query", Prose),
+    ("isPaused", Bool),
     (
         "annotations",
         Obj(&[("summary", Prose), ("description", Prose)]),
@@ -157,6 +162,24 @@ const RULE: Shape = Obj(&[
         "alerts",
         First(&Obj(&[("labels", Obj(&[("severity", Str)]))])),
     ),
+]);
+/// What an alert is about is in its labels; the rule that lost its data is
+/// `rulename`.
+const ALERT: Shape = Obj(&[
+    (
+        "labels",
+        Obj(&[
+            ("alertname", Str),
+            ("rulename", Str),
+            ("name", Str),
+            ("job", Str),
+            ("severity", Str),
+            ("__alert_rule_uid__", Str),
+        ]),
+    ),
+    ("annotations", Obj(&[("summary", Prose)])),
+    ("startsAt", Str),
+    ("status", Obj(&[("state", Str)])),
 ]);
 const GROUP: Shape = Obj(&[("file", Str), ("name", Str), ("rules", List(&RULE))]);
 const NAMED: Shape = Obj(&[("name", Str), ("friendlyName", Str)]);
@@ -246,6 +269,7 @@ impl Read {
         let name: &[u8] = match self {
             Self::Checks => b"checks",
             Self::Rules => b"rules",
+            Self::Alerts => b"alerts",
             Self::Stats => b"stats",
             Self::Contacts => b"contacts",
             Self::Mailers => b"mailers",
@@ -271,9 +295,12 @@ impl Read {
     pub const fn service(self) -> Service {
         match self {
             Self::Checks => Service::Healthchecks,
-            Self::Rules | Self::Stats | Self::Contacts | Self::Mailers | Self::Health => {
-                Service::Grafana
-            }
+            Self::Rules
+            | Self::Alerts
+            | Self::Stats
+            | Self::Contacts
+            | Self::Mailers
+            | Self::Health => Service::Grafana,
             Self::PublicIp(n) | Self::PortForward(n) => Service::Exit(n),
             Self::InterceptState => Service::Intercept,
             _ => Service::PocketId,
@@ -285,6 +312,7 @@ impl Read {
         match self {
             Self::Checks => "/api/v1/checks/".into(),
             Self::Rules => "/api/prometheus/grafana/api/v1/rules".into(),
+            Self::Alerts => "/api/alertmanager/grafana/api/v2/alerts".into(),
             Self::Stats => "/api/admin/stats".into(),
             Self::Contacts | Self::Mailers => "/api/v1/provisioning/contact-points".into(),
             Self::Health => "/api/health".into(),
@@ -305,6 +333,7 @@ impl Read {
         match self {
             Self::Checks => Obj(&[("checks", List(&CHECK))]),
             Self::Rules => Obj(&[("data", Obj(&[("groups", List(&GROUP))]))]),
+            Self::Alerts => List(&ALERT),
             Self::Stats => Obj(&[("dashboards", Num), ("datasources", Num)]),
             Self::Contacts => Len,
             Self::Mailers => List(&Obj(&[("type", Str)])),
@@ -464,7 +493,7 @@ mod tests {
                                "last_ping": "2026-12-17T10:00:00+00:00", "n_pings": 4}]})
         );
         let rules = json!({"status": "success", "data": {"groups": [{"file": "Box", "name": "g", "interval": 60,
-            "rules": [{"name": "Down", "state": "firing", "query": "up == 0",
+            "rules": [{"name": "Down", "state": "firing", "query": "up == 0", "isPaused": false,
                        "annotations": {"summary": "s", "runbook": "r"},
                        "alerts": [{"labels": {"severity": "critical", "instance": "x"}, "value": "1"},
                                   {"labels": {"severity": "warning"}}]}]}]}});
@@ -474,7 +503,19 @@ mod tests {
             )
             .unwrap(),
             json!({"data": {"groups": [{"file": "Box", "name": "g", "rules": [{"name": "Down", "state": "firing",
+                "query": "up == 0", "isPaused": false,
                 "annotations": {"summary": "s"}, "alerts": [{"labels": {"severity": "critical"}}]}]}]}})
+        );
+        let alerts = json!([{"labels": {"alertname": "Down", "name": "web", "instance": "x"},
+            "annotations": {"summary": "s", "runbook": "r"}, "startsAt": "2026-12-17T10:00:00Z",
+            "status": {"state": "suppressed", "silencedBy": ["id"]}, "generatorURL": "http://x"}]);
+        assert_eq!(
+            serde_json::from_slice::<Value>(
+                &Read::Alerts.project(Some(alerts.to_string().as_bytes()))
+            )
+            .unwrap(),
+            json!([{"labels": {"alertname": "Down", "name": "web"}, "annotations": {"summary": "s"},
+                    "startsAt": "2026-12-17T10:00:00Z", "status": {"state": "suppressed"}}])
         );
         assert_eq!(
             Read::Contacts.project(Some(

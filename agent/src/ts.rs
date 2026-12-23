@@ -66,6 +66,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     crate::service::web::copies::CopyList::export_all(cfg)?;
     crate::service::web::BuildCommit::export_all(cfg)?;
     crate::service::web::ends::EndingList::export_all(cfg)?;
+    crate::service::web::verdict::Verdict::export_all(cfg)?;
     crate::service::web::runs::RunList::export_all(cfg)?;
     // The parameters.
     ClaudeSession::export_all(cfg)?;

@@ -17,7 +17,7 @@ const MOST: usize = 200;
 /// Read past a page from each part, so that rows of one second stay together.
 const SPARE: usize = 100;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct ActivityAsk {
@@ -541,7 +541,7 @@ fn page(mut rows: Vec<Happened>, limit: usize) -> (Vec<Happened>, Option<i64>) {
     (rows, more.then_some(last))
 }
 
-async fn list(ctx: &Context, ask: ActivityAsk) -> Activity {
+pub(super) async fn list(ctx: &Context, ask: ActivityAsk) -> Activity {
     use HappenedKind as K;
     let before = ask.before.unwrap_or(i64::MAX);
     let limit = ask.limit.unwrap_or(50).clamp(1, MOST);

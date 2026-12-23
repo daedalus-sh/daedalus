@@ -11,6 +11,8 @@ const LIMIT: u64 = 4 * 1024 * 1024;
 pub(super) struct HostFacts {
     pub(super) datasets: Vec<Dataset>,
     pub(super) replication: Vec<Pair>,
+    pub(super) disks: Vec<Disk>,
+    pub(super) pools: Vec<Pool>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -28,6 +30,32 @@ pub(super) struct Pair {
     pub(super) source: String,
     pub(super) target: String,
     pub(super) target_at: Option<i64>,
+}
+
+/// A drive, as it judges itself.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Disk {
+    pub(super) device: String,
+    pub(super) passed: Option<bool>,
+    pub(super) pending: Option<u64>,
+    pub(super) uncorrectable: Option<u64>,
+    pub(super) critical_warning: Option<u64>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Pool {
+    pub(super) name: String,
+    pub(super) health: String,
+    pub(super) capacity_pct: Option<f64>,
+    pub(super) scrub: Option<Scrub>,
+}
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Scrub {
+    pub(super) errors: Option<u64>,
+    pub(super) ended_at: Option<i64>,
 }
 
 pub(super) async fn facts() -> Option<HostFacts> {

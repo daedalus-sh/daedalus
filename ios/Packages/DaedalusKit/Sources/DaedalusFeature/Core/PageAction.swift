@@ -114,6 +114,7 @@ nonisolated enum PageAction {
         "runs.copies",
         "runs.dates",
         "runs.list",
+        "runs.verdict",
         "settings.box_settings",
         "settings.discard_github_pending_apply",
         "settings.github_app_status",
