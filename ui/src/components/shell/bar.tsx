@@ -11,7 +11,7 @@ import { AccountMenu } from '../account-menu'
 import { AppIcon } from '../controls'
 import { useDown } from '../tab-status'
 import { Dot } from '../viz'
-import { type Open, rootOf } from './open'
+import { type Open, type Row, rootOf } from './open'
 import { BarTip, useBarTip } from './tip'
 
 // The left bar. The four places never move; what the page is inside of stands under them, with its
@@ -197,6 +197,7 @@ function Inside({
           key={r.id}
           {...r.to}
           activeProps={{}}
+          data-tab={tabOf(r)}
           aria-current={r.on ? 'page' : undefined}
           className={cn(NAV, r.on && NAV_ON)}
           data-tip={r.label}
@@ -210,6 +211,12 @@ function Inside({
       ))}
     </div>
   )
+}
+
+/** The page a row opens, by its tab. A row of several pages leaves it to the tabs on the page. */
+function tabOf(row: Row): string | undefined {
+  if (row.pages.length > 1) return undefined
+  return row.pages[0]?.key.split(/[:/]/).at(-1) ?? row.id
 }
 
 function Face({ face }: { face: NonNullable<Open['thing']>['face'] }): ReactNode {
