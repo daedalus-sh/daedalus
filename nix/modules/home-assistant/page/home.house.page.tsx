@@ -21,7 +21,7 @@ import type { Data } from './home.house.data'
    "home" tints it, and a second border utility layered over a first would be
    decided by the stylesheet's order rather than by the string's. */
 const PERSON =
-  'flex items-center gap-1.5 rounded-full border bg-raised px-2.5 py-1 text-ui [&>em]:text-note [&>em]:not-italic [&>em]:text-muted-foreground'
+  'flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-ui [&>em]:text-note [&>em]:not-italic [&>em]:text-muted-foreground'
 const TEMP =
   'flex max-w-[11rem] min-w-0 flex-col items-start gap-0.5 rounded-xl bg-raised px-3 py-2 [&>strong]:text-detail [&>strong]: [&>strong]:font-semibold [&>strong]:tabular-nums [&>em]:max-w-full [&>em]:truncate [&>em]:text-note [&>em]:not-italic [&>em]:text-muted-foreground'
 
@@ -51,14 +51,14 @@ export default function HouseView({ data: d }: { data: House }) {
       <BoardGrid>
         <Board
           title="The house"
-          span={8}
+          span={12}
           aside={
             d.reachable ? (
               <span className={NOTE}>
-                {num(d.entities)} entities · {num(d.integrations)} integrations
+                {num(d.entities)} things, {num(d.integrations)} integrations
               </span>
             ) : (
-              <span className="text-note text-danger-ink">not answering</span>
+              <span className="text-note text-danger-ink">Does not answer</span>
             )
           }
         >
@@ -71,7 +71,7 @@ export default function HouseView({ data: d }: { data: House }) {
                 >
                   <Pulse on={p.home} tone="ok" />
                   <span>{p.name}</span>
-                  <em>{p.home ? 'home' : 'away'}</em>
+                  <em>{p.home ? 'Home' : 'Away'}</em>
                 </li>
               ))}
             </ul>
@@ -80,9 +80,9 @@ export default function HouseView({ data: d }: { data: House }) {
           <Measures
             items={[
               { k: 'People home', v: d.reachable ? num(homeCount) : DASH },
-              { k: 'Lights on', v: `${num(d.lightsOn)} / ${num(d.lightsTotal)}` },
+              { k: 'Lights on', v: `${num(d.lightsOn)} of ${num(d.lightsTotal)}` },
               { k: 'Switches on', v: num(d.switchesOn) },
-              { k: 'Automations on', v: `${num(d.automations.on)} / ${num(d.automations.total)}` },
+              { k: 'Automations on', v: `${num(d.automations.on)} of ${num(d.automations.total)}` },
             ]}
           />
 
@@ -99,17 +99,17 @@ export default function HouseView({ data: d }: { data: House }) {
               </div>
             </>
           )}
-
-          <h4 className={SUB}>Entities by domain</h4>
-          <BarList items={d.domains} tone="info" empty="nothing to count" />
         </Board>
 
-        <Board title="Not answering" span={4}>
+        <Board title="What it knows about" span={6}>
+          <BarList items={d.domains} tone="info" empty="Nothing yet" />
+        </Board>
+
+        <Board title="Not answering" span={6}>
           {/* Split by domain rather than counted — see `unavailableBy`. */}
-          <BarList items={d.unavailableBy} tone="warn" empty="every entity is reporting" />
+          <BarList items={d.unavailableBy} tone="warn" empty="Everything answers" />
           <p className={CAPTION}>
-            {num(d.unavailable)} of {num(d.entities)} entities are <b>unavailable</b> or{' '}
-            <b>unknown</b>.
+            {num(d.unavailable)} of {num(d.entities)}.
           </p>
           <p className={FOOT}>
             Most of that is the Tuya lights, which have been off the network since they lost their
@@ -118,10 +118,11 @@ export default function HouseView({ data: d }: { data: House }) {
           </p>
         </Board>
 
-        <Board title="Where" span={4}>
+        <Board title="Where" span={12}>
           <Facts
+            list
             rows={[
-              { k: 'Location', v: d.place.name ?? DASH },
+              { k: 'Place', v: d.place.name ?? DASH },
               { k: 'Country', v: d.place.country ?? DASH },
               { k: 'Time zone', v: d.place.timeZone ?? DASH },
               {
@@ -130,7 +131,7 @@ export default function HouseView({ data: d }: { data: House }) {
                   d.place.state === null ? (
                     DASH
                   ) : d.place.state === 'RUNNING' ? (
-                    <Chip tone="ok">running</Chip>
+                    'Running'
                   ) : (
                     <Chip tone="warn">{d.place.state.toLowerCase()}</Chip>
                   ),

@@ -3,7 +3,7 @@ import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { LIVE } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Facts, Measures, Pulse } from '@daedalus/ui/components/viz'
-import { bytes, DASH, num, rate, until } from '@daedalus/ui/lib/format'
+import { bytes, num, rate, until } from '@daedalus/ui/lib/format'
 import type { Downloaders } from '@daedalus/ui/modules/media/view/downloaders/shared'
 import { TunnelBoard } from '@daedalus/ui/modules/media/view/downloaders/shared'
 import { FOOT, NOTE, QueueTable, TableSection } from '@daedalus/ui/modules/media/view/shared'
@@ -32,12 +32,14 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
 
       <BoardGrid>
         <Board
-          title="Transfers"
-          span={8}
+          title="Now"
+          span={12}
           aside={
             <span className={LIVE}>
               <Pulse on={(qbt.down ?? 0) + (qbt.up ?? 0) > 0} tone="accent" />
-              {qbt.connection ?? DASH}
+              {qbt.connection === null
+                ? 'Not known'
+                : qbt.connection.charAt(0).toUpperCase() + qbt.connection.slice(1)}
             </span>
           }
         >
@@ -45,21 +47,20 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
             items={[
               { k: 'Down', v: rate(qbt.down) },
               { k: 'Up', v: rate(qbt.up) },
-              { k: 'Session', v: `${bytes(qbt.sessionDown)} in · ${bytes(qbt.sessionUp)} out` },
+              { k: 'Down since it started', v: bytes(qbt.sessionDown) },
+              { k: 'Up since it started', v: bytes(qbt.sessionUp) },
               { k: 'Free', v: bytes(qbt.freeBytes) },
             ]}
           />
         </Board>
 
-        <TunnelBoard vpn={d.vpn} span={4} />
-
-        <TableSection title="Torrents">
+        <TableSection title="Downloads">
           <QueueTable
             label="Torrents"
-            detail="Rate · size · time left"
+            detail="Speed, size, time left"
             empty={
               qbt.reachable
-                ? 'Nothing downloading. Completed torrents are removed after import.'
+                ? 'Nothing. What finished is in the library.'
                 : 'qBittorrent did not accept the login.'
             }
             rows={qbt.transfers.map((t) => ({
@@ -80,13 +81,14 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
           />
         </TableSection>
 
-        <Board title="The swarm" span={4}>
+        <Board title="By state" span={6}>
           <Facts
+            list
             rows={[
               { k: 'Downloading', v: num(qbt.counts.leeching) },
-              { k: 'Seeding', v: num(qbt.counts.seeding) },
+              { k: 'Giving back', v: num(qbt.counts.seeding) },
               {
-                k: 'Stalled',
+                k: 'Nobody has it',
                 v:
                   qbt.counts.stalled === 0 ? (
                     num(0)
@@ -95,7 +97,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                   ),
               },
               {
-                k: 'Errored',
+                k: 'Failed',
                 v:
                   qbt.counts.errored === 0 ? (
                     num(0)
@@ -106,10 +108,12 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
             ]}
           />
           <p className={FOOT}>
-            Stalled is the state that needs reading in context: with a forwarded port it usually
-            means no seeders, and without one it means every torrent will end up here.
+            Nobody has it is the state that needs reading in context: with a forwarded port it
+            usually means no seeders, and without one it means every torrent will end up here.
           </p>
         </Board>
+
+        <TunnelBoard vpn={d.vpn} span={6} />
 
         <Changelog gap={qbt.gap} span={8} aside={<span className={NOTE}>qbittorrent</span>} />
 

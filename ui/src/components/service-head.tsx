@@ -8,7 +8,7 @@ import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
 import { InfoHint } from './hint'
 import { IconTile } from './icon-tile'
-import { In, InHero, usePart } from './service/parts'
+import { In, InHero, useOpens, usePart } from './service/parts'
 import { Button } from './ui/button'
 import { Chip, Section } from './viz'
 
@@ -46,6 +46,7 @@ export function ServiceHead({
   verdict,
   compare,
   lede,
+  state,
   actions,
 }: {
   /** A path under public/. */
@@ -60,6 +61,8 @@ export function ServiceHead({
   /** The working behind the verdict, shown on hover. */
   compare?: CompareRow[]
   lede: ReactNode
+  /** How it reports itself: beside the actions, or on its Health page. */
+  state?: ReactNode
   actions?: ReactNode
 }) {
   const part = usePart()
@@ -70,6 +73,7 @@ export function ServiceHead({
     return (
       <In part="health">
         <Section title="About" className="mt-11">
+          {state !== undefined && <div>{state}</div>}
           <p className="m-0 max-w-[44rem] text-muted-foreground">{lede}</p>
         </Section>
       </In>
@@ -107,8 +111,9 @@ export function ServiceHead({
       </div>
       {/* The status chip and the one action on the page, kept together at the
           far end. */}
-      {actions !== undefined && (
+      {(actions !== undefined || state !== undefined) && (
         <div className="ml-auto flex flex-none items-center gap-2 self-start max-[44rem]:ml-0 max-[44rem]:w-full">
+          {state}
           {actions}
         </div>
       )}
@@ -298,15 +303,24 @@ export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
  * `open-webui` at `chat`) and deriving one from the other is how a dashboard
  * grows links that 404.
  */
-export function Open({ name, host }: { name: string; host: string }) {
+export function Open({ name, host, href }: { name: string; host?: string; href?: string }) {
   const site = useSite()
-  // The hero has it already.
-  if (usePart() !== 'all') return null
+  const to = href ?? `https://${host ?? ''}.${site.baseDomain}`
+  const opens = useOpens()
+  if (usePart() !== 'all' || opens === true) return null
+  if (opens === false)
+    return (
+      <Button asChild>
+        <a href={to} target="_blank" rel="noreferrer">
+          Open <ArrowUpRightIcon />
+        </a>
+      </Button>
+    )
   return (
     // Outline, not the filled primary: leaving for another app is not a
     // mutation, and a page keeps its one filled button for the one that is.
     <Button asChild size="sm" variant="outline">
-      <a href={`https://${host}.${site.baseDomain}`} target="_blank" rel="noreferrer">
+      <a href={to} target="_blank" rel="noreferrer">
         Open {name}
         <ArrowUpRightIcon />
       </a>

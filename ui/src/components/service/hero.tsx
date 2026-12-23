@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { WayUp } from '../place-head'
 import type { At } from '../shell/open'
 import { Dot, type DotState } from '../viz'
@@ -18,6 +18,7 @@ export function Hero({
   state,
   actions,
   picture,
+  opens = false,
   children,
 }: {
   at: At
@@ -28,9 +29,12 @@ export function Hero({
   state: { dot: DotState; says: ReactNode } | null
   actions?: ReactNode
   picture?: ReactNode
+  /** `actions` already opens it: a module under it adds no second way. */
+  opens?: boolean
   children?: ReactNode
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const hero = useMemo(() => ({ at: slot, opens }), [slot, opens])
   return (
     <>
       <WayUp at={at} />
@@ -67,7 +71,7 @@ export function Hero({
           </div>
         )}
       </header>
-      <HeroSlot value={slot}>{children}</HeroSlot>
+      <HeroSlot value={hero}>{children}</HeroSlot>
     </>
   )
 }

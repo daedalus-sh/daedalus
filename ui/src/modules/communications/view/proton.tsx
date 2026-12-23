@@ -2,6 +2,7 @@ import { Ago } from '../../../components/ago'
 import { LogBoard } from '../../../components/logs'
 import { useLiveValue } from '../../../components/poll'
 import { Changelog } from '../../../components/release-notes'
+import { In } from '../../../components/service/parts'
 import { compareOf, ServiceHead, verdictOf } from '../../../components/service-head'
 import { FOOT, LIVE } from '../../../components/tokens'
 import { BoardGrid, Chip, Pulse, Stat, StatStrip } from '../../../components/viz'
@@ -54,16 +55,17 @@ export function ProtonView({ data: d }: { data: Proton }) {
           d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the pinned build',
         )}
         lede="Proton’s encrypted mailbox, served on this box over local IMAP and SMTP."
-        actions={<Reporting report={report} />}
+        state={<Reporting report={report} />}
       />
-      <Strip d={d} />
+      <In part="health">
+        <Strip d={d} />
+      </In>
       {/* The house order: the subject's state first (the account and Bridge,
           paired because both are a few lines tall), then the mail itself as
           full-width rows that grow with the mailbox, then what happened, how it
           is set up, the release notes and the log. */}
       <BoardGrid>
         <AccountsBoard report={report} />
-        <BridgeBoard report={report} />
         {users.map((u) =>
           u.mailbox === null ? null : (
             <MailboxBoards
@@ -73,12 +75,15 @@ export function ProtonView({ data: d }: { data: Proton }) {
             />
           ),
         )}
-        {report.status !== null && <EventsTable events={report.status.events} />}
-        {d.logState === 'unavailable' && (
-          <p className={FOOT}>Bridge warning history is unavailable.</p>
-        )}
-        {d.logs !== null && <BridgeLogsTable logs={d.logs} />}
-        {s !== null && <SettingsBoard status={s} />}
+        <In part="health">
+          <BridgeBoard report={report} />
+          {report.status !== null && <EventsTable events={report.status.events} />}
+          {d.logState === 'unavailable' && (
+            <p className={FOOT}>Bridge warning history is unavailable.</p>
+          )}
+          {d.logs !== null && <BridgeLogsTable logs={d.logs} />}
+          {s !== null && <SettingsBoard status={s} />}
+        </In>
         <Changelog
           gap={d.gap}
           span={12}
@@ -109,12 +114,12 @@ export function ProtonView({ data: d }: { data: Proton }) {
 /** The header's reading: alive (with when it last said so), starting, or silent. */
 function Reporting({ report }: { report: BridgeReport }) {
   const s = report.status
-  if (!report.reporting || s === null) return <Chip tone="bad">not reporting</Chip>
-  if (s.phase === 'starting') return <Chip tone="info">starting</Chip>
+  if (!report.reporting || s === null) return <Chip tone="bad">It says nothing</Chip>
+  if (s.phase === 'starting') return <Chip tone="info">Starting</Chip>
   return (
     <span className={LIVE}>
       <Pulse on={busy(report)} tone="accent" />
-      updated <Ago at={s.updatedAt} />
+      Told <Ago at={s.updatedAt} />
     </span>
   )
 }
@@ -130,7 +135,7 @@ function Strip({ d }: { d: Proton }) {
     cpu.used !== null && (
       <Stat
         key="cpu"
-        label="CPU"
+        label="Processor"
         value={cpu.used.toFixed(2)}
         unit={cpu.limit === null ? 'cores' : `of ${String(cpu.limit)}`}
         spark={cpu.spark}
@@ -150,7 +155,7 @@ function Strip({ d }: { d: Proton }) {
     oom !== null && (
       <Stat
         key="oom"
-        label="OOM kills"
+        label="Stopped for memory"
         value={num(oom)}
         tone={oom > 0 ? 'bad' : undefined}
         title="The kernel killing a process for the memory limit: the reading that says the limit is too tight"

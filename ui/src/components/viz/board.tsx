@@ -125,17 +125,17 @@ export function BoardGrid({ children }: { children: ReactNode }) {
  */
 export function Measures({ items }: { items: { k: string; v: ReactNode; tone?: Tone }[] }) {
   return (
-    <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-5">
       {items.map((m) => (
         <div
           key={m.k}
-          className="flex flex-col"
+          className="flex min-w-0 flex-col-reverse justify-end gap-0.5"
           style={m.tone === undefined ? undefined : toneStyle(m.tone)}
         >
-          <dt className="text-note text-muted-foreground">{m.k}</dt>
+          <dt className="text-muted-foreground text-ui">{m.k}</dt>
           <dd
             className={cn(
-              'm-0 text-body font-semibold tabular-nums',
+              'm-0 text-section tabular-nums [overflow-wrap:anywhere]',
               m.tone === undefined ? 'text-foreground' : 'text-(--tone-ink)',
             )}
           >

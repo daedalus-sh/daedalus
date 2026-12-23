@@ -1,11 +1,11 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { CAPTION, FOOT, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Facts, Measures } from '@daedalus/ui/components/viz'
+import { CAPTION, FOOT } from '@daedalus/ui/components/tokens'
+import { Board, BoardGrid, Measures } from '@daedalus/ui/components/viz'
 import { num } from '@daedalus/ui/lib/format'
 import type { HealthData } from '@daedalus/ui/modules/health/data'
-import { gapTitle, VersionAside } from '@daedalus/ui/modules/health/view/shared'
+import { VersionAside } from '@daedalus/ui/modules/health/view/shared'
 
 // Health › Pantry: Grocy — stock past its date, and the chores and tasks lists —
 // and the MCP server that lets a model read and write the same stock.
@@ -13,7 +13,6 @@ import { gapTitle, VersionAside } from '@daedalus/ui/modules/health/view/shared'
 type Pantry = Extract<HealthData, { tab: 'pantry' }>
 
 export default function PantryView({ data: d }: { data: Pantry }) {
-  const alarm = (d.overdue ?? 0) + (d.expired ?? 0)
   const listsEmpty = d.chores.total === 0 && d.tasks.total === 0
 
   return (
@@ -35,33 +34,27 @@ export default function PantryView({ data: d }: { data: Pantry }) {
       />
 
       <BoardGrid>
-        <Board
-          title="Stock"
-          span={8}
-          aside={<span className={NOTE}>{num(d.inStock)} products on hand</span>}
-        >
+        <Board title="In the house" span={12}>
           <Measures
             items={[
+              { k: 'Products', v: num(d.inStock) },
               { k: 'Due in 3 days', v: num(d.due) },
-              { k: 'Overdue', v: num(d.overdue), tone: (d.overdue ?? 0) > 0 ? 'warn' : undefined },
-              { k: 'Expired', v: num(d.expired), tone: (d.expired ?? 0) > 0 ? 'warn' : undefined },
-              { k: 'Missing from stock', v: num(d.missing) },
+              {
+                k: 'Past best before',
+                v: num(d.overdue),
+                tone: (d.overdue ?? 0) > 0 ? 'warn' : undefined,
+              },
+              {
+                k: 'Past use by',
+                v: num(d.expired),
+                tone: (d.expired ?? 0) > 0 ? 'warn' : undefined,
+              },
+              { k: 'To buy again', v: num(d.missing) },
             ]}
           />
-          <p className={alarm > 0 ? CAPTION : FOOT}>
-            {alarm > 0 ? (
-              <>
-                <b>{num(alarm)}</b> products are past their date. Grocy distinguishes the two:{' '}
-                <b>overdue</b> is past the best-before and still fine, <b>expired</b> is past the
-                use-by. Nothing here alerts. This is the only place it is said.
-              </>
-            ) : (
-              <>
-                Nothing is past its date. &ldquo;Missing&rdquo; is a product below its minimum stock
-                level rather than one that has run out, which is the list a shopping trip is built
-                from.
-              </>
-            )}
+          <p className={FOOT}>
+            Past best before is still fine to eat; past use by is not. To buy again is what fell
+            below the least you want to have.
           </p>
           <p className={FOOT}>
             A PHP-FPM image, so it is one of the containers that refuse to run as container root and
@@ -69,26 +62,23 @@ export default function PantryView({ data: d }: { data: Pantry }) {
           </p>
         </Board>
 
-        <Board title="Chores & tasks" span={4} spanMd={12}>
-          <Facts
-            list
-            rows={[
-              { k: 'Chores tracked', v: num(d.chores.total) },
-              { k: 'Chores overdue', v: <Overdue n={d.chores.overdue} /> },
+        <Board title="Chores and tasks" span={12}>
+          <Measures
+            items={[
+              { k: 'Chores', v: num(d.chores.total) },
+              { k: 'Chores late', v: <Overdue n={d.chores.overdue} /> },
               { k: 'Open tasks', v: num(d.tasks.total) },
-              { k: 'Tasks overdue', v: <Overdue n={d.tasks.overdue} /> },
+              { k: 'Tasks late', v: <Overdue n={d.tasks.overdue} /> },
             ]}
           />
-          {listsEmpty && (
-            <p className={CAPTION}>Both lists are empty. The stock half is what it is used for.</p>
-          )}
+          {listsEmpty && <p className={CAPTION}>Both lists are empty.</p>}
         </Board>
 
         <Changelog gap={d.gap} span={12} />
         <Changelog
           gap={d.mcp.gap}
           span={12}
-          title={gapTitle('Grocy MCP', d.mcp.gap)}
+          title="Grocy for Claude"
           aside={<VersionAside version={d.mcp.version} behind={d.mcp.gap.behind.length} />}
           foot={
             <p className={FOOT}>

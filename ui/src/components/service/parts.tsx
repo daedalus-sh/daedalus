@@ -23,10 +23,15 @@ export function In({ part, children }: { part: Part; children: ReactNode }) {
 }
 
 /** Where a module's own buttons and states go on its first page: beside the hero's. */
-const Slot = createContext<HTMLElement | null>(null)
+const Slot = createContext<{ at: HTMLElement | null; opens: boolean }>({ at: null, opens: false })
 export const HeroSlot = Slot.Provider
+/** In the hero: whether it already has the way to open the service. Null outside one. */
+export const useOpens = (): boolean | null => {
+  const { at, opens } = useContext(Slot)
+  return at === null ? null : opens
+}
 
 export function InHero({ children }: { children: ReactNode }) {
-  const at = useContext(Slot)
+  const { at } = useContext(Slot)
   return at === null ? null : createPortal(<PartOf value="all">{children}</PartOf>, at)
 }

@@ -54,14 +54,14 @@ export function ShelfmarkPage({ d }: { d: Data }) {
       {/* The queue's counts, read across. The jobs table under them used to
           repeat two of these in its header. */}
       {counts === null ? (
-        <p className={cn(CAPTION, 'mb-4')}>The queue did not answer: no reading.</p>
+        <p className={cn(CAPTION, 'mb-4')}>The queue did not answer.</p>
       ) : (
         <StatStrip>
           <Stat label="Downloading" value={num(counts.downloading)} />
-          <Stat label="Queued" value={num(counts.queued)} />
-          <Stat label="Completed" value={num(counts.done)} />
+          <Stat label="Waiting" value={num(counts.queued)} />
+          <Stat label="Done" value={num(counts.done)} />
           <Stat
-            label="Errors"
+            label="Failed"
             value={num(counts.errors)}
             tone={counts.errors > 0 ? 'warn' : undefined}
           />
@@ -69,11 +69,11 @@ export function ShelfmarkPage({ d }: { d: Data }) {
       )}
 
       <BoardGrid>
-        <TableSection title="Downloading">
+        <TableSection title="On its way">
           <QueueTable
             label="Shelfmark jobs"
             detail="State"
-            empty="Queue is empty."
+            empty="Nothing."
             rows={shelfmark.jobs.map((j, i) => ({
               key: `${j.title}-${String(i)}`,
               name: j.title,
@@ -82,7 +82,11 @@ export function ShelfmarkPage({ d }: { d: Data }) {
               active: j.state === 'downloading',
               // An error is the state to read; the rest are the machine working.
               detail:
-                j.state === 'error' ? <Chip tone="bad">{j.state}</Chip> : <span>{j.state}</span>,
+                j.state === 'error' ? (
+                  <Chip tone="bad">Failed</Chip>
+                ) : (
+                  <span className="inline-block first-letter:uppercase">{j.state}</span>
+                ),
             }))}
           />
         </TableSection>

@@ -2,13 +2,14 @@ import { ImageRow } from '../../../components/image-row'
 import { LogBoard } from '../../../components/logs'
 import { KeyValue, QuietState } from '../../../components/modules/parts'
 import { Changelog, ReleaseNotes } from '../../../components/release-notes'
+import { In } from '../../../components/service/parts'
 import { ServiceHead } from '../../../components/service-head'
 import { EMPTY, FOOT, MONO, NOTE } from '../../../components/tokens'
 import { Board, BoardGrid, Chip, Stat, StatStrip } from '../../../components/viz'
 import type { GamingData } from '../data'
 import { VersionBoard } from './minecraft-update'
 import { RosterBoard } from './roster'
-import { EventsSection, Unknown } from './shared'
+import { EventsSection, NewerGame, Unknown } from './shared'
 
 /**
  * Paper, and the only tab here whose numbers are live.
@@ -58,13 +59,13 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
             home or away: pi-hole answers with the LAN address, Cloudflare with the public one.
           </>
         }
-        actions={
+        state={
           mc.healthy === null ? (
-            <Chip tone="muted">not scraped</Chip>
+            <Chip tone="muted">Not asked</Chip>
           ) : mc.healthy ? (
-            <QuietState>answering</QuietState>
+            <QuietState>It answers</QuietState>
           ) : (
-            <Chip tone="bad">not answering</Chip>
+            <Chip tone="bad">It does not answer</Chip>
           )
         }
       />
@@ -73,7 +74,7 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
         <Stat
           label="Players"
           value={mc.players ?? <Unknown />}
-          sub={mc.maxPlayers === null ? undefined : `of ${String(mc.maxPlayers)}`}
+          sub={mc.maxPlayers === null ? undefined : `Of ${String(mc.maxPlayers)}`}
           spark={mc.online}
         />
         <Stat
@@ -87,23 +88,31 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
           title="Round trip of the server-list ping, which the main thread answers."
         />
         <Stat
-          label="Paper builds"
-          value={behind === 0 ? 'current' : behind}
-          sub={behind === 0 ? 'nothing new' : 'commits behind'}
+          label="Paper"
+          value={behind === 0 ? 'Newest' : behind}
+          sub={behind === 0 ? undefined : 'Changes behind'}
         />
       </StatStrip>
 
-      <BoardGrid>
-        <VersionBoard
-          version={mc.version}
-          build={mc.build}
-          latest={mc.latestVersion}
-          players={mc.players}
-          update={data.update}
-          initialStatus={data.versionStatus}
-        />
+      {stale && (
+        <NewerGame id="minecraft">
+          Minecraft {mc.latestVersion} is out. Players on it cannot join {mc.version}.
+        </NewerGame>
+      )}
 
-        <Panel f={f} />
+      <BoardGrid>
+        <In part="changed">
+          <VersionBoard
+            version={mc.version}
+            build={mc.build}
+            latest={mc.latestVersion}
+            players={mc.players}
+            update={data.update}
+            initialStatus={data.versionStatus}
+          />
+
+          <Panel f={f} />
+        </In>
 
         {data.update.commits.behind.length > 0 && (
           <Changelog
@@ -141,9 +150,13 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
 
         <ComingsAndGoingsSection f={f} />
 
-        <HowItIsRunBoard f={f} />
+        <In part="health">
+          <HowItIsRunBoard f={f} />
+        </In>
 
-        <ContainersBoard f={f} />
+        <In part="changed">
+          <ContainersBoard f={f} />
+        </In>
 
         <MinecraftLogsBoard />
       </BoardGrid>
@@ -186,11 +199,11 @@ function ComingsAndGoingsSection({ f }: { f: MinecraftFacts }) {
   return (
     <EventsSection
       events={f.events}
-      window="last 7 days"
+      window="Last 7 days"
       empty={
         f.data.logState === 'disabled' || f.data.logState === 'unavailable'
           ? 'Player history is unavailable.'
-          : 'nobody has joined this week'
+          : 'Nobody joined this week.'
       }
     >
       {/* The log is the record — see joinsAndLeaves in data/minecraft.ts. */}
@@ -211,19 +224,19 @@ function HowItIsRunBoard({ f }: { f: MinecraftFacts }) {
           { k: 'Address', v: <span className={MONO}>{mc.connect}</span> },
           {
             k: 'Who gets in',
-            v: 'Mojang session auth, plus an enforced whitelist kept in site.json and edited above',
+            v: 'A Minecraft account that is on the list',
           },
           {
-            k: 'Ingress',
-            v: 'TCP 25565 forwarded by the router. No tunnel: Minecraft offers no TLS, so traefik has no SNI to route on',
+            k: 'From outside',
+            v: 'The router passes TCP 25565 on. Minecraft has no TLS, so it cannot use the tunnel',
           },
           {
             k: 'World',
-            v: 'its own ZFS dataset on NVMe, so it can be rolled back without taking every other stack with it',
+            v: 'A dataset of its own, so it can go back alone',
           },
           {
-            k: 'Backups',
-            v: 'nightly RCON-quiesced archive to /s2, on top of 15-minute snapshots and the hourly replica',
+            k: 'Copies',
+            v: 'An archive every night, snapshots every 15 minutes, and a second disk every hour',
           },
         ]}
       />
@@ -237,10 +250,10 @@ function ContainersBoard({ f }: { f: MinecraftFacts }) {
     <Board
       title="Containers"
       span={12}
-      aside={<span className={NOTE}>the server image and its exporter</span>}
+      aside={<span className={NOTE}>The server and what measures it</span>}
     >
       {data.images.length === 0 ? (
-        <p className={EMPTY}>neither container carries a digest pin this box publishes</p>
+        <p className={EMPTY}>No version is known.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {data.images.map((r) => (

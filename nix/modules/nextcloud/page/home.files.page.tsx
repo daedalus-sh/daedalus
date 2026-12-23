@@ -1,7 +1,7 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { CAPTION, FOOT, NOTE } from '@daedalus/ui/components/tokens'
+import { CAPTION, FOOT } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Facts, Measures } from '@daedalus/ui/components/viz'
 import { bytes, DASH, num, pct } from '@daedalus/ui/lib/format'
 import type { Data } from './home.files.data'
@@ -33,11 +33,7 @@ export default function FilesView({ data: d }: { data: Files }) {
       />
 
       <BoardGrid>
-        <Board
-          title="Sharing"
-          span={12}
-          aside={<span className={NOTE}>{num(d.shares.total)} shares</span>}
-        >
+        <Board title="Sharing" span={12} aside={`${num(d.shares.total)} in all`}>
           <Measures
             items={[
               { k: 'Public links', v: num(d.shares.link) },
@@ -46,23 +42,15 @@ export default function FilesView({ data: d }: { data: Files }) {
                 v: num(d.shares.linkNoPassword),
                 tone: openLinks > 0 ? 'warn' : undefined,
               },
-              { k: 'To a user', v: num(d.shares.user) },
+              { k: 'To a person', v: num(d.shares.user) },
               { k: 'To a group', v: num(d.shares.group) },
             ]}
           />
           {/* The one fact on this page that is worth acting on. */}
           <p className={CAPTION}>
-            {openLinks > 0 ? (
-              <>
-                <b>{num(openLinks)}</b> of {num(d.shares.link)} public links carry no password, so
-                each is a URL that opens the file for anyone holding it. That is how a link share is
-                normally used, and sending one to somebody who has no account here is the entire
-                point. It also means the count above is the number of files whose security is the
-                secrecy of a URL.
-              </>
-            ) : (
-              <>Every public link is password-protected.</>
-            )}
+            {openLinks > 0
+              ? `Anyone who holds one of the ${num(openLinks)} links without a password can open its file.`
+              : 'Every public link asks for a password.'}
           </p>
         </Board>
 
@@ -70,10 +58,10 @@ export default function FilesView({ data: d }: { data: Files }) {
           <Facts
             list
             rows={[
-              { k: 'Last 5 min', v: num(d.active.m5) },
-              { k: 'Last hour', v: num(d.active.h1) },
-              { k: 'Last day', v: num(d.active.d1) },
-              { k: 'Last week', v: num(d.active.d7) },
+              { k: 'In 5 minutes', v: num(d.active.m5) },
+              { k: 'In an hour', v: num(d.active.h1) },
+              { k: 'In a day', v: num(d.active.d1) },
+              { k: 'In a week', v: num(d.active.d7) },
             ]}
           />
           <p className={FOOT}>
@@ -82,15 +70,15 @@ export default function FilesView({ data: d }: { data: Files }) {
           </p>
         </Board>
 
-        <Board title="Contents" span={4}>
+        <Board title="What it holds" span={4}>
           <Facts
             list
             rows={[
               { k: 'Files', v: num(d.numFiles) },
-              { k: 'Storages', v: num(d.storages) },
+              { k: 'Places it reads', v: num(d.storages) },
               { k: 'Accounts', v: num(d.users.total) },
-              { k: 'Disabled', v: num(d.users.disabled) },
-              { k: 'Free space', v: bytes(d.freeBytes) },
+              { k: 'Switched off', v: num(d.users.disabled) },
+              { k: 'Free', v: bytes(d.freeBytes) },
             ]}
           />
         </Board>
@@ -101,17 +89,17 @@ export default function FilesView({ data: d }: { data: Files }) {
             rows={[
               {
                 k: 'Database',
-                v: d.db.type === null ? DASH : `${d.db.type} · ${d.db.version ?? ''}`,
+                v: d.db.type === null ? DASH : `${d.db.type} ${d.db.version ?? ''}`,
               },
               { k: 'Database size', v: bytes(d.db.sizeBytes) },
               { k: 'PHP', v: d.php.version ?? DASH },
-              { k: 'Opcache hit rate', v: pct(d.php.opcacheHitRate, 2) },
-              { k: 'Distributed cache', v: (d.cache ?? DASH).replace(/^\\?OC\\Memcache\\/, '') },
+              { k: 'Code from memory', v: pct(d.php.opcacheHitRate, 2) },
+              { k: 'Cache', v: (d.cache ?? DASH).replace(/^\\?OC\\Memcache\\/, '') },
             ]}
           />
           <p className={FOOT}>
             The database is a tenant of the shared cluster, not a container of its own. It appears
-            on System &rsaquo; Database with every other app&rsquo;s.
+            on Server &rsaquo; Database with every other app&rsquo;s.
           </p>
         </Board>
 

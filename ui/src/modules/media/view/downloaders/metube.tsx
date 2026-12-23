@@ -42,14 +42,14 @@ export function MetubePage({ d }: { d: Downloaders['metube'] }) {
       {/* Three counts read across: a strip, not a board beside a list that
           repeated two of them in its header. */}
       <StatStrip>
-        <Stat label="Completed, all time" value={num(d.done)} />
+        <Stat label="Done" value={num(d.done)} />
         <Stat label="Queued" value={num(d.queued)} />
-        <Stat label="Pending" value={num(d.pending)} />
+        <Stat label="Waiting" value={num(d.pending)} />
       </StatStrip>
 
       <BoardGrid>
         <TableSection
-          title="Recent"
+          title="Lately"
           foot={
             <p className={FOOT}>
               The most recent finished items. MeTube keeps its history in the browser session as

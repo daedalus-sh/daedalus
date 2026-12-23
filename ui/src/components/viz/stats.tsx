@@ -46,7 +46,6 @@ export function Stat({
 }) {
   return (
     <div className={STAT} title={title} style={tone === undefined ? undefined : toneStyle(tone)}>
-      <span className="truncate text-ui text-muted-foreground">{label}</span>
       <span
         className={cn(
           'text-section tabular-nums [overflow-wrap:anywhere]',
@@ -58,6 +57,7 @@ export function Stat({
           <em className="ml-1 text-ui font-normal text-muted-foreground not-italic">{unit}</em>
         )}
       </span>
+      <span className="truncate text-ui text-muted-foreground">{label}</span>
       {spark !== undefined && spark.length > 1 ? (
         <Spark values={spark} tone={tone} />
       ) : sub !== undefined ? (

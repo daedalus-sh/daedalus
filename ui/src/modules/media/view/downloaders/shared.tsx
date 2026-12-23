@@ -11,16 +11,17 @@ export function TunnelBoard({ vpn, span }: { vpn: Downloaders['vpn']; span: 4 | 
     <Board title="The tunnel" span={span}>
       <div className="flex items-center gap-2 text-body">
         <Pulse on={vpn.up === true} tone={vpn.up === true ? 'ok' : 'bad'} />
-        <strong>{vpn.up === null ? 'unknown' : vpn.up ? 'connected' : 'down'}</strong>
+        <strong>{vpn.up === null ? 'Not known' : vpn.up ? 'Connected' : 'Down'}</strong>
       </div>
       <Facts
+        list
         rows={[
-          { k: 'Exit', v: flag(vpn.country) },
+          { k: 'Comes out in', v: flag(vpn.country) },
           {
-            k: 'Forwarded port',
+            k: 'Open port',
             v:
               vpn.port === null ? (
-                <span className="text-danger-ink">not forwarded</span>
+                <span className="text-danger-ink">None</span>
               ) : (
                 <span className={MONO}>{vpn.port}</span>
               ),
@@ -29,8 +30,7 @@ export function TunnelBoard({ vpn, span }: { vpn: Downloaders['vpn']; span: 4 | 
       />
       <p className={FOOT}>
         Every downloader on this tab shares gluetun&rsquo;s network namespace, so every byte crossed
-        this tunnel. The full picture is on Network › Going out; what is here is what changes the
-        meaning of the panels beside it.
+        this tunnel. Server › Network shows all of it.
       </p>
     </Board>
   )

@@ -34,7 +34,7 @@ export const CleanupView = withOptions<Cleanup>(
 
 function CleanuparrPage({ d }: { d: Cleanup }) {
   const { cleanuparr } = d
-  const window = `last ${String(d.days)} days`
+  const window = `Last ${String(d.days)} days`
 
   return (
     <>
@@ -63,11 +63,11 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
             items={[
               { k: 'Stuck items removed', v: num(cleanuparr.removed) },
               {
-                k: 'Blocked (kept returning)',
+                k: 'Blocked, they kept coming back',
                 v: num(cleanuparr.blocked),
                 tone: (cleanuparr.blocked ?? 0) > 0 ? 'warn' : undefined,
               },
-              { k: 'Replacement searches', v: num(cleanuparr.searches) },
+              { k: 'Searches for another', v: num(cleanuparr.searches) },
             ]}
           />
           <p className={FOOT}>
@@ -119,31 +119,27 @@ function JanitorrPage({ d }: { d: Cleanup }) {
             decides and then does nothing. Its log is the whole of its output.
           </>
         }
-        actions={
+        state={
           <Chip tone={armed === 0 ? 'muted' : 'warn'}>
-            {armed === 0 ? 'dry-run' : `${String(armed)} armed`}
+            {armed === 0 ? 'Only tries, deletes nothing' : `${String(armed)} armed`}
           </Chip>
         }
       />
 
       <BoardGrid>
-        <Board
-          title="Schedules"
-          span={8}
-          aside={<span className={NOTE}>as it reports them hourly</span>}
-        >
+        <Board title="Schedules" span={6} aside="Told every hour">
           {janitorr.schedules.length === 0 ? (
             <p className={EMPTY}>
               {d.logState === 'disabled' || d.logState === 'unavailable'
                 ? 'Schedule history is unavailable.'
-                : 'Nothing in the last day’s log.'}
+                : 'Nothing in a day.'}
             </p>
           ) : (
             <ul className={PROVS}>
               {janitorr.schedules.map((s) => (
                 <li key={s.name} className={PROV}>
-                  <Chip tone={s.enabled ? 'warn' : 'muted'}>{s.enabled ? 'enabled' : 'off'}</Chip>
-                  <span>{s.name} based cleanup</span>
+                  <Chip tone={s.enabled ? 'warn' : 'muted'}>{s.enabled ? 'On' : 'Off'}</Chip>
+                  <span className="first-letter:uppercase">{s.name} cleanup</span>
                 </li>
               ))}
             </ul>
@@ -157,8 +153,10 @@ function JanitorrPage({ d }: { d: Cleanup }) {
           </p>
         </Board>
 
-        <Board title="Would delete" span={4}>
-          <Measures items={[{ k: `Last ${String(d.days)} days`, v: num(janitorr.wouldDelete) }]} />
+        <Board title="Would delete" span={6} aside={armed === 0 ? 'It only tries' : undefined}>
+          <Measures
+            items={[{ k: `In the last ${String(d.days)} days`, v: num(janitorr.wouldDelete) }]}
+          />
           <p className={FOOT}>
             Dry-run: nothing is removed, so this is what it decided it would take if it were armed.
             The image is pinned to a moving <span className={MONO}>jvm-stable</span>, which carries

@@ -1,4 +1,4 @@
-import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
+import { Await, createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { BoardsPlaceholder } from '../components/category-nav'
@@ -9,6 +9,7 @@ import { IconTile } from '../components/icon-tile'
 import { ServiceLogs } from '../components/logs'
 import { ModuleBoards, type ModulePayload } from '../components/modules/boards'
 import { Inside, ThingHead } from '../components/place-head'
+import { Brief } from '../components/service/brief'
 import { Past, Versions } from '../components/service/changed'
 import { Health, MadeOf, useCopies, useRuns } from '../components/service/health'
 import { Hero } from '../components/service/hero'
@@ -52,7 +53,7 @@ export const Route = createFileRoute('/services/$id')({
       boards:
         deps.tab === 'settings' ? null : fetchModuleBoards({ data: { module: category, tab } }),
       updates:
-        deps.tab === 'changed'
+        deps.tab === 'changed' || deps.tab === 'overview'
           ? fetchModuleBoards({ data: { module: 'system', tab: 'updates' } })
           : null,
     }
@@ -64,6 +65,8 @@ export const Route = createFileRoute('/services/$id')({
     </ThingHead>
   ),
 })
+
+const NONE = Promise.resolve(null)
 
 const PART: Record<Exclude<ServiceTab, 'settings'>, Part> = {
   overview: 'own',
@@ -93,11 +96,31 @@ function ServicePage() {
       )}
     </GuardedAwait>
   )
+  const state = useHow(s, sw, mine)
+  const copied =
+    copies.value?.services.find((c) => c.owner.kind === 'module' && c.owner.id === s.module) ?? null
+  const asked = { probe: web[0]?.name ?? null, containers }
+  const brief = (u: UpdatesData | null) => (
+    <Brief
+      key={s.id}
+      s={s}
+      owner={owner}
+      asked={asked}
+      state={state}
+      runs={mine}
+      copies={copied}
+      web={web}
+      updates={u}
+    />
+  )
   if (tab === 'overview')
     return (
-      <ServiceHero s={s} at={at} owner={owner} sw={sw} runs={mine}>
+      <ServiceHero s={s} at={at} owner={owner} sw={sw} state={state}>
         <Inside at={at} />
         {own}
+        <Await promise={updates ?? NONE} fallback={brief(null)}>
+          {(p) => brief(p === null ? null : (p.data as unknown as UpdatesData))}
+        </Await>
       </ServiceHero>
     )
   if (tab === 'settings')
@@ -111,16 +134,7 @@ function ServicePage() {
     return (
       <>
         <ThingHead at={at} />
-        <Health
-          key={s.id}
-          asked={{ probe: web[0]?.name ?? null, containers }}
-          runs={mine}
-          copies={
-            copies.value?.services.find(
-              (c) => c.owner.kind === 'module' && c.owner.id === s.module,
-            ) ?? null
-          }
-        >
+        <Health key={s.id} asked={asked} runs={mine} copies={copied}>
           {own}
         </Health>
       </>
@@ -207,17 +221,16 @@ function ServiceHero({
   at,
   owner,
   sw,
-  runs,
+  state,
   children,
 }: {
   s: Service
   at: At
   owner: Owner
   sw: ModuleSwitch | null
-  runs: readonly Run[] | null
+  state: ReturnType<typeof useHow>
   children: ReactNode
 }) {
-  const state = useHow(s, sw, runs)
   const scene = useScene(s.runs === undefined || s.id === 'jellyfin' ? owner : null)
   const web = sw === null ? [] : webOf(s, sw)
   const first = web[0]
@@ -233,6 +246,7 @@ function ServiceHero({
           <IconTile src={mark} size={60} />
         )
       }
+      opens={first !== undefined}
       name={s.name}
       line={s.line}
       state={

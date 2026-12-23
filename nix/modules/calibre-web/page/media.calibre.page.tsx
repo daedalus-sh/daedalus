@@ -1,7 +1,7 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Board, BoardGrid, Facts } from '@daedalus/ui/components/viz'
+import { Board, BoardGrid, Measures } from '@daedalus/ui/components/viz'
 import { bytes, num } from '@daedalus/ui/lib/format'
 import { FOOT } from '@daedalus/ui/modules/media/view/shared'
 import type { Data } from './media.calibre.data'
@@ -37,8 +37,8 @@ export function CalibreView({ d }: { d: Calibre }) {
         {/* One board: the disk figures were a board of their own holding two
             numbers, the short half of a pair. They are the shelf's size. */}
         <Board title="The shelf" span={12}>
-          <Facts
-            rows={[
+          <Measures
+            items={[
               { k: 'Books', v: num(calibre.books) },
               { k: 'Authors', v: num(calibre.authors) },
               { k: 'Series', v: num(calibre.series) },
