@@ -48,7 +48,6 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
         logo="/icon-prowlarr.svg"
         name="Prowlarr"
         version={d.version}
-        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v1/system/status')}
         lede={

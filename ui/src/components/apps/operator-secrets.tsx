@@ -59,15 +59,11 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
 
   return (
     <TabSection
-      title="Operator secrets"
-      note={
-        <>
-          Write-only: sealed into <code>site/vault/apps/{app}-env.sops</code>, never read back.
-        </>
-      }
+      title="Your secrets"
+      note={<>Written once and sealed: nothing here can show a value again.</>}
       aside={
         <>
-          {busy && <span>working…</span>}
+          {busy && <span>Working</span>}
           <Button
             type="button"
             size="sm"
@@ -106,7 +102,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
         </Alert>
       )}
 
-      <ul className={TABLE} aria-label="Operator secrets">
+      <ul className={TABLE} aria-label="Your secrets">
         {keys.length > 0 && (
           <li className={cn(SECRET_GRID, TABLE_HEAD)}>
             <span>Name</span>
@@ -275,7 +271,7 @@ function SecretForm({
       <Input
         className={cn(FIELD, 'w-[18rem]')}
         type="password"
-        placeholder={fixedKey === null ? 'value' : `new value for ${fixedKey}`}
+        placeholder={fixedKey === null ? 'Value' : `New value for ${fixedKey}`}
         aria-label={fixedKey === null ? 'Value' : `New value for ${fixedKey}`}
         value={value}
         autoComplete="new-password"

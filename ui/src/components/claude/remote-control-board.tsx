@@ -5,7 +5,6 @@ import { bytes, DASH, duration, num, text } from '../../lib/format'
 import { FOOT, MONO, NOTE, ROW_SIDE } from '../tokens'
 import { Board, Chip, Facts, type Tone } from '../viz'
 import { RestartServerControl } from './controls/restart-server'
-import { LEFT_FACTS } from './shared'
 
 export function RemoteControlBoard({
   data,
@@ -27,7 +26,7 @@ export function RemoteControlBoard({
         </span>
       }
     >
-      <div className={LEFT_FACTS}>
+      <div>
         <Facts
           list
           rows={[
@@ -37,7 +36,10 @@ export function RemoteControlBoard({
               v: <span className={MONO}>{text(envId)}</span>,
             },
             { k: 'Default model', v: <span className={MONO}>{text(facts.settings.model)}</span> },
-            { k: 'Effort', v: text(facts.settings.effort_level) },
+            {
+              k: 'Effort',
+              v: <span className="capitalize">{text(facts.settings.effort_level)}</span>,
+            },
             {
               k: 'Memory',
               v: bytes(facts.server.memoryBytes),

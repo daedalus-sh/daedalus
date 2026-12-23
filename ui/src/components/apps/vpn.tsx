@@ -33,29 +33,33 @@ export function Vpn({
       <StatStrip>
         <Stat
           label="Tunnel"
-          value={data.up === null ? 'unknown' : data.up ? 'connected' : 'down'}
+          value={data.up === null ? 'Not known' : data.up ? 'Connected' : 'Down'}
           tone={data.up === null ? 'warn' : data.up ? 'ok' : 'bad'}
-          sub={data.uptime24h === null ? 'no history yet' : `${data.uptime24h.toFixed(2)}% of 24h`}
+          sub={
+            data.uptime24h === null
+              ? 'No history yet'
+              : `${data.uptime24h.toFixed(2)}% of the last day`
+          }
         />
-        <Stat label="Exit" value={data.country ?? DASH} sub={data.city ?? 'no location'} />
-        <Stat label="Public IP" value={data.ip ?? DASH} sub="what this app appears as" />
+        <Stat label="Exit" value={data.country ?? DASH} sub={data.city ?? 'Place not known'} />
+        <Stat label="Address" value={data.ip ?? DASH} sub="What the internet sees" />
         <Stat
           label="Forwarded port"
           value={data.forwardedPort === null ? DASH : String(data.forwardedPort)}
           // Only a port-forwarding instance (ProtonVPN's) gets one; gluetun
           // publishes no series at all otherwise.
-          sub={data.forwardedPort === null ? 'none requested' : 'inbound reaches the app'}
+          sub={data.forwardedPort === null ? 'Not asked for' : 'The internet reaches the app here'}
         />
       </StatStrip>
 
       <BoardGrid>
-        <Board title="Namespace" span={6}>
+        <Board title="How it is set up" span={6}>
           <Facts
             list
             rows={[
-              { k: 'netns owner', v: <code>{app.egressContainer}</code> },
-              { k: 'reserved host port', v: <code>{app.egressHostPort ?? DASH}</code> },
-              { k: 'scrape job', v: <code>{app.egressContainer}</code> },
+              { k: 'Tunnel', v: <code>{app.egressContainer}</code> },
+              { k: 'Port kept for it', v: <code>{app.egressHostPort ?? DASH}</code> },
+              { k: 'Measured as', v: <code>{app.egressContainer}</code> },
             ]}
           />
           <p className={FOOT}>
@@ -73,9 +77,9 @@ export function Vpn({
           <Facts
             list
             rows={[
-              { k: 'all outbound', v: 'through the tunnel' },
-              { k: 'kill switch', v: 'traffic drops with the tunnel' },
-              { k: 'DNS', v: 'resolved inside the namespace' },
+              { k: 'What it sends', v: 'Through the tunnel' },
+              { k: 'Tunnel down', v: 'The app is offline' },
+              { k: 'Names (DNS)', v: 'Looked up in the tunnel' },
             ]}
           />
           <p className={FOOT}>

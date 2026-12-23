@@ -171,7 +171,12 @@ export function WorkspaceBoard({
                   }
                   title={workspace.sync.detail || undefined}
                 >
-                  {workspace.sync.result} · <Ago at={workspace.sync.at} />
+                  {workspace.sync.result === 'ok'
+                    ? 'Went well'
+                    : workspace.sync.result === 'failed'
+                      ? 'Failed'
+                      : workspace.sync.result}
+                  , <Ago at={workspace.sync.at} />
                 </span>
               ) : (
                 'Not yet'

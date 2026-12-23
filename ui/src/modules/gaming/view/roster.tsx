@@ -215,7 +215,7 @@ function AddPlayer() {
         onChange={(e) => setName(e.target.value)}
       />
       <span className={cn(NOTE, 'flex items-center gap-1.5')}>
-        op
+        Op
         <Switch aria-label="Add as op" checked={op} disabled={busy} onCheckedChange={setOp} />
       </span>
       <Button type="submit" size="sm" variant="outline" disabled={busy || name.trim() === ''}>

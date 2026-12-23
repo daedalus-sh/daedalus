@@ -6,7 +6,6 @@ import { DASH, text } from '../../lib/format'
 import { Until } from '../ago'
 import { EMPTY, FOOT, MONO } from '../tokens'
 import { Board, Facts } from '../viz'
-import { LEFT_FACTS } from './shared'
 
 export function SignInBoard({
   credentials,
@@ -30,11 +29,14 @@ export function SignInBoard({
         </p>
       ) : (
         <>
-          <div className={LEFT_FACTS}>
+          <div>
             <Facts
               list
               rows={[
-                { k: 'Plan', v: text(credentials.subscription_type) },
+                {
+                  k: 'Plan',
+                  v: <span className="capitalize">{text(credentials.subscription_type)}</span>,
+                },
                 {
                   k: 'Limit',
                   v: <span className={MONO}>{text(credentials.rate_limit_tier)}</span>,

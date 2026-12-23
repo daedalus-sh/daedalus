@@ -93,11 +93,11 @@ export function Variables({
   return (
     <TabSection
       first
-      title="Variables"
-      note="Plain environment, committed in the clear. A change reaches the container at the next Apply."
+      title="Plain values"
+      note="Anyone who can read the configuration can read these. A change takes effect at the next Apply."
       aside={
         <>
-          {saving && <span>saving…</span>}
+          {saving && <span>Saving</span>}
           {!readOnly && (
             <Button
               type="button"
@@ -321,7 +321,7 @@ function VariableForm({
         )}
         <Input
           className={cn(FIELD, 'w-[22rem]')}
-          placeholder="value"
+          placeholder="Value"
           aria-label={fixedKey === null ? 'Value' : `Value of ${fixedKey}`}
           value={value}
           spellCheck={false}
@@ -346,7 +346,7 @@ function VariableForm({
       </div>
       <Input
         className={cn(FIELD, 'w-full max-w-[42rem]')}
-        placeholder="why this value is what it is (optional)"
+        placeholder="Why this value (optional)"
         aria-label={fixedKey === null ? 'Note' : `Note for ${fixedKey}`}
         value={note}
         maxLength={ENV_NOTE_MAX}

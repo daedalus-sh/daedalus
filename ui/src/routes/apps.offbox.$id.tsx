@@ -151,7 +151,7 @@ function Pages({ site, d }: { site: ExternalApp; d: PagesDetail }) {
             DASH
           ) : (
             <>
-              {c.state}
+              {c.state.charAt(0).toUpperCase() + c.state.slice(1)}
               {c.expiresAt !== null && (
                 <>
                   , ends {c.expiresAt.slice(0, 10)}, in <Until at={c.expiresAt} />

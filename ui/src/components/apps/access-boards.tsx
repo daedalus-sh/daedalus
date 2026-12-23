@@ -3,16 +3,17 @@ import { OutIcon } from '../out-icon'
 // The Access tab's boards: where requests came from, who sent them, what
 // they asked for, and what was refused.
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AccessWindow } from '../../lib/access-window'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import { useSite } from '../../lib/site-context'
 import { type Tone, toneStyle } from '../../lib/tone'
-import { EMPTY, FOOT } from '../tokens'
+import { FOOT } from '../tokens'
 import { Button } from '../ui/button'
 import { Board } from '../viz'
 import type { AccessData } from './access'
+import { Bars } from './access-bars'
 
 export function CountriesBoard({ access }: { access: AccessData }) {
   return (
@@ -41,7 +42,7 @@ export function CountriesBoard({ access }: { access: AccessData }) {
 
 export function ClientsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top clients" span={6}>
+    <Board title="Addresses" span={6}>
       <Bars
         rows={access.byClient.map((c) => ({
           key: c.ip,
@@ -66,7 +67,7 @@ export function ClientsBoard({ access }: { access: AccessData }) {
 
 export function PathsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top paths" span={8}>
+    <Board title="What they asked for" span={8}>
       <Bars
         rows={access.byPath.map((p) => ({
           key: `${p.path}-${p.status}`,
@@ -87,7 +88,7 @@ export function PathsBoard({ access }: { access: AccessData }) {
 
 export function AgentsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top user agents" span={4}>
+    <Board title="Browsers and bots" span={4}>
       <Bars
         rows={access.byAgent.map((a) => ({
           key: a.key,
@@ -113,7 +114,7 @@ export function RejectsBoard({
   return (
     access.recentRejects.length > 0 && (
       <Board
-        title="Recent rejected requests"
+        title="Refused lately"
         span={12}
         aside={
           <Button asChild variant="outline" size="sm">
@@ -296,7 +297,7 @@ function StatusCode({ code }: { code: string }) {
   return (
     <span
       className={cn(
-        'rounded-sm px-1.5 py-px font-mono text-note',
+        'w-fit rounded-sm px-1.5 py-px font-mono text-note',
         tone === undefined
           ? 'bg-lifted text-subdued'
           : 'bg-[color-mix(in_oklch,var(--tone)_14%,transparent)] text-(--tone-ink)',
@@ -305,54 +306,6 @@ function StatusCode({ code }: { code: string }) {
     >
       {code}
     </span>
-  )
-}
-
-/** A ranked list with a proportion bar. The ranking is the information. */
-function Bars({
-  rows,
-  total,
-  tone,
-}: {
-  rows: { key: string; label: ReactNode; count: number }[]
-  total: number
-  /** One per board, so four lists side by side stay tellable apart. */
-  tone: Tone
-}) {
-  if (rows.length === 0) return <p className={EMPTY}>Nothing recorded.</p>
-  // Scaled against the top row, not the grand total: with one dominant source
-  // every other bar would round to an invisible sliver, and the point of the
-  // bar is to compare the rows to each other.
-  const top = Math.max(...rows.map((r) => r.count), 1)
-  return (
-    <div className="flex flex-col gap-2" style={toneStyle(tone)}>
-      {rows.map((r) => (
-        // The label column can shrink to nothing before the bar or the count
-        // do — a truncated user-agent is readable, a 3px bar is not.
-        <div
-          key={r.key}
-          className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-3 text-ui max-[34rem]:grid-cols-[minmax(0,1fr)_3.5rem_auto]"
-        >
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap [&>code]:overflow-hidden [&>code]:text-ellipsis">
-            {r.label}
-          </span>
-          <span className="h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-            <span
-              className="block h-full rounded-full bg-(--tone)"
-              style={{ width: `${String(Math.max(2, (r.count / top) * 100))}%` }}
-            />
-          </span>
-          <span className="text-ui tabular-nums whitespace-nowrap text-subdued">
-            {num(r.count)}
-            {total > 0 && (
-              <small className="ml-1.5 text-muted-foreground">
-                {((r.count / total) * 100).toFixed(0)}%
-              </small>
-            )}
-          </span>
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -365,7 +318,7 @@ const OS_NAME: Record<string, string> = {
 
 /** Browser/bot out of a user-agent string. The full text is in the title. */
 function shortAgent(ua: string): string {
-  if (ua === '' || ua === '-') return 'none'
+  if (ua === '' || ua === '-') return 'No name'
 
   // Crawlers name themselves — Googlebot, GPTBot, bingbot, SemrushBot. Capture
   // the whole token, not the substring "bot", so three different crawlers do

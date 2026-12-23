@@ -57,9 +57,9 @@ const COMMIT =
 export function VersionAside({ version, behind }: { version: string | null; behind?: number }) {
   return (
     <span className={`${NOTE} inline-flex items-center gap-2 whitespace-nowrap`}>
-      <span className="font-mono text-note">{version ?? 'version unknown'}</span>
+      <span className="font-mono text-note">{version ?? 'Version not known'}</span>
       {behind === undefined ? null : behind === 0 ? (
-        <span>current</span>
+        <span>Up to date</span>
       ) : (
         <Chip tone="warn">{behind} behind</Chip>
       )}
@@ -77,7 +77,7 @@ export type Release = {
 
 export function ReleaseNotes({
   releases,
-  empty = 'no release notes for this version',
+  empty = 'No release notes for this version.',
   /** Marks the version that is actually running, when it is one of these. */
   running,
 }: {
@@ -97,7 +97,7 @@ export function ReleaseNotes({
             </span>
             {/* Which of these you are actually on. Without it a list that runs from the
                 installed version upward reads as "all of this is pending". */}
-            {rel.version === running && <Chip tone="ok">running</Chip>}
+            {rel.version === running && <Chip tone="ok">Running</Chip>}
             <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
               {rel.date}
             </span>
@@ -107,7 +107,7 @@ export function ReleaseNotes({
           </summary>
           <div className={REL_BODY}>
             {rel.sections.length === 0 ? (
-              <p className={EMPTY}>this release shipped no written notes</p>
+              <p className={EMPTY}>This release came without notes.</p>
             ) : (
               rel.sections.map((s, i) => (
                 // A heading can repeat within one release (railpack 0.40.0 has
@@ -185,14 +185,15 @@ export function Changelog({
   foot?: ReactNode
 }) {
   const behind = gap?.behind.length ?? build?.behind.length ?? 0
-  const unit = gap !== null ? 'to apply' : 'commits since this build'
+  const unit =
+    gap !== null ? 'newer' : behind === 1 ? 'commit since this build' : 'commits since this build'
 
   return (
     <In part="changed">
       <Board
         title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
         span={span}
-        aside={aside ?? <span className={NOTE}>github</span>}
+        aside={aside}
       >
         {gap !== null ? (
           <>
@@ -205,7 +206,7 @@ export function Changelog({
             <ReleaseNotes
               releases={gap.releases}
               running={gap.installed}
-              empty={gap.note ?? 'no published notes for this version'}
+              empty={gap.note ?? 'No notes were published for this version.'}
             />
           </>
         ) : build === null || build.behind.length === 0 ? (

@@ -16,7 +16,7 @@ import { LogBoard } from '../logs'
 import { Changelog } from '../release-notes'
 import { In } from '../service/parts'
 import { Open, ServiceHead } from '../service-head'
-import { CAPTION, EMPTY, FOOT, NOTE } from '../tokens'
+import { CAPTION, EMPTY, FOOT } from '../tokens'
 import { BoardGrid, Stat, StatStrip } from '../viz'
 import { DevicesBoard } from './devices'
 import {
@@ -212,8 +212,7 @@ function T3Releases({ f, verdict }: { f: T3Facts; verdict: Verdict }) {
   return (
     <Changelog
       gap={f.data.gap}
-      span={6}
-      aside={<span className={NOTE}>pingdotgg/t3code</span>}
+      span={12}
       foot={
         <>
           <p className={FOOT}>

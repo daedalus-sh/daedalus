@@ -62,7 +62,7 @@ function ProjectLine({ r }: { r: ProjectRow }) {
   const { run, busy, error } = useAction()
   const [shown, showShown] = useShown(r.shown, busy, error !== null)
   return (
-    <li className={cn(ROW, 'flex-wrap')}>
+    <li className={cn(ROW, error !== null && 'flex-wrap')}>
       <Switch
         aria-label={`Show ${r.title} in T3 Code`}
         checked={shown}
@@ -74,6 +74,9 @@ function ProjectLine({ r }: { r: ProjectRow }) {
       />
       <span className={cn(ROW_MAIN, !shown && 'text-muted-foreground')} title={r.root}>
         {r.title}
+        <span className="hidden truncate text-muted-foreground text-note max-rail:block">
+          {r.threads === null ? 'Not in T3' : (r.repository ?? 'No repository')}
+        </span>
       </span>
       {r.pending && (
         <Chip tone="info">
@@ -81,7 +84,7 @@ function ProjectLine({ r }: { r: ProjectRow }) {
         </Chip>
       )}
       {!r.pending && r.kept && <Chip tone="warn">Hidden, still holds threads</Chip>}
-      <span className={ROW_SIDE}>
+      <span className={cn(ROW_SIDE, 'max-rail:hidden')}>
         {r.threads === null ? 'Not in T3' : (r.repository ?? 'No repository')}
       </span>
       <span className={ROW_N} title="Threads in this project">

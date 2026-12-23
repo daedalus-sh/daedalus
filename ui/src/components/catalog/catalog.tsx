@@ -4,7 +4,6 @@ import { useState } from 'react'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import { type Shelf, shelves, stateOf } from '../../lib/modules/catalog'
 import type { Catalog } from '../../lib/operation-types'
-import { useSite } from '../../lib/site-context'
 import { PLATFORM_ICONS } from '../apps/platform-icons'
 import { EMPTY } from '../tokens'
 import { Input } from '../ui/input'
@@ -26,7 +25,6 @@ export function CatalogPage({
 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const site = useSite()
   const asked = q.trim().toLowerCase()
   const all = catalog === null ? null : shelves(catalog)
   const met = (s: Shelf) =>
@@ -54,7 +52,7 @@ export function CatalogPage({
           <span className="min-w-0 flex-1">
             <b className="block font-semibold text-body">An app you made</b>
             <span className="block truncate text-muted-foreground text-ui">
-              From one of {site.owner}’s repositories on GitHub
+              From your code on GitHub
             </span>
           </span>
           <ChevronRightIcon className="size-4" />

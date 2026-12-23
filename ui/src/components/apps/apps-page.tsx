@@ -261,13 +261,15 @@ function Counted({ label, n }: { label: string; n: number }) {
   )
 }
 
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 const siteSays = (e: ExternalApp): Says =>
   e.state === 'failed'
     ? { dot: 'bad', says: 'Not published' }
     : e.state === 'building'
       ? { dot: 'run', says: 'Building' }
       : e.warnings.length > 0
-        ? { dot: 'warn', says: e.warnings[0] ?? '' }
+        ? { dot: 'warn', says: capital(e.warnings[0] ?? '') }
         : { dot: null, says: 'Site' }
 
 const CHIP =

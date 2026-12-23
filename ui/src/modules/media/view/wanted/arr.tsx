@@ -78,7 +78,6 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
         logo={copy.logo}
         name={copy.name}
         version={d.version}
-        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v3/system/status')}
         lede={copy.lede}
@@ -253,7 +252,7 @@ function LatelyTable({ f }: { f: ArrFacts }) {
               </span>
               <div className="min-w-0">
                 <p className={cn('m-0 truncate text-foreground', WRAP_PHONE)} title={h.title}>
-                  {h.title}
+                  {h.title.split('/').at(-1)}
                 </p>
                 <p className={cn(PHONE_SUB, 'first-letter:uppercase', EVENT_INK[h.tone])}>
                   {h.event}

@@ -54,7 +54,7 @@ export function ProtonView({ data: d }: { data: Proton }) {
           d.gap,
           d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the pinned build',
         )}
-        lede="Proton’s encrypted mailbox, served on this box over local IMAP and SMTP."
+        lede="Proton’s encrypted mailbox, kept here and served over local IMAP and SMTP."
         state={<Reporting report={report} />}
       />
       <In part="health">

@@ -113,9 +113,7 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       logo="/icon-claude.svg"
       name="Claude Code"
       version={facts.remote.version ?? facts.cli.version}
-      versionNote={
-        facts.remote.version === null ? 'from the flake' : 'reported by the remote-control server'
-      }
+      versionNote={facts.remote.version === null ? 'Installed' : 'Running now'}
       verdict={{ label: verdict.label, tone: verdict.tone }}
       compare={[
         {

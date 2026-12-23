@@ -103,11 +103,11 @@ function Changed({
               <b className="truncate font-semibold tabular-nums">
                 {onBase ? `Built on ${base} ${r.tag}` : (r.running.version ?? r.tag ?? 'No number')}
               </b>
-              {!onBase && <Chip>Running</Chip>}
+              {!onBase && (
+                <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
+              )}
               {versions.length > 1 && (
-                <span className="truncate text-muted-foreground max-rail:hidden">
-                  {r.container}
-                </span>
+                <span className="truncate text-muted-foreground">{r.container}</span>
               )}
             </span>
             <span className="flex-none text-muted-foreground tabular-nums">

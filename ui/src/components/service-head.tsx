@@ -190,14 +190,17 @@ export function verdictOf(
 ): { label: string; tone: Tone } {
   const probe = freshness !== undefined && freshness !== null && freshness.error === null
   if (probe && freshness.moved && gap.behind.length === 0) {
-    return { label: 'pin behind tag', tone: 'warn' }
+    return { label: 'New build', tone: 'warn' }
   }
   if (gap.installed === null || gap.latest === null) {
-    if (probe && !freshness.moved) return { label: 'pin matches tag', tone: 'ok' }
-    return { label: 'unknown', tone: 'muted' }
+    if (probe && !freshness.moved) return { label: 'Up to date', tone: 'ok' }
+    return { label: 'Not known', tone: 'muted' }
   }
-  if (gap.behind.length === 0) return { label: 'current', tone: 'ok' }
-  return { label: `${String(gap.behind.length)} behind`, tone: 'warn' }
+  if (gap.behind.length === 0) return { label: 'Up to date', tone: 'ok' }
+  return {
+    label: `${String(gap.behind.length)} ${gap.behind.length === 1 ? 'release' : 'releases'} behind`,
+    tone: 'warn',
+  }
 }
 
 /**
@@ -289,10 +292,10 @@ export function compareOf(gap: VersionGap, note: string): CompareRow[] {
  * the same kind of claim.
  */
 export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
-  pin: 'from the tag the flake pins',
-  label: 'from the image’s own label',
-  config: 'from the image’s build config',
-  unknown: 'unknown — the pin names a channel',
+  pin: 'The version set here',
+  label: 'As its maker labels it',
+  config: 'As it was built',
+  unknown: 'It follows the newest build',
 }
 
 /**

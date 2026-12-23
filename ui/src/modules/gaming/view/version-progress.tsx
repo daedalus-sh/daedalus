@@ -17,17 +17,20 @@ export const OPTION = cn(
 export const OPTION_ON = 'bg-lifted hover:bg-lifted'
 export const CONFIRM = 'rounded-2xl bg-raised px-4.5 py-3.5'
 
+/** Longer than this is a checksum, not a version. */
+const SHORT = 24
+
 const PHASE: Record<string, string> = {
-  validating: 'checking the request',
-  waiting: 'waiting for another rebuild to finish',
-  writing: 'rewriting the pin',
-  committing: 'committing',
-  building: 'building the system',
-  snapshotting: 'snapshotting the saved data',
-  switching: 'switching — the server restarts now',
-  verifying: 'waiting for the server to come up on the new version',
-  'rolling-back': 'rolling back',
-  pushing: 'pushing the commit',
+  validating: 'Checking the request',
+  waiting: 'Waiting for another rebuild to finish',
+  writing: 'Writing the new version down',
+  committing: 'Saving it to the configuration',
+  building: 'Building',
+  snapshotting: 'Copying the saved data first',
+  switching: 'Switching. The server restarts now',
+  verifying: 'Waiting for the server to come up on the new version',
+  'rolling-back': 'Going back',
+  pushing: 'Sending the change to GitHub',
 }
 
 export function VersionProgress({
@@ -48,7 +51,11 @@ export function VersionProgress({
   const phase = (p: string) => phases?.[p] ?? PHASE[p] ?? p
   if (refusal !== null) return <p className={cn(NOTE, 'm-0 text-danger-ink')}>{refusal}</p>
   if (s.id === null || s.target !== target) return null
-  const moved = s.moves.map((m) => `${m.field} ${m.from} → ${m.to}`).join(', ')
+  // A pin is a version and its checksums; the version is what anyone reads, the rest is folded.
+  const [short, long] = [true, false].map((want) =>
+    s.moves.filter((m) => m.to.length <= SHORT === want),
+  )
+  const moved = (short ?? []).map((m) => `${m.from} → ${m.to}`).join(', ')
   if (running || s.state === 'running') {
     return (
       <p className={cn(NOTE, 'm-0')}>
@@ -65,25 +72,34 @@ export function VersionProgress({
   }
   if (s.state === 'done') {
     return (
-      <p className={cn(NOTE, 'm-0 text-foreground')}>
+      <div className={cn(NOTE, 'm-0 text-foreground')}>
         {s.phase === 'no-change'
-          ? 'already there — nothing to move'
-          : `updated${moved === '' ? '' : `: ${moved}`}${s.commit === null || s.commit === '' ? '' : ` (commit ${s.commit})`}.`}
+          ? 'Already there, nothing to move'
+          : `Updated${moved === '' ? '' : `: ${moved}`}${s.commit === null || s.commit === '' ? '' : ` (commit ${s.commit})`}.`}
         {s.snapshot !== '' && (
           <>
             {' '}
             The way back is <span className={MONO}>{s.snapshot}</span>.
           </>
         )}
-      </p>
+        {long !== undefined && long.length > 0 && (
+          <details className="mt-1 text-muted-foreground">
+            <summary className="w-fit cursor-pointer">Its checksums</summary>
+            {long.map((m) => (
+              <span key={m.field} className={cn(MONO, 'block [overflow-wrap:anywhere]')}>
+                {m.field}: {m.from} → {m.to}
+              </span>
+            ))}
+          </details>
+        )}
+      </div>
     )
   }
   if (s.state === 'failed') {
     return (
       <Alert variant="destructive">
         <AlertTitle>
-          The update failed while {phase(s.phase)}
-          {s.rolledBack ? ', and was rolled back' : ''}.
+          The update failed{s.rolledBack ? ' and was undone' : ''}. It stopped at: {phase(s.phase)}.
         </AlertTitle>
         <AlertDescription>
           <pre className="m-0 max-h-[12rem] overflow-auto text-note whitespace-pre-wrap">

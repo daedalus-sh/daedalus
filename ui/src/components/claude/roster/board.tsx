@@ -162,7 +162,7 @@ export function RosterBoard({
           type="button"
           variant="outline"
           size="sm"
-          className="mt-4"
+          className="mt-4 w-fit self-start"
           onClick={() => {
             setAll(true)
           }}

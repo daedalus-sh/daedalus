@@ -79,12 +79,12 @@ export function Secrets({
     <>
       <TabSection
         first
-        title="Provided by daedalus"
-        note="Injected at container start, not hot-reloaded. A change takes effect on the next deploy or Apply."
+        title="Given by Daedalus"
+        note="Set when the app starts. A change takes effect at the next deploy or Apply."
         aside={
           env.takenAt ? (
             <span>
-              read from the container <When at={env.takenAt} />
+              Read from the app <When at={env.takenAt} />
             </span>
           ) : null
         }
@@ -95,7 +95,7 @@ export function Secrets({
           goes with it. Secret values are withheld until revealed; they are never in this
           page&apos;s source.
         </p>
-        <ul className={ENV_TABLE} aria-label="Provided by daedalus">
+        <ul className={ENV_TABLE} aria-label="Given by Daedalus">
           <EnvHead />
           {groups.map(({ g, vars }) => (
             <EnvGroupRows

@@ -200,7 +200,7 @@ export function DetectionLine({ app, build }: { app: string; build: OverviewBuil
         <li key={p.text} className="min-w-0 [overflow-wrap:anywhere]">
           {p.code === true ? (
             <>
-              starts with <code>{p.text}</code>
+              Starts with <code>{p.text}</code>
             </>
           ) : (
             p.text
