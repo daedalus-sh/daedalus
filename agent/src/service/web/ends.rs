@@ -306,7 +306,7 @@ async fn held() -> Option<Vec<(String, String, f64)>> {
     )
 }
 
-async fn list(ctx: &Context) -> Result<EndingList, OpError> {
+pub(super) async fn list(ctx: &Context) -> Result<EndingList, OpError> {
     let site = super::deploy::site().base_domain;
     let has_domain = site.contains('.');
     let (reply, certs, exits, infra, asked, made, own) = tokio::join!(

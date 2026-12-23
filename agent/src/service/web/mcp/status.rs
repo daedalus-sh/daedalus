@@ -356,7 +356,7 @@ async fn vendor(ctx: &Context, query: Option<VendorQuery>) -> Value {
         .unwrap_or_default()
 }
 
-pub(super) async fn games(ctx: &Context) -> Result<J, OpError> {
+pub(in crate::service::web) async fn games(ctx: &Context) -> Result<J, OpError> {
     let modules = ctx
         .export
         .as_ref()

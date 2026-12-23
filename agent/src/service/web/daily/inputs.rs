@@ -17,7 +17,7 @@ pub(super) use cloudflare::sample::with_snapshot;
 mod exits;
 mod host;
 mod intercept;
-pub(super) mod modules;
+pub(in crate::service::web) mod modules;
 pub(super) mod releases;
 mod routes;
 pub(in crate::service::web) mod services;

@@ -35,9 +35,11 @@ export type {
   CopyList,
   EndingList,
   Methods,
+  Playing,
   RunList,
   SessionAction,
   Verdict,
+  WaitingList,
 } from '../host/controller/generated'
 export type { SyncSummary } from '../host/gateway-sync'
 export type { NodePolicy } from '../host/node-policy'

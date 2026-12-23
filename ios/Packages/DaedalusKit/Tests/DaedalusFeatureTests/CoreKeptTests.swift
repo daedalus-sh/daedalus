@@ -15,7 +15,7 @@ struct CoreKeptTests {
         #expect(one.hasPrefix("offbox.get~") && one != Keeper.name("offbox.get", input: ["name": "plutus"]))
         // The same question, whatever order its words came in, and nothing a path could be made of.
         #expect(!Keeper.name("offbox.get", input: ["name": "../../x"])!.contains("/"))
-        for no in ["apps.get", "health.snapshot", "claude.sessions", "apps.save", "nodes.command", "../apps.list"] {
+        for no in ["builds.get", "health.snapshot", "claude.sessions", "apps.save", "nodes.command", "../apps.list"] {
             #expect(Keeper.name(no, input: nil) == nil, "\(no)")
         }
         #expect(Keeper.name("offbox.get", input: ["name": String(repeating: "x", count: 200)]) == nil, "too long to be a file")

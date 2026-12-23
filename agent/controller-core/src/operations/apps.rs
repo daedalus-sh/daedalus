@@ -23,6 +23,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ name: string }")
         .answers("AppDetailData | null")
         .browser("registry", "fetchApp")
+        .keep()
         .ai(
             2,
             "One app: its record, drift from nix, and live signals.",

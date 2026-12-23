@@ -8,18 +8,31 @@ pub(super) const ACTIONS: &[Action] = &[
     // How each service and the home is, in a word and a sentence.
     read("runs.verdict", Owner)
         .answers("Verdict")
-        .browser("runs", "fetchVerdict"),
+        .browser("runs", "fetchVerdict")
+        .keep(),
+    // What is going on this minute: games, films, people on a game server, work.
+    read("runs.now", Owner)
+        .answers("Playing")
+        .browser("runs", "fetchPlaying"),
+    // What waits for the owner: a restart, a computer, updates, changes, dates, setup.
+    read("runs.waiting", Owner)
+        .answers("WaitingList")
+        .browser("runs", "fetchWaiting")
+        .keep(),
     // When each service's data was last copied, and what nothing copies.
     read("runs.copies", Owner)
         .answers("CopyList")
-        .browser("runs", "fetchCopies"),
+        .browser("runs", "fetchCopies")
+        .keep(),
     // What happened, newest first: updates, deploys, builds, settings, restarts, joins.
     read("runs.activity", Owner)
         .takes("ActivityAsk")
         .answers("Activity")
-        .browser("runs", "fetchActivity"),
+        .browser("runs", "fetchActivity")
+        .keep(),
     // What ends: the domain, certificates, keys and tokens.
     read("runs.dates", Owner)
         .answers("EndingList")
-        .browser("runs", "fetchDates"),
+        .browser("runs", "fetchDates")
+        .keep(),
 ];

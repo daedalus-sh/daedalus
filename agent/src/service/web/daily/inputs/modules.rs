@@ -22,7 +22,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 /// ahead: it is the owner of the socket's directory, which systemd creates
 /// for that unit alone, and is neither root nor this process's own
 /// (`inputs/host.rs`).
-pub(super) async fn read(socket: &Path, read: Read) -> Result<Value> {
+pub(in crate::service::web) async fn read(socket: &Path, read: Read) -> Result<Value> {
     ensure!(socket.is_absolute(), "missing modules socket");
     let mut reader = UnixStream::connect(socket).await?;
     let uid = reader.peer_cred()?.uid();

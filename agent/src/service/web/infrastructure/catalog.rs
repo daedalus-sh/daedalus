@@ -111,6 +111,20 @@ struct StepsOut<'a> {
     retained: &'a Retained,
 }
 
+/// The first step still to do of each thing that is on and waits for a file:
+/// its id, its name and the step. One nobody can check is not asked for again.
+pub(in super::super) async fn unfinished(ctx: &Context) -> Option<Vec<(String, String, String)>> {
+    Some(still_to_do(read(ctx).await.ok()?))
+}
+fn still_to_do(data: Data) -> Vec<(String, String, String)> {
+    let on = data.entries.into_iter().filter(|(_, e)| e.enabled);
+    on.filter_map(|(id, e)| {
+        let step = e.setup.into_iter().find(|s| s.state == "missing")?;
+        Some((id, e.name, step.text))
+    })
+    .collect()
+}
+
 async fn read(ctx: &Context) -> Result<Data, OpError> {
     let path = ctx
         .export
@@ -232,6 +246,18 @@ mod tests {
         assert!(out.get("impact").is_none());
         assert!(steps(&data, "nope").is_err());
         assert!(input::<StepsIn>(json!({"module": "x", "other": 1})).is_err());
+    }
+
+    #[test]
+    fn only_a_missing_file_of_what_is_on_is_still_to_do() {
+        let mut v = sample();
+        let left = |v: &Value| still_to_do(parse(&export(v.clone())).unwrap());
+        assert!(left(&v).is_empty());
+        v["entries"]["tracker-mcp"]["setup"][0]["state"] = json!("missing");
+        v["entries"]["myspeed"]["setup"][0]["state"] = json!("missing");
+        let got = left(&v);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].1, "Tracker");
     }
 
     #[test]
