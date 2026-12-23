@@ -27,7 +27,7 @@ import { Mono, NOTE, SECTIONS, Section } from './shared'
 // are neither a role's provider nor a catalog entry. Apps, connectors and
 // packages are installed and removed in the catalog.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function Dependents({ list }: { list: Need[] }) {
   const live = list.filter((d) => d.enabled)

@@ -71,7 +71,6 @@ export default function RecordView({ data: d }: { data: Record_ }) {
           // Nothing to list: one left-aligned line, not a centred empty card.
           <Board
             title="Agents"
-            icon="logs"
             span={12}
             aside={<VersionAside version={short(d.agents.build.running)} behind={0} />}
           >

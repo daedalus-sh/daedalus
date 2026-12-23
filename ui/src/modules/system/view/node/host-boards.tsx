@@ -15,7 +15,7 @@ import { AgentUpdate } from './updates'
 export function MachineBoard({ f }: { f: HostFacts }) {
   const { node, t, status, mark, machinePart } = f
   return (
-    <Board title="The machine" icon="▣" span={4}>
+    <Board title="The machine" span={4}>
       <div className={PART}>
         {machinePart !== null ? (
           <PartPhoto part={machinePart} />
@@ -56,7 +56,7 @@ export function MachineBoard({ f }: { f: HostFacts }) {
 export function RunningBoard({ f }: { f: HostFacts }) {
   const { node, t, status } = f
   return (
-    <Board title="Running" icon="▣" span={4}>
+    <Board title="Running" span={4}>
       <Facts
         rows={[
           { k: 'Uptime', v: duration(status.os_uptime_secs) },
@@ -111,7 +111,6 @@ export function ServicesBoard({ f }: { f: HostFacts }) {
             ? 'Failing jobs'
             : 'Services down'
       }
-      icon="⚑"
       span={12}
       aside={
         t.services.length === 0 ? (
@@ -156,7 +155,6 @@ export function NetworkBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Network"
-      icon="⇵"
       span={4}
       aside={<span className={NOTE}>{num(t.network.length)} up</span>}
     >
@@ -190,7 +188,6 @@ export function ProvidersBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Providers"
-      icon="◈"
       span={f.t.battery === null ? 8 : 4}
       aside={
         providers === null ? (
@@ -251,7 +248,6 @@ export function AgentBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Agent"
-      icon="◎"
       span={12}
       aside={
         status.restart_pending ? (

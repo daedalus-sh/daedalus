@@ -2,15 +2,21 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import type { ComponentProps } from 'react'
 import { cn } from '../../lib/cn'
 
+/**
+ * A sentence the page has to say: on the plain fill, with a dot when it is a
+ * verdict. The body goes in `AlertDescription`; bare text falls in the
+ * mark's column.
+ */
 const alertVariants = cva(
-  'relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border px-4 py-3 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current',
+  "relative grid w-full grid-cols-[auto_1fr] items-start gap-x-2.5 gap-y-0.5 rounded-2xl bg-raised px-4.5 py-3.5 text-ui text-foreground [&>svg]:mt-0.5 [&>svg]:size-4 not-has-[>svg]:before:mt-1.5 not-has-[>svg]:before:size-2 not-has-[>svg]:before:rounded-full not-has-[>svg]:before:content-['']",
   {
     variants: {
       variant: {
-        default: 'bg-card text-foreground',
-        destructive: 'border-destructive/30 bg-destructive/8 text-danger-ink',
-        warning: 'border-warning/30 bg-warning/8 text-warning-ink',
-        success: 'border-success/30 bg-success/8 text-foreground',
+        default:
+          'grid-cols-[0_1fr] gap-x-0 before:hidden has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5',
+        destructive: 'before:bg-danger [&>svg]:text-danger',
+        warning: 'before:bg-warning [&>svg]:text-warning',
+        success: 'before:bg-success [&>svg]:text-success',
       },
     },
     defaultVariants: {
@@ -38,7 +44,7 @@ function AlertTitle({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-title"
-      className={cn('col-start-2 min-h-4 font-medium', className)}
+      className={cn('col-start-2 text-body font-bold', className)}
       {...props}
     />
   )
@@ -49,7 +55,7 @@ function AlertDescription({ className, ...props }: ComponentProps<'div'>) {
     <div
       data-slot="alert-description"
       className={cn(
-        'col-start-2 grid justify-items-start gap-1 text-sm opacity-90 [&_p]:leading-relaxed',
+        'col-start-2 grid min-w-0 justify-items-start gap-1 text-muted-foreground [overflow-wrap:anywhere]',
         className,
       )}
       {...props}

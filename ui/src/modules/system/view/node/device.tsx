@@ -56,7 +56,6 @@ export function NodeDeviceView({ d }: { d: NodeSystemData }) {
     <BoardGrid>
       <Board
         title={`This ${kind}`}
-        icon="▯"
         span={4}
         aside={
           <span className={NOTE}>
@@ -140,7 +139,6 @@ export function BatteryBoard({
   return (
     <Board
       title="Battery"
-      icon="▮"
       span={4}
       aside={
         battery !== null &&
@@ -177,7 +175,7 @@ export function StorageBoard({
   const used = total === null || free === null ? null : total - free
   const usedPct = share(used, total)
   return (
-    <Board title="Storage" icon="◫" span={4}>
+    <Board title="Storage" span={4}>
       {total === null ? (
         <p className={EMPTY}>not reported</p>
       ) : (

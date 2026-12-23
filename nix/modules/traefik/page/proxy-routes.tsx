@@ -42,7 +42,7 @@ const PROTECTION: Record<Protection, { title: string; note: string }> = {
 
 /** Hostname · reach · middleware · requests. The middleware steps away first. */
 const GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(10rem,1.6fr)_minmax(6rem,0.8fr)_minmax(8rem,1.4fr)_minmax(3.5rem,0.5fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.reach]:hidden @max-[40rem]/table:[&>.via]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(10rem,1.6fr)_minmax(6rem,0.8fr)_minmax(8rem,1.4fr)_minmax(3.5rem,0.5fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.reach]:hidden @max-[40rem]/table:[&>.via]:hidden'
 
 type Filter = 'all' | 'remote' | 'disabled'
 

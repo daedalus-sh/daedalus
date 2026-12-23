@@ -174,7 +174,6 @@ function LatestRunBoard({ f }: { f: ShotterFacts }) {
   return (
     <Board
       title="Latest run"
-      icon="panels"
       span={4}
       aside={latest === null ? undefined : <span className={cn(NOTE, MONO_FACE)}>{latest.id}</span>}
     >
@@ -216,7 +215,7 @@ function LatestRunBoard({ f }: { f: ShotterFacts }) {
    A clean run is the norm and its verdict a quiet word; only a run that
    differs — issues underneath, or the runner dying — takes a chip. */
 const RUN_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_4rem_4.5rem_6rem_4.5rem]',
   '@max-[48rem]/table:grid-cols-[minmax(0,1fr)_4rem_6rem_4.5rem]',
   // A phone: the run and its verdict; shots, time and age are its second line.

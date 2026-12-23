@@ -188,7 +188,6 @@ export function Changelog({
   return (
     <Board
       title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
-      icon="logs"
       span={span}
       aside={aside ?? <span className={NOTE}>github</span>}
     >

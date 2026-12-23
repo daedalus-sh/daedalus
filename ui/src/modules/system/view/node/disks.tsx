@@ -102,7 +102,6 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
           <Board
             key={`${drive.name}-${String(i)}`}
             title={drive.bus === null ? `Drive ${String(i + 1)}` : drive.bus.toUpperCase()}
-            icon={drive.bus === 'nvme' ? '⚡' : '▦'}
             // One drive takes two thirds and sits beside how it is checked; two
             // share the row; three or more are thirds.
             span={t.drives.length === 1 ? 8 : t.drives.length === 2 ? 6 : 4}
@@ -174,7 +173,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
         )
       })}
 
-      <Board title="How these are checked" icon="✓" span={t.drives.length === 1 ? 4 : 12}>
+      <Board title="How these are checked" span={t.drives.length === 1 ? 4 : 12}>
         <CheckedFacts
           stacked={t.drives.length === 1}
           rows={
@@ -207,7 +206,6 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
       {(loose.length > 0 || t.drives.length === 0) && (
         <Board
           title={t.drives.length === 0 ? 'Volumes' : 'Other volumes'}
-          icon="▦"
           span={12}
           aside={<span className={NOTE}>{num(loose.length)} mounted</span>}
         >

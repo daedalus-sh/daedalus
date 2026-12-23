@@ -52,7 +52,6 @@ export function FactorioVersionBoard({
   return (
     <Board
       title="Game version"
-      icon="⚙"
       span={12}
       aside={
         <span className={NOTE}>

@@ -95,7 +95,6 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
   return (
     <Board
       title={`${m.kindName} on this machine`}
-      icon="⚙"
       span={12}
       aside={<Chip tone={chip.tone}>{chip.label}</Chip>}
     >

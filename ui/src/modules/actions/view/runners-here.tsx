@@ -19,7 +19,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
   )
   if (!here.configured) {
     return (
-      <Board title="Set up runners" icon="panels" span={12} aside={<Chip tone="warn">no App</Chip>}>
+      <Board title="Set up runners" span={12} aside={<Chip tone="warn">no App</Chip>}>
         <p className="m-0 text-ui">
           Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
           {settings('Settings › Accounts', 'accounts')}.
@@ -29,7 +29,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
   }
   if (here.machines.length === 0) {
     return (
-      <Board title="Set up runners" icon="panels" span={12} aside={<Chip>no machine</Chip>}>
+      <Board title="Set up runners" span={12} aside={<Chip>no machine</Chip>}>
         <p className="m-0 text-ui">
           No machine runs runners. Switch one on in {settings('Settings › Machines', 'machines')}.
         </p>
@@ -42,7 +42,7 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
 export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
   if (here.machines.length === 0) return null
   return (
-    <Board title="Machines that run runners" icon="panels" span={12}>
+    <Board title="Machines that run runners" span={12}>
       <ul className={LIST}>
         {here.machines.map((m) => {
           const r = m.report
@@ -96,7 +96,7 @@ export function RunnerMachinesBoard({ here }: { here: RunnersHere }) {
 export function QueueBoard({ here }: { here: RunnersHere }) {
   const { queue } = here
   return (
-    <Board title="Waiting for a runner" icon="logs" span={4}>
+    <Board title="Waiting for a runner" span={4}>
       {queue.length === 0 ? (
         <p className={CAPTION}>No job is waiting.</p>
       ) : (
@@ -129,7 +129,7 @@ export function QueueBoard({ here }: { here: RunnersHere }) {
 export function RunsBoard({ here }: { here: RunnersHere }) {
   const { runs } = here
   return (
-    <Board title="Runners" icon="logs" span={8}>
+    <Board title="Runners" span={8}>
       {runs.length === 0 ? (
         <p className={CAPTION}>No runner has been started yet.</p>
       ) : (
@@ -180,7 +180,7 @@ export function RunsBoard({ here }: { here: RunnersHere }) {
 export function RunHereBoard({ here }: { here: RunnersHere }) {
   const { month } = here
   return (
-    <Board title="Run here, 30 days" icon="panels" span={6}>
+    <Board title="Run here, 30 days" span={6}>
       <SampleRows
         rows={[
           ['Jobs', num(month.jobs)],

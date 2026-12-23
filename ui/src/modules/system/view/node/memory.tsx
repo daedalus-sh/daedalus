@@ -73,7 +73,6 @@ function MemoryBoard({ f }: { f: NodeMemoryFacts }) {
   return (
     <Board
       title="Memory"
-      icon="rows"
       span={8}
       aside={<span className={NOTE}>{bytes(m.total_bytes)} total</span>}
     >
@@ -110,7 +109,6 @@ function TheModulesBoard({ f }: { f: NodeMemoryFacts }) {
   return (
     <Board
       title="The modules"
-      icon="rows"
       span={4}
       aside={
         <span className={NOTE}>
@@ -225,7 +223,7 @@ function Panel({ f }: { f: NodeMemoryFacts }) {
 function HeaviestProcessesBoard({ f }: { f: NodeMemoryFacts }) {
   const { t, heaviest } = f
   return (
-    <Board title="Heaviest processes" icon="grid" span={12}>
+    <Board title="Heaviest processes" span={12}>
       {t.processes.length === 0 ? (
         <p className={EMPTY}>nothing reporting</p>
       ) : (

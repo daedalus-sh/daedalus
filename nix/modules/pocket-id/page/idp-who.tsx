@@ -12,9 +12,9 @@ import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
 import { COUNT } from './idp-apps'
 
 /* A name and one reading beside it: the shape of the two small tables. */
-const PAIR = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5'
+const PAIR = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4'
 /* The devices add a count. */
-const TRIPLE = 'grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4 px-5'
+const TRIPLE = 'grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4'
 const NAME = 'flex min-w-0 items-center gap-2 text-ui text-foreground'
 
 export function AccountsSection({ d }: { d: IdpData }) {

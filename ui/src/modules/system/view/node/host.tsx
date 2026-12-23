@@ -98,7 +98,6 @@ function LoadBoard({ f }: { f: HostFacts }) {
   return (
     <Board
       title="Load"
-      icon="◔"
       span={8}
       aside={
         <span className={NOTE}>
@@ -147,7 +146,7 @@ function LoadBoard({ f }: { f: HostFacts }) {
 function BusiestBoard({ f }: { f: HostFacts }) {
   const { t, busiest } = f
   return (
-    <Board title="Busiest now" icon="⌁" span={4}>
+    <Board title="Busiest now" span={4}>
       {t.processes.length === 0 ? (
         <p className={EMPTY}>nothing busy</p>
       ) : (
@@ -172,7 +171,7 @@ function BusiestBoard({ f }: { f: HostFacts }) {
 function TemperatureBoard({ f }: { f: HostFacts }) {
   const { node, t } = f
   return t.temperatures.length > 0 ? (
-    <Board title="Temperature" icon="◉" span={4}>
+    <Board title="Temperature" span={4}>
       <BarList
         items={t.temperatures.map((x) => ({
           label: x.label,
@@ -190,7 +189,6 @@ function TemperatureBoard({ f }: { f: HostFacts }) {
     // keeps it in the SMC. Both are readable, neither is read yet.
     <WipBoard
       title="Temperature"
-      icon="◉"
       span={4}
       waits={
         node.os === 'macos'
@@ -226,7 +224,6 @@ function BatteryBoard({ f }: { f: HostFacts }) {
     t.battery !== null && (
       <Board
         title="Battery"
-        icon="▮"
         span={4}
         aside={
           <Chip tone={t.battery.charging === true ? 'ok' : 'muted'}>

@@ -1,6 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { GHOST_BTN } from '../../../components/apps/shared'
 import { UpdateProgress } from '../../../components/image-update'
 import { RebootRequired } from '../../../components/reboot-required'
 import { usePolledStatus } from '../../../components/status'
@@ -82,12 +81,7 @@ export function QueuePanel({
 
   return (
     <BoardGrid>
-      <Board
-        title={title}
-        icon="logs"
-        span={12}
-        aside={<span className={NOTE}>one commit, one rebuild</span>}
-      >
+      <Board title={title} span={12} aside={<span className={NOTE}>one commit, one rebuild</span>}>
         {mine && running ? (
           <UpdateProgress status={status} />
         ) : (
@@ -143,7 +137,7 @@ export function QueuePanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className={cn(GHOST_BTN, 'ml-auto h-7 px-2.5 text-note')}
+                    className="ml-auto h-7 px-2.5 text-note"
                     disabled={running}
                     onClick={() => {
                       onRemove(q.container)

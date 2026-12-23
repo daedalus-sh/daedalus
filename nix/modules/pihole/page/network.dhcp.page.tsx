@@ -26,7 +26,7 @@ type Device = Dhcp['devices'][number]
 
 /** Device · address · hardware address · last seen. The MAC steps away first. */
 const DEVICE_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.2fr)_7.5rem_minmax(9rem,1fr)_6.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.mac]:hidden @max-[38rem]/table:[&>.ipc]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.2fr)_7.5rem_minmax(9rem,1fr)_6.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.mac]:hidden @max-[38rem]/table:[&>.ipc]:hidden'
 
 /**
  * The LAN, in two groups of one table.
@@ -226,7 +226,6 @@ function ThePoolBoard({ f }: { f: DhcpFacts }) {
   return (
     <Board
       title="The pool"
-      icon="⊞"
       span={6}
       aside={dhcp.active ? <span className={NOTE}>serving</span> : <Chip tone="warn">off</Chip>}
     >
@@ -271,7 +270,7 @@ function ThePoolBoard({ f }: { f: DhcpFacts }) {
 function LeasesBoard({ f }: { f: DhcpFacts }) {
   const { dhcp } = f
   return (
-    <Board title="Leases" icon="⇌" span={6} aside={<span className={NOTE}>since FTL started</span>}>
+    <Board title="Leases" span={6} aside={<span className={NOTE}>since FTL started</span>}>
       <Facts
         rows={[
           { k: 'Offers made', v: num(dhcp.counters.offers) },

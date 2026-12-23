@@ -19,7 +19,7 @@ import type { Tone } from '../../lib/tone'
 import { requesterLabel } from '../apps/builds'
 import { GuardedAwait } from '../error'
 import { CAPTION, EMPTY } from '../tokens'
-import { Board, Chip, Facts, Pulse } from '../viz'
+import { Board, Chip, Dot, type DotState, Facts } from '../viz'
 import { FollowLog } from './follow-log'
 
 // The build page's boards, one per question: what was built (Commit), what came
@@ -229,12 +229,12 @@ export function PhasesBoard({ build, open }: { build: BuildView; open: boolean }
   )
 }
 
-const STEP_TONE: Record<TimelineStep['status'], Tone> = {
+const STEP_DOT: Record<TimelineStep['status'], DotState> = {
   done: 'ok',
-  running: 'info',
+  running: 'run',
   failed: 'bad',
-  pending: 'muted',
-  skipped: 'muted',
+  pending: 'off',
+  skipped: 'off',
 }
 
 // What the right-hand column says when there is no duration to put there. A
@@ -249,7 +249,7 @@ const STEP_NOTE: Partial<Record<TimelineStep['status'], string>> = {
 function Step({ step }: { step: TimelineStep }) {
   return (
     <li className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-ui first:border-t-0 first:pt-0">
-      <Pulse on={step.status === 'running'} tone={STEP_TONE[step.status]} />
+      <Dot state={STEP_DOT[step.status]} />
       <span
         className={
           step.status === 'pending' || step.status === 'skipped'

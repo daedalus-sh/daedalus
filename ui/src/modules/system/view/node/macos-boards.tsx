@@ -9,12 +9,7 @@ import { CAPTION, EMPTY, FOOT, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from 
 export function ThisMacRunsBoard({ f }: { f: NodeMacosFacts }) {
   const { status, t, m, verdict, lastInstalled } = f
   return (
-    <Board
-      title="This Mac runs"
-      icon="⌘"
-      span={4}
-      aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
-    >
+    <Board title="This Mac runs" span={4} aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}>
       <Facts
         rows={[
           {
@@ -77,7 +72,6 @@ export function AppleShipsBoard({ f }: { f: NodeMacosFacts }) {
   return (
     <Board
       title="Apple ships"
-      icon="⇣"
       span={8}
       aside={
         m?.checkedAt !== undefined && m !== null ? (
@@ -149,7 +143,6 @@ export function Panel({ f }: { f: NodeMacosFacts }) {
             ? 'Nothing newer'
             : `${num(behind + (m.next === null ? 0 : 1))} newer`
       }
-      icon="⎌"
       span={12}
       aside={
         m === null ? undefined : (
@@ -197,7 +190,6 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
             ? 'Software Update offers nothing'
             : `Software Update offers ${num(pending.length)}`
       }
-      icon="◎"
       span={6}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
@@ -252,7 +244,6 @@ export function InstalledLatelyBoard({ f }: { f: NodeMacosFacts }) {
   return (
     <Board
       title="Installed lately"
-      icon="✓"
       span={6}
       aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
     >

@@ -48,7 +48,6 @@ export function NowBoard({ initial }: { initial: LiveBuild[] }) {
   return (
     <Board
       title="Now"
-      icon="logs"
       span={12}
       aside={
         <span className={cn(NOTE, 'inline-flex items-center gap-1.5')}>

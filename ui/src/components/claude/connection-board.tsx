@@ -57,7 +57,7 @@ function EventRow({ event }: { event: RcEvent }) {
         ROW,
         // A phone: the kind and the time share the first line, the message
         // gets the full width underneath and wraps instead of being cut.
-        'grid min-h-11 grid-cols-[4.75rem_minmax(0,1fr)_4.5rem] items-baseline gap-x-4 px-5 py-2.5',
+        'grid min-h-11 grid-cols-[4.75rem_minmax(0,1fr)_4.5rem] items-baseline gap-x-4 py-2.5',
         'max-[40rem]:grid-cols-[minmax(0,1fr)_auto] max-[40rem]:gap-y-1',
       )}
     >

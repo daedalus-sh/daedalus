@@ -34,7 +34,7 @@ const SMALL_BTN = 'h-auto px-2.5 py-1 text-note text-subdued'
 /** Name · value (its note under it) · the row's actions, in a column of their
     own so they line up down the table. */
 const VAR_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,16rem)_minmax(0,1fr)_9.5rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_9.5rem]',
 )
@@ -93,7 +93,6 @@ export function Variables({
     <TabSection
       first
       title="Variables"
-      label="Variables"
       note="Plain environment, committed in the clear. A change reaches the container at the next Apply."
       aside={
         <>
@@ -240,7 +239,7 @@ export function Variables({
           </li>
         ))}
         {!readOnly && form === '' && (
-          <li className={cn(TABLE_ROW, 'px-5 py-3')}>
+          <li className={cn(TABLE_ROW, 'py-3')}>
             <VariableForm
               fixedKey={null}
               initial={null}

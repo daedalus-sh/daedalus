@@ -24,7 +24,7 @@ import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from './shared'
 // model is shown, never served, and a machine that comes back after a move
 // stays unassigned.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function FeatureCell({
   feature,
@@ -169,7 +169,7 @@ export function Features({
         aside={<>{String(placement.machines.length)} machines</>}
         body={
           placement.machines.length === 0 ? (
-            <p className={`${NOTE_SHOWN} px-5 py-4`}>No approved machine yet.</p>
+            <p className={`${NOTE_SHOWN} py-4`}>No approved machine yet.</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {placement.machines.map((m) => (
@@ -217,7 +217,7 @@ export function Features({
         aside={<>{String(placement.aliases.length)} aliases</>}
         body={
           placement.aliases.length === 0 ? (
-            <p className={`${NOTE_SHOWN} px-5 py-4`}>No machine offers a model yet.</p>
+            <p className={`${NOTE_SHOWN} py-4`}>No machine offers a model yet.</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {placement.aliases.map((a) => (

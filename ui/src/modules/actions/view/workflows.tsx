@@ -41,7 +41,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
       </StatStrip>
 
       <BoardGrid>
-        <Board title="Where jobs ask to run" icon="grid" span={4}>
+        <Board title="Where jobs ask to run" span={4}>
           <BarList
             items={[
               { label: 'Linux', value: t.images.linux },
@@ -57,7 +57,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
           </p>
         </Board>
 
-        <Board title="Actions used" icon="rows" span={8}>
+        <Board title="Actions used" span={8}>
           <BarList
             items={t.actions.slice(0, 10).map((a) => ({ label: a.label, value: a.value }))}
             empty="no uses read"
@@ -76,7 +76,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
 
 /** State · workflow · runs · failed · median · last. The tallies step away first. */
 const WF_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[6.5rem_minmax(14rem,1fr)_3.5rem_3.5rem_4.5rem_6rem] @max-[46rem]/table:grid-cols-[6.5rem_minmax(10rem,1fr)_6rem] @max-[46rem]/table:[&>.tally]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.st]:hidden'
+  'grid items-center gap-x-6 grid-cols-[6.5rem_minmax(14rem,1fr)_3.5rem_3.5rem_4.5rem_6rem] @max-[46rem]/table:grid-cols-[6.5rem_minmax(10rem,1fr)_6rem] @max-[46rem]/table:[&>.tally]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.st]:hidden'
 
 /** What the box could read of a repository, said only where it is not the App. */
 function readNote(r: Workflows['repos'][number]): string {
@@ -118,7 +118,7 @@ function WorkflowsTable({ repos }: { repos: Workflows['repos'] }) {
         {listed.length > 0 && (
           <>
             <TableGroup title="No workflow files" note={`${String(listed.length)} repositories`} />
-            <li className={cn(TABLE_ROW, 'flex flex-wrap items-center gap-x-4 gap-y-1 px-5')}>
+            <li className={cn(TABLE_ROW, 'flex flex-wrap items-center gap-x-4 gap-y-1')}>
               {listed.map((r) => (
                 <span key={r.repo} title={readNote(r)}>
                   <Ext href={`${r.url}/actions`} className="text-ui text-subdued">
@@ -137,7 +137,7 @@ function WorkflowsTable({ repos }: { repos: Workflows['repos'] }) {
               note={`${String(unlisted.length)} repositories`}
             />
             {unlisted.map((r) => (
-              <li key={r.repo} className={cn(TABLE_ROW, 'flex items-center gap-3 px-5')}>
+              <li key={r.repo} className={cn(TABLE_ROW, 'flex items-center gap-3')}>
                 <Ext href={`${r.url}/actions`} className="text-foreground">
                   {r.repo}
                 </Ext>

@@ -26,7 +26,7 @@ import { EMPTY, FOOT, LIST, loadTone, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE, SUB }
 export function GraphicsPanel({ f }: { f: BuildFacts }) {
   const { t, soldered, mac, laptop } = f
   return t.gpus.length === 0 ? (
-    <Board title="Graphics" icon="◐" span={laptop ? 6 : 4}>
+    <Board title="Graphics" span={laptop ? 6 : 4}>
       <p className={EMPTY}>
         {t.errors.find((e) => /gpu|graphics|display/i.test(e)) ?? 'No graphics adapter reported.'}
       </p>
@@ -38,7 +38,6 @@ export function GraphicsPanel({ f }: { f: BuildFacts }) {
         <Board
           key={`${g.name}-${String(i)}`}
           title={t.gpus.length === 1 ? 'Graphics' : `Graphics ${String(i + 1)}`}
-          icon="◐"
           span={laptop ? 6 : 4}
           aside={g.vendor !== null ? <span className={NOTE}>{g.vendor}</span> : undefined}
         >
@@ -81,7 +80,6 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
   return laptop ? (
     <Board
       title="Power"
-      icon="⚡"
       span={6}
       aside={
         t.battery === null ? (
@@ -117,7 +115,6 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
   ) : (
     <ChosenBoard
       title="Power"
-      icon="⚡"
       kind="psu"
       part={chosenPsu}
       node={node}
@@ -129,7 +126,7 @@ export function PowerPanel({ f }: { f: BuildFacts }) {
 export function CasePanel({ f }: { f: BuildFacts }) {
   const { node, status, t, mk, laptop, machinePart, chosenCase } = f
   return laptop ? (
-    <Board title="The machine" icon="▣" span={12}>
+    <Board title="The machine" span={12}>
       <MachineWide
         part={machinePart}
         fallbackName={mk.model ?? node.name}
@@ -159,7 +156,6 @@ export function CasePanel({ f }: { f: BuildFacts }) {
   ) : (
     <Board
       title={chosenCase === null ? 'The case' : chosenCase.name}
-      icon="▣"
       span={12}
       aside={chosenCase === null ? undefined : <span className={NOTE}>chosen on Settings</span>}
     >
@@ -251,14 +247,12 @@ export function MemoryFacts({
 /** A part nothing reports: the catalog's entry when chosen, the way to choose it when not. */
 export function ChosenBoard({
   title,
-  icon,
   kind,
   part,
   node,
   foot,
 }: {
   title: string
-  icon: string
   kind: ChosenKind
   part: Part | null
   node: NodeRow
@@ -267,7 +261,6 @@ export function ChosenBoard({
   return (
     <Board
       title={title}
-      icon={icon}
       span={4}
       aside={part === null ? undefined : <span className={NOTE}>chosen on Settings</span>}
     >

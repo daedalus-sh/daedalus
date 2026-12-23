@@ -10,7 +10,6 @@ import { type FactIcon, factGroups, promptLine } from '../../../lib/claude-meta'
 import { type RosterEntry, type RowControl, rowControl } from '../../../lib/claude-roster'
 import { cn } from '../../../lib/cn'
 import { DASH } from '../../../lib/format'
-import { GHOST_BTN } from '../../apps/shared'
 import { ArmedConfirm } from '../../armed-confirm'
 import { MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../tokens'
 import { Button } from '../../ui/button'
@@ -115,7 +114,6 @@ export function RosterRow({
     <li
       className={cn(
         ROW,
-        'px-5',
         // One grid for every row, so the facts and the verb sit in the same
         // columns down the whole roster: what it is (name, last prompt, its
         // metadata) · how it stands and its ids · the verb.
@@ -173,13 +171,7 @@ export function RosterRow({
           two-step exists to avoid. */}
       <div className="flex justify-end max-[26.25rem]:justify-start">
         {control.kind !== 'none' && !busy && !armed && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={cn(GHOST_BTN, ROW_BTN)}
-            onClick={onArm}
-          >
+          <Button type="button" variant="outline" size="sm" className={cn(ROW_BTN)} onClick={onArm}>
             {control.kind === 'resume'
               ? 'Resume'
               : control.kind === 'remove-agent'

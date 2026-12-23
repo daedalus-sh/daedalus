@@ -177,7 +177,7 @@ const SECTION_AIR = 'my-2 first:mt-0 last:mb-0'
    it is going. One table for all of them, so four downloaders read alike. */
 
 const QUEUE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_3.5rem_minmax(0,1.4fr)]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_3.5rem]',
 )

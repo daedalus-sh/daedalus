@@ -10,12 +10,12 @@ import { fetchEngineUpdateStatus, requestEngineUpdateFn } from '../server/update
 import { RebootRequired } from './reboot-required'
 import { usePolledStatus } from './status'
 import { TableSection } from './table-section'
-import { FOOT, MONO, MONO_FACE, NOTE } from './tokens'
+import { BOX, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Button } from './ui/button'
-import { Chip, Facts, GLASS, type Tone } from './viz'
+import { Chip, Facts, type Tone } from './viz'
 
 /** The panel under an out-of-card heading: a board without its own title. */
-const PANEL = cn(GLASS, 'flex flex-col gap-3 px-5 py-4')
+const PANEL = cn(BOX, 'flex flex-col gap-3 px-5 py-4')
 
 // The card that moves the engine's own pin.
 //

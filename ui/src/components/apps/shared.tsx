@@ -1,6 +1,4 @@
-import { cn } from '../../lib/cn'
 import type { fetchApp } from '../../server/registry'
-import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 
 export type LoaderData = Awaited<ReturnType<typeof fetchApp>>
 export type AppRecord = NonNullable<LoaderData>['app']
@@ -16,90 +14,11 @@ export type AppRecord = NonNullable<LoaderData>['app']
 export const LEDE = 'mt-1 mb-0 max-w-[74ch] text-ui text-subdued'
 
 /** The one line of prose a stat strip is allowed, directly under the numbers. */
-export const STRIP_FOOT = '-mt-1 mb-5 max-w-[74ch] text-note text-muted-foreground'
+export const STRIP_FOOT = '-mt-7 mb-11 max-w-[74ch] text-ui text-muted-foreground'
 
-/** A hairline and a sentence-case label, opening a section inside a tab body. */
+/** A title opening a section inside a tab body. */
 export const SECTION_HEAD =
-  'mt-10 mr-0 mb-3 ml-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-hairline border-t pt-6 text-ui font-semibold text-foreground'
+  'mt-11 mr-0 mb-3.5 ml-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-section text-foreground'
 
 /** The muted note beside a section head. */
-export const SECTION_HEAD_SMALL = 'text-note font-normal text-muted-foreground'
-
-/** The apps pages' pill shape, for `Chip`'s `className`. `Chip` is already the round
-    tinted pill; this stays as the one name every apps call site passes. */
-export const CHIP = 'rounded-full'
-
-/**
- * The quiet bordered button for a secondary action, on this page and the
- * others that import it: `Button variant="outline"` in the muted ink, so it
- * reads as available but not asked for. A constant because some thirty call
- * sites spell it.
- */
-export const GHOST_BTN = 'text-subdued'
-
-/** The house segmented control at the Button's height: the apps list's filters
-    and the app hero's exposure switch. `controls.tsx`'s `Segmented` is the same
-    behaviour; this one is drawn with the SEGMENT_* tokens and carries the
-    per-option `disabled` + `reason` the exposure rungs need. */
-export function SegmentPicker<T extends string>({
-  value,
-  onChange,
-  label,
-  options,
-  disabled,
-  className,
-}: {
-  value: T
-  onChange: (v: T) => void
-  label: string
-  options: {
-    value: T
-    label: string
-    icon?: string
-    /** A count beside the label: the filter IS the tally. */
-    count?: number
-    disabled?: boolean
-    reason?: string
-  }[]
-  disabled?: boolean
-  className?: string
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={cn(SEGMENT_TRACK, 'h-8.5 max-[40rem]:h-10', className)}
-    >
-      {options.map((o) => {
-        const off = (disabled ?? o.disabled) === true
-        return (
-          // biome-ignore lint/a11y/useSemanticElements: the same trade as controls.tsx's Segmented — the role carries the radio semantics on the element that already looks and acts the part.
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={o.value === value}
-            disabled={off}
-            aria-disabled={off ? true : undefined}
-            title={o.reason}
-            className={cn(
-              SEGMENT_ITEM,
-              'h-full min-h-6.5 py-0 text-ui',
-              o.value === value && SEGMENT_ITEM_ON,
-              off && 'cursor-not-allowed opacity-50 hover:bg-transparent',
-            )}
-            onClick={() => {
-              onChange(o.value)
-            }}
-          >
-            {o.icon !== undefined && <span aria-hidden="true">{o.icon}</span>}
-            {o.label}
-            {o.count !== undefined && (
-              <span className="text-note text-muted-foreground tabular-nums">{o.count}</span>
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+export const SECTION_HEAD_SMALL = 'text-ui font-normal tracking-normal text-muted-foreground'

@@ -154,7 +154,7 @@ export function RowsSkeleton({ count = 3, height = 58 }: { count?: number; heigh
       {Array.from({ length: count }, (_, i) => (
         <li
           key={i}
-          className="flex items-center gap-4 border-hairline border-t px-5 first:border-t-0 [&:nth-child(2)]:border-t-0"
+          className="flex items-center gap-4 border-hairline border-t first:border-t-0 [&:nth-child(2)]:border-t-0"
           style={{ height }}
         >
           <Bar w="2rem" h={32} />

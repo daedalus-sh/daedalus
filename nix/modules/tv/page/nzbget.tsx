@@ -44,7 +44,6 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
       <BoardGrid>
         <Board
           title="Downloading"
-          icon="down"
           span={8}
           aside={
             <span className={LIVE}>
@@ -83,7 +82,6 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
 
         <Board
           title="News servers"
-          icon="⛁"
           span={4}
           aside={
             inactive === 0 ? (

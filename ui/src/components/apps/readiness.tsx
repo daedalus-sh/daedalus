@@ -17,7 +17,7 @@ import type { Check, CheckState, Readiness } from '../../lib/readiness'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { RefreshButton } from '../controls'
 import { SECTION_TITLE } from '../table'
-import { GLASS } from '../viz/board'
+import { BOX } from '../tokens'
 
 /** A step's heading: the house section title, its note inline in muted ink. */
 const SECTION_HEAD = SECTION_TITLE
@@ -68,7 +68,7 @@ export function ReadinessPanel({
 
       {/* Step 3 asks one question and gets one answer, so it is drawn as one
           panel: the verdict, then whatever is still to be done about it. */}
-      <div className={cn(GLASS, 'mb-5 overflow-hidden [&>*+*]:border-hairline [&>*+*]:border-t')}>
+      <div className={cn(BOX, 'mb-5 overflow-hidden [&>*+*]:border-input [&>*+*]:border-t')}>
         {plan.ready ? (
           // The whole step, once there is nothing worth stopping over. It is
           // the answer now, not a fold under one, so it is drawn at the

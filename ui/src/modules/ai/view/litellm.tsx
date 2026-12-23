@@ -84,7 +84,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
 
         <Changelog gap={gap} span={12} />
 
-        <Board title="Logs" icon="logs" span={12}>
+        <Board title="Logs" span={12}>
           <ServiceLogs source={{ container: 'litellm' }} title="LiteLLM logs" />
         </Board>
 

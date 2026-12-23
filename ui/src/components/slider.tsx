@@ -1,5 +1,4 @@
-// The two settings controls that carry a label of their own: a capped
-// slider and a labelled switch row.
+// A setting's two controls that carry a label of their own: a capped slider and a switch row.
 
 import type { ReactNode } from 'react'
 import { useId } from 'react'
@@ -7,11 +6,7 @@ import { cn } from '../lib/cn'
 import { Switch } from './ui/switch'
 
 /**
- * A resource ceiling.
- *
- * The minimum position means *uncapped*, not zero — a zero-core or zero-byte
- * container is not a thing you can ask for, so the bottom of the range is free
- * to carry the more useful meaning. `onChange` emits null there.
+ * A resource ceiling. The lowest position is "no limit", not zero: `onChange` emits null there.
  */
 export function Slider({
   label,
@@ -34,50 +29,36 @@ export function Slider({
   disabled?: boolean
   onChange: (v: number | null) => void
 }) {
-  // Below `min` so the thumb parks left of every real value; the input's own
-  // min is this sentinel, which is what lets "uncapped" be a reachable
-  // position rather than a checkbox next to the slider.
+  // Below `min`, so "no limit" is a place the thumb can reach.
   const OFF = min - step
   return (
     <div
       className={cn(
-        // Stacked by default — label and value on one line, the track full
-        // width underneath — and only laid out in three columns when the board
-        // it sits in is wide enough for the label column to hold its hint
-        // without wrapping one word per line. `board` is the query container
-        // declared on `BOARD_BODY` (viz.tsx), so the shape follows the panel's
-        // width rather than the viewport's.
-        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 border-hairline border-b py-3 last-of-type:border-b-0',
-        '@min-[34rem]/board:grid-cols-[minmax(15rem,1fr)_minmax(10rem,1.5fr)_6.5rem] @min-[34rem]/board:gap-x-6 @min-[34rem]/board:gap-y-2',
+        'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-border border-b py-2.5 last-of-type:border-b-0',
+        '@min-[34rem]/board:grid-cols-[minmax(13rem,1fr)_minmax(10rem,1.5fr)_6.5rem]',
         disabled === true && 'opacity-50',
       )}
     >
-      <div className="min-w-0 text-ui text-foreground">
+      <div className="min-w-0 text-body font-semibold">
         {label}
         {hint !== undefined && (
-          <small className="mt-0.5 block text-note text-muted-foreground">{hint}</small>
+          <small className="block text-ui font-normal text-muted-foreground">{hint}</small>
         )}
       </div>
       <input
         type="range"
         className={cn(
-          // Full width under the label in the stacked shape; its own column
-          // once the container query has room for one.
-          'col-span-full mt-1 w-full cursor-pointer bg-transparent [-webkit-appearance:none] [appearance:none] disabled:cursor-not-allowed',
-          '@min-[34rem]/board:col-auto @min-[34rem]/board:mt-0',
-          // Track and thumb need both vendor spellings. Each utility emits its
-          // own rule, so an engine that does not know one selector drops only
-          // that rule rather than the whole declaration block.
-          '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-lifted',
-          '[&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-lifted',
-          '[&::-webkit-slider-thumb]:[-webkit-appearance:none] [&::-webkit-slider-thumb]:[appearance:none] [&::-webkit-slider-thumb]:mt-[-6px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-card',
-          '[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-card',
-          // At the sentinel the control is OFF, not at zero. Drawn as a solid
-          // thumb on a full track it would read as a slider that failed to
-          // load its value rather than as a ceiling nobody set.
+          'col-span-full w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed max-rail:h-8',
+          '@min-[34rem]/board:col-auto',
+          // Each engine drops the other's rules, so both are spelled.
+          '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-press',
+          '[&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-press',
+          '[&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full',
+          '[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0',
+          // With no limit the thumb is a ring: nothing is set.
           value === null
-            ? '[&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_var(--muted-foreground)] [&::-moz-range-thumb]:bg-card [&::-moz-range-thumb]:shadow-[0_0_0_1px_var(--muted-foreground)]'
-            : '[&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_var(--primary)] [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-[0_0_0_1px_var(--primary)]',
+            ? '[&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-[inset_0_0_0_1.5px_var(--muted-foreground)] [&::-moz-range-thumb]:bg-card [&::-moz-range-thumb]:shadow-[inset_0_0_0_1.5px_var(--muted-foreground)]'
+            : '[&::-webkit-slider-thumb]:bg-primary [&::-moz-range-thumb]:bg-primary',
         )}
         min={OFF}
         max={max}
@@ -90,17 +71,14 @@ export function Slider({
           onChange(v <= OFF ? null : v)
         }}
       />
-      <div className="min-w-[5.5rem] text-right font-mono text-ui tabular-nums whitespace-nowrap text-foreground [&_small]:ml-1 [&_small]:text-note [&_small]:text-muted-foreground">
-        {value === null ? (
-          <span className="text-ui text-muted-foreground">uncapped</span>
-        ) : (
-          format(value)
-        )}
+      <div className="min-w-[5.5rem] text-right text-ui whitespace-nowrap tabular-nums max-[34rem]:col-start-2 max-[34rem]:row-start-1 [&_small]:ml-1 [&_small]:text-ui [&_small]:text-muted-foreground">
+        {value === null ? <span className="text-muted-foreground">No limit</span> : format(value)}
       </div>
     </div>
   )
 }
 
+/** A switch row: what it does left, the switch right. The whole row presses it. */
 export function Toggle({
   checked,
   onChange,
@@ -119,26 +97,21 @@ export function Toggle({
     <label
       htmlFor={id}
       className={cn(
-        'flex cursor-pointer items-start gap-3 border-hairline border-b py-2.5 last:border-b-0',
+        'flex min-h-14 cursor-pointer items-center gap-5 border-border border-b py-2.5 last:border-b-0',
         disabled === true && 'cursor-not-allowed opacity-50',
       )}
     >
+      <span className="min-w-0 flex-1 text-body font-semibold">
+        {label}
+        {hint && <small className="block text-ui font-normal text-muted-foreground">{hint}</small>}
+      </span>
       <Switch
         id={id}
-        className={cn(
-          // The primitive's 20×36 track, refined: no outline shadow on the
-          // track, a soft contact shadow under the thumb so it reads as a knob.
-          'mt-px shadow-none disabled:opacity-100',
-          '[&>span]:shadow-[0_1px_2px_color-mix(in_oklch,var(--overlay)_30%,transparent),0_0_0_0.5px_color-mix(in_oklch,var(--overlay)_8%,transparent)]',
-        )}
+        className="disabled:opacity-100"
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}
       />
-      <span className="min-w-0 text-ui leading-5 text-foreground">
-        {label}
-        {hint && <small className="mt-0.5 block text-note text-muted-foreground">{hint}</small>}
-      </span>
     </label>
   )
 }

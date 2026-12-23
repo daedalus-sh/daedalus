@@ -4,7 +4,6 @@
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
 import { restartClaudeFn } from '../../../server/claude'
-import { GHOST_BTN } from '../../apps/shared'
 import { ARM_MS, ArmedConfirm, RESTART, RESTART_STATE } from '../../armed-confirm'
 import { MONO } from '../../tokens'
 import { Button } from '../../ui/button'
@@ -77,14 +76,7 @@ export function RestartServerControl({ live, reporting }: { live: number; report
           {error ?? notice}
         </p>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={GHOST_BTN}
-        onClick={arm}
-        disabled={!reporting}
-      >
+      <Button type="button" variant="outline" size="sm" onClick={arm} disabled={!reporting}>
         Restart the server
       </Button>
     </div>

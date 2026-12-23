@@ -1,27 +1,19 @@
+import { RefreshCwIcon } from 'lucide-react'
 import { client } from '../lib/client'
 import { cn } from '../lib/cn'
 import { bytes } from '../lib/format'
-import { type Tone, toneStyle } from '../lib/tone'
+import type { Tone } from '../lib/tone'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from './tokens'
 import { Button } from './ui/button'
-import { Chip, Pulse } from './viz'
+import { Dot, type DotState } from './viz'
 
 export type AppState = 'running' | 'attention' | 'stopped' | 'unknown'
 
-// The four states as the six-verdict vocabulary the rest of the dashboard
-// speaks, so the dot and the pill tint from one `--tone` rather than from a
-// class per state.
-const STATE_TONE: Record<AppState, Tone> = {
+const STATE_DOT: Record<AppState, DotState> = {
   running: 'ok',
   attention: 'bad',
-  stopped: 'muted',
-  unknown: 'muted',
-}
-
-/** Whether the state is a verdict at all. `stopped` and `unknown` are not:
-    they get the resting grey, with no ring and no tinted pill. */
-function isVerdict(state: AppState): boolean {
-  return state === 'running' || state === 'attention'
+  stopped: 'off',
+  unknown: 'off',
 }
 
 export function StateDot({
@@ -35,20 +27,7 @@ export function StateDot({
   /** The explanation on hover; the label unless there is more to say. */
   title?: string
 }) {
-  // role="img": a bare <span> has no role, so assistive tech would drop the
-  // aria-label; as an image the dot reads as its state name.
-  return (
-    <span
-      className={cn(
-        'inline-block size-2 flex-none rounded-full bg-(--tone)',
-        isVerdict(state) && 'shadow-[0_0_0_2.5px_color-mix(in_oklch,var(--tone)_16%,transparent)]',
-      )}
-      style={toneStyle(STATE_TONE[state])}
-      role="img"
-      aria-label={label}
-      title={title}
-    />
-  )
+  return <Dot state={STATE_DOT[state]} label={label} title={title} />
 }
 
 /**
@@ -58,10 +37,6 @@ export function StateDot({
  * here with an `onError` handler: these pages are server-rendered, and an
  * <img> that 404s would flash a broken-image glyph before any client code
  * could swap it out. The monogram is then the first thing drawn, not a repair.
- *
- * The monogram's hue is derived from the name, so an app without an icon still
- * gets a stable colour to recognise it by — and gets it without anyone typing
- * one in.
  */
 export function AppIcon({
   name,
@@ -75,10 +50,8 @@ export function AppIcon({
   if (!hasIcon) {
     return (
       <span
-        // The three hsl() reads are the one place a colour is computed rather
-        // than named: the hue is per-instance, so it cannot be a theme token.
-        className="grid flex-none place-items-center rounded-md leading-none font-bold text-[0.72em] text-[hsl(var(--mono-hue)_55%_72%)] bg-[hsl(var(--mono-hue)_45%_12%)] shadow-[inset_0_0_0_1px_hsl(var(--mono-hue)_40%_22%)]"
-        style={{ width: size, height: size, ['--mono-hue' as string]: String(hue(name)) }}
+        className="grid flex-none place-items-center rounded-[23%] bg-lifted font-bold text-muted-foreground"
+        style={{ width: size, height: size, fontSize: size * 0.46 }}
         aria-hidden="true"
       >
         {name.slice(0, 1).toUpperCase()}
@@ -89,7 +62,7 @@ export function AppIcon({
     // `contain` rather than `cover` so a non-square icon is shown whole instead
     // of cropped — these are logos, and a cropped logo is a different logo.
     <img
-      className="block flex-none rounded-md object-contain"
+      className="block flex-none rounded-[23%] object-contain"
       src={client.picture(`app-icon/${encodeURIComponent(name)}`)}
       alt=""
       width={size}
@@ -100,34 +73,20 @@ export function AppIcon({
   )
 }
 
-/** A stable hue per name. Any spread over the wheel will do; this one is cheap. */
-function hue(name: string): number {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360
-  return h
+const STATE_WORD: Record<AppState, string> = {
+  running: 'Running',
+  attention: 'Needs attention',
+  stopped: 'Stopped',
+  unknown: 'Not known',
 }
 
+/** A state in words, with its dot. */
 export function StatePill({ state }: { state: AppState }) {
-  const label =
-    state === 'running'
-      ? 'running'
-      : state === 'attention'
-        ? 'needs attention'
-        : state === 'stopped'
-          ? 'stopped'
-          : 'unknown'
-  const toned = isVerdict(state)
   return (
-    <Chip
-      tone={toned ? STATE_TONE[state] : 'muted'}
-      className={cn(
-        'gap-1.5 py-0.5 pr-2.5 pl-2 text-note',
-        !toned && 'bg-transparent text-subdued ring-hairline',
-      )}
-    >
-      <StateDot state={state} />
-      {label}
-    </Chip>
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-ui text-muted-foreground">
+      <Dot state={STATE_DOT[state]} />
+      {STATE_WORD[state]}
+    </span>
   )
 }
 
@@ -158,13 +117,10 @@ export function RefreshButton({
     <Button
       type="button"
       variant="ghost"
-      size="icon"
+      size="icon-sm"
       className={cn(
-        'size-9 flex-none p-0 disabled:cursor-default disabled:opacity-100',
-        // Right-aligned and smaller inside a section heading, which is a
-        // baseline-aligned flex row — hence the self-alignment, since a 30px
-        // button has no useful baseline.
-        '[h2>&]:ml-auto [h2>&]:size-7.5 [h2>&]:self-center [h2>&]:text-body',
+        'flex-none text-muted-foreground disabled:cursor-default disabled:opacity-100',
+        '[h2>&]:ml-auto [h2>&]:self-center',
       )}
       title={label}
       aria-label={label}
@@ -175,16 +131,11 @@ export function RefreshButton({
       {/* The glyph spins, not the button: rotating the button would carry its
           hover fill and focus ring around with it. Reduced motion keeps the
           disabled state, which is the part that says "in flight". */}
-      <span
-        aria-hidden="true"
+      <RefreshCwIcon
         className={
-          busy
-            ? 'inline-block animate-spin [animation-duration:0.9s] motion-reduce:animate-none'
-            : undefined
+          busy ? 'animate-spin [animation-duration:0.9s] motion-reduce:animate-none' : undefined
         }
-      >
-        ↻
-      </span>
+      />
     </Button>
   )
 }
@@ -210,10 +161,7 @@ export function Segmented<T extends string>({
   // reject can be greyed out with an explanation, instead of being accepted,
   // written to the database and then failing at Apply with a build error.
   //
-  // `dot` puts each option's own health on the button that selects it, which
-  // is the only place it can be read WITHOUT selecting it and without a
-  // second row printing the same names. `null` is "cannot tell", drawn grey,
-  // and is not the same claim as down.
+  // `dot` marks an option whose own subject is not well.
   options: {
     value: T
     label: string
@@ -229,19 +177,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={cn(
-        // A pill of buttons that has to be allowed to become two rows.
-        // `inline-flex` with no wrap is a single unbreakable box as wide as
-        // its labels, so a control with five options — or three long ones —
-        // would be wider than a phone and scroll the page sideways.
-        SEGMENT_TRACK,
-        'flex-wrap',
-        className,
-      )}
-    >
+    <div role="radiogroup" aria-label={label} className={cn(SEGMENT_TRACK, 'flex-wrap', className)}>
       {options.map((o) => (
         // biome-ignore lint/a11y/useSemanticElements: a native <input type="radio"> would trade the button markup for a hidden-input-plus-label rebuild; the role carries the same semantics on the element that already looks and acts the part.
         <button
@@ -263,7 +199,7 @@ export function Segmented<T extends string>({
           }}
         >
           {o.icon && <span aria-hidden="true">{o.icon}</span>}
-          {'dot' in o && <Pulse on={o.dot === 'ok'} tone={o.dot ?? 'muted'} />}
+          {(o.dot === 'bad' || o.dot === 'warn') && <Dot state={o.dot} />}
           {o.label}
           {o.count !== undefined && (
             <span className="text-muted-foreground tabular-nums font-normal">{o.count}</span>

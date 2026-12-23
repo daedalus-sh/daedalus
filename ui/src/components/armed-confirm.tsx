@@ -1,6 +1,5 @@
 import { type ReactNode, useId } from 'react'
 import { cn } from '../lib/cn'
-import { GHOST_BTN } from './apps/shared'
 import { INPUT_MONO, MONO } from './tokens'
 import { Button, type buttonVariants } from './ui/button'
 import { Input } from './ui/input'
@@ -63,7 +62,7 @@ export function ArmedConfirm({
         <Button type="button" variant={variant} size="sm" disabled={disabled} onClick={onConfirm}>
           {confirm}
         </Button>
-        <Button type="button" variant="outline" size="sm" className={GHOST_BTN} onClick={onCancel}>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
         </Button>
         <span className={noteClassName}>disarms on its own in {ms / 1000}s</span>

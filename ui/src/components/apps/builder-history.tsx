@@ -25,15 +25,15 @@ type History = Builder['history']
 
 /** App · builds · failed · median · landed. Numbers right-aligned, units in the head. */
 const APP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_5rem_5rem_6rem_5rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_5rem_5rem]',
 )
 /** Stage · median · builds. */
-const STAGE_GRID = 'grid items-center gap-x-6 px-5 grid-cols-[minmax(0,1fr)_6rem_5rem]'
+const STAGE_GRID = 'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_6rem_5rem]'
 /** App + commit · stage · error · when. */
 const FAIL_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[12.5rem_5.75rem_minmax(0,1fr)_4.5rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)] @max-[44rem]/table:gap-y-0.5',
 )
@@ -42,7 +42,7 @@ const FAIL_NARROW = '@max-[44rem]/table:hidden'
 
 export function HistorySection({ h }: { h: History }) {
   return (
-    <TabSection title="History" note={`The last ${String(h.days)} days.`} label="History">
+    <TabSection title="History" note={`The last ${String(h.days)} days.`}>
       <p className={cn(FOOT, 'mb-3')}>
         “Landed” is succeeded over succeeded plus failed: a cancelled or superseded build was
         somebody’s decision, not the builder’s result. A build’s time runs from its hand-off to the
@@ -137,11 +137,7 @@ export function HistorySection({ h }: { h: History }) {
 
 export function FailuresSection({ h }: { h: History }) {
   return (
-    <TabSection
-      title="Latest failures"
-      label="Latest failures"
-      aside={<span>{String(h.failed)} in the window</span>}
-    >
+    <TabSection title="Latest failures" aside={<span>{String(h.failed)} in the window</span>}>
       <ul className={TABLE} aria-label="Latest failures">
         {h.failures.length === 0 ? (
           <li className={TABLE_EMPTY}>No build failed in the last {String(h.days)} days.</li>

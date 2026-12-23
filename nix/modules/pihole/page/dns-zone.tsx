@@ -123,7 +123,6 @@ function HomeNames({ d }: { d: Zone }) {
   return (
     <Board
       title="This house, on the internet"
-      icon="⌂"
       span={8}
       aside={
         <span className={NOTE}>
@@ -205,12 +204,7 @@ function Registration({ d }: { d: Zone }) {
   const { registration: reg } = d
   const locked = reg.status.some((s) => s.includes('transfer prohibited'))
   return (
-    <Board
-      title="The registration"
-      icon="clock"
-      span={4}
-      aside={<span className={NOTE}>rdap</span>}
-    >
+    <Board title="The registration" span={4} aside={<span className={NOTE}>rdap</span>}>
       <Facts
         rows={[
           { k: 'Registrar', v: reg.registrar ?? DASH },

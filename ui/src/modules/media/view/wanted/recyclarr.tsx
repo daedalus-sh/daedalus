@@ -25,7 +25,7 @@ import type { Wanted } from './shared'
 
 /* Instance, then what the run changed and what it left alone. */
 const SYNC_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_12rem_9rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
@@ -116,7 +116,7 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Health" icon="warn" span={4}>
+        <Board title="Health" span={4}>
           <Measures
             items={[
               {

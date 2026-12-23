@@ -31,14 +31,14 @@ type Backups = Extract<SystemData, { tab: 'backups' }>
 const N = 'text-right tabular-nums'
 
 const PAIR_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6.5rem_7.5rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_7.5rem]',
 )
 const PAIR_MID = '@max-[40rem]/table:hidden'
 
 const GAP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
   '@max-[30rem]/table:grid-cols-[minmax(0,1fr)]',
 )
@@ -47,7 +47,7 @@ const GAP_GRID = cn(
 const GAP_PHONE = 'hidden whitespace-normal! @max-[30rem]/table:block'
 
 const COVER_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_6.5rem_6rem]',
   '@max-[30rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
 )

@@ -37,7 +37,6 @@ export default function PantryView({ data: d }: { data: Pantry }) {
       <BoardGrid>
         <Board
           title="Stock"
-          icon="◱"
           span={8}
           aside={<span className={NOTE}>{num(d.inStock)} products on hand</span>}
         >
@@ -70,7 +69,7 @@ export default function PantryView({ data: d }: { data: Pantry }) {
           </p>
         </Board>
 
-        <Board title="Chores & tasks" icon="✓" span={4} spanMd={12}>
+        <Board title="Chores & tasks" span={4} spanMd={12}>
           <Facts
             list
             rows={[

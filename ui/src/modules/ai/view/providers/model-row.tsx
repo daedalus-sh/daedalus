@@ -33,7 +33,7 @@ function useResidency(m: ProviderMachine) {
 /* One grid for the head and every row. The figures step away first (what a
    model managed), then the gateway name and size, leaving name and verb. */
 export const MODEL_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_4rem_3.5rem_6.5rem_4.5rem_4rem_5.5rem]',
   '@max-[62rem]/table:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_4rem_3.5rem_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)] @max-[38rem]/table:gap-y-2 @max-[38rem]/table:py-3',

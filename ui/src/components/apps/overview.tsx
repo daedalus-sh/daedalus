@@ -144,7 +144,7 @@ export function Overview({
           />
 
           {notes.length > 0 && (
-            <Board title="Why it is configured this way" icon="✎" span={12}>
+            <Board title="Why it is configured this way" span={12}>
               {/* Columns rather than one stack: these are several short
                 rationales, not one long document, and full-width paragraphs in
                 a 12-span board leave most of the row empty. */}

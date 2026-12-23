@@ -16,12 +16,7 @@ import { AppList } from './idp-apps'
 /** The page's chart: a board of its own, full width — the one focal reading. */
 export function SigningInBoard({ d, w }: { d: IdpData; w: IdpData['window'] }) {
   return (
-    <Board
-      title="Signing in"
-      icon="key"
-      span={12}
-      aside={<span className={NOTE}>last {w.days} days</span>}
-    >
+    <Board title="Signing in" span={12} aside={<span className={NOTE}>last {w.days} days</span>}>
       <Measures
         items={[
           { k: 'Passkey sign-ins', v: num(w.signIns) },
@@ -124,7 +119,7 @@ export function AppsSection({
 /* Declared against live: which client and its id. What kind of mismatch a row
    is, and what that means, is said once by its group rather than down a column. */
 const DECLARED_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]',
   '@max-[34rem]/table:grid-cols-1 @max-[34rem]/table:gap-y-0.5',
 )
@@ -207,7 +202,7 @@ export function DeclaredSection({ d }: { d: IdpData }) {
 
 export function LogsBoard() {
   return (
-    <Board title="Logs" icon="logs" span={12}>
+    <Board title="Logs" span={12}>
       <ServiceLogs source={{ container: 'pocket-id' }} title="Pocket ID logs" />
       {/* The two units that WRITE the client list above. Neither is a
           container and neither has anywhere else on this dashboard to be

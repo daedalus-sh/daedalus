@@ -106,7 +106,6 @@ function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
   return (
     <Board
       title="Is the name right"
-      icon="◎"
       span={8}
       aside={
         <span className={LIVE}>
@@ -175,12 +174,7 @@ function IsTheNameRightBoard({ f }: { f: DdnsFacts }) {
 function WhatNeedsItBoard({ f }: { f: DdnsFacts }) {
   const { d } = f
   return (
-    <Board
-      title="What needs it"
-      icon="⇥"
-      span={4}
-      aside={<span className={NOTE}>router-forwarded</span>}
-    >
+    <Board title="What needs it" span={4} aside={<span className={NOTE}>router-forwarded</span>}>
       {d.needs.length === 0 ? (
         <p className={EMPTY}>nothing declares a direct port</p>
       ) : (
@@ -209,7 +203,7 @@ function WhatNeedsItBoard({ f }: { f: DdnsFacts }) {
 
 /** Address · held for · since. */
 const ADDR_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1fr)_minmax(6rem,0.6fr)_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.held]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(6rem,0.6fr)_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.held]:hidden'
 
 function TheAddressOverTimeBoard({ f }: { f: DdnsFacts }) {
   const { d } = f

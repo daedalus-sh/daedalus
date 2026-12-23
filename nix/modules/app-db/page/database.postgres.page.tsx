@@ -44,7 +44,6 @@ function PostgresView({ d }: { d: Postgres }) {
       <BoardGrid>
         <Board
           title="The cluster"
-          icon="◱"
           span={8}
           aside={
             <span className={NOTE}>
@@ -73,7 +72,7 @@ function PostgresView({ d }: { d: Postgres }) {
           </p>
         </Board>
 
-        <Board title="Serving from" icon="◍" span={4}>
+        <Board title="Serving from" span={4}>
           <Facts
             rows={[
               {
@@ -182,7 +181,7 @@ function PostgresView({ d }: { d: Postgres }) {
 
 /** Database · connections · cache hit · rollbacks · size. The middle steps away first. */
 const TENANT_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.4fr)_6rem_6.5rem_minmax(7rem,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden @max-[40rem]/table:[&>.cache]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.4fr)_6rem_6.5rem_minmax(7rem,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden @max-[40rem]/table:[&>.cache]:hidden'
 
 /** Below this the cluster is going to disk for pages it should hold. */
 const CACHE_FLOOR = 99

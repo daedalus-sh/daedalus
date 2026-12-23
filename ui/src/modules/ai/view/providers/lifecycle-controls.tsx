@@ -5,7 +5,6 @@
 
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { GHOST_BTN } from '../../../../components/apps/shared'
 import { ARM_MS, ArmedConfirm, RESTART, RESTART_STATE } from '../../../../components/armed-confirm'
 import { usePoll } from '../../../../components/poll'
 import { ReleaseNotes, UpgradeChain } from '../../../../components/release-notes'
@@ -183,7 +182,7 @@ function InstallControl({ m }: { m: ProviderMachine }) {
           />
         ) : (
           <span>
-            <Button type="button" variant="outline" size="sm" className={GHOST_BTN} onClick={arm}>
+            <Button type="button" variant="outline" size="sm" onClick={arm}>
               {verb}
             </Button>
           </span>

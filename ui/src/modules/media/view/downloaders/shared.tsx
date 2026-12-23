@@ -8,7 +8,7 @@ export type Downloaders = Extract<MediaData, { tab: 'downloaders' }>
 /** The tunnel, as three facts rather than a panel — see `DownloadsData.vpn`. */
 export function TunnelBoard({ vpn, span }: { vpn: Downloaders['vpn']; span: 4 | 6 }) {
   return (
-    <Board title="The tunnel" icon="⛨" span={span}>
+    <Board title="The tunnel" span={span}>
       <div className="flex items-center gap-2 text-body">
         <Pulse on={vpn.up === true} tone={vpn.up === true ? 'ok' : 'bad'} />
         <strong>{vpn.up === null ? 'unknown' : vpn.up ? 'connected' : 'down'}</strong>

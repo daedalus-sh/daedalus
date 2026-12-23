@@ -120,7 +120,6 @@ export function GrantBoard({
   return (
     <Board
       title="What the box reads as anyone"
-      icon="warn"
       span={span}
       aside={
         <Chip tone={budget?.spent === true ? 'bad' : 'warn'}>

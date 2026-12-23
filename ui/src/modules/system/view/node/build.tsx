@@ -97,7 +97,6 @@ function BoardPanel({ f }: { f: BuildFacts }) {
   return (
     <Board
       title={mac ? 'Logic board' : 'Motherboard'}
-      icon="hash"
       span={4}
       aside={
         <span className={NOTE}>
@@ -142,7 +141,6 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
   return (
     <Board
       title="Processor"
-      icon="◈"
       span={4}
       aside={<span className={NOTE}>{temp(t.cpu.temperature_c)}</span>}
     >
@@ -182,13 +180,12 @@ function ProcessorPanel({ f }: { f: BuildFacts }) {
 function CoolingPanel({ f }: { f: BuildFacts }) {
   const { node, m, first, soldered, laptop, memPart, chosenCooler } = f
   return laptop ? (
-    <Board title="Memory" icon="rows" span={4} aside={<span className={NOTE}>on the package</span>}>
+    <Board title="Memory" span={4} aside={<span className={NOTE}>on the package</span>}>
       <MemoryFacts m={m} first={first} soldered={soldered} memPart={memPart} />
     </Board>
   ) : (
     <ChosenBoard
       title="Cooling"
-      icon="❋"
       kind="cooler"
       part={chosenCooler}
       node={node}
@@ -203,7 +200,6 @@ function MemoryPanel({ f }: { f: BuildFacts }) {
     !laptop && (
       <Board
         title="Memory"
-        icon="rows"
         span={4}
         aside={
           <span className={NOTE}>

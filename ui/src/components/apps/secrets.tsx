@@ -80,7 +80,6 @@ export function Secrets({
       <TabSection
         first
         title="Provided by daedalus"
-        label="Provided by daedalus"
         note="Injected at container start, not hot-reloaded. A change takes effect on the next deploy or Apply."
         aside={
           env.takenAt ? (
@@ -194,7 +193,7 @@ function EnvSection({
   origins?: boolean
 }) {
   return (
-    <TabSection title={title} label={title}>
+    <TabSection title={title}>
       {/* The empty copy already explains where these would come from, so
           showing the legend too says the same thing twice. */}
       {vars.length > 0 && <p className={ENV_LEGEND}>{legend}</p>}

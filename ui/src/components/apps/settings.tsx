@@ -27,7 +27,7 @@ export function Settings({
   const site = useSite()
   return (
     <BoardGrid>
-      <Board title="Platform" icon="◱" span={6}>
+      <Board title="Platform" span={6}>
         <Toggle
           checked={app.postgres}
           disabled={readOnly}
@@ -96,7 +96,7 @@ export function Settings({
 
       {/* Rows of matched height: the two long panels (switches, limits) side
           by side, then the three short forms in thirds. */}
-      <Board title="Resource limits" icon="◴" span={6}>
+      <Board title="Resource limits" span={6}>
         <Slider
           label="CPU"
           hint="cores the container may burn"
@@ -154,7 +154,7 @@ export function Settings({
         </p>
       </Board>
 
-      <Board title="Routing" icon="⇢" span={4}>
+      <Board title="Routing" span={4}>
         <TextField
           label="Hostname"
           value={app.hostname ?? ''}
@@ -180,7 +180,7 @@ export function Settings({
         </p>
       </Board>
 
-      <Board title="Presentation" icon="✦" span={4}>
+      <Board title="Presentation" span={4}>
         <TextField
           label="Description"
           value={app.description}
@@ -216,7 +216,7 @@ export function Settings({
         />
       </Board>
 
-      <Board title="Single sign-on" icon="key" span={4}>
+      <Board title="Single sign-on" span={4}>
         <Segmented
           value={app.authMode}
           disabled={readOnly}

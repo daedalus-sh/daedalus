@@ -185,7 +185,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
 
 /** Label, scope, minted, last used, the action — one grid for the head and every row. */
 const GRID =
-  'grid grid-cols-[minmax(0,1fr)_4.5rem_12rem_12rem_5.5rem] items-center gap-x-6 px-5 @max-[52rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_12rem_5.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem] @max-[38rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,1fr)_4.5rem_12rem_12rem_5.5rem] items-center gap-x-6 @max-[52rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_12rem_5.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem] @max-[38rem]/table:gap-x-3'
 /** The column that steps away first. */
 const STEP = '@max-[52rem]/table:hidden'
 /** The last-used column, which on a phone moves under the label. */

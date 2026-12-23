@@ -45,7 +45,7 @@ export function RemovePanel({
   }
 
   return (
-    <Board title="Remove" icon="⌫" span={12}>
+    <Board title="Remove" span={12}>
       {/* The explanation and the control side by side rather than stacked: what
           is NOT removed is the part worth reading, and it has to be in view at
           the moment the name is being typed rather than scrolled past to reach

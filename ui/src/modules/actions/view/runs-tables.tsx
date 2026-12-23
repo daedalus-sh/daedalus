@@ -25,11 +25,11 @@ type Runs = Extract<ActionsData, { tab: 'runs' }>
 
 /** State · run · event · runner · took · when. Event and runner step away first. */
 const RUN_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[6rem_minmax(12rem,1.6fr)_6.5rem_minmax(7rem,1fr)_4.5rem_6rem] @max-[52rem]/table:grid-cols-[6rem_minmax(10rem,1fr)_4.5rem_6rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.st]:hidden @max-[38rem]/table:[&>.took]:hidden'
+  'grid items-center gap-x-6 grid-cols-[6rem_minmax(12rem,1.6fr)_6.5rem_minmax(7rem,1fr)_4.5rem_6rem] @max-[52rem]/table:grid-cols-[6rem_minmax(10rem,1fr)_4.5rem_6rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.st]:hidden @max-[38rem]/table:[&>.took]:hidden'
 
 /** The failures table: every row failed, so it has no state column. */
 const FAIL_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(14rem,2fr)_6.5rem_minmax(6rem,0.8fr)_4.5rem_6rem] @max-[52rem]/table:grid-cols-[minmax(10rem,1fr)_4.5rem_6rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.took]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(14rem,2fr)_6.5rem_minmax(6rem,0.8fr)_4.5rem_6rem] @max-[52rem]/table:grid-cols-[minmax(10rem,1fr)_4.5rem_6rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.took]:hidden'
 
 /** The machines a run used, as OS words ("Linux, macOS"); the images are on hover. */
 function runnerWord(ranOn: readonly string[]): string {
@@ -180,7 +180,7 @@ export function FailuresTable({ d }: { d: Runs }) {
 
 /** Name · runs · failed · median. */
 const TALLY_GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_4rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_3rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.fail]:hidden @max-[38rem]/table:[&>.med]:hidden'
+  'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_4rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_3rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.fail]:hidden @max-[38rem]/table:[&>.med]:hidden'
 
 export function ByWorkflowTable({ d }: { d: Runs }) {
   return (

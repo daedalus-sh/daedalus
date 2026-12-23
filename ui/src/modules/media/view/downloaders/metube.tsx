@@ -18,7 +18,7 @@ import type { Downloaders } from './shared'
 
 /* Status, then title. The status column is narrow and quiet: its vocabulary
    is small and nearly always the same word. */
-const RECENT_GRID = 'grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-6 px-5'
+const RECENT_GRID = 'grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-6'
 
 export function MetubePage({ d }: { d: Downloaders['metube'] }) {
   return (

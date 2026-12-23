@@ -17,7 +17,7 @@ import {
 import { EMPTY, FOOT } from '../tokens'
 import { Board, BoardGrid, Chip } from '../viz'
 import { BuildsBoard } from './builds'
-import { type AppRecord, CHIP, LEDE } from './shared'
+import { type AppRecord, LEDE } from './shared'
 
 type ActivityData = Extract<AppTabData, { kind: 'deployments' }>['activity']
 type DeployRow = Extract<AppTabData, { kind: 'deployments' }>['deployments'][number]
@@ -25,7 +25,7 @@ type DeployRow = Extract<AppTabData, { kind: 'deployments' }>['deployments'][num
 /** Revision · result · when · took · digest · HTTP · commit. The numbers and
     the digest step away first; revision, result and when never do. */
 const DEPLOY_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_3.5rem_7rem_3.5rem_9.5rem]',
   '@max-[60rem]/table:grid-cols-[minmax(7rem,1fr)_6rem_minmax(0,1.5fr)_7rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
@@ -124,7 +124,7 @@ function DeployLine({ d }: { d: DeployRow }) {
           >
             {d.shortRevision ?? d.digest.slice(0, 12)}
           </code>
-          {d.isCurrent && <Chip className={CHIP}>current</Chip>}
+          {d.isCurrent && <Chip>current</Chip>}
         </span>
         {/* On a phone the hidden columns live here, under the revision. */}
         <span className="mt-0.5 hidden text-note text-muted-foreground @max-[40rem]/table:block">
@@ -148,9 +148,7 @@ function DeployLine({ d }: { d: DeployRow }) {
         {d.result === 'ok' ? (
           <span className="text-note text-muted-foreground">success</span>
         ) : (
-          <Chip tone="bad" className={CHIP}>
-            failed
-          </Chip>
+          <Chip tone="bad">failed</Chip>
         )}
       </span>
       <span className={cn(CELL_QUIET, 'truncate', NARROW)}>
@@ -210,7 +208,6 @@ function Activity({ activity }: { activity: ActivityData }) {
       <BoardGrid>
         <Board
           title="Deploy activity"
-          icon="logs"
           span={12}
           aside={<span className="text-note text-muted-foreground">last 6 hours</span>}
         >

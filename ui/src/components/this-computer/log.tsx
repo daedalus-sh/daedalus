@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
-import { EMPTY, INPUT_FORM, SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
+import { BOX, EMPTY, INPUT_FORM, SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Input } from '../ui/input'
-import { GLASS } from '../viz'
 import type { Line } from './use-computer'
 
 const RANK: Record<string, number> = { error: 0, warn: 1, info: 2 }
@@ -53,7 +52,7 @@ export function LogTab({ lines }: { lines: Line[] }) {
       </div>
       <div
         ref={foot}
-        className={cn(GLASS, 'h-[65vh] overflow-auto px-4 py-3 font-mono text-note')}
+        className={cn(BOX, 'h-[65vh] overflow-auto px-4 py-3 font-mono text-note')}
         onScroll={(e) => {
           const el = e.currentTarget
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24

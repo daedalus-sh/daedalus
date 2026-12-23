@@ -23,7 +23,7 @@ const SHOWN = 8
 
 /** Level · message · count · last. The count steps away first. */
 const GRID =
-  'grid items-start gap-x-5 px-5 grid-cols-[6.5rem_minmax(0,1fr)_3.5rem_5.5rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_5rem] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.wide]:hidden'
+  'grid items-start gap-x-5 grid-cols-[6.5rem_minmax(0,1fr)_3.5rem_5.5rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_5rem] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.wide]:hidden'
 
 export function BridgeLogsTable({ logs }: { logs: BridgeLogs }) {
   const [all, setAll] = useState(false)

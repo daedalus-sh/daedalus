@@ -44,7 +44,7 @@ export function MemoryView({ d }: { d: Memory }) {
             a memory page gets asked when the bar looks full. */}
         <TheModulesBoard d={d} />
 
-        <Board title="Heaviest containers" icon="grid" span={8}>
+        <Board title="Heaviest containers" span={8}>
           <BarList
             items={d.topMemory.map((m) => ({ ...m, display: bytes(m.value) }))}
             tone="muted"
@@ -77,12 +77,7 @@ export function MemoryView({ d }: { d: Memory }) {
 function MemoryBoard({ d }: { d: Memory }) {
   const arcShare = d.arc.size === null || d.total === null ? null : (d.arc.size / d.total) * 100
   return (
-    <Board
-      title="Memory"
-      icon="rows"
-      span={8}
-      aside={<span className={NOTE}>{bytes(d.total)} total</span>}
-    >
+    <Board title="Memory" span={8} aside={<span className={NOTE}>{bytes(d.total)} total</span>}>
       <div className="flex flex-col gap-1.5">
         <span className="text-note text-muted-foreground">available</span>
         <p className={HEADLINE}>{bytes(d.available)}</p>
@@ -131,7 +126,6 @@ function TheModulesBoard({ d }: { d: Memory }) {
   return (
     <Board
       title="The modules"
-      icon="rows"
       span={4}
       aside={
         <span className={NOTE}>
@@ -193,7 +187,6 @@ function AfterTheFactBoard({ d }: { d: Memory }) {
   return (
     <Board
       title="OOM kills"
-      icon="warn"
       span={4}
       aside={
         d.oomKills === null ? (
@@ -243,7 +236,7 @@ function AfterTheFactBoard({ d }: { d: Memory }) {
 }
 
 const CAP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_6rem_minmax(6rem,12rem)_5rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
@@ -278,7 +271,7 @@ function CapsSection({ d }: { d: Memory }) {
                 {bytes(c.usageBytes)}
               </span>
               <span className={cn(CAP_MID, 'flex items-center gap-2.5')}>
-                <Progress pct={share} tone={tight ? 'warn' : 'muted'} height={4} />
+                <Progress pct={share} tone={tight ? 'warn' : 'muted'} />
                 <span className={cn(CELL_QUIET, 'w-9 flex-none text-right')}>
                   {share === null ? DASH : `${share.toFixed(0)}%`}
                 </span>

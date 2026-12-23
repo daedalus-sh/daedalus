@@ -4,21 +4,21 @@ import type { ComponentProps } from 'react'
 import { cn } from '../../lib/cn'
 
 // A menu opened from a button, over Radix: focus, typeahead, arrow keys and
-// dismissal come from the primitive. The house looks match the rail and the
-// select: quiet rows that come forward on highlight, no accent fill.
+// dismissal come from the primitive. A row fills when it is under the pointer or
+// the arrow keys, as in the select.
 
 /** One row of a menu; exported for the menu that has to exist before React does (account-menu.tsx). */
 export const MENU_ITEM = cn(
-  'relative flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-[0.42rem]',
-  'text-ui text-subdued no-underline outline-none hover:no-underline',
+  'relative flex min-h-8.5 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-1.5',
+  'text-ui font-medium text-foreground no-underline outline-none hover:no-underline',
   'data-[highlighted]:bg-lifted data-[highlighted]:text-foreground',
   'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-  '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:opacity-70 data-[highlighted]:[&_svg]:opacity-100',
+  '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
 )
 
 /** The panel a menu's rows sit in; exported with MENU_ITEM for the same reason. */
 export const MENU_PANEL = cn(
-  'z-[80] min-w-[13rem] overflow-hidden rounded-xl border border-hairline bg-popover p-1',
+  'z-[80] min-w-[13rem] overflow-hidden rounded-xl bg-popover p-[5px]',
   'text-foreground shadow-float',
 )
 
@@ -113,7 +113,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn('-mx-1 my-1 h-px bg-subtle', className)}
+      className={cn('mx-2.5 my-[5px] h-px bg-border', className)}
       {...props}
     />
   )

@@ -25,7 +25,7 @@ const EVENTS_SHOWN = 6
 
 /** Event · detail · when. The detail drops under the event on a narrow table. */
 const EVENT_GRID =
-  'grid items-start gap-x-6 px-5 grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.detail]:hidden'
+  'grid items-start gap-x-6 grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.detail]:hidden'
 
 export function EventsTable({ events }: { events: BridgeEvent[] }) {
   const [all, setAll] = useState(false)

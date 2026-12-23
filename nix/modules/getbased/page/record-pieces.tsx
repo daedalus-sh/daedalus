@@ -24,7 +24,7 @@ type Record_ = Data
 /* The piece, the version it runs (with its state beside it when there is
    one), and where it answers. The address gives way first. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]',
   '@max-[44rem]/table:grid-cols-1 @max-[44rem]/table:gap-y-1',
 )

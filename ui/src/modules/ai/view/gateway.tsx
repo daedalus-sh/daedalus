@@ -35,7 +35,7 @@ const modeWord = (m: string | null): string =>
    on every row. On a phone the kind moves into the alias's meta line and the
    row is one column: the alias, then "kind · upstream" under it. */
 const ROUTE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.3fr)_7rem_minmax(0,2fr)]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)]',
 )

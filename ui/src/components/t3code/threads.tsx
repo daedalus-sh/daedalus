@@ -19,7 +19,7 @@ import { GAP_SUB, type T3Facts } from './facts'
 /* thread · state · mode · model · since. The state is the column that
    differs, so it is the one with a chip; the rest recede. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.6fr)_8rem_5rem_minmax(0,1fr)_5.5rem]',
   '@max-[48rem]/table:grid-cols-[minmax(0,1fr)_8rem_5.5rem]',
   '@max-[34rem]/table:grid-cols-[minmax(0,1fr)_auto]',

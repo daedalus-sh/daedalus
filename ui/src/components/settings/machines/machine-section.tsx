@@ -31,7 +31,7 @@ import { Policy } from './policy'
 
 /** Machine, status, address, agent, the chevron — one grid for the head and every row. */
 export const MACHINE_GRID =
-  'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8.5rem_5.5rem_1rem] items-center gap-x-6 px-5 @max-[46rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_1rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_1rem] @max-[38rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8.5rem_5.5rem_1rem] items-center gap-x-6 @max-[46rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_1rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_1rem] @max-[38rem]/table:gap-x-3'
 /** The columns that step away on a narrow table. */
 const STEP = '@max-[46rem]/table:hidden'
 /** The status column, which on a phone moves under the name. */
@@ -62,7 +62,7 @@ export type Fact = { k: string; v: ReactNode; wide?: boolean; half?: boolean; na
 /** A machine's facts, label over value, as many to a line as the width takes. */
 export function Facts({ facts }: { facts: Fact[] }) {
   return (
-    <dl className="m-0 grid grid-cols-4 gap-x-8 @max-[46rem]/table:grid-cols-2 @max-[30rem]/table:grid-cols-1 gap-y-4 border-hairline border-t px-5 py-5">
+    <dl className="m-0 grid grid-cols-4 gap-x-8 @max-[46rem]/table:grid-cols-2 @max-[30rem]/table:grid-cols-1 gap-y-4 border-hairline border-t py-5">
       {facts.map((f) => (
         <div
           key={f.k}

@@ -43,7 +43,6 @@ export function MachineryBoard({ m }: { m: Machinery }) {
   return (
     <Board
       title="Machinery"
-      icon="logs"
       span={6}
       aside={
         <span className={NOTE}>

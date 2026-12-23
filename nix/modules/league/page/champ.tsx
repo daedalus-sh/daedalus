@@ -177,7 +177,7 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
             {xpAll !== null && (
               <>
                 <span className="w-28">
-                  <Progress pct={xpAll === 0 ? 0 : ((xpIn ?? 0) / xpAll) * 100} height={4} />
+                  <Progress pct={xpAll === 0 ? 0 : ((xpIn ?? 0) / xpAll) * 100} />
                 </span>
                 <span className="tabular-nums">
                   {num(xpIn)} / {num(xpAll)} xp

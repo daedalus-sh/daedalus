@@ -14,7 +14,6 @@ import { errorText } from '../lib/redact'
 import { useShown } from '../lib/shown'
 import { useSite } from '../lib/site-context'
 import { fetchModuleSwitchFn, setModuleEnabledFn, setModuleWebFn } from '../server/modules'
-import { GHOST_BTN } from './apps/shared'
 import { CAPTION, FOOT, FOOT_BASE, INPUT_MONO, MONO, NOTE } from './tokens'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -76,7 +75,6 @@ export function ServiceSettingsButton({
             type="button"
             variant="ghost"
             size="icon-sm"
-            className={GHOST_BTN}
             aria-label={`Settings for ${ids.join(', ')}`}
             title={`Settings for ${ids.join(', ')}`}
           >
@@ -146,13 +144,7 @@ function ServiceSettingsDialog({
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className={GHOST_BTN}
-                aria-label="Close"
-              >
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close">
                 <XIcon className="size-4" />
               </Button>
             </Dialog.Close>
@@ -244,13 +236,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
             <Button type="button" size="sm" onClick={() => move(false)}>
               Switch {m.id} off
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={GHOST_BTN}
-              onClick={() => setAsking(false)}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
               Keep it
             </Button>
           </div>

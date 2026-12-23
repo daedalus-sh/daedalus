@@ -11,7 +11,7 @@ import { cn } from '../../../lib/cn'
 
 /* Who, what they did, when. The time is the numeric column. */
 const EVENTS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_6rem_9rem] items-center gap-x-6 px-5 @max-[26rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem] @max-[26rem]/table:gap-x-3'
+  'grid grid-cols-[minmax(0,1fr)_6rem_9rem] items-center gap-x-6 @max-[26rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem] @max-[26rem]/table:gap-x-3'
 
 type GameEvent = { at: number; who: string; kind: 'join' | 'leave' }
 

@@ -12,7 +12,6 @@ export function TrafficBoard({ f }: { f: LitellmFacts }) {
   return (
     <Board
       title="Traffic"
-      icon="◇"
       span={12}
       aside={
         <span className={LIVE}>
@@ -127,12 +126,7 @@ export function NeighbourPair({ n }: { n: NeighbourData }) {
         }
         foot={<p className={FOOT}>{n.note}</p>}
       />
-      <Board
-        title={`${n.label} logs`}
-        icon="logs"
-        span={span}
-        aside={<span className={NOTE}>{n.role}</span>}
-      >
+      <Board title={`${n.label} logs`} span={span} aside={<span className={NOTE}>{n.role}</span>}>
         <ServiceLogs source={{ container: n.container }} title={`${n.label} logs`} />
       </Board>
     </>

@@ -226,9 +226,7 @@ function CategoryPage() {
     <>
       {/* The same lede whichever machine is picked: a second sentence for a
           node once wrapped to two lines and moved every tab below it. */}
-      <PageHead fold title={spec.label}>
-        {spec.lede}
-      </PageHead>
+      <PageHead title={spec.label}>{spec.lede}</PageHead>
 
       {/* The picked machine's one-line identity rides the picker's row, so the
           page has two navigation levels (machine, tab), not three. */}

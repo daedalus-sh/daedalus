@@ -32,7 +32,7 @@ const FIELD = INPUT_ROW
 const SMALL_BTN = 'h-auto flex-none rounded-md px-2 py-1 text-note leading-none'
 /** Name · when it was set · the row's actions. */
 const SECRET_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,18rem)_minmax(0,1fr)_11rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_11rem]',
 )
@@ -60,7 +60,6 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
   return (
     <TabSection
       title="Operator secrets"
-      label="Operator secrets"
       note={
         <>
           Write-only: sealed into <code>site/vault/apps/{app}-env.sops</code>, never read back.
@@ -203,7 +202,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
           </li>
         ))}
         {form === '' && (
-          <li className={cn(TABLE_ROW, 'px-5 py-3')}>
+          <li className={cn(TABLE_ROW, 'py-3')}>
             <SecretForm
               app={app}
               fixedKey={null}
@@ -308,7 +307,7 @@ function SecretForm({
 export const ENV_TABLE = TABLE
 
 export const ENV_ROW = cn(
-  'grid items-center gap-x-6 gap-y-1 px-5',
+  'grid items-center gap-x-6 gap-y-1',
   'grid-cols-[minmax(0,18rem)_minmax(0,1fr)]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)]',
 )

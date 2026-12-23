@@ -106,7 +106,7 @@ type RunnersFacts = NonNullable<ReturnType<typeof runnersFacts>>
 
 /** Machine · platform · labels · demand · state. Labels and platform step away first. */
 const MACHINE_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,0.9fr)_8rem] @max-[52rem]/table:grid-cols-[minmax(9rem,1fr)_minmax(8rem,0.9fr)_7rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.ask]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,0.9fr)_8rem] @max-[52rem]/table:grid-cols-[minmax(9rem,1fr)_minmax(8rem,0.9fr)_7rem] @max-[52rem]/table:[&>.side]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.ask]:hidden'
 
 function MachinesThatCouldTakeAJobTable({ f }: { f: RunnersFacts }) {
   const { d } = f
@@ -184,7 +184,6 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
   return (
     <Board
       title="Registered with GitHub"
-      icon="panels"
       span={6}
       aside={d.canListRunners ? <span className={NOTE}>read</span> : undefined}
     >
@@ -227,7 +226,7 @@ function RegisteredWithGitHubBoard({ f }: { f: RunnersFacts }) {
 
 function HowARunnerHereWorksBoard() {
   return (
-    <Board title="How a runner here works" icon="logs" span={12}>
+    <Board title="How a runner here works" span={12}>
       <ul className="m-0 grid list-none gap-x-6 gap-y-3 p-0 text-ui text-muted-foreground sm:grid-cols-2 [&_b]:text-foreground">
         <li>
           <b className="font-semibold">Per job, then gone.</b> GitHub tells the box when a job that

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LogNeighbour } from '../../../components/logs'
-import { Pulse } from '../../../components/viz'
+import { Dot } from '../../../components/viz'
 
 // What the Monitoring tabs draw with: the row-list vocabulary every tab
 // shares, the severity → tone map (Alerts only) and the scrape exporters'
@@ -71,7 +71,7 @@ export function AllClear({
 }) {
   return (
     <p className="col-span-12 m-0 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-ui text-muted-foreground">
-      <Pulse on={false} tone="ok" />
+      <Dot state="ok" />
       <span className="text-foreground font-semibold">{title}</span>
       <span>{detail}</span>
       {aside !== undefined && (

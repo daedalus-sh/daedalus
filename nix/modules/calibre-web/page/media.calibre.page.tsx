@@ -36,7 +36,7 @@ export function CalibreView({ d }: { d: Calibre }) {
       <BoardGrid>
         {/* One board: the disk figures were a board of their own holding two
             numbers, the short half of a pair. They are the shelf's size. */}
-        <Board title="The shelf" icon="❏" span={12}>
+        <Board title="The shelf" span={12}>
           <Facts
             rows={[
               { k: 'Books', v: num(calibre.books) },

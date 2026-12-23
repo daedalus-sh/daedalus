@@ -22,7 +22,7 @@ import type { Data } from './media.wanted.data'
 
 /* Provider, its status, when it may be asked again. */
 const PROV_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
@@ -119,7 +119,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Still missing" icon="clock" span={4}>
+        <Board title="Still missing" span={4}>
           <Facts
             rows={[
               { k: 'Episodes', v: num(d.wanted.episodes) },

@@ -26,7 +26,7 @@ function Page() {
   const { operator, profile } = Route.useLoaderData()
   return (
     <>
-      <PageHead fold title="Profile">
+      <PageHead title="Profile">
         Who you are to every app on this box. Saved to your Pocket ID account as you go — nothing
         here rebuilds.
       </PageHead>

@@ -11,6 +11,7 @@ import {
 } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
 import { FOOT } from '../../../components/tokens'
+import { Progress } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { DASH, num } from '../../../lib/format'
 import type { Mailbox, MailMessage, MailSender } from '../data/bridge'
@@ -28,16 +29,10 @@ const NONE = <span className="text-muted-foreground">{DASH}</span>
  * under the name and the bar goes.
  */
 const SENDER_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(9rem,0.7fr)]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.wide]:hidden',
 )
-
-/** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
-const BAR =
-  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-raised @max-[40rem]/table:hidden'
-const BAR_FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
 export function SendersTable({ m }: { m: Mailbox }) {
   if (m.topSenders.length === 0) return null
@@ -88,12 +83,10 @@ function SenderRow({ s, max }: { s: MailSender; max: number }) {
         {named ? s.address : NONE}
       </span>
       <span className="flex min-w-0 items-center gap-3">
-        <span className={BAR}>
-          <span
-            className={BAR_FILL}
-            style={{ width: `${String(Math.max(1.5, (s.count / max) * 100))}%` }}
-          />
-        </span>
+        <Progress
+          pct={(s.count / max) * 100}
+          className="min-w-8 flex-1 @max-[40rem]/table:hidden"
+        />
         <span className="w-10 flex-none text-right text-ui text-foreground tabular-nums @max-[40rem]/table:w-auto">
           {num(s.count)}
         </span>
@@ -107,7 +100,7 @@ function SenderRow({ s, max }: { s: MailSender; max: number }) {
  * sender and the time drop under the subject.
  */
 const INBOX_GRID = cn(
-  'grid items-center gap-x-5 px-5',
+  'grid items-center gap-x-5',
   'grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,2fr)_3.5rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_3.5rem] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.wide]:hidden',
 )

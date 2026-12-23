@@ -49,7 +49,7 @@ export function BuilderView({ d }: { d: Builder }) {
 function ToolchainBoard({ d }: { d: Builder }) {
   const facts = d.machinery.facts
   return (
-    <Board title="Toolchain" icon="logs" span={6}>
+    <Board title="Toolchain" span={6}>
       {d.toolchain.rows.length === 0 ? (
         <p className={EMPTY}>The build tools’ pins are not published.</p>
       ) : (

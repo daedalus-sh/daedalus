@@ -48,18 +48,10 @@ export const Route = createFileRoute('/apps/offbox/$id')({
   ),
 })
 
-function AppsCrumb({ name }: { name?: string }) {
+function AppsCrumb() {
   return (
     <Crumbs>
-      <Link to="/apps" className="hover:text-foreground">
-        Apps
-      </Link>
-      {name !== undefined && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span> {name}
-        </>
-      )}
+      <Link to="/apps">Apps</Link>
     </Crumbs>
   )
 }
@@ -68,7 +60,7 @@ function OffboxSite() {
   const { site, detail } = Route.useLoaderData()
   return (
     <>
-      <AppsCrumb name={site.name} />
+      <AppsCrumb />
       <PageHead
         title={
           <span className="inline-flex items-center gap-3">
@@ -203,7 +195,6 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
       </BoardGrid>
       <TabSection
         title="Publishes"
-        label="Publishes"
         aside={
           site.repo !== null && (
             <a
@@ -254,7 +245,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
 
 /** State · when · commit, for a site's publishes. */
 const PUB_GRID = cn(
-  'grid items-center gap-x-6 px-5 grid-cols-[8rem_10rem_minmax(0,1fr)]',
+  'grid items-center gap-x-6 grid-cols-[8rem_10rem_minmax(0,1fr)]',
   '@max-[32rem]/table:grid-cols-[6rem_minmax(0,1fr)_auto] @max-[32rem]/table:gap-x-4',
 )
 

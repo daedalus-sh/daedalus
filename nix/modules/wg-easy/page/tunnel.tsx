@@ -106,7 +106,6 @@ function HoldingTheTunnelBoard({ f }: { f: CfTunnelFacts }) {
   return (
     <Board
       title="Holding the tunnel"
-      icon="⇥"
       span={8}
       aside={
         <span className={LIVE}>
@@ -167,7 +166,6 @@ function PublishedToTheWorldBoard({ f }: { f: CfTunnelFacts }) {
   return (
     <Board
       title="Published to the world"
-      icon="◍"
       span={4}
       aside={<span className={NOTE}>{t.published.length} hostnames</span>}
     >

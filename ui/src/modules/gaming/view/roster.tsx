@@ -28,7 +28,7 @@ type Row = Extract<GamingData, { tab: 'minecraft' }>['roster'][number]
 /* The roster: the player, when they last joined, their skin, op, and the one action.
    Last joined and the skin step away first; op and the action never do. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.6fr)_8rem_7rem_3rem_5rem]',
   '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_3rem_5rem]',
 )

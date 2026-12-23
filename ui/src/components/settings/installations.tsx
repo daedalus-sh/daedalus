@@ -70,7 +70,7 @@ type Action = ReturnType<typeof useAction>
 
 /** One account: its switch, who it is and what it reads, and how it stands. */
 const ROW = cn(
-  'grid min-h-13 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-hairline border-t px-5 py-2.5',
+  'grid min-h-13 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-hairline border-t py-2.5',
   '[[data-group]+&]:border-t-0',
 )
 

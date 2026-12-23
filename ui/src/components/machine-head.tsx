@@ -108,20 +108,18 @@ export function HeadStrip({
  */
 export function WipBoard({
   title,
-  icon,
   span,
   waits,
   children,
 }: {
   title: string
-  icon?: string
   span: 4 | 6 | 8 | 12
   /** "needs the SMC, which the agent does not read yet" */
   waits: string
   children: ReactNode
 }) {
   return (
-    <Board title={title} icon={icon} span={span} aside={<Chip tone="muted">in progress</Chip>}>
+    <Board title={title} span={span} aside={<Chip tone="muted">in progress</Chip>}>
       <div className="relative">
         <div aria-hidden className="pointer-events-none select-none opacity-50 blur-[3px]">
           {children}

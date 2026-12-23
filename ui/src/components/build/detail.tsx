@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
 import { type BuildCommit, type BuildView, reportFailureText, sha7 } from '../../lib/build-display'
 import { isActiveBuildState } from '../../lib/builds'
 import type { BuildPageApp } from '../../lib/operation-types'
@@ -20,39 +19,14 @@ import { useLiveBuild } from './use-live-build'
 // boards. The route (routes/apps_.$name.builds.$id.tsx) loads the data and
 // mounts this keyed by the build's id.
 
-export function AppCrumbs({
-  name,
-  known,
-  children,
-}: {
-  name: string
-  known: boolean
-  children?: ReactNode
-}) {
+export function AppCrumbs({ name, known }: { name: string; known: boolean }) {
   return (
     <Crumbs>
-      <Link to="/apps" className="hover:text-foreground">
-        Apps
-      </Link>
+      <Link to="/apps">Apps</Link>
       {known && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span>{' '}
-          <Link
-            to="/apps/$name"
-            params={{ name }}
-            search={{ tab: 'deployments' }}
-            className="hover:text-foreground"
-          >
-            {name}
-          </Link>
-        </>
-      )}
-      {children !== undefined && (
-        <>
-          {' '}
-          <span aria-hidden="true">›</span> {children}
-        </>
+        <Link to="/apps/$name" params={{ name }} search={{ tab: 'deployments' }}>
+          {name}
+        </Link>
       )}
     </Crumbs>
   )
@@ -60,7 +34,7 @@ export function AppCrumbs({
 
 /** Two boards in one half-width column of the board grid. */
 const STACK =
-  'flex min-w-0 flex-col gap-4 [grid-column:span_6] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
+  'flex min-w-0 flex-col gap-11 [grid-column:span_6] @max-[47.5rem]/page:[grid-column:span_12]'
 
 export function BuildDetail({
   name,
@@ -80,9 +54,7 @@ export function BuildDetail({
 
   return (
     <>
-      <AppCrumbs name={name} known={app !== null}>
-        build {sha7(build.sha)}
-      </AppCrumbs>
+      <AppCrumbs name={name} known={app !== null} />
       <BuildHead build={build} open={open} />
       <BuildActions name={name} app={app} build={build} repo={repo} commitUrl={commitUrl} />
       <BuildAlerts name={name} build={build} open={open} />

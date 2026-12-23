@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { cancelBuildFn, retryReportFn } from '../../server/builds'
-import { GHOST_BTN } from '../apps/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 
@@ -34,7 +33,6 @@ export function CancelBuildButton({ app, id }: { app: string; id: string }) {
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         disabled={busy}
         title="Stops the host builder. The build ends as cancelled; nothing is published."
         onClick={() => {
@@ -58,14 +56,7 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
 
   return (
     <span className="mt-2 inline-flex flex-wrap items-center gap-2.5 text-note">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={GHOST_BTN}
-        disabled={busy}
-        onClick={run}
-      >
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={run}>
         {busy ? 'Sending…' : 'Retry report'}
       </Button>
       {error !== null && <span className="text-danger-ink">{error}</span>}

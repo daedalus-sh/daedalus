@@ -6,7 +6,6 @@ import { cn } from '../../lib/cn'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { Chip } from '../viz'
-import { CHIP } from './shared'
 
 /** The four cells of a row, in the order the list's grid tracks expect them. */
 export function Cells({ repo, taken }: { repo: Repo; taken: boolean }) {
@@ -46,12 +45,8 @@ export function Chips({
       {/* Nearly every repo here is private, so the word is quiet text, not a
           pill: the pills are left for what differs (archived, already an app). */}
       {repo.private && <span className="text-note text-muted-foreground">private</span>}
-      {repo.archived && (
-        <Chip tone="warn" className={CHIP}>
-          archived
-        </Chip>
-      )}
-      {taken && <Chip className={CHIP}>already an app</Chip>}
+      {repo.archived && <Chip tone="warn">archived</Chip>}
+      {taken && <Chip>already an app</Chip>}
     </span>
   )
 }

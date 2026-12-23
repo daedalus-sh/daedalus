@@ -4,24 +4,18 @@
 import { useLoaderData } from '@tanstack/react-router'
 import type { AccessorySystemData } from '../lib/dashboard/accessory-system'
 import type { NodeSystemData } from '../lib/dashboard/node-system'
-import { isDotted, nixModulesOf, type PageSpec } from '../lib/modules/manifest'
+import { nixModulesOf, type PageSpec } from '../lib/modules/manifest'
 import type { TabStatus } from '../lib/operation-types'
 import { MachineHead } from '../modules/system/view/node'
 import { WatchHead } from '../modules/system/view/node/watch'
-import { StateDot } from './controls'
 import { GuardedAwait } from './error'
 import { ServiceSettingsButton } from './service-settings'
 import { BoardsSkeleton, HeadStripSkeleton, ServiceHeadSkeleton } from './skeleton'
 import { TabBar } from './tabs'
+import { Dot } from './viz'
 
 /**
  * The sub-tab row, optionally wearing each tab's status.
- *
- * `status === null` covers both "this module has no probes" and "they have
- * not landed yet". The dot is drawn in the second case and not the first,
- * which is why the caller decides rather than this component: a grey dot is a
- * claim ("nothing is probing this"), and a module that never had one should
- * not appear to be making it.
  */
 export function TabNav({
   spec,
@@ -34,8 +28,6 @@ export function TabNav({
   tab: string
   status: TabStatus | null
 }) {
-  // isDotted, not `probe` alone — the loader's tabStatus comment says why.
-  const probed = spec.tabs.some(isDotted)
   // The rail's copy of the manifest (lib/modules/active.ts), read from the
   // root loader so the tabs say what the server decided before their boards
   // could: which tabs this box offers, which are switched off (an off tab
@@ -46,9 +38,6 @@ export function TabNav({
   })
   const tabs = offered ?? spec.tabs
   const off = new Set(tabs.filter((t) => t.off === true).map((t) => t.id))
-  // All or none: a row where one tab wears a dot and its neighbours do not
-  // reads as a mistake, so an off tab (grey dot) dots the whole row.
-  const dotted = probed || off.size > 0
   const current = spec.tabs.find((t) => t.id === tab)
   const fronts = current === undefined ? [] : nixModulesOf(current)
 
@@ -60,33 +49,16 @@ export function TabNav({
         return {
           id: t.id,
           label: t.label,
-          dividerBefore: t.dividerBefore,
           muted: isOff,
-          // A mark only where the tab IS one outside service (Communications' two mail tabs);
-          // elsewhere the label names the tab. An off tab wears a grey dot
-          // titled "switched off" — the tab is dimmed too, so the dot and the
-          // dimming say it together without a pill in the label.
-          logo: t.logo,
-          icon: t.logo === undefined ? t.icon : undefined,
-          extra: isOff ? (
-            <StateDot state="stopped" label="off" title="switched off on this box" />
-          ) : dotted ? (
-            // Every tab in a dotted row wears one, so the row reads as one
-            // column of state; a tab nothing probes is the grey one.
-            <StateDot
-              state={up === null ? 'unknown' : up ? 'running' : 'attention'}
-              label={up === null ? 'status unknown' : up ? 'up' : 'not answering'}
-              title={
-                !isDotted(t)
-                  ? 'nothing probes this yet'
-                  : up === null
-                    ? 'no reading from gatus'
-                    : up
-                      ? 'answering'
-                      : 'nothing has answered in the last few minutes'
-              }
-            />
-          ) : undefined,
+          // A dot only where something is wrong: fine and switched off need none.
+          extra:
+            up === false && !isOff ? (
+              <Dot
+                state="bad"
+                label="not answering"
+                title="Nothing has answered in the last few minutes"
+              />
+            ) : undefined,
         }
       })}
       active={tab}

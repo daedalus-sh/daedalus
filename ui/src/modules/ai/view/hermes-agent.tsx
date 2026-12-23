@@ -129,7 +129,6 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
   return (
     <Board
       title="Gateway usage"
-      icon="logs"
       span={6}
       aside={
         g.configured ? (
@@ -192,7 +191,6 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
   return (
     <Board
       title="What its key may reach"
-      icon="logs"
       span={6}
       aside={k === null ? undefined : <span className={CAPTION}>from the gateway’s key table</span>}
     >
@@ -264,7 +262,7 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
 function WiringBoard({ data }: { data: HermesAgentData }) {
   const { pin, sso } = data
   return (
-    <Board title="Configuration" icon="logs" span={6}>
+    <Board title="Configuration" span={6}>
       <Facts
         list
         rows={[
@@ -323,7 +321,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
 /** The scheduled checks registered for it, with the host's last run of each. */
 function JobsBoard({ data }: { data: HermesAgentData }) {
   return (
-    <Board title="Scheduled checks" icon="logs" span={6}>
+    <Board title="Scheduled checks" span={6}>
       {data.jobs.length === 0 ? (
         <p className={EMPTY}>No scheduled check is registered for it.</p>
       ) : (

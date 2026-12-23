@@ -8,13 +8,13 @@ import { fetchNixosRelease } from '../server/updates'
 import { Ago } from './ago'
 import { ReleaseNotes, UpgradeChain } from './release-notes'
 import { TableSection } from './table-section'
-import { CAPTION, MONO, NOTE } from './tokens'
+import { BOX, CAPTION, MONO, NOTE } from './tokens'
 import { Skeleton } from './ui/skeleton'
-import { Chip, Facts, GLASS } from './viz'
+import { Chip, Facts } from './viz'
 
 /** The panel under an out-of-card heading: a board without its own title. */
 const PANEL = cn(
-  GLASS,
+  BOX,
   '@container/board flex flex-col gap-3 px-5 py-4',
   // Six facts: two abreast on a phone, three in a tablet column, six at a
   // laptop — never four and an orphan pair.

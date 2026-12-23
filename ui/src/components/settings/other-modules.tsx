@@ -22,7 +22,7 @@ import { Mono, NOTE, Section } from './shared'
 
 /** Module, where it answers, the cog, the switch — head and rows alike. */
 const GRID =
-  'grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_2rem_3.5rem] items-center gap-x-6 px-5 @max-[40rem]/table:grid-cols-[minmax(0,1fr)_2rem_3.5rem]'
+  'grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_2rem_3.5rem] items-center gap-x-6 @max-[40rem]/table:grid-cols-[minmax(0,1fr)_2rem_3.5rem]'
 /** The column that steps away on a narrow table. */
 const STEP = '@max-[40rem]/table:hidden'
 /** What the stepped-away column holds, drawn under the name instead. */

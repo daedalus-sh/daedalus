@@ -68,7 +68,6 @@ export function TrafficBoard({
   return (
     <Board
       title="Traffic"
-      icon="◇"
       span={8}
       aside={
         <span className={LIVE}>
@@ -139,7 +138,6 @@ export function CertificatesBoard({ d }: { d: ProxyData }) {
   return (
     <Board
       title="Certificates"
-      icon="⌸"
       span={4}
       spanMd={12}
       aside={<span className={NOTE}>the store</span>}
@@ -208,7 +206,6 @@ export function EntrypointsBoard({ traffic }: { traffic: ProxyData['traffic'] })
   return (
     <Board
       title="Where it goes"
-      icon="hash"
       span={4}
       spanMd={12}
       aside={<span className={NOTE}>req/min, 1h</span>}

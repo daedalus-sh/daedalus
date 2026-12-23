@@ -79,7 +79,6 @@ function BilledMinutesPerDayBoard({ f }: { f: MinutesFacts }) {
   return (
     <Board
       title="Billed minutes per day"
-      icon="clock"
       span={8}
       aside={<span className={NOTE}>after the multiplier</span>}
     >
@@ -97,7 +96,7 @@ function BilledMinutesPerDayBoard({ f }: { f: MinutesFacts }) {
 function AgainstThePlanBoard({ f }: { f: MinutesFacts }) {
   const { d, t, share } = f
   return (
-    <Board title="Against the plan" icon="grid" span={4}>
+    <Board title="Against the plan" span={4}>
       <Progress pct={Math.min(100, share)} tone={share > 80 ? 'warn' : 'accent'} />
       <p className={CAPTION}>
         {pct(share)} of the {num(d.allowance)} minutes GitHub Free includes for private repositories
@@ -123,7 +122,6 @@ function WhatARunnerHereWouldTakeBoard({ f }: { f: MinutesFacts }) {
   return (
     <Board
       title="What a runner here would take"
-      icon="panels"
       span={6}
       aside={<span className={NOTE}>{num(savingTotal)} min</span>}
     >
@@ -184,7 +182,7 @@ function GitHubSOwnMeterBoard() {
 
 /** Repository · billed · Linux · Windows · macOS · self-hosted · unread. */
 const REPO_GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[minmax(7rem,1fr)_4.5rem_3.5rem_3.5rem_3.5rem_3.5rem_4rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4rem_3.5rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.os]:hidden'
+  'grid items-center gap-x-5 grid-cols-[minmax(7rem,1fr)_4.5rem_3.5rem_3.5rem_3.5rem_3.5rem_4rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4rem_3.5rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.os]:hidden'
 
 /** A zero recedes to a dash, so the minutes that exist are what the eye finds. */
 function Minutes({ n, className }: { n: number; className?: string }) {
@@ -266,7 +264,7 @@ function ByRepositoryTable({ f }: { f: MinutesFacts }) {
 
 /** Workflow · the job that dominates it · billed. */
 const WF_COST_GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[minmax(7rem,1fr)_minmax(5rem,0.8fr)_4.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.job]:hidden'
+  'grid items-center gap-x-5 grid-cols-[minmax(7rem,1fr)_minmax(5rem,0.8fr)_4.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.job]:hidden'
 
 function CostPerWorkflowTable({ f }: { f: MinutesFacts }) {
   const { d } = f

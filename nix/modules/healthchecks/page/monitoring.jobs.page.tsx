@@ -86,7 +86,7 @@ type JobsFacts = NonNullable<ReturnType<typeof jobsFacts>>
 
 /** Job · watched by · last run · ran · next. The two times step away first. */
 const JOB_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(12rem,1.6fr)_8rem_minmax(6rem,0.8fr)_6.5rem_6.5rem] @max-[44rem]/table:grid-cols-[minmax(10rem,1fr)_7.5rem_minmax(6rem,0.8fr)] @max-[44rem]/table:[&>.when]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.watch]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(12rem,1.6fr)_8rem_minmax(6rem,0.8fr)_6.5rem_6.5rem] @max-[44rem]/table:grid-cols-[minmax(10rem,1fr)_7.5rem_minmax(6rem,0.8fr)] @max-[44rem]/table:[&>.when]:hidden @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.watch]:hidden'
 
 /** A quiet word in a cell: the norm, said without ink. */
 const QUIET = 'text-note text-muted-foreground'
@@ -194,7 +194,7 @@ function ScheduledJobsBoard({ f }: { f: JobsFacts }) {
 
 /** Check · state · due. */
 const CHECK_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(8rem,1fr)_6rem_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.state]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(8rem,1fr)_6rem_7rem] @max-[30rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[30rem]/table:gap-x-3 @max-[30rem]/table:[&>.state]:hidden'
 
 function DeadManSSwitchesBoard({ f }: { f: JobsFacts }) {
   const { d } = f
@@ -273,7 +273,7 @@ function ArmedButNeverFiredBoard({ f }: { f: JobsFacts }) {
       >
         <ul className={TABLE} aria-label="Armed but never fired">
           {d.orphaned.map((u) => (
-            <li key={u} className={cn(TABLE_ROW_DENSE, 'flex items-center gap-3 px-5')}>
+            <li key={u} className={cn(TABLE_ROW_DENSE, 'flex items-center gap-3')}>
               <span className="min-w-0 flex-auto truncate font-mono text-note text-foreground">
                 {u}
               </span>

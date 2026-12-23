@@ -8,7 +8,7 @@ import { cn } from '../../lib/cn'
 import { PLATFORMS } from '../../lib/external-apps'
 import { APP_STAGES, type AppStage, STAGE_LABEL } from '../../lib/stage'
 import type { fetchApps } from '../../server/registry'
-import { type AppState, StateDot } from '../controls'
+import { type AppState, Segmented, StateDot } from '../controls'
 import { SECTION_NOTE, SECTION_TITLE } from '../table'
 import { Input } from '../ui/input'
 import { Picker } from '../ui/picker'
@@ -21,7 +21,6 @@ import {
   PLATFORM_ICONS,
   SiteTableHead,
 } from './app-card'
-import { SegmentPicker } from './shared'
 
 type ListData = Awaited<ReturnType<typeof fetchApps>>
 export type Row = ListData['apps'][number]
@@ -100,7 +99,7 @@ export function AppsList({ data }: { data: ListData }) {
         </div>
         {/* The state filter IS the tally: each option carries its count, so
             "how many are down" and "show me those" are one control. */}
-        <SegmentPicker
+        <Segmented
           value={state}
           onChange={setState}
           label="Filter by state"
@@ -152,7 +151,7 @@ export function AppsList({ data }: { data: ListData }) {
           <AppRow key={r.name} row={r} />
         ))}
         {managed.length === 0 && (
-          <li className="px-5 py-12 text-center text-ui text-muted-foreground">
+          <li className="py-12 text-center text-ui text-muted-foreground">
             No apps match that filter.
           </li>
         )}

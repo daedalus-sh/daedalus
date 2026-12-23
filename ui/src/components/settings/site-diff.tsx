@@ -7,7 +7,7 @@ import {
   type FoldedLine,
   foldUnchanged,
 } from '../../lib/text-diff'
-import { GLASS } from '../viz/board'
+import { BOX } from '../tokens'
 import { Mono } from './shared'
 
 const SUMMARY = cn(
@@ -44,7 +44,7 @@ export function SiteDiff({ edit }: { edit: SiteEdit }) {
   const { added, removed } = diffCounts(full)
   const diff = foldUnchanged(full, 3)
   return (
-    <details className={cn(GLASS, 'group overflow-hidden')}>
+    <details className={cn(BOX, 'group overflow-hidden')}>
       <summary className={SUMMARY}>
         <span className="font-semibold">Show what will be written</span>
         <span className="text-note text-muted-foreground">
@@ -56,7 +56,7 @@ export function SiteDiff({ edit }: { edit: SiteEdit }) {
           Nothing on the box changes until Apply rebuilds from it.
         </span>
       </summary>
-      <pre className="m-0 max-h-80 overflow-auto border-hairline border-t bg-raised px-4 py-2.5 font-mono text-note">
+      <pre className="m-0 max-h-80 overflow-auto border-input border-t px-4 py-2.5 font-mono text-note">
         {keyed(diff).map(({ key, line }) =>
           line.kind === 'fold' ? (
             <div key={key} className="-mx-1 flex gap-2 px-1 text-muted-foreground italic">

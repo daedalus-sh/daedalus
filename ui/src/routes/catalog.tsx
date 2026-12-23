@@ -26,7 +26,7 @@ function Page() {
   const { catalog, switches } = Route.useLoaderData()
   return (
     <>
-      <PageHead fold title="Catalog">
+      <PageHead title="Catalog">
         What this box can run: apps, connectors and packages, what each needs and what it asks you
         to set up. Installing and removing land with the next Apply.
       </PageHead>

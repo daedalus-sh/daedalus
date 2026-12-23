@@ -51,7 +51,7 @@ function FieldDescription({ className, ...props }: ComponentProps<'p'>) {
     <p
       data-slot="field-description"
       className={cn(
-        'text-sm leading-normal font-normal text-muted-foreground [&>a]:underline [&>a]:underline-offset-4',
+        'text-ui text-muted-foreground [&>a]:underline [&>a]:underline-offset-4',
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function FieldError({
     <div
       data-slot="field-error"
       role="alert"
-      className={cn('text-sm font-normal text-danger-ink', className)}
+      className={cn('text-ui text-danger-ink', className)}
       {...props}
     >
       {content}

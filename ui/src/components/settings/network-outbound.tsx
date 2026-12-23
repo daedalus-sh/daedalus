@@ -15,7 +15,7 @@ import { Mono, NOTE, SECTIONS, Section } from './shared'
 // ./network-routes.tsx.
 
 export const ROW =
-  'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b px-5 py-3 last:border-b-0'
+  'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b py-3 last:border-b-0'
 
 const SOURCE: Record<string, string> = {
   module: 'its default',

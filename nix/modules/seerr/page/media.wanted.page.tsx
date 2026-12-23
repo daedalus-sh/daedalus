@@ -29,7 +29,7 @@ import type { Data } from './media.wanted.data'
    are coloured. Kind and requester repeat down the table: quiet, and the first
    to go. */
 const REQ_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem]',
 )
@@ -122,7 +122,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </ul>
         </TableSection>
 
-        <Board title="Where they are" icon="clock" span={6}>
+        <Board title="Where they are" span={6}>
           <Measures
             items={[
               {
@@ -142,7 +142,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </p>
         </Board>
 
-        <Board title="Who asks" icon="◍" span={6}>
+        <Board title="Who asks" span={6}>
           {d.people.length === 0 ? (
             <p className={EMPTY}>no requests yet</p>
           ) : (

@@ -28,7 +28,6 @@ import {
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Chip } from '../viz'
-import { GHOST_BTN } from './shared'
 
 // Builds on this box, as the app pages show them: the board on Deployments,
 // the Build now button, and the one-line detection summary on Overview. The
@@ -60,7 +59,7 @@ export function requesterLabel(b: Pick<BuildSummary, 'requestedBy' | 'actor'>): 
 
 /** State · commit · who asked · took · when. Two columns step away on a phone. */
 const BUILD_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[7rem_5rem_minmax(0,1fr)_5.5rem_5.5rem]',
   '@max-[40rem]/table:grid-cols-[7rem_minmax(0,1fr)]',
 )
@@ -242,7 +241,6 @@ export function BuildNowButton({
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         disabled={busy || disabled === true}
         title={reason}
         onClick={run}

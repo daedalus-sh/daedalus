@@ -43,7 +43,7 @@ type Io = Disks['io'][number]
 // is kept for the drive that differs.
 
 const GRID = cn(
-  'grid items-center gap-x-4 px-5',
+  'grid items-center gap-x-4',
   // The drive keeps 16rem: a device, its family, never an ellipsis.
   'grid-cols-[minmax(16rem,1fr)_4rem_3rem_4.5rem_3.5rem_4rem_4rem_5rem_5rem_3rem_3.5rem]',
   '@max-[64rem]/table:grid-cols-[minmax(12rem,1fr)_4rem_3rem_4.5rem_4rem_4rem_3.5rem]',
@@ -108,7 +108,7 @@ export function DisksView({ d }: { d: Disks }) {
           />
         ))}
 
-        <Board title="How these are tested" icon="✓" span={12}>
+        <Board title="How these are tested" span={12}>
           <Facts
             rows={[
               { k: 'Short self-test', v: 'every Saturday, 02:00' },
@@ -250,7 +250,6 @@ function DiskBoard({ disk, lone }: { disk: Disk; lone: boolean }) {
   return (
     <Board
       title={disk.device}
-      icon={nvme ? '⚡' : '▦'}
       /* A third each, so three drives are one row — the same order as the
          table above, so a reading there is found here by position. Boards
          stretch to a shared bottom edge, so the row is as tall as the drive

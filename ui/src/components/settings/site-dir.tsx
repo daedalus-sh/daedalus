@@ -162,7 +162,7 @@ export function SiteSection({
 }
 
 /** File, whether it is what this box would write now, and its state in git. */
-const FILE_GRID = 'grid grid-cols-[minmax(0,1fr)_9rem_8rem] items-center gap-x-6 px-5'
+const FILE_GRID = 'grid grid-cols-[minmax(0,1fr)_9rem_8rem] items-center gap-x-6'
 
 const STATUS_TONE: Record<SiteFileView['status'], 'ok' | 'warn' | 'info' | 'muted'> = {
   clean: 'ok',

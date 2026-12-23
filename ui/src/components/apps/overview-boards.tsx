@@ -16,7 +16,7 @@ import { Button } from '../ui/button'
 import { Board, Facts } from '../viz'
 import { CloneButton } from '../workspace'
 import { DetectionLine } from './builds'
-import { type AppRecord, GHOST_BTN, type LoaderData } from './shared'
+import { type AppRecord, type LoaderData } from './shared'
 
 type Frame = NonNullable<LoaderData>
 
@@ -144,7 +144,6 @@ export function DeploymentBoard({
   return (
     <Board
       title="Deployment"
-      icon="◲"
       span={span}
       aside={app.sourceMode === 'local' ? null : <RedeployButton name={app.name} />}
     >
@@ -225,7 +224,6 @@ export function WorkspaceBoard({
   return (
     <Board
       title="Workspace"
-      icon="⎇"
       span={span}
       spanMd={loneOnTablet === true ? 12 : undefined}
       aside={<CloneButton repo={repo} cloned={workspace !== null} />}
@@ -340,7 +338,6 @@ function RedeployButton({ name }: { name: string }) {
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         disabled={running}
         onClick={() => {
           start(() => triggerDeploy({ data: name }))

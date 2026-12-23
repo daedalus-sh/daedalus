@@ -11,7 +11,7 @@ import { TabSection } from './section'
 
 /** State · target · message · commit · when · link. */
 const VDEP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[6rem_4rem_minmax(0,1fr)_5rem_5.5rem_1.5rem]',
   '@max-[40rem]/table:grid-cols-[6rem_minmax(0,1fr)_5.5rem]',
 )
@@ -27,7 +27,7 @@ const sha = (s: string | null) => (s === null ? DASH : <code>{s.slice(0, 7)}</co
 
 export function VercelDeploys({ d }: { d: VercelDetail }) {
   return (
-    <TabSection title="Deployments" label="Deployments">
+    <TabSection title="Deployments">
       <ul className={TABLE} aria-label="Deployments">
         {d.deploys.length === 0 ? (
           <li className={TABLE_EMPTY}>None yet.</li>

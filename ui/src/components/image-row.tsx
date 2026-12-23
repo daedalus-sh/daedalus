@@ -46,7 +46,7 @@ const VERDICT: Record<UpdateVerdict, { label: string; tone: Tone }> = {
    narrow table (it is in the open row), then the running one. Outside a
    `TABLE` (no `table` query container) the base grid is the one that applies. */
 export const IMAGE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.3fr)_7.5rem]',
   // Below a tablet half-window the two versions move under the name, so the
   // row is the name and its state: the one identifying cell and one value.
@@ -55,7 +55,7 @@ export const IMAGE_GRID = cn(
 /** A table whose groups already name the verdict has no state column at all:
     pinned and queued sit beside the name instead. */
 export const IMAGE_GRID_GROUPED = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.3fr)]',
   '@max-[56rem]/table:grid-cols-[minmax(0,1fr)]',
 )

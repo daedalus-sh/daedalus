@@ -19,12 +19,12 @@ import {
    (names wrap, they are long and they are the identifier) with the server and
    the time as its second line; only the count stays a column. */
 const TOOL_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[7rem_minmax(0,1fr)_5rem_4rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_3.5rem]',
 )
 const TOOL_GRID_UNTIMED = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[7rem_minmax(0,1fr)_4rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_3.5rem]',
 )

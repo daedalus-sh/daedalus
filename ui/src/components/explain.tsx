@@ -61,7 +61,7 @@ export function ExplainToggle({ className, content }: { className: string; conte
             'size-6 flex-none cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 [@media(pointer:coarse)]:size-9',
             'text-muted-foreground transition-[color,background-color,opacity] duration-150',
             'hover:bg-lifted hover:text-foreground',
-            'focus-visible:outline-2 focus-visible:outline-primary-dim focus-visible:outline-offset-2',
+            'focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2',
             // Drawn at rest only where it is needed; a caller may hide it until
             // its panel is hovered, so focus, an open bubble and a touch screen
             // (no hover to reveal it) all bring it back.
@@ -70,7 +70,7 @@ export function ExplainToggle({ className, content }: { className: string; conte
             className,
           )}
         >
-          <InfoIcon className="size-[15px]" strokeWidth={1.75} />
+          <InfoIcon className="size-4" />
         </button>
       </HoverCard.Trigger>
       <HoverCard.Portal>
@@ -80,8 +80,8 @@ export function ExplainToggle({ className, content }: { className: string; conte
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            'z-[85] w-max max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-hairline bg-popover px-4 py-3',
-            'text-ui text-subdued leading-relaxed',
+            'z-[85] w-max max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl bg-popover px-4 py-3',
+            'text-ui text-subdued',
             'shadow-float',
             // The prose arrives with its board styling; in the bubble it is
             // plain paragraphs at the bubble's measure and ink.

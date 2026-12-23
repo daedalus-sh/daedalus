@@ -31,7 +31,7 @@ import { SYSTEM_SNAPSHOT } from './shared'
 type Pools = Extract<SystemData, { tab: 'pools' }>
 
 const DS_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_7rem_7rem_6rem]',
   '@max-[34rem]/table:grid-cols-[minmax(0,1fr)_6rem]',
 )
@@ -46,7 +46,6 @@ export function PoolsView({ d }: { d: Pools }) {
           <Board
             key={p.name}
             title={p.name}
-            icon="panels"
             span={6}
             aside={
               p.health === 'ONLINE' ? (

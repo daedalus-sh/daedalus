@@ -51,7 +51,6 @@ export default function HouseView({ data: d }: { data: House }) {
       <BoardGrid>
         <Board
           title="The house"
-          icon="⌂"
           span={8}
           aside={
             d.reachable ? (
@@ -105,7 +104,7 @@ export default function HouseView({ data: d }: { data: House }) {
           <BarList items={d.domains} tone="info" empty="nothing to count" />
         </Board>
 
-        <Board title="Not answering" icon="warn" span={4}>
+        <Board title="Not answering" span={4}>
           {/* Split by domain rather than counted — see `unavailableBy`. */}
           <BarList items={d.unavailableBy} tone="warn" empty="every entity is reporting" />
           <p className={CAPTION}>
@@ -119,7 +118,7 @@ export default function HouseView({ data: d }: { data: House }) {
           </p>
         </Board>
 
-        <Board title="Where" icon="◉" span={4}>
+        <Board title="Where" span={4}>
           <Facts
             rows={[
               { k: 'Location', v: d.place.name ?? DASH },

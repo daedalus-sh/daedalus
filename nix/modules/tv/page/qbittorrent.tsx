@@ -33,7 +33,6 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
       <BoardGrid>
         <Board
           title="Transfers"
-          icon="down"
           span={8}
           aside={
             <span className={LIVE}>
@@ -81,7 +80,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
           />
         </TableSection>
 
-        <Board title="The swarm" icon="⁘" span={4}>
+        <Board title="The swarm" span={4}>
           <Facts
             rows={[
               { k: 'Downloading', v: num(qbt.counts.leeching) },

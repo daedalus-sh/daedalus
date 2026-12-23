@@ -4,7 +4,7 @@ import { SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW, TableMore } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
 import { AXIS, FOOT, NOTE } from '../../../components/tokens'
-import { Board, type Column, Columns, Measures } from '../../../components/viz'
+import { Board, type Column, Columns, Measures, Progress } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { DASH, num } from '../../../lib/format'
 import type { RelayCaller, RelayDay } from '../data/relay'
@@ -80,19 +80,13 @@ export function FrequencyBoard({
  * and when it last sent. On a phone the counts drop under the unit.
  */
 const CALLER_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4rem_4.5rem_5.5rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.wide]:hidden',
 )
 const NUM = cn(CELL_QUIET, 'wide text-right')
 /** No figure: a quiet dash, so a blank cell never reads as a rendering fault. */
 const NONE = <span className="text-muted-foreground">{DASH}</span>
-
-/** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
-const BAR =
-  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-raised @max-[40rem]/table:hidden'
-const BAR_FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
 export function CallersTable({ callers, window }: { callers: RelayCaller[]; window: number }) {
   const [all, setAll] = useState(false)
@@ -163,12 +157,10 @@ function CallerRow({ c, max }: { c: RelayCaller; max: number }) {
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-3">
-        <span className={BAR}>
-          <span
-            className={BAR_FILL}
-            style={{ width: `${String(Math.max(1.5, (attempts / max) * 100))}%` }}
-          />
-        </span>
+        <Progress
+          pct={(attempts / max) * 100}
+          className="min-w-8 flex-1 @max-[40rem]/table:hidden"
+        />
         <span className="w-10 flex-none text-right text-ui text-foreground tabular-nums @max-[40rem]/table:w-auto">
           {num(attempts)}
         </span>

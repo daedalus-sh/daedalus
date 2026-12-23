@@ -35,7 +35,6 @@ export default function FilesView({ data: d }: { data: Files }) {
       <BoardGrid>
         <Board
           title="Sharing"
-          icon="⇗"
           span={12}
           aside={<span className={NOTE}>{num(d.shares.total)} shares</span>}
         >
@@ -67,7 +66,7 @@ export default function FilesView({ data: d }: { data: Files }) {
           </p>
         </Board>
 
-        <Board title="Who is using it" icon="◑" span={4}>
+        <Board title="Who is using it" span={4}>
           <Facts
             list
             rows={[
@@ -83,7 +82,7 @@ export default function FilesView({ data: d }: { data: Files }) {
           </p>
         </Board>
 
-        <Board title="Contents" icon="rows" span={4}>
+        <Board title="Contents" span={4}>
           <Facts
             list
             rows={[
@@ -96,7 +95,7 @@ export default function FilesView({ data: d }: { data: Files }) {
           />
         </Board>
 
-        <Board title="Underneath" icon="⚙" span={4} spanMd={12}>
+        <Board title="Underneath" span={4} spanMd={12}>
           <Facts
             list
             rows={[

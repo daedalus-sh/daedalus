@@ -22,7 +22,6 @@ import { AppIcon, type AppState, StateDot } from '../controls'
 import { Chip, Spark } from '../viz'
 import { CloneButton } from '../workspace'
 import type { ExternalEntry, Row } from './apps-list'
-import { CHIP } from './shared'
 
 // The two brand marks, inlined. NOT in glyph.tsx, on that file's own rule:
 // its set is stroke pictographs named by shape, and these are filled logos
@@ -58,13 +57,13 @@ export const APP_TABLE =
 
 /** Six columns wide, four in a laptop half-window, two on a phone. */
 export const APP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_4.5rem_7.5rem_5rem_8.5rem]',
   '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_8.5rem]',
   '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
 )
 const SITE_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_5rem_8.5rem]',
   '@max-[64rem]/applist:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]',
   '@max-[38rem]/applist:grid-cols-[minmax(0,1fr)_7.25rem]',
@@ -229,7 +228,7 @@ export function AppRow({ row }: { row: Row }) {
         badges={
           <>
             {!row.managedInNix && row.drift.length > 0 && (
-              <Chip tone="warn" className={CHIP} title={`Changed: ${row.drift.join(', ')}`}>
+              <Chip tone="warn" title={`Changed: ${row.drift.join(', ')}`}>
                 unapplied
               </Chip>
             )}
@@ -304,7 +303,7 @@ export function ExternalRow({ entry }: { entry: ExternalEntry }) {
           </Link>
         }
         badges={entry.warnings.map((w) => (
-          <Chip key={w} tone="warn" className={CHIP}>
+          <Chip key={w} tone="warn">
             {w}
           </Chip>
         ))}
@@ -356,7 +355,7 @@ export function GroupRow({ title, note }: { title: string; note: string }) {
   return (
     <li
       data-group=""
-      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-raised px-5 text-note"
+      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-raised text-note"
     >
       <span className="text-foreground font-semibold">{title}</span>
       <span className="text-muted-foreground">{note}</span>

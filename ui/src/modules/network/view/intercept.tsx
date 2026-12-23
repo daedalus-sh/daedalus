@@ -105,7 +105,6 @@ function TrafficBoard({ d }: { d: D }) {
   return (
     <Board
       title="Traffic"
-      icon="⇄"
       span={8}
       aside={
         <span className={LIVE}>
@@ -166,7 +165,6 @@ function TenantsBoard({ d }: { d: D }) {
   return (
     <Board
       title="Attached"
-      icon="panels"
       span={4}
       aside={<span className={NOTE}>{d.tenants.length} containers</span>}
     >
@@ -217,7 +215,6 @@ function RulesBoard({ d }: { d: D }) {
   return (
     <Board
       title="Rules"
-      icon="⑂"
       span={4}
       aside={
         <span className={NOTE}>
@@ -260,7 +257,6 @@ function HostsBoard({ d }: { d: D }) {
   return (
     <Board
       title="Where they go"
-      icon="◍"
       span={4}
       aside={<span className={NOTE}>{d.hosts.length} hosts</span>}
     >
@@ -283,7 +279,7 @@ function HostsBoard({ d }: { d: D }) {
 
 function CaBoard({ d }: { d: D }) {
   return (
-    <Board title="Certificate authority" icon="⛨" span={4}>
+    <Board title="Certificate authority" span={4}>
       <Facts
         rows={[
           { k: 'Subject', v: d.ca?.subject ?? DASH },

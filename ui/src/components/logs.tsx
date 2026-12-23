@@ -9,7 +9,6 @@ import { type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
 import type { Site } from '../lib/site'
 import { useSite } from '../lib/site-context'
-import { GHOST_BTN } from './apps/shared'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
 import { FOOT } from './tokens'
@@ -180,7 +179,7 @@ export function LogBoard({
   neighbours?: readonly LogNeighbour[]
 }) {
   return (
-    <Board title="Logs" icon="logs" span={12}>
+    <Board title="Logs" span={12}>
       <ServiceLogs source={source} title={title} foot={foot} />
       {neighbours.map((n) => (
         <LogDetails
@@ -220,7 +219,7 @@ export function ServiceLogs({
           className="max-[40rem]:min-h-10 max-[40rem]:[&_button]:min-h-9"
           options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
         />
-        <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+        <Button asChild variant="outline" size="sm">
           <a
             className="whitespace-nowrap"
             href={grafanaLogsFull(site, source, from)}

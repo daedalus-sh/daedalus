@@ -26,12 +26,7 @@ export function MailRecords({ d }: { d: Zone }) {
       : d.cf.records - d.names.length - d.elsewhere.length - d.leftovers.length
 
   return (
-    <Board
-      title="Mail"
-      icon="✉"
-      span={6}
-      aside={<span className={NOTE}>{d.mail.length} domains</span>}
-    >
+    <Board title="Mail" span={6} aside={<span className={NOTE}>{d.mail.length} domains</span>}>
       {d.mail.length === 0 ? (
         <p className={EMPTY}>no MX records in this zone</p>
       ) : (
@@ -108,7 +103,6 @@ export function RestOfZone({ d }: { d: Zone }) {
   return (
     <Board
       title="The rest of the zone"
-      icon="logs"
       span={6}
       aside={
         d.leftovers.length > 0 ? (
@@ -167,7 +161,6 @@ export function RecentlyChanged({ d }: { d: Zone }) {
   return (
     <Board
       title="Recently changed"
-      icon="◴"
       span={12}
       aside={<span className={NOTE}>the zone keeps no log</span>}
     >

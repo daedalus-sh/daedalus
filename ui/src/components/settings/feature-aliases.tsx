@@ -21,7 +21,7 @@ import { Mono } from './shared'
 // and the confirm that assigns or withdraws it. Nothing here moves an alias
 // without that confirm.
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function targetWords(t: Target, names: Map<string, string>): string {
   const machine = t.machine === 'box' ? 'this box' : (names.get(t.machine) ?? t.machine)

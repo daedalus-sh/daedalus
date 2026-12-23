@@ -67,12 +67,7 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
       />
 
       <BoardGrid>
-        <Board
-          title="What it did"
-          icon="⌫"
-          span={12}
-          aside={<span className={NOTE}>{window}</span>}
-        >
+        <Board title="What it did" span={12} aside={<span className={NOTE}>{window}</span>}>
           <Measures
             items={[
               { k: 'Stuck items removed', v: num(cleanuparr.removed) },
@@ -143,7 +138,6 @@ function JanitorrPage({ d }: { d: Cleanup }) {
       <BoardGrid>
         <Board
           title="Schedules"
-          icon="clock"
           span={8}
           aside={<span className={NOTE}>as it reports them hourly</span>}
         >
@@ -172,7 +166,7 @@ function JanitorrPage({ d }: { d: Cleanup }) {
           </p>
         </Board>
 
-        <Board title="Would delete" icon="⌦" span={4}>
+        <Board title="Would delete" span={4}>
           <Measures items={[{ k: `Last ${String(d.days)} days`, v: num(janitorr.wouldDelete) }]} />
           <p className={FOOT}>
             Dry-run: nothing is removed, so this is what it decided it would take if it were armed.

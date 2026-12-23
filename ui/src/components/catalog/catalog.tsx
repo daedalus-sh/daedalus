@@ -31,7 +31,7 @@ import { InstallTile, needWords, PackageTile, RemoveTile } from './tiles'
 // where its hostnames answer and whether the tunnel carries them, as the old
 // Settings › Modules had it (wave 6.6.7).
 
-const ROW = 'flex flex-col gap-2 border-hairline border-b px-5 py-4 last:border-b-0'
+const ROW = 'flex flex-col gap-2 border-hairline border-b py-4 last:border-b-0'
 
 function Needs({ needs }: { needs: CatalogNeed[] }) {
   if (needs.length === 0) return null

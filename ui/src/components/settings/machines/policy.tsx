@@ -63,14 +63,13 @@ export function Policy({
   const hydrated = useHydrated()
   return (
     <>
-      <div className="flex h-8 items-center gap-2.5 border-hairline border-t bg-raised px-5 text-note">
+      <div className="flex h-8 items-center gap-2.5 border-hairline border-t bg-raised text-note">
         <span className="text-foreground font-semibold">Policy</span>
         <span className="text-muted-foreground">
           what the box asks of it · each row saves on change
         </span>
       </div>
       <Rows
-        framed
         rows={
           // A phone or tablet takes one thing from the box: what the pages call
           // it. It runs no Claude, no model server and no hold, has no name on

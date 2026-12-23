@@ -36,10 +36,7 @@ function NewAppPage() {
   return (
     <>
       <Crumbs>
-        <Link to="/apps" className="hover:text-foreground">
-          Apps
-        </Link>{' '}
-        <span aria-hidden="true">›</span> new
+        <Link to="/apps">Apps</Link>
       </Crumbs>
       <PageHead title="Add an app">
         One repository under <code>github.com/{site.owner}</code> — one the box’s GitHub App is

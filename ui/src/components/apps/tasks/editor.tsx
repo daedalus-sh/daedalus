@@ -8,12 +8,10 @@ import {
   taskScheduleError,
   taskTimeoutError,
 } from '../../../lib/tasks'
-import { INPUT_FORM } from '../../tokens'
+import { BOX, INPUT_FORM } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '../../ui/field'
 import { Input } from '../../ui/input'
-import { GLASS } from '../../viz/board'
-import { GHOST_BTN } from '../shared'
 import { ScheduleField, type ScheduleMode, scheduleModeOf, scheduleOf } from './schedule'
 import type { TaskDraft } from './types'
 
@@ -99,7 +97,7 @@ export function TaskEditor({
   const commandTouched = args.length > 1 || command.some((a) => a !== '')
 
   return (
-    <li className={cn(GLASS, 'rounded-xl border-foreground/15 px-4 py-4')}>
+    <li className={cn(BOX, 'px-4 py-4')}>
       <div className="grid grid-cols-2 gap-x-5 gap-y-1 max-[46rem]:grid-cols-1">
         <Field className="gap-1.5 py-2">
           <FieldLabel htmlFor={idField} className="text-note font-normal text-muted-foreground">
@@ -202,7 +200,7 @@ export function TaskEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className={cn(GHOST_BTN, 'shrink-0')}
+                className="shrink-0"
                 aria-label={`remove argument ${String(i + 1)}`}
                 disabled={args.length === 1}
                 onClick={() => {
@@ -219,7 +217,7 @@ export function TaskEditor({
             type="button"
             variant="outline"
             size="sm"
-            className={cn(GHOST_BTN, 'mt-0.5')}
+            className="mt-0.5"
             onClick={() => {
               setArgs((prev) => [...prev, { key: nextKey, value: '' }])
               setNextKey((k) => k + 1)
@@ -252,14 +250,7 @@ export function TaskEditor({
         >
           {busy ? 'Saving…' : initial === undefined ? 'Add task' : 'Save task'}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={GHOST_BTN}
-          disabled={busy}
-          onClick={onCancel}
-        >
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
         <span className="text-note text-muted-foreground">

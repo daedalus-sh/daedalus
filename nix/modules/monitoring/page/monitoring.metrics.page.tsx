@@ -41,7 +41,7 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
       <BoardGrid>
         <Targets d={d} />
 
-        <Board title="Series, seven days" icon="panels" span={8}>
+        <Board title="Series, seven days" span={8}>
           <Trend values={d.seriesTrend} height={110} />
           <p className={FOOT}>
             Active series is what memory here is spent on. A step up that never comes back down is a
@@ -50,7 +50,7 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
           </p>
         </Board>
 
-        <Board title="Storage" icon="grid" span={4}>
+        <Board title="Storage" span={4}>
           <Facts
             rows={[
               { k: 'Series in head', v: compact(d.series) },
@@ -82,7 +82,7 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
           </p>
         </Board>
 
-        <Board title="Slowest scrapes" icon="⏱" span={4}>
+        <Board title="Slowest scrapes" span={4}>
           <BarList
             items={d.slowestScrapes.map((s) => ({
               ...s,
@@ -123,7 +123,6 @@ function Targets({ d }: { d: Metrics }) {
   return (
     <Board
       title="Targets not reporting"
-      icon="◉"
       span={12}
       aside={
         <span className={NOTE}>

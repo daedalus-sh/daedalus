@@ -62,7 +62,6 @@ export function WhatCrossesTheCableBoard({ f }: { f: GeneralFacts }) {
   return (
     <Board
       title="What crosses the cable"
-      icon="⇅"
       span={8}
       aside={
         <span className={NOTE}>
@@ -104,7 +103,6 @@ export function TheWayOutBoard({ f }: { f: GeneralFacts }) {
   return (
     <Board
       title="The way out"
-      icon="hash"
       span={4}
       aside={
         // Healthy is the norm, so it is a word; only a broken hop is a chip.
@@ -179,7 +177,6 @@ export function TheRouterBoard({ f }: { f: GeneralFacts }) {
   return (
     <Board
       title="The router"
-      icon="hash"
       span={4}
       aside={
         router.firmware === null ? (
@@ -238,12 +235,7 @@ export function TheRouterBoard({ f }: { f: GeneralFacts }) {
 export function TheLineItselfBoard({ f }: { f: GeneralFacts }) {
   const { line } = f
   return (
-    <Board
-      title="The line itself"
-      icon="◎"
-      span={8}
-      aside={<span className={NOTE}>7 days, hourly</span>}
-    >
+    <Board title="The line itself" span={8} aside={<span className={NOTE}>7 days, hourly</span>}>
       <Measures
         items={[
           { k: 'Down', v: `${num(line.down)} Mbps` },

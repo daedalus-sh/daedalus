@@ -102,7 +102,6 @@ function WatchName({ w }: { w: Accessory }) {
   return (
     <>
       <Rows
-        framed
         rows={[
           {
             k: 'Display name',

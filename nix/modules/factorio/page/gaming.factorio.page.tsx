@@ -164,7 +164,7 @@ function Panel({ f }: { f: FactorioFacts }) {
 
 /* The feed: the post and when. Its kind is said only when it is the exception. */
 const NEWS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-x-6 px-5 @max-[34rem]/table:grid-cols-1 @max-[34rem]/table:gap-y-0.5'
+  'grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-x-6 @max-[34rem]/table:grid-cols-1 @max-[34rem]/table:gap-y-0.5'
 
 function FromTheDevsSection({ f }: { f: FactorioFacts }) {
   const { news } = f

@@ -309,7 +309,7 @@ export function UpdatesView({ d }: { d: UpdatesData }) {
                       setToggled((t) => ({ ...t, [g.id]: !open }))
                     }}
                     className={cn(
-                      'group flex min-h-[3.25rem] w-full cursor-pointer items-center px-5 py-2 text-left text-ui transition-colors duration-100',
+                      'group flex min-h-[3.25rem] w-full cursor-pointer items-center py-2 text-left text-ui transition-colors duration-100',
                       'hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none',
                     )}
                   >

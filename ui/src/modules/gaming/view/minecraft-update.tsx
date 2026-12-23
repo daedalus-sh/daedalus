@@ -62,7 +62,6 @@ export function VersionBoard({
   return (
     <Board
       title="Game version"
-      icon="⚒"
       span={12}
       aside={
         <span className={NOTE}>

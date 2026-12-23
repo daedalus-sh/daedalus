@@ -1,6 +1,6 @@
 // Gateway › Who is calling: one row per key, read down its columns.
 
-import { Chip } from '../../../components/viz'
+import { Chip, Progress } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { compact, DASH, daysAgo, ms, num } from '../../../lib/format'
 import type { LitellmData } from '../data/litellm'
@@ -22,7 +22,7 @@ import {
 /* Caller, then requests (the ranking, with its bar), then what each request
    cost; the models a key reached and when it last called step away first. */
 const CALLER_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_4rem_4.5rem_4rem_minmax(0,1.4fr)_5.5rem]',
   '@max-[60rem]/table:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_4rem_4rem_5.5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
@@ -32,12 +32,6 @@ const MID = '@max-[38rem]/table:hidden'
 const NUM = cn(CELL_QUIET, 'text-right')
 /** No figure: a quiet dash, so a blank cell never reads as a rendering fault. */
 const NONE = <span className="text-muted-foreground">{DASH}</span>
-
-/** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
-const BAR =
-  'block h-1 min-w-8 @max-[38rem]/table:hidden flex-1 overflow-hidden rounded-full bg-raised'
-const BAR_FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
 export function WhoIsCallingBoard({ f }: { f: LitellmFacts }) {
   const { data, total, todayDate } = f
@@ -142,12 +136,10 @@ function CallerRow({ caller, max, today }: { caller: Caller; max: number; today:
         </p>
       </div>
       <span className="flex min-w-0 items-center gap-3">
-        <span className={BAR}>
-          <span
-            className={BAR_FILL}
-            style={{ width: `${String(Math.max(1.5, (caller.requests / max) * 100))}%` }}
-          />
-        </span>
+        <Progress
+          pct={(caller.requests / max) * 100}
+          className="min-w-8 flex-1 @max-[38rem]/table:hidden"
+        />
         <span className="w-12 flex-none text-right text-ui text-foreground tabular-nums @max-[38rem]/table:w-auto">
           {num(caller.requests)}
         </span>

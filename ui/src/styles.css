@@ -101,6 +101,14 @@ h2 {
   font-weight: var(--text-section--font-weight);
 }
 
+/* One line for every icon, whatever its size. */
+.lucide {
+  stroke-width: 1.5px;
+}
+.lucide * {
+  vector-effect: non-scaling-stroke;
+}
+
 /* ── keyframes ──────────────────────────────────────────────────────────────
    Referenced by name from `animate-[…]` utilities on the components; a
    keyframes name is not a class, so these outlive the rules that used them.
@@ -119,39 +127,8 @@ h2 {
   }
 }
 
-@keyframes ring-sweep {
-  from {
-    stroke-dasharray: 0 999;
-  }
-}
-
-@keyframes bar-grow {
-  from {
-    transform: scaleX(0);
-  }
-}
-
 @keyframes col-grow {
   from {
     transform: scaleY(0);
-  }
-}
-
-@keyframes sheen {
-  from {
-    background-position: 140% 0;
-  }
-  to {
-    background-position: -140% 0;
-  }
-}
-
-@keyframes pulse-beat {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 55%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 5px transparent;
   }
 }

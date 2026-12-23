@@ -18,7 +18,7 @@ function HistoryRow({ kept }: { kept: Kept }) {
     run(() => forgetIntegrationFn({ data: { id: kept.id } }), { onDone: () => setAsking(false) })
   }
   return (
-    <li className="flex flex-wrap items-center gap-3 border-hairline border-b px-5 py-4 last:border-b-0">
+    <li className="flex flex-wrap items-center gap-3 border-hairline border-b py-4 last:border-b-0">
       <span className="text-foreground">{kept.name}</span>
       <span className={CELL_QUIET}>{kept.rows.toLocaleString('en')} rows</span>
       <span className="ml-auto flex items-center gap-1">

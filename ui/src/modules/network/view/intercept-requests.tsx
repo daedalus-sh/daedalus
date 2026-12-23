@@ -23,7 +23,7 @@ import { FOOT } from './shared'
 
 /** When · tenant · request · status · time · size. Size and tenant step away first. */
 const GRID =
-  'grid items-center gap-x-5 px-5 grid-cols-[4.5rem_minmax(4rem,0.6fr)_minmax(12rem,3fr)_4.5rem_4rem_4.5rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.when]:hidden @max-[44rem]/table:[&>.tenant]:hidden @max-[44rem]/table:[&>.dur]:hidden @max-[44rem]/table:[&>.size]:hidden'
+  'grid items-center gap-x-5 grid-cols-[4.5rem_minmax(4rem,0.6fr)_minmax(12rem,3fr)_4.5rem_4rem_4.5rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.when]:hidden @max-[44rem]/table:[&>.tenant]:hidden @max-[44rem]/table:[&>.dur]:hidden @max-[44rem]/table:[&>.size]:hidden'
 
 /** Rows before the tail folds. */
 const FIRST = 25

@@ -21,7 +21,7 @@ type Lan = Extract<NetworkData, { tab: 'dns' }>['lan']
 
 /** Name · answers with · zone · router. */
 const GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.3fr)_minmax(7rem,1fr)_6rem_6rem] @max-[36rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]/table:gap-x-3 @max-[36rem]/table:[&>.ip]:hidden @max-[36rem]/table:[&>.zone]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.3fr)_minmax(7rem,1fr)_6rem_6rem] @max-[36rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]/table:gap-x-3 @max-[36rem]/table:[&>.ip]:hidden @max-[36rem]/table:[&>.zone]:hidden'
 
 type Filter = 'all' | 'public' | 'unserved'
 

@@ -8,10 +8,10 @@ import {
   LoaderIcon,
 } from 'lucide-react'
 import { SetupLine } from '../components/apps/setup-line'
-import { type AppRecord, CHIP, SegmentPicker } from '../components/apps/shared'
+import { type AppRecord } from '../components/apps/shared'
 import { AppTabRow } from '../components/apps/tab-row'
 import { TabBody } from '../components/apps/tab-views'
-import { AppIcon, type AppState, StatePill } from '../components/controls'
+import { AppIcon, type AppState, Segmented, StatePill } from '../components/controls'
 import { Crumbs, PageHead } from '../components/page'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { useAction } from '../components/use-action'
@@ -142,9 +142,7 @@ export const Route = createFileRoute('/apps/$name')({
   notFoundComponent: () => (
     <>
       <Crumbs>
-        <Link to="/apps" className="hover:text-foreground">
-          Apps
-        </Link>
+        <Link to="/apps">Apps</Link>
       </Crumbs>
       <PageHead title="Not found">No app by that name is in the registry.</PageHead>
     </>
@@ -255,7 +253,7 @@ function AppHero({
           {app.name}
           {/* Running is the norm: the pill appears only when it is news. */}
           {state !== 'running' && <StatePill state={state} />}
-          {readOnly && <Chip className={cn(CHIP, 'text-subdued')}>nix-managed</Chip>}
+          {readOnly && <Chip className="text-subdued">nix-managed</Chip>}
         </h1>
         <p className={HERO_DESC}>{app.description || 'No description.'}</p>
         <p className={HERO_LINKS}>
@@ -304,7 +302,7 @@ function AppHero({
       <div className={HERO_EXPOSURE}>
         <div className="flex items-center gap-2.5 max-[40rem]:flex-col max-[40rem]:items-stretch max-[40rem]:gap-1.5">
           <span className="translate-y-px text-note text-muted-foreground">Exposure</span>
-          <SegmentPicker
+          <Segmented
             value={app.stage}
             disabled={readOnly}
             // The "exposure" text beside this is a bare span, not a <label>,

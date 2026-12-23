@@ -54,7 +54,7 @@ export function Access({
   if (stage !== 'live') {
     return (
       <BoardGrid>
-        <Board title="Access patterns" icon="⊕" span={12}>
+        <Board title="Access patterns" span={12}>
           <p className={EMPTY}>
             {name} is {stage === 'off' ? 'not exposed' : 'on the LAN only'}, so there are no remote
             clients to break down.
@@ -98,7 +98,7 @@ export function Access({
   if (!access.available) {
     return (
       <BoardGrid>
-        <Board title="Access patterns" icon="⊕" span={12} aside={picker}>
+        <Board title="Access patterns" span={12} aside={picker}>
           <p className={EMPTY}>Loki did not answer. The access log is the only source here.</p>
         </Board>
       </BoardGrid>
@@ -159,7 +159,7 @@ export function Access({
 
       {access.total === 0 ? (
         <BoardGrid>
-          <Board title="Where from" icon="⊕" span={12}>
+          <Board title="Where from" span={12}>
             <p className={EMPTY}>
               Nothing arrived through the tunnel in {spec.prose}. The route exists; nothing outside
               is visiting it.

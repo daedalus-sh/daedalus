@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { GHOST_BTN } from '../../../components/apps/shared'
 import {
   ARM_MS,
   ArmedConfirm,
@@ -142,7 +141,6 @@ export function RestartControl({
         type="button"
         variant="outline"
         size="sm"
-        className={GHOST_BTN}
         onClick={() => {
           setPhase('idle')
           arm()

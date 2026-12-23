@@ -51,7 +51,6 @@ function GarageView({ d }: { d: Garage }) {
       <BoardGrid>
         <Board
           title="The store"
-          icon="◱"
           span={8}
           aside={
             <span className={NOTE}>
@@ -78,7 +77,7 @@ function GarageView({ d }: { d: Garage }) {
           </p>
         </Board>
 
-        <Board title="Serving" icon="◍" span={4}>
+        <Board title="Serving" span={4}>
           <Facts
             rows={[
               {
@@ -209,7 +208,6 @@ function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: stri
   return (
     <Board
       title="The console"
-      icon="◧"
       span={12}
       aside={
         <a className={NOTE} href={url} target="_blank" rel="noreferrer">
@@ -246,7 +244,7 @@ function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: stri
 
 /** Bucket · objects · unfinished · keys · size. The middle steps away first. */
 const BUCKET_GRID =
-  'grid items-center gap-x-6 px-5 grid-cols-[minmax(9rem,1.4fr)_6.5rem_7rem_4rem_minmax(6rem,1fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.4fr)_6.5rem_7rem_4rem_minmax(6rem,1fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden'
 
 function BucketsTable({ rows }: { rows: Garage['buckets'] }) {
   return (

@@ -10,7 +10,7 @@ import {
   TableMore,
 } from '@daedalus/ui/components/table'
 import { CAPTION, EMPTY } from '@daedalus/ui/components/tokens'
-import { Chip } from '@daedalus/ui/components/viz'
+import { Chip, Progress } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { DASH, num } from '@daedalus/ui/lib/format'
 import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
@@ -23,7 +23,7 @@ const APPS_SHOWN = 5
    way first when the board is narrow; the name truncates, its full form on
    hover. */
 const GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.5fr)_minmax(6rem,1fr)_4rem_7.5rem]',
   '@max-[36rem]/table:grid-cols-[minmax(0,1fr)_6.5rem]',
 )
@@ -40,11 +40,6 @@ const NAME =
 /* The disclosure mark: turns with the row. */
 const MARK =
   'flex-none text-axis text-muted-foreground transition-transform group-open/app:rotate-90'
-
-/* The usage bar: the list is ordered by recency, so volume is drawn here. */
-const TRACK = 'block h-1.5 overflow-hidden rounded-full bg-raised'
-const FILL =
-  'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-70 motion-reduce:animate-none'
 
 /* The opened row: who went in, as a nested list indented under the name. */
 const BODY = 'flex flex-col gap-2 pr-5 pb-4 pl-10 @max-[36rem]/table:pl-5'
@@ -151,14 +146,10 @@ function AppRow({ c, max }: { c: IdpData['clients'][number]; max: number }) {
           </span>
           {/* Muted for a row with nothing in it, so the tail of the list
               reads as a tail rather than as a column of empty tracks. */}
-          <span className={cn(TRACK, HIDE_NARROW, idle && 'opacity-25')}>
-            {!idle && (
-              <span
-                className={FILL}
-                style={{ width: `${String(Math.max(1.5, (c.used / max) * 100))}%` }}
-              />
-            )}
-          </span>
+          <Progress
+            pct={idle ? null : (c.used / max) * 100}
+            className={cn(HIDE_NARROW, idle && 'opacity-40')}
+          />
           <span className={cn(COUNT, HIDE_NARROW, idle && 'text-muted-foreground')}>
             {idle ? DASH : num(c.used)}
           </span>

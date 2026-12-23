@@ -231,7 +231,7 @@ export function Wizard({ options }: { options: Options }) {
             )}
 
             <BoardGrid>
-              <Board title="Identity" icon="✦" span={4}>
+              <Board title="Identity" span={4}>
                 <WizardField
                   label="Name"
                   value={name}
@@ -260,7 +260,7 @@ export function Wizard({ options }: { options: Options }) {
                     shows a monogram in the meantime. */}
               </Board>
 
-              <Board title="Platform" icon="◱" span={4}>
+              <Board title="Platform" span={4}>
                 <Toggle
                   checked={postgres}
                   onChange={setPostgres}
@@ -296,7 +296,7 @@ export function Wizard({ options }: { options: Options }) {
                 </p>
               </Board>
 
-              <Board title="Address" icon="↗" span={4}>
+              <Board title="Address" span={4}>
                 <Segmented
                   value={stage}
                   onChange={setStage}

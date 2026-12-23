@@ -55,7 +55,6 @@ function AppsPage() {
   return (
     <>
       <PageHead
-        fold
         title="Apps"
         // The create flow is a page rather than a dialog: it makes a GitHub
         // round trip per repo it checks, and a checklist you can leave open

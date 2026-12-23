@@ -38,7 +38,7 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
   return (
     <BoardGrid>
       {main === null ? (
-        <Board title="No graphics adapter" icon="▦" span={8}>
+        <Board title="No graphics adapter" span={8}>
           <p className={EMPTY}>
             {t.errors.find((e) => /display adapter/i.test(e)) ??
               'The agent found no display adapter in the registry.'}
@@ -50,7 +50,7 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
       {second !== null ? (
         <GpuBoard g={second} span={4} main={false} />
       ) : (
-        <Board title="One adapter" icon="▦" span={4}>
+        <Board title="One adapter" span={4}>
           <p className={EMPTY}>No second graphics adapter: the processor has none, or it is off.</p>
         </Board>
       )}
@@ -61,7 +61,6 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
           is the same shape of work, not yet done. */}
       <WipBoard
         title="Vendor ships"
-        icon="⇣"
         span={6}
         waits={
           main?.vendor === 'AMD'
@@ -87,7 +86,6 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
           vendor's SDK (ADLX, NVML) or a kernel driver. */}
       <WipBoard
         title="Live"
-        icon="◉"
         span={6}
         waits="Temperature, hotspot, clocks, power and fan need AMD’s ADLX or NVIDIA’s NVML; the agent reads only what Windows itself counts — VRAM and busy — until it carries one."
       >
@@ -104,7 +102,6 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
 
       <Board
         title={runtimes.length === 0 ? 'Runtimes' : `${num(runtimes.length)} runtimes`}
-        icon="⧉"
         span={12}
         aside={<span className={NOTE}>what games load</span>}
       >
@@ -158,7 +155,6 @@ function GpuBoard({ g, span, main }: { g: Telemetry['gpus'][number]; span: 4 | 8
   return (
     <Board
       title={main ? 'The card' : 'Also'}
-      icon="▦"
       span={span}
       aside={
         g.driver_brand !== null ? (

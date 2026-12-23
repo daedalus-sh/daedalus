@@ -115,7 +115,6 @@ function RunsBoard({ f }: { f: N8nFacts }) {
   return (
     <Board
       title="Runs"
-      icon="⟳"
       span={8}
       aside={
         <span className={LIVE}>
@@ -189,12 +188,7 @@ function RunsBoard({ f }: { f: N8nFacts }) {
 function WorkflowsBoard({ f }: { f: N8nFacts }) {
   const { data, total, flows } = f
   return (
-    <Board
-      title="Workflows"
-      icon="panels"
-      span={4}
-      aside={<span className={NOTE}>runs, {total.days}d</span>}
-    >
+    <Board title="Workflows" span={4} aside={<span className={NOTE}>runs, {total.days}d</span>}>
       {flows.length === 0 ? (
         <p className={EMPTY}>{data.note ?? 'nothing has run in the window'}</p>
       ) : (

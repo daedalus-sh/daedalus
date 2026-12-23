@@ -23,7 +23,7 @@ import {
 // brings is that module's page, drawn under the table (D19).
 
 const APP_GRID = cn(
-  'grid items-center gap-x-6 px-5',
+  'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_8rem]',
 )

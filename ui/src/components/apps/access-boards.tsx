@@ -12,11 +12,10 @@ import { EMPTY, FOOT } from '../tokens'
 import { Button } from '../ui/button'
 import { Board } from '../viz'
 import type { AccessData } from './access'
-import { GHOST_BTN } from './shared'
 
 export function CountriesBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Countries" icon="⊕" span={4}>
+    <Board title="Countries" span={4}>
       <Bars
         rows={access.byCountry.map((c) => ({
           key: c.code,
@@ -41,7 +40,7 @@ export function CountriesBoard({ access }: { access: AccessData }) {
 
 export function ClientsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top clients" icon="◉" span={6}>
+    <Board title="Top clients" span={6}>
       <Bars
         rows={access.byClient.map((c) => ({
           key: c.ip,
@@ -66,7 +65,7 @@ export function ClientsBoard({ access }: { access: AccessData }) {
 
 export function PathsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top paths" icon="⇢" span={8}>
+    <Board title="Top paths" span={8}>
       <Bars
         rows={access.byPath.map((p) => ({
           key: `${p.path}-${p.status}`,
@@ -87,7 +86,7 @@ export function PathsBoard({ access }: { access: AccessData }) {
 
 export function AgentsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Top user agents" icon="◇" span={4}>
+    <Board title="Top user agents" span={4}>
       <Bars
         rows={access.byAgent.map((a) => ({
           key: a.key,
@@ -114,10 +113,9 @@ export function RejectsBoard({
     access.recentRejects.length > 0 && (
       <Board
         title="Recent rejected requests"
-        icon="⊘"
         span={12}
         aside={
-          <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+          <Button asChild variant="outline" size="sm">
             <a
               href={`${grafanaUrl}/d/s2-security/security?from=now-${range}&to=now`}
               target="_blank"
@@ -215,10 +213,9 @@ export function GeoPanel({
   return (
     <Board
       title="Where from"
-      icon="🌐"
       span={8}
       aside={
-        <Button asChild variant="outline" size="sm" className={GHOST_BTN}>
+        <Button asChild variant="outline" size="sm">
           <a
             href={`${grafanaUrl}/d/s2-app-access/app-access?var-host=${encodeURIComponent(hostname)}&from=now-${range}&to=now`}
             target="_blank"

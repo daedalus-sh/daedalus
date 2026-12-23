@@ -84,7 +84,6 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
   return (
     <Board
       title="The board"
-      icon="hash"
       span={4}
       aside={
         <span className={NOTE}>
@@ -128,12 +127,7 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
 function FirmwareBoard({ f }: { f: BoardFacts }) {
   const { info, r, newest, verdict } = f
   return (
-    <Board
-      title="Firmware"
-      icon="◈"
-      span={8}
-      aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}
-    >
+    <Board title="Firmware" span={8} aside={<Chip tone={verdict.tone}>{verdict.label}</Chip>}>
       {/* The focal point: where the firmware is, and where the maker is. */}
       <div className="flex flex-col gap-1.5">
         <span className="text-note text-muted-foreground">running → newest</span>
@@ -221,7 +215,7 @@ function FirmwareBoard({ f }: { f: BoardFacts }) {
    title already counts the newer ones, so no row says "newer" — only the
    running one is marked, as the line the rest are measured from. */
 const REL_GRID = cn(
-  'grid items-start gap-x-6 px-5',
+  'grid items-start gap-x-6',
   'grid-cols-[5rem_6rem_minmax(0,1fr)_6rem]',
   '@max-[40rem]/table:grid-cols-[5rem_minmax(0,1fr)_5rem]',
 )

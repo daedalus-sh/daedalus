@@ -16,11 +16,10 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import type { Repo } from '../../lib/apps/replies'
 import { cn } from '../../lib/cn'
+import { BOX } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
-import { GLASS } from '../viz/board'
 import { Cells, Chips, Derivation, REPO_DESC, REPO_NAME } from './repo-row'
-import { GHOST_BTN } from './shared'
 
 /* The picker's boxes, exported for `NewAppSkeleton`: the placeholder borrows
    them rather than approximating them, which is what keeps the reserved space
@@ -35,7 +34,7 @@ export const PICKER_COUNT = 'ml-auto text-note whitespace-nowrap text-muted-fore
 
 /** The frame. The border and the radius sit here rather than on the scroller:
     a mask applied to the bordered element fades the border away with the rows. */
-export const PICKER_BOX = cn(GLASS, 'overflow-hidden [--repo-row-h:2.9rem]')
+export const PICKER_BOX = cn(BOX, 'overflow-hidden [--repo-row-h:2.9rem]')
 
 /* One grid for the whole list rather than one per row. A row-level grid sizes
    its chip column to that row's OWN chips, which is why the description used
@@ -52,7 +51,7 @@ export const PICKER_BOX = cn(GLASS, 'overflow-hidden [--repo-row-h:2.9rem]')
 export const REPO_LIST = cn(
   'grid grid-cols-[minmax(6rem,14rem)_auto_minmax(0,1fr)_auto] gap-x-4 overflow-x-hidden overflow-y-auto pb-6',
   'max-h-[calc(var(--repo-row-h)_*_8_+_1.6rem)] mask-b-from-[calc(100%_-_1.6rem)]',
-  '[&>*+*]:border-hairline [&>*+*]:border-t',
+  '[&>*+*]:border-input [&>*+*]:border-t',
 )
 
 /* Without subgrid the row keeps fixed tracks: the chip column stops sizing
@@ -78,7 +77,7 @@ export const PICKER_HINT = 'mt-2 mb-0 text-note text-muted-foreground'
 
 /* Picked, so the search and the list collapse to the single line they
    produced — the choice is made, and the page below it is the point now. */
-const REPO_PICKED = cn(GLASS, 'flex flex-wrap items-baseline gap-x-3.5 gap-y-2 px-4 py-3')
+const REPO_PICKED = cn(BOX, 'flex flex-wrap items-baseline gap-x-3.5 gap-y-2 px-4 py-3')
 
 export function RepoPicker({
   repos,
@@ -201,7 +200,7 @@ export function RepoPicker({
             type="button"
             variant="outline"
             size="sm"
-            className={cn(GHOST_BTN, 'ml-auto')}
+            className="ml-auto"
             onClick={() => {
               wantsFocus.current = true
               onClear()

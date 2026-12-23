@@ -88,7 +88,7 @@ export function ChainBoard({ chain }: { chain: Chain }) {
   ]
   return (
     <BoardGrid>
-      <Board title="The chain" icon="grid" span={12}>
+      <Board title="The chain" span={12}>
         <div className={STEPS}>
           {steps.map((s, i) => (
             <StepCell key={s.title} step={s} first={i === 0} />

@@ -125,7 +125,7 @@ export function Phones({
                 )
               })}
               {rest.map((p) => (
-                <li key={p.id} className={`${TABLE_ROW} flex flex-col gap-3 px-5 py-3`}>
+                <li key={p.id} className={`${TABLE_ROW} flex flex-col gap-3 py-3`}>
                   <span className="flex min-w-0 flex-col">
                     <span className={CELL_NAME}>{p.name}</span>
                     <span className={CELL_SUB}>

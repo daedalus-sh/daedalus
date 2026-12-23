@@ -52,7 +52,7 @@ export function InfoHint({
         id={id}
         role="tooltip"
         className={cn(
-          'pointer-events-none absolute z-40 rounded-lg border border-hairline bg-popover p-3',
+          'pointer-events-none absolute z-40 rounded-xl bg-popover p-3.5',
           'text-left font-normal text-foreground text-note normal-case',
           'opacity-0 shadow-float transition-opacity duration-100',
           'group-hover/hint:opacity-100 group-focus-visible/hint:opacity-100',

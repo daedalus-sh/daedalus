@@ -86,7 +86,7 @@ export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
               )}
             </Band>
           )}
-          {app !== null && identity !== undefined && <Rows framed rows={appFacts(app, identity)} />}
+          {app !== null && identity !== undefined && <Rows rows={appFacts(app, identity)} />}
         </>
       }
     >
