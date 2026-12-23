@@ -13,7 +13,7 @@ import { ServiceSettingsButton } from '../service-settings'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Dot, Facts, Section } from '../viz'
-import { CannotStop, Others, otherModules } from './other-modules'
+import { CannotStop, nameOf, Others, otherModules } from './other-modules'
 
 // Server › System › Who does what: each job of the server and the one program that does it. A job
 // something cannot do without has no switch. Any other says first what stops with it and what would
@@ -79,7 +79,7 @@ export function Infrastructure({
           </Rows>
         </Section>
         <Others rows={others.filter((m) => !m.structural)} />
-        <CannotStop rows={switches.filter((m) => m.structural)} />
+        <CannotStop rows={switches.filter((m) => m.structural && !(m.id in roles.modules))} />
         {off.length > 0 && (
           <Section title="Turned off" aside={<AllLink to={{ to: '/catalog' }}>Add apps</AllLink>}>
             <Rows label="Turned off">
@@ -95,7 +95,7 @@ export function Infrastructure({
                         icon={Blocks}
                       />
                     }
-                    name={w.owner?.name ?? m.id}
+                    name={nameOf(m.id, w.owner)}
                     what="Nothing of it runs. What it kept is still here"
                     value={m.desired ? 'On after Apply' : null}
                   />
@@ -272,7 +272,7 @@ function Needs({ list }: { list: Need[] }) {
           >
             <Face size={24} owner={w.owner} icon={Blocks} />
             <span className="min-w-0">
-              <span className="font-semibold">{w.owner?.name ?? d.module}</span>
+              <span className="font-semibold">{nameOf(d.module, w.owner)}</span>
               <span className="text-muted-foreground">
                 {d.missing === 'block' ? ' stops without it' : ' goes on without it'}
               </span>

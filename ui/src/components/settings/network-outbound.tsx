@@ -1,27 +1,26 @@
-import { useState } from 'react'
+import { Container, KeyRound } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { num } from '../../lib/format'
+import { dated } from '../../lib/home'
 import type { NetworkDraft, NetworkEdit, NetworkEffective } from '../../lib/operation-types'
 import { saveNetworkEditFn } from '../../server/connectivity'
-import { CELL_QUIET } from '../table'
+import { useCut } from '../cut'
+import { Face, Row, Rows } from '../home/rows'
+import { PageState, SidePanel } from '../parts'
+import { useAddress } from '../server/addresses'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
-import { Mono, NOTE, SECTIONS, Section } from './shared'
+import { Dot, Section } from '../viz'
 
-// Server › Network › Addresses › Outbound (wave 6.6.5): exits, their tenants and the
-// forward proxies, with what a move would restart. Each choice goes into the
-// site draft and reaches site/network.json with the next Apply
-// (core/site/network-edit.ts). Inbound and the section switch are
-// ./network-routes.tsx.
-
-export const ROW =
-  'flex flex-wrap items-center gap-x-3 gap-y-1 border-hairline border-b py-3 last:border-b-0'
+// Server › Network › Addresses › What goes out: the VPNs, who leaves through each, and who may use a
+// proxy. Each choice is a draft and reaches site/network.json with the next Apply.
 
 const SOURCE: Record<string, string> = {
   module: 'its default',
   site: 'site.json',
   network: 'network.json',
-  run: 'this run',
+  run: 'this service',
   app: 'its app',
 }
 export const sourceOf = (s: string) => SOURCE[s] ?? s
@@ -36,251 +35,264 @@ const exitIn = (v: unknown): string | null =>
     ? (v as { exit: string }).exit
     : null
 
-function Edit({
-  edit,
-  label,
-  variant = 'outline',
-}: {
-  edit: NetworkEdit
-  label: string
-  variant?: 'outline' | 'ghost'
-}) {
+function Edit({ edit, label, quiet }: { edit: NetworkEdit; label: string; quiet?: boolean }) {
   const { run, busy, error } = useAction()
   return (
     <>
       <Button
         size="sm"
-        variant={variant}
+        variant={quiet === true ? 'ghost' : 'outline'}
         disabled={busy}
         onClick={() => run(() => saveNetworkEditFn({ data: edit }))}
       >
         {label}
       </Button>
-      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
+      {error !== null && <span className="text-danger-ink text-ui">{error}</span>}
     </>
   )
 }
 
-function AddExit() {
-  const [open, setOpen] = useState(false)
+function Labelled({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the field is what is passed in.
+    <label className="flex flex-col gap-1.5">
+      <span className="font-semibold text-ui">{label}</span>
+      {children}
+      <span className="text-muted-foreground text-note">{hint}</span>
+    </label>
+  )
+}
+
+function AddExit({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [vault, setVault] = useState('')
   const [expiry, setExpiry] = useState('')
   const [reminders, setReminders] = useState('')
   const { run, busy, error } = useAction()
-  if (!open) {
-    return (
-      <li className={ROW}>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Add an exit…
-        </Button>
-      </li>
-    )
-  }
   const dates = reminders
     .split(/[\s,]+/)
     .map((d) => d.trim())
     .filter((d) => d !== '')
   return (
-    <li className={`${ROW} gap-y-2`}>
-      <Input
-        aria-label="Owner container"
-        placeholder="owner container"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        className="w-44"
-      />
-      <Input
-        aria-label="Vault module"
-        placeholder="vault module"
-        value={vault}
-        onChange={(e) => setVault(e.target.value)}
-        className="w-40"
-      />
-      <Input
-        aria-label="Key expiry"
-        placeholder="key expiry YYYY-MM-DD"
-        value={expiry}
-        onChange={(e) => setExpiry(e.target.value)}
-        className="w-44"
-      />
-      <Input
-        aria-label="Reminder dates"
-        placeholder="reminders, before the expiry"
-        value={reminders}
-        onChange={(e) => setReminders(e.target.value)}
-        className="w-56"
-      />
-      <Button
-        size="sm"
-        disabled={busy || name === '' || vault === '' || expiry === '' || dates.length === 0}
-        onClick={() =>
-          run(
-            () =>
-              saveNetworkEditFn({
-                data: { kind: 'addExit', name, vault, keyExpiry: expiry, reminderDates: dates },
-              }),
-            { onDone: () => setOpen(false) },
-          )
-        }
-      >
-        Add to the draft
-      </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
-        Cancel
-      </Button>
-      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
-    </li>
+    <SidePanel
+      title="Add a VPN"
+      state="Starts with the next Apply"
+      onClose={onClose}
+      actions={
+        <>
+          <Button
+            disabled={busy || name === '' || vault === '' || expiry === '' || dates.length === 0}
+            onClick={() =>
+              run(
+                () =>
+                  saveNetworkEditFn({
+                    data: { kind: 'addExit', name, vault, keyExpiry: expiry, reminderDates: dates },
+                  }),
+                { onDone: onClose },
+              )
+            }
+          >
+            Add with the next Apply
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <Labelled label="Container" hint="The one that holds the VPN. It names it, too.">
+        <Input value={name} onChange={(e) => setName(e.target.value)} />
+      </Labelled>
+      <Labelled label="Its secret" hint="The folder under site/vault/modules with its key.">
+        <Input value={vault} onChange={(e) => setVault(e.target.value)} />
+      </Labelled>
+      <Labelled label="The key ends on" hint="Year, month, day: 2027-04-03">
+        <Input value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+      </Labelled>
+      <Labelled label="Remind on" hint="One or more days before that, with a comma between.">
+        <Input value={reminders} onChange={(e) => setReminders(e.target.value)} />
+      </Labelled>
+      {error !== null && <p className="m-0 text-danger-ink text-ui">{error}</p>}
+    </SidePanel>
   )
 }
 
 export function Outbound({ net, draft }: { net: NetworkEffective; draft: NetworkDraft }) {
+  const [adding, setAdding] = useState(false)
+  const who = useAddress()
+  const called = (id: string) => who(id).owner?.name ?? id
   const desired = draft.desired
   const exits = [...new Set([...Object.keys(net.exits), ...Object.keys(desired.exits)])].sort()
-  const runs = Object.keys(net.runs).sort()
-  const proxies = Object.keys(net.proxies).sort()
+  const runs = useCut(Object.entries(net.runs).sort(), 14)
+  const proxies = Object.entries(net.proxies).sort()
   return (
-    <div className={SECTIONS}>
+    <div className="flex flex-col gap-11">
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={exits.length === 0 ? 'off' : 'ok'} />
+          {exits.length === 0
+            ? 'No VPN for going out'
+            : `${num(Object.keys(net.runs).length)} go out through ${num(exits.length)} ${exits.length === 1 ? 'VPN' : 'VPNs'}`}
+        </span>
+      </PageState>
       {(draft.changes.length > 0 || draft.blocked !== null) && (
-        <p className={NOTE}>
-          {draft.blocked ?? `In the draft, for the next Apply: ${draft.changes.join('; ')}.`}
+        <p className="m-0 text-ui text-warning-ink">
+          {draft.blocked ?? `With the next Apply: ${draft.changes.join('; ')}.`}
         </p>
       )}
       <Section
-        title="Exits"
-        description="The VPNs containers leave through, and who rides each."
-        body={
-          <ul className="m-0 list-none p-0">
-            {exits.length === 0 && <li className={ROW}>No exit on this box.</li>}
+        title="VPNs"
+        aside={
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            Add a VPN…
+          </Button>
+        }
+      >
+        <div>
+          {exits.length === 0 && (
+            <p className="m-0 text-muted-foreground text-ui">Nothing goes out through a VPN.</p>
+          )}
+          <Rows label="VPNs">
             {exits.map((id) => {
               const e = net.exits[id]
               const kept = id in desired.exits
+              const free = e === undefined || e.tenants.length === 0
+              const ends = e?.keyExpiry ?? null
               return (
-                <li key={id} className={ROW}>
-                  <Mono className="text-foreground">{id}</Mono>
-                  {e === undefined && <Chip tone="warn">added after Apply</Chip>}
-                  {e !== undefined && !kept && <Chip tone="warn">removed after Apply</Chip>}
-                  {e?.keyExpiry != null && <Chip tone="muted">key until {e.keyExpiry}</Chip>}
-                  <span className={CELL_QUIET}>
-                    {e === undefined || e.tenants.length === 0 ? 'no tenant' : e.tenants.join(', ')}
-                  </span>
-                  {kept && (e === undefined || e.tenants.length === 0) && (
-                    <span className="ml-auto">
-                      <Edit
-                        edit={{ kind: 'removeExit', name: id }}
-                        label="Remove"
-                        variant="ghost"
-                      />
-                    </span>
-                  )}
-                </li>
+                <Row
+                  key={id}
+                  face={<Face icon={KeyRound} />}
+                  name={id}
+                  what={[
+                    free ? 'Nobody goes out through it' : `For ${num(e.tenants.length)}`,
+                    ...(ends === null ? [] : [`its key ends ${dated(ends)}`]),
+                  ].join(', ')}
+                  {...(free ? {} : { more: e.tenants.map(called).join(', ') })}
+                  value={
+                    e === undefined ? (
+                      <span className="text-warning-ink">Added with the next Apply</span>
+                    ) : !kept ? (
+                      <span className="text-warning-ink">Removed with the next Apply</span>
+                    ) : free ? (
+                      <Edit edit={{ kind: 'removeExit', name: id }} label="Remove" quiet />
+                    ) : null
+                  }
+                />
               )
             })}
-            <AddExit />
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          Each exit is one VPN config in the vault, named by the container that owns it; its module
-          declares which containers may use it. Moving the owner restarts every tenant. An exit
-          still carrying a container cannot be removed.
-        </p>
+          </Rows>
+          <p className="explain">
+            Each VPN is one key in the vault, named after the container that holds it. What may go
+            out through it is said by its module. Moving that container restarts everything in it. A
+            VPN that something still uses cannot be removed.
+          </p>
+        </div>
       </Section>
-      <Section
-        title="What leaves through them"
-        description="Each container on an exit, the exits it may move to, and what a move restarts."
-        body={
-          <ul className="m-0 list-none p-0">
-            {runs.map((id) => {
-              const r = net.runs[id]
-              if (r === undefined) return null
+
+      <Section title="What goes out through them" aside={num(Object.keys(net.runs).length)}>
+        <div>
+          <Rows label="What goes out through a VPN">
+            {runs.shown.map(([id, r]) => {
               const drafted = pick(desired.overrides, 'runs', id)
-              const pinnedHere = exitIn(drafted)
-              const after = pinnedHere ?? (r.source === 'run' ? null : r.exit)
+              const pinned = exitIn(drafted)
+              const after = pinned ?? (r.source === 'run' ? null : r.exit)
               const moved = after !== null ? after !== r.exit : r.source === 'run'
               const others = r.eligible.filter((x) => x !== (after ?? r.exit))
+              const restarts = others
+                .filter((x) => (r.restartByExit[x] ?? []).length > 0)
+                .map((x) => `To ${x} also restarts ${(r.restartByExit[x] ?? []).join(', ')}`)
+              const more = [
+                ...(moved ? [`${after ?? 'Its default'} with the next Apply`] : []),
+                ...restarts,
+              ]
               return (
-                <li key={id} className={ROW}>
-                  <Mono className="text-foreground">{id}</Mono>
-                  <Chip tone="muted">{r.exit}</Chip>
-                  <span className={CELL_QUIET}>from {sourceOf(r.source)}</span>
-                  {moved && (
-                    <Chip tone="warn">{after === null ? 'its default' : after} after Apply</Chip>
-                  )}
-                  <span className={CELL_QUIET}>
-                    {r.eligible.length <= 1
-                      ? 'pinned'
-                      : others
-                          .map((x) => {
-                            const also = r.restartByExit[x] ?? []
-                            return also.length === 0 ? x : `${x} (restarts ${also.join(', ')})`
-                          })
-                          .join('; ')}
-                  </span>
-                  <span className="ml-auto flex flex-wrap gap-2">
-                    {r.eligible.length > 1 &&
-                      others.map((x) => (
-                        <Edit key={x} edit={{ kind: 'run', id, exit: x }} label={`Move to ${x}`} />
-                      ))}
-                    {drafted !== undefined && (
-                      <Edit
-                        edit={{ kind: 'run', id, exit: null }}
-                        label="Back to its default"
-                        variant="ghost"
-                      />
-                    )}
-                  </span>
-                </li>
+                <Row
+                  key={id}
+                  face={<Face owner={who(id).owner} icon={Container} />}
+                  name={called(id)}
+                  what={
+                    r.source === 'module'
+                      ? `Through ${r.exit}`
+                      : `Through ${r.exit}, set in ${sourceOf(r.source)}`
+                  }
+                  {...(more.length === 0 ? {} : { more: more.join('. ') })}
+                  value={
+                    r.eligible.length <= 1 && drafted === undefined ? (
+                      'Always'
+                    ) : (
+                      <>
+                        {r.eligible.length > 1 &&
+                          others.map((x) => (
+                            <Edit
+                              key={x}
+                              edit={{ kind: 'run', id, exit: x }}
+                              label={`Move to ${x}`}
+                            />
+                          ))}
+                        {drafted !== undefined && (
+                          <Edit
+                            edit={{ kind: 'run', id, exit: null }}
+                            label="Back to its default"
+                            quiet
+                          />
+                        )}
+                      </>
+                    )
+                  }
+                />
               )
             })}
-          </ul>
-        }
-      />
-      <Section
-        title="Forward proxies"
-        description="The approved forward proxy each direct client may use."
-        body={
-          <ul className="m-0 list-none p-0">
-            {proxies.length === 0 && <li className={ROW}>No client on this box may use one.</li>}
-            {proxies.map((id) => {
-              const p = net.proxies[id]
-              if (p === undefined) return null
+          </Rows>
+          {runs.more}
+          <p className="explain">
+            Always means its module allows this one VPN and no other, so it cannot be moved here.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Through a proxy">
+        <div>
+          {proxies.length === 0 && (
+            <p className="m-0 text-muted-foreground text-ui">No service here may use one.</p>
+          )}
+          <Rows label="Through a proxy">
+            {proxies.map(([id, p]) => {
               const drafted = pick(desired.overrides, 'proxies', id)
               const after = typeof drafted === 'string' ? drafted : null
               return (
-                <li key={id} className={ROW}>
-                  <Mono className="text-foreground">{id}</Mono>
-                  <Chip tone={p.selected === null ? 'muted' : 'info'}>
-                    {p.selected ?? 'direct'}
-                  </Chip>
-                  {after !== p.selected && <Chip tone="warn">{after ?? 'direct'} after Apply</Chip>}
-                  <span className={CELL_QUIET}>approved: {p.allowed.join(', ')}</span>
-                  <span className="ml-auto flex flex-wrap gap-2">
-                    {p.allowed
-                      .filter((x) => x !== after)
-                      .map((x) => (
-                        <Edit key={x} edit={{ kind: 'proxy', id, peer: x }} label={`Use ${x}`} />
-                      ))}
-                    {after !== null && (
-                      <Edit
-                        edit={{ kind: 'proxy', id, peer: null }}
-                        label="Clear"
-                        variant="ghost"
-                      />
-                    )}
-                  </span>
-                </li>
+                <Row
+                  key={id}
+                  face={<Face owner={who(id).owner} icon={Container} />}
+                  name={called(id)}
+                  what={p.selected === null ? 'Goes out directly' : `Through ${p.selected}`}
+                  more={
+                    after !== p.selected
+                      ? `${after ?? 'Directly'} with the next Apply`
+                      : `It may use ${p.allowed.join(', ')}`
+                  }
+                  value={
+                    <>
+                      {p.allowed
+                        .filter((x) => x !== after)
+                        .map((x) => (
+                          <Edit key={x} edit={{ kind: 'proxy', id, peer: x }} label={`Use ${x}`} />
+                        ))}
+                      {after !== null && (
+                        <Edit edit={{ kind: 'proxy', id, peer: null }} label="Go directly" quiet />
+                      )}
+                    </>
+                  }
+                />
               )
             })}
-          </ul>
-        }
-      >
-        <p className={NOTE}>
-          Each choice goes into the draft and reaches network.json with the next Apply, which
-          rebuilds and restarts what it names. A container that leaves through a VPN exit takes no
-          forward proxy.
-        </p>
+          </Rows>
+          <p className="explain">
+            A choice waits for the next Apply, which restarts what it names. What goes out through a
+            VPN takes no proxy.
+          </p>
+        </div>
       </Section>
+      {adding && <AddExit onClose={() => setAdding(false)} />}
     </div>
   )
 }

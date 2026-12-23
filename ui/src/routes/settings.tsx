@@ -1,12 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { later } from '../components/later'
 
 import { Measure } from '../components/page'
+import { ServerPage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
 import type { GithubCallbackNotice } from '../core/settings/types'
 import { known } from '../lib/known'
+import { placeOf } from '../lib/places'
 import { SETTINGS_TABS, type SettingsTab } from '../lib/settings-tabs'
 import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
@@ -197,13 +200,28 @@ function SettingsPage() {
 
   return (
     <>
-      <PlaceHead page={`settings:${tab}`} />
-      <Measure className="flex flex-col gap-5 pb-24">
+      <Head page={`settings:${tab}`}>
         {/* One place for the bytes an Apply would write, whichever tab the
             edit was made on — the tabs show fields, this shows the file. */}
         <SiteDiff edit={edit} />
         <SettingsTabBody tab={tab} section={search.section} data={data} github={github} />
-      </Measure>
+      </Head>
+    </>
+  )
+}
+
+/** Two of these tabs are pages of the Server place, with its head and its width. */
+function Head({ page, children }: { page: string; children: ReactNode }) {
+  if (placeOf(page)[0].id === 'server')
+    return (
+      <ServerPage page={page} parts={false}>
+        {children}
+      </ServerPage>
+    )
+  return (
+    <>
+      <PlaceHead page={page} />
+      <Measure className="flex flex-col gap-5 pb-24">{children}</Measure>
     </>
   )
 }

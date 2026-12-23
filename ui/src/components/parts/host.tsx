@@ -44,7 +44,7 @@ export function StateSlot() {
   return (
     <span
       ref={useSlot('state')}
-      className="inline-flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden not-empty:after:text-faint not-empty:after:content-['·']"
+      className="inline-flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden not-empty:not-last:after:text-faint not-empty:not-last:after:content-['·']"
     />
   )
 }

@@ -1,4 +1,5 @@
 import { Blocks } from 'lucide-react'
+import type { Owner } from '../../host/controller/generated'
 import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { useShown } from '../../lib/shown'
@@ -16,9 +17,21 @@ export function otherModules(rows: ModuleSwitch[], covered: ReadonlySet<string>)
   return rows.filter((m) => !covered.has(m.id))
 }
 
-/** An id as a name, for what has no better one. */
-const words = (id: string): string => {
-  const s = id.replace(/-/g, ' ').replace(/\bmcp\b/, 'for Claude')
+/** What an id alone does not say well. */
+const NAMES: Record<string, string> = {
+  aoe: 'Age of Empires',
+  n8n: 'n8n',
+}
+
+/** A module as a name: its own, and for one that is only an id, the id as words. */
+export function nameOf(id: string, owner: Owner | null): string {
+  const known = NAMES[id]
+  if (known !== undefined) return known
+  if (owner !== null && owner.name !== id) return owner.name
+  const s = id
+    .replace(/-/g, ' ')
+    .replace(/\bmcp\b/, 'for Claude')
+    .replace(/\bvpn\b/, 'VPN')
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
@@ -48,7 +61,7 @@ function Other({ m }: { m: ModuleSwitch }) {
   const who = useAddress()(m.id)
   const { run, busy, error } = useAction()
   const [on, show] = useShown(m.desired, busy, error !== null)
-  const name = who.owner?.name ?? words(m.id)
+  const name = nameOf(m.id, who.owner)
   const at =
     m.hostnames.length > 0
       ? m.hostnames.join(', ')
@@ -99,7 +112,7 @@ export function CannotStop({ rows }: { rows: ModuleSwitch[] }) {
               <Row
                 key={m.id}
                 face={<Face owner={w.owner} icon={Blocks} />}
-                name={w.owner?.name ?? words(m.id)}
+                name={nameOf(m.id, w.owner)}
                 what={why.charAt(0).toUpperCase() + why.slice(1)}
                 value={<ServiceSettingsButton ids={[m.id]} size="xs" />}
               />

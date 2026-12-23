@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// `structuralWhy`: a module's own sentence, or the one for a module with none.
-const STRUCTURAL: &str = "a running box cannot do without it";
+const STRUCTURAL: &str = "the server cannot do without it";
 
 /// A hostname's override: `{ label, public }`, each null for the host's word.
 #[derive(Clone, Debug, Default, PartialEq)]
