@@ -28,10 +28,10 @@ struct Export {
 
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Data {
-    roles: BTreeMap<String, Role>,
+pub(super) struct Data {
+    pub(super) roles: BTreeMap<String, Role>,
     modules: BTreeMap<String, Provider>,
-    accounts: BTreeMap<String, Account>,
+    pub(super) accounts: BTreeMap<String, Account>,
 }
 
 /// One need on a role or a module: who has it, and what it does without it.
@@ -49,9 +49,9 @@ struct Need {
 
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Role {
+pub(super) struct Role {
     candidates: Vec<String>,
-    provider: Option<String>,
+    pub(super) provider: Option<String>,
     required: bool,
     consumers: Vec<Need>,
 }
@@ -76,10 +76,10 @@ struct Provider {
 
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Account {
-    label: String,
+pub(super) struct Account {
+    pub(super) label: String,
     settings: Option<String>,
-    users: Vec<String>,
+    pub(super) users: Vec<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -93,7 +93,7 @@ struct AccountsOut<'a> {
     accounts: &'a BTreeMap<String, Account>,
 }
 
-async fn read(ctx: &Context) -> Result<Data, OpError> {
+pub(super) async fn read(ctx: &Context) -> Result<Data, OpError> {
     let path = ctx
         .export
         .as_ref()

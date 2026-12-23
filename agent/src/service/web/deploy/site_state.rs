@@ -12,7 +12,7 @@ mod integrations;
 pub(in crate::service::web) use box_settings::relay_host;
 pub(super) use box_settings::{site as site_identity, snapshot as timed_snapshot};
 pub(in crate::service::web) use integrations::{
-    integration_status, invalidate as invalidate_integrations,
+    integration_status, invalidate as invalidate_integrations, token_ends, TokenEnd,
 };
 
 const STATUS: &[&str] = &[

@@ -33,6 +33,7 @@ export type {
   Command,
   CommandOk,
   CopyList,
+  EndingList,
   Methods,
   RunList,
   SessionAction,

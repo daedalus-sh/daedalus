@@ -24,7 +24,7 @@ mod digest;
 mod door;
 pub(in crate::service::web) use door::plan;
 pub(super) mod gate;
-mod ops;
+pub(super) mod ops;
 /// The phone adapter's Overview: the alert counts (`loadAlerts`).
 pub(super) use ops::alert_counts;
 mod pending;

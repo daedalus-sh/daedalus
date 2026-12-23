@@ -112,6 +112,7 @@ nonisolated enum PageAction {
         "roles.list",
         "runs.activity",
         "runs.copies",
+        "runs.dates",
         "runs.list",
         "settings.box_settings",
         "settings.discard_github_pending_apply",

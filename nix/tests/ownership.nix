@@ -34,6 +34,7 @@ let
     };
     config = {
       fleet.apps.notes = { };
+      fleet.site.moduleVault = ./fixtures/vault;
       virtualisation.oci-containers.containers = {
         web = { };
         app-notes = { };
@@ -95,5 +96,11 @@ assert
     app-notes = "app:notes";
   };
 assert out.afterDeploy == [ "app-notes-deploy" ];
+# A folder of keys no module owns is the control plane's; a file is not one.
+assert
+  out.keys == [
+    "daedalus"
+    "module:web"
+  ];
 assert out.names == { web = "Web"; };
 true

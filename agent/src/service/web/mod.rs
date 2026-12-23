@@ -9,6 +9,7 @@ pub(crate) mod copies;
 pub(super) mod daily;
 pub(in crate::service) mod deploy;
 pub(in crate::service) use deploy::hook::Inputs as WebhookInputs;
+pub(crate) mod ends;
 mod feeds;
 pub(super) mod frames;
 pub(in crate::service) mod games;

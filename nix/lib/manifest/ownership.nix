@@ -231,6 +231,21 @@ in
   inherit writes needs;
   state = known (entries (options.fleet.statePaths or { }));
   databases = known (entries (options.fleet.appDatabases or { }));
+  # The modules somebody handed keys to: their vault folders. Never a key or its
+  # file, only whose they are.
+  keys =
+    let
+      vault = config.fleet.site.moduleVault or null;
+      held = lib.filterAttrs (_: type: type == "directory") (builtins.readDir vault);
+    in
+    if vault == null || !builtins.pathExists vault then
+      [ ]
+    else
+      lib.unique (
+        map (id: if id != "daedalus" && definitions ? ${id} then "module:${id}" else "daedalus") (
+          lib.attrNames held
+        )
+      );
   # Names as a person knows them.
   names = lib.mapAttrs (_: def: def.name) (lib.filterAttrs (_: def: def ? name) definitions);
 }

@@ -4,6 +4,7 @@ import type {
   Activity,
   ActivityAsk,
   CopyList,
+  EndingList,
   RunList,
 } from '../lib/operation-types'
 
@@ -16,6 +17,11 @@ export const fetchCopies = operation<
   undefined,
   CopyList
 >('runs.copies', 'R')
+
+export const fetchDates = operation<
+  undefined,
+  EndingList
+>('runs.dates', 'R')
 
 export const fetchRuns = operation<
   undefined,

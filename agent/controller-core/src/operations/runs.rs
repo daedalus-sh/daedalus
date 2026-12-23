@@ -14,4 +14,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("ActivityAsk")
         .answers("Activity")
         .browser("runs", "fetchActivity"),
+    // What ends: the domain, certificates, keys and tokens.
+    read("runs.dates", Owner)
+        .answers("EndingList")
+        .browser("runs", "fetchDates"),
 ];

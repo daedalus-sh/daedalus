@@ -123,6 +123,9 @@ pub(super) struct Ownership {
     containers: BTreeMap<String, String>,
     after_deploy: BTreeSet<String>,
     names: BTreeMap<String, String>,
+    /// The modules somebody handed keys to.
+    #[serde(default)]
+    pub(super) keys: Vec<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -426,6 +429,7 @@ pub(super) mod tests {
                     "containers": {"web": "module:web", "app-notes": "app:notes", "chat": "module:chat"},
                     "afterDeploy": ["app-notes-deploy"],
                     "names": {"web": "Web"},
+                    "keys": ["module:web", "module:chat"],
                 },
             }))
             .unwrap(),

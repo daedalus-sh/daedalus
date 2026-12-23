@@ -63,11 +63,13 @@ fn socket(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
 }
-fn time() -> Option<Daily> {
+pub(in crate::service::web) fn time() -> Option<Daily> {
     Daily::now((now_ms() / 1000.0) as u64)
 }
 /// One fixed summary from the metrics reader; `None` is a failed read.
-async fn summary(q: Summary) -> Option<daedalus_queries::summary::Projection> {
+pub(in crate::service::web) async fn summary(
+    q: Summary,
+) -> Option<daedalus_queries::summary::Projection> {
     let body = read_fixed(socket("DAEDALUS_METRICS_SOCKET")?, q.encode(), LIMIT)
         .await
         .ok()?;

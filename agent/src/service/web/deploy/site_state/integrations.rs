@@ -371,6 +371,32 @@ async fn checks() -> (String, J, J) {
     (when, cf, v)
 }
 
+/// What the issuer of a token says of its end.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::service::web) enum TokenEnd {
+    /// It has one, as RFC 3339, or none.
+    Said(Option<String>),
+    /// It was not said, and why when that is known.
+    Unsaid(Option<String>),
+}
+fn end_of(check: &J) -> TokenEnd {
+    let v: Value = serde_json::from_str(&check.compact()).unwrap_or_default();
+    let (token, text) = (&v["token"], |v: &Value| v.as_str().map(str::to_owned));
+    if token["ok"] == true {
+        TokenEnd::Said(text(&token["value"]["expiresOn"]))
+    } else {
+        TokenEnd::Unsaid(text(&token["reason"]))
+    }
+}
+/// By account (nix/lib/manifest/accounts.nix), from the checks above.
+pub(in crate::service::web) async fn token_ends() -> [(&'static str, TokenEnd); 2] {
+    let (_, cloudflare, vercel) = checks().await;
+    [
+        ("cloudflare", end_of(&cloudflare)),
+        ("vercel", end_of(&vercel)),
+    ]
+}
+
 /// `integrationStatus`, as the app answers it.
 pub(in crate::service::web) async fn integration_status() -> String {
     let fresh = tokio::task::spawn_blocking(|| {

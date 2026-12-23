@@ -284,7 +284,7 @@ impl Who {
 // ── Settings › Developer's three (settings.rs) ──────────────────────────────
 
 /// Every row, newest first.
-pub(super) async fn list() -> Result<Vec<Token>, ()> {
+pub(in crate::service::web) async fn list() -> Result<Vec<Token>, ()> {
     with_store(|store| store.mcp_list()).await
 }
 /// Store a minted row; its id and digest are already chosen.
