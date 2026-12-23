@@ -1,12 +1,15 @@
+import { Link, useRouterState } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { client } from '../lib/client'
-import { thisDevice } from '../lib/client/device'
-import { type Link, useLink } from '../lib/client/link'
+import { hasOwnPage, thisDevice } from '../lib/client/device'
+import { type Link as ServerLink, useLink } from '../lib/client/link'
 import type { Trouble } from '../lib/client/types'
 import { WAITS_ID } from '../lib/client/waits'
+import { cn } from '../lib/cn'
 import { look } from '../lib/operation'
-import { Held } from './held'
+import { Held, UNDER_TOP } from './held'
 import { OwnTheme, THIS_COMPUTER } from './this-computer/frame'
+import { useOwn } from './this-computer/own'
 import { Button } from './ui/button'
 
 // What the app says when the server is not there: one notice above the page
@@ -62,11 +65,14 @@ export function ConnectionNotice() {
 
 function useNotice(): ReactNode {
   const link = useLink()
+  const own = useOwn()
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), CONNECTING_MS)
     return () => clearTimeout(t)
   }, [])
+  // Not let in is no fault of the connection: its page says what to do.
+  if (client.computer !== null && own?.letIn === false) return null
   if (link.at === 'updated') return <Notice words={UPDATED} link={link} />
   if (link.at === 'away') return <Notice words={troubleWords(link.trouble)} link={link} />
   if (link.at === 'opening' && slow)
@@ -76,13 +82,17 @@ function useNotice(): ReactNode {
   return null
 }
 
-function Notice({ words, link }: { words: Words; link: Link }) {
-  const own = client.computer !== null || client.phone !== null
+function Notice({ words, link }: { words: Words; link: ServerLink }) {
+  const own = hasOwnPage
+  const here = useRouterState({ select: (s) => s.location.pathname === THIS_COMPUTER })
   return (
     <div
       role="status"
       data-connection={link.trouble ?? link.at}
-      className="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]"
+      className={cn(
+        'sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(env(safe-area-inset-top)+3.5rem)]',
+        UNDER_TOP,
+      )}
     >
       <div className="min-w-0 flex-1 basis-56">
         <p className="m-0 text-foreground [font-weight:560]">
@@ -90,7 +100,7 @@ function Notice({ words, link }: { words: Words; link: Link }) {
           {link.asOf !== null && link.at !== 'updated' && (
             <span className="whitespace-nowrap text-muted-foreground [font-weight:400]">
               {' '}
-              · As of {asOfText(link.asOf)}
+              As of {asOfText(link.asOf)}
             </span>
           )}
         </p>
@@ -104,9 +114,9 @@ function Notice({ words, link }: { words: Words; link: Link }) {
           Reload
         </Button>
       )}
-      {link.at === 'away' && own && (
+      {link.at === 'away' && own && !here && (
         <Button asChild size="sm" variant="outline">
-          <a href={THIS_COMPUTER}>{thisDevice()}</a>
+          <Link to={THIS_COMPUTER}>{thisDevice()}</Link>
         </Button>
       )}
     </div>
@@ -116,7 +126,6 @@ function Notice({ words, link }: { words: Words; link: Link }) {
 /** The whole window, when there is nothing of the server's to show. */
 export function NothingYet({ failure }: { failure: string | null }) {
   const link = useLink()
-  const own = client.computer !== null || client.phone !== null
   const removed = link.trouble === 'removed'
   const words: Words =
     failure !== null
@@ -169,7 +178,7 @@ export function NothingYet({ failure }: { failure: string | null }) {
               </Button>
             )
           )}
-          {link.at === 'away' && !removed && own && (
+          {link.at === 'away' && !removed && hasOwnPage && (
             <Button asChild size="lg" variant="outline">
               <a href={THIS_COMPUTER}>{thisDevice()}</a>
             </Button>

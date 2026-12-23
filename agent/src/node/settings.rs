@@ -15,7 +15,7 @@
 //! for in one direction only: OFF goes over the link like the others; ON
 //! grants a shell on the box, so it is an admin's, in the browser — the
 //! service sends nothing and answers the page to open
-//! (`<app_url>/settings?tab=machines&node=<id>&santree=on`), where the
+//! (`<app_url>/devices/<id>?tab=settings&santree=on`), where the
 //! admin checks this machine and its key on a consent page and confirms.
 //! The policy event that follows is the answer.
 //!
@@ -411,7 +411,7 @@ pub struct View {
 /// `app_url` (enroll.rs `app_url`'s form: https, no trailing slash).
 pub fn confirm_url(app_url: &str, node: &str) -> String {
     format!(
-        "{}/settings?tab=machines&node={node}&santree=on",
+        "{}/devices/{node}?tab=settings&santree=on",
         app_url.trim_end_matches('/')
     )
 }
@@ -627,7 +627,7 @@ mod tests {
     fn the_confirm_url() {
         assert_eq!(
             confirm_url("https://daedalus-app.example.org", "0123456789abcdef"),
-            "https://daedalus-app.example.org/settings?tab=machines&node=0123456789abcdef&santree=on"
+            "https://daedalus-app.example.org/devices/0123456789abcdef?tab=settings&santree=on"
         );
     }
 }

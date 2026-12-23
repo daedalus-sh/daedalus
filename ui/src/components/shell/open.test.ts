@@ -58,11 +58,13 @@ describe('what is open', () => {
     ])
   })
 
-  it('opens a machine with the pages its system has', () => {
-    const at: At = { kind: 'machine', id: '0', name: 'laptop', os: 'macos', tab: 'macos' }
-    expect(open(at)).toMatchObject({ title: 'macOS', root: false })
+  it('opens a device with the pages it has', () => {
+    const at: At = { kind: 'device', id: '0', name: 'laptop', os: 'macos', tab: 'machine' }
+    expect(open(at)).toMatchObject({ title: 'Machine', root: false })
     expect(up(at)).toEqual(['Devices', 'laptop'])
-    expect(open(at).thing?.rows.map((r) => r.label)).not.toContain('Graphics')
+    expect(open(at).thing?.rows.map((r) => r.label)).not.toContain('Log')
+    // The one the app runs on has its log too, at its own address.
+    expect(open({ ...at, id: null }).thing?.rows.map((r) => r.label)).toContain('Log')
   })
 })
 
@@ -77,6 +79,15 @@ describe('the open page, as the router says it', () => {
     expect(at('/')).toEqual(page('/'))
     expect(at('/settings')).toEqual(page('settings:general'))
     expect(at('/apps/', { search: { tab: 'builder' } })).toEqual(page('apps:builder'))
+    expect(
+      at('/devices/$id', { params: { id: '0' }, loaderData: { name: 'pc', os: 'windows' } }),
+    ).toEqual({
+      kind: 'device',
+      id: '0',
+      name: 'pc',
+      os: 'windows',
+      tab: 'overview',
+    })
     expect(
       at('/c/$category', { params: { category: 'media' }, loaderData: { tab: 'ryot' } }),
     ).toEqual(page('media/ryot'))

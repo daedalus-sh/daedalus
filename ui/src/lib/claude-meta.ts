@@ -325,7 +325,7 @@ export function factGroups(row: RowShape, now: number): FactGroup[] {
     out.push({
       key: 'size',
       icon: 'size',
-      text: big.join(' · '),
+      text: big.join(', '),
       detail:
         turns === null
           ? null
@@ -352,7 +352,7 @@ export function factGroups(row: RowShape, now: number): FactGroup[] {
     out.push({
       key: 'time',
       icon: 'time',
-      text: parts.join(' · '),
+      text: parts.join(', '),
       detail:
         clock === null
           ? 'first record to last, then how long since the last write'
@@ -377,7 +377,7 @@ export function factGroups(row: RowShape, now: number): FactGroup[] {
       out.push({
         key: 'proc',
         icon: null,
-        text: bits.join(' · '),
+        text: bits.join(', '),
         detail: 'the session process: how long it has been running, its RSS and its CPU time',
         secondary: true,
       })
@@ -394,7 +394,7 @@ export function factGroups(row: RowShape, now: number): FactGroup[] {
     counted(meta.subagents, 'subagents'),
   ].filter((p) => p !== null)
   if (extras.length > 0) {
-    out.push({ key: 'extras', icon: null, text: extras.join(' · '), detail: null, secondary: true })
+    out.push({ key: 'extras', icon: null, text: extras.join(', '), detail: null, secondary: true })
   }
 
   // What it cost. Published for a small minority of transcripts and never
@@ -409,7 +409,7 @@ export function factGroups(row: RowShape, now: number): FactGroup[] {
       out.push({
         key: 'cost',
         icon: null,
-        text: bits.join(' · '),
+        text: bits.join(', '),
         detail: 'from the transcript’s own cost-state record, which most do not carry',
         secondary: true,
       })

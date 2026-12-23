@@ -1401,7 +1401,7 @@ groups:
       # rename is not a second machine). The price: a machine revoked or
       # forgotten reads as down until its day of history runs out. The
       # `unless` drops a machine whose "Alert when disconnected" is off
-      # (Settings › Machines): the controller serves that switch as
+      # (Devices): the controller serves that switch as
       # `daedalus_agent_link_alert` for every approved machine, hello or
       # not, so it holds after a restart too. The
       # controller itself down is Scrape Target Down above. noDataState OK:
@@ -1453,7 +1453,7 @@ groups:
       # answers and calls itself healthy — its health document reports
       # per-backend state, so a server whose backends all died answers 200
       # and still reads 0 here. `offered="1"` limits it to what the app
-      # offers (Settings › Machines); a Lemonade installed and not offered
+      # offers (Devices); a Lemonade installed and not offered
       # never fires. A gateway in front stays green while returning errors,
       # so without this an outage surfaces as "the chat is broken". Replaces
       # the gatus probe that dialled the machine from the box. noDataState
@@ -1552,7 +1552,7 @@ groups:
       # A change to a machine whose outcome nobody knows. Settled `unknown`
       # it is never sent again and never settles by itself, so it is mailed
       # once, for the hour after it happened (the count only grows, and the
-      # list stays on Settings › Machines); one still waiting for evidence is
+      # list stays on Devices); one still waiting for evidence is
       # mailed only once it has waited 10 minutes. noDataState OK: the filter
       # leaves no series while there is nothing to say.
       - uid: machine-write-in-doubt-1
@@ -1591,7 +1591,7 @@ groups:
         execErrState: OK
         for: 10m
         annotations:
-          description: The controller sent a change to a machine and cannot tell whether it took effect. It will not send it again. Settings › Machines lists it with what was asked; look at the machine and repeat the change if it is missing.
+          description: The controller sent a change to a machine and cannot tell whether it took effect. It will not send it again. Devices lists it with what was asked; look at the machine and repeat the change if it is missing.
           summary: A change to a machine may or may not have happened
         labels:
           severity: warning

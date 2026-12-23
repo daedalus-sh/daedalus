@@ -66,14 +66,14 @@ describe('factGroups', () => {
 
   it('groups the turn count and the file size into one fact', () => {
     const g = byKey(row({ sizeBytes: 6_985_123, meta: meta({ exchanges: 37, replies: 587 }) }))
-    expect(g.size).toBe('37 exchanges · 6.7 MB')
+    expect(g.size).toBe('37 exchanges, 6.7 MB')
   })
 
   it('groups the span and the idle time into one story', () => {
     const g = byKey(
       row({ modifiedAt: NOW - 4 * 86_400_000, meta: meta({ spanMs: 3 * 3_600_000 }) }),
     )
-    expect(g.time).toBe('3h · idle 4d')
+    expect(g.time).toBe('3h, idle 4d')
   })
 
   // ── the three real shapes ───────────────────────────────────────────────
@@ -104,7 +104,7 @@ describe('factGroups', () => {
     const g = byKey(r)
     expect(promptLine(r.meta)).toBeNull()
     expect(g.where).toBe('/etc/nixos on main')
-    expect(g.size).toBe('2 exchanges · 2.7 KB')
+    expect(g.size).toBe('2 exchanges, 2.7 KB')
     expect(g.cli).toBe('v2.1.260')
     expect(g.cost).toBeUndefined()
     // Four zero counts and not one of them drawn.
@@ -151,7 +151,7 @@ describe('factGroups', () => {
     })
     const g = byKey(r)
     expect(g.where).toBe('/etc/nixos? on main')
-    expect(g.size).toBe('9 exchanges · 21 MB')
+    expect(g.size).toBe('9 exchanges, 21 MB')
     expect(g.cli).toBe('v2.1.259')
   })
 
@@ -181,7 +181,7 @@ describe('factGroups', () => {
         }),
       }),
     )
-    expect(g.cost).toBe('$293.96 · +9,828/−570')
+    expect(g.cost).toBe('$293.96, +9,828/−570')
   })
 
   it('omits a group entirely rather than drawing a placeholder in it', () => {
@@ -280,10 +280,10 @@ describe('the time group across the hydration boundary', () => {
       factGroups(row({ modifiedAt: NOW - ms, meta: meta({ spanMs: 4 * 86_400_000 }) }), NOW).find(
         (g) => g.key === 'time',
       )?.text
-    expect(at(1_000)).toBe('4d · idle <1m')
+    expect(at(1_000)).toBe('4d, idle <1m')
     expect(at(30_000)).toBe(at(1_000))
     expect(at(44_000)).toBe(at(1_000))
-    expect(at(120_000)).toBe('4d · idle 2m')
+    expect(at(120_000)).toBe('4d, idle 2m')
   })
 
   it('does not report a negative idle when the clocks disagree', () => {
@@ -311,7 +311,7 @@ const live = (over: Partial<LiveFacts> = {}): LiveFacts => ({
 
 describe('a row with a process behind it', () => {
   it('groups the process into one fact instead of three', () => {
-    expect(byKey(row({ live: live() })).proc).toBe('up 3h · 560 MB · 6m 47s cpu')
+    expect(byKey(row({ live: live() })).proc).toBe('up 3h, 560 MB, 6m 47s cpu')
   })
 
   it('reads the session’s own clock rather than the transcript’s mtime', () => {
@@ -322,13 +322,13 @@ describe('a row with a process behind it', () => {
     const g = byKey(
       row({ modifiedAt: NOW - 60_000, live: live(), meta: meta({ spanMs: 4 * 86_400_000 }) }),
     )
-    expect(g.time).toBe('4d · last seen 9m')
+    expect(g.time).toBe('4d, last seen 9m')
     expect(g.time).not.toContain('idle')
   })
 
   it('leaves every row without one on the transcript’s own clock', () => {
     const g = byKey(row({ meta: meta({ spanMs: 4 * 86_400_000 }) }))
-    expect(g.time).toBe('4d · idle 1m')
+    expect(g.time).toBe('4d, idle 1m')
     expect(g.proc).toBeUndefined()
   })
 

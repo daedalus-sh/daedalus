@@ -148,16 +148,13 @@ describe('who can come by a watch', () => {
 
   it('is the pages that draw one', () => {
     expect(importers).toEqual([
-      // The phones list, the bar, Search and the devices.
-      'components/settings/machines/light.tsx',
-      'components/settings/machines/phones.tsx',
-      'components/settings/machines/watch.tsx',
+      // The devices, the bar and Search.
+      'components/device/all.tsx',
+      'components/device/light.tsx',
+      'components/device/manage/index.tsx',
       'components/shell/open.ts',
       'components/shell/search-items.ts',
-      // The watch's own page.
-      'modules/system/view/node/device.tsx',
-      'routes/c.$category.tsx',
-      'routes/devices.tsx',
+      'routes/devices.$id.tsx',
     ])
   })
 })

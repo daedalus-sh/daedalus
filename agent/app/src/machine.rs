@@ -88,8 +88,6 @@ pub enum Asked {
     OpenBox {
         path: String,
     },
-    /// This computer's page at the box.
-    OpenMachine,
     OpenUrl {
         url: String,
     },
@@ -133,7 +131,6 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
         Asked::OpenClaudeLog => os::open(&logs().join("claude-rc.log").to_string_lossy()),
         Asked::ShowStatus => show_status()?,
         Asked::OpenBox { path } => app.open_box(&path),
-        Asked::OpenMachine => app.open_box(&machine_page()),
         Asked::OpenUrl { url } => os::open_web(&url),
         Asked::OpenLoginItems => os::open_login_items(),
         Asked::Tunnel => {
@@ -158,16 +155,6 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
 
 fn logs() -> std::path::PathBuf {
     daedalus_agent::core::paths::user_log_dir()
-}
-
-fn machine_page() -> String {
-    let node = call::<Value>(&LocalRequest::Status)
-        .ok()
-        .and_then(|d| d["settings"]["node"].as_str().map(str::to_string));
-    match node {
-        Some(n) => format!("/settings?tab=machines&node={n}"),
-        None => "/settings?tab=machines".into(),
-    }
 }
 
 fn show_status() -> Result<(), String> {

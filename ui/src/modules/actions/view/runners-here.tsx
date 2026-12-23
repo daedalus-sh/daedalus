@@ -12,17 +12,15 @@ import { Ext, SampleRows } from './shared'
 
 /** The step that is missing, when one is. Nothing when runners can start. */
 export function SetupBoard({ here }: { here: RunnersHere }) {
-  const settings = (label: string, tab: 'accounts' | 'machines') => (
-    <Link to="/settings" search={{ tab }} className="text-foreground">
-      {label}
-    </Link>
-  )
   if (!here.configured) {
     return (
       <Board title="Set up runners" span={12} aside={<Chip tone="warn">no App</Chip>}>
         <p className="m-0 text-ui">
           Runners are registered by the GitHub App, and this box has none yet. Create it in{' '}
-          {settings('Settings › Accounts', 'accounts')}.
+          <Link to="/settings" search={{ tab: 'accounts' }} className="text-foreground">
+            Settings › Accounts
+          </Link>
+          .
         </p>
       </Board>
     )
@@ -31,8 +29,11 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
     return (
       <Board title="Set up runners" span={12} aside={<Chip>no machine</Chip>}>
         <p className="m-0 text-ui">
-          No machine runs runners. Switch one on in{' '}
-          {settings('Devices › Add and manage', 'machines')}.
+          No computer runs them. Switch one on in{' '}
+          <Link to="/devices/roles" className="text-foreground">
+            What each does
+          </Link>
+          .
         </p>
       </Board>
     )

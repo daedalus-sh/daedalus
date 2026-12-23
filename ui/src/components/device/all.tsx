@@ -1,0 +1,342 @@
+import { Link } from '@tanstack/react-router'
+import { Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { accessoryOf } from '../../lib/agent/accessory'
+import { newer, updateAllOf } from '../../lib/agent/updates'
+import type { Machine, MachinesData } from '../../lib/dashboard/machines'
+import { num, pct } from '../../lib/format'
+import { SERVER_PARTS } from '../../lib/hardware/catalog'
+import { PLACES } from '../../lib/places'
+import type { NodeRow } from '../../lib/repo/nodes'
+import { saveNodePolicyFn } from '../../server/nodes'
+import { Ago } from '../ago'
+import { GuardedAwait } from '../error'
+import { PlaceHead } from '../place-head'
+import { deviceTo, rootOf } from '../shell/open'
+import { useModules } from '../tab-status'
+import { useOwn } from '../this-computer/own'
+import { Button } from '../ui/button'
+import { useAction } from '../use-action'
+import { Dot, type DotState } from '../viz'
+import { Details, OpenRow, Wrong } from './kit'
+import { spaced } from './manage/digits'
+import { DevicePhoto } from './photo'
+
+/** Away is how a phone spends its day and asleep how a computer does: neither is a fault. */
+function state(n: NodeRow, own: string | null): { dot: DotState; words: ReactNode } {
+  if (n.id === own) return { dot: 'ok', words: 'This one' }
+  if (n.connected === null) return { dot: 'off', words: 'Not known now' }
+  if (n.connected) return { dot: 'ok', words: n.light ? 'Open now' : 'On' }
+  return {
+    dot: 'off',
+    words: (
+      <>
+        Seen <Ago at={n.lastSeenAt} />
+      </>
+    ),
+  }
+}
+
+export function Devices({
+  nodes,
+  machines,
+}: {
+  nodes: NodeRow[]
+  machines: Promise<MachinesData>
+}) {
+  const own = useOwn()
+  const modules = useModules()
+  const mine = nodes.filter((n) => n.state === 'approved')
+  const server = rootOf(PLACES.find((p) => p.id === 'server') ?? (PLACES[0] as never), modules)
+  const count = 1 + mine.length + mine.filter((n) => accessoryOf(n) !== null).length
+  const quiet = mine.filter((n) => n.lastSeenAgo > LONG_SECS && n.connected === false)
+  const tiles = (all: readonly Machine[] | null) => (
+    <ul
+      className="m-0 grid list-none grid-cols-2 gap-3 p-0 @min-[40rem]/page:grid-cols-3 @min-[60rem]/page:grid-cols-4"
+      aria-label="Devices"
+    >
+      <Tile to={server.to} name="Server" dot="ok" words="On">
+        <DevicePhoto os="linux" hardware={{ case: SERVER_PARTS.case }} className="h-full w-full" />
+      </Tile>
+      {mine.map((n) => {
+        const watch = accessoryOf(n)
+        const s = state(n, own?.id ?? null)
+        const m = all?.find((x) => x.node?.id === n.id)
+        return (
+          <Tile
+            key={n.id}
+            to={deviceTo(n.id)}
+            name={n.name}
+            dot={s.dot}
+            words={s.words}
+            {...(watch === null
+              ? {}
+              : {
+                  also: (
+                    <Link
+                      {...deviceTo(watch.id)}
+                      className="relative z-10 inline-flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground max-rail:min-h-11"
+                    >
+                      {watch.name}
+                      {watch.facts.battery?.percent != null &&
+                        `, ${pct(watch.facts.battery.percent, 0)}`}
+                    </Link>
+                  ),
+                })}
+          >
+            {/* What it is comes with its last report: until then its place is kept. */}
+            {all === null && !n.light ? null : (
+              <>
+                <DevicePhoto
+                  os={n.os}
+                  model={m?.shape?.model ?? n.device?.model ?? null}
+                  hardware={n.policy.hardware}
+                  asleep={n.connected === false && !n.light}
+                  className="h-full min-w-0 flex-1"
+                />
+                {watch !== null && <DevicePhoto os="watchos" className="h-3/5" />}
+              </>
+            )}
+          </Tile>
+        )
+      })}
+    </ul>
+  )
+  return (
+    <>
+      <PlaceHead
+        page="/devices"
+        aside={
+          <Button asChild variant="outline">
+            <Link to="/devices/manage">
+              <Plus />
+              Add
+            </Link>
+          </Button>
+        }
+      />
+      <GuardedAwait
+        resetKey="/devices"
+        promise={machines.catch(() => null)}
+        fallback={
+          <>
+            <Yours count={count} />
+            {tiles(null)}
+          </>
+        }
+      >
+        {(d) => (
+          <>
+            {(d?.machines ?? []).map(
+              (m) => m.pending !== null && <Wants key={m.pending.id} m={m} />,
+            )}
+            <Yours count={count} />
+            {tiles(d?.machines ?? [])}
+            <div className="mt-11">
+              <Versions nodes={mine} machines={d?.machines ?? []} own={own?.id ?? null} />
+              <Details
+                title="What each does"
+                place="devices#What each does"
+                note="And who answers for the models"
+              >
+                <ul className="m-0 list-none p-0">
+                  <OpenRow
+                    to={{ to: '/devices/roles' }}
+                    name="Claude, jobs, games and models"
+                    sub="On or off, computer by computer"
+                  />
+                </ul>
+              </Details>
+              {quiet.length > 0 && (
+                <Details
+                  title="Not heard for long"
+                  place="devices#Not heard for long"
+                  note="A week or more"
+                >
+                  <ul className="m-0 list-none p-0">
+                    {quiet.map((n) => (
+                      <OpenRow
+                        key={n.id}
+                        to={deviceTo(n.id, 'settings')}
+                        name={n.name}
+                        sub="If it is gone for good, end its access"
+                        side={<Ago at={n.lastSeenAt} />}
+                      />
+                    ))}
+                  </ul>
+                </Details>
+              )}
+            </div>
+          </>
+        )}
+      </GuardedAwait>
+    </>
+  )
+}
+
+const LONG_SECS = 7 * 86_400
+
+const Yours = ({ count }: { count: number }) => (
+  <h2 className="m-0 mb-3 flex items-baseline gap-2 text-section">
+    Yours <span className="font-normal text-muted-foreground tabular-nums">{num(count)}</span>
+  </h2>
+)
+
+function Tile({
+  to,
+  name,
+  dot,
+  words,
+  also,
+  children,
+}: {
+  to: ReturnType<typeof deviceTo>
+  name: string
+  dot: DotState
+  words: ReactNode
+  /** Its watch, a page of its own. */
+  also?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <li
+      className="relative flex min-w-0 flex-col rounded-xl bg-raised p-4 hover:bg-lifted max-rail:p-3"
+      data-place={`devices#${name}`}
+    >
+      <span className="mb-4 flex h-32 items-center justify-center gap-1 max-rail:mb-3 max-rail:h-24">
+        {children}
+      </span>
+      <Link
+        {...to}
+        data-row=""
+        className="truncate text-body font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl hover:no-underline"
+      >
+        {name}
+      </Link>
+      <span className="flex min-w-0 items-center gap-2 text-ui text-muted-foreground">
+        <Dot state={dot} />
+        <span className="truncate">{words}</span>
+      </span>
+      {also}
+    </li>
+  )
+}
+
+/** A computer at the door: seen here first, let in on its own page. */
+function Wants({ m }: { m: Machine }) {
+  const p = m.pending
+  if (p === null) return null
+  return (
+    <section
+      className="mb-11 flex flex-wrap items-center gap-5 rounded-2xl bg-raised p-5"
+      data-place="devices#Wants to join"
+    >
+      <DevicePhoto os={p.os ?? ''} className="size-16" />
+      <div className="min-w-48 flex-1">
+        <h2 className="m-0 text-detail">{p.hostname ?? 'A computer'} wants to join</h2>
+        <p className="m-0 text-body text-muted-foreground">
+          {p.pairing_code === null ? (
+            'Compare its key with the one it shows.'
+          ) : (
+            <>
+              Its screen should show{' '}
+              <b className="font-semibold text-foreground tabular-nums">{spaced(p.pairing_code)}</b>
+            </>
+          )}
+        </p>
+      </div>
+      <Button asChild>
+        <Link to="/devices/manage">Look and approve</Link>
+      </Button>
+    </section>
+  )
+}
+
+/** Which Daedalus each has, and one press for those that wait. */
+function Versions({
+  nodes,
+  machines,
+  own,
+}: {
+  nodes: NodeRow[]
+  machines: readonly Machine[]
+  own: string | null
+}) {
+  const { run, busy, error, notice } = useAction()
+  if (nodes.length === 0) return null
+  const all = updateAllOf(machines)
+  const newest = machines.reduce<string | null>((best, m) => {
+    const v = m.status?.update_ready ?? m.status?.version ?? null
+    return best === null || newer(v, best) ? v : best
+  }, null)
+  return (
+    <Details
+      title="Daedalus on them"
+      place="devices#Daedalus on them"
+      note="Each updates by itself"
+    >
+      <ul className="m-0 list-none p-0">
+        {nodes.map((n) => {
+          const s = machines.find((m) => m.node?.id === n.id)?.status ?? null
+          const v = s?.version ?? n.agentVersion
+          return (
+            <OpenRow
+              key={n.id}
+              to={deviceTo(n.id, n.light ? 'overview' : 'settings')}
+              name={
+                <>
+                  {n.name}
+                  {n.id === own && (
+                    <span className="font-normal text-muted-foreground"> (this one)</span>
+                  )}
+                </>
+              }
+              {...(s === null || n.light
+                ? {}
+                : {
+                    sub: s.restart_pending
+                      ? 'Restarting on the new version'
+                      : newer(s.update_ready, s.version)
+                        ? s.manual_updates
+                          ? `${s.update_ready ?? ''} waits: it does not update by itself`
+                          : `${s.update_ready ?? ''} is installed soon`
+                        : s.manual_updates
+                          ? 'Does not update by itself'
+                          : v === newest
+                            ? 'Newest'
+                            : 'Updates by itself',
+                  })}
+              side={<span className="tabular-nums">{v}</span>}
+            />
+          )
+        })}
+      </ul>
+      {all !== null && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              run(
+                async () => {
+                  for (const t of all.targets)
+                    await saveNodePolicyFn({
+                      data: { id: t.id, set: { agentPin: all.version }, unset: [] },
+                    })
+                },
+                { notice: `Asked ${all.targets.map((t) => t.name).join(', ')}.` },
+              )
+            }
+          >
+            Update all to {all.version}
+          </Button>
+          <span className="text-ui text-muted-foreground">
+            {all.targets.map((t) => t.name).join(', ')}
+          </span>
+        </div>
+      )}
+      {error !== null && <Wrong>{error}</Wrong>}
+      {notice !== null && <p className="m-0 text-ui text-muted-foreground">{notice}</p>}
+    </Details>
+  )
+}

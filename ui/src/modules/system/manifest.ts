@@ -9,31 +9,7 @@ export const manifest = {
   order: 60,
   // Shaped to Host, the tab that opens by default.
   boardSpans: [8, 4, 4, 4, 4, 8, 4],
-  // No dots anywhere on this row. Every other category's tabs are services,
-  // and gatus probes services; these are layers of one machine, and the page
-  // you are reading is running on it. A row of permanently grey circles
-  // would be claims that nothing is being checked, which is false — the
-  // checking is on the page.
-  //
-  // No rules in the row either: one row of words reads as one row, and the
-  // order already says it — the machine now, then what outlives it
-  // (Backups), then who maintains it (Claude, Shotter).
-  //
-  // `head: false` on every tab before Claude, for the same reason as
-  // the dots: these are layers of a machine, and a header saying "version
-  // 6.12.93, current, Open ↗" is a claim about a service that is not there.
-  // No `nix` on any tab but the last: the others are the machine, and the
-  // machine is always shown. (The shared postgres cluster, a service the box
-  // can switch off, is the Database module.)
-  //
-  // A machine picker above the tabs, and with it a different place on the
-  // rail: a module about every machine on the network is not a directory
-  // entry for something this box runs, so the rail draws it below, on its
-  // own. A node's System page keeps these tab ids — Host, Memory, Disks,
-  // Build, Updates, Claude — over the one document its agent publishes and
-  // its Claude report (modules/system/view/node/, modules/system/view/node/claude);
-  // Pools, Backups, Shotter and T3 Code are the box's alone.
-  machinePicker: true,
+  // `head: false`: a layer of the machine has no version or address to show.
   tabs: [
     { id: 'host', label: 'Host', boardSpans: [8, 4, 4, 4, 4, 8, 4], head: false },
     { id: 'memory', label: 'Memory', boardSpans: [8, 4, 8, 4], head: false },

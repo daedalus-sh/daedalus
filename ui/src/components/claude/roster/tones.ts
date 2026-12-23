@@ -17,16 +17,16 @@ export const STATE_TONE: Record<SessionState, Tone> = {
 export const STATE_LABEL: Record<SessionState, string> = {
   alive: 'alive',
   background: 'background',
-  dormant: 'dormant',
-  orphan: 'No record',
-  resumable: 'resumable',
+  dormant: 'left behind',
+  orphan: 'no transcript',
+  resumable: 'can go on',
 }
 
 /** The board's group band for each population: its name, and what it means. */
 export const STATE_GROUP: Record<SessionState, { title: string; note: string }> = {
   alive: { title: 'Connected', note: 'Running now' },
-  background: { title: 'Background', note: 'Agents that run on their own' },
-  orphan: { title: 'Without a record', note: 'It runs, and its text was not found' },
-  dormant: { title: 'Left over', note: 'Agents that stopped and were not removed' },
-  resumable: { title: 'To pick up again', note: 'Nothing runs them' },
+  background: { title: 'Background', note: 'Agents that work by themselves' },
+  orphan: { title: 'No transcript', note: 'Running, and its text was not found' },
+  dormant: { title: 'Left behind', note: 'An agent that ended without being removed' },
+  resumable: { title: 'Can go on', note: 'Not running. Resume continues the same conversation.' },
 }

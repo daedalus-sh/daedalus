@@ -322,7 +322,7 @@ in
                 pkgs.coreutils
               ]
               {
-                PAGES = "/ /apps /c/system /settings";
+                PAGES = "/ /apps /devices /c/system /settings";
               }
               ./assets/census-pages.sh;
         };

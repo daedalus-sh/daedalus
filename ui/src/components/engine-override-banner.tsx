@@ -1,4 +1,6 @@
 import { Link } from '@tanstack/react-router'
+import { cn } from '../lib/cn'
+import { UNDER_TOP } from './held'
 import { Alert, AlertDescription } from './ui/alert'
 
 // The one notice that belongs on every page.
@@ -13,7 +15,7 @@ import { Alert, AlertDescription } from './ui/alert'
 export function EngineOverrideBanner({ on }: { on: boolean }) {
   if (!on) return null
   return (
-    <Alert variant="warning" className="mb-8">
+    <Alert variant="warning" className={cn('mb-8', UNDER_TOP)}>
       <AlertDescription className="[&_strong]:text-foreground [&_strong]:font-semibold">
         <p className="m-0">
           <strong>Runs from the engine clone.</strong> Changes are tried, not kept: the next restart

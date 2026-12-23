@@ -243,7 +243,7 @@ function RowSideFacts({ row, control }: { row: RosterEntry; control: RowControl 
           whether or not its process is still there, so `dormant` is exempt
           for exactly the reason `background` is. */}
         {row.labelSource === 'agent' && row.state !== 'background' && row.state !== 'dormant' && (
-          <span className={ROW_SIDE}>Named by Claude</span>
+          <span className={ROW_SIDE}>Named by itself</span>
         )}
         {/* A session this box started says so: it is the only live population
           with a kill, and the row is where that difference is decided. */}
@@ -265,7 +265,7 @@ function RowSideFacts({ row, control }: { row: RosterEntry; control: RowControl 
           live thing pausing. The missing pid is the fact underneath it. */}
         {row.state === 'dormant' && <span className={ROW_SIDE}>Not running</span>}
         {control.kind === 'none' && control.why === 'server' && (
-          <span className={ROW_SIDE}>Ends with the server</span>
+          <span className={ROW_SIDE}>Ends when Claude restarts</span>
         )}
       </div>
     </div>
@@ -353,39 +353,28 @@ function ArmedCost({ control }: { control: ActiveControl }) {
   if (control.kind === 'resume') {
     return (
       <>
-        This CONTINUES the session — same id, same transcript, appended to. It comes back as a live
-        session on claude.ai, in the trusted project directory it ran in, as the machine's user and
-        with sudo on its path, in a unit of its own that outlives the agent. Nothing is branched and
-        nothing is overwritten.
+        It goes on where it stopped, in the same conversation and folder, and shows up at claude.ai.
+        It runs as this computer’s user.
       </>
     )
   }
   if (control.kind === 'stop-unit') {
     return (
-      <>
-        <span className={MONO}>systemctl --user stop</span> on this session's unit: systemd ends its
-        whole process group, including anything it is running right now. The transcript survives and
-        it can be resumed again from this board.
-      </>
+      <>It ends now, with anything it is running. The conversation is kept and can be resumed.</>
     )
   }
   if (control.kind === 'remove-agent') {
     return (
       <>
-        <span className={MONO}>claude rm {control.session}</span> — the verb for a record, which is
-        all this row is. Nothing is being stopped: there is no process behind it, and{' '}
-        <span className={MONO}>claude stop</span> would have nothing to act on. This DELETES the
-        background session and its worktree, so{' '}
-        <span className={MONO}>claude attach {control.session}</span> has nothing to reopen
-        afterwards — leave it alone if the conversation is still wanted.
+        It already ended. This deletes its conversation and its own copy of the folder (
+        <span className={MONO}>claude rm {control.session}</span>), for good.
       </>
     )
   }
   return (
     <>
-      <span className={MONO}>claude stop {control.session}</span> — upstream's own verb. The agent
-      stops where it is; its conversation is kept, and{' '}
-      <span className={MONO}>claude attach {control.session}</span> reopens it.
+      It stops where it is. The conversation is kept:{' '}
+      <span className={MONO}>claude attach {control.session}</span> opens it again.
     </>
   )
 }

@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { Laptop, PanelLeft, Search, Settings, Smartphone } from 'lucide-react'
+import { Laptop, PanelLeft, Search, Settings } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account } from '../../core/settings/types'
-import { client } from '../../lib/client'
+import { hasOwnPage, thisDevice } from '../../lib/client/device'
 import { cn } from '../../lib/cn'
 import type { PlaceDots } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
@@ -12,8 +12,9 @@ import { AccountMenu } from '../account-menu'
 import { AppIcon } from '../controls'
 import { IconTile } from '../icon-tile'
 import { useDown } from '../tab-status'
+import { useOwn } from '../this-computer/own'
 import { Dot } from '../viz'
-import { type Open, type Row, rootOf } from './open'
+import { DEVICE_ICON, deviceTo, type Open, type Row, rootOf } from './open'
 import { BarTip, useBarTip } from './tip'
 
 // The left bar. The four places never move; what the page is inside of stands under them, with its
@@ -111,16 +112,7 @@ export function Bar({
         <span className={LABEL}>Search</span>
         <kbd className="font-sans text-note font-normal nav-collapsed:hidden">⌘K</kbd>
       </button>
-      {(client.computer !== null || client.phone !== null) && (
-        <a
-          href="/this-computer"
-          className={NAV}
-          data-tip={client.phone === null ? 'This computer' : 'This device'}
-        >
-          {client.phone === null ? <Laptop /> : <Smartphone />}
-          <span className={LABEL}>{client.phone === null ? 'This computer' : 'This device'}</span>
-        </a>
-      )}
+      {hasOwnPage && <OwnRow on={open.own} />}
 
       <div className="h-5 flex-none" />
       {PLACES.map((p) => {
@@ -155,6 +147,23 @@ export function Bar({
       </div>
       <BarTip at={tip.at} />
     </nav>
+  )
+}
+
+/** The device the app runs on, one press away wherever the page is. */
+function OwnRow({ on }: { on: boolean }) {
+  const own = useOwn()
+  const Icon = DEVICE_ICON[own?.os ?? ''] ?? Laptop
+  return (
+    <Link
+      {...deviceTo(null)}
+      activeProps={{}}
+      data-tip={thisDevice()}
+      className={cn(NAV, on && 'text-foreground')}
+    >
+      <Icon />
+      <span className={LABEL}>{thisDevice()}</span>
+    </Link>
   )
 }
 

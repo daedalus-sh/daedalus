@@ -1,73 +1,96 @@
 import { useId, useState } from 'react'
-import { ERROR_NOTE, NOTE_SHOWN, Section } from '../settings/shared'
+import { client } from '../../lib/client'
+import type { Computer } from '../../lib/client/computer'
+import { ERROR_NOTE } from '../settings/shared'
 import { INPUT_MONO } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
-import type { Here } from './use-computer'
-import { isJoined } from './words'
+import { OwnTheme } from './frame'
+import { Said } from './said'
+import { type Here, useComputer } from './use-computer'
+import { isJoined, linkWords } from './words'
 
-// One field for both texts the box gives: the line that joins this computer,
-// and the link that lets this app show the box's screens.
+/** A computer that belongs to no server: joining is all there is to do on it. */
+export function Join() {
+  return client.computer === null ? null : <JoinPage computer={client.computer} />
+}
 
-export function Join({ here, removed }: { here: Here; removed: boolean }) {
+function JoinPage({ computer }: { computer: Computer }) {
+  const { here, said } = useComputer(computer)
+  return (
+    <main
+      className="grid min-h-dvh place-items-center bg-background px-6 py-10 text-foreground"
+      data-place="device/join"
+    >
+      <OwnTheme scheme={here?.c.prefs.theme ?? 'system'} />
+      {here !== null && (
+        <div className="grid w-full max-w-[30rem] gap-6">
+          <img src="/icon.svg" alt="" className="size-14" />
+          <div>
+            <h1 className="m-0 text-sub">Join your server</h1>
+            <p className="m-0 mt-2 text-body text-muted-foreground">
+              On another device, open Daedalus, then Devices › Add and manage. Add{' '}
+              {here.c.dashboard?.status.hostname ?? 'this computer'}, and paste here what it gives
+              you.
+            </p>
+          </div>
+          <JoinForm here={here} />
+        </div>
+      )}
+      <Said said={said} />
+    </main>
+  )
+}
+
+/**
+ * One field for both texts the server gives: the line that joins this computer, and the link that
+ * lets this app show the server's pages.
+ */
+export function JoinForm({ here }: { here: Here }) {
   const { c } = here
   const field = useId()
   const away = useId()
   const [text, setText] = useState('')
   const [tunnel, setTunnel] = useState(false)
-  const joined = isJoined(c)
+  const link = linkWords(c)
 
   if (c.joining?.step === 'asking' || c.joining?.step === 'waiting')
     return (
-      <Section title="Letting this app in">
+      <div className="flex flex-col items-start gap-3">
         {c.joining.step === 'waiting' ? (
           <>
-            <p className="m-0 font-mono text-[2rem] tracking-[0.12em]">{c.joining.digits}</p>
-            <p className={NOTE_SHOWN}>
+            <p className="m-0 text-title tabular-nums">{c.joining.digits}</p>
+            <p className="m-0 text-body text-muted-foreground">
               Daedalus shows the same six digits in Devices › Add and manage. If they match, approve
-              it there and choose whether this app can look, or look and act.
+              it there, and choose whether this app can look, or look and act.
             </p>
           </>
         ) : (
-          <p className={NOTE_SHOWN}>Asking the box…</p>
+          <p className="m-0 text-body text-muted-foreground">Asking the server…</p>
         )}
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-start"
-          onClick={() => here.ask({ do: 'cancel_join' })}
-        >
-          Cancel
+        <Button variant="outline" onClick={() => here.ask({ do: 'cancel_join' })}>
+          Cancel the request
         </Button>
-      </Section>
+      </div>
     )
   return (
-    <Section
-      title={joined ? 'Let this app in' : 'Join a box'}
-      description={
-        joined
-          ? 'This computer has joined. To show the box’s screens here, add a device in Daedalus, Devices › Add and manage, and paste its link.'
-          : 'In Daedalus, open Devices › Add and manage and add this computer. Paste what it gives you here.'
-      }
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void here.join(text, tunnel).then((ok) => {
+          if (ok) setText('')
+        })
+      }}
     >
-      {removed && (
-        <p className={ERROR_NOTE}>
-          The box no longer knows this app: its device was removed. Let it in again.
+      {isJoined(c) && link.tone !== 'ok' && (
+        <p className="m-0 text-body">
+          {link.title}. <span className="text-muted-foreground">{link.sub}</span>
         </p>
       )}
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void here.join(text, tunnel).then((ok) => {
-            if (ok) setText('')
-          })
-        }}
-      >
-        <label htmlFor={field} className="text-ui text-muted-foreground">
-          What the box gave you
-        </label>
+      <label htmlFor={field} className="flex flex-col gap-2 text-ui text-muted-foreground">
+        What the server gave you
         <Input
           id={field}
           value={text}
@@ -77,28 +100,17 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
           className={INPUT_MONO}
           onChange={(e) => setText(e.target.value)}
         />
-        {c.platform !== 'windows' && text.trim().startsWith('daedalus://') && (
-          <label htmlFor={away} className="flex items-center gap-3 text-ui">
-            <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
-            Reach the box away from home too
-          </label>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={here.busy || text.trim() === ''}>
-            {joined ? 'Let in' : 'Join'}
-          </Button>
-          {c.boxUrl !== null && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => here.ask({ do: 'open_machine' })}
-            >
-              Open Devices › Add and manage
-            </Button>
-          )}
-        </div>
-      </form>
+      </label>
+      {c.platform !== 'windows' && text.trim().startsWith('daedalus://') && (
+        <label htmlFor={away} className="flex items-center gap-3 text-body">
+          <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
+          Reach the server away from home too
+        </label>
+      )}
+      <Button type="submit" className="self-start" disabled={here.busy || text.trim() === ''}>
+        {isJoined(c) ? 'Let this app in' : 'Join'}
+      </Button>
       {c.joining?.step === 'failed' && <p className={ERROR_NOTE}>{c.joining.why}</p>}
-    </Section>
+    </form>
   )
 }

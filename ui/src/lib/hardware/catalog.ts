@@ -292,6 +292,14 @@ export function partById(id: string | null | undefined): Part | null {
   return CATALOG.find((p) => p.id === id) ?? null
 }
 
+/** What the server is built of: nothing in it says so (modules/system/view/shared.tsx). */
+export const SERVER_PARTS = {
+  case: 'jonsbo-n4',
+  cooler: 'noctua-nh-l9x65',
+  psu: 'evga-supernova-650-gm',
+  memory: 'corsair-vengeance-lpx-64',
+} as const
+
 /** The catalog entries a machine may choose for a kind nothing reports. */
 export function partsOfKind(kind: PartKind): Part[] {
   return CATALOG.filter((p) => p.kind === kind)

@@ -1,6 +1,6 @@
 import type { LogNeighbour } from '../../../components/logs'
 import { DASH } from '../../../lib/format'
-import { type Part, partById } from '../../../lib/hardware/catalog'
+import { type Part, partById, SERVER_PARTS } from '../../../lib/hardware/catalog'
 
 /* ── shared ───────────────────────────────────────────────────────────── */
 
@@ -68,13 +68,6 @@ export function hours(h: number | null): string {
  * node chooses the same three on Devices › Add and manage; the box chooses them
  * in code, because the box is configuration.
  */
-const BOX_PARTS = {
-  case: 'jonsbo-n4',
-  cooler: 'noctua-nh-l9x65',
-  psu: 'evga-supernova-650-gm',
-  memory: 'corsair-vengeance-lpx-64',
-} as const
-
 function chosen(id: string): Part {
   const p = partById(id)
   if (p === null) throw new Error(`the catalog has no part ${id}`)
@@ -82,8 +75,8 @@ function chosen(id: string): Part {
 }
 
 export const PARTS = {
-  case: chosen(BOX_PARTS.case),
-  cooler: chosen(BOX_PARTS.cooler),
-  psu: chosen(BOX_PARTS.psu),
-  memory: chosen(BOX_PARTS.memory),
+  case: chosen(SERVER_PARTS.case),
+  cooler: chosen(SERVER_PARTS.cooler),
+  psu: chosen(SERVER_PARTS.psu),
+  memory: chosen(SERVER_PARTS.memory),
 }

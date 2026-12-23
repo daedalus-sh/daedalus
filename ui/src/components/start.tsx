@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { client } from '../lib/client'
+import { hasOwnPage } from '../lib/client/device'
 import { isAway } from '../lib/client/error'
 import { linkNow, useLink } from '../lib/client/link'
 import { errorText } from '../lib/redact'
@@ -8,6 +9,8 @@ import { follow, getRouter } from '../router'
 import { NothingYet } from './connection'
 import { readTheRest } from './later'
 import { THIS_COMPUTER } from './this-computer/frame'
+import { Join } from './this-computer/join'
+import { readOwn, useOwn } from './this-computer/own'
 
 type Router = ReturnType<typeof getRouter>
 
@@ -33,27 +36,43 @@ async function soon(router: Router) {
   ])
 }
 
+/** Its frame was drawn without the server (routes/__root.tsx). */
+const isBare = (router: Router): boolean =>
+  (router.state.matches[0]?.loaderData as { bare?: boolean } | undefined)?.bare === true
+
 /**
  * The app from its first moment: the pages as soon as there is anything to draw
  * them from (the server's answer, or what the app kept), and until then the one
- * page that says why not.
+ * page that says why not. An app's own page needs neither, only
+ * a computer that joined a server.
  */
 export function Start() {
   const link = useLink()
   const [router, setRouter] = useState<Router | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const own = useOwn()
   const removed = link.trouble === 'removed'
+  const computer = client.computer !== null
+  // What it was let in to show is gone: only its own page is left, drawn anew.
+  const alone = computer && link.at === 'away' && (removed || !link.ready)
+  const here = hasOwnPage && window.location.pathname === THIS_COMPUTER
+  const ready = (link.ready || alone || here) && (own !== null || !computer)
+
+  useEffect(() => {
+    void readOwn().catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     if (link.at === 'signed-out') window.location.replace('/access/sign-in')
-    // The desktop app joins from its own page.
-    if (removed && client.computer !== null) window.location.replace(THIS_COMPUTER)
-  }, [link.at, removed])
+    if (!alone) return
+    const bare = router === null || isBare(router)
+    if (!bare || !here) window.location.replace(THIS_COMPUTER)
+  }, [link.at, alone, router, here])
 
   // Tried again at every change of the link: what failed for want of the server may not now.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `at` and `returns` are that change
   useEffect(() => {
-    if (router !== null || !link.ready) return
+    if (router !== null || !ready) return
     let live = true
     const { returns } = linkNow()
     const next = getRouter()
@@ -71,8 +90,10 @@ export function Start() {
     return () => {
       live = false
     }
-  }, [router, link.ready, link.at, link.returns])
+  }, [router, ready, link.at, link.returns])
 
-  if (router === null || removed) return <NothingYet failure={removed ? null : failure} />
+  if (computer && own?.joined === false) return <Join />
+  if (router === null || (removed && !computer))
+    return <NothingYet failure={removed ? null : failure} />
   return <RouterProvider router={router} />
 }

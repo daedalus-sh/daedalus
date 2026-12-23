@@ -642,22 +642,16 @@ fn an_apply_installs_only_a_newer_release_and_never_downgrades() {
     let v = |s: &str| semver::Version::parse(s).unwrap();
     let running = v("0.40.0");
     // Absent: nothing installed; the newest is only kept ready.
-    assert_eq!(apply_of(None, &running), Ok(Apply::Waiting));
+    assert_eq!(asked_of(None, &running), Ok(None));
     // This agent's version: held there, newer releases included.
-    assert_eq!(apply_of(Some("0.40.0"), &running), Ok(Apply::Waiting));
+    assert_eq!(asked_of(Some("0.40.0"), &running), Ok(None));
     // Newer: exactly it.
-    assert_eq!(
-        apply_of(Some("0.40.1"), &running),
-        Ok(Apply::Install(v("0.40.1")))
-    );
-    assert_eq!(
-        apply_of(Some(" 0.41.0 "), &running),
-        Ok(Apply::Install(v("0.41.0")))
-    );
+    assert_eq!(asked_of(Some("0.40.1"), &running), Ok(Some(v("0.40.1"))));
+    assert_eq!(asked_of(Some(" 0.41.0 "), &running), Ok(Some(v("0.41.0"))));
     // Older: the machine was updated on its own; never a downgrade.
-    assert_eq!(apply_of(Some("0.39.4"), &running), Ok(Apply::Waiting));
+    assert_eq!(asked_of(Some("0.39.4"), &running), Ok(None));
     // Below the first release that reads the key: it would swing back.
-    let below = apply_of(Some("0.38.2"), &v("0.38.0")).unwrap_err();
+    let below = asked_of(Some("0.38.2"), &v("0.38.0")).unwrap_err();
     assert!(below.contains("0.39.0"), "{below}");
     // Not a release's version.
     for bad in [
@@ -669,7 +663,7 @@ fn an_apply_installs_only_a_newer_release_and_never_downgrades() {
         "0.40.1-rc.1",
         "0.40.1+g1",
     ] {
-        assert!(apply_of(Some(bad), &running).is_err(), "{bad}");
+        assert!(asked_of(Some(bad), &running).is_err(), "{bad}");
     }
     // The floor is never above the release that carries it.
     assert!(PIN_FLOOR <= running_version());
@@ -698,21 +692,21 @@ fn the_newest_is_kept_once_and_dropped_when_it_may_not_be() {
 fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
     let v = |s: &str| semver::Version::parse(s).unwrap();
     let ready = v("0.41.0");
-    assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
+    assert_eq!(update_line(&Ok(None), None), "up to date");
     assert_eq!(
-        apply_line(&Ok(Apply::Waiting), Some(&ready)),
+        update_line(&Ok(None), Some(&ready)),
         "0.41.0 ready to install"
     );
-    assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
+    assert_eq!(update_line(&Ok(None), None), "up to date");
     assert_eq!(
-        apply_line(&Ok(Apply::Waiting), Some(&ready)),
+        update_line(&Ok(None), Some(&ready)),
         "0.41.0 ready to install"
     );
     assert_eq!(
-        apply_line(&Ok(Apply::Install(v("0.41.0"))), Some(&ready)),
+        update_line(&Ok(Some(v("0.41.0"))), Some(&ready)),
         "installing 0.41.0"
     );
-    let refused = apply_line(&Err("0.39.4 is older".into()), None);
+    let refused = update_line(&Err("0.39.4 is older".into()), None);
     assert!(
         refused.starts_with("the version the box asks for is refused: 0.39.4 is older"),
         "{refused}"

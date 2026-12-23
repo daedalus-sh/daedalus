@@ -1,0 +1,92 @@
+import type { NodePolicy } from '../../host/node-policy'
+import { cn } from '../../lib/cn'
+import { type Part, partById, partMatching, partsOfKind } from '../../lib/hardware/catalog'
+
+// A device's picture: its photo when the catalog has one, else a drawing of its kind.
+
+/** The photo of what the device says it is, or of the case chosen for it. */
+export function photoOf(
+  os: string,
+  model: string | null | undefined,
+  hardware: NodePolicy['hardware'],
+): Part['photo'] {
+  const whole = partMatching('machine', model, hardware?.finish)?.photo
+  if (whole != null) return whole
+  // Before it says its model: the colour chosen for it names the picture.
+  const chosen = hardware?.finish
+  if (model == null && chosen != null)
+    return partsOfKind('machine').find((p) => p.finish?.id === chosen)?.photo ?? null
+  return os === 'windows' || os === 'linux' ? (partById(hardware?.case)?.photo ?? null) : null
+}
+
+export function DevicePhoto({
+  os,
+  model,
+  hardware,
+  asleep = false,
+  className,
+}: {
+  os: string
+  model?: string | null
+  hardware?: NodePolicy['hardware']
+  asleep?: boolean
+  /** Its size: the picture fills it, uncropped. */
+  className?: string
+}) {
+  const photo = photoOf(os, model, hardware)
+  const dim = asleep && 'opacity-45 grayscale'
+  if (photo !== null)
+    return (
+      <img
+        src={photo.src}
+        alt=""
+        width={photo.width}
+        height={photo.height}
+        className={cn('object-contain', dim, className)}
+      />
+    )
+  return <Drawing os={os} className={cn(dim, className)} />
+}
+
+const BODY = 'fill-[#1d1d1f] stroke-[#8a8a8e] dark:fill-[#2c2c2e]'
+const GLASS = 'fill-[#48484a] dark:fill-[#0f0f10]'
+
+function Drawing({ os, className }: { os: string; className?: string }) {
+  const shape =
+    os === 'watchos' ? (
+      <>
+        <path d="M42 14h16l3 20H39zM39 66h22l-3 20H42z" className="fill-[#8a8a8e]" />
+        <rect x="33" y="29" width="34" height="42" rx="11" strokeWidth="1" className={BODY} />
+        <rect x="37" y="33" width="26" height="34" rx="7.5" className={GLASS} />
+        <rect x="67" y="42" width="2.5" height="9" rx="1.2" className="fill-[#8a8a8e]" />
+      </>
+    ) : os === 'ios' ? (
+      <>
+        <rect x="29" y="8" width="42" height="84" rx="9" strokeWidth="1" className={BODY} />
+        <rect x="31.5" y="10.5" width="37" height="79" rx="7" className={GLASS} />
+        <rect x="43.5" y="14" width="13" height="3.6" rx="1.8" className="fill-[#1d1d1f]" />
+      </>
+    ) : os === 'ipados' ? (
+      <>
+        <rect x="18" y="9" width="64" height="82" rx="6" strokeWidth="1" className={BODY} />
+        <rect x="22" y="13" width="56" height="74" rx="3" className={GLASS} />
+      </>
+    ) : os === 'macos' ? (
+      <>
+        <rect x="16" y="24" width="68" height="46" rx="3.5" strokeWidth="1" className={BODY} />
+        <rect x="19" y="27" width="62" height="40" rx="1.5" className={GLASS} />
+        <path d="M7 70h86v2.5a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" className="fill-[#8a8a8e]" />
+      </>
+    ) : (
+      <>
+        <rect x="28" y="10" width="44" height="80" rx="3.5" strokeWidth="1" className={BODY} />
+        <rect x="32" y="22" width="36" height="58" rx="1.5" className={GLASS} />
+        <circle cx="34" cy="16" r="1.6" className="fill-[#8a8a8e]" />
+      </>
+    )
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={cn('flex-none', className)}>
+      {shape}
+    </svg>
+  )
+}

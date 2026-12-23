@@ -1,11 +1,10 @@
-import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
 import { OutIcon } from '../../../../components/out-icon'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../../components/table'
 import { TableSection } from '../../../../components/table-section'
 import { MONO_FACE } from '../../../../components/tokens'
-import { Board, BoardGrid, Chip, Facts, Measures } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { BoardInfo } from '../../../../lib/dashboard/board-info'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
@@ -13,20 +12,21 @@ import { bytes, DASH, num, shortVendor } from '../../../../lib/format'
 import { partMatching } from '../../../../lib/hardware/catalog'
 import { gigabyteRevision } from '../../../../lib/hardware/gigabyte'
 import type { Tone } from '../../../../lib/tone'
-import { CAPTION, EMPTY, FOOT, MONO, NOTE } from './shared'
+import { Facts, Measures } from './facts'
+import { CAPTION, EMPTY, MONO, NOTE } from './shared'
 
 /* ── Motherboard ──────────────────────────────────────────────────────── */
 
 /**
  * The board, its firmware, and what the maker has published since — for the
- * box's Motherboard tab and a node's alike.
+ * server's and a computer's alike.
  *
  * Build already names the board. This tab exists for the one question
  * Build refuses to answer — "am I behind?" — and answers it from the maker's
  * list (lib/dashboard/board-releases.ts): MSI's download host, which names
  * every package by board code and version and puts a one-page note at the
  * front of each; Gigabyte's support page, which refuses plain clients and is
- * read by the box's own browser instead. Apple's firmware moves with macOS.
+ * read by the server's own browser instead. Apple's firmware moves with macOS.
  * For any other maker the tab says there is no feed and leaves the version
  * alone.
  */
@@ -81,7 +81,7 @@ type BoardFacts = NonNullable<ReturnType<typeof boardFacts>>
 const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 function TheBoardBoard({ f }: { f: BoardFacts }) {
-  const { info, r, part, revision } = f
+  const { info, part, revision } = f
   return (
     <Board
       title="The board"
@@ -102,7 +102,7 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
           <strong className={PART_NAME}>{info.model ?? DASH}</strong>
           <span className={PART_DETAIL}>
             {shortVendor(info.vendor)}
-            {info.form !== null && ` · ${info.form}`}
+            {info.form !== null && `, ${info.form}`}
           </span>
         </div>
       </div>
@@ -114,13 +114,6 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
           { k: 'Maker', v: shortVendor(info.vendor) },
         ]}
       />
-      <p className={FOOT}>
-        {r.make === 'apple'
-          ? 'Apple’s boards have no BIOS: the firmware is part of macOS and moves with it, so the version here is the last system update’s.'
-          : r.make === 'gigabyte'
-            ? 'Gigabyte writes no revision into SMBIOS (it says “x.x”); the firmware series tells it instead — an FA-series BIOS is the rev 1.2 board, an F-series the earlier one.'
-            : 'From SMBIOS, which is what the firmware was told at the factory. The spec sheet is on Build.'}
-      </p>
     </Board>
   )
 }
@@ -160,22 +153,14 @@ function FirmwareBoard({ f }: { f: BoardFacts }) {
                 <Ago at={r.checkedAt} />
               </>
             )}
-            : every package the board&rsquo;s code has, with its date, and the note at the front of
-            each. The website would be the obvious source and refuses this box, curl and Chromium
-            alike; the packages are plain files.{' '}
-            {r.behind !== null && r.behind > 0 && (
-              <>
-                Being {num(r.behind)} behind is a fact, not a verdict: a BIOS update on a machine
-                that works is a risk taken for the notes below, and nothing here applies one.
-              </>
-            )}
+            .
           </>
         )}
         {r.make === 'msi' && r.error !== null && <>{r.error}. </>}
         {r.releases.length > 0 && r.behind === null && (
           <>
-            The running version {info.bios.version ?? ''} did not match a package name, so nothing
-            is counted.{' '}
+            The running version {info.bios.version ?? ''} is on none of these, so nothing is
+            counted.{' '}
           </>
         )}
         {r.make === 'gigabyte' && r.releases.length > 0 && (
@@ -186,27 +171,13 @@ function FirmwareBoard({ f }: { f: BoardFacts }) {
                 {' '}
                 <Ago at={r.checkedAt} />
               </>
-            )}{' '}
-            by this box&rsquo;s own browser — the site refuses every plain client, so the shotter
-            lab reads it, daily and whenever a board is first looked at. {r.note}{' '}
-            {r.behind !== null && r.behind > 0 && (
-              <>
-                Being {num(r.behind)} behind is a fact, not a verdict: nothing here flashes
-                anything.
-              </>
             )}
+            . {r.note}
           </>
         )}
         {r.make === 'gigabyte' && r.releases.length === 0 && <>{r.error}</>}
-        {r.make === 'apple' && (
-          <>{r.error} A pending macOS update there is a pending firmware update here.</>
-        )}
-        {r.make === null && (
-          <>
-            No maker recognised from the SMBIOS vendor string, so there is nothing to compare
-            against. The version is stated and left alone.
-          </>
-        )}
+        {r.make === 'apple' && <>{r.error} It comes with macOS.</>}
+        {r.make === null && <>The maker is not known, so there is nothing to compare with.</>}
       </p>
     </Board>
   )
@@ -223,7 +194,7 @@ const REL_GRID = cn(
 const REL_MID = '@max-[40rem]/table:hidden'
 
 function Panel({ f }: { f: BoardFacts }) {
-  const { r, matched, shown } = f
+  const { r, shown } = f
   return (
     <TableSection
       title={
@@ -251,7 +222,7 @@ function Panel({ f }: { f: BoardFacts }) {
         {r.releases.length === 0 && (
           <li className={TABLE_EMPTY}>
             {r.make === 'apple'
-              ? 'Apple publishes firmware only inside macOS updates; the machine’s own list is on Updates.'
+              ? 'Apple ships firmware inside macOS updates.'
               : r.make === 'gigabyte'
                 ? (r.error ?? 'No list from Gigabyte yet.')
                 : r.make === null
@@ -303,48 +274,16 @@ function Panel({ f }: { f: BoardFacts }) {
           )
         })}
       </ul>
-      <p className={FOOT}>
-        {r.releases.length > 0 && r.behind !== null && (
-          <>
-            What is ahead of the running firmware, newest first
-            {matched ? ', down to the one it runs' : ''}; the{' '}
-            {num(r.releases.length - shown.length)} before it are history the board has already
-            lived through and are left out.{' '}
-          </>
-        )}
-        {r.releases.length > 0 && r.behind === null && (
-          <>The whole list, since nothing could be counted against the running version. </>
-        )}
-        {r.make === 'msi'
-          ? 'The maker’s own words, English section only. Every package is a link; flashing one is done at the machine, from its BIOS, and is not this page’s to start.'
-          : r.make === 'gigabyte'
-            ? 'Gigabyte’s own notes. Every package is a link; flashing one is done at the machine, from Q-Flash, and is not this page’s to start.'
-            : r.make === 'apple'
-              ? 'The Mac’s pending and installed system updates are the firmware history that exists.'
-              : 'Nothing to list.'}
-      </p>
     </TableSection>
   )
 }
 
-/** A node's Motherboard tab: the same view over its telemetry. */
+/** The same view over a computer's own report. */
 export function NodeBoardView({ d }: { d: NodeSystemData }) {
   const t = d.telemetry
   if (t === null) return null
   if (d.releases === null) {
-    return (
-      <p className={EMPTY}>
-        The maker&rsquo;s list was not read for this page. Open the tab again from{' '}
-        <Link
-          to="/c/$category"
-          params={{ category: 'system' }}
-          search={{ tab: 'board', machine: d.node.id }}
-        >
-          Motherboard
-        </Link>
-        .
-      </p>
-    )
+    return <p className={EMPTY}>The maker&rsquo;s list was not read. Open this page again.</p>
   }
   return (
     <BoardView

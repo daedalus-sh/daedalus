@@ -1,25 +1,12 @@
-import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
-import { NodeCommandButton } from '../../../../components/node-command'
 import { OutIcon } from '../../../../components/out-icon'
-import { Board, BoardGrid, Chip, Facts } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num } from '../../../../lib/format'
-import { linkWords } from '../../../../lib/node-link'
 import type { Tone } from '../../../../lib/tone'
-import {
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIST,
-  MONO,
-  NOTE,
-  NotReadable,
-  ROW,
-  ROW_MAIN,
-  ROW_SIDE,
-} from './shared'
+import { Facts } from './facts'
+import { CAPTION, EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
 
 /* ── Updates ──────────────────────────────────────────────────────────── */
 
@@ -36,23 +23,6 @@ function severityTone(s: string | null): Tone {
   }
 }
 
-/**
- * The "Check for updates" row: the same request Devices › Add and manage makes, here
- * because this is where you are when you notice the version.
- */
-export function AgentUpdate({ node }: { node: NodeSystemData['node'] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-hairline border-t pt-3">
-      <NodeCommandButton
-        id={node.id}
-        command="check_update"
-        label="Check for updates"
-        note="the agent looks every ten minutes on its own; this makes it look now. A new release installs when you press Apply in Devices › Add and manage"
-      />
-    </div>
-  )
-}
-
 /** "KB5062553" wherever Windows writes it → Microsoft's note on it. */
 function kbLink(s: string | null): string | null {
   const m = s?.match(/KB(\d{6,8})/i)
@@ -65,56 +35,32 @@ function windowsVersion(v: string): { release: string; build: string | null } {
   return m === null ? { release: v, build: null } : { release: m[1] ?? v, build: m[2] ?? null }
 }
 
-/**
- * The Windows PC's Updates tab: what Windows it is, what Windows Update
- * holds for it, what went in lately, and the agent and Claude Code beside
- * them. (nodeTabsFor also gives it to a node that is neither Windows nor a
- * Mac, which it draws with the same Windows labels.)
- *
- * A node has two kinds of thing that update: the agent, which installs the
- * release applied to it in Devices › Add and manage, and the OS,
- * which only the person at the keyboard can move. Windows Update is the one
- * list that matters on a PC, and it is already
- * the vendor's list of what has not been taken — with a KB number on each
- * line that Microsoft keeps a page for. So the tab reports and links, and
- * does not act: installing stays with the person at the machine, since an
- * update that restarts the PC mid-game is not this box's call.
- */
+/** What Windows it is, what Windows Update holds for it and what went in lately. Installing is done at the computer. */
 export function NodeUpdatesView({ d }: { d: NodeSystemData }) {
   const f = nodeUpdatesFacts({ d })
   if (f === null) return null
-  const { t } = f
 
   return (
     <BoardGrid>
-      {/* The three things on this machine that have a version — its OS, the
-          agent, Claude Code — as three short boards of one height; then what
-          is pending and what landed, full width. */}
       <WindowsBoard f={f} />
-
-      <AgentBoard f={f} />
-
-      <ClaudeCodeBoard f={f} />
 
       <Panel f={f} />
 
       <InstalledLatelyBoard f={f} />
-
-      <NotReadable t={t} />
     </BoardGrid>
   )
 }
 
 /** What the page's boards read. */
 function nodeUpdatesFacts({ d }: { d: NodeSystemData }) {
-  const { node, status } = d
+  const { status } = d
   const t = d.telemetry
   if (t === null || status === null) return null
   const u = t.updates
   const pending = u?.pending ?? []
   const wv = windowsVersion(status.os_version)
   const lastCumulative = u?.installed.find((x) => /cumulative|security update/i.test(x.title))
-  return { d, node, status, t, u, pending, wv, lastCumulative }
+  return { status, t, u, pending, wv, lastCumulative }
 }
 
 type NodeUpdatesFacts = NonNullable<ReturnType<typeof nodeUpdatesFacts>>
@@ -160,51 +106,6 @@ function WindowsBoard({ f }: { f: NodeUpdatesFacts }) {
           },
         ]}
       />
-      <p className={FOOT}>
-        The release is the yearly name Microsoft gives the build line; the build&rsquo;s last number
-        moves with every monthly cumulative update, which is what &ldquo;last patch&rdquo; dates.
-        Installed is when this Windows was first set up, not the PC.
-      </p>
-    </Board>
-  )
-}
-
-function AgentBoard({ f }: { f: NodeUpdatesFacts }) {
-  const { node, status } = f
-  return (
-    <Board
-      title="Agent"
-      span={4}
-      aside={
-        status.restart_pending ? (
-          <Chip tone="ok">installed, restarting</Chip>
-        ) : status.update_available !== null ? (
-          <Chip tone="warn">{status.update_available}</Chip>
-        ) : (
-          <span className={NOTE}>current</span>
-        )
-      }
-    >
-      <Facts
-        rows={[
-          { k: 'Running', v: <span className={MONO}>{status.version}</span> },
-          {
-            k: 'Last check',
-            v: status.last_update_result ?? 'not checked yet',
-          },
-          {
-            k: 'Link',
-            v: linkWords(node),
-          },
-        ]}
-      />
-      <AgentUpdate node={node} />
-      <p className={FOOT}>
-        Releases are signed by this box&rsquo;s key and published from the engine&rsquo;s
-        repository; the agent verifies the signature before it swaps its own binary. Which version
-        is newest is what the agent reports after it looks, so &ldquo;current&rdquo; here is its
-        word, not this page&rsquo;s.
-      </p>
     </Board>
   )
 }
@@ -222,7 +123,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
               ? 'Nothing pending'
               : `${num(pending.length)} pending`
       }
-      span={12}
+      span={8}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
           <Chip tone="warn">restart owed</Chip>
@@ -232,10 +133,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
       }
     >
       {u === null ? (
-        <p className={EMPTY}>
-          The agent has not finished its first search yet; it asks Windows Update within a minute of
-          starting and hourly after.
-        </p>
+        <p className={EMPTY}>The first search is not done yet.</p>
       ) : u.error !== null && pending.length === 0 ? (
         <p className={cn(EMPTY, 'text-warning-ink')}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
@@ -258,11 +156,15 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
                           {p.id} <OutIcon />
                         </a>
                       )}
-                      {' · '}
+                      {', '}
                     </>
                   )}
-                  {p.size_bytes !== null && `${bytes(p.size_bytes)} · `}
-                  {p.restart === true ? 'restarts' : p.restart === false ? 'no restart' : ''}
+                  {[
+                    p.size_bytes === null ? null : bytes(p.size_bytes),
+                    p.restart === null ? null : p.restart ? 'restarts' : 'no restart',
+                  ]
+                    .filter((x) => x !== null)
+                    .join(', ')}
                 </span>
               </li>
             )
@@ -275,9 +177,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
             Asked <Ago at={u.checked_at} />.{' '}
           </>
         )}
-        What the Windows Update agent answers when searched for what is not installed, which is the
-        same list Settings shows; each KB number links to Microsoft&rsquo;s own note on what it
-        changes. Installing stays with the person at the machine.
+        Install them on the computer.
       </p>
     </Board>
   )
@@ -292,7 +192,7 @@ function InstalledLatelyBoard({ f }: { f: NodeUpdatesFacts }) {
       aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
     >
       {u === null ? (
-        <p className={EMPTY}>not read yet</p>
+        <p className={EMPTY}>Not read yet.</p>
       ) : u.installed.length === 0 ? (
         <p className={EMPTY}>Nothing on record.</p>
       ) : (
@@ -316,57 +216,6 @@ function InstalledLatelyBoard({ f }: { f: NodeUpdatesFacts }) {
           })}
         </ul>
       )}
-      <p className={FOOT}>
-        The hotfixes Windows records, newest first — cumulative updates and servicing stack updates,
-        not Store apps, which are on <b>Software</b>.
-      </p>
-    </Board>
-  )
-}
-
-function ClaudeCodeBoard({ f }: { f: NodeUpdatesFacts }) {
-  const { node, status } = f
-  return (
-    <Board
-      title="Claude Code"
-      span={4}
-      aside={
-        status.claude === null ? undefined : // Running is the norm and reads as a word.
-        status.claude.state === 'running' ? (
-          <span className={NOTE}>running</span>
-        ) : (
-          <Chip tone="muted">{status.claude.state}</Chip>
-        )
-      }
-    >
-      {status.claude === null ? (
-        <p className={EMPTY}>The tray is not reporting Claude Code on this machine.</p>
-      ) : (
-        <Facts
-          rows={[
-            {
-              k: 'CLI',
-              v: <span className={MONO}>{status.claude.cli_version ?? DASH}</span>,
-            },
-            {
-              k: 'Server',
-              v: <span className={MONO}>{status.claude.server_version ?? DASH}</span>,
-            },
-            { k: 'Signed in', v: status.claude.signed_in ? 'yes' : 'no' },
-          ]}
-        />
-      )}
-      <p className={FOOT}>
-        The CLI updates itself on the machine; its sessions and the remote-control switch are on{' '}
-        <Link
-          to="/c/$category"
-          params={{ category: 'system' }}
-          search={{ tab: 'claude', machine: node.id }}
-        >
-          Claude
-        </Link>
-        .
-      </p>
     </Board>
   )
 }

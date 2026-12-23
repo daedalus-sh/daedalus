@@ -41,19 +41,19 @@
    "answer": {
     "ok": "{\"state\":\"running\",\"version\":\"0.4.1\",\"restart_pending\":true,\"live_ptys\":1,\"connections\":[],\"error\":null}"
    },
-   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"running\",\"tone\":\"ok\",\"version\":\"0.4.1\",\"facts\":[\"1 live terminal\",\"no machine connected\"],\"restartPending\":true,\"confirm\":\"Restarting the session host ends 1 live terminal.\",\"error\":null}}"
+   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"running\",\"tone\":\"ok\",\"version\":\"0.4.1\",\"facts\":[\"1 live terminal\",\"no computer connected\"],\"restartPending\":true,\"confirm\":\"Restarting the session host ends 1 live terminal.\",\"error\":null}}"
   },
   "session_host/idle": {
    "answer": {
     "ok": "{\"state\":\"running\",\"version\":\"0.4.1\",\"restart_pending\":false,\"live_ptys\":0,\"connections\":[],\"error\":null}"
    },
-   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"running\",\"tone\":\"ok\",\"version\":\"0.4.1\",\"facts\":[\"0 live terminals\",\"no machine connected\"],\"restartPending\":false,\"confirm\":\"No terminal is live, so restarting the session host ends nothing.\",\"error\":null}}"
+   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"running\",\"tone\":\"ok\",\"version\":\"0.4.1\",\"facts\":[\"0 live terminals\",\"no computer connected\"],\"restartPending\":false,\"confirm\":\"No terminal is live, so restarting the session host ends nothing.\",\"error\":null}}"
   },
   "session_host/stale": {
    "answer": {
     "ok": "{\"state\":\"stale\",\"version\":\"0.4.1\",\"restart_pending\":false,\"live_ptys\":3,\"connections\":[],\"error\":\"allow-list not written: busy\"}"
    },
-   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"not answering\",\"tone\":\"warn\",\"version\":\"0.4.1\",\"facts\":[\"3 live terminals\",\"no machine connected\"],\"restartPending\":false,\"confirm\":\"Restarting the session host ends 3 live terminals.\",\"error\":\"allow-list not written: busy\"}}"
+   "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":{\"chip\":\"not answering\",\"tone\":\"warn\",\"version\":\"0.4.1\",\"facts\":[\"3 live terminals\",\"no computer connected\"],\"restartPending\":false,\"confirm\":\"Restarting the session host ends 3 live terminals.\",\"error\":\"allow-list not written: busy\"}}"
   },
   "session_host/stopped": {
    "answer": {

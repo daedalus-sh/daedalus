@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { client } from '../../lib/client'
 import type { Ask, Computer, LogLine, ThisComputer } from '../../lib/client/computer'
 import type { Tone } from '../../lib/tone'
 import { usePoll } from '../poll'
+import { tellComputer } from './own'
 
 const KEPT_LINES = 2000
 const SAID_MS = 10_000
@@ -68,6 +68,7 @@ export function useComputer(computer: Computer): {
         setCpu(Math.max(0, ((now.secs - was.secs) / (now.at - was.at)) * 100_000))
       spent.current = now
     }
+    tellComputer(next)
     setC(next)
   }, [computer])
 
@@ -95,6 +96,13 @@ export function useComputer(computer: Computer): {
       setBusy(false)
     }
   }
+  // Let in from here: the pages start again, with the server behind them.
+  const was = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (c === null) return
+    if (was.current === false && c.device !== null) window.location.replace('/')
+    was.current = c.device !== null
+  }, [c])
   if (c === null) return { here: null, said }
   return {
     here: {
@@ -107,24 +115,4 @@ export function useComputer(computer: Computer): {
     },
     said,
   }
-}
-
-export type Box = 'asking' | 'here' | 'away' | 'removed'
-
-/** Whether the box answers this app, asked every five seconds. */
-export function useBox(letIn: boolean): Box {
-  const [box, setBox] = useState<Box>('asking')
-  const ask = useCallback(async () => {
-    const status = await client.bootstrap(AbortSignal.timeout(15_000)).then(
-      (a) => a.status,
-      () => 0,
-    )
-    setBox(status === 200 ? 'here' : status === 401 ? 'removed' : 'away')
-  }, [])
-  useEffect(() => {
-    setBox('asking')
-    if (letIn) void ask()
-  }, [letIn, ask])
-  usePoll(ask, 5000, letIn, { own: true })
-  return box
 }

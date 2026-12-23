@@ -217,7 +217,7 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
     if up {
         facts.push(plural(s.live_ptys, "live terminal"));
         facts.push(if s.connections.is_empty() {
-            "no machine connected".into()
+            "no computer connected".into()
         } else {
             s.connections
                 .iter()

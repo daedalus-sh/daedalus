@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { BoxSettings, IntegrationStatus, ZoneList } from '../../core/settings/types'
 import type { SiteEdit, SiteState } from '../../core/site'
-import type { MachinesData } from '../../lib/dashboard/machines'
 import type { McpTokenRow } from '../../lib/mcp'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import type {
@@ -10,7 +9,6 @@ import type {
   EndingList,
   NetworkDraft,
   NetworkEffective,
-  Placement,
   Roles,
 } from '../../lib/operation-types'
 import type { ThemeChoice } from '../../lib/theme'
@@ -20,24 +18,21 @@ import { useAction } from '../use-action'
 import { Accounts } from './accounts'
 import { Appearance } from './appearance'
 import { Developer } from './developer'
-import { Features } from './features'
 import { General } from './general'
 import type { GithubAppProps } from './github-app'
 import { Infrastructure } from './infrastructure'
-import { Machines } from './machines'
 import { MaybeAwait } from './maybe-await'
 import { Network } from './network'
 import { NetworkSections } from './network-routes'
 import { PeoplePage } from './people'
 import { Repository } from './repository'
-import { NOTE_SHOWN } from './shared'
 
 // The body of the Settings tab that is showing, drawn from what the route's
 // loader read. Several tabs have one part that streams in behind the page (the
 // zones, the live integration checks, the site digests): those tabs draw first
 // with that part null, then again once it lands — MaybeAwait is that pattern.
-// Machines and Infrastructure have nothing to draw without theirs, so they
-// wait behind a skeleton instead.
+// Infrastructure has nothing to draw without its own, so it waits behind a
+// skeleton instead.
 
 type SettingsTabData = {
   theme: ThemeChoice
@@ -49,14 +44,12 @@ type SettingsTabData = {
   netDraft: Promise<NetworkDraft> | null
   integrations: Promise<IntegrationStatus> | null
   site: Promise<SiteState> | null
-  machines: Promise<MachinesData> | null
   modules: Promise<ModuleSwitch[]> | null
   roles: Roles | null
   accounts: AccountsData | null
   dates: Promise<EndingList> | null
   catalog: Catalog | null
   net: Promise<NetworkEffective | null> | null
-  placement: Promise<Placement | null> | null
 }
 
 export function SettingsTabBody({
@@ -154,52 +147,6 @@ export function SettingsTabBody({
             />
           )}
         />
-      )}
-      {tab === 'machines' && data.machines !== null && (
-        <GuardedAwait
-          resetKey={tab}
-          slot="machines"
-          promise={data.machines}
-          fallback={<BoardsSkeleton spans={[12, 12, 12]} />}
-        >
-          {(d) => <Machines d={d} />}
-        </GuardedAwait>
-      )}
-      {tab === 'features' && data.placement !== null && data.modules !== null && (
-        <GuardedAwait
-          resetKey={tab}
-          slot="placement"
-          promise={data.placement}
-          fallback={<BoardsSkeleton spans={[12, 12]} />}
-        >
-          {(placement) =>
-            placement === null ? (
-              <p className={NOTE_SHOWN}>
-                Features are read by the controller, which does not serve them yet on this box.
-              </p>
-            ) : (
-              data.modules !== null && (
-                <GuardedAwait
-                  resetKey={tab}
-                  slot="modules"
-                  promise={data.modules}
-                  fallback={<BoardsSkeleton spans={[12, 12]} />}
-                >
-                  {(rows) => (
-                    <MaybeAwait
-                      resetKey={tab}
-                      slot="machines"
-                      promise={data.machines}
-                      render={(machines) => (
-                        <Features placement={placement} switches={rows} machines={machines} />
-                      )}
-                    />
-                  )}
-                </GuardedAwait>
-              )
-            )
-          }
-        </GuardedAwait>
       )}
       {tab === 'appearance' && (
         <Appearance

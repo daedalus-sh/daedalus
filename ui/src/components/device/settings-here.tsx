@@ -1,0 +1,329 @@
+import { cn } from '../../lib/cn'
+import { bytes, duration, num, pct } from '../../lib/format'
+import type { NodeRow } from '../../lib/repo/nodes'
+import { isScheme } from '../../lib/theme'
+import { forgetNodeFn, revokeNodeFn } from '../../server/nodes'
+import { Ago } from '../ago'
+import type { Here } from '../this-computer/use-computer'
+import { isJoined, linkWords, plain, tunnelWords } from '../this-computer/words'
+import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
+import { Button } from '../ui/button'
+import { Switch } from '../ui/switch'
+import { useAction } from '../use-action'
+import { Code, Costly, Group, type LineRow, Lines, PLACE, Setting, Wrong } from './kit'
+import { State } from './overview'
+import type { View } from './view'
+
+// What only the computer itself can do, its connection home, and how it leaves.
+
+const ICON_IN = {
+  macos: 'Icon in the menu bar',
+  windows: 'Icon by the clock',
+  linux: 'Icon in the top bar',
+} as const
+
+const SCHEME: Record<string, string> = { system: 'As the system', light: 'Light', dark: 'Dark' }
+
+/** What belongs to the app and not to the server. */
+export function OnlyHere({ here: { c, ask, busy } }: { here: Here }) {
+  return (
+    <Group title="Only on this computer" place={PLACE('Only on this computer')}>
+      <Setting
+        name={ICON_IN[c.platform]}
+        what="Without it, open the app again to bring this window back."
+      >
+        <Switch
+          aria-label={ICON_IN[c.platform]}
+          checked={c.prefs.menu_bar_icon}
+          onCheckedChange={(menu_bar_icon) => ask({ do: 'prefs', change: { menu_bar_icon } })}
+        />
+      </Setting>
+      <Setting name="Colours" wide>
+        <span className={SEGMENT_TRACK}>
+          {['system', 'light', 'dark'].filter(isScheme).map((theme) => (
+            <button
+              key={theme}
+              type="button"
+              aria-pressed={c.prefs.theme === theme}
+              className={cn(SEGMENT_ITEM, c.prefs.theme === theme && SEGMENT_ITEM_ON)}
+              onClick={() => ask({ do: 'prefs', change: { theme } })}
+            >
+              {SCHEME[theme]}
+            </button>
+          ))}
+        </span>
+      </Setting>
+      {c.device !== null && (
+        <Costly
+          name="Let in by"
+          what={c.device.host ?? 'Your server'}
+          label="Forget"
+          cost="The server’s pages leave this app until it is let in again. The computer stays joined."
+          busy={busy}
+          onConfirm={() => ask({ do: 'forget_device' })}
+        />
+      )}
+    </Group>
+  )
+}
+
+/** Everything about how it reaches the server. */
+export function Link({ v: { d, here } }: { v: View }) {
+  const s = d.status
+  const l = s?.controller ?? null
+  const n = d.node
+  // Away, what it last said of its connection is no longer so.
+  const now = here !== null || n.connected === true
+  const t = l?.tunnel ?? null
+  const words = here === null ? null : linkWords(here.c)
+  const refused = [
+    ...(s?.allow.policy_refused ?? []),
+    ...(s?.allow.commands_refused ?? []).map((c) => c.what),
+  ]
+  const rows: LineRow[] = [
+    ...(words === null
+      ? []
+      : [
+          {
+            k: 'State',
+            v: (
+              <State
+                dot={
+                  words.tone === 'ok' || words.tone === 'warn' || words.tone === 'bad'
+                    ? words.tone
+                    : 'off'
+                }
+              >
+                {words.title}
+              </State>
+            ),
+            ...(words.sub === '' ? {} : { sub: words.sub }),
+          },
+        ]),
+    ...(l === null
+      ? []
+      : [
+          { k: 'Server', v: <Code copy>{l.address}</Code> },
+          ...(l.found_via === null ? [] : [{ k: 'Found by', v: plain(l.found_via) }]),
+          ...(l.since === null || !now ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
+          ...(l.error === null ? [] : [{ k: 'Last error', v: l.error }]),
+          ...(l.rotated === null ? [] : [{ k: 'The server’s key changed', v: l.rotated }]),
+        ]),
+    ...(n.approvedAt === null
+      ? []
+      : [
+          {
+            k: 'Let in',
+            v: (
+              <>
+                <Ago at={n.approvedAt} />
+                {n.approvedBy !== null && `, by ${n.approvedBy}`}
+              </>
+            ),
+          },
+        ]),
+    { k: 'Its id', v: <Code copy>{s?.settings.node ?? n.id}</Code> },
+    {
+      k: 'Its key',
+      v: <Code copy>{l?.fingerprint ?? s?.settings.fingerprint ?? n.fingerprint}</Code>,
+    },
+    ...(l?.controller_fingerprint == null
+      ? []
+      : [{ k: 'The server’s key', v: <Code copy>{l.controller_fingerprint}</Code> }]),
+    ...(t === null
+      ? []
+      : [
+          {
+            k: 'Away from home',
+            v: !now ? (
+              'Set up'
+            ) : (
+              <State
+                dot={
+                  tunnelWords(t)[0] === 'ok' ? 'ok' : tunnelWords(t)[0] === 'bad' ? 'bad' : 'warn'
+                }
+              >
+                {t.error ?? tunnelWords(t)[1]}
+              </State>
+            ),
+            sub: 'A private tunnel to your home, over any network.',
+          },
+          { k: 'It goes to', v: <Code copy>{t.endpoint}</Code> },
+          ...(t.resolved === null || t.resolved === t.endpoint
+            ? []
+            : [{ k: 'Which is', v: <Code copy>{t.resolved}</Code> }]),
+          { k: 'Its address inside', v: <Code copy>{t.address}</Code> },
+          ...(now
+            ? [
+                {
+                  k: 'Last heard through it',
+                  v:
+                    t.last_handshake_secs === null
+                      ? 'Not yet'
+                      : `${duration(t.last_handshake_secs)} ago`,
+                },
+              ]
+            : []),
+          { k: 'Through it', v: `${bytes(t.rx_bytes)} in, ${bytes(t.tx_bytes)} out` },
+        ]),
+    ...(s === null || !now
+      ? []
+      : [
+          {
+            k: 'The app on it',
+            v: s.tray.reporting ? 'Open' : 'Closed, or nobody is logged in',
+          },
+        ]),
+    ...(s?.santree == null || !now
+      ? []
+      : [{ k: 'santree terminals', v: `${num(s.santree.open)} of ${num(s.santree.max)}` }]),
+    ...(refused.length === 0
+      ? []
+      : [
+          {
+            k: 'It refuses',
+            v: refused.map(plain).join(', '),
+            sub: 'Its own settings file does not allow these to the server.',
+          },
+        ]),
+  ]
+  return (
+    <Group title="Connection to home" place={PLACE('Connection to home')}>
+      <Lines rows={rows} />
+      {here !== null && t === null && l?.connected === true && here.c.platform !== 'windows' && (
+        <Setting
+          name="Reach home from away"
+          what="Sets up a private tunnel, on this computer only."
+        >
+          <Button
+            variant="outline"
+            disabled={here.busy || !here.c.mayChange}
+            onClick={() => here.ask({ do: 'tunnel' })}
+          >
+            Set it up
+          </Button>
+        </Setting>
+      )}
+      {here !== null && <Messages here={here} />}
+    </Group>
+  )
+}
+
+/** What travels, kind by kind, and what Daedalus itself costs here. */
+function Messages({ here }: { here: Here }) {
+  const d = here.c.dashboard
+  if (d === null) return null
+  const memory = (d.service.memory_bytes ?? 0) + (here.c.app.usage.memory_bytes ?? 0)
+  return (
+    <details className="mt-2 text-ui">
+      <summary className="cursor-pointer py-2 text-muted-foreground hover:text-foreground">
+        What it sends, and what it uses
+      </summary>
+      <Lines
+        rows={[
+          {
+            k: 'Daedalus uses',
+            v: `${pct(here.cpu, 1)} of a core, ${bytes(memory)}`,
+            sub: `The service and this window. It has run for ${duration(d.status.uptime_secs)}.`,
+          },
+          ...(d.traffic?.kinds ?? []).map((k) => ({
+            id: k.kind + k.dir,
+            k: `${plain(k.kind)}, ${k.dir === 'out' ? 'sent' : 'received'}`,
+            v: `${num(k.lines)}, ${bytes(k.bytes)}`,
+            ...(k.last_at === null ? {} : { sub: <Ago at={k.last_at} /> }),
+          })),
+        ]}
+      />
+    </details>
+  )
+}
+
+export function WhenWrong({ here }: { here: Here }) {
+  return (
+    <Group title="When something is wrong" place={PLACE('When something is wrong')}>
+      <Setting name="Log files" what="What Daedalus wrote, on this computer.">
+        <Button variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
+          Open
+        </Button>
+      </Setting>
+      <Setting name="State" what="All its service says of itself, as text.">
+        <Button variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
+          Show
+        </Button>
+      </Setting>
+    </Group>
+  )
+}
+
+export function Leave({ here: { c, ask, busy } }: { here: Here }) {
+  return (
+    <Group title="Leave" place={PLACE('Leave')}>
+      <Costly
+        name="Quit"
+        what="This window closes. Claude and the rest keep running."
+        label="Quit"
+        cost="The service and Claude keep running. Open the app again to bring this window back."
+        busy={busy}
+        onConfirm={() => ask({ do: 'quit' })}
+      />
+      {isJoined(c) && !c.controller && c.platform !== 'windows' && (
+        <Costly
+          name="Log out"
+          what="This computer leaves your server."
+          label="Log out"
+          cost="It stops reporting and leaves the list of devices. To come back it joins and is approved again."
+          busy={busy}
+          onConfirm={() => ask({ do: 'log_out' })}
+        />
+      )}
+      {c.platform === 'macos' ? (
+        <Costly
+          name="Uninstall"
+          what="Daedalus and its settings leave this Mac."
+          label="Uninstall"
+          cost="The app, its service and its settings go, and Claude stops here. This cannot be undone."
+          busy={busy}
+          danger
+          onConfirm={() => ask({ do: 'uninstall' })}
+        />
+      ) : (
+        <Setting name="Uninstall" what="Daedalus and its settings leave this computer.">
+          <Button variant="outline" onClick={() => ask({ do: 'uninstall' })}>
+            How to
+          </Button>
+        </Setting>
+      )}
+    </Group>
+  )
+}
+
+/** Ends a device's access, or forgets one whose access has ended. */
+export function EndAccess({ n }: { n: NodeRow }) {
+  const { run, busy, error } = useAction()
+  return (
+    <Group title="Leave" place={PLACE('Leave')}>
+      {error !== null && <Wrong>{error}</Wrong>}
+      {n.state === 'approved' ? (
+        <Costly
+          name="End its access"
+          what="The server stops listening to it."
+          label="End access"
+          cost={`${n.name} is turned away until it asks to join and you approve it again. Nothing on it is removed.`}
+          busy={busy}
+          danger
+          onConfirm={() => run(() => revokeNodeFn({ data: { id: n.id } }))}
+        />
+      ) : (
+        <Setting name="Its access has ended" what="Forget it, and it can ask to join again.">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}
+          >
+            Forget
+          </Button>
+        </Setting>
+      )}
+    </Group>
+  )
+}

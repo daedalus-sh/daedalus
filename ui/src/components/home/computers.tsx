@@ -4,7 +4,7 @@ import type { ComputerVerdict, Status } from '../../host/controller/generated'
 import { known } from '../../lib/known'
 import { PLACES } from '../../lib/places'
 import { fetchMachineNodesFn } from '../../server/machines'
-import { DEVICE_ICON, machineTo, rootOf } from '../shell/open'
+import { DEVICE_ICON, rootOf } from '../shell/open'
 import { useModules } from '../tab-status'
 import { Dot, type DotState, Section } from '../viz'
 import { AllLink, Face, Row, Rows } from './rows'
@@ -52,7 +52,7 @@ export function Computers({ computers }: { computers: readonly ComputerVerdict[]
         {computers.map((c) => (
           <Row
             key={c.id}
-            to={machineTo(c.id)}
+            to={{ to: '/devices/$id', params: { id: c.id } }}
             face={<Face icon={DEVICE_ICON[os.get(c.id) ?? ''] ?? Monitor} />}
             name={c.name}
             what={c.says}

@@ -9,29 +9,16 @@ import {
   Panel2,
   ThisMacRunsBoard,
 } from './macos-boards'
-import { NotReadable } from './shared'
 
 /* ── macOS ────────────────────────────────────────────────────────────── */
 
 /**
- * The Mac's own tab: what macOS it runs, and what Apple has shipped since.
- *
- * A Mac has no BIOS list and no Windows Update; it has one number, and
- * Apple moves everything — the firmware, the kernel, Safari — by moving
- * it. So the tab answers the one question in Apple's own words: the
- * version running, the point releases of its line it has not taken, each
- * with its date, its build, what Apple fixed (the release notes) and what
- * it closed (the security content), and the next major waiting past them.
- * Beside that, what Software Update on the machine is actually offering,
- * which is the same thing from the other end.
- *
- * Nothing here installs anything: the agent is a daemon and Apple does
- * not let a daemon restart a Mac into an installer.
+ * What macOS a Mac runs, what Apple has shipped since, and what its own Software Update
+ * offers. Its firmware moves with macOS. Nothing here installs anything: that is done at the Mac.
  */
 export function NodeMacosView({ d }: { d: NodeSystemData }) {
   const f = nodeMacosFacts({ d })
   if (f === null) return null
-  const { t } = f
 
   return (
     <BoardGrid>
@@ -44,8 +31,6 @@ export function NodeMacosView({ d }: { d: NodeSystemData }) {
       <Panel2 f={f} />
 
       <InstalledLatelyBoard f={f} />
-
-      <NotReadable t={t} />
     </BoardGrid>
   )
 }

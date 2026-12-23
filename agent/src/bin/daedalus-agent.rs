@@ -109,7 +109,7 @@ fn print_help() {
          run                  service entry point; used by the Service Control Manager\n  \
          serve                run in the foreground, in this terminal\n  \
          status               print the running agent's status page\n  \
-         update [--apply]     check the release feed now; --apply installs the release the box applies\n  \
+         update [--apply]     check the release feed now; --apply installs the release the server asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
@@ -503,7 +503,7 @@ fn update_cmd(args: &[String]) -> Result<()> {
     };
     let store = daedalus_agent::core::state::StateStore::load();
     let refused = store.get().rolled_back.map(|r| r.version);
-    // What the box applies, as the service last kept the policy
+    // What the server asks for, as the service last kept the policy
     // (node/update/). A machine that never kept one has no box to ask, and
     // takes the newest on its own hand.
     let kept = daedalus_agent::core::paths::last_policy();
@@ -512,21 +512,24 @@ fn update_cmd(args: &[String]) -> Result<()> {
         ..v
     })?;
     let asked = kept.and_then(|p| p.agent_pin);
-    let want = match update::apply_of(asked.as_deref(), &running) {
-        Ok(update::Apply::Install(v)) => update::Want::Pinned(v),
+    let want = match update::asked_of(asked.as_deref(), &running) {
+        Ok(Some(v)) => update::Want::Pinned(v),
         _ => update::Want::Newest,
     };
 
     match update::check(refused.as_deref(), &want)? {
         None => match &want {
             update::Want::Newest => println!("no newer release than {VERSION}"),
-            update::Want::Pinned(v) => println!("at {v}, the release the box applies"),
+            update::Want::Pinned(v) => println!("at {v}, the release the server asks for"),
         },
         Some(rel) => {
             match &want {
                 update::Want::Newest => println!("newer release: {} ({})", rel.version, rel.tag),
                 update::Want::Pinned(_) => {
-                    println!("the release the box applies: {} ({})", rel.version, rel.tag)
+                    println!(
+                        "the release the server asks for: {} ({})",
+                        rel.version, rel.tag
+                    )
                 }
             }
             if apply {

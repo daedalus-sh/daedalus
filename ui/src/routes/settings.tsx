@@ -16,8 +16,6 @@ import { fetchCatalog } from '../server/catalog'
 import { fetchNetworkDraft, fetchNetworkEffective } from '../server/connectivity'
 import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
-import { fetchMachinesFn } from '../server/nodes'
-import { fetchPlacement } from '../server/placement'
 import { fetchDates } from '../server/runs'
 import {
   fetchBoxSettings,
@@ -45,17 +43,10 @@ const SettingsTabBody = later(() => import('../components/settings/tab-body'), '
 //
 // The dividing line every section on this page has to respect: a setting the
 // NixOS side consumes belongs in the site repository, where changing it is a
-// commit and a rebuild. A setting it does not — the theme, what the box
-// asks of the other machines, and every UI preference after them — belongs
-// in Postgres, where changing it is an UPDATE and nothing rebuilds.
-// Appearance is deliberately the second kind, which is why it saves on
-// click with no Apply bar. Machines
-// saves on click too, but a machine's id, name, OS and providers also reach
-// nix as site/nodes.json at the next Apply (the controller's
-// `apply.run`). Machines is also where the other machines are SHOWN — what
-// each one is, whether it answers, whether the box trusts it — because the
-// decision about a machine and the policy sent to it are one story, and
-// splitting it across a dashboard tab and a settings tab meant reading both.
+// commit and a rebuild. A setting it does not — the theme, and every UI
+// preference after it — belongs in Postgres, where changing it is an UPDATE
+// and nothing rebuilds. Appearance is the second kind, so it saves on click
+// with no Apply bar. What is asked of the devices is Devices' own.
 //
 // Two things that look like settings are not on this page, on purpose. The
 // person — the Pocket ID account — is /profile, reached from the account
@@ -83,8 +74,6 @@ export const Route = createFileRoute('/settings')({
     github?: Exclude<GithubCallbackNotice['github'], 'installed'>
     reason?: string
     setup_action?: 'install' | 'update'
-    node?: string
-    santree?: 'on'
     section?: 'inbound' | 'outbound'
   } => ({
     tab: tabOf(search.tab),
@@ -106,14 +95,6 @@ export const Route = createFileRoute('/settings')({
       search.setup_action === 'install' || search.setup_action === 'update'
         ? search.setup_action
         : undefined,
-    // A machine's "santree on the box" (agent settings.rs `confirm_url`): the
-    // Machines tab opens that machine's confirmation. A node id and the one
-    // word; anything else is dropped.
-    node:
-      typeof search.node === 'string' && /^[0-9a-f]{16}(?:\.watch)?$/.test(search.node)
-        ? search.node
-        : undefined,
-    santree: search.santree === 'on' ? 'on' : undefined,
     // Network's Inbound and Outbound (wave 6.6.5); anything else is its addresses.
     section:
       search.section === 'inbound' || search.section === 'outbound' ? search.section : undefined,
@@ -126,7 +107,7 @@ export const Route = createFileRoute('/settings')({
   // slowest click in the app — and read fresh when a save invalidates.
   // The integration checks are not awaited at all: they ask Cloudflare and
   // GitHub, so they stream in behind the page, and only for the tab that
-  // shows them; so does the machine list, which probes the LAN.
+  // shows them.
   loader: async ({ deps }) => {
     const general = !isTab(deps.tab) || deps.tab === 'general'
     const [theme, settings, edit, timezones, githubApp, mcpTokens, roles, accounts, catalog] =
@@ -161,19 +142,9 @@ export const Route = createFileRoute('/settings')({
       roles,
       accounts,
       catalog,
-      // One table read plus a LAN probe of every machine, which can take
-      // seconds when one is asleep: streamed, behind a skeleton the first
-      // time and in place after.
-      machines: deps.tab === 'machines' || deps.tab === 'features' ? fetchMachinesFn() : null,
-      // The controller's placement read (wave 6.6.6): it asks every machine's
-      // providers and the gateway, so it streams, and only for its tab. Null
-      // from Node, which the tab says.
-      placement: deps.tab === 'features' ? fetchPlacement() : null,
       // Four export reads and the site draft, for the tabs that draw the switches.
       modules:
-        deps.tab === 'infrastructure' || deps.tab === 'network' || deps.tab === 'features'
-          ? fetchModuleSwitches()
-          : null,
+        deps.tab === 'infrastructure' || deps.tab === 'network' ? fetchModuleSwitches() : null,
       // The controller's effective network record (wave 6.6.5): null from Node,
       // which hides Inbound and Outbound until `network.effective` runs in Rust.
       net: deps.tab === 'network' ? fetchNetworkEffective() : null,

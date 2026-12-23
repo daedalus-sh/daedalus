@@ -161,8 +161,8 @@ describe('an alias row', () => {
       ],
     })
     expect(assignable(v).map((o) => o.machine)).toEqual(['d'])
-    expect(whyNot(nth(v, 1))).toBe('refused by the machine')
-    expect(whyNot(nth(v, 2))).toBe('model hosting is off there')
+    expect(whyNot(nth(v, 1))).toBe('refused there')
+    expect(whyNot(nth(v, 2))).toBe('models are off there')
     expect(whyNot(nth(v, 3))).toBeNull()
   })
 })

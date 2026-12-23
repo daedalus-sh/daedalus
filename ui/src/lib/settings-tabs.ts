@@ -4,8 +4,6 @@ export const SETTINGS_TABS = [
   'people',
   'network',
   'repository',
-  'machines',
-  'features',
   'infrastructure',
   'accounts',
   'appearance',

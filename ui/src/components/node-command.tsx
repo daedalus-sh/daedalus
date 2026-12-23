@@ -3,15 +3,12 @@ import { sendNodeCommandFn } from '../server/nodes'
 import { Button } from './ui/button'
 import { useAction } from './use-action'
 
-// One button that sends a machine one instruction through the controller
-// (server/nodes.ts `sendNodeCommandFn`), and says what became of it: taken
-// by the machine now, or kept by the controller for its next connection.
-// Nothing reloads — an instruction changes no row — so the answer is shown
-// beside the button until the next click.
+// One button that sends a computer one instruction (server/nodes.ts `sendNodeCommandFn`), and says what
+// became of it: taken now, or kept for its next connection.
 
 const OUTCOME = {
-  delivered: 'the machine took it',
-  queued: 'the machine is not connected; the controller gives it at its next connection',
+  delivered: 'Done.',
+  queued: 'It is away. It gets this when it is back.',
 } as const
 
 export function NodeCommandButton({

@@ -33,3 +33,6 @@ export class Held extends Component<{ children: ReactNode }> {
     )
   }
 }
+
+/** On a phone, a place's own page has Search and the account over its top: a notice begins below. */
+export const UNDER_TOP = 'max-rail:mt-10 max-rail:[[data-phone-bar]+*_&]:mt-0'

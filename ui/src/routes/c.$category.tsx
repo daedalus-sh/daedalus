@@ -1,37 +1,16 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { AccessoryHead, BoardsPlaceholder, NodeHead } from '../components/category-nav'
+import { BoardsPlaceholder } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
-import { later } from '../components/later'
 import { ModuleBoards, NO_OPTION } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
-import { PlaceHead, ThingHead } from '../components/place-head'
-import { type At, machineName } from '../components/shell/open'
-import { BoardsSkeleton, ServiceHeadSkeleton, StripSkeleton } from '../components/skeleton'
-import { EMPTY } from '../components/tokens'
-import { accessoryOf, isAccessoryId } from '../lib/agent/accessory'
-import { isLightOs } from '../lib/agent/light'
+import { PlaceHead } from '../components/place-head'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
 import { placeOf } from '../lib/places'
-import {
-  BoxHead,
-  MachineSystemView,
-  type NodeTabId,
-  nodeTabsFor,
-  resolveNodeTab,
-} from '../modules/system/view/node'
-import { WatchSystemView } from '../modules/system/view/node/watch'
-import { fetchNodeClaudeFn } from '../server/claude'
-import {
-  fetchAccessorySystemFn,
-  fetchBoxHeadFn,
-  fetchMachineNodesFn,
-  fetchNodeSystemFn,
-} from '../server/machines'
+import { BoxHead } from '../modules/system/view/node'
+import { fetchBoxHeadFn } from '../server/machines'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
-
-const NodeClaudeView = later(() => import('../modules/system/view/node/claude'), 'NodeClaudeView')
 
 // One page per module, and a tab per subject inside it.
 //
@@ -44,12 +23,11 @@ const NodeClaudeView = later(() => import('../modules/system/view/node/claude'),
 //
 // ── nothing here blocks the navigation ────────────────────────────────────
 //
-// The loader returns the boards, the tab dots and a node's documents as
-// UNAWAITED promises. That is the whole design: the page frame — title, lede,
+// The loader returns the boards as an UNAWAITED promise. That is the whole design: the page frame — title, lede,
 // sub-tabs — comes from the module's manifest and is on screen the instant
-// you click, while the boards stream in behind their own skeleton. The two
-// awaited reads (the machine list and the box's head strip) are answered
-// from this browser's memory past the first visit.
+// you click, while the boards stream in behind their own skeleton. The one
+// awaited read (the server's head strip) is answered from this browser's
+// memory past the first visit.
 //
 // The router still caches a resolved loader result for `defaultStaleTime`, so
 // coming back to a page you just left renders complete, with no skeleton
@@ -57,27 +35,14 @@ const NodeClaudeView = later(() => import('../modules/system/view/node/claude'),
 // fetched.
 
 /**
- * A machine, as either picker names one: a node's id, a phone's watch (its
- * phone's id, then `.watch` — lib/agent/accessory.ts), or `box` for this
- * one — optionally with a provider kind after a colon, because AI's picker
- * is over provider rows and one machine may run more than one model server.
- *
- * Keep it in step with every picker's links: a search schema that drops what
- * a Link sends is invisible from either side — the value validates to
- * undefined, the tab falls back to its default machine, and the click
- * appears to do nothing.
+ * A row of AI's picker: a computer's id or `box`, and a provider kind after a
+ * colon, as one computer may run more than one model server. What this drops, a
+ * link that sends it silently does nothing.
  */
-const MACHINE = /^(?:[0-9a-f]{16}(?:\.watch)?|box)(?::[a-z][a-z0-9-]{0,31})?$/
-
-/** The machine half, for the readers that want a node id and not a row. */
-const machineOf = (v: string | undefined): string | undefined => v?.split(':')[0]
+const MACHINE = /^(?:[0-9a-f]{16}|box)(?::[a-z][a-z0-9-]{0,31})?$/
 
 export const Route = createFileRoute('/c/$category')({
-  // Same reasoning as the app detail page: the sub-tab is in the URL so it
-  // survives a refresh, can be linked, and renders on the server. So is the
-  // picked machine: a node's id on the module with a picker, and on AI's
-  // Providers tab — whose picker is inside the tab and includes this box as
-  // `box` — the provider row the tab shows.
+  // In the URL, so it survives a refresh and can be linked.
   validateSearch: (search: Record<string, unknown>): { tab?: string; machine?: string } => ({
     tab: typeof search.tab === 'string' ? search.tab : undefined,
     machine:
@@ -85,9 +50,7 @@ export const Route = createFileRoute('/c/$category')({
         ? search.machine
         : undefined,
   }),
-  // The machine picker in the frame means a NODE, so the kind is dropped
-  // here; AI's own picker reads the whole row out of `useSearch`.
-  loaderDeps: ({ search }) => ({ tab: search.tab, machine: machineOf(search.machine) }),
+  loaderDeps: ({ search }) => ({ tab: search.tab }),
   loader: async ({ params, deps, parentMatchPromise }) => {
     const spec = moduleById(params.category)
     // An unknown module is a 404, not an empty page: the rail cannot produce
@@ -114,88 +77,17 @@ export const Route = createFileRoute('/c/$category')({
       : null
     const tab =
       generic !== null && asked !== undefined ? asked : resolveModuleTab(spec.id, deps.tab)
-    const picker = spec.machinePicker === true && generic === null
-    // A node only makes sense on a module with a picker; elsewhere the
-    // search param is ignored rather than honoured.
-    const machine = picker && deps.machine !== 'box' ? (deps.machine ?? null) : null
     // What a service shows is on the service's own page.
-    if (machine === null && placeOf(`${spec.id}/${tab}`)[0].id === 'apps') throw notFound()
-    // The node list is part of the frame — the picker, and which OS the
-    // picked machine runs, which is what shapes its tab row
-    // (modules/system/view/node/index.tsx) — so it is awaited: from this
-    // browser's memory past the first visit (lib/known.ts), compared on
-    // what the picker draws, since "last seen" moves on every read.
-    const nodes =
-      machine !== null
-        ? await known('machines', fetchMachineNodesFn, (ns) =>
-            ns
-              .map((n) =>
-                // Its watch too: the picker draws one as an entry of its own.
-                [n.id, n.name, n.os, n.state, n.claude?.sessions ?? 0, accessoryOf(n)?.name].join(),
-              )
-              .join(';'),
-          )
-        : []
-    // A watch is no node: its id names its phone's row, and its tab row is its own.
-    const watch = machine !== null && isAccessoryId(machine)
-    const nodeOs =
-      machine === null
-        ? null
-        : watch
-          ? 'watchos'
-          : (nodes.find((n) => n.id === machine)?.os ?? 'windows')
-    // The node's tabs share the box's ids where the subject is the same, so
-    // `?tab=memory` names the memory of whichever machine is picked; an id
-    // this machine lacks opens the nearest subject it has.
-    const nodeTab: NodeTabId | null = nodeOs === null ? null : resolveNodeTab(nodeOs, deps.tab)
-
+    if (placeOf(`${spec.id}/${tab}`)[0].id === 'apps') throw notFound()
     return {
       spec,
       tab,
-      nodes,
-      nodeOs,
-      // The strip above the box's tabs, part of the frame too, remembered the same way.
+      // The strip above the server's own page, part of the frame.
       boxHead:
-        picker && machine === null && tab === 'host'
+        spec.id === 'system' && generic === null && tab === 'host'
           ? await known('boxHead', fetchBoxHeadFn)
           : null,
-      machine,
-      nodeTab,
-      // A node's document is fetched on every tab: it is what the head strip
-      // reads, and a strip that said less on the Claude tab than on Host read
-      // as a page that had not finished. The Claude tab adds its report (the
-      // tray's picture of the remote-control server) for its boards.
-      node:
-        machine === null || watch
-          ? null
-          : fetchNodeSystemFn({
-              data: {
-                id: machine,
-                board: nodeTab === 'board',
-                browsers: nodeTab === 'browsers',
-                macos: nodeTab === 'macos',
-                // A phone's list is read from what it last said it runs, so
-                // it is asked for whether or not the phone is connected.
-                ios: isLightOs(nodeOs) && nodeTab === 'ios',
-              },
-            }),
-      // A watch's page is read from its phone's row and sample; Apple's
-      // watchOS list only for the tab that draws it.
-      accessory:
-        machine !== null && watch
-          ? fetchAccessorySystemFn({ data: { id: machine, releases: nodeTab === 'ios' } })
-          : null,
-      nodeClaude:
-        machine !== null && nodeTab === 'claude'
-          ? fetchNodeClaudeFn({ data: { id: machine } })
-          : null,
-      // The box's boards are not fetched behind a node's page: the picker
-      // switched the subject, and a dozen prometheus queries for a page
-      // nobody is reading is the cost of pretending it did not.
-      boards:
-        machine === null && generic === null
-          ? fetchModuleBoards({ data: { module: spec.id, tab } })
-          : null,
+      boards: generic === null ? fetchModuleBoards({ data: { module: spec.id, tab } }) : null,
       generic,
     }
   },
@@ -203,133 +95,27 @@ export const Route = createFileRoute('/c/$category')({
 })
 
 function CategoryPage() {
-  const {
-    spec,
-    tab,
-    boards,
-    generic,
-    nodes,
-    nodeOs,
-    boxHead,
-    machine,
-    nodeTab,
-    node,
-    accessory,
-    nodeClaude,
-  } = Route.useLoaderData()
-  const { category } = Route.useParams()
-  // Switching module or tab clears a caught failure; staying put does not,
-  // so a section that failed stays failed until its loader is re-run.
-  const sectionKey = `${category}/${tab}/${machine ?? ''}`
-  // The node tab's own shape, for its skeleton; `head` is set on the tabs
-  // that open with a ServiceHead (Chromium), as the box's manifest does.
-  const nodeTabs = nodeOs === null ? [] : nodeTabsFor(nodeOs)
-  const nodeSpec = nodeTabs.find((t) => t.id === nodeTab)
-
-  const at = (id: string, open: NodeTabId): At => ({
-    kind: 'machine',
-    id,
-    name: machineName(nodes, id),
-    os: nodeOs ?? '',
-    tab: open,
-  })
-
+  const { spec, tab, boards, generic, boxHead } = Route.useLoaderData()
+  // Switching page clears a caught failure; staying put does not.
+  const placeholder = <BoardsPlaceholder spec={spec} tab={tab} />
   return (
     <>
-      {nodeTab !== null && machine !== null ? (
-        <>
-          <ThingHead at={at(machine, nodeTab)}>
-            {accessory !== null ? (
-              <AccessoryHead promise={accessory} resetKey={sectionKey} />
-            ) : (
-              <NodeHead promise={node} resetKey={sectionKey} />
-            )}
-          </ThingHead>
-          {nodeClaude !== null ? (
-            <GuardedAwait
-              resetKey={sectionKey}
-              slot="claude"
-              promise={nodeClaude}
-              fallback={
-                <>
-                  <ServiceHeadSkeleton />
-                  <StripSkeleton count={4} />
-                  <BoardsSkeleton spans={[6, 6, 12, 6]} />
-                </>
-              }
-            >
-              {(d) =>
-                d === null ? (
-                  <p className={EMPTY}>No machine with that id. It may have been forgotten.</p>
-                ) : (
-                  <NodeClaudeView d={d} />
-                )
-              }
-            </GuardedAwait>
-          ) : accessory !== null ? (
-            <GuardedAwait
-              resetKey={sectionKey}
-              slot="accessory"
-              promise={accessory}
-              fallback={<BoardsSkeleton spans={[...(nodeSpec?.boardSpans ?? [4, 4, 4])]} />}
-            >
-              {(d) =>
-                d === null ? (
-                  <p className={EMPTY}>
-                    No watch with that id. Its iPhone may have been forgotten, or reports none now.
-                  </p>
-                ) : (
-                  <WatchSystemView d={d} tab={nodeTab} />
-                )
-              }
-            </GuardedAwait>
-          ) : node !== null ? (
-            <GuardedAwait
-              resetKey={sectionKey}
-              slot="node"
-              promise={node}
-              fallback={
-                <>
-                  {nodeSpec?.head === true && <ServiceHeadSkeleton />}
-                  <BoardsSkeleton spans={[...(nodeSpec?.boardSpans ?? [8, 4, 4])]} />
-                </>
-              }
-            >
-              {(d) =>
-                d === null ? (
-                  <p className={EMPTY}>No machine with that id. It may have been forgotten.</p>
-                ) : (
-                  <MachineSystemView d={d} tab={nodeTab} />
-                )
-              }
-            </GuardedAwait>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <PlaceHead page={`${spec.id}/${tab}`}>
-            {boxHead === null ? undefined : <BoxHead h={boxHead} />}
-          </PlaceHead>
-          {generic !== null && <GenericModulePage page={generic} />}
-
-          {boards !== null && (
-            <GuardedAwait
-              resetKey={sectionKey}
-              slot="boards"
-              promise={boards}
-              fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
-            >
-              {(payload) => (
-                <ModuleBoards
-                  payload={payload}
-                  // Its services have pages of their own; here is what it says of all of them.
-                  option={NO_OPTION}
-                  fallback={<BoardsPlaceholder spec={spec} tab={tab} />}
-                />
-              )}
-            </GuardedAwait>
+      <PlaceHead page={`${spec.id}/${tab}`}>
+        {boxHead === null ? undefined : <BoxHead h={boxHead} />}
+      </PlaceHead>
+      {generic !== null && <GenericModulePage page={generic} />}
+      {boards !== null && (
+        <GuardedAwait
+          resetKey={`${spec.id}/${tab}`}
+          slot="boards"
+          promise={boards}
+          fallback={placeholder}
+        >
+          {(payload) => (
+            // Its services have pages of their own; here is what it says of all of them.
+            <ModuleBoards payload={payload} option={NO_OPTION} fallback={placeholder} />
           )}
-        </>
+        </GuardedAwait>
       )}
     </>
   )

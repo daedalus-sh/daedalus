@@ -1,10 +1,14 @@
 import '../app.css'
-import { createRootRoute, HeadContent, Outlet } from '@tanstack/react-router'
-import { useLayoutEffect } from 'react'
+import { createRootRoute, HeadContent, Outlet, redirect, useRouter } from '@tanstack/react-router'
+import { useEffect, useLayoutEffect } from 'react'
 import { ErrorPanel, NotFoundPanel } from '../components/error'
 import { RouteProgress } from '../components/shell/route-progress'
 import { Shell } from '../components/shell/shell'
+import { THIS_COMPUTER } from '../components/this-computer/frame'
+import { ownNow } from '../components/this-computer/own'
 import { isAccessPage } from '../lib/browser-sign-in'
+import { client } from '../lib/client'
+import { hasOwnPage } from '../lib/client/device'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
@@ -17,11 +21,32 @@ import { fetchModuleTabs } from '../server/modules'
 import { fetchAccount } from '../server/profile'
 import { fetchLoginShell, fetchShell } from '../server/shell'
 
+/** An app's own page waits this long for the server's half of the frame. */
+const FRAME_MS = 400
+
+/** The frame with nothing of the server's in it. `filled`: whether that came after all. */
+const bare = (filled: Promise<boolean>) => ({
+  // As the computer or the phone is: the server's choice is not known.
+  theme: { ...DEFAULT_THEME, scheme: 'system' as const },
+  site: UNBOUND_SITE,
+  modules: [],
+  missing: [] as string[],
+  engineOverride: false,
+  account: Promise.resolve(null),
+  bare: true,
+  filled,
+})
+
 // Which pages are offered, in what order and fronted by which modules is
 // `modules.tabs`, the modules' manifests as the controller resolves them;
 // how each looks is the shell's copy of the trusted views, or the name a
 // page its module draws declares.
 export const Route = createRootRoute({
+  // An app the server did not let in has its own page and no other.
+  beforeLoad: ({ location }) => {
+    if (client.computer === null || ownNow()?.letIn !== false) return
+    if (location.pathname !== THIS_COMPUTER) throw redirect({ to: THIS_COMPUTER })
+  },
   loader: async ({ location }) => {
     if (isAccessPage(location.pathname))
       return {
@@ -40,10 +65,22 @@ export const Route = createRootRoute({
         engineOverride: false,
         account: null,
       }
-    const [shell, tabs] = await Promise.all([
-      known('shell', fetchShell),
-      known('tabs', fetchModuleTabs),
-    ])
+    const asked = Promise.all([known('shell', fetchShell), known('tabs', fetchModuleTabs)])
+    const said =
+      hasOwnPage && location.pathname === THIS_COMPUTER
+        ? await Promise.race([
+            asked.catch(() => null),
+            new Promise<null>((done) => setTimeout(() => done(null), FRAME_MS)),
+          ])
+        : await asked
+    if (said === null)
+      return bare(
+        asked.then(
+          () => true,
+          () => false,
+        ),
+      )
+    const [shell, tabs] = said
     const { modules, missing } = composeModules(
       tabs,
       MODULES,
@@ -58,7 +95,13 @@ export const Route = createRootRoute({
 })
 function Frame() {
   const children = <Outlet />
-  const { theme, site, modules, account, engineOverride } = Route.useLoaderData()
+  const data = Route.useLoaderData()
+  const { theme, site, modules, account, engineOverride } = data
+  const filled = 'filled' in data ? data.filled : null
+  const router = useRouter()
+  useEffect(() => {
+    void filled?.then((yes) => (yes ? router.invalidate() : undefined))
+  }, [filled, router])
   const scheme = useResolvedScheme(theme.scheme)
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = scheme
