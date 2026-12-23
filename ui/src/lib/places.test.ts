@@ -25,6 +25,7 @@ describe('the map of the interface', () => {
     expect(placeOf('media/new').map((x) => x.id)).toEqual(['apps', 'media'])
     expect(placeOf('system/new').map((x) => x.id)).toEqual(['server', 'system'])
     expect(placeOf('garden/roses').map((x) => x.id)).toEqual(['apps', 'household'])
+    expect(placeOf('/server/typed-by-hand').map((x) => x.id)).toEqual(['server', 'overview'])
     for (const m of MODULES) expect(placeOf(`${m.id}/new`)[1].label).not.toBe('')
   })
 
