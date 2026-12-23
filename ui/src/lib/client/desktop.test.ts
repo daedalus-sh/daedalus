@@ -32,6 +32,18 @@ describe('the desktop app as a client', () => {
     const client = app(() => Promise.reject('no route'))
     expect(await client.reachable()).toBe(false)
   })
+  it('without a network says so, whatever its tunnel found', async () => {
+    const client = app(async () => ({ status: 0, body: null, host: 'box', trouble: 'tunnel' }))
+    const ask = () => client.ask(question, AbortSignal.timeout(1000))
+    expect((await ask()).trouble).toBe('tunnel')
+    vi.stubGlobal('navigator', { onLine: false })
+    expect((await ask()).trouble).toBe('offline')
+  })
+  it('asks for what was kept by name, and may hear there is none', async () => {
+    const invoke = vi.fn(async () => null)
+    expect(await app(invoke).kept?.ask(question)).toBeNull()
+    expect(invoke).toHaveBeenCalledWith('act', { question, kept: true })
+  })
   it('gives up when told to', async () => {
     const stop = new AbortController()
     const asked = app(() => new Promise(() => {})).ask(question, stop.signal)

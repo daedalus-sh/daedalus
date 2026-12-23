@@ -16,14 +16,20 @@ export function desktop(): Client | null {
   if (bridge === undefined) return null
   const { invoke, convertFileSrc } = bridge.core
   let host = ''
+  // The app's side knows its tunnel; that there is no network is seen from here.
+  const heard = (said: Said): Said =>
+    said.trouble && said.trouble !== 'removed' && navigator.onLine === false
+      ? { ...said, trouble: 'offline' }
+      : said
   const bootstrap = async (signal: AbortSignal) => {
     const said = await until(invoke<Said>('bootstrap'), signal)
     host = said.host ?? ''
-    return read(said)
+    return read(heard(said))
   }
   return {
     bootstrap,
-    ask: async (question, signal) => read(await until(invoke<Said>('act', { question }), signal)),
+    ask: async (question, signal) =>
+      read(heard(await until(invoke<Said>('act', { question }), signal))),
     kept: keptBy(
       () => invoke('bootstrap', { kept: true }),
       (question) => invoke('act', { question, kept: true }),

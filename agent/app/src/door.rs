@@ -10,6 +10,8 @@ use daedalus_agent::net::Dialer;
 use serde::Deserialize;
 use tauri::Url;
 
+use crate::keep::{self, Keeper};
+
 const WITHIN: Duration = Duration::from_secs(15);
 const ACTION_BYTES: u64 = 8 * 1024 * 1024;
 const PICTURE_BYTES: u64 = 16 * 1024 * 1024;
@@ -27,13 +29,43 @@ pub struct Question {
     input: serde_json::Value,
 }
 
-/// What came back. `body` is None when it was not JSON.
-#[derive(Debug, serde::Serialize)]
+/// Why there is no answer, as the page is told it (ui/src/lib/client/types.ts,
+/// `Trouble`). That there is no network at all is the page's to see.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trouble {
+    /// The tunnel does not reach home from here.
+    Tunnel,
+    /// The way there works, and the box does not answer.
+    Server,
+    /// The box no longer knows this device.
+    Removed,
+}
+
+/// What came back: status 0 when nothing did. `body` is None when it was not
+/// JSON.
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Answer {
     pub status: u16,
     pub body: Option<String>,
     /// The name the box is reached at.
     pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    /// When a kept answer was given, in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub as_of: Option<u64>,
+}
+
+impl Answer {
+    /// This app is no device of any box.
+    pub fn removed() -> Self {
+        Self {
+            trouble: Some(Trouble::Removed),
+            ..Self::default()
+        }
+    }
 }
 
 pub struct Picture {
@@ -51,21 +83,57 @@ pub struct Way {
 }
 
 impl Way {
-    pub fn bootstrap(&self) -> Result<Answer, String> {
-        self.json("GET", "/operations/bootstrap", None)
+    pub fn bootstrap(&self, kept: &Keeper) -> Answer {
+        let said = self.json("GET", "/operations/bootstrap", None);
+        self.note(&said, kept);
+        if let (200, Some(body)) = (said.status, &said.body) {
+            kept.begin(body);
+        }
+        said
     }
 
     /// An action the declarations name (controller-core/src/operations.rs);
     /// the box decides whether this device may.
-    pub fn act(&self, q: &Question) -> Result<Answer, String> {
+    pub fn act(&self, q: &Question, kept: &Keeper) -> Result<Answer, String> {
         let action = daedalus_controller_core::operations::find(&q.id)
             .ok_or_else(|| "no such action".to_string())?;
         let body = serde_json::to_string(q).map_err(|e| e.to_string())?;
-        self.json("POST", &format!("/operations/{}", action.id), Some(&body))
+        let turn = kept.turn();
+        let said = self.json("POST", &format!("/operations/{}", action.id), Some(&body));
+        self.note(&said, kept);
+        if let (200, Some(body), Some(name)) =
+            (said.status, &said.body, keep::name(&q.id, &q.input))
+        {
+            kept.keep(&name, body, turn);
+        }
+        Ok(said)
     }
 
-    fn json(&self, method: &str, path: &str, body: Option<&str>) -> Result<Answer, String> {
-        let r = exchange(
+    fn note(&self, said: &Answer, kept: &Keeper) {
+        if said.trouble == Some(Trouble::Removed) {
+            kept.drop_all();
+        }
+    }
+
+    /// The last answer this computer holds. Nothing is sent.
+    pub fn recall(&self, kept: &Keeper, q: Option<&Question>) -> Option<Answer> {
+        let name = match q {
+            Some(q) => keep::name(&q.id, &q.input)?,
+            None => keep::BOOTSTRAP.into(),
+        };
+        let (body, at) = kept.answer(&name)?;
+        Some(Answer {
+            status: 200,
+            body: Some(body),
+            host: self.origin.host_str().map(str::to_string),
+            as_of: Some(at),
+            ..Answer::default()
+        })
+    }
+
+    fn json(&self, method: &str, path: &str, body: Option<&str>) -> Answer {
+        let host = self.origin.host_str().map(str::to_string);
+        let r = match exchange(
             &self.dialer,
             &self.origin,
             method,
@@ -73,14 +141,42 @@ impl Way {
             Some(&self.token),
             body,
             ACTION_BYTES,
-        )?;
-        Ok(Answer {
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::debug!(error = %e, "no answer from the box");
+                return Answer {
+                    host,
+                    trouble: Some(self.trouble()),
+                    ..Answer::default()
+                };
+            }
+        };
+        Answer {
             status: r.status,
             body: (r.kind == "application/json")
                 .then(|| String::from_utf8(r.bytes).ok())
                 .flatten(),
-            host: self.origin.host_str().map(str::to_string),
-        })
+            host,
+            trouble: (r.status == 401).then_some(Trouble::Removed),
+            as_of: None,
+        }
+    }
+
+    /// Why nothing came: a tunnel that has not heard from home lately is the
+    /// reason, and otherwise the box is.
+    fn trouble(&self) -> Trouble {
+        /// WireGuard gives a session up after this long without an answer.
+        #[cfg(unix)]
+        const LASTS: u64 = 180;
+        match &self.dialer {
+            Dialer::Direct => Trouble::Server,
+            #[cfg(unix)]
+            Dialer::Tunnel(t) if t.status().last_handshake_secs.is_some_and(|s| s < LASTS) => {
+                Trouble::Server
+            }
+            _ => Trouble::Tunnel,
+        }
     }
 
     pub fn picture(&self, route: &str) -> Result<Picture, String> {
@@ -283,6 +379,38 @@ mod tests {
     }
 
     #[test]
+    fn no_way_home_is_said_and_changes_nothing_kept() {
+        let dir = std::env::temp_dir().join(format!("daedalus-keep-{}-door", std::process::id()));
+        let kept = Keeper::at(dir);
+        kept.begin(r#"{"version":1,"as":"one Owner"}"#);
+        let way = Way {
+            origin: Url::parse("https://box.example").unwrap(),
+            token: String::new().into(),
+            dialer: Dialer::Refused("the tunnel did not start".into()),
+        };
+        let q = r#"{"id":"apps.list","version":1,"requestId":"r","revision":"v","input":null}"#;
+        let q: Question = serde_json::from_str(q).unwrap();
+        assert!(way.recall(&kept, Some(&q)).is_none());
+        kept.keep(
+            &keep::name("apps.list", &q.input).unwrap(),
+            "[]",
+            kept.turn(),
+        );
+        let said = way.act(&q, &kept).unwrap();
+        assert_eq!((said.status, said.trouble), (0, Some(Trouble::Tunnel)));
+        assert_eq!(way.bootstrap(&kept).trouble, Some(Trouble::Tunnel));
+        let last = way.recall(&kept, Some(&q)).unwrap();
+        assert_eq!((last.status, last.body.as_deref()), (200, Some("[]")));
+        let told = serde_json::to_value(&last).unwrap();
+        assert!(told["asOf"].is_u64() && told.get("trouble").is_none());
+        // A page may ask what was kept by a change's name: there is nothing.
+        let mut write = q;
+        write.id = "apps.save".into();
+        assert!(way.recall(&kept, Some(&write)).is_none());
+        kept.drop_all();
+    }
+
+    #[test]
     fn a_question_carries_its_five_fields_and_a_declared_name() {
         let q = r#"{"id":"no.such","version":1,"requestId":"r","revision":"v","input":null}"#;
         let q: Question = serde_json::from_str(q).unwrap();
@@ -291,7 +419,8 @@ mod tests {
             token: String::new().into(),
             dialer: Dialer::Refused("not dialled".into()),
         };
-        assert_eq!(way.act(&q).unwrap_err(), "no such action");
+        let kept = Keeper::at(std::env::temp_dir().join("daedalus-keep-none"));
+        assert_eq!(way.act(&q, &kept).unwrap_err(), "no such action");
         assert!(serde_json::from_str::<Question>(
             r#"{"id":"a","version":1,"requestId":"r","revision":"v","path":"/x"}"#
         )

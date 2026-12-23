@@ -2,7 +2,8 @@
 //! menu. The background service is another process, and runs without it.
 //!
 //! The page holds no key. It has five commands: what may be done here
-//! (`bootstrap`), an action by its declared name (`act`), this computer
+//! (`bootstrap`), an action by its declared name (`act`), both also from what
+//! was kept (keep.rs), this computer
 //! (`computer`, `ask_computer`), and joining a box (`join`). Rust adds who
 //! this device is, and the box decides what it may do.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -12,6 +13,7 @@ mod device;
 mod door;
 mod doorbell;
 mod elevate;
+mod keep;
 mod machine;
 mod menu;
 mod model;
@@ -279,15 +281,41 @@ async fn apart<T: Send + 'static>(
 const NOT_JOINED: &str = "this app has not been let in yet";
 
 #[tauri::command]
-async fn bootstrap(app: State<'_, App>) -> Result<Answer, String> {
-    let way = app.device.way().ok_or(NOT_JOINED)?;
-    apart(move || way.bootstrap()).await
+async fn bootstrap(app: State<'_, App>, kept: Option<bool>) -> Result<Option<Answer>, String> {
+    let answers = app.device.kept.clone();
+    let recall = kept == Some(true);
+    let Some(way) = app.device.way() else {
+        return Ok((!recall).then(Answer::removed));
+    };
+    apart(move || {
+        Ok(if recall {
+            way.recall(&answers, None)
+        } else {
+            Some(way.bootstrap(&answers))
+        })
+    })
+    .await
 }
 
 #[tauri::command]
-async fn act(app: State<'_, App>, question: Question) -> Result<Answer, String> {
-    let way = app.device.way().ok_or(NOT_JOINED)?;
-    apart(move || way.act(&question)).await
+async fn act(
+    app: State<'_, App>,
+    question: Question,
+    kept: Option<bool>,
+) -> Result<Option<Answer>, String> {
+    let answers = app.device.kept.clone();
+    let recall = kept == Some(true);
+    let Some(way) = app.device.way() else {
+        return Ok((!recall).then(Answer::removed));
+    };
+    apart(move || {
+        if recall {
+            Ok(way.recall(&answers, Some(&question)))
+        } else {
+            way.act(&question, &answers).map(Some)
+        }
+    })
+    .await
 }
 
 #[tauri::command]

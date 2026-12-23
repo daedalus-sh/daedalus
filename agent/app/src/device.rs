@@ -16,6 +16,7 @@ use tauri::Url;
 use zeroize::Zeroizing;
 
 use crate::door::{self, Way};
+use crate::keep::Keeper;
 
 #[derive(Serialize, Deserialize)]
 struct Kept {
@@ -46,8 +47,11 @@ struct State {
     turn: u64,
 }
 
-#[derive(Clone, Default)]
-pub struct Device(Arc<Mutex<State>>);
+#[derive(Clone)]
+pub struct Device {
+    state: Arc<Mutex<State>>,
+    pub kept: Arc<Keeper>,
+}
 
 fn path() -> PathBuf {
     paths::user_state_dir().join("device")
@@ -56,20 +60,23 @@ fn path() -> PathBuf {
 impl Device {
     /// The device this app was last let in as, if any.
     pub fn load() -> Self {
-        let this = Self::default();
+        let this = Self {
+            state: Arc::default(),
+            kept: Arc::new(Keeper::at(paths::user_state_dir().join("kept"))),
+        };
         match read() {
-            Ok(kept) => this.0.lock_ok().way = kept.map(way),
+            Ok(kept) => this.state.lock_ok().way = kept.map(way),
             Err(e) => tracing::warn!(error = %format!("{e:#}"), "this app has to join again"),
         }
         this
     }
 
     pub fn way(&self) -> Option<Way> {
-        self.0.lock_ok().way.clone()
+        self.state.lock_ok().way.clone()
     }
 
     pub fn joining(&self) -> Option<Joining> {
-        self.0.lock_ok().joining.clone()
+        self.state.lock_ok().joining.clone()
     }
 
     /// Start joining the box `link` names.
@@ -84,7 +91,7 @@ impl Device {
             .name("join".into())
             .spawn(move || {
                 let said = this.talk(turn, talk, &app, first);
-                let mut s = this.0.lock_ok();
+                let mut s = this.state.lock_ok();
                 if s.turn == turn {
                     s.joining = said.err().map(|e| Joining::Failed {
                         why: format!("{e:#}"),
@@ -100,7 +107,7 @@ impl Device {
     }
 
     fn start(&self, joining: Option<Joining>) -> u64 {
-        let mut s = self.0.lock_ok();
+        let mut s = self.state.lock_ok();
         s.turn += 1;
         s.joining = joining;
         s.turn
@@ -116,7 +123,7 @@ impl Device {
         loop {
             let answer =
                 Zeroizing::new(door::post(app, send.path, &send.body).map_err(anyhow::Error::msg)?);
-            if self.0.lock_ok().turn != turn {
+            if self.state.lock_ok().turn != turn {
                 return Ok(());
             }
             let (next, rest) = talk.next(&answer)?;
@@ -127,7 +134,7 @@ impl Device {
                     wait,
                 } => {
                     if let Some(digits) = digits {
-                        self.0.lock_ok().joining = Some(Joining::Waiting { digits });
+                        self.state.lock_ok().joining = Some(Joining::Waiting { digits });
                     }
                     if wait {
                         std::thread::sleep(Duration::from_secs(2));
@@ -143,7 +150,9 @@ impl Device {
                         tunnel: joined.tunnel.map(|(_, t)| t),
                     };
                     save(&kept)?;
-                    self.0.lock_ok().way = Some(way(kept));
+                    // What another box or person said here is not this one's.
+                    self.kept.drop_all();
+                    self.state.lock_ok().way = Some(way(kept));
                     return Ok(());
                 }
             }
@@ -154,7 +163,8 @@ impl Device {
     /// revoked at the box, in Settings › Machines.
     pub fn forget(&self) -> Result<(), String> {
         self.cancel();
-        self.0.lock_ok().way = None;
+        self.state.lock_ok().way = None;
+        self.kept.drop_all();
         match std::fs::remove_file(path()) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err(format!("Not forgotten: {e}"))
@@ -187,7 +197,7 @@ fn save(kept: &Kept) -> Result<()> {
 
 /// The user's alone. On Windows `Private` is the service's (SYSTEM and
 /// administrators), so there the user's own profile and DPAPI keep it.
-const ACCESS: Access = if cfg!(windows) {
+pub const ACCESS: Access = if cfg!(windows) {
     Access::Inherit
 } else {
     Access::Private
