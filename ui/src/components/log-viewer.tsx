@@ -19,6 +19,8 @@ type Props = {
   window: string
   title: string
   foot?: ReactNode
+  /** What to look for from the start. */
+  find?: string
 }
 type State = 'Loading…' | 'Live' | 'Paused' | 'Unavailable' | 'Ended' | 'Unlisted'
 const limit = 200
@@ -90,9 +92,9 @@ export function LogViewer(props: Props) {
     return <p className={NOTICE}>This host has no log reader.</p>
   return <Viewer {...props} />
 }
-function Viewer({ source, window: range, title, foot }: Props) {
-  const [text, setText] = useState('')
-  const [filter, setFilter] = useState('')
+function Viewer({ source, window: range, title, foot, find = '' }: Props) {
+  const [text, setText] = useState(find)
+  const [filter, setFilter] = useState(find)
   const [mode, setMode] = useState<'history' | 'live' | 'freeze'>('live')
   const live = mode === 'live'
   const [level, setLevel] = useState<Level | null>(null)

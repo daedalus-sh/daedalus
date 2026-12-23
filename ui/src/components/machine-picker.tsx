@@ -1,32 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { accessoryOf } from '../lib/agent/accessory'
-import { lightKind } from '../lib/agent/light'
 import { cn } from '../lib/cn'
-import type { NodeRow } from '../lib/repo/nodes'
 import { type Tone, toneStyle } from '../lib/tone'
 import { OS_MARK } from './machine-head'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from './tokens'
 
-// THE machine picker: one segmented control for every page whose subject is
-// one machine of several — System above its tabs, AI › Providers inside its
-// tab. Same marks, same item shape, same place for a count and a dot, so a
-// reader who has learned it on one page reads it on the other.
-//
-// Two layers:
-//
-//   `MachineSwitcher` — the control itself, over any list of items. Each item
-//   says where it links, its OS mark, and optionally a short qualifier, a
-//   count and a status dot. A dot is for an EXCEPTION (not answering, not
-//   connected): a row of green dots on healthy machines is decoration, so a
-//   caller passes `dot` only where a machine differs from the norm.
-//
-//   `MachinePicker` — System's use of it: this box, then every approved node,
-//   each keeping the open tab.
-//
-// `identity` puts the picked machine's one-line description directly under the
-// control, as its caption: the picker and the line naming what it picked are
-// one level of navigation, not a picker, a header and then the tabs.
+// One control over several machines, for AI › Providers: each item says where it links, its mark, and
+// a dot only where a machine differs from the rest.
 
 /** The box's own mark: it runs NixOS whatever the node OS table says. */
 export const BOX_MARK = { src: '/icon-nixos.webp', invert: false }
@@ -125,90 +105,4 @@ export function MachineSwitcher({
       )}
     </nav>
   )
-}
-
-/**
- * System's picker: this box, then every approved node, a phone's watch after
- * its phone. Drawn only once there is a node — a box alone has nothing to pick.
- *
- * The count on a node is its Claude sessions (on every tab, so an item is the
- * same width whichever tab is open); `counts` and `dots` add or override per
- * machine id, with '' as this box's key.
- */
-export function MachinePicker({
-  nodes,
-  active,
-  tab,
-  dots,
-  counts,
-  identity,
-}: {
-  nodes: NodeRow[]
-  active: string | null
-  /** The tab to keep while switching machine; the target resolves an id it lacks to its first. */
-  tab?: string
-  /** A status dot per machine id ('' for this box) — exceptions only. */
-  dots?: Record<string, Tone | null>
-  /** A figure per machine id ('' for this box), in place of the session count. */
-  counts?: Record<string, number | null>
-  /** The picked machine's one-line description, under the control. */
-  identity?: ReactNode
-}) {
-  if (nodes.length === 0) return null
-  const link = (machine: string | null): MachineLink => ({
-    to: '/c/$category',
-    params: { category: 'system' },
-    search: { ...(tab === undefined ? {} : { tab }), ...(machine === null ? {} : { machine }) },
-  })
-  const items: MachineItem[] = [
-    {
-      key: '',
-      label: 'This box',
-      os: 'box',
-      selected: active === null,
-      link: link(null),
-      count: counts?.[''] ?? null,
-      dot: dots?.[''] ?? null,
-    },
-    ...nodes.flatMap((n): MachineItem[] => {
-      // A phone's watch is an entry of its own, directly after its phone: a
-      // machine to look at, derived here from the phone's row and nowhere
-      // the list comes from (lib/agent/accessory.ts).
-      const watch = accessoryOf(n)
-      return [
-        nodeItem(n),
-        ...(watch === null
-          ? []
-          : [
-              {
-                key: watch.id,
-                label: watch.name,
-                os: 'watchos',
-                selected: active === watch.id,
-                link: link(watch.id),
-                title: `Apple Watch, reported by ${n.name}`,
-              },
-            ]),
-      ]
-    }),
-  ]
-  function nodeItem(n: NodeRow): MachineItem {
-    return {
-      key: n.id,
-      label: n.name,
-      os: n.os,
-      selected: active === n.id,
-      link: link(n.id),
-      count: counts?.[n.id] !== undefined ? counts[n.id] : (n.claude?.sessions ?? null),
-      dot: dots?.[n.id] ?? null,
-      // A phone or tablet is away most of the day, and that is its norm: it
-      // never wears a dot for it, whatever a caller passes for a computer.
-      title: n.light
-        ? lightKind(n.os)
-        : n.claude !== null && n.claude.sessions > 0
-          ? `${String(n.claude.sessions)} Claude sessions`
-          : undefined,
-    }
-  }
-  return <MachineSwitcher items={items} identity={identity} />
 }

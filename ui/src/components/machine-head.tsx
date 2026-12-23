@@ -20,10 +20,8 @@ export const OS_MARK: Record<string, { src: string; invert: boolean }> = {
   watchos: { src: '/icon-watch.svg', invert: true },
 }
 
-/* The compact strip: a caption that hugs the picker above it, and sits flush
-   when the picker draws it in its own identity slot (`nav` ancestor). */
-const COMPACT =
-  'm-0 -mt-2 mb-4 flex min-h-5 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-ui text-muted-foreground leading-snug [nav_&]:m-0'
+/** A page's line, under its title. */
+const COMPACT = 'contents'
 
 /**
  * The strip above every System tab: the machine, its OS, and how it is.
@@ -49,10 +47,7 @@ export function HeadStrip({
   aside?: ReactNode
   line: ReactNode
   /**
-   * One quiet line under (or, in its `identity` slot, beside) the machine
-   * picker: the picker already shows the mark and the name is the item it has
-   * selected, so the strip stops being a third level of navigation and
-   * becomes the picked machine's caption. System's heads use it.
+   * The line under the page's title, which is the machine's name already.
    */
   compact?: boolean
   /** The whole line as plain text, for the hover when a phone truncates it. */
@@ -61,10 +56,6 @@ export function HeadStrip({
   if (compact === true) {
     return (
       <p className={COMPACT} title={title}>
-        <span className="flex-none text-foreground font-medium">{name}</span>
-        {/* One line on a phone, cut with an ellipsis; the full text is the hover
-            and the long-press title, and every word of it is still on the page
-            as the machine's own Host and Build tabs. */}
         <span className="min-w-0 [overflow-wrap:anywhere]">{line}</span>
         {chip !== undefined && <Chip tone={chip.tone}>{chip.label}</Chip>}
         {aside !== undefined && <span className="flex-none">{aside}</span>}

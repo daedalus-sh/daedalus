@@ -1,11 +1,11 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
 import { Ago, Until, When } from '../components/ago'
 import { PLATFORM_ICONS, SITE_DOT } from '../components/apps/app-card'
 import { VercelDeploys } from '../components/apps/offbox-deploys'
 import { TabSection } from '../components/apps/section'
-import { AppIcon, StateDot } from '../components/controls'
+import { StateDot } from '../components/controls'
 import { GuardedAwait } from '../components/error'
-import { Crumbs, PageHead } from '../components/page'
+import { PlaceHead } from '../components/place-head'
 import { BoardsSkeleton } from '../components/skeleton'
 import {
   CELL_MONO,
@@ -40,38 +40,24 @@ export const Route = createFileRoute('/apps/offbox/$id')({
   component: OffboxSite,
   notFoundComponent: () => (
     <>
-      <AppsCrumb />
-      <PageHead title="Not found">
+      <PlaceHead page="apps:apps" sub="Not found">
         Neither GitHub Pages nor Vercel lists a site by that id right now.
-      </PageHead>
+      </PlaceHead>
     </>
   ),
 })
-
-function AppsCrumb() {
-  return (
-    <Crumbs>
-      <Link to="/apps">Apps</Link>
-    </Crumbs>
-  )
-}
 
 function OffboxSite() {
   const { site, detail } = Route.useLoaderData()
   return (
     <>
-      <AppsCrumb />
-      <PageHead
-        title={
-          <span className="inline-flex items-center gap-3">
-            <AppIcon name={site.id} hasIcon={site.hasIcon} size={34} />
-            {site.name}
-          </span>
-        }
+      <PlaceHead
+        page="apps:apps"
+        sub={site.name}
         aside={<StateDot state={SITE_DOT[site.state]} label={site.state} />}
       >
         {site.description ?? `Hosted on ${site.platform}.`}
-      </PageHead>
+      </PlaceHead>
 
       <BoardGrid>
         <Board title="Site" span={site.warnings.length > 0 ? 8 : 12}>

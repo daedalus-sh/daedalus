@@ -1,11 +1,11 @@
-import { Link } from '@tanstack/react-router'
 import { type BuildCommit, type BuildView, reportFailureText, sha7 } from '../../lib/build-display'
 import { isActiveBuildState } from '../../lib/builds'
 import type { BuildPageApp } from '../../lib/operation-types'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { BuildNowButton, BuildStateChip, requesterLabel } from '../apps/builds'
-import { Crumbs, PageHead } from '../page'
+import { ThingHead } from '../place-head'
+import type { At } from '../shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Board, BoardGrid } from '../viz'
@@ -19,18 +19,16 @@ import { useLiveBuild } from './use-live-build'
 // boards. The route (routes/apps_.$name.builds.$id.tsx) loads the data and
 // mounts this keyed by the build's id.
 
-export function AppCrumbs({ name, known }: { name: string; known: boolean }) {
-  return (
-    <Crumbs>
-      <Link to="/apps">Apps</Link>
-      {known && (
-        <Link to="/apps/$name" params={{ name }} search={{ tab: 'deployments' }}>
-          {name}
-        </Link>
-      )}
-    </Crumbs>
-  )
-}
+/** A build stands under its app's What changed. */
+export const buildAt = (name: string): At => ({
+  kind: 'app',
+  name,
+  tab: 'deployments',
+  icon: true,
+  postgres: false,
+  vpn: false,
+  build: 'Build',
+})
 
 /** Two boards in one half-width column of the board grid. */
 const STACK =
@@ -54,8 +52,7 @@ export function BuildDetail({
 
   return (
     <>
-      <AppCrumbs name={name} known={app !== null} />
-      <BuildHead build={build} open={open} />
+      <BuildHead name={name} build={build} open={open} />
       <BuildActions name={name} app={app} build={build} repo={repo} commitUrl={commitUrl} />
       <BuildAlerts name={name} build={build} open={open} />
 
@@ -94,12 +91,13 @@ export function BuildDetail({
   )
 }
 
-function BuildHead({ build, open }: { build: BuildView; open: boolean }) {
+function BuildHead({ name, build, open }: { name: string; build: BuildView; open: boolean }) {
   return (
-    <PageHead
+    <ThingHead
+      at={buildAt(name)}
       title={
         <>
-          Build <code className="font-semibold">{sha7(build.sha)}</code>
+          Build <code className="font-mono">{sha7(build.sha)}</code>
         </>
       }
       aside={
@@ -113,7 +111,7 @@ function BuildHead({ build, open }: { build: BuildView; open: boolean }) {
     >
       Asked for by {requesterLabel(build)} at {at(build.createdAt)}.
       {build.publish === 'candidate' && ' A candidate: pushed, never deployed.'}
-    </PageHead>
+    </ThingHead>
   )
 }
 

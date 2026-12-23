@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { Wizard } from '../components/apps/new-wizard'
 import { GuardedAwait } from '../components/error'
-import { Crumbs, PageHead } from '../components/page'
+import { PlaceHead } from '../components/place-head'
 import { NewAppSkeleton } from '../components/skeleton'
 import { useSite } from '../lib/site-context'
 import { fetchNewAppOptions } from '../server/registry'
@@ -35,14 +35,11 @@ function NewAppPage() {
 
   return (
     <>
-      <Crumbs>
-        <Link to="/apps">Apps</Link>
-      </Crumbs>
-      <PageHead title="Add an app">
-        One repository under <code>github.com/{site.owner}</code> — one the box’s GitHub App is
+      <PlaceHead page="apps:apps" sub="Add an app">
+        One repository under <code>github.com/{site.owner}</code> — one the server’s GitHub App is
         installed on — becomes one entry in the registry. The container, hostname, TLS, DNS, probe,
         builds and deploy timer are all derived from it.
-      </PageHead>
+      </PlaceHead>
 
       <GuardedAwait resetKey="options" promise={options} fallback={<NewAppSkeleton />}>
         {(data) => <Wizard options={data} />}

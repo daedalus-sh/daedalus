@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import {
-  ChevronsUpDownIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
   LaptopIcon,
@@ -16,8 +15,6 @@ import type { ReactNode } from 'react'
 
 import type { Account } from '../core/settings/types'
 import { client } from '../lib/client'
-import { cn } from '../lib/cn'
-import { useHydrated } from '../lib/hydrated'
 import { useSettled } from '../lib/settled'
 import { isScheme, type Scheme, type ThemeChoice } from '../lib/theme'
 import { saveTheme } from '../server/settings'
@@ -32,20 +29,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  MENU_ITEM,
-  MENU_PANEL,
 } from './ui/dropdown-menu'
 import { useAction } from './use-action'
 
-// The foot of the rail: who is signed in, and the few things that are about
-// that person rather than about the box — their profile (a page of its own,
-// /profile), the settings, the theme, their passkeys, signing out. Settings
-// lives here rather than on a rail row: it is reached rarely, and the corner
-// of a control plane is where people look for themselves.
-//
-// The account arrives deferred (routes/__root.tsx) because it asks Pocket ID,
-// and no page should wait on that to paint. Until it lands — and when it
-// answers null — the button opens the same menu without the header.
+// The person at the foot of the bar: what is about them rather than about the server. The account is
+// asked of Pocket ID, so it arrives after the page; until then, or when nobody answers, the button
+// opens the same menu without its head.
 
 const SCHEMES: { value: Scheme; label: string; icon: ReactNode }[] = [
   { value: 'light', label: 'Light', icon: <SunIcon /> },
@@ -56,81 +45,17 @@ const SCHEMES: { value: Scheme; label: string; icon: ReactNode }[] = [
 type Props = {
   account: Promise<Account | null>
   theme: ThemeChoice
-  /** Settings or Profile is open: the button lights like a rail row would. */
-  active: boolean
-  /** The rail's own row, label and active looks (shell/rail.tsx). */
   triggerClassName: string
-  activeClassName: string
   labelClassName: string
+  /** At the end of the row. */
+  trailing?: ReactNode
+  /** A round button at the top of the page, on a phone: the picture fills it. */
+  below?: boolean
 }
 
 export function AccountMenu({ account, ...rest }: Props) {
-  // One <Menu>, whatever the promise is doing: a skeleton until Pocket ID
-  // answers, then the account, remembered across navigations
-  // (lib/settled.ts). `fetchAccount` never rejects: nobody signed in, or
-  // Pocket ID failing, answers null and the menu opens without a header.
   const a = useSettled('account', account)
-  // Before React has wired the page — the first load in dev mode is a few
-  // hundred script requests — the server's button would be inert, and a
-  // menu that will not open reads as broken. So until hydration the menu
-  // is a native popover, which the browser opens with no script at all,
-  // holding the rows that are plain links.
-  if (!useHydrated()) return <NativeMenu {...rest} />
   return <Menu account={a ?? null} loading={a === undefined} {...rest} />
-}
-
-// Radix lights a row through its own attribute; a plain link lights on hover.
-const NATIVE_ITEM = cn(MENU_ITEM, 'hover:bg-raised hover:text-foreground')
-
-function NativeMenu({
-  active,
-  triggerClassName,
-  activeClassName,
-  labelClassName,
-}: Omit<Props, 'account' | 'theme'>) {
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Account menu"
-        popoverTarget="account-menu"
-        className={cn(
-          triggerClassName,
-          'w-full cursor-pointer border-0 bg-transparent text-left',
-          active && activeClassName,
-        )}
-      >
-        <Disc size={22} />
-        <span className={cn(labelClassName, 'flex flex-1 items-center')}>
-          <Bar w="60%" h={11} />
-        </span>
-        <ChevronsUpDownIcon className="size-3.5 opacity-60 nav-collapsed:hidden" />
-      </button>
-      {/* In the top layer, so it sits over the page like the real one; the
-          browser centres a popover by default, and this one belongs above
-          its button at the rail's foot. */}
-      <div
-        id="account-menu"
-        popover="auto"
-        className={cn(MENU_PANEL, 'fixed inset-auto bottom-[3.6rem] left-[0.7rem] m-0 w-[15.5rem]')}
-      >
-        <a href="/profile" className={NATIVE_ITEM}>
-          <UserIcon />
-          Profile
-        </a>
-        <a href="/settings" className={NATIVE_ITEM}>
-          <SettingsIcon />
-          Settings
-        </a>
-        {client.signOut !== null && (
-          <a href={client.signOut} className={NATIVE_ITEM}>
-            <LogOutIcon />
-            Sign out
-          </a>
-        )}
-      </div>
-    </>
-  )
 }
 
 function Avatar({ account, size }: { account: Account | null; size: number }) {
@@ -151,10 +76,10 @@ function Menu({
   account,
   loading,
   theme,
-  active,
   triggerClassName,
-  activeClassName,
   labelClassName,
+  trailing,
+  below = false,
 }: Omit<Props, 'account'> & { account: Account | null; loading: boolean }) {
   const { run } = useAction()
   const pick = (scheme: Scheme) => {
@@ -171,24 +96,26 @@ function Menu({
         <button
           type="button"
           aria-label="Account menu"
-          data-label={label}
-          className={cn(
-            triggerClassName,
-            'w-full cursor-pointer border-0 bg-transparent text-left',
-            active && activeClassName,
-          )}
+          data-tip={label}
+          className={triggerClassName}
         >
           {/* A skeleton while the account is on its way, never a stand-in
               name: the button still opens the menu. */}
-          {loading ? <Disc size={22} /> : <Avatar account={account} size={22} />}
-          <span className={cn(labelClassName, 'flex flex-1 items-center')}>
-            {loading ? <Bar w="60%" h={11} /> : label}
-          </span>
-          <ChevronsUpDownIcon className="size-3.5 opacity-60 nav-collapsed:hidden" />
+          {loading ? (
+            <Disc size={below ? 40 : 22} />
+          ) : (
+            <Avatar account={account} size={below ? 40 : 22} />
+          )}
+          <span className={labelClassName}>{loading ? <Bar w="60%" h={11} /> : label}</span>
+          {trailing}
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent side="top" align="start" className="w-[15.5rem]">
+      <DropdownMenuContent
+        side={below ? 'bottom' : 'top'}
+        align={below ? 'end' : 'start'}
+        className="w-[15.5rem]"
+      >
         {loading && (
           <>
             <DropdownMenuLabel className="flex items-center gap-2.5 py-2">

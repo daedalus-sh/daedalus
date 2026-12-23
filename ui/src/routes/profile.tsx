@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { GuardedAwait } from '../components/error'
-import { Measure, PageHead } from '../components/page'
+import { Measure } from '../components/page'
+import { PlaceHead } from '../components/place-head'
 import { ProfilePage } from '../components/profile'
 import { known } from '../lib/known'
 import { fetchOperator, fetchProfile } from '../server/profile'
@@ -26,10 +27,7 @@ function Page() {
   const { operator, profile } = Route.useLoaderData()
   return (
     <>
-      <PageHead title="Profile">
-        Who you are to every app on this box. Saved to your Pocket ID account as you go — nothing
-        here rebuilds.
-      </PageHead>
+      <PlaceHead page="/profile" />
 
       <Measure>
         <GuardedAwait

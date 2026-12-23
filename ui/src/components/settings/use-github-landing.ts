@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { GithubAppStatus, GithubCallbackNotice } from '../../core/settings/types'
+import type { SettingsTab } from '../../lib/settings-tabs'
 import { fetchGithubAppStatus, githubInstallLandedFn } from '../../server/settings'
 import { usePoll } from '../poll'
 
@@ -17,7 +18,7 @@ const INSTALL_POLL_MS = 5_000
 
 /** The query /settings validates: the tab plus what GitHub's redirects add. */
 type GithubLandingSearch = {
-  tab?: string
+  tab?: SettingsTab
   github?: Exclude<GithubCallbackNotice['github'], 'installed'>
   reason?: string
   setup_action?: 'install' | 'update'

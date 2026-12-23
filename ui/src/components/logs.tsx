@@ -37,6 +37,18 @@ function grafanaLogsFull(site: Site, source: LogSource, from = 'now-7d'): string
   )
 }
 
+/** Every log at once, for some words, in Grafana. */
+export function grafanaFind(site: Site, words: string): string {
+  const panes = {
+    a: {
+      datasource: 'loki-default',
+      queries: [{ refId: 'A', expr: `{stack=~".+"} |= ${JSON.stringify(words)}` }],
+      range: { from: 'now-24h', to: 'now' },
+    },
+  }
+  return `${site.grafanaUrl}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`
+}
+
 const label = (s: LogSource) =>
   'container' in s ? 'container' : 'stack' in s ? 'stack' : 'job' in s ? 'job' : 'unit'
 const value = (s: LogSource) =>
@@ -177,10 +189,13 @@ export function ServiceLogs({
   title,
   /** A note under the lines. */
   foot,
+  find,
 }: {
   source: LogSource
   title: string
   foot?: ReactNode
+  /** What to look for from the start. */
+  find?: string
 }) {
   const site = useSite()
   // Seven days: most services here are quiet between restarts, and a short
@@ -214,6 +229,7 @@ export function ServiceLogs({
         window={from.slice(4)}
         title={title}
         foot={foot}
+        {...(find === undefined ? {} : { find })}
       />
     </div>
   )

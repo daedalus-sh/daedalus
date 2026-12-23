@@ -11,6 +11,7 @@ export function PageHead({
   title,
   aside,
   sub = false,
+  place = false,
   everything = false,
   children,
 }: {
@@ -18,7 +19,9 @@ export function PageHead({
   /** The actions: one main button at most. */
   aside?: ReactNode
   sub?: boolean
-  /** The page ends in its Everything block (`id="everything"`): a way down to it. */
+  /** A place's first page: on a phone Search and the person stand beside its title. */
+  place?: boolean
+  /** The page ends in its Parts and logs (`id="everything"`): a way down to it. */
   everything?: boolean
   /** The line under the title. */
   children?: ReactNode
@@ -27,6 +30,7 @@ export function PageHead({
     <header
       className={cn(
         'mb-11 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 [&:has(+[data-tabs])]:mb-5 max-rail:[&:has(+[data-tabs])]:mb-3.5',
+        place && 'max-rail:pr-[100px]',
       )}
     >
       <h1
@@ -56,7 +60,7 @@ export function PageHead({
               href="#everything"
               className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:no-underline"
             >
-              Everything
+              Parts and logs
               <ArrowDownIcon className="size-3.5" />
             </a>
           )}
