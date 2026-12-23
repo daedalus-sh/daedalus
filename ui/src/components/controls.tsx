@@ -1,5 +1,5 @@
 import { RefreshCwIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { client } from '../lib/client'
 import { useLink } from '../lib/client/link'
 import { cn } from '../lib/cn'
@@ -32,6 +32,9 @@ export function StateDot({
   return <Dot state={STATE_DOT[state]} label={label} title={title} />
 }
 
+/** How long after each miss an icon is asked for again. */
+const ICON_AGAIN = [12_000, 30_000]
+
 /**
  * An app's own icon, or a monogram when it does not serve one.
  *
@@ -47,10 +50,22 @@ export function AppIcon({
   hasIcon: boolean
   size?: number
 }) {
-  // Asked for again when the server is back.
+  // Asked for again when the server is back, and twice more after a miss:
+  // just after a restart the server cannot read the apps' icons yet.
   const { returns } = useLink()
   const [none, setNone] = useState(-1)
-  if (!hasIcon || none === returns) {
+  const [again, setAgain] = useState(0)
+  const missing = hasIcon && none === returns
+  useEffect(() => {
+    const wait = ICON_AGAIN[again]
+    if (!missing || wait === undefined) return
+    const timer = setTimeout(() => {
+      setAgain(again + 1)
+      setNone(-1)
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [missing, again])
+  if (!hasIcon || missing) {
     return (
       <span
         className="grid flex-none place-items-center rounded-[23%] bg-lifted font-bold text-muted-foreground"

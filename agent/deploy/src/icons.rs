@@ -34,8 +34,8 @@ pub const FALLBACK_PATHS: [&str; 6] = [
 /// How long a resolved icon is kept.
 pub const CACHE_TTL: Duration = Duration::from_secs(60 * 60);
 /// How long a miss is remembered. Short: just after a restart nothing answers
-/// yet, and an hour of that would hide every icon.
-pub const MISS_TTL: Duration = Duration::from_secs(60);
+/// yet, and a minute of that hid every icon.
+pub const MISS_TTL: Duration = Duration::from_secs(10);
 
 /// How long an answer is remembered.
 pub fn ttl(icon: &Option<Icon>) -> Duration {
