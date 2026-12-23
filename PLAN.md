@@ -355,9 +355,8 @@ door on it.
 
 - **Agent tests that read the machine.** Two tests (the saved policy,
   the Claude login) see the real
-  agent when they run on a machine that has one, so the workflow skips them
-  on a self-hosted Mac. Give each a temporary state directory and drop the
-  skip.
+  agent when they run on a machine that has one. Give each a temporary
+  state directory.
 - **The tunnel under a closed window.** smoltcp ignores the ACK in a
   segment that arrives outside a closed receive window, so a tunnel
   consumer that stops reading until its own write completes can stall
