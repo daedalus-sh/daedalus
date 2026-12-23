@@ -82,7 +82,7 @@ export function CommandPalette({
     if (!open || data !== null) return
     fetchPaletteFn()
       .then(setData)
-      .catch(() => setData({ apps: [], machines: [] }))
+      .catch(() => setData({ apps: [], machines: [], logs: [] }))
   }, [open, data])
 
   const items = useMemo(() => buildItems(modules, APP_TABS, data), [modules, data])

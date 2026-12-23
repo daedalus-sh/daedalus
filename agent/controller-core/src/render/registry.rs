@@ -333,6 +333,16 @@ pub fn changes(
     manifest: Option<&serde_json::Value>,
     secrets_moved: bool,
 ) -> Option<Vec<&'static str>> {
+    let moved = moves(record, manifest, secrets_moved)?;
+    Some(moved.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The same with the old and the new value of each plain field.
+pub(super) fn moves(
+    record: &serde_json::Value,
+    manifest: Option<&serde_json::Value>,
+    secrets_moved: bool,
+) -> Option<Vec<super::preview::Moved>> {
     let r = Row::deserialize(record).ok()?;
     let mut fields = Vec::new();
     if r.managed_in_nix {
@@ -353,8 +363,9 @@ pub fn changes(
             }
             macro_rules! field {
                 ($label:literal,$db:expr,$built:expr) => {
-                    if $db != $built {
-                        fields.push($label);
+                    let (db, built) = (&$db, &$built);
+                    if db != built {
+                        fields.push(($label, super::preview::said(built, db)));
                     }
                 };
             }
@@ -400,7 +411,10 @@ pub fn changes(
             field!("limitPids", r.limit_pids, m.resources.pids);
             field!("description", r.description, m.presentation.description);
             field!("notes", notes, m.notes);
-            field!("env", r.env_vars, m.env);
+            // Named, never shown: a variable may hold what its owner would not put on a bar.
+            if r.env_vars != m.env {
+                fields.push(("env", None));
+            }
             if r.tasks
                 .iter()
                 .map(|t| (&t.id, &t.schedule, &t.command, t.timeout_sec))
@@ -409,14 +423,14 @@ pub fn changes(
                     .iter()
                     .map(|t| (&t.id, &t.schedule, &t.command, t.timeout_sec)))
             {
-                fields.push("tasks");
+                fields.push(("tasks", None));
             }
         } else {
-            fields.push("set up");
+            fields.push(("set up", None));
         }
     }
     if secrets_moved {
-        fields.push("secrets");
+        fields.push(("secrets", None));
     }
     Some(fields)
 }
@@ -451,5 +465,33 @@ mod tests {
         row["notes"] = json!([["a", "last"], ["a", "first"]]);
         assert!(render(&json!([row])).is_none());
         assert!(changes(&row, app, false).is_none());
+    }
+
+    #[test]
+    fn plain_values_say_what_they_were_and_what_they_become() {
+        let mut row = json!({
+            "name":"demo","managedInNix":false,"awaitingImage":false,"stage":"lab",
+            "sourceMode":"registry","deployEnable":true,"postgres":true,"objectStorage":false,
+            "litellm":false,"prometheus":false,"mail":false,"authMode":"none","authIsolated":false,
+            "description":"demo","notes":[],"limitCpus":2.0,
+            "envVars":[{"key":"K","value":"private"}],"tasks":[]
+        });
+        let bytes = render(&json!([row])).unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        row["stage"] = json!("live");
+        row["mail"] = json!(true);
+        row["limitCpus"] = json!(null);
+        row["envVars"][0]["value"] = json!("other");
+        let moved = moves(&row, Some(&doc["apps"]["demo"]), false).unwrap();
+        let said = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+        assert_eq!(
+            moved,
+            [
+                ("stage", said("lab", "live")),
+                ("mail", said("off", "on")),
+                ("limitCpus", said("2", "none")),
+                ("env", None),
+            ]
+        );
     }
 }

@@ -492,7 +492,7 @@ mod tests {
     fn combined_preview_keeps_busy_first_and_never_echoes_invalid_inputs() {
         use preview::{apply, NodesFile, Snapshot};
         let mut draft = fixture();
-        draft["mail"]["sender"] = json!("private-draft");
+        draft["mail"]["sender"] = json!("c@example.test");
         let before = fixture();
         let empty = json!([]);
         let moved = Default::default();
@@ -519,6 +519,11 @@ mod tests {
         assert_eq!(result.site, ["mail.sender"]);
         assert_eq!(result.changed.len(), 2);
         assert_eq!(result.changed[0].name, "site");
+        let sender = &result.changed[0].moves[0];
+        assert_eq!(
+            (&*sender.from, &*sender.to),
+            ("a@example.test", "c@example.test")
+        );
         assert_eq!(result.changed[1].name, "nodes");
         assert!(
             result.changed[1].fields[0].starts_with("nodes.json does not hold the machines yet")

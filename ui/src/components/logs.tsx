@@ -7,6 +7,7 @@
 import { type ReactNode, useState } from 'react'
 
 import { cn } from '../lib/cn'
+import type { LogSource } from '../lib/log-source'
 import type { Site } from '../lib/site'
 import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
@@ -35,29 +36,6 @@ function grafanaLogsFull(site: Site, source: LogSource, from = 'now-7d'): string
     `&var-filters=${encodeURIComponent(`${label(source)}|${op(source)}|${value(source)}`)}`
   )
 }
-
-/**
- * Which Loki stream to show.
- *
- * The three labels alloy puts on a journal line (nix/modules/logging).
- * `container` is the ordinary case: the podman container name. `stack` groups
- * several containers under one name (`fleet.logStacks`: `nextcloud`, `immich`,
- * `app-db`), and also covers streams with no container at all — `kernel`, and
- * `lemonade`, which a bridge pushes into Loki from another machine. `unit` is
- * a systemd unit: native services (`pihole-ftl.service`, `ddclient.service`)
- * and the oneshots around a stack. `units` is a family of units, a regex over
- * the same label: a templated unit logs each instance under its own name
- * (`notify-email@<unit>.service`, one per unit it reported on). `job` is a log
- * FILE a stack ships beside its journal (alloy `job` label: an agent's own
- * gateway/errors files). A union rather than optional fields, so a caller
- * cannot pass two and leave the query to guess.
- */
-export type LogSource =
-  | { container: string }
-  | { stack: string }
-  | { unit: string }
-  | { units: string }
-  | { job: string }
 
 const label = (s: LogSource) =>
   'container' in s ? 'container' : 'stack' in s ? 'stack' : 'job' in s ? 'job' : 'unit'

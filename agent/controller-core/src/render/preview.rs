@@ -13,11 +13,18 @@ pub fn changes(committed: &Value, desired: &Value) -> Option<Vec<&'static str>> 
 }
 
 fn fields(a: &Site, b: &Site) -> Vec<&'static str> {
+    moves(a, b).into_iter().map(|(name, _)| name).collect()
+}
+
+/// A changed field, and its values where they are plain.
+pub(super) type Moved = (&'static str, Option<(String, String)>);
+
+fn moves(a: &Site, b: &Site) -> Vec<Moved> {
     let mut changed = Vec::new();
     macro_rules! compare {
         ($label:literal, $($part:ident).+) => {
             if a.$($part).+ != b.$($part).+ {
-                changed.push($label);
+                changed.push(($label, said(&a.$($part).+, &b.$($part).+)));
             }
         };
     }
@@ -53,6 +60,44 @@ fn fields(a: &Site, b: &Site) -> Vec<&'static str> {
     compare!("modules.hiddenProjects", modules.hidden_projects);
     compare!("github.trustedAccounts", github.trusted_accounts);
     changed
+}
+
+/// Both values of a changed field in the bar's words, or None when they are not plain ones.
+pub(super) fn said(from: &impl Serialize, to: &impl Serialize) -> Option<(String, String)> {
+    fn word(v: &Value) -> Option<String> {
+        Some(match v {
+            Value::Null => "none".into(),
+            Value::Bool(on) => if *on { "on" } else { "off" }.into(),
+            Value::Number(n) => match n.as_f64() {
+                Some(f) if f.fract() == 0.0 => format!("{f:.0}"),
+                _ => n.to_string(),
+            },
+            Value::String(s) if s.is_empty() => "none".into(),
+            Value::String(s) => s.clone(),
+            Value::Array(all) if all.is_empty() => "none".into(),
+            Value::Array(all) => all.iter().map(word).collect::<Option<Vec<_>>>()?.join(", "),
+            Value::Object(_) => return None,
+        })
+    }
+    let word = |v: serde_json::Result<Value>| word(&v.ok()?);
+    Some((
+        word(serde_json::to_value(from))?,
+        word(serde_json::to_value(to))?,
+    ))
+}
+
+fn plain(moved: Vec<Moved>) -> Vec<Move> {
+    moved
+        .into_iter()
+        .filter_map(|(field, values)| {
+            let (from, to) = values?;
+            Some(Move {
+                field: field.into(),
+                from,
+                to,
+            })
+        })
+        .collect()
 }
 
 /// The commit subject's words for what an Apply carries (the app's `summarise`).
@@ -142,10 +187,21 @@ pub struct Built<'a> {
     pub bindings: Option<&'a Value>,
 }
 
+/// One value an Apply moves, as the bar shows it.
+#[derive(Clone, Serialize)]
+pub struct Move {
+    pub field: String,
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Serialize)]
 pub struct Change {
     pub name: String,
     pub fields: Vec<String>,
+    /// Of `fields`, those with a plain value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<Move>,
 }
 
 /// The public Apply preview. The browser bar uses just changed, plus the
@@ -244,7 +300,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         if name.is_empty() || !seen.insert(name) {
             return None;
         }
-        let fields = registry::changes(
+        let fields = registry::moves(
             row,
             manifest.get(name).copied(),
             input.secrets_moved.contains(name),
@@ -252,7 +308,8 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         if !fields.is_empty() {
             changed.push(Change {
                 name: name.into(),
-                fields: fields.into_iter().map(String::from).collect(),
+                fields: fields.iter().map(|(name, _)| (*name).into()).collect(),
+                moves: plain(fields),
             });
         }
     }
@@ -270,6 +327,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             changed.push(Change {
                 name: "site".into(),
                 fields: labels::bar(&before, &after, &site),
+                moves: plain(moves(&before, &after)),
             });
         }
     }
@@ -280,6 +338,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             changed.push(Change {
                 name: crate::apply::network::NAME.into(),
                 fields: p.fields.clone(),
+                moves: vec![],
             });
             None
         }
@@ -287,6 +346,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             changed.push(Change {
                 name: crate::apply::network::NAME.into(),
                 fields: vec![reason.into()],
+                moves: vec![],
             });
             Some(reason)
         }
@@ -298,6 +358,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             changed.push(Change {
                 name: crate::apply::modules::NAME.into(),
                 fields: words.to_vec(),
+                moves: vec![],
             });
             None
         }
@@ -305,6 +366,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
             changed.push(Change {
                 name: crate::apply::modules::NAME.into(),
                 fields: vec![reason.into()],
+                moves: vec![],
             });
             Some(reason)
         }
@@ -336,6 +398,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
                 changed.push(Change {
                     name: "nodes".into(),
                     fields: diff.fields,
+                    moves: vec![],
                 });
             }
             None
@@ -345,6 +408,7 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
         changed.push(Change {
             name: "nodes".into(),
             fields: vec![reason.into()],
+            moves: vec![],
         });
     }
     // Only echo known host phases. Never expose arbitrary status text.

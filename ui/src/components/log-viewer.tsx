@@ -1,5 +1,6 @@
 import { ArrowDown, Check, Pause, Play, RotateCw } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { LogSource } from '../lib/log-source'
 import { HAS_SESSION, InBrowser } from './in-browser'
 import {
   colors,
@@ -10,7 +11,6 @@ import {
   matchesField,
 } from './log-viewer-format'
 import { LogLine } from './log-viewer-row'
-import type { LogSource } from './logs'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 

@@ -29,7 +29,7 @@ try {
     'nodes.nodes_change': [],
     'profile.operator': { user: 'tester', group: 'users' },
     'profile.profile': { ok: false, reason: 'Profile unavailable' },
-    'shell.palette': { apps: [], machines: [] },
+    'shell.palette': { apps: [], machines: [], logs: [] },
     'shell.rail_badges': {},
     'settings.save_theme': theme,
   }

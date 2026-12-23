@@ -40,7 +40,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("shell", "fetchLoginShell"),
     // What the ⌘K palette can jump to beyond the pages the rail already knows.
     read("shell.palette", Owner)
-        .answers("{ apps: string[]; machines: { id: string; name: string }[] }")
+        .answers("{ apps: string[]; machines: { id: string; name: string }[]; logs: LogSource[] }")
         .browser("shell", "fetchPaletteFn"),
     // The rail's dots, by module id.
     read("shell.rail_badges", Owner)

@@ -159,8 +159,8 @@ pub(in crate::service::web) fn shell_entry(ctx: &Context, input: Value) -> Boxed
     })
 }
 
-/// `shell.palette` (`fetchPaletteFn`): the apps by name and the approved
-/// machines, `{ id, name }`. The apps are Node's `registeredAppNames`: the
+/// `shell.palette` (`fetchPaletteFn`): the apps by name, the approved
+/// machines, `{ id, name }`, and the streams the log viewer reads. The apps are Node's `registeredAppNames`: the
 /// APPLIED registry (`/export/applied.json`) in `localeCompare` order, not
 /// the ledger's copy, which also holds an app saved and not yet applied.
 pub(in crate::service::web) fn palette_entry(ctx: &Context, input: Value) -> Boxed<'_> {
@@ -170,6 +170,9 @@ pub(in crate::service::web) fn palette_entry(ctx: &Context, input: Value) -> Box
             .await
             .map_err(|_| OpError::Failed)??;
         let apps = J::Array(names.into_iter().map(J::String).collect()).compact();
+        // What the log viewer may read is every service, helper and unit there is a line of.
+        let logs = std::env::var("DAEDALUS_VIEWER_SOURCES").unwrap_or_else(|_| "[]".into());
+        let logs: Value = serde_json::from_str(&logs).map_err(|_| OpError::Failed)?;
         let nodes: Value = serde_json::from_str(machine_nodes_entry(ctx, Value::Null).await?.get())
             .map_err(|_| OpError::Failed)?;
         let machines: Vec<J> = nodes
@@ -184,9 +187,10 @@ pub(in crate::service::web) fn palette_entry(ctx: &Context, input: Value) -> Box
             })
             .collect();
         raw(format!(
-            "{{\"apps\":{},\"machines\":{}}}",
+            "{{\"apps\":{},\"machines\":{},\"logs\":{}}}",
             apps,
-            J::Array(machines).compact()
+            J::Array(machines).compact(),
+            logs
         ))
     })
 }
