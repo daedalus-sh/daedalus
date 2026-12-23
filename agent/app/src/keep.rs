@@ -165,11 +165,11 @@ mod tests {
             assert!(name(no, &Value::Null).is_none(), "{no}");
         }
         assert_ne!(
-            name("apps.get", &json!({"name": "a"})),
-            name("apps.get", &json!({"name": "b"}))
+            name("offbox.get", &json!({"name": "a"})),
+            name("offbox.get", &json!({"name": "b"}))
         );
         // Never a path, whatever the input says.
-        let n = name("apps.get", &json!({"name": "../../x"})).unwrap();
+        let n = name("offbox.get", &json!({"name": "../../x"})).unwrap();
         assert!(n.bytes().all(|b| b.is_ascii_hexdigit()));
     }
 
