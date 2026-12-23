@@ -1,7 +1,8 @@
 //! The files the clients take from the declarations: the browser's functions
-//! with their types (`ui/src/server/`), the tools Settings counts, and the
-//! phone's names. This fails when one is not what the declarations say;
-//! `DAEDALUS_TS_WRITE=1` writes them (`agent/gate.sh gen`).
+//! with their types (`ui/src/server/`), the tools Settings counts, the phone's
+//! names, and the names the pages inside the phone's app may ask for. This fails
+//! when one is not what the declarations say; `DAEDALUS_TS_WRITE=1` writes them
+//! (`agent/gate.sh gen`).
 #![cfg(unix)] // Windows checks out other line ends.
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -15,6 +16,7 @@ const HEADER: &str =
     "// Generated from agent/controller-core/src/operations/ (agent/gate.sh gen). Do not edit.\n";
 const SERVER: &str = "ui/src/server";
 const PHONE: &str = "ios/Packages/DaedalusKit/Sources/DaedalusFeature/Core/PhoneOperation.swift";
+const PHONE_PAGE: &str = "ios/Packages/DaedalusKit/Sources/DaedalusFeature/Core/PageAction.swift";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -112,12 +114,23 @@ fn phone() -> String {
     text + "}\n"
 }
 
+/// What the pages ask for, held by the app around them: it sends no other name.
+fn phone_page() -> String {
+    let mut text =
+        format!("{HEADER}nonisolated enum PageAction {{\n    static let names: Set<String> = [\n");
+    for action in all().filter(|a| a.browser.is_some()) {
+        text += &format!("        \"{}\",\n", action.id);
+    }
+    text + "    ]\n}\n"
+}
+
 #[test]
 fn the_clients_files_are_what_the_declarations_say() {
     let root = root();
     let mut files = browser();
     files.insert(format!("{SERVER}/mcp-tools.ts"), tools());
     files.insert(PHONE.to_owned(), phone());
+    files.insert(PHONE_PAGE.to_owned(), phone_page());
     let write = std::env::var_os("DAEDALUS_TS_WRITE").is_some();
     let mut stale = Vec::new();
     for (path, text) in &files {

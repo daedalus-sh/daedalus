@@ -52,7 +52,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 what="${1:-all}"
 app_gen="$here/../ui/src/host/controller/generated"
-swift=Packages/DaedalusKit/Sources/DaedalusFeature/Core/PhoneOperation.swift
+swift=Packages/DaedalusKit/Sources/DaedalusFeature/Core
 gen="${AGENT_GEN_DIR:-$app_gen}"
 # The build directory is keyed by the state of the tree it builds: HEAD,
 # the uncommitted diff and every untracked file under the paths the crates
