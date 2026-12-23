@@ -33,6 +33,8 @@ use crate::controller::admission::{admits, Caller};
 use crate::os::neighbours::{self, UnixListener, UnixStream};
 use anyhow::{ensure, Context, Result};
 use daedalus_controller_core::operations::Mode;
+#[cfg(test)]
+pub(crate) use deploy::github::BuildCommit;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},

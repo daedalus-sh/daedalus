@@ -43,7 +43,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("BuildPageApp | null")
         .browser("builds", "fetchBuildApp")
         .keep(),
-    // The author and message of a build's commit, asked of GitHub.
+    // What a build was made of, asked of GitHub: its commit's words and the files it changed.
     read("builds.build_commit", Owner)
         .takes("{ app: string; sha: string }")
         .answers("BuildCommit | null")

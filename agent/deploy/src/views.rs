@@ -1,8 +1,8 @@
 //! The builds pages' reads: server/builds.ts (`fetchBuilds`, `fetchBuild`,
-//! `fetchBuildApp`, `fetchBuildCommit`, `fetchBuilderNow`) over
+//! `fetchBuildApp`, `fetchBuilderNow`) over
 //! lib/repo/build-views.ts and lib/build-display.ts. Rows come from the
-//! ledger; the log tail, the deployment of a digest, the report failure and
-//! GitHub's commit are host reads.
+//! ledger; the log tail, the deployment of a digest and the report failure
+//! are host reads.
 
 use serde_json::{Map, Value};
 
@@ -193,23 +193,4 @@ pub fn build_page(app: &str, row: Option<&BuildRow>, facts: BuildPageFacts) -> O
         ("log", facts.log),
     ]);
     OJson::obj(out)
-}
-
-/// `fetchBuildCommit`'s reading of GitHub's commit: None unless GitHub
-/// answered 200 with a body.
-pub fn build_commit(status: Option<u16>, body: Option<&Value>) -> OJson {
-    let Some(b) = body.filter(|_| status == Some(200)) else {
-        return OJson::Null;
-    };
-    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-    let author = text(&b["author"]["login"]).or_else(|| text(&b["commit"]["author"]["name"]));
-    OJson::obj(vec![
-        (
-            "message",
-            OJson::str(text(&b["commit"]["message"]).unwrap_or_default()),
-        ),
-        ("author", opt_str(&author)),
-        ("authoredAt", opt_str(&text(&b["commit"]["author"]["date"]))),
-        ("htmlUrl", opt_str(&text(&b["html_url"]))),
-    ])
 }

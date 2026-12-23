@@ -19,15 +19,87 @@ use daedalus_deploy::github_app::{
 };
 use daedalus_deploy::offbox::OffboxHost;
 use daedalus_deploy::ojson::OJson;
-use daedalus_deploy::views;
+use serde::Serialize;
 use serde_json::Value;
 
-use super::super::operations::{Context, OpError};
+use super::super::operations::{output, Context, OpError};
 use super::files;
 use super::reads::ordered;
 use super::{field, from_copy, raw, site, Boxed};
 
 // ── builds.build_commit ───────────────────────────────────────────────────
+
+/// What a build was made of: its commit's words, and the files it changed.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct BuildCommit {
+    pub message: String,
+    pub author: Option<String>,
+    pub authored_at: Option<String>,
+    pub html_url: Option<String>,
+    /// Lines, over every file; null where GitHub did not count them.
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+    pub files: Vec<ChangedFile>,
+    /// GitHub names the first 300 files of a commit and no more.
+    pub more_files: bool,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChangedFile {
+    pub path: String,
+    /// Its path before, when it was moved.
+    pub was: Option<String>,
+    pub change: Change,
+    pub added: u64,
+    pub removed: u64,
+}
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Change {
+    Added,
+    Changed,
+    Moved,
+    Removed,
+}
+const FILES: usize = 300;
+
+/// GitHub's commit, without its patches.
+fn read_commit(b: &Value) -> BuildCommit {
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let files: Vec<ChangedFile> = b["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            Some(ChangedFile {
+                path: text(&f["filename"])?,
+                was: text(&f["previous_filename"]),
+                change: match f["status"].as_str() {
+                    Some("added" | "copied") => Change::Added,
+                    Some("removed") => Change::Removed,
+                    Some("renamed") => Change::Moved,
+                    _ => Change::Changed,
+                },
+                added: f["additions"].as_u64().unwrap_or(0),
+                removed: f["deletions"].as_u64().unwrap_or(0),
+            })
+        })
+        .collect();
+    BuildCommit {
+        message: text(&b["commit"]["message"]).unwrap_or_default(),
+        author: text(&b["author"]["login"]).or_else(|| text(&b["commit"]["author"]["name"])),
+        authored_at: text(&b["commit"]["author"]["date"]),
+        html_url: text(&b["html_url"]),
+        added: b["stats"]["additions"].as_u64(),
+        removed: b["stats"]["deletions"].as_u64(),
+        more_files: files.len() >= FILES,
+        files,
+    }
+}
 
 /// `{ app: appNameField, sha: BUILD_SHA_RE }`; null for an app the registry
 /// does not know, one with no pinned repository, or a commit GitHub does not
@@ -47,7 +119,7 @@ pub(in super::super) fn build_commit_entry(_: &Context, input: Value) -> Boxed<'
             field(&input, "sha").as_str().unwrap_or_default()
         );
         if let Some(hit) = commits().get(&key) {
-            return raw(hit);
+            return output(hit);
         }
         let repo = from_copy(move |copy| {
             Ok(copy
@@ -69,13 +141,13 @@ pub(in super::super) fn build_commit_entry(_: &Context, input: Value) -> Boxed<'
         if let Some(c) = &found {
             commits().put(key, c.clone());
         }
-        raw(found.as_ref().unwrap_or(&OJson::Null))
+        output(&found)
     })
 }
 
 /// `repoById` then `/repos/<full>/commits/<sha>`, both as the App, through
 /// the deploy reader. None where Node answers null.
-fn commit(id: i64, sha: &str) -> Option<OJson> {
+fn commit(id: i64, sha: &str) -> Option<BuildCommit> {
     let mut host = super::reader::Reader::new();
     let r = host.gh(&format!("/repositories/{id}"), None);
     let body = r.body.filter(|_| r.status == 200)?;
@@ -85,21 +157,19 @@ fn commit(id: i64, sha: &str) -> Option<OJson> {
         return None;
     }
     let c = host.gh(&format!("/repos/{full}/commits/{sha}"), None);
-    match views::build_commit((c.status != 0).then_some(c.status), c.body.as_ref()) {
-        OJson::Null => None,
-        found => Some(found),
-    }
+    let body = c.body.filter(|_| c.status == 200)?;
+    Some(read_commit(&body))
 }
 
 /// Node's `COMMITS`: at most 200, the oldest dropped first.
 #[derive(Default)]
-struct Commits(std::collections::VecDeque<(String, OJson)>);
+struct Commits(std::collections::VecDeque<(String, BuildCommit)>);
 
 impl Commits {
-    fn get(&self, key: &str) -> Option<&OJson> {
+    fn get(&self, key: &str) -> Option<&BuildCommit> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
-    fn put(&mut self, key: String, value: OJson) {
+    fn put(&mut self, key: String, value: BuildCommit) {
         if self.get(&key).is_some() {
             return;
         }
@@ -278,6 +348,47 @@ mod tests {
                 Err(OpError::Invalid)
             ));
         }
+    }
+
+    #[test]
+    fn a_commit_says_what_it_changed_and_carries_no_patch() {
+        let c = read_commit(&json!({
+            "html_url": "https://github.com/octo/notes/commit/x",
+            "commit": {"message": "Fix the list\n\nIt was empty.",
+                "author": {"name": "Al", "date": "2026-12-01T00:00:00Z"}},
+            "author": null,
+            "stats": {"additions": 12, "deletions": 3, "total": 15},
+            "files": [
+                {"filename": "src/list.ts", "status": "modified", "additions": 2, "deletions": 3, "patch": "@@ private"},
+                {"filename": "src/new.ts", "status": "added", "additions": 10, "deletions": 0},
+                {"filename": "b.ts", "previous_filename": "a.ts", "status": "renamed", "additions": 0, "deletions": 0},
+            ],
+        }));
+        assert_eq!(c.message, "Fix the list\n\nIt was empty.");
+        assert_eq!(c.author.as_deref(), Some("Al"));
+        assert_eq!(
+            (c.added, c.removed, c.more_files),
+            (Some(12), Some(3), false)
+        );
+        let files: Vec<_> = c
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.change, f.added, f.removed))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                ("src/list.ts", Change::Changed, 2, 3),
+                ("src/new.ts", Change::Added, 10, 0),
+                ("b.ts", Change::Moved, 0, 0),
+            ]
+        );
+        assert_eq!(c.files[2].was.as_deref(), Some("a.ts"));
+        assert!(!serde_json::to_string(&c).unwrap().contains("private"));
+        // An answer without files or a login still has its words.
+        let c = read_commit(&json!({"commit": {"message": ""}, "author": {"login": "al"}}));
+        assert_eq!((c.message.as_str(), c.author.as_deref()), ("", Some("al")));
+        assert_eq!((c.added, c.files.len(), c.html_url), (None, 0, None));
     }
 
     #[test]

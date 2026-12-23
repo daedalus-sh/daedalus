@@ -124,33 +124,6 @@ fn the_builds_pages_glue_reads_as_node_writes_it() {
         page.ends_with(r#""deploy":{"kind":"none"},"log":"tail"}"#),
         "{page}"
     );
-
-    // GitHub's commit, as fetchBuildCommit reads it.
-    assert_eq!(
-        views::build_commit(Some(404), Some(&json!({}))),
-        OJson::Null
-    );
-    assert_eq!(views::build_commit(Some(200), None), OJson::Null);
-    let c = views::build_commit(
-        Some(200),
-        Some(&json!({
-            "html_url": "https://github.com/octo/iris/commit/x",
-            "commit": { "message": "Fix", "author": { "name": "Al", "date": "2026-12-01T00:00:00Z" } },
-            "author": null
-        })),
-    );
-    assert_eq!(
-        bytes(&c),
-        r#"{"message":"Fix","author":"Al","authoredAt":"2026-12-01T00:00:00Z","htmlUrl":"https://github.com/octo/iris/commit/x"}"#
-    );
-    let c = views::build_commit(
-        Some(200),
-        Some(&json!({ "commit": { "message": "" }, "author": { "login": "al" } })),
-    );
-    assert_eq!(
-        bytes(&c),
-        r#"{"message":"","author":"al","authoredAt":null,"htmlUrl":null}"#
-    );
 }
 
 #[test]

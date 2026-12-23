@@ -27,6 +27,7 @@ export type { ApplyStatus } from '../host/apply'
 export type { ControllerLink } from '../host/controller/client'
 export type {
   ActionOutcome,
+  BuildCommit,
   Command,
   CommandOk,
   CopyList,
@@ -65,7 +66,7 @@ export type {
   OffboxDetail,
   TrustOutcome,
 } from './apps/replies'
-export type { BuildCommit, BuildSummary, BuildView, LiveBuild } from './build-display'
+export type { BuildSummary, BuildView, LiveBuild } from './build-display'
 export type { BuildSettingsPatch } from './build-settings'
 export type { AccessorySystemData } from './dashboard/accessory-system'
 export type { BoxHead } from './dashboard/box-head'
