@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Machine } from '../dashboard/machines'
 import type { NodeRow } from '../repo/nodes'
-import { newer, updateAllOf, versionOf, waiting } from './updates'
+import { newer, updateAllOf, versionOf, waiting, waitsForPress } from './updates'
 
 const machine = (
   id: string,
@@ -38,6 +38,14 @@ describe("one computer's update", () => {
     expect(waiting(s({ restart_pending: true }), null)).toBeNull()
     expect(waiting(s({ update_ready: null }), null)).toBeNull()
     expect(waiting(null, null)).toBeNull()
+  })
+
+  it('says which wait for a press: the ones from before each decided for itself, and those told to', () => {
+    const s = (version: string, manual_updates = false) => ({ version, manual_updates }) as never
+    expect(waitsForPress(s('0.41.0'))).toBe(true)
+    expect(waitsForPress(s('0.38.0'))).toBe(false)
+    expect(waitsForPress(s('0.45.0'))).toBe(false)
+    expect(waitsForPress(s('0.45.0', true))).toBe(true)
   })
 })
 

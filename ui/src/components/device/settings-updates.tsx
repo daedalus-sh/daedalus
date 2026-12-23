@@ -1,5 +1,5 @@
 import type { StatusDocument } from '../../host/controller/generated'
-import { hearsAsk, waiting } from '../../lib/agent/updates'
+import { hearsAsk, waiting, waitsForPress } from '../../lib/agent/updates'
 import { Ago } from '../ago'
 import { NodeCommandButton } from '../node-command'
 import { plain } from '../this-computer/words'
@@ -27,7 +27,7 @@ function versionWords(s: StatusDocument, asked: string | null): { what: string; 
       what:
         asked === ready
           ? `Asked to move to ${ready}. It does as soon as it can.`
-          : s.manual_updates
+          : waitsForPress(s)
             ? `${ready} waits here.`
             : `${ready} is here and is installed soon.`,
     }
@@ -84,7 +84,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
         }
       >
         {here === null ? (
-          <span className="text-body text-muted-foreground">{s.manual_updates ? 'Off' : 'On'}</span>
+          <span className="text-body text-muted-foreground">{waitsForPress(s) ? 'Off' : 'On'}</span>
         ) : (
           <Switch
             aria-label="Update automatically"

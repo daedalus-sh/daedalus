@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { accessoryOf } from '../../lib/agent/accessory'
-import { newer, updateAllOf } from '../../lib/agent/updates'
+import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
 import { num, pct } from '../../lib/format'
 import { SERVER_PARTS } from '../../lib/hardware/catalog'
@@ -297,10 +297,10 @@ function Versions({
                     sub: s.restart_pending
                       ? 'Restarting on the new version'
                       : newer(s.update_ready, s.version)
-                        ? s.manual_updates
+                        ? waitsForPress(s)
                           ? `${s.update_ready ?? ''} waits: it does not update by itself`
                           : `${s.update_ready ?? ''} is installed soon`
-                        : s.manual_updates
+                        : waitsForPress(s)
                           ? 'Does not update by itself'
                           : v === newest
                             ? 'Newest'

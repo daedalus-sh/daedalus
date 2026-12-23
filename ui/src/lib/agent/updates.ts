@@ -25,6 +25,16 @@ export function hearsAsk(running: string): boolean {
   return run !== null && compareVersions(run, AGENT_PIN_FLOOR) >= 0
 }
 
+/** The first version that decides for itself; one before it that hears the server waits for its word. */
+const DECIDES_ITSELF: [number, number, number] = [0, 45, 0]
+
+/** Whether a new version stays put on it until somebody presses. */
+export function waitsForPress(s: StatusDocument): boolean {
+  const run = versionOf(s.version)
+  if (run !== null && hearsAsk(s.version) && compareVersions(run, DECIDES_ITSELF) < 0) return true
+  return s.manual_updates
+}
+
 /** The release that waits on a computer to be asked for; null when there is none to press. */
 export function waiting(s: StatusDocument | null, asked: string | null): string | null {
   if (s === null || s.restart_pending) return null
