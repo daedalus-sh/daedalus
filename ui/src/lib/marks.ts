@@ -7,6 +7,7 @@ declare const __MARKS__: readonly string[]
 const RUNS: Record<string, string> = {
   aoe: 'age-of-empires',
   'app-db': 'postgres',
+  cloudflared: 'cloudflare',
   intercept: 'mitmproxy',
   league: 'league-of-legends',
   logging: 'loki',
@@ -26,6 +27,7 @@ const FILES = new Map(
 
 /** The mark of a module, null when it has none; `logo` is what its own page wears. */
 export function markOf(module: string, logo?: string): string | null {
-  const base = module.replace(/-mcp$/, '')
+  // What only serves another program wears that program's mark; a door for Claude wears Claude's.
+  const base = module.startsWith('mcp-') ? 'claude' : module.replace(/-(mcp|logs|pgvector)$/, '')
   return FILES.get(RUNS[base] ?? base) ?? logo ?? null
 }

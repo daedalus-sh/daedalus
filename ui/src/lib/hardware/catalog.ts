@@ -122,7 +122,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Power', v: '650 W' },
       { k: 'Form', v: 'SFX' },
       { k: 'Rating', v: '80+ Gold' },
-      { k: 'Cables', v: 'fully modular' },
+      { k: 'Cables', v: 'Fully modular' },
     ],
     // scan.co.uk refuses this house; the photo waits for a source that answers.
     photo: null,
@@ -136,7 +136,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Power', v: '1000 W' },
       { k: 'Form', v: 'ATX 3.0' },
       { k: 'Rating', v: '80+ Gold' },
-      { k: 'Cables', v: 'fully modular, 12VHPWR' },
+      { k: 'Cables', v: 'Fully modular' },
     ],
     photo: { src: '/part-psu-msi-mpg-a1000g.png', width: 875, height: 700 },
   },
@@ -154,7 +154,7 @@ const CATALOG: readonly Part[] = [
       { k: 'M.2', v: '2' },
       { k: 'Form', v: 'mATX' },
     ],
-    photo: { src: '/part-board-msi-b760m-p.png', width: 900, height: 720 },
+    photo: { src: '/part-board-msi-b760m-p.png', width: 570, height: 583 },
     match: ['B760M-P', 'MS-7E02'],
   },
   {
@@ -186,7 +186,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Boost', v: '4.9 GHz' },
       { k: 'Graphics', v: 'UHD 770' },
     ],
-    photo: { src: '/part-cpu-i5-12600k.png', width: 786, height: 587 },
+    photo: { src: '/part-cpu-i5-12600k.png', width: 458, height: 482 },
     match: ['i5-12600K'],
   },
   {
