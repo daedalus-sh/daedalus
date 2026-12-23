@@ -34,6 +34,8 @@ export type {
   CommandOk,
   CopyList,
   EndingList,
+  HealthAsk,
+  HealthDays,
   Methods,
   Playing,
   RunList,

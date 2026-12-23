@@ -13,6 +13,7 @@ pub(crate) mod ends;
 mod feeds;
 pub(super) mod frames;
 pub(in crate::service) mod games;
+pub(crate) mod health_days;
 mod host;
 mod infrastructure;
 pub(crate) mod integrations;
