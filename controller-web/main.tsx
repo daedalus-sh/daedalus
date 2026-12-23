@@ -35,6 +35,9 @@ try {
 } catch {
   /* Storage may be disabled. */
 }
+// A browser alone: an app has its pages with it.
+if (client.computer === null && client.phone === null && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('/sw.js').catch(() => {})
 client.phone?.fit()
 const target = document.getElementById('controller')
 if (target) createRoot(target).render(page())

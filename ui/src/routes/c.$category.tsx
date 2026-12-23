@@ -88,7 +88,7 @@ export const Route = createFileRoute('/c/$category')({
   // The machine picker in the frame means a NODE, so the kind is dropped
   // here; AI's own picker reads the whole row out of `useSearch`.
   loaderDeps: ({ search }) => ({ tab: search.tab, machine: machineOf(search.machine) }),
-  loader: async ({ params, deps }) => {
+  loader: async ({ params, deps, parentMatchPromise }) => {
     const spec = moduleById(params.category)
     // An unknown module is a 404, not an empty page: the rail cannot produce
     // one, so anything else got here by hand-editing the URL.
@@ -100,14 +100,18 @@ export const Route = createFileRoute('/c/$category')({
     const asked = deps.tab
     // A page its module draws is not generic either: its module names it,
     // and its tab resolves like the category's own (registry.ts).
-    const generic =
+    const unknown =
       asked !== undefined &&
       !spec.tabs.some((t) => t.id === asked) &&
       drawnBy(spec.id, asked).length === 0
-        ? await known(`page:${spec.id}/${asked}`, () =>
-            fetchModulePage({ data: { category: spec.id, page: asked } }),
-          )
-        : null
+    // One the server has and this app cannot draw: the not-found page says which of them is old.
+    if (unknown && (await parentMatchPromise).loaderData?.missing.includes(`${spec.id}/${asked}`))
+      throw notFound()
+    const generic = unknown
+      ? await known(`page:${spec.id}/${asked}`, () =>
+          fetchModulePage({ data: { category: spec.id, page: asked } }),
+        )
+      : null
     const tab =
       generic !== null && asked !== undefined ? asked : resolveModuleTab(spec.id, deps.tab)
     const picker = spec.machinePicker === true && generic === null

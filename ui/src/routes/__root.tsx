@@ -28,22 +28,29 @@ export const Route = createRootRoute({
         theme: DEFAULT_THEME,
         site: UNBOUND_SITE,
         modules: null,
+        missing: [] as string[],
         engineOverride: false,
         account: null,
       }
     if (location.pathname === '/login')
-      return { ...(await fetchLoginShell()), modules: null, engineOverride: false, account: null }
+      return {
+        ...(await fetchLoginShell()),
+        modules: null,
+        missing: [] as string[],
+        engineOverride: false,
+        account: null,
+      }
     const [shell, tabs] = await Promise.all([
       known('shell', fetchShell),
       known('tabs', fetchModuleTabs),
     ])
-    const { modules } = composeModules(
+    const { modules, missing } = composeModules(
       tabs,
       MODULES,
       shell.modules,
       (category, tab) => drawnBy(category, tab).length > 0,
     )
-    return { ...shell, modules, account: fetchAccount() }
+    return { ...shell, modules, missing, account: fetchAccount() }
   },
   component: Frame,
   errorComponent: ErrorPanel,

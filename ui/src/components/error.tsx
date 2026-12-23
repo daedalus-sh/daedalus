@@ -13,8 +13,15 @@ import { errorText } from '../lib/redact'
 // resets when `resetKey` changes — which is what lets switching tabs clear a
 // caught failure without a full reload.
 
-import { Await, CatchBoundary, type ErrorComponentProps, useRouter } from '@tanstack/react-router'
+import {
+  Await,
+  CatchBoundary,
+  type ErrorComponentProps,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router'
 import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react'
+import { client } from '../lib/client'
 import { isAway } from '../lib/client/error'
 import { useLink } from '../lib/client/link'
 import { PageHead } from './page'
@@ -87,7 +94,27 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
  * what the log said. Not an error: there is nothing to retry and nothing to
  * report, so it offers the one useful thing, the way back.
  */
+/** Whether the server has the page asked for, and this build cannot draw it. */
+const isNewer = (path: string, tab: unknown, missing: readonly string[]): boolean => {
+  const category = /^\/c\/([^/]+)\/?$/.exec(path)?.[1]
+  return missing.some((m) =>
+    typeof tab === 'string' ? m === `${category}/${tab}` : m.startsWith(`${category}/`),
+  )
+}
+
 export function NotFoundPanel() {
+  const newer = useRouterState({
+    select: ({ location, matches }) => {
+      const root = matches[0]?.loaderData as { missing?: string[] } | undefined
+      return isNewer(location.pathname, location.search.tab, root?.missing ?? [])
+    },
+  })
+  if (newer && (client.computer !== null || client.phone !== null))
+    return (
+      <PageHead title="Update the app">
+        The server has this page, and this app is too old to show it.
+      </PageHead>
+    )
   return (
     <>
       <PageHead title="Nothing here">
