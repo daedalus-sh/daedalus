@@ -205,14 +205,14 @@ export function verdictOf(
 ): { label: string; tone: Tone } {
   const probe = freshness !== undefined && freshness !== null && freshness.error === null
   if (probe && freshness.moved && gap.behind.length === 0) {
-    return { label: 'pin behind tag', tone: 'warn' }
+    return { label: 'A newer build', tone: 'warn' }
   }
   if (gap.installed === null || gap.latest === null) {
-    if (probe && !freshness.moved) return { label: 'pin matches tag', tone: 'ok' }
-    return { label: 'unknown', tone: 'muted' }
+    if (probe && !freshness.moved) return { label: 'The newest', tone: 'ok' }
+    return { label: 'Not known', tone: 'muted' }
   }
-  if (gap.behind.length === 0) return { label: 'current', tone: 'ok' }
-  return { label: `${String(gap.behind.length)} behind`, tone: 'warn' }
+  if (gap.behind.length === 0) return { label: 'The newest', tone: 'ok' }
+  return { label: `${String(gap.behind.length)} newer`, tone: 'warn' }
 }
 
 /**

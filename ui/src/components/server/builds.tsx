@@ -29,7 +29,6 @@ export function Builds() {
 export function Images() {
   return (
     <ServerPage page="/server/images">
-      <MadeOf of="builds" />
       <Read of={useImages()}>{(d) => <ImagesView d={d} />}</Read>
     </ServerPage>
   )
@@ -37,7 +36,6 @@ export function Images() {
 export function Packages() {
   return (
     <ServerPage page="/server/packages">
-      <MadeOf of="builds" />
       <Read of={usePackages()}>{(d) => <PackagesView d={d} />}</Read>
     </ServerPage>
   )

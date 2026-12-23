@@ -1,181 +1,96 @@
-// Network › General's two rankings — who moves the bytes, and what the house
-// asks for — as the house table rather than bar lists inside boards.
-
-import { useState } from 'react'
-import {
-  CELL_QUIET,
-  TABLE,
-  TABLE_EMPTY,
-  TABLE_HEAD,
-  TABLE_ROW_DENSE,
-  TableMore,
-} from '../../../components/table'
-import { TableSection } from '../../../components/table-section'
+import { useCut } from '../../../components/cut'
+import { Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
-import { bytes, compact, pct } from '../../../lib/format'
-import type { General, GeneralFacts } from './general'
-import { CAPTION, DottedName, FOOT } from './shared'
+import { bytes, compact, num, pct } from '../../../lib/format'
+import type { General } from './general'
+import { DottedName } from './shared'
 
-/** Service · split bar · in · out · total. The two directions step away first. */
-const SERVICES_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(7rem,11rem)_minmax(4rem,1fr)_4.5rem_4.5rem_5rem] @max-[38rem]/table:grid-cols-[minmax(5rem,0.7fr)_minmax(0,1.3fr)_4.5rem] @max-[38rem]/table:gap-x-3 @max-[38rem]/table:[&>.dir]:hidden'
+const LINE = 'grid gap-y-1 py-2 text-ui'
 
-/** Domain · share · lookups. The bar steps away on a narrow column. */
-const DOMAINS_GRID =
-  'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_minmax(2.5rem,4.5rem)_4rem] @max-[24rem]/table:grid-cols-[minmax(0,1fr)_4rem] @max-[24rem]/table:[&>.bar]:hidden'
-
-/** A number column: right-aligned, tabular, quiet. */
-const NUM = cn(CELL_QUIET, 'text-right')
-
-/** How many rows a ranking shows before the tail folds. */
-const TOP = 12
-
-export function WhichServicesMoveTheBytesBoard({ f }: { f: GeneralFacts }) {
-  const { services, moved } = f
+/** Who moves the bytes, in and out together: a service that only sends does not sort below one that does half of both. */
+export function Movers({ rows }: { rows: General['services'] }) {
+  const { shown, more } = useCut(rows, 8)
+  const top = Math.max(...rows.map((r) => r.in + r.out), 1)
+  const all = rows.reduce((n, r) => n + r.in + r.out, 0)
   return (
-    <TableSection
-      className="col-span-8 max-[78rem]:col-span-12"
-      title="Which services move the bytes"
-      aside={`${bytes(moved)} over 24 hours`}
-    >
-      <TrafficTable rows={services} />
-      <p className={FOOT}>
-        Counted inside each container’s own network namespace, so this is traffic the app itself
-        moved rather than a share of the total guessed from anything. Two kinds are absent by
-        construction and not by omission: a container on the host’s network has no figures separable
-        from the box, and the ten sharing <b>gluetun</b>’s namespace have none separable from each
-        other; gluetun’s row is the whole download stack, counted as it crossed the wire encrypted.
+    <Section title="Who uses it" aside={`${bytes(all)} in a day`}>
+      <p className="explain m-0 text-muted-foreground text-note">
+        Counted inside each service. What shares an exit is counted together under Gluetun, and what
+        uses the server’s own network is not counted apart.
       </p>
-    </TableSection>
+      <div>
+        <ul className="-my-2 m-0 list-none p-0" aria-label="Traffic by service">
+          {rows.length === 0 && (
+            <li className={cn(LINE, 'text-muted-foreground')}>Nothing was counted yet.</li>
+          )}
+          {shown.map((r) => (
+            <li
+              key={r.name}
+              className={LINE}
+              title={`${bytes(r.in)} received, ${bytes(r.out)} sent`}
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="truncate">{r.name}</span>
+                <span className="flex-none tabular-nums">
+                  <span className="mr-3 text-muted-foreground text-note max-rail:hidden">
+                    {`${bytes(r.in)} in, ${bytes(r.out)} out`}
+                  </span>
+                  {bytes(r.in + r.out)}
+                </span>
+              </span>
+              <span className="flex h-[3px] overflow-hidden rounded-full bg-raised">
+                <span
+                  className="bg-foreground"
+                  style={{ width: `${String((r.in / top) * 100)}%` }}
+                />
+                <span
+                  className="bg-(--chart-1)"
+                  style={{ width: `${String((r.out / top) * 100)}%` }}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+        {more}
+      </div>
+    </Section>
   )
 }
 
-/**
- * Per-container traffic, in and out on one row.
- *
- * Ranked by the two directions added together and drawn as one split bar,
- * because the question this answers is "who is using the network" and a
- * service that only ever uploads should not sort below one that does half as
- * much in both directions. The direction still shows: it is the split, and
- * the two columns beside it.
- */
-function TrafficTable({ rows }: { rows: General['services'] }) {
-  const [all, setAll] = useState(false)
-  const ceiling = Math.max(...rows.map((r) => r.in + r.out), 1)
-  const shown = all ? rows : rows.slice(0, TOP)
-  const rest = rows.length - TOP
-
+export function AskedNames({ dns }: { dns: General['dns'] }) {
+  const { shown, more } = useCut(dns.topDomains, 8)
+  const top = Math.max(...dns.topDomains.map((d) => d.value), 1)
   return (
-    <ul className={TABLE} aria-label="Traffic by container">
-      <li className={cn(SERVICES_GRID, TABLE_HEAD)}>
-        <span>Container</span>
-        <span className="inline-flex items-center gap-3">
-          <Key tone="in" label="in" />
-          <Key tone="out" label="out" />
-        </span>
-        <span className="dir text-right">In</span>
-        <span className="dir text-right">Out</span>
-        <span className="text-right">Total, 24h</span>
-      </li>
-      {rows.length === 0 && <li className={TABLE_EMPTY}>no per-container counters yet</li>}
-      {shown.map((r) => (
-        <TrafficRow key={r.name} row={r} ceiling={ceiling} />
-      ))}
-      {rest > 0 && (
-        <TableMore
-          open={all}
-          onToggle={() => {
-            setAll((v) => !v)
-          }}
-          more={`${String(rest)} quieter container${rest === 1 ? '' : 's'}`}
-          less="Show the top 12"
-        />
-      )}
-    </ul>
-  )
-}
-
-function Key({ tone, label }: { tone: 'in' | 'out'; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <i
-        className={cn('size-1.5 rounded-full', tone === 'in' ? 'bg-primary' : 'bg-info')}
-        aria-hidden="true"
-      />
-      {label}
-    </span>
-  )
-}
-
-function TrafficRow({ row, ceiling }: { row: General['services'][number]; ceiling: number }) {
-  const width = (n: number) => `${String((n / ceiling) * 100)}%`
-  return (
-    <li className={cn(SERVICES_GRID, TABLE_ROW_DENSE)}>
-      <span className="truncate text-foreground" title={row.name}>
-        {row.name}
-      </span>
-      <span className="flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
-        <span
-          className="bg-primary"
-          style={{ width: width(row.in) }}
-          title={`${bytes(row.in)} in`}
-        />
-        <span
-          className="bg-info"
-          style={{ width: width(row.out) }}
-          title={`${bytes(row.out)} out`}
-        />
-      </span>
-      <span className={cn(NUM, 'dir')}>{bytes(row.in)}</span>
-      <span className={cn(NUM, 'dir')}>{bytes(row.out)}</span>
-      <span className="text-right text-foreground tabular-nums">{bytes(row.in + row.out)}</span>
-    </li>
-  )
-}
-
-export function WhatThisHouseAsksForBoard({ f }: { f: GeneralFacts }) {
-  const { dns } = f
-  const top = dns.topDomains
-  const ceiling = Math.max(...top.map((d) => d.value), 1)
-  return (
-    <TableSection
-      className="col-span-4 max-[78rem]:col-span-12"
-      title="What this house asks for"
-      aside={<span className="whitespace-nowrap">{compact(dns.queries)} lookups today</span>}
-    >
-      <ul className={TABLE} aria-label="Most looked-up names">
-        <li className={cn(DOMAINS_GRID, TABLE_HEAD)}>
-          <span>Name</span>
-          <span className="bar" />
-          <span className="text-right">Lookups</span>
-        </li>
-        {top.length === 0 && <li className={TABLE_EMPTY}>no queries recorded</li>}
-        {top.map((d) => (
-          <li key={d.label} className={cn(DOMAINS_GRID, TABLE_ROW_DENSE)}>
-            <span className="min-w-0 text-foreground [overflow-wrap:break-word]" title={d.label}>
-              <DottedName name={d.label} />
-            </span>
-            <span className="bar flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
-              <span
-                className="rounded-full bg-muted-foreground/55"
-                style={{ width: `${String(Math.max(3, (d.value / ceiling) * 100))}%` }}
-              />
-            </span>
-            <span className="text-right text-foreground tabular-nums">
-              {d.value.toLocaleString('en-US')}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className={FOOT}>
-        The names most looked up, which is the closest thing to a list of what this house depends on
-        outside itself.
-      </p>
-      <p className={CAPTION}>
+    <Section title="Names asked most" aside={`${compact(dns.queries)} in a day`}>
+      <p className="explain m-0 text-muted-foreground text-note">
         {dns.fromBox === null || dns.queries === null
-          ? 'Most of it is this box rather than the devices on the LAN.'
-          : `${pct((dns.fromBox / dns.queries) * 100)} of it came from 127.0.0.1. Every container on this box resolves through the host’s stub, so pi-hole sees them as one client and no split by service is available from here.`}
+          ? 'Most of it is the server itself, not the devices at home.'
+          : `${pct((dns.fromBox / dns.queries) * 100)} of it is the server itself: every service here asks through it, so they are counted as one.`}
       </p>
-    </TableSection>
+      <div>
+        <ul className="-my-2 m-0 list-none p-0" aria-label="Names asked most">
+          {dns.topDomains.length === 0 && (
+            <li className={cn(LINE, 'text-muted-foreground')}>No name was asked yet.</li>
+          )}
+          {shown.map((d) => (
+            <li key={d.label} className={LINE}>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0">
+                  <DottedName name={d.label} />
+                </span>
+                <span className="flex-none tabular-nums">{num(d.value)}</span>
+              </span>
+              <span className="flex h-[3px] overflow-hidden rounded-full bg-raised">
+                <span
+                  className="bg-foreground"
+                  style={{ width: `${String((d.value / top) * 100)}%` }}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+        {more}
+      </div>
+    </Section>
   )
 }

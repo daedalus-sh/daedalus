@@ -1,157 +1,109 @@
-// Apps › Builder: the machinery under the builds.
+// What is under the builds: the daemon, its store, its guards and its units.
 
-import { cn } from '../../lib/cn'
-import { bytes, DASH } from '../../lib/format'
-import type { Tone } from '../../lib/tone'
+import { bytes, num } from '../../lib/format'
 import { Ago } from '../ago'
-import { EMPTY, FOOT, LIST, MONO, NOTE, ROW, SUB } from '../tokens'
-import { Board, Chip, Facts, Progress } from '../viz'
+import { PANEL_TITLE } from '../parts'
+import { Dot, Facts, Progress } from '../viz'
 import type { Builder } from './builder'
-
-/* ── machinery ────────────────────────────────────────────────────────── */
 
 type Machinery = Builder['machinery']
 type BuilderUnit = NonNullable<Machinery['facts']>['units'][number]
 
 const MISSING: Record<NonNullable<Machinery['missing']>, string> = {
-  absent: 'The builder snapshot has not been published.',
-  broken: 'The builder snapshot could not be read.',
-  stale: 'The builder snapshot has stopped refreshing.',
+  absent: 'The builder never reported.',
+  broken: 'What the builder reported could not be read.',
+  stale: 'The builder stopped reporting.',
 }
 
-/** A check's verdict: the healthy answer is quiet text, the fault a red chip. */
-const yes = (v: boolean | null, ok: string, bad: string) =>
-  v === null ? (
-    <Chip>unknown</Chip>
-  ) : v ? (
-    <span className="text-muted-foreground">{ok}</span>
-  ) : (
-    <Chip tone="bad">{bad}</Chip>
-  )
+const yes = (v: boolean | null, ok: string, bad: string) => (
+  <span className="inline-flex items-center gap-2">
+    <Dot state={v === null ? 'off' : v ? 'ok' : 'bad'} />
+    {v === null ? 'Not known' : v ? ok : bad}
+  </span>
+)
 
-function unitTone(u: BuilderUnit): Tone {
-  if (u.active === 'failed' || (u.result !== null && u.result !== 'success')) return 'bad'
-  if (u.active === 'active') return 'ok'
-  if (u.active === 'activating' || u.active === 'reloading') return 'info'
-  return 'muted'
-}
+const isBad = (u: BuilderUnit) =>
+  u.active === 'failed' || (u.result !== null && u.result !== 'success')
 
-export function MachineryBoard({ m }: { m: Machinery }) {
+const nowOf = (u: BuilderUnit): string =>
+  isBad(u)
+    ? 'Failed'
+    : u.active === 'active'
+      ? 'Running'
+      : u.active === 'activating' || u.active === 'reloading'
+        ? 'Starting'
+        : 'Waits'
+
+export function Machinery({ m }: { m: Machinery }) {
   const f = m.facts
-  const quota = f?.storage.quotaBytes ?? null
-  const used = f?.storage.usedBytes ?? null
-  return (
-    <Board
-      title="Machinery"
-      span={6}
-      aside={
-        <span className={NOTE}>
-          {m.generatedAt === null ? (
-            'never published'
-          ) : (
-            <>
-              read <Ago at={m.generatedAt} />
-            </>
-          )}
-        </span>
-      }
-    >
-      {f === null || m.missing !== null ? (
-        <p className={EMPTY}>
-          {MISSING[m.missing ?? 'absent']} Everything here is unknown until it is.
-        </p>
-      ) : (
-        <>
-          <Facts
-            list
-            rows={[
-              {
-                k: 'BuildKit daemon',
-                v: yes(f.buildkit.reachable, 'answering', 'not answering'),
-              },
-              {
-                k: 'Build cache',
-                v: (
-                  <span className="tabular-nums">
-                    {bytes(f.buildkit.cacheBytes)}
-                    <span className="text-muted-foreground">
-                      {' '}
-                      · {bytes(f.buildkit.reclaimableBytes)} reclaimable
-                    </span>
-                  </span>
-                ),
-              },
-              {
-                k: 'Scratch dataset',
-                v: (
-                  <span className="inline-flex items-center gap-2">
-                    <span className={MONO}>{f.storage.dataset || DASH}</span>
-                    {yes(f.storage.mounted, 'mounted', 'NOT mounted')}
-                  </span>
-                ),
-              },
-              {
-                k: 'Used',
-                v: (
-                  <span className="inline-flex items-center gap-2.5 tabular-nums">
-                    {quota !== null && used !== null && (
-                      <span className="w-[6rem]">
-                        <Progress
-                          pct={(used / quota) * 100}
-                          tone={used / quota > 0.85 ? 'warn' : 'accent'}
-                        />
-                      </span>
-                    )}
-                    <span>
-                      {bytes(used)}
-                      {quota !== null && (
-                        <span className="text-muted-foreground"> of {bytes(quota)}</span>
-                      )}
-                    </span>
-                  </span>
-                ),
-              },
-              { k: 'Egress fence', v: yes(f.fence.loaded, 'loaded', 'MISSING') },
-              { k: 'Push credential', v: yes(f.credential.wellFormed, 'well-formed', 'refused') },
-            ]}
-          />
-          <h4 className={SUB}>Units</h4>
-          <ul className={LIST}>
-            {f.units.map((u) => (
-              <li key={u.unit} className={cn(ROW, 'items-start')}>
-                {/* The unit name keeps its whole width (it wraps rather than
-                    truncating — the end is what differs); the last exit is a
-                    second line under it. */}
-                <span className="min-w-0 flex-auto">
-                  <span className={cn(MONO, 'block text-foreground')}>{u.unit}</span>
-                  {u.lastExitAt !== null && (
-                    <span className="block text-note text-muted-foreground">
-                      last exit <Ago at={u.lastExitAt} />
-                    </span>
-                  )}
-                </span>
-                {unitTone(u) === 'ok' || unitTone(u) === 'muted' ? (
-                  // Running or cleanly exited is the norm: quiet text. Only a
-                  // failure or a unit mid-transition keeps its chip.
-                  <span className="whitespace-nowrap text-note text-muted-foreground">
-                    {u.active}
-                    {u.sub === '' ? '' : ` · ${u.sub}`}
-                  </span>
-                ) : (
-                  <Chip tone={unitTone(u)}>
-                    {u.active}
-                    {u.sub === '' ? '' : ` · ${u.sub}`}
-                  </Chip>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className={FOOT}>
-        Read by the host every minute: the fence and the push credential are the exit codes of their
-        own checks — neither the rules nor the password leave the host.
+  if (f === null || m.missing !== null)
+    return (
+      <p className="m-0 text-muted-foreground text-ui">
+        {MISSING[m.missing ?? 'absent']} Nothing here is known until it does.
       </p>
-    </Board>
+    )
+  const quota = f.storage.quotaBytes
+  const used = f.storage.usedBytes
+  return (
+    <>
+      <Facts
+        list
+        rows={[
+          { k: 'BuildKit', v: yes(f.buildkit.reachable, 'Answers', 'Does not answer') },
+          { k: 'Kept to build faster', v: bytes(f.buildkit.cacheBytes) },
+          { k: 'Of that, can be freed', v: bytes(f.buildkit.reclaimableBytes) },
+          {
+            k: 'Where it builds',
+            v: yes(f.storage.mounted, f.storage.dataset, `${f.storage.dataset}, not there`),
+          },
+          { k: 'Closed off from home', v: yes(f.fence.loaded, 'Yes', 'No, the rules are missing') },
+          {
+            k: 'May store images',
+            v: yes(f.credential.wellFormed, 'Yes', 'No, its password is refused'),
+          },
+          ...(m.generatedAt === null
+            ? []
+            : [{ k: 'Read', v: <Ago key="at" at={m.generatedAt} /> }]),
+        ]}
+      />
+      {quota !== null && used !== null && (
+        <section>
+          <h3 className={PANEL_TITLE}>Its store</h3>
+          <div className="mt-3 flex flex-col gap-2">
+            <Progress pct={(used / quota) * 100} tone={used / quota > 0.85 ? 'warn' : 'accent'} />
+            <span className="text-muted-foreground text-ui tabular-nums">
+              {`${bytes(used)} of ${bytes(quota)}`}
+            </span>
+          </div>
+        </section>
+      )}
+      <section>
+        <h3 className={PANEL_TITLE}>{`Its ${num(f.units.length)} units`}</h3>
+        <ul className="m-0 mt-2 list-none p-0">
+          {f.units.map((u) => (
+            <li
+              key={u.unit}
+              className="flex min-h-11 items-center justify-between gap-4 border-border border-b py-2 text-ui last:border-b-0"
+            >
+              <span className="min-w-0">
+                <span className="block font-mono text-note [overflow-wrap:anywhere]">{u.unit}</span>
+                {u.lastExitAt !== null && (
+                  <span className="block text-muted-foreground text-note">
+                    last ran <Ago at={u.lastExitAt} />
+                  </span>
+                )}
+              </span>
+              <span
+                className="inline-flex flex-none items-center gap-2"
+                title={`${u.active}${u.sub === '' ? '' : `, ${u.sub}`}`}
+              >
+                <Dot state={isBad(u) ? 'bad' : u.active === 'active' ? 'ok' : 'off'} />
+                {nowOf(u)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   )
 }

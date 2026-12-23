@@ -1,0 +1,107 @@
+import { type ReactNode, useState } from 'react'
+import { cn } from '../lib/cn'
+import { num } from '../lib/format'
+import { dayOf, timeOf } from '../lib/home'
+import { useNow } from './poll'
+import { Trend } from './viz'
+
+/** A chart with its words: what it counts, its one figure, and the first and last moment under it. */
+export function Figure({
+  title,
+  value,
+  from,
+  to,
+  className,
+  children,
+}: {
+  title: string
+  value?: ReactNode
+  from?: string | undefined
+  to?: string | undefined
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <figure className={cn('m-0 min-w-0', className)}>
+      <figcaption className="mb-2.5 flex items-baseline justify-between gap-3 text-ui">
+        <span className="font-semibold text-foreground">{title}</span>
+        <span className="text-right text-muted-foreground tabular-nums">{value}</span>
+      </figcaption>
+      {children}
+      {(from !== undefined || to !== undefined) && (
+        <p className="m-0 mt-1.5 flex justify-between text-muted-foreground text-note tabular-nums">
+          <span>{from}</span>
+          <span>{to}</span>
+        </p>
+      )}
+    </figure>
+  )
+}
+
+/**
+ * A figure read at a steady beat up to now. Its peak stands in the head; under the pointer, the value
+ * and the moment it was read.
+ */
+export function Level({
+  title,
+  values,
+  hours,
+  show = (v) => num(v),
+  height = 72,
+}: {
+  title: string
+  values: number[]
+  /** How far back the first value is. */
+  hours: number
+  /** A value in words, with its unit. */
+  show?: (v: number) => string
+  height?: number
+}) {
+  const [at, setAt] = useState<number | null>(null)
+  const now = useNow(true)
+  const last = values.length - 1
+  const when = (i: number): string => {
+    if (now === null) return ''
+    const t = (now - ((last - i) / Math.max(last, 1)) * hours * 3_600_000) / 1000
+    return hours <= 24 ? timeOf(t) : `${dayOf(t, now)}, ${timeOf(t)}`
+  }
+  const on = at === null ? undefined : values[at]
+  return (
+    <Figure
+      title={title}
+      value={
+        values.length === 0
+          ? null
+          : at !== null && on !== undefined
+            ? `${show(on)} at ${when(at)}`
+            : `Peak ${show(Math.max(...values))}`
+      }
+      from={last < 1 || now === null ? undefined : hours <= 24 ? when(0) : when(0).split(',')[0]}
+      to={last < 1 ? undefined : 'Now'}
+    >
+      <div
+        className="relative"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setAt(Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width) * last))))
+        }}
+        onPointerLeave={() => setAt(null)}
+      >
+        <Trend values={values} height={height} />
+        {at !== null && last > 0 && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 w-px bg-foreground"
+            style={{ left: `${String((at / last) * 100)}%` }}
+          />
+        )}
+      </div>
+    </Figure>
+  )
+}
+
+/** Two of anything side by side, one under the other where there is no room. */
+export const TWO = 'grid grid-cols-2 gap-x-12 gap-y-9 @max-[52rem]/page:grid-cols-1'
+/** Three small figures. */
+export const THREE =
+  'grid grid-cols-3 gap-x-10 gap-y-9 @max-[60rem]/page:grid-cols-2 @max-[40rem]/page:grid-cols-1'

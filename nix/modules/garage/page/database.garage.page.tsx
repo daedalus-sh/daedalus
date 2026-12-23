@@ -1,301 +1,218 @@
+import { TWO } from '@daedalus/ui/components/figure'
+import { Face } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
+  CELL_NAME,
   CELL_QUIET,
+  CELL_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
+  TABLE_ROW,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Chip, Facts, Measures } from '@daedalus/ui/components/viz'
+import { MONO } from '@daedalus/ui/components/tokens'
+import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, DASH, duration, num, pct } from '@daedalus/ui/lib/format'
 import type { DatabaseData } from '@daedalus/ui/modules/database/data'
+import { FolderClosed } from 'lucide-react'
+import type { ReactNode } from 'react'
 
-/* ── Garage ───────────────────────────────────────────────────────────── */
+// Server › Storage › Files: the files of the apps, each app in a place of its own.
 
 type Garage = Extract<DatabaseData, { tab: 'garage' }>
 
-/** Bucket figures are copied every five minutes; past this they are stale. */
+/** The sizes are copied every five minutes; past this they are old. */
 const STALE_AFTER_S = 20 * 60
 
-function GarageView({ d }: { d: Garage }) {
-  const used =
-    d.totals.diskAvail !== null && d.totals.diskTotal !== null && d.totals.diskTotal > 0
-      ? ((d.totals.diskTotal - d.totals.diskAvail) / d.totals.diskTotal) * 100
-      : null
-  const stale = d.bucketsAge !== null && d.bucketsAge > STALE_AFTER_S
+const warn = (on: boolean, v: ReactNode, state: 'warn' | 'bad' = 'warn') =>
+  on ? (
+    <span className="inline-flex items-center gap-2">
+      <Dot state={state} />
+      {v}
+    </span>
+  ) : (
+    v
+  )
 
+function GarageView({ d }: { d: Garage }) {
+  const { totals: t } = d
+  const used =
+    t.diskAvail !== null && t.diskTotal !== null && t.diskTotal > 0
+      ? ((t.diskTotal - t.diskAvail) / t.diskTotal) * 100
+      : null
+  const lost = t.erroredBlocks ?? 0
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.available === false || lost > 0 ? 'bad' : d.available ? 'ok' : 'off'} />
+          {d.available === false
+            ? 'Garage does not answer'
+            : lost > 0
+              ? `${num(lost)} pieces cannot be read`
+              : `${num(t.objects)} files, ${bytes(t.bytes)}`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-garage.svg"
         name="Garage"
         version={d.gap.installed ?? d.version}
-        versionNote="reported by the store itself"
+        versionNote="keeps the files of your apps"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'from Garage’s own forge')}
-        lede={
-          <>
-            One S3 store, every app with Object storage a tenant with its own bucket and its own
-            key. Apps reach it on its bridge and serve their files through their own routes; nothing
-            here is public.
-          </>
-        }
-        actions={<Open name="the console" host="garage" />}
+        compare={compareOf(d.gap, 'from Garage’s own site')}
+        lede="Keeps the files of your apps"
+        actions={d.console === null ? undefined : <Open name="Garage" host="garage" />}
       />
-
-      <BoardGrid>
-        <Board
-          title="The store"
-          span={8}
-          aside={
-            <span className={NOTE}>
-              {num(d.buckets.length)} buckets · {num(d.totals.objects)} objects
-            </span>
-          }
-        >
-          <Measures
-            items={[
-              { k: 'stored', v: bytes(d.totals.bytes) },
-              { k: 'disk used', v: pct(used, 0) },
-              { k: 'requests / hour', v: num(d.totals.requestsPerHour) },
-              { k: 'server errors / hour', v: num(d.totals.errorsPerHour) },
-            ]}
-          />
-          <p className={FOOT}>
-            One node, one copy of every block, metadata and blocks in one dataset — so a single
-            snapshot holds both from the same instant, and the box’s snapshots and its mirror to the
-            data pool are the store’s backups. <b>Stored</b> counts what apps wrote, before
-            deduplication. Apps dial <span className={MONO}>garage:3900</span>; your own tools reach
-            the same API on the LAN at{' '}
-            <span className={MONO}>{d.s3Url.replace(/^https:\/\//, '')}</span>, path-style, region{' '}
-            <span className={MONO}>garage</span>.
-          </p>
-        </Board>
-
-        <Board title="Serving" span={4}>
+      <Buckets rows={d.buckets} />
+      <div className={cn(TWO, 'mt-11')}>
+        <Section title="Right now">
           <Facts
+            list
             rows={[
+              { k: 'Requests an hour', v: num(t.requestsPerHour) },
+              { k: 'Failed an hour', v: num(t.errorsPerHour) },
+              { k: 'Its disk is full to', v: pct(used, 0) },
               {
-                k: 'Cluster',
+                k: 'Sizes read',
                 v:
-                  d.available === null ? (
-                    DASH
-                  ) : d.available ? (
-                    'available'
-                  ) : (
-                    <Chip tone="bad">unavailable</Chip>
-                  ),
-              },
-              {
-                k: 'Unreadable blocks',
-                v:
-                  (d.totals.erroredBlocks ?? 0) > 0 ? (
-                    <Chip tone="bad">{num(d.totals.erroredBlocks)}</Chip>
-                  ) : (
-                    num(d.totals.erroredBlocks)
-                  ),
-              },
-              { k: 'Resync queue', v: num(d.totals.resyncQueue) },
-              {
-                k: 'Bucket figures',
-                v:
-                  d.bucketsAge === null ? (
-                    DASH
-                  ) : stale ? (
-                    <Chip tone="warn">{duration(d.bucketsAge)} old</Chip>
-                  ) : (
-                    `${duration(d.bucketsAge)} old`
-                  ),
+                  d.bucketsAge === null
+                    ? DASH
+                    : warn(d.bucketsAge > STALE_AFTER_S, `${duration(d.bucketsAge)} ago`),
               },
             ]}
           />
-          <p className={FOOT}>
-            With one copy of each block there is no other node to heal from, so an{' '}
-            <b>unreadable block</b> is an object that cannot be served. The disk is where to look
-            first. Bucket sizes come from Garage’s admin API, copied every five minutes; they are
-            not scraped live.
-          </p>
-        </Board>
-
-        <TableSection title="Buckets" aside={`${num(d.buckets.length)} buckets, largest first`}>
-          <BucketsTable rows={d.buckets} />
-          <p className={FOOT}>
-            A bucket is named after its app and holds one key, the app’s, which may read, write and
-            set the bucket’s own rules. More than one key means someone granted another by hand.{' '}
-            <b>Unfinished</b> uploads are a client that died mid-upload: their parts take space
-            until the app aborts them or a lifecycle rule expires them. A bucket whose app was
-            removed stays, with its objects, until it is emptied and deleted on purpose.
-          </p>
-        </TableSection>
-
-        <Changelog
-          gap={d.gap}
-          title="Garage releases"
-          span={12}
-          aside={<span className={NOTE}>git.deuxfleurs.fr</span>}
-          foot={
-            <p className={FOOT}>
-              From Garage’s own forge: the GitHub repository is a mirror of the tags and publishes
-              no notes. Read each release’s first paragraph before updating. A newer Garage migrates
-              the store when it opens it and refuses to be downgraded afterwards, which is why its
-              row on Updates asks for its name to be typed.
-            </p>
-          }
-        />
-
-        {d.console !== null && <ConsoleBoard c={d.console} url={d.consoleUrl} />}
-        {d.console !== null && (
-          <Changelog
-            gap={d.console.gap}
-            title="garage-ui releases"
-            span={12}
-            aside={<span className={NOTE}>github.com/Noooste/garage-ui</span>}
-            foot={
-              <p className={FOOT}>
-                The console is a community project, not Deuxfleurs’ own: their admin UI is still a
-                pre-release with no bucket browser. A release here changes what an operator can do
-                to the store, so read what it adds to the admin API it calls before moving the pin.
-              </p>
-            }
+        </Section>
+        <Section title="How it keeps them">
+          <Facts
+            list
+            rows={[
+              { k: 'Pieces that cannot be read', v: warn(lost > 0, num(t.erroredBlocks), 'bad') },
+              { k: 'Pieces waiting', v: num(t.resyncQueue) },
+              {
+                k: 'Address, at home only',
+                v: <span className={MONO}>{d.s3Url.replace(/^https:\/\//, '')}</span>,
+              },
+              ...(d.console === null
+                ? []
+                : [
+                    {
+                      k: 'Its page in the browser',
+                      v:
+                        d.console.up === false
+                          ? warn(true, 'Not running', 'bad')
+                          : (d.console.gap.installed ?? d.console.version ?? DASH),
+                    },
+                  ]),
+            ]}
           />
-        )}
-
-        <LogBoard
-          source={{ container: 'garage' }}
-          title="Garage logs"
-          neighbours={[
-            ...(d.console === null
-              ? []
-              : [
-                  {
-                    source: { container: 'garage-ui' },
-                    label: 'Console',
-                    role: 'the web console, garage-ui',
-                    note: 'Its sign-ins through the identity provider, and every admin call it makes on someone’s behalf. A login refused for a missing group says so here, with the groups the token carried.',
-                  },
-                ]),
-            {
-              source: { units: 'garage-.+\\.service' },
-              label: 'Bootstraps and exporter',
-              role: 'the box’s own glue around the store',
-              note: 'The cluster bootstrap (the RPC secret and metrics token, once), one bootstrap per bucket (the bucket, its key, the grant and the lifecycle rule — where an app that cannot reach its bucket goes wrong first), the console’s token, and the five-minute copy of per-bucket usage behind the table above.',
-            },
-          ]}
-          foot={
-            <p className={FOOT}>
-              Garage logs every S3 and admin request at info: the client, the key id and the path. A
-              burst of 403s names the key that was refused; the secret never appears.
-            </p>
-          }
-        />
-      </BoardGrid>
+          <p className="explain">
+            Each piece is kept once, so one that cannot be read is lost here, and comes back from an
+            older moment. Your own tools reach it at the address above, path-style, in the region
+            garage. Its page is open to the owner only, who can see and change everything there.
+          </p>
+        </Section>
+      </div>
+      <Changelog
+        gap={d.gap}
+        foot={
+          <p className="explain">
+            From Garage’s own site. A newer Garage changes how the files are kept when it first
+            starts, and there is no way back: that is why its update asks for its name to be typed.
+          </p>
+        }
+      />
+      {d.console !== null && <Changelog gap={d.console.gap} title="Its page in the browser" />}
+      <LogBoard
+        source={{ container: 'garage' }}
+        title="What Garage wrote"
+        neighbours={[
+          ...(d.console === null
+            ? []
+            : [
+                {
+                  source: { container: 'garage-ui' },
+                  label: 'Console',
+                  role: 'its own page in the browser',
+                  note: 'Its sign-ins through the identity provider, and every admin call it makes on someone’s behalf. A login refused for a missing group says so here, with the groups the token carried.',
+                },
+              ]),
+          {
+            source: { units: 'garage-.+\\.service' },
+            label: 'Setting up',
+            role: 'makes a place and a key for each app',
+            note: 'The cluster bootstrap (the RPC secret and metrics token, once), one bootstrap per bucket (the bucket, its key, the grant and the lifecycle rule — where an app that cannot reach its bucket goes wrong first), the console’s token, and the five-minute copy of per-bucket usage behind the table above.',
+          },
+        ]}
+      />
     </>
   )
 }
 
-/**
- * The web console as the service it is: its own version against its own
- * releases, whether it is running, and where to open it. Its logs ride the
- * page's LogBoard as a neighbour; its changelog is the board after this one.
- */
-function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: string }) {
-  const verdict = verdictOf(c.gap)
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1.6fr)_7rem_9rem_5rem_8rem]',
+  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto]',
+)
+const MID = '@max-[40rem]/table:hidden'
+
+function Buckets({ rows }: { rows: Garage['buckets'] }) {
+  const who = useAddress()
   return (
-    <Board
-      title="The console"
-      span={12}
-      aside={
-        <a className={NOTE} href={url} target="_blank" rel="noreferrer">
-          {url.replace(/^https:\/\//, '')} <OutIcon />
-        </a>
-      }
-    >
-      <Facts
-        rows={[
-          {
-            k: 'garage-ui',
-            v: (
-              <span className="flex items-center gap-2">
-                <span className={MONO}>{c.gap.installed ?? c.version ?? DASH}</span>
-                <Chip tone={verdict.tone}>{verdict.label}</Chip>
+    <Section title="Files of your apps">
+      <ul className={TABLE} aria-label="Files of your apps">
+        <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
+          <span>Of</span>
+          <span className={cn(MID, 'text-right')}>Files</span>
+          <span className={cn(MID, 'text-right')}>Not finished</span>
+          <span className={cn(MID, 'text-right')}>Keys</span>
+          <span className="text-right">Size</span>
+        </li>
+        {rows.length === 0 && <li className={TABLE_EMPTY}>No sizes yet</li>}
+        {rows.map((b) => {
+          const open = b.unfinishedUploads ?? 0
+          return (
+            <li key={b.name} className={cn(GRID, TABLE_ROW)}>
+              <span className="flex min-w-0 items-center gap-3">
+                <Face owner={who(b.name).owner} icon={FolderClosed} size={26} />
+                <span className="min-w-0">
+                  <span className={cn(CELL_NAME, 'block')}>{b.name}</span>
+                  <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
+                    {`${num(b.objects)} files`}
+                    {open > 0 && `, ${num(open)} not finished`}
+                  </span>
+                </span>
               </span>
-            ),
-          },
-          {
-            k: 'Status',
-            v: c.up === null ? DASH : c.up ? 'running' : <Chip tone="bad">not running</Chip>,
-          },
-        ]}
-      />
-      <p className={FOOT}>
-        Buckets, keys and an object browser, signed in through the identity provider and open to
-        admins only. Everyone it admits is a full admin of the store: its object browser borrows a
-        bucket’s own key to read and write objects. Buckets and keys made for apps are declared on
-        the box, so a key deleted here is minted again only when its app’s env file is deleted.
-      </p>
-    </Board>
-  )
-}
-
-/** Bucket · objects · unfinished · keys · size. The middle steps away first. */
-const BUCKET_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.4fr)_6.5rem_7rem_4rem_minmax(6rem,1fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden'
-
-function BucketsTable({ rows }: { rows: Garage['buckets'] }) {
-  return (
-    <ul className={TABLE} aria-label="Buckets">
-      <li className={cn(BUCKET_GRID, TABLE_HEAD)}>
-        <span>Bucket</span>
-        <span className="mid text-right">Objects</span>
-        <span className="mid text-right">Unfinished</span>
-        <span className="mid text-right">Keys</span>
-        <span className="text-right">Size</span>
-      </li>
-      {rows.length === 0 && <li className={TABLE_EMPTY}>no bucket figures yet</li>}
-      {rows.map((b) => {
-        const lingering = (b.unfinishedUploads ?? 0) > 0
-        const extraKeys = (b.keys ?? 1) > 1
-        return (
-          <li key={b.name} className={cn(BUCKET_GRID, TABLE_ROW_DENSE)}>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-note text-foreground">{b.name}</span>
-              {/* On a phone the middle columns are this line. */}
-              <span className="hidden text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
-                {num(b.objects)} objects
-                {lingering && (
-                  <span className="text-warning-ink"> · {num(b.unfinishedUploads)} unfinished</span>
+              <span className={cn(CELL_QUIET, MID, 'text-right')}>{num(b.objects)}</span>
+              <span className={cn(CELL_QUIET, MID, 'text-right')}>
+                {warn(open > 0, open > 0 ? `${num(open)}, ${bytes(b.unfinishedBytes)}` : num(open))}
+              </span>
+              <span className={cn(CELL_QUIET, MID, 'text-right')}>
+                {warn((b.keys ?? 1) > 1, num(b.keys))}
+              </span>
+              <span className="text-right text-foreground text-ui tabular-nums">
+                {bytes(b.bytes)}
+                {b.quotaBytes !== null && (
+                  <span className="text-muted-foreground">{` of ${bytes(b.quotaBytes)}`}</span>
                 )}
               </span>
-            </span>
-            <span className={cn(CELL_QUIET, 'mid text-right')}>{num(b.objects)}</span>
-            <span className={cn(CELL_QUIET, 'mid text-right', lingering && 'text-warning-ink')}>
-              {lingering
-                ? `${num(b.unfinishedUploads)} · ${bytes(b.unfinishedBytes)}`
-                : num(b.unfinishedUploads)}
-            </span>
-            <span className={cn(CELL_QUIET, 'mid text-right', extraKeys && 'text-warning-ink')}>
-              {num(b.keys)}
-            </span>
-            <span className="text-right text-foreground tabular-nums">
-              {bytes(b.bytes)}
-              {b.quotaBytes !== null && (
-                <span className="text-muted-foreground"> / {bytes(b.quotaBytes)}</span>
-              )}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="explain">
+        Each app has one place with its name, and one key to it. A second key was given by hand. A
+        file that is not finished was cut off on its way, and takes room until the app throws it
+        away. The place of an app that is gone stays until someone empties it.
+      </p>
+    </Section>
   )
 }
 
-/** Data › Object storage, this module's own page (D19). */
 export default function GaragePage({ data }: { data: Garage }) {
   return <GarageView d={data} />
 }

@@ -43,7 +43,7 @@ export const manifest = {
     // The drives as one table, then a third per drive for its detail — the
     // count the skeleton has to guess at, because the disks are data.
     { id: 'disks', label: 'Disks', boardSpans: [12, 4, 4, 4], head: false },
-    { id: 'pools', label: 'Pools', boardSpans: [6, 6, 12], head: false },
+    { id: 'pools', label: 'Overview', boardSpans: [6, 6, 12], head: false },
     // The parts, as opposed to the layers. Every other tab in this row
     // answers "how is it behaving"; this one answers "what is it", which is
     // the question you cannot look up when you are in front of the open

@@ -1,7 +1,8 @@
 import { Search } from 'lucide-react'
-import { cn } from '../../lib/cn'
-import { Button } from '../ui/button'
-import { Input } from '../ui/input'
+import { type ReactNode, useState } from 'react'
+import { cn } from '../lib/cn'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 /** Finds in the list below it, as you type. */
 export function Find({
@@ -50,4 +51,15 @@ export function More({ shown, total, onAll }: { shown: number; total: number; on
       </Button>
     </p>
   )
+}
+
+/** The first `n` of a list and the way to the rest. A list that is searched is whole. */
+export function useCut<T>(list: T[], n: number, whole = false): { shown: T[]; more: ReactNode } {
+  const [all, setAll] = useState(false)
+  // One or two more than fit are simply shown.
+  const shown = all || whole || list.length <= n + 2 ? list : list.slice(0, n)
+  return {
+    shown,
+    more: <More shown={shown.length} total={list.length} onAll={() => setAll(true)} />,
+  }
 }

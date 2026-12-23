@@ -1,96 +1,72 @@
-// Gateway › Tools models called: the other direction, as a table.
-
-import { FOOT } from '../../../components/tokens'
+import { useCut } from '../../../components/cut'
+import { Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { ms, num } from '../../../lib/format'
-import type { LitellmFacts } from './litellm'
+import type { LitellmData } from '../data/litellm'
 import {
   CELL_MONO,
+  CELL_NAME,
   CELL_QUIET,
   PHONE_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
   TABLE_ROW,
-  TableSection,
 } from './shared'
 
-/* Server, tool, the tool's own time, calls. On a phone the tool takes the row
-   (names wrap, they are long and they are the identifier) with the server and
-   the time as its second line; only the count stays a column. */
-const TOOL_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[7rem_minmax(0,1fr)_5rem_4rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_3.5rem]',
-)
-const TOOL_GRID_UNTIMED = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[7rem_minmax(0,1fr)_4rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_3.5rem]',
-)
-const PHONE_HIDE = '@max-[38rem]/table:hidden'
+// The tools a model used through LiteLLM while it answered.
 
-export function ToolsModelsCalledBoard({ f }: { f: LitellmFacts }) {
-  const { data, total } = f
-  // A time column only while some tool has one: a column of dashes says
-  // nothing a missing column does not.
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[10rem_minmax(0,1fr)_6rem_5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_4rem]',
+)
+const MID = '@max-[38rem]/table:hidden'
+
+export function Tools({ data }: { data: LitellmData }) {
+  const { shown, more } = useCut(data.mcp, 8)
   const timed = data.mcp.some((t) => t.latencyMs !== null && Number.isFinite(t.latencyMs))
-  const grid = timed ? TOOL_GRID : TOOL_GRID_UNTIMED
   return (
-    <TableSection
-      title="Tools models called"
-      note={
-        data.mcpServers.length === 0
-          ? `MCP, ${String(total.days)} days`
-          : data.mcpServers.map((s) => `${s.name} ${String(s.calls)}`).join(' · ')
-      }
+    <Section
+      title="Tools"
+      note={data.mcpServers.map((s) => `${s.name} ${num(s.calls)}`).join(', ') || undefined}
+      className="mt-11"
     >
-      <ul className={TABLE} aria-label="Tools models called">
+      <ul className={TABLE} aria-label="Tools">
         {data.mcp.length > 0 && (
-          <li aria-hidden="true" className={cn(grid, TABLE_HEAD)}>
-            <span className={PHONE_HIDE}>Server</span>
-            <span>Tool</span>
-            {timed && <span className={cn(PHONE_HIDE, 'text-right')}>Time</span>}
-            <span className="text-right">Calls</span>
+          <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
+            <span>Of</span>
+            <span className={MID}>Tool</span>
+            <span className={cn(MID, 'text-right')}>{timed && 'Usually takes'}</span>
+            <span className="text-right">Used</span>
           </li>
         )}
         {data.mcp.length === 0 ? (
-          <li className={cn(TABLE_EMPTY, 'py-6')}>No tool calls in the window.</li>
+          <li className={TABLE_EMPTY}>No tool was used in these days</li>
         ) : (
-          data.mcp.map((t) => (
-            <li key={`${t.server}/${t.tool}`} className={cn(grid, TABLE_ROW)}>
-              <span className={cn(CELL_QUIET, PHONE_HIDE, 'truncate')}>{t.server}</span>
+          shown.map((t) => (
+            <li key={`${t.server}/${t.tool}`} className={cn(GRID, TABLE_ROW)}>
               <div className="min-w-0">
-                <p
-                  className={cn(CELL_MONO, 'm-0 whitespace-normal text-note text-foreground')}
-                  title={t.tool}
-                >
-                  {t.tool}
-                </p>
-                <p className={PHONE_SUB}>
-                  {t.server}
-                  {timed && Number.isFinite(t.latencyMs) && t.latencyMs !== null
-                    ? ` · ${ms(t.latencyMs)}`
-                    : ''}
-                </p>
+                <p className={cn(CELL_NAME, 'm-0')}>{t.server}</p>
+                <p className={PHONE_SUB}>{t.tool}</p>
               </div>
-              {/* The tool's own time, which is the only latency on this page
-                  that is NOT mostly the model server — a tool call is the
-                  gateway talking to a container on this box, so tens of
-                  milliseconds is what right looks like. */}
-              {timed && (
-                <span className={cn(CELL_QUIET, PHONE_HIDE, 'text-right')}>{ms(t.latencyMs)}</span>
-              )}
-              <span className={cn(CELL_QUIET, 'text-right text-foreground')}>{num(t.calls)}</span>
+              <span className={cn(CELL_MONO, MID)} title={t.tool}>
+                {t.tool}
+              </span>
+              <span className={cn(CELL_QUIET, MID, 'text-right')}>
+                {timed && t.latencyMs !== null && ms(t.latencyMs)}
+              </span>
+              <span className="text-right text-foreground text-ui tabular-nums">
+                {num(t.calls)}
+              </span>
             </li>
           ))
         )}
       </ul>
-      <p className={FOOT}>
-        The other direction: tools the gateway hands to a model mid-answer, counted when one was
-        invoked. A registered server with no calls does not appear, and a tool whose counters were
-        reset by a restart shows no time.
+      {more}
+      <p className="explain">
+        Tools a model asked for in the middle of an answer. One that nobody used is not listed.
       </p>
-    </TableSection>
+    </Section>
   )
 }

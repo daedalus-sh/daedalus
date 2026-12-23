@@ -1,209 +1,184 @@
-// The two shared registries, one tab each.
-//
-// Built as SERVICE tabs — header, version verdict, readings, changelog, log —
-// because that is what they are: zot and verdaccio are containers with release
-// cycles, not summaries of the app list. They sit under Apps rather than in a
-// category of their own because their only consumer is the apps beside them.
-
+import type { ReactNode } from 'react'
 import type { ImagesData, PackagesData } from '../lib/apps/registries'
-import { cn } from '../lib/cn'
 import { bytes, DASH, num } from '../lib/format'
 import { useSite } from '../lib/site-context'
+import { useCut } from './cut'
+import { TWO } from './figure'
 import { LogBoard, type LogNeighbour } from './logs'
-import { OutIcon } from './out-icon'
+import { PageState } from './parts'
 import { Changelog } from './release-notes'
 import { compareOf, ServiceHead, verdictOf } from './service-head'
-import { EMPTY, FOOT, SUB } from './tokens'
+import { MONO } from './tokens'
 import { Button } from './ui/button'
-import { BarList, Board, BoardGrid, Chip, Facts, Stat, StatStrip } from './viz'
+import { BarList, Dot, Facts, Section, Stat, StatStrip } from './viz'
 
-/* A repository name as a small monospace pill: a round `Chip`, taken
-   down to the size the list was drawn at: forty of these in a 4-span board
-   have to read as a cloud of names, not a row of buttons. */
-const REPOS = 'mb-3 flex flex-wrap gap-1.5'
-const REPO = 'gap-1.5 px-2 py-0.5 font-mono text-note font-normal text-foreground'
-/* Pull-through copies of upstream images: present, but not something built
-   here, so they read as background against the app repositories. */
-const REPO_MUTED = 'bg-transparent text-muted-foreground'
+// The two stores a build takes from and puts into: images (Zot) and packages (Verdaccio).
 
-/* ── container registry ───────────────────────────────────────────────── */
+function Answers({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <PageState>
+      <span className="inline-flex items-center gap-2">
+        <Dot state={on ? 'ok' : 'bad'} />
+        {on ? children : 'It does not answer'}
+      </span>
+    </PageState>
+  )
+}
+function Open({ url }: { url: string }) {
+  return (
+    <Button asChild variant="outline" size="sm">
+      <a href={url} target="_blank" rel="noreferrer">
+        Open ↗
+      </a>
+    </Button>
+  )
+}
+function Asked({ perHour, failed }: { perHour: number | null; failed: number | null }) {
+  const bad = failed !== null && failed >= 1
+  return (
+    <Stat
+      label="Requests an hour"
+      value={perHour === null ? DASH : num(Math.round(perHour))}
+      tone={bad ? 'warn' : undefined}
+      sub={bad ? `${num(Math.round(failed))} an hour failed` : 'None failed'}
+    />
+  )
+}
 
-/** zot's neighbours: the two logs that answer what zot's own cannot (each `note` says why). */
+/** What Zot's own log cannot answer (each `note` says why). */
 const ZOT_NEIGHBOURS: readonly LogNeighbour[] = [
   {
     source: { unit: 'daedalus-build@.service' },
-    label: 'daedalus-build',
-    role: 'what pushes here',
-    note: 'Every image in this registry is built on this box by daedalus’s own build agent and pushed as the builder user. An image that never appeared is a build that never finished, and that is this log rather than zot’s: zot can only report the pushes it received.',
+    label: 'Builds',
+    role: 'what puts images here',
+    note: 'Zot knows only the images it received: one that never came is a build that never finished, and that is said here.',
   },
   {
     source: { unit: 'registry-config-render.service' },
-    label: 'registry-config-render',
-    role: 'writes the credentials zot checks',
-    note: 'A boot oneshot that renders zot’s config with its htpasswd from sops. If it fails, zot still starts and then rejects every push. The build agent reports an auth error and the registry log shows only the refusal.',
+    label: 'Its password',
+    role: 'writes who may store an image',
+    note: 'Runs at start. When it fails, Zot still starts and then refuses every image.',
   },
 ]
 
-/** Two boards in one third-width column of the board grid, the last taking the slack. */
-const STACK =
-  'flex min-w-0 flex-col gap-4 [grid-column:span_4] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
-
 export function ImagesView({ d }: { d: ImagesData }) {
   const site = useSite()
-  const total = d.repositories.length + d.cachedRepos.length || 0
-
+  const kept = useCut(d.byRepo, 10)
+  const pulled = useCut(d.pulls, 10)
   return (
     <>
+      <Answers on={d.reachable}>
+        {`Answers, ${bytes(d.storageBytes)} in ${num(d.repositories.length + d.cachedRepos.length)} images`}
+      </Answers>
       <ServiceHead
         logo="/icon-zot.png"
-        name="zot"
+        name="Zot"
         version={d.version}
-        versionNote="from its own zot_info gauge"
+        versionNote="from what it says of itself"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'the commit label on zot_info')}
-        lede={
-          <>
-            The box’s own container registry. Every app here is built on this machine by daedalus’s
-            own build service and pushed to zot, and each app’s deploy timer pulls from it every two
-            minutes. Nothing an app runs ever leaves the house.
-          </>
-        }
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <a href={d.url} target="_blank" rel="noreferrer">
-              <OutIcon /> Open
-            </a>
-          </Button>
-        }
+        compare={compareOf(d.gap, 'the commit it names')}
+        lede="Keeps every image built here, and a copy of the ones they start from"
+        actions={<Open url={d.url} />}
       />
-
       <StatStrip>
+        <Stat label="Built here" value={num(d.repositories.length)} sub="apps" />
         <Stat
-          label="Reachable"
-          value={d.reachable ? 'yes' : 'no'}
-          tone={d.reachable ? 'ok' : 'bad'}
-          sub="anonymous catalogue read"
+          label="Copies from outside"
+          value={num(d.cachedRepos.length)}
+          sub="what apps start from"
         />
-        <Stat label="App images" value={String(d.repositories.length)} sub="built on this box" />
         <Stat
-          label="Upstream cached"
-          value={String(d.cachedRepos.length)}
-          sub="pulled through zot"
-        />
-        <Stat label="On disk" value={bytes(d.storageBytes)} sub={`${String(total)} repositories`} />
-        <Stat
-          label="Pushes"
+          label="Images stored"
           value={d.pushes === null ? DASH : num(d.pushes)}
-          sub="since zot started"
+          sub="since it started"
         />
-        <Stat
-          label="Requests"
-          value={d.requestsPerHour === null ? DASH : d.requestsPerHour.toFixed(0)}
-          unit="/hour"
-          tone={d.errorsPerHour !== null && d.errorsPerHour >= 1 ? 'warn' : undefined}
-          sub={
-            d.errorsPerHour === null || d.errorsPerHour < 1
-              ? 'no 5xx'
-              : `${d.errorsPerHour.toFixed(0)}/hour 5xx`
-          }
-        />
+        <Asked perHour={d.requestsPerHour} failed={d.errorsPerHour} />
       </StatStrip>
 
-      <BoardGrid>
-        <Board title="Storage by repository" span={8}>
-          <BarList
-            items={d.byRepo.map((row) => ({ ...row, display: bytes(row.value) }))}
-            tone="muted"
-            empty="nothing stored"
-          />
-          <p className={FOOT}>
-            A <code>cache/&lt;app&gt;</code> repository is the pull-through copy of an upstream base
-            image, not something built here, which is why they usually outweigh the apps themselves.
-            Counted separately above for the same reason.
-          </p>
-        </Board>
-
-        {/* The two short boards stacked beside the long bar list, so the row
-            has one bottom edge; the pulls get the full width below. */}
-        <div className={STACK}>
-          <Board title="Repositories" span={12}>
-            <div className={REPOS}>
-              {d.repositories.map((r) => (
-                <Chip key={r} className={REPO}>
-                  {r}
-                </Chip>
-              ))}
-              {d.repositories.length === 0 && (
-                <p className={EMPTY}>
-                  {d.reachable ? 'nothing published yet' : 'could not read the catalogue'}
-                </p>
-              )}
-            </div>
-            <h4 className={SUB}>Cached from upstream</h4>
-            <div className={REPOS}>
-              {d.cachedRepos.map((r) => (
-                <Chip key={r} className={cn(REPO, REPO_MUTED)}>
-                  {r}
-                </Chip>
-              ))}
-              {d.cachedRepos.length === 0 && <p className={EMPTY}>none</p>}
-            </div>
-          </Board>
-
-          <Board title="How it is reached" span={12}>
-            <Facts
-              list
-              rows={[
-                { k: 'hostname', v: <code>{site.registryHost}</code> },
-                { k: 'read', v: 'anonymous' },
-                { k: 'push', v: 'htpasswd, from sops' },
-                { k: 'pulled by', v: 'app deploy timers' },
-                { k: 'pushed by', v: 'the box’s build service' },
-              ]}
+      <div className={`${TWO} mt-11`}>
+        <Section title="What takes the room" aside={bytes(d.storageBytes)}>
+          <div>
+            <BarList
+              items={kept.shown.map((r) => ({ ...r, display: bytes(r.value) }))}
+              empty="Nothing is stored"
             />
-            <p className={FOOT}>
-              Anonymous read is deliberate: it is what lets every deploy work with no credential at
-              all, so a token expiry can never stop one. Writing still needs the htpasswd.
+            {kept.more}
+          </div>
+        </Section>
+        <Section title="Taken most" aside="Since it started">
+          <div>
+            <BarList items={pulled.shown} empty="Nothing was taken yet" />
+            {pulled.more}
+            <p className="explain m-0 mt-3 text-muted-foreground text-note">
+              Every app asks for its image every two minutes, so these climb on a quiet day too.
             </p>
-          </Board>
-        </div>
+          </div>
+        </Section>
+      </div>
 
-        <Board title="Pulls since zot started" span={12}>
-          <BarList items={d.pulls} tone="muted" empty="no pulls recorded" />
-          <p className={FOOT}>
-            Each app’s deploy timer pulls by tag every two minutes and restarts only when the digest
-            actually moved, so these climb steadily on a box where nothing is being deployed. A flat
-            counter is the thing worth noticing, not a large one.
-          </p>
-        </Board>
+      <div className={`${TWO} mt-11`}>
+        <Section title="Every image" aside={num(d.repositories.length + d.cachedRepos.length)}>
+          <Names here={d.repositories} copies={d.cachedRepos} failed={!d.reachable} />
+        </Section>
+        <Section title="How it is reached">
+          <Facts
+            list
+            rows={[
+              { k: 'Address', v: <span className={MONO}>{site.registryHost}</span> },
+              { k: 'Who may take', v: 'Anyone at home, without a password' },
+              { k: 'Who may store', v: 'The builder, with a password' },
+              { k: 'Taken by', v: 'Each app, when it has a new version' },
+            ]}
+          />
+        </Section>
+      </div>
 
-        <Changelog gap={d.gap} span={12} />
-
-        <LogBoard source={{ container: 'zot' }} title="zot logs" neighbours={ZOT_NEIGHBOURS} />
-      </BoardGrid>
+      <Changelog gap={d.gap} span={12} />
+      <LogBoard source={{ container: 'zot' }} title="What it wrote" neighbours={ZOT_NEIGHBOURS} />
     </>
   )
 }
 
-/* ── npm registry ─────────────────────────────────────────────────────── */
+function Names({ here, copies, failed }: { here: string[]; copies: string[]; failed: boolean }) {
+  const all = [...here.map((n) => [n, 'Built here']), ...copies.map((n) => [n, 'A copy'])]
+  const { shown, more } = useCut(all, 8)
+  if (all.length === 0)
+    return (
+      <p className="m-0 text-muted-foreground text-ui">
+        {failed ? 'The list could not be read.' : 'Nothing is stored yet.'}
+      </p>
+    )
+  return (
+    <div>
+      <ul className="m-0 list-none p-0">
+        {shown.map(([name, what]) => (
+          <li
+            key={name}
+            className="flex min-h-9 items-center justify-between gap-4 border-border border-b text-ui last:border-b-0"
+          >
+            <span className="min-w-0 font-mono text-note [overflow-wrap:anywhere]">{name}</span>
+            <span className="flex-none text-muted-foreground">{what}</span>
+          </li>
+        ))}
+      </ul>
+      {more}
+    </div>
+  )
+}
 
-/**
- * verdaccio's neighbours. Both are here for the same reason: verdaccio can be
- * perfectly healthy and still be wrong, and neither failure shows up in its
- * own log.
- */
+/** Verdaccio can answer and still be wrong; neither of these faults is in its own log. */
 const VERDACCIO_NEIGHBOURS: readonly LogNeighbour[] = [
   {
     source: { unit: 'verdaccio-image-build.service' },
-    label: 'verdaccio-image-build',
-    role: 'builds the image, plugins and all',
-    note: 'The image is built here rather than pulled: stock verdaccio plus the OIDC and cached-packages plugins. A plugin whose dependency quietly stopped being installed still produces a working image and a clean boot — the feature is simply missing — so this build log is where that is visible and the container’s is not.',
+    label: 'Its own build',
+    role: 'puts its plugins in',
+    note: 'The image is made here: Verdaccio with its sign-in and list plugins. A plugin that is missing shows here and nowhere else.',
   },
   {
     source: { container: 'pocket-id' },
     label: 'Pocket ID',
-    role: 'the IdP its login plugin talks to',
-    note: 'verdaccio-openid fetches the OIDC discovery document once, at plugin load, and does not retry. If the IdP was not serving at that moment, verdaccio comes up with npm login broken and nothing crashes to say so — which is why it is listed in fleet.sso.discoveryConsumers and gated on a real probe of that URL.',
+    role: 'signs people in to it',
+    note: 'Verdaccio asks Pocket ID once, when it starts. When that failed, signing in to npm stays broken without an error.',
   },
 ]
 
@@ -211,110 +186,59 @@ export function PackagesView({ d }: { d: PackagesData }) {
   const site = useSite()
   return (
     <>
+      <Answers on={d.reachable}>
+        {d.cached === null ? 'Answers' : `Answers, ${num(d.cached)} packages kept`}
+      </Answers>
       <ServiceHead
         logo="/icon-verdaccio.png"
-        name="verdaccio"
+        name="Verdaccio"
         version={d.running.version}
-        versionNote="the tag nix pinned for the local build"
+        versionNote="from the version its image was built on"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'the base image tag in stacks/verdaccio')}
-        lede={
-          <>
-            A private npm registry, and a pull-through cache for npmjs. Every image build on this
-            box resolves through it, which keeps a dependency install off the public internet and
-            fast, and makes it the first thing to check when a build stops resolving.
-          </>
-        }
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <a href={d.url} target="_blank" rel="noreferrer">
-              <OutIcon /> Open
-            </a>
-          </Button>
-        }
+        compare={compareOf(d.gap, 'the version its image was built on')}
+        lede="A copy of npm at home. Every build takes its packages from here"
+        actions={<Open url={d.url} />}
       />
-
       <StatStrip>
         <Stat
-          label="Reachable"
-          value={d.reachable ? 'yes' : 'no'}
-          tone={d.reachable ? 'ok' : 'bad'}
-          sub="via its stats plugin"
-        />
-        <Stat
-          label="Published here"
-          value={d.published === null ? DASH : num(d.published)}
-          sub="opt-in; nothing yet"
-        />
-        <Stat
-          label="Cached"
+          label="Copies from npm"
           value={d.cached === null ? DASH : num(d.cached)}
-          sub="packages from npmjs"
+          sub={d.withTarball === null ? 'packages' : `${num(d.withTarball)} with their files`}
         />
         <Stat
-          label="Versions held"
+          label="Versions kept"
           value={d.versions === null ? DASH : num(d.versions)}
           sub={
             d.multiVersion === null
-              ? 'across those packages'
-              : `${num(d.multiVersion)} with several versions`
+              ? 'of those packages'
+              : `${num(d.multiVersion)} packages have several`
           }
         />
         <Stat
-          label="With a tarball"
-          value={d.withTarball === null ? DASH : num(d.withTarball)}
-          sub="actually on disk"
+          label="Your own"
+          value={d.published === null ? DASH : num(d.published)}
+          sub="packages published here"
         />
-        <Stat
-          label="Requests"
-          value={d.requestsPerHour === null ? DASH : d.requestsPerHour.toFixed(0)}
-          unit="/hour"
-          tone={d.errorsPerHour !== null && d.errorsPerHour >= 1 ? 'warn' : undefined}
-          sub={
-            d.errorsPerHour === null || d.errorsPerHour < 1
-              ? 'no 5xx'
-              : `${d.errorsPerHour.toFixed(0)}/hour 5xx`
-          }
-        />
+        <Asked perHour={d.requestsPerHour} failed={d.errorsPerHour} />
       </StatStrip>
-
-      <BoardGrid>
-        {/* One board: what is in it is the strip above, so a second panel
-            restating those four numbers was the same facts twice. */}
-        <Board title="How it is reached" span={12}>
-          <Facts
-            rows={[
-              { k: 'hostname', v: <code>verdaccio.{site.baseDomain}</code> },
-              { k: 'exposure', v: 'LAN only' },
-              { k: 'login', v: 'Pocket ID (OIDC)' },
-              { k: 'upstream', v: <code>registry.npmjs.org</code> },
-              {
-                k: 'own metrics',
-                v: <Chip tone="muted">none</Chip>,
-              },
-            ]}
-          />
-          <p className={FOOT}>
-            The request figures above come from traefik, not from verdaccio: it publishes no
-            prometheus endpoint at all (upstream issue #1815, open since 2020), which is also why
-            its Grafana dashboard is built out of proxy metrics.
-          </p>
-          <p className={FOOT}>
-            A pull-through cache first: a package counts as cached the moment its manifest is
-            resolved, which is why that number leads the tarball count: resolving a dependency tree
-            records a manifest even when no tarball is ever fetched. Publishing here is opt-in and
-            nothing does it yet.
-          </p>
-        </Board>
-
-        <Changelog gap={d.gap} span={12} />
-
-        <LogBoard
-          source={{ container: 'verdaccio' }}
-          title="verdaccio logs"
-          neighbours={VERDACCIO_NEIGHBOURS}
+      <Section title="How it is reached" className="mt-11">
+        <Facts
+          list
+          rows={[
+            { k: 'Address', v: <span className={MONO}>verdaccio.{site.baseDomain}</span> },
+            { k: 'Who can reach it', v: 'At home' },
+            { k: 'Sign-in', v: 'Pocket ID' },
+            { k: 'Copies from', v: <span className={MONO}>registry.npmjs.org</span> },
+            { k: 'Requests are counted by', v: 'Traefik: Verdaccio counts nothing itself' },
+          ]}
         />
-      </BoardGrid>
+      </Section>
+      <Changelog gap={d.gap} span={12} />
+      <LogBoard
+        source={{ container: 'verdaccio' }}
+        title="What it wrote"
+        neighbours={VERDACCIO_NEIGHBOURS}
+      />
     </>
   )
 }

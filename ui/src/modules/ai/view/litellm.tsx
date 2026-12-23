@@ -1,62 +1,44 @@
-import { ServiceLogs } from '../../../components/logs'
+import { TWO } from '../../../components/figure'
+import { LogBoard } from '../../../components/logs'
 import { OutIcon } from '../../../components/out-icon'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
-import { Board, BoardGrid, Chip } from '../../../components/viz'
+import { cn } from '../../../lib/cn'
 import type { LitellmData } from '../data/litellm'
-import { WhoIsCallingBoard } from './callers'
-import { NeighbourPair, TrafficBoard } from './litellm-boards'
-import { comparePinned, EMPTY, MONO } from './shared'
-import { ToolsModelsCalledBoard } from './tools'
+import { WhoAsks } from './callers'
+import { NeighbourPair, RequestDays, RightNow, TokenDays } from './litellm-boards'
+import { comparePinned, MONO } from './shared'
+import { Tools } from './tools'
 
-/**
- * The tab on a box with no gateway bound. Said once, in place of a page of
- * zeroes and dashes that would read as a quiet fortnight.
- */
-function NotConfigured() {
-  return (
-    <BoardGrid>
-      <Board title="LiteLLM" span={12} aside={<Chip tone="muted">not configured</Chip>}>
-        <p className={EMPTY}>
-          No gateway is bound to this box: <span className={MONO}>LITELLM_BASE_URL</span> and{' '}
-          <span className={MONO}>LITELLM_API_KEY</span> are both unset. Bind them and this tab
-          reports who asked for what.
-        </p>
-      </Board>
-    </BoardGrid>
-  )
-}
-
-// ── LiteLLM ────────────────────────────────────────────────────────────────
-
+/** Every request to a model: how many, for what, from whom, with which tools. */
 export function LitellmView({ data }: { data: LitellmData }) {
-  if (!data.configured) return <NotConfigured />
-  const f = litellmFacts({ data })
-  const { gap } = f
-
+  if (!data.configured)
+    return (
+      <p className="m-0 text-muted-foreground text-ui">
+        No LiteLLM is set up here: <span className={MONO}>LITELLM_BASE_URL</span> and{' '}
+        <span className={MONO}>LITELLM_API_KEY</span> are both empty. With them, this page shows who
+        asks for what.
+      </p>
+    )
+  const { gap } = data
   return (
     <>
       <ServiceHead
         logo="/icon-litellm.png"
         name="LiteLLM"
         version={data.version}
-        versionNote="one OpenAI API for everything"
+        versionNote="which model answers"
         verdict={verdictOf(gap, data.freshness)}
         compare={[
-          ...comparePinned(gap, 'a digest in the flake, against a moving main-stable tag'),
+          ...comparePinned(gap, 'by its digest, the moving tag is main-stable'),
           ...freshnessRow(data.freshness),
         ]}
-        lede={
-          <>
-            The only thing that knows who asked for what. Nothing here holds a model, so swapping
-            Lemonade out is a config change and no caller notices.
-          </>
-        }
+        lede="Sends each request to the model that can answer it"
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={`${data.url}/ui`} target="_blank" rel="noreferrer">
-              Open the admin UI <OutIcon />
+              Open LiteLLM <OutIcon />
             </a>
           </Button>
         }
@@ -68,47 +50,20 @@ export function LitellmView({ data }: { data: LitellmData }) {
           { label: 'GitHub', href: 'https://github.com/BerriAI/litellm' },
         ]}
       />
-
-      {/* No headline band. Today's requests and failures are a measure line
-          inside the panel whose chart they describe, where they can be read
-          AGAINST that chart instead of a screen away from it. */}
-      <BoardGrid>
-        <TrafficBoard f={f} />
-
-        <ToolsModelsCalledBoard f={f} />
-
-        {/* The one axis on this page worth a table (see `Caller` in
-            ../data/litellm.ts): who is calling cannot be known from anywhere
-            else. Full width, so the ranking, the cost and the reach of a key
-            read along one row instead of wrapping under its name. */}
-        <WhoIsCallingBoard f={f} />
-
-        <Changelog gap={gap} span={12} />
-
-        <Board title="Logs" span={12}>
-          <ServiceLogs source={{ container: 'litellm' }} title="LiteLLM logs" />
-        </Board>
-
-        {/* The containers the gateway dials, each as a pair: what a re-pull
-            would bring, and what it has been saying (`loadNeighbours`). */}
-        {data.neighbours.map((n) => (
-          <NeighbourPair key={n.container} n={n} />
-        ))}
-      </BoardGrid>
+      <div className={TWO}>
+        <RequestDays data={data} />
+        <TokenDays data={data} />
+      </div>
+      <div className={cn(TWO, 'mt-11')}>
+        <RightNow data={data} />
+      </div>
+      <WhoAsks data={data} most={12} />
+      <Tools data={data} />
+      <Changelog gap={gap} span={12} />
+      <LogBoard source={{ container: 'litellm' }} title="What LiteLLM wrote" />
+      {data.neighbours.map((n) => (
+        <NeighbourPair key={n.container} n={n} />
+      ))}
     </>
   )
 }
-
-/** What the page's boards read. */
-function litellmFacts({ data }: { data: LitellmData }) {
-  const { gap, daily, window: total } = data
-  const busy = data.inFlight !== null && data.inFlight > 0
-  const firstDate = daily[0]?.date ?? ''
-  // The window's last day IS today, since the window ends at today — and it is
-  // the reference every "2d ago" below is measured against, rather than the
-  // browser's clock, which would not agree with the server's at midnight.
-  const todayDate = daily[daily.length - 1]?.date ?? ''
-  return { data, gap, daily, total, busy, firstDate, todayDate }
-}
-
-export type LitellmFacts = NonNullable<ReturnType<typeof litellmFacts>>

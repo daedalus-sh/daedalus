@@ -1,37 +1,35 @@
 import { useSearch } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { TWO } from '../../../../components/figure'
+import { AllLink } from '../../../../components/home/rows'
 import { type MachineItem, MachineSwitcher } from '../../../../components/machine-picker'
-import { CAPTION } from '../../../../components/tokens'
+import { PageState } from '../../../../components/parts'
+import { MadeOf } from '../../../../components/server/made-of'
+import { page } from '../../../../components/server/overview'
+import { useGateway } from '../../../../components/server/reads'
+import { Dot, Section } from '../../../../components/viz'
+import { duration, num } from '../../../../lib/format'
+import { known } from '../../../../lib/known'
+import { fetchMachineNodesFn } from '../../../../server/machines'
 import type { ProviderMachine, ProvidersData } from '../../data/providers'
-import { ChainBoard } from './chain'
+import { WhoAsks } from '../callers'
+import { RequestDays, TokenDays } from '../litellm-boards'
+import { answerers } from './jobs'
 import { MachineView, standingOf } from './machine'
+import { Picture, type Seen } from './picture'
 
-// The Providers tab: the chain once, then the picked machine in full.
-//
-// The picker is inside the tab rather than above the row — this is the one
-// tab whose subject is several machines, and the other two are services on
-// this box. Every machine's reading is in the payload, so a pick is a
-// re-render; the URL carries it so a refresh and a link keep it.
-//
-// The models are grouped by KIND, because the constraint is per kind: one
-// model of each may be resident, so a kind's models are competing answers
-// to a single question rather than a flat list. That is also what makes the
-// two buttons make sense — server/providers.ts says why a switch has to put
-// the incumbent down first.
+// Server › AI: which computer answers what, how much it is asked and by whom, then the computers with
+// their models. Every computer is in the one answer, so a pick only draws again; the address keeps it.
 
-/* ── the picker ───────────────────────────────────────────────────────── */
-
-/* THE machine picker (components/machine-picker.tsx), the same control System
-   draws. A dot only where a machine's provider differs from the norm — not
-   answering, not installed, no report yet — never a row of green. */
+/* A dot only where a computer is not as it should be: never a row of green. */
 function MachinePills({ machines, active }: { machines: ProviderMachine[]; active: string }) {
   const items: MachineItem[] = machines.map((m) => {
     const standing = standingOf(m)
-    // Only when one machine runs more than one model server does the kind
-    // belong in its name; otherwise it is a word repeated down the row.
+    // The kind is in the name only where one computer runs two of them.
     const ambiguous = machines.filter((o) => o.machine === m.machine).length > 1
     return {
       key: m.id,
-      label: m.name,
+      label: m.machine === 'box' ? 'Server' : m.name,
       os: m.machine === 'box' ? 'box' : m.os,
       selected: active === m.id,
       link: {
@@ -44,10 +42,8 @@ function MachinePills({ machines, active }: { machines: ProviderMachine[]; activ
       title: `${m.kindName}: ${standing.label}`,
     }
   })
-  return <MachineSwitcher items={items} label="Provider machine" className="mt-6 mb-5" />
+  return <MachineSwitcher items={items} label="Computer" className="mb-5" />
 }
-
-/* ── the tab ──────────────────────────────────────────────────────────── */
 
 /**
  * The machine the tab shows: the one the URL names, else the default, else the
@@ -59,25 +55,96 @@ export function useActiveMachine(data: ProvidersData): ProviderMachine | undefin
   return data.machines.find((m) => m.id === wanted || m.machine === wanted) ?? data.machines[0]
 }
 
+const asleepFor = (s: number | null): string =>
+  s === null
+    ? 'Asleep'
+    : s < 172_800
+      ? `Asleep for ${duration(s)}`
+      : `Asleep for ${num(Math.round(s / 86_400))} days`
+
+/** Each computer's photo, and since when it sleeps. */
+function useSeen(): ReadonlyMap<string, Seen> {
+  const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map())
+  useEffect(() => {
+    known('machines', fetchMachineNodesFn).then(
+      (nodes) =>
+        setSeen(
+          new Map(
+            nodes.map((n) => [
+              n.id,
+              {
+                says: asleepFor(n.lastSeenAgo),
+                policy: n.policy,
+              },
+            ]),
+          ),
+        ),
+      () => undefined,
+    )
+  }, [])
+  return seen
+}
+
 export function ProvidersView({ data }: { data: ProvidersData }) {
   const active = useActiveMachine(data)
+  const gateway = useGateway().value
+  const seen = useSeen()
+  const who = answerers(data.machines, gateway?.routing.routes ?? [])
+  const g = data.chain.gateway
+  const asleep = who.filter((a) => !a.awake)
+  const failed = gateway === null ? 0 : gateway.window.failed / Math.max(gateway.window.requests, 1)
 
   return (
     <>
-      <ChainBoard chain={data.chain} />
-      {data.machines.length === 0 ? (
-        <p className={CAPTION}>
-          No machine provides models yet. Approve one on Devices › Add and manage and offer its
-          provider, or switch the tv stack on for this box's own.
-        </p>
-      ) : (
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={g.error !== null ? 'bad' : asleep.length > 0 ? 'off' : 'ok'} />
+          {g.error !== null
+            ? 'LiteLLM does not answer'
+            : !g.configured
+              ? 'Nothing asks for a model here'
+              : asleep.length > 0
+                ? `${asleep.map((a) => a.name).join(' and ')} ${asleep.length === 1 ? 'is' : 'are'} asleep`
+                : 'Every model answers'}
+        </span>
+      </PageState>
+      {g.error !== null && <p className="m-0 mb-6 text-danger-ink text-ui">{g.error}</p>}
+      {who.length > 0 && (gateway !== null || !g.configured) && (
+        <div className="mb-11">
+          <Picture of={who} seen={seen} />
+        </div>
+      )}
+      {gateway?.configured === true && (
         <>
-          {/* Matched by row id, not machine: the machine is only half of a
-              row's identity (`<machine>:<kind>`). */}
-          <MachinePills machines={data.machines} active={active?.id ?? ''} />
-          {active !== undefined && <MachineView m={active} />}
+          <div className={TWO}>
+            <RequestDays data={gateway}>
+              {failed > 0.02 && (
+                <p className="m-0 mt-2 text-muted-foreground text-ui">
+                  {`${num(failed * 100)}% failed`}
+                  {asleep.length > 0 && ', mostly asked of a computer that is asleep'}
+                </p>
+              )}
+            </RequestDays>
+            <TokenDays data={gateway} />
+          </div>
+          <WhoAsks
+            data={gateway}
+            most={6}
+            aside={<AllLink to={page('ai', 'gateway')}>All requests</AllLink>}
+          />
         </>
       )}
+      {data.machines.length === 0 ? (
+        <p className="m-0 text-muted-foreground text-ui">
+          No computer answers for AI yet. Turn on models for one in Devices, Add and manage.
+        </p>
+      ) : (
+        <Section id="models" title="Computers" className="mt-11">
+          <MachinePills machines={data.machines} active={active?.id ?? ''} />
+          {active !== undefined && <MachineView m={active} />}
+        </Section>
+      )}
+      <MadeOf of="ai" />
     </>
   )
 }

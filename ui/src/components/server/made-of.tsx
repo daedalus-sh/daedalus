@@ -10,14 +10,15 @@ import { useUpdates } from './reads'
 
 // "Parts and logs" of the pages that read many services: the log first, then who does the work.
 
-type Part = { id: string; name: string; what: string; page: string }
+/** `container` where it is not called as the part is. */
+type Part = { id: string; name: string; what: string; page: string; container?: string }
 const DAEDALUS: Part = {
   id: 'daedalus',
   name: 'Daedalus',
   what: 'This interface and what runs behind it',
   page: '/server/versions',
 }
-const PARTS: Record<string, { log: LogSource; what: string; parts: Part[] }> = {
+const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = {
   server: { log: { home: true }, what: 'What everything wrote', parts: [DAEDALUS] },
   health: {
     log: { container: 'gatus' },
@@ -65,6 +66,37 @@ const PARTS: Record<string, { log: LogSource; what: string; parts: Part[] }> = {
       { id: 'logging', name: 'Log store', what: 'Keeps every line. Loki', page: 'monitoring/logs' },
     ],
   },
+  ai: {
+    log: { container: 'litellm' },
+    what: 'What LiteLLM wrote',
+    parts: [
+      {
+        id: 'litellm',
+        name: 'LiteLLM',
+        what: 'Sends each request to its model',
+        page: 'ai/gateway',
+      },
+      { id: 'open-webui', name: 'Open WebUI', what: 'Chat with your models', page: 'ai/consumers' },
+    ],
+  },
+  storage: {
+    what: '',
+    parts: [
+      {
+        id: 'postgres',
+        name: 'Postgres',
+        what: 'The database your apps share',
+        page: 'database/postgres',
+        container: 'pg',
+      },
+      {
+        id: 'garage',
+        name: 'Garage',
+        what: 'Keeps the files of your apps',
+        page: 'database/garage',
+      },
+    ],
+  },
   builds: {
     log: { unit: 'buildkitd.service' },
     what: 'What the builder wrote',
@@ -96,7 +128,7 @@ export function MadeOf({ of }: { of: keyof typeof PARTS }) {
         )?.from
   return (
     <>
-      <LogPart main source={p.log} name="Logs" what={p.what} />
+      {p.log !== undefined && <LogPart main source={p.log} name="Logs" what={p.what} />}
       <PartRows of="service">
         {p.parts.map((x) => (
           <Row
@@ -111,7 +143,7 @@ export function MadeOf({ of }: { of: keyof typeof PARTS }) {
             }
             name={x.name}
             what={x.what}
-            value={version(x.id)}
+            value={version(x.container ?? x.id)}
           />
         ))}
       </PartRows>

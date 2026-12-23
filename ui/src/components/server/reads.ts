@@ -2,6 +2,7 @@ import { countLines } from '../../lib/log-counts'
 import type { GatewayData } from '../../modules/ai/data/gateway'
 import type { GeneralData } from '../../modules/network/data/general'
 import type { BackupsData } from '../../modules/system/data/backups'
+import type { DisksData } from '../../modules/system/data/disks'
 import type { HostData } from '../../modules/system/data/host'
 import type { MemoryData } from '../../modules/system/data/memory'
 import type { PoolsData } from '../../modules/system/data/pools'
@@ -24,6 +25,13 @@ export const useHost = tab<HostData>('system', 'host', 30_000)
 export const useMemory = tab<MemoryData>('system', 'memory')
 export const usePools = tab<PoolsData>('system', 'pools', 300_000)
 export const useBackups = tab<BackupsData>('system', 'backups', 300_000)
+export const useDisks = tab<DisksData>('system', 'disks', 300_000)
+export const useDatabases = tab<{ databases?: { sizeBytes: number | null }[] }>(
+  'database',
+  'postgres',
+  300_000,
+)
+export const useFiles = tab<{ buckets?: { bytes: number | null }[] }>('database', 'garage', 300_000)
 export const useNetwork = tab<GeneralData>('network', 'general')
 /** Everything that runs. */
 export const useRuns = live(fetchRuns, 60_000)

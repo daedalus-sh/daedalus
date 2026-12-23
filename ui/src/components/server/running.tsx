@@ -17,6 +17,7 @@ import {
   STATE,
 } from '../../lib/runs'
 import { Segmented } from '../controls'
+import { Find, More } from '../cut'
 import { Face, NoRows } from '../home/rows'
 import { ServerPage, SidePanel } from '../parts'
 import { useNow } from '../poll'
@@ -34,7 +35,6 @@ import {
 import { MONO } from '../tokens'
 import { Button } from '../ui/button'
 import { Dot, Facts } from '../viz'
-import { Find, More } from './find'
 import { MadeOf } from './made-of'
 import { useRuns } from './reads'
 

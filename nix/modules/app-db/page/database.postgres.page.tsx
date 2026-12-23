@@ -1,267 +1,220 @@
+import { useCut } from '@daedalus/ui/components/cut'
+import { TWO } from '@daedalus/ui/components/figure'
+import { Face } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
 import { compareOf, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
+  CELL_NAME,
   CELL_QUIET,
+  CELL_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
+  TABLE_ROW,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Chip, Facts, Measures } from '@daedalus/ui/components/viz'
+import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, DASH, duration, num, pct } from '@daedalus/ui/lib/format'
 import type { DatabaseData } from '@daedalus/ui/modules/database/data'
+import { Database } from 'lucide-react'
 
-/* ── Postgres ─────────────────────────────────────────────────────────── */
+// Server › Storage › Databases: the database the apps share, and how each of them does in it.
 
 type Postgres = Extract<DatabaseData, { tab: 'postgres' }>
 
 function PostgresView({ d }: { d: Postgres }) {
-  const worstCache = [...d.databases]
+  const worst = [...d.databases]
     .filter((x) => x.cacheHitPct !== null)
     .sort((a, b) => (a.cacheHitPct ?? 0) - (b.cacheHitPct ?? 0))[0]
-
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.up === null ? 'off' : d.up ? 'ok' : 'bad'} />
+          {d.up === false
+            ? 'Postgres does not answer'
+            : `${num(d.databases.length)} databases, ${bytes(d.totals.sizeBytes)}`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-postgres.svg"
-        name="PostgreSQL"
+        name="Postgres"
         version={d.gap.installed ?? d.version}
-        versionNote="reported by the cluster itself"
+        versionNote="the shared database"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'from pg_static, via the exporter')}
-        lede={
-          <>
-            One cluster, every app a tenant with its own role and database: the process most of this
-            box depends on. Its minors are security fixes, and each is a restart every tenant feels.
-          </>
-        }
+        compare={compareOf(d.gap, 'as it says itself')}
+        lede="The database your apps share"
       />
-
-      <BoardGrid>
-        <Board
-          title="The cluster"
-          span={8}
-          aside={
-            <span className={NOTE}>
-              {d.version ?? ''} · {num(d.databases.length)} databases
-            </span>
-          }
-        >
-          <Measures
-            items={[
-              { k: 'on disk', v: bytes(d.totals.sizeBytes) },
-              {
-                k: 'connections',
-                v: `${num(d.totals.connections)} / ${num(d.totals.maxConnections)}`,
-              },
-              { k: 'locks held', v: num(d.totals.locks) },
-              { k: 'longest transaction', v: duration(d.totals.longestTxSeconds) },
-            ]}
-          />
-          <p className={FOOT}>
-            One cluster, every app a tenant with its own role and database, replacing a postgres
-            container per stack. That is why a mid-life restart here is felt everywhere: Pocket ID
-            fails its health check the moment it cannot resolve <span className={MONO}>pg</span>,
-            and every SSO app follows it down. <b>Longest transaction</b> is the stuck-query signal.
-            A number that climbs and does not reset is something holding a lock nobody is waiting on
-            any more.
-          </p>
-        </Board>
-
-        <Board title="Serving from" span={4}>
+      <Databases rows={d.databases} />
+      <div className={cn(TWO, 'mt-11')}>
+        <Section title="Right now">
           <Facts
+            list
             rows={[
               {
-                k: 'Status',
-                v: d.up === null ? DASH : d.up ? 'up' : <Chip tone="bad">not answering</Chip>,
+                k: 'Connections',
+                v: `${num(d.totals.connections)} of ${num(d.totals.maxConnections)}`,
               },
-              { k: 'Temp files written', v: bytes(d.totals.tempBytes) },
-              {
-                k: 'Lowest cache hit rate',
-                v: worstCache === undefined ? DASH : `${pct(worstCache.cacheHitPct, 2)}`,
-              },
-              { k: 'in', v: worstCache?.name ?? DASH },
+              { k: 'Locks held', v: num(d.totals.locks) },
+              { k: 'Longest change still open', v: duration(d.totals.longestTxSeconds) },
             ]}
           />
-          <p className={FOOT}>
-            A cache hit rate below about 99% means the cluster is going to disk for pages it should
-            have had in memory. Temp bytes are queries that outgrew{' '}
-            <span className={MONO}>work_mem</span> and spilled. Both are tuning signals rather than
-            faults, and neither shows in the size column.
+          <p className="explain">
+            A change that stays open for hours is stuck, and may hold a lock another app waits for.
           </p>
-        </Board>
-
-        <TableSection title="Tenants" aside={`${num(d.databases.length)} databases, largest first`}>
-          <TenantsTable rows={d.databases} />
-          <p className={FOOT}>
-            Rollbacks are shown rather than commits because the ratio is what carries information. A
-            tenant rolling back a large share of its transactions is either retrying or erroring,
-            and neither shows up in its own logs as clearly as it does here. A database that appears
-            with no app is one whose stack was removed without dropping it.
+        </Section>
+        <Section title="How well it does">
+          <Facts
+            list
+            rows={[
+              {
+                k: 'Least often from memory',
+                v: worst === undefined ? DASH : `${worst.name}, ${pct(worst.cacheHitPct, 2)}`,
+              },
+              { k: 'Did not fit in memory', v: bytes(d.totals.tempBytes) },
+            ]}
+          />
+          <p className="explain">
+            Under 95% from memory, a database is read from the disk too often. What did not fit in
+            memory was written to the disk to sort or join it. Neither is a fault.
           </p>
-        </TableSection>
-
+        </Section>
+      </div>
+      <Changelog
+        gap={d.gap}
+        foot={
+          <p className="explain">
+            From postgresql.org, and only for the version that runs: a new major version means that
+            every app stops for a while. Small versions repair faults and holes, and each one
+            restarts every app that has a database here.
+          </p>
+        }
+      />
+      {d.mcp !== null && (
         <Changelog
-          gap={d.gap}
-          span={12}
-          aside={<span className={NOTE}>postgresql.org</span>}
+          gap={d.mcp.gap}
+          title="Reading with Claude, what changed"
           foot={
-            <p className={FOOT}>
-              Not from GitHub, unlike every other changelog here: the{' '}
-              <span className={MONO}>postgres/postgres</span> mirror carries tags and publishes no
-              releases at all, so the usual reader reports the one service on this box whose minors
-              are pure security fixes as having nothing to show. These come from{' '}
-              <span className={MONO}>postgresql.org/docs/release</span> instead. Only the running
-              MAJOR is counted. A major upgrade is a pg_upgrade with every tenant offline, which is
-              not what &ldquo;behind&rdquo; means anywhere else on this dashboard. Read the{' '}
-              <b>Migration</b> section first: it is the one paragraph that says whether the restart
-              is all it takes.
+            <p className="explain">
+              postgres-mcp signs in as claude_ro, who can read every database but the private ones,
+              and can write to none.
             </p>
           }
         />
-
-        {d.mcp !== null && (
-          <Changelog
-            gap={d.mcp.gap}
-            span={12}
-            aside={<span className={NOTE}>crystaldba/postgres-mcp</span>}
-            foot={
-              <p className={FOOT}>
-                The read-only MCP server Claude reads the cluster through, behind the LLM gateway.
-                It signs in as <span className={MONO}>claude_ro</span>, a role that can read every
-                database except a private app&rsquo;s and write none, so the guarantee is the
-                database&rsquo;s rather than the client&rsquo;s.
-              </p>
-            }
-          />
-        )}
-
-        <LogBoard
-          source={{ stack: 'app-db' }}
-          title="Cluster logs"
-          neighbours={[
-            {
-              source: { unit: 'app-db-bootstrap.service' },
-              label: 'Bootstrap',
-              role: 'what creates a tenant’s role and database',
-              note: 'Materialises one role, one database and one env file per fleet.appDatabases entry, generating the password on the box rather than in the store. An app that suddenly cannot connect after being declared is usually this not having run. Every tenant is ordered after it, and after podman-pg itself, so a mass restart re-queues them.',
-            },
-            ...(d.mcp === null
-              ? []
-              : [
-                  {
-                    source: { container: 'mcp-app-db' },
-                    label: 'Read-only MCP',
-                    role: 'the MCP server Claude reads the cluster through',
-                    note: 'postgres-mcp in restricted mode, behind the LLM gateway, which hands it to one virtual key. A connection error here is usually the claude_ro role or its password, which the unit beside it converges.',
-                  },
-                  {
-                    source: { unit: 'app-db-mcp-dsn.service' },
-                    label: 'MCP connection',
-                    role: 'what turns the role’s password into the server’s DSN',
-                    note: 'Renders the connection string from the password the role unit minted, before the server starts. A server that cannot sign in after a rotation needs a restart: this runs again first.',
-                  },
-                  {
-                    source: { unit: 'app-db-claude-ro.service' },
-                    label: 'Read-only role',
-                    role: 'what creates claude_ro and its grants',
-                    note: 'Mints the role’s password on the box the first time, then grants read on everything and CONNECT on every database but a private app’s. A database created since its last run is not readable until it runs again.',
-                  },
-                ]),
-          ]}
-        />
-      </BoardGrid>
+      )}
+      <LogBoard
+        source={{ stack: 'app-db' }}
+        title="What Postgres wrote"
+        neighbours={[
+          {
+            source: { unit: 'app-db-bootstrap.service' },
+            label: 'Setting up a database',
+            role: 'makes the database and the key of an app',
+            note: 'Materialises one role, one database and one env file per fleet.appDatabases entry, generating the password on the box rather than in the store. An app that suddenly cannot connect after being declared is usually this not having run. Every tenant is ordered after it, and after podman-pg itself, so a mass restart re-queues them.',
+          },
+          ...(d.mcp === null
+            ? []
+            : [
+                {
+                  source: { container: 'mcp-app-db' },
+                  label: 'Reading with Claude',
+                  role: 'lets Claude read, and never write',
+                  note: 'postgres-mcp in restricted mode, behind the LLM gateway, which hands it to one virtual key. A connection error here is usually the claude_ro role or its password, which the unit beside it converges.',
+                },
+                {
+                  source: { unit: 'app-db-mcp-dsn.service' },
+                  label: 'Its connection',
+                  role: 'gives it the address and the key',
+                  note: 'Renders the connection string from the password the role unit minted, before the server starts. A server that cannot sign in after a rotation needs a restart: this runs again first.',
+                },
+                {
+                  source: { unit: 'app-db-claude-ro.service' },
+                  label: 'Read-only role',
+                  role: 'says what it may read',
+                  note: 'Mints the role’s password on the box the first time, then grants read on everything and CONNECT on every database but a private app’s. A database created since its last run is not readable until it runs again.',
+                },
+              ]),
+        ]}
+      />
     </>
   )
 }
 
-/** Database · connections · cache hit · rollbacks · size. The middle steps away first. */
-const TENANT_GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(9rem,1.4fr)_6rem_6.5rem_minmax(7rem,1fr)_6rem] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.mid]:hidden @max-[40rem]/table:[&>.cache]:hidden'
-
-/** Below this the cluster is going to disk for pages it should hold. */
-const CACHE_FLOOR = 99
-/** A rollback share above this is a tenant retrying or erroring. */
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1.6fr)_7rem_8rem_8rem_6rem]',
+  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto]',
+)
+const MID = '@max-[40rem]/table:hidden'
+/** Under this a database is read from the disk too often. */
+const CACHE_FLOOR = 95
+/** Above this share of changes taken back, an app tries again or fails. */
 const ROLLBACK_CEILING = 5
 
-/**
- * One row per tenant database. Every column is quiet until it is not: a cache
- * hit rate under 99%, a rollback share past 5% or any deadlock is the only ink.
- */
-function TenantsTable({ rows }: { rows: Postgres['databases'] }) {
+function Databases({ rows }: { rows: Postgres['databases'] }) {
+  const { shown, more } = useCut(rows, 12)
+  const who = useAddress()
   return (
-    <ul className={TABLE} aria-label="Tenant databases">
-      <li className={cn(TENANT_GRID, TABLE_HEAD)}>
-        <span>Database</span>
-        <span className="mid text-right">Connections</span>
-        <span className="cache text-right">Cache hit</span>
-        <span className="mid text-right">Rollbacks</span>
-        <span className="text-right">Size</span>
-      </li>
-      {rows.length === 0 && <li className={TABLE_EMPTY}>the exporter reported no database</li>}
-      {rows.map((db) => {
-        const txns = (db.commits ?? 0) + (db.rollbacks ?? 0)
-        const share = db.rollbacks === null || txns === 0 ? null : (db.rollbacks / txns) * 100
-        const cacheLow = db.cacheHitPct !== null && db.cacheHitPct < CACHE_FLOOR
-        const rollbackHigh = share !== null && share > ROLLBACK_CEILING
-        return (
-          <li key={db.name} className={cn(TENANT_GRID, TABLE_ROW_DENSE)}>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-note text-foreground">{db.name}</span>
-              {/* On a phone connections, cache hit and rollbacks are this line. */}
-              <span className="hidden text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
-                {num(db.connections)} conn ·{' '}
-                <span className={cn(cacheLow && 'text-warning-ink')}>
-                  {pct(db.cacheHitPct, 2)} cached
-                </span>
-                {' · '}
-                {(db.deadlocks ?? 0) > 0 ? (
-                  <span className="text-warning-ink">{num(db.deadlocks)} deadlocks</span>
-                ) : (
-                  <span className={cn(rollbackHigh && 'text-warning-ink')}>
-                    {num(db.rollbacks)} rollbacks
+    <Section title="Databases">
+      <ul className={TABLE} aria-label="Databases">
+        <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
+          <span>Of</span>
+          <span className={cn(MID, 'text-right')}>Connections</span>
+          <span className={cn(MID, 'text-right')}>From memory</span>
+          <span className={cn(MID, 'text-right')}>Taken back</span>
+          <span className="text-right">Size</span>
+        </li>
+        {rows.length === 0 && <li className={TABLE_EMPTY}>No database was seen</li>}
+        {shown.map((db) => {
+          const all = (db.commits ?? 0) + (db.rollbacks ?? 0)
+          const share = db.rollbacks === null || all === 0 ? 0 : (db.rollbacks / all) * 100
+          const low = db.cacheHitPct !== null && db.cacheHitPct < CACHE_FLOOR
+          const often = share > ROLLBACK_CEILING
+          const dead = db.deadlocks ?? 0
+          const back =
+            dead > 0
+              ? `${num(dead)} deadlocks`
+              : `${num(db.rollbacks)}${often ? `, ${pct(share, 0)}` : ''}`
+          return (
+            <li key={db.name} className={cn(GRID, TABLE_ROW)}>
+              <span className="flex min-w-0 items-center gap-3">
+                <Face owner={who(db.name.replaceAll('_', '-')).owner} icon={Database} size={26} />
+                <span className="min-w-0">
+                  <span className={cn(CELL_NAME, 'block')}>{db.name}</span>
+                  <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
+                    {`${num(db.connections)} connected, ${pct(db.cacheHitPct, 1)} from memory`}
+                    {(dead > 0 || often) && `, ${back} taken back`}
                   </span>
-                )}
-              </span>
-            </span>
-            <span
-              className={cn(
-                CELL_QUIET,
-                'mid text-right',
-                (db.connections ?? 0) > 0 && 'text-subdued',
-              )}
-            >
-              {num(db.connections)}
-            </span>
-            <span className={cn(CELL_QUIET, 'text-right', cacheLow && 'text-warning-ink')}>
-              {pct(db.cacheHitPct, 2)}
-            </span>
-            <span className={cn(CELL_QUIET, 'mid text-right')}>
-              {(db.deadlocks ?? 0) > 0 ? (
-                <span className="text-warning-ink">{num(db.deadlocks)} deadlocks</span>
-              ) : (
-                <span
-                  className={cn(rollbackHigh && 'text-warning-ink')}
-                  title={share === null ? undefined : `${pct(share, 1)} of transactions`}
-                >
-                  {num(db.rollbacks)}
-                  {rollbackHigh && ` · ${pct(share, 0)}`}
                 </span>
-              )}
-            </span>
-            <span className="text-right text-foreground tabular-nums">{bytes(db.sizeBytes)}</span>
-          </li>
-        )
-      })}
-    </ul>
+              </span>
+              <span className={cn(CELL_QUIET, MID, 'text-right')}>{num(db.connections)}</span>
+              <span className={cn(CELL_QUIET, MID, 'inline-flex items-center justify-end gap-2')}>
+                {low && <Dot state="warn" />}
+                {pct(db.cacheHitPct, 1)}
+              </span>
+              <span className={cn(CELL_QUIET, MID, 'inline-flex items-center justify-end gap-2')}>
+                {(dead > 0 || often) && <Dot state="warn" />}
+                {back}
+              </span>
+              <span className="text-right text-foreground text-ui tabular-nums">
+                {bytes(db.sizeBytes)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {more}
+      <p className="explain">
+        An app that takes back many of its changes tries again and again, or fails. A database whose
+        app is gone stays until someone deletes it.
+      </p>
+    </Section>
   )
 }
 
-/** Data › Postgres, this module's own page (D19). */
 export default function PostgresPage({ data }: { data: Postgres }) {
   return <PostgresView d={data} />
 }
