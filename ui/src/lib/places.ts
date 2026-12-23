@@ -458,7 +458,10 @@ export function placeOf(key: string): readonly [Place, Item] {
   }
   const held = HOLDER.get(key)
   if (held !== undefined) return held
-  const [placeId, itemId] = REST[key.split(/[/:]/).find((x) => x !== '') ?? ''] ?? ['apps', 'household']
+  const [placeId, itemId] = REST[key.split(/[/:]/).find((x) => x !== '') ?? ''] ?? [
+    'apps',
+    'household',
+  ]
   const place = ALL.find((p) => p.id === placeId) as Place
   return [place, place.items.find((i) => i.id === itemId) as Item]
 }
