@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { TIP } from './tip'
 
 const WAIT_MS = 450
 /** Right after one went, the next comes at once: the pointer is reading along a row. */
@@ -102,7 +103,7 @@ function Said({ tip }: { tip: Tip }) {
       ref={box}
       aria-hidden="true"
       style={at ?? { left: 0, top: 0, visibility: 'hidden' }}
-      className="pointer-events-none fixed z-[96] w-max max-w-80 whitespace-pre-line rounded-[7px] bg-primary px-[9px] py-1 font-medium text-note text-primary-foreground [overflow-wrap:anywhere]"
+      className={`${TIP} z-[96] w-max max-w-80 whitespace-pre-line [overflow-wrap:anywhere]`}
     >
       {tip.text}
     </div>

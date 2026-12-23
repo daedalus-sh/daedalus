@@ -50,14 +50,14 @@ export function PhoneTop({
       data-phone-bar=""
       className={cn(
         'sticky top-0 z-20 hidden grid-cols-[1fr_auto_1fr] items-center gap-2 px-2.5 pt-(--inset-top) max-rail:grid',
-        'h-[calc(48px+var(--inset-top))] bg-background/88 backdrop-blur-xl',
+        'h-[calc(48px+var(--inset-top))] bg-background/88 backdrop-blur-xl transition-shadow duration-150',
         past && 'shadow-[0_1px_0_var(--border)]',
       )}
     >
       <Link
         {...up.to}
         activeProps={{}}
-        className="flex h-11 min-w-0 items-center gap-0.5 justify-self-start text-state font-medium text-muted-foreground no-underline hover:no-underline"
+        className="flex h-11 min-w-0 items-center gap-0.5 justify-self-start pr-2 text-state font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:no-underline active:text-foreground"
       >
         <ChevronLeft className="size-[22px] flex-none" />
         <span className="truncate">{up.label}</span>
@@ -65,8 +65,8 @@ export function PhoneTop({
       <b
         aria-hidden="true"
         className={cn(
-          'max-w-[46vw] truncate text-state font-bold transition-opacity duration-150',
-          !past && 'opacity-0',
+          'max-w-[46vw] truncate text-state font-bold transition-[opacity,translate] duration-150',
+          !past && 'translate-y-1 opacity-0',
         )}
       >
         {open.title}
@@ -91,7 +91,7 @@ export function PhonePlaces({
       className="fixed inset-x-0 bottom-0 z-20 hidden border-border border-t bg-background/88 px-2 pt-[7px] pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-xl max-rail:flex"
     >
       {PLACES.map((p) => {
-        const here = p === open.place
+        const here = p === open.place && !open.lost
         const dot = dots[p.id]
         return (
           <Link
@@ -100,7 +100,7 @@ export function PhonePlaces({
             activeProps={{}}
             aria-current={here ? 'page' : undefined}
             className={cn(
-              'flex h-[46px] flex-1 flex-col items-center justify-center gap-1 text-axis font-medium text-muted-foreground no-underline hover:no-underline',
+              'flex h-[46px] flex-1 flex-col items-center justify-center gap-1 text-axis font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:no-underline active:text-foreground',
               here && 'font-semibold text-foreground',
             )}
           >

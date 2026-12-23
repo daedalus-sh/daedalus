@@ -6,6 +6,7 @@
      --panel-2      bg-raised     fill: a button, a chip, a field at rest
      --raise        bg-lifted     the same under a pointer
      --press        bg-press      the same held down
+     --bar-hover    bg-bar-hover  a line of the bar under a pointer
      --selected     bg-selected   the open item of the bar
      --text-muted   text-subdued  second ink
      --faint        *-faint       marks and chevrons, never text
@@ -27,6 +28,7 @@
   --panel-2: #f2f2f3;
   --raise: #e8e8ea;
   --press: #dfdfe2;
+  --bar-hover: #e8e8ea;
   --selected: #e3e3e6;
   --scroll: #cfcfd4;
 
@@ -67,6 +69,7 @@
   --panel-2: #2c2c30;
   --raise: #37373c;
   --press: #424248;
+  --bar-hover: #1f1f22;
   --selected: #34343a;
   --scroll: #46464c;
 
@@ -221,6 +224,7 @@
   --color-raised: var(--panel-2);
   --color-lifted: var(--raise);
   --color-press: var(--press);
+  --color-bar-hover: var(--bar-hover);
   --color-selected: var(--selected);
   --color-subtle: var(--border);
   --color-subdued: var(--muted-foreground);

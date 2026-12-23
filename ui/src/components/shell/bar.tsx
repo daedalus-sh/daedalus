@@ -11,6 +11,7 @@ import {
 } from 'react'
 import type { Account } from '../../core/settings/types'
 import { hasOwnPage, thisDevice } from '../../lib/client/device'
+import { SEARCH_KEY } from '../../lib/client/keys'
 import { cn } from '../../lib/cn'
 import type { PlaceDots } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
@@ -31,14 +32,13 @@ import { BarTip, useBarTip } from './tip'
 /** One line of the bar. */
 export const NAV = cn(
   'relative mb-px flex h-8 w-full flex-none cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left',
-  'select-none text-ui font-medium text-muted-foreground no-underline outline-offset-[-2px] transition-colors duration-100 hover:no-underline',
-  'hover:bg-lifted hover:text-foreground dark:hover:bg-[#1f1f22] active:bg-press',
+  'select-none text-ui font-medium text-muted-foreground no-underline outline-offset-[-2px] transition-colors duration-[120ms] hover:no-underline',
+  'hover:bg-bar-hover hover:text-foreground active:bg-press',
   '[&>svg]:size-4 [&>svg]:flex-none',
   'nav-collapsed:h-9 nav-collapsed:w-10 nav-collapsed:justify-center nav-collapsed:px-0 nav-collapsed:[&>svg]:size-[18px]',
 )
 /** The open line. What fills it is `Fill`, which slides from the one before. */
-const NAV_ON =
-  'font-semibold text-foreground hover:bg-transparent dark:hover:bg-transparent active:bg-transparent'
+const NAV_ON = 'font-semibold text-foreground hover:bg-transparent active:bg-transparent'
 const LABEL = 'min-w-0 flex-1 truncate nav-collapsed:hidden'
 /** Over the icon's corner when folded, ringed by the frame. */
 const DOT =
@@ -66,7 +66,7 @@ export function Bar({
   onSearch: () => void
 }) {
   const bar = useRef<HTMLElement>(null)
-  const tip = useBarTip()
+  const tip = useBarTip(peek)
   useEffect(() => {
     if (!peek) return
     const out = (e: PointerEvent) => {
@@ -76,7 +76,7 @@ export function Bar({
     return () => document.removeEventListener('pointerdown', out)
   }, [peek, onClose])
   const inside = open.thing
-  const place = inside === null ? PLACES.indexOf(open.place) : -1
+  const place = inside === null && !open.lost ? PLACES.indexOf(open.place) : -1
   return (
     <nav
       ref={bar}
@@ -118,11 +118,11 @@ export function Bar({
         className={NAV}
         onClick={onSearch}
         aria-label="Search"
-        data-tip="Search  ⌘K"
+        data-tip={`Search  ${SEARCH_KEY}`}
       >
         <Search />
         <span className={LABEL}>Search</span>
-        <kbd className="font-sans text-note font-normal nav-collapsed:hidden">⌘K</kbd>
+        <kbd className="font-sans text-note font-normal nav-collapsed:hidden">{SEARCH_KEY}</kbd>
       </button>
       {hasOwnPage && <OwnRow on={open.own} />}
 
@@ -130,7 +130,7 @@ export function Bar({
       <div className="relative flex-none">
         <Fill at={place} />
         {PLACES.map((p) => {
-          const here = p === open.place
+          const here = p === open.place && !open.lost
           const dot = dots[p.id]
           return (
             <Link

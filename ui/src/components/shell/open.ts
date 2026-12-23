@@ -34,7 +34,7 @@ import { ownNow } from '../this-computer/own'
 
 /** Where the open page stands, as the router says it. */
 export type At =
-  | { kind: 'page'; key: string; sub?: string }
+  | { kind: 'page'; key: string; sub?: string; lost?: boolean }
   | {
       kind: 'app'
       name: string
@@ -82,6 +82,8 @@ export type Open = {
   root: boolean
   /** It is the device the app runs on. */
   own: boolean
+  /** No page lives at the address: no place is open. */
+  lost?: boolean
 }
 
 export const DEVICE_ICON: Record<string, LucideIcon> = {
@@ -164,6 +166,7 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
           ? null
           : { name: place.label, face: { icon: place.icon }, to: root.to, place: true, rows },
       up,
+      ...(at.lost === true ? { lost: true } : {}),
       title: at.sub ?? (first ? place.label : item.label),
       root: (group || at.key === root.key) && at.sub === undefined,
       own: false,
@@ -252,7 +255,6 @@ function pictured(name: string, says: boolean | undefined): boolean {
 
 type Match = { routeId: string; params: unknown; search: unknown; loaderData?: unknown }
 
-/** A page no route claims stands in Home. */
 export function atOf(matches: readonly Match[]): At {
   const m = matches.at(-1)
   const search = (m?.search ?? {}) as { tab?: string }
@@ -327,8 +329,10 @@ export function atOf(matches: readonly Match[]): At {
       const d = m.loaderData as { tab: string } | undefined
       return { kind: 'page', key: `${params.category ?? ''}/${d?.tab ?? search.tab ?? ''}` }
     }
-    default:
+    case '/':
       return { kind: 'page', key: '/' }
+    default:
+      return { kind: 'page', key: '/', lost: true }
   }
 }
 
