@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
+import type { StatusDocument } from '../../host/controller/generated'
 import { accessoryOf } from '../../lib/agent/accessory'
 import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
-import { num, pct } from '../../lib/format'
+import { num, pct, release } from '../../lib/format'
 import { SERVER_PARTS } from '../../lib/hardware/catalog'
 import { PLACES } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
@@ -75,7 +76,7 @@ export function Devices({
                   also: (
                     <Link
                       {...deviceTo(watch.id)}
-                      className="relative z-10 inline-flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground max-rail:min-h-11"
+                      className="relative z-10 ml-4 truncate text-ui text-muted-foreground hover:text-foreground max-rail:flex max-rail:min-h-11 max-rail:items-center"
                     >
                       {watch.name}
                       {watch.facts.battery?.percent != null &&
@@ -92,9 +93,9 @@ export function Devices({
                   model={m?.shape?.model ?? n.device?.model ?? null}
                   hardware={n.policy.hardware}
                   asleep={n.connected === false && !n.light}
-                  className="h-full min-w-0 flex-1"
+                  className={watch === null ? 'h-full min-w-0 flex-1' : 'h-full w-auto'}
                 />
-                {watch !== null && <DevicePhoto os="watchos" className="h-3/5" />}
+                {watch !== null && <DevicePhoto os="watchos" className="h-1/2 self-end" />}
               </>
             )}
           </Tile>
@@ -203,7 +204,7 @@ function Tile({
       className="relative flex min-w-0 flex-col rounded-xl bg-raised p-4 hover:bg-lifted max-rail:p-3"
       data-place={`devices#${name}`}
     >
-      <span className="mb-4 flex h-32 items-center justify-center gap-1 max-rail:mb-3 max-rail:h-24">
+      <span className="mb-4 flex h-32 items-center justify-center gap-2.5 max-rail:mb-3 max-rail:h-24">
         {children}
       </span>
       <Link
@@ -252,6 +253,23 @@ function Wants({ m }: { m: Machine }) {
   )
 }
 
+/** What is to be known of its version: a word beside it, or a line of its own when it waits. */
+function updateWord(
+  s: StatusDocument,
+  newest: string | null,
+): { text: string; long: boolean } | null {
+  if (s.restart_pending) return { text: 'Restarting on the new version', long: true }
+  if (newer(s.update_ready, s.version))
+    return {
+      text: waitsForPress(s)
+        ? `${s.update_ready ?? ''} waits: it does not update by itself`
+        : `${s.update_ready ?? ''} is installed soon`,
+      long: true,
+    }
+  if (waitsForPress(s)) return { text: 'Does not update by itself', long: true }
+  return s.version === newest ? { text: 'Newest', long: false } : null
+}
+
 /** Which Daedalus each has, and one press for those that wait. */
 function Versions({
   nodes,
@@ -279,6 +297,7 @@ function Versions({
         {nodes.map((n) => {
           const s = machines.find((m) => m.node?.id === n.id)?.status ?? null
           const v = s?.version ?? n.agentVersion
+          const word = s === null || n.light ? null : updateWord(s, newest)
           return (
             <OpenRow
               key={n.id}
@@ -291,22 +310,13 @@ function Versions({
                   )}
                 </>
               }
-              {...(s === null || n.light
-                ? {}
-                : {
-                    sub: s.restart_pending
-                      ? 'Restarting on the new version'
-                      : newer(s.update_ready, s.version)
-                        ? waitsForPress(s)
-                          ? `${s.update_ready ?? ''} waits: it does not update by itself`
-                          : `${s.update_ready ?? ''} is installed soon`
-                        : waitsForPress(s)
-                          ? 'Does not update by itself'
-                          : v === newest
-                            ? 'Newest'
-                            : 'Updates by itself',
-                  })}
-              side={<span className="tabular-nums">{v}</span>}
+              {...(word === null || !word.long ? {} : { sub: word.text })}
+              side={
+                <span className="tabular-nums">
+                  {word !== null && !word.long && `${word.text}, `}
+                  {release(v)}
+                </span>
+              }
             />
           )
         })}

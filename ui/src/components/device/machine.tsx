@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { type DevicePart, deviceParts } from '../../lib/devices'
-import { bytes, DASH, duration, num, pct, rate, temp } from '../../lib/format'
+import { bytes, cpuName, DASH, num, pct, rate, temp } from '../../lib/format'
 import { Ago } from '../ago'
 import { later } from '../later'
 import { deviceTo } from '../shell/open'
@@ -13,7 +13,8 @@ const node = {
   Memory: later(() => import('../../modules/system/view/node/memory'), 'NodeMemoryView'),
   Disks: later(() => import('../../modules/system/view/node/disks'), 'NodeDisksView'),
   Build: later(() => import('../../modules/system/view/node/build'), 'NodeBuildView'),
-  Board: later(() => import('../../modules/system/view/node/board'), 'NodeBoardView'),
+  Firmware: later(() => import('../../modules/system/view/node/firmware'), 'NodeFirmwareView'),
+  Chosen: later(() => import('../../modules/system/view/node/build'), 'ChosenParts'),
   Graphics: later(() => import('../../modules/system/view/node/graphics'), 'NodeGraphicsView'),
   Software: later(() => import('../../modules/system/view/node/software'), 'NodeSoftwareView'),
   Updates: later(() => import('../../modules/system/view/node/updates'), 'NodeUpdatesView'),
@@ -32,7 +33,18 @@ export function Machine({ v, part }: { v: View; part: DevicePart }) {
         active={part}
         linkTo={(p) => ({ ...deviceTo(here === null ? id : null, 'machine', p), replace: true })}
       />
-      {d.status === null || d.telemetry === null ? <Unread v={v} /> : <Part v={v} part={part} />}
+      {d.status === null || d.telemetry === null ? (
+        <>
+          <Unread v={v} />
+          {part === 'hardware' && d.node.policy.hardware?.case != null && (
+            <div className="mt-8">
+              <node.Chosen node={d.node} />
+            </div>
+          )}
+        </>
+      ) : (
+        <Part v={v} part={part} />
+      )}
     </>
   )
 }
@@ -70,7 +82,7 @@ function Part({ v, part }: { v: View; part: DevicePart }) {
         <Two>
           <node.Build d={d} />
           {/* A Mac says nothing of its board. */}
-          {os !== 'macos' && <node.Board d={d} />}
+          {os !== 'macos' && <node.Firmware d={d} />}
         </Two>
       )
     case 'software':
@@ -87,8 +99,22 @@ function Part({ v, part }: { v: View; part: DevicePart }) {
 }
 
 const Two = ({ children }: { children: ReactNode }) => (
-  <div className="flex flex-col gap-11">{children}</div>
+  <div className="flex flex-col [&>div+div]:border-border [&>div+div]:border-t [&>div+div]:pt-6">
+    {children}
+  </div>
 )
+
+/** "utun8" is how the system counts them; what it is reads better, with that under it. */
+function network(name: string, laptop: boolean): { k: string; sub?: string } {
+  if (/^(utun|tun|wg)\d*/.test(name)) return { k: 'Private network', sub: name }
+  if (name === 'en0' && laptop) return { k: 'Wi-Fi', sub: name }
+  return { k: name }
+}
+
+const ARCH: Record<string, string> = {
+  aarch64: 'ARM, 64 bit',
+  x86_64: 'Intel and AMD, 64 bit',
+}
 
 function Health({ v: { d } }: { v: View }) {
   const { telemetry: t, status: s, node: n } = d
@@ -127,11 +153,13 @@ function Health({ v: { d } }: { v: View }) {
       <Details
         title="Processor"
         place="device/machine#Processor"
-        note={cpu.model ?? s.cpu}
+        note={cpuName(cpu.model ?? s.cpu)}
         aside={d.cpuSpark.length > 0 ? 'The last 6 hours' : undefined}
       >
         {d.cpuSpark.length > 0 && (
-          <Trend values={d.cpuSpark} height={88} empty="Its history has not begun yet." />
+          <div data-tall="">
+            <Trend values={d.cpuSpark} height={88} empty="Its history has not begun yet." />
+          </div>
         )}
         <Lines
           rows={[
@@ -145,7 +173,13 @@ function Health({ v: { d } }: { v: View }) {
                     sub: `Over 1, 5 and 15 minutes. ${num(cpu.threads ?? cpu.cores)} is fully busy.`,
                   },
                 ]),
-            { k: 'Cores', v: `${num(cpu.cores)}, ${num(cpu.threads)} threads` },
+            {
+              k: 'Cores',
+              v:
+                cpu.threads === cpu.cores
+                  ? num(cpu.cores)
+                  : `${num(cpu.cores)}, ${num(cpu.threads)} threads`,
+            },
             ...(cpu.frequency_mhz === null
               ? []
               : [{ k: 'Clock', v: `${num(cpu.frequency_mhz)} MHz` }]),
@@ -222,14 +256,14 @@ function Health({ v: { d } }: { v: View }) {
             rows={[
               ...t.network.map((x) => ({
                 id: x.interface,
-                k: x.interface,
+                ...network(x.interface, t.machine.form === 'laptop'),
                 v: `${rate(x.rx_bps)} in, ${rate(x.tx_bps)} out`,
               })),
               ...(rx + tx === 0
                 ? []
                 : [{ k: 'Since it started', v: `${bytes(rx)} in, ${bytes(tx)} out` }]),
-              { k: 'Address', v: <Code copy>{n.lanIp}</Code> },
-              { k: 'Hardware address', v: <Code copy>{n.mac}</Code> },
+              { k: 'Address', code: n.lanIp },
+              { k: 'Hardware address', code: n.mac },
             ]}
           />
         )}
@@ -239,9 +273,12 @@ function Health({ v: { d } }: { v: View }) {
           rows={[
             { k: 'Version', v: s.os_version },
             { k: 'Kernel', v: t.os.kernel ?? DASH },
-            { k: 'Built for', v: s.arch },
+            {
+              k: 'Built for',
+              v: mac && s.arch === 'aarch64' ? 'Apple silicon' : (ARCH[s.arch] ?? s.arch),
+            },
             { k: 'Started', v: s.booted_at === null ? DASH : <Ago at={s.booted_at} /> },
-            { k: 'Running for', v: duration(s.os_uptime_secs) },
+
             ...(down.length > 0
               ? []
               : [
@@ -256,15 +293,11 @@ function Health({ v: { d } }: { v: View }) {
         />
       </Details>
       {t.errors.length > 0 && (
-        <Details
-          title="Not readable"
-          place="device/machine#Not readable"
-          note="What the system keeps to itself"
-        >
+        <Details title="Not readable" place="device/machine#Not readable" note="Kept by the system">
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-ui text-muted-foreground">
             {t.errors.map((e) => (
               <li key={e} className="[overflow-wrap:anywhere]">
-                {e}
+                {e.charAt(0).toUpperCase() + e.slice(1)}
               </li>
             ))}
           </ul>

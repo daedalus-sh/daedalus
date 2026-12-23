@@ -4,22 +4,20 @@ import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../co
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../../components/table'
 import { TableSection } from '../../../../components/table-section'
 import { MONO_FACE } from '../../../../components/tokens'
-import { Board, BoardGrid, Chip } from '../../../../components/viz'
+import { Board, BoardGrid, Chip, Facts, Measures } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { BoardInfo } from '../../../../lib/dashboard/board-info'
-import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num, shortVendor } from '../../../../lib/format'
 import { partMatching } from '../../../../lib/hardware/catalog'
 import { gigabyteRevision } from '../../../../lib/hardware/gigabyte'
 import type { Tone } from '../../../../lib/tone'
-import { Facts, Measures } from './facts'
-import { CAPTION, EMPTY, MONO, NOTE } from './shared'
+import { CAPTION, MONO, NOTE } from './shared'
 
 /* ── Motherboard ──────────────────────────────────────────────────────── */
 
 /**
- * The board, its firmware, and what the maker has published since — for the
- * server's and a computer's alike.
+ * The board, its firmware, and what the maker has published since — on the
+ * server's page. A computer's says the same in rows (./firmware.tsx).
  *
  * Build already names the board. This tab exists for the one question
  * Build refuses to answer — "am I behind?" — and answers it from the maker's
@@ -47,7 +45,7 @@ export function BoardView({ info }: { info: BoardInfo }) {
 }
 
 /** What the page's boards read. */
-function boardFacts({ info }: { info: BoardInfo }) {
+export function boardFacts({ info }: { info: BoardInfo }) {
   const r = info.releases
   const newest = r.releases[0]
   const verdict: { tone: Tone; label: string } =
@@ -112,7 +110,7 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
           { k: 'Built', v: info.bios.date ?? DASH },
           { k: 'Firmware by', v: shortVendor(info.bios.vendor) },
           { k: 'Maker', v: shortVendor(info.vendor) },
-        ]}
+        ].filter((x) => x.v !== DASH)}
       />
     </Board>
   )
@@ -141,7 +139,7 @@ function FirmwareBoard({ f }: { f: BoardFacts }) {
         items={[
           { k: 'published', v: newest?.date ?? DASH },
           { k: 'newer', v: r.behind === null ? DASH : num(r.behind) },
-        ]}
+        ].filter((x) => x.v !== DASH)}
       />
       <p className={CAPTION}>
         {r.make === 'msi' && r.error === null && r.releases.length > 0 && (
@@ -275,31 +273,6 @@ function Panel({ f }: { f: BoardFacts }) {
         })}
       </ul>
     </TableSection>
-  )
-}
-
-/** The same view over a computer's own report. */
-export function NodeBoardView({ d }: { d: NodeSystemData }) {
-  const t = d.telemetry
-  if (t === null) return null
-  if (d.releases === null) {
-    return <p className={EMPTY}>The maker&rsquo;s list was not read. Open this page again.</p>
-  }
-  return (
-    <BoardView
-      info={{
-        vendor: t.machine.board_manufacturer ?? t.machine.manufacturer,
-        model: t.machine.board_product ?? t.machine.model,
-        revision: null,
-        form: t.machine.form,
-        bios: {
-          vendor: t.machine.bios_vendor,
-          version: t.machine.bios_version,
-          date: t.machine.bios_date,
-        },
-        releases: d.releases,
-      }}
-    />
   )
 }
 

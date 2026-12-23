@@ -1,221 +1,148 @@
 import { Ago } from '../../../../components/ago'
+import { type LineRow, Nothing, Wrong } from '../../../../components/device/kit'
+import { State } from '../../../../components/device/overview'
 import { OutIcon } from '../../../../components/out-icon'
-import { Board, BoardGrid, Chip } from '../../../../components/viz'
-import { cn } from '../../../../lib/cn'
+import type { Telemetry } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
-import { bytes, DASH, num } from '../../../../lib/format'
-import type { Tone } from '../../../../lib/tone'
-import { Facts } from './facts'
-import { CAPTION, EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
+import { bytes, num } from '../../../../lib/format'
+import { Facts, Folded, Subject, Subjects } from './facts'
 
-/* ── Updates ──────────────────────────────────────────────────────────── */
-
-function severityTone(s: string | null): Tone {
-  switch (s) {
-    case 'critical':
-    case 'important':
-      return 'bad'
-    case 'moderate':
-    case 'recommended':
-      return 'warn'
-    default:
-      return 'muted'
-  }
-}
+type Updates = Telemetry['updates']
 
 /** "KB5062553" wherever Windows writes it → Microsoft's note on it. */
-function kbLink(s: string | null): string | null {
-  const m = s?.match(/KB(\d{6,8})/i)
-  return m === null || m === undefined ? null : `https://support.microsoft.com/help/${m[1]}`
+function kbLink(...texts: (string | null)[]): string | null {
+  const m = texts.map((s) => s?.match(/KB(\d{6,8})/i)?.[1]).find((x) => x !== undefined)
+  return m === undefined ? null : `https://support.microsoft.com/help/${m}`
 }
 
-/** "25H2 (26200.9457)" → { release: "25H2", build: "26200.9457" }. */
-function windowsVersion(v: string): { release: string; build: string | null } {
-  const m = v.match(/^(\S+)\s*(?:\(([^)]+)\))?/)
-  return m === null ? { release: v, build: null } : { release: m[1] ?? v, build: m[2] ?? null }
-}
-
-/** What Windows it is, what Windows Update holds for it and what went in lately. Installing is done at the computer. */
-export function NodeUpdatesView({ d }: { d: NodeSystemData }) {
-  const f = nodeUpdatesFacts({ d })
-  if (f === null) return null
-
-  return (
-    <BoardGrid>
-      <WindowsBoard f={f} />
-
-      <Panel f={f} />
-
-      <InstalledLatelyBoard f={f} />
-    </BoardGrid>
+const Title = ({ title, link }: { title: string; link: string | null }) =>
+  link === null ? (
+    title
+  ) : (
+    <a href={link} target="_blank" rel="noreferrer" className="text-foreground">
+      {title} <OutIcon />
+    </a>
   )
-}
 
-/** What the page's boards read. */
-function nodeUpdatesFacts({ d }: { d: NodeSystemData }) {
-  const { status } = d
-  const t = d.telemetry
+/** Apple's own names for the lists it keeps against malware. */
+const told = (title: string): string =>
+  title
+    .replace(/^XProtectPlistConfigData/, 'Known malware (XProtect)')
+    .replace(/^XProtectPayloads/, 'Malware removal (XProtect)')
+    .replace(/^Gatekeeper Compatibility Data/, 'Trusted apps (Gatekeeper)')
+
+/** What Windows it is, what Windows Update holds for it and what went in lately. */
+export function NodeUpdatesView({ d }: { d: NodeSystemData }) {
+  const { status, telemetry: t } = d
   if (t === null || status === null) return null
   const u = t.updates
+  // "25H2 (26200.9457)"
+  const [, version = status.os_version, build] =
+    /^(\S+)\s*(?:\(([^)]+)\))?/.exec(status.os_version) ?? []
+  const last = u?.installed.find((x) => /cumulative|security update/i.test(x.title))
+  return (
+    <Subjects>
+      <Subject title="Windows" note={status.os_name}>
+        <Facts
+          rows={[
+            { k: 'Version', v: version },
+            { k: 'Build', v: build ?? t.os.kernel },
+            {
+              k: 'First installed',
+              v: t.os.installed_at === null ? null : <Ago at={t.os.installed_at} />,
+            },
+            {
+              k: 'Last security update',
+              v: last?.at == null ? null : <Ago at={last.at} />,
+              sub: last?.title,
+            },
+          ]}
+        />
+      </Subject>
+      <Waiting title="Windows Update" u={u} where="the computer" />
+      <InstalledLately u={u} />
+    </Subjects>
+  )
+}
+
+/** What the system itself offers to install. */
+export function Waiting({ title, u, where }: { title: string; u: Updates; where: string }) {
   const pending = u?.pending ?? []
-  const wv = windowsVersion(status.os_version)
-  const lastCumulative = u?.installed.find((x) => /cumulative|security update/i.test(x.title))
-  return { status, t, u, pending, wv, lastCumulative }
-}
-
-type NodeUpdatesFacts = NonNullable<ReturnType<typeof nodeUpdatesFacts>>
-
-function WindowsBoard({ f }: { f: NodeUpdatesFacts }) {
-  const { status, t, u, pending, wv, lastCumulative } = f
   return (
-    <Board
-      title="Windows"
-      span={4}
+    <Subject
+      title={title}
+      {...(u?.checked_at == null
+        ? {}
+        : {
+            note: (
+              <>
+                Asked <Ago at={u.checked_at} />
+              </>
+            ),
+          })}
       aside={
         u === null ? undefined : u.reboot_pending === true ? (
-          <Chip tone="warn">restart owed</Chip>
-        ) : pending.length === 0 && u.error === null ? (
-          <Chip tone="ok">up to date</Chip>
+          <State dot="warn">Needs a restart</State>
         ) : pending.length > 0 ? (
-          <Chip tone="warn">{num(pending.length)} pending</Chip>
-        ) : undefined
-      }
-    >
-      <Facts
-        rows={[
-          { k: 'Edition', v: status.os_name },
-          { k: 'Release', v: <span className={MONO}>{wv.release}</span> },
-          {
-            k: 'Build',
-            v: <span className={MONO}>{wv.build ?? t.os.kernel ?? DASH}</span>,
-          },
-          {
-            k: 'Installed',
-            v: t.os.installed_at === null ? DASH : <Ago at={t.os.installed_at} />,
-          },
-          {
-            k: 'Last patch',
-            v:
-              lastCumulative === undefined ? (
-                DASH
-              ) : lastCumulative.at === null ? (
-                lastCumulative.title
-              ) : (
-                <Ago at={lastCumulative.at} />
-              ),
-          },
-        ]}
-      />
-    </Board>
-  )
-}
-
-function Panel({ f }: { f: NodeUpdatesFacts }) {
-  const { u, pending } = f
-  return (
-    <Board
-      title={
-        u === null
-          ? 'Windows Update'
-          : u.error !== null && pending.length === 0
-            ? 'Windows Update'
-            : pending.length === 0
-              ? 'Nothing pending'
-              : `${num(pending.length)} pending`
-      }
-      span={8}
-      aside={
-        u === null ? undefined : u.reboot_pending === true ? (
-          <Chip tone="warn">restart owed</Chip>
-        ) : pending.length === 0 && u.error === null ? (
-          <Chip tone="ok">up to date</Chip>
+          <State dot="warn">{num(pending.length)} waiting</State>
+        ) : u.error === null ? (
+          <State dot="ok">Nothing waiting</State>
         ) : undefined
       }
     >
       {u === null ? (
-        <p className={EMPTY}>The first search is not done yet.</p>
+        <Nothing>Its first look has not ended yet.</Nothing>
       ) : u.error !== null && pending.length === 0 ? (
-        <p className={cn(EMPTY, 'text-warning-ink')}>The search did not answer: {u.error}</p>
+        <Wrong>It did not answer: {u.error}</Wrong>
       ) : pending.length === 0 ? (
-        <p className={EMPTY}>Windows Update has nothing to offer.</p>
+        <Nothing>It has everything {title} offers.</Nothing>
       ) : (
-        <ul className={LIST}>
-          {pending.map((p, i) => {
-            const link = kbLink(p.id) ?? kbLink(p.title)
-            return (
-              <li key={`${p.id ?? p.title}-${String(i)}`} className={`${ROW} flex-wrap`}>
-                {p.severity !== null && <Chip tone={severityTone(p.severity)}>{p.severity}</Chip>}
-                <span className={ROW_MAIN}>{p.title}</span>
-                <span className={ROW_SIDE}>
-                  {p.id !== null && p.id !== p.title && (
-                    <>
-                      {link === null ? (
-                        <span className={MONO}>{p.id}</span>
-                      ) : (
-                        <a href={link} target="_blank" rel="noreferrer" className={MONO}>
-                          {p.id} <OutIcon />
-                        </a>
-                      )}
-                      {', '}
-                    </>
-                  )}
-                  {[
-                    p.size_bytes === null ? null : bytes(p.size_bytes),
-                    p.restart === null ? null : p.restart ? 'restarts' : 'no restart',
-                  ]
-                    .filter((x) => x !== null)
-                    .join(', ')}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          <Folded
+            rows={pending.map((p, i): LineRow => {
+              const says = [
+                p.severity === null ? null : SEVERITY[p.severity.toLowerCase()],
+                p.restart === null ? null : p.restart ? 'restarts it' : 'no restart',
+              ].filter((x) => x != null)
+              return {
+                id: `${p.id ?? p.title}${String(i)}`,
+                k: <Title title={p.title} link={kbLink(p.id, p.title)} />,
+                v: p.size_bytes === null ? null : bytes(p.size_bytes),
+                sub:
+                  says.length === 0
+                    ? undefined
+                    : says.join(', ').replace(/^./, (x) => x.toUpperCase()),
+              }
+            })}
+          />
+          <Nothing>They are installed at {where}.</Nothing>
+        </>
       )}
-      <p className={CAPTION}>
-        {u !== null && u.checked_at !== null && (
-          <>
-            Asked <Ago at={u.checked_at} />.{' '}
-          </>
-        )}
-        Install them on the computer.
-      </p>
-    </Board>
+    </Subject>
   )
 }
 
-function InstalledLatelyBoard({ f }: { f: NodeUpdatesFacts }) {
-  const { u } = f
+const SEVERITY: Record<string, string> = {
+  critical: 'critical for its safety',
+  important: 'important for its safety',
+  moderate: 'good for its safety',
+  recommended: 'recommended',
+}
+
+export function InstalledLately({ u }: { u: Updates }) {
   return (
-    <Board
-      title="Installed lately"
-      span={12}
-      aside={u !== null && <span className={NOTE}>{num(u.installed.length)} newest</span>}
-    >
-      {u === null ? (
-        <p className={EMPTY}>Not read yet.</p>
-      ) : u.installed.length === 0 ? (
-        <p className={EMPTY}>Nothing on record.</p>
+    <Subject title="Installed lately">
+      {u === null || u.installed.length === 0 ? (
+        <Nothing>{u === null ? 'Not read yet.' : 'Nothing on record.'}</Nothing>
       ) : (
-        <ul className={LIST}>
-          {u.installed.map((x, i) => {
-            const link = kbLink(x.title)
-            return (
-              <li key={`${x.title}-${String(i)}`} className={ROW}>
-                <span className={ROW_MAIN}>
-                  {link === null ? (
-                    x.title
-                  ) : (
-                    <a href={link} target="_blank" rel="noreferrer">
-                      {x.title} <OutIcon />
-                    </a>
-                  )}
-                </span>
-                <span className={ROW_SIDE}>{x.at === null ? DASH : <Ago at={x.at} />}</span>
-              </li>
-            )
-          })}
-        </ul>
+        <Folded
+          rows={u.installed.map((x, i) => ({
+            id: `${x.title}${String(i)}`,
+            k: <Title title={told(x.title)} link={kbLink(x.title)} />,
+            v: x.at === null ? null : <Ago at={x.at} />,
+          }))}
+        />
       )}
-    </Board>
+    </Subject>
   )
 }

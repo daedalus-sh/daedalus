@@ -119,6 +119,8 @@ export function specs(s: StatusDocument | null, t: Telemetry | null): string[] {
   return [
     chip === null || chip === '' ? null : cpuName(chip),
     memory === null ? null : bytes(memory),
-    s === null || s.os_name === '' ? null : `${s.os_name} ${s.os_version}`.trim(),
+    s === null || s.os_name === ''
+      ? null
+      : `${s.os_name} ${s.os_version.replace(/ \(.*/, '')}`.trim(),
   ].filter((x): x is string => x !== null)
 }

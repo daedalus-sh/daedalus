@@ -1,15 +1,16 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Disk, Session } from '../../host/controller/generated'
+import { cn } from '../../lib/cn'
 import type { DevicePart, DeviceTab } from '../../lib/devices'
-import { bytes, duration, num, pct, rate } from '../../lib/format'
+import { bytes, duration, num, pct, rate, release } from '../../lib/format'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
 import { Ago } from '../ago'
 import { deviceTo } from '../shell/open'
 import { gameWords, linkWords, tunnelWords } from '../this-computer/words'
-import { Dot, type DotState, Progress, Section, Trend } from '../viz'
+import { Dot, type DotState, Section, Trend } from '../viz'
 import { Code, Face, type LineRow, Lines, Nothing, OpenRow } from './kit'
+import { Level, LevelList } from './level'
 import { isLive } from './runs'
 import { disksOf, type View } from './view'
 
@@ -20,7 +21,12 @@ export function Overview({ v }: { v: View }) {
   return (
     <div className="flex flex-col gap-11">
       <WorkingNow v={v} to={to} />
-      <div className="grid gap-x-14 gap-y-11 @min-[48rem]/page:grid-cols-2">
+      <div
+        className={cn(
+          'grid gap-x-14 gap-y-11',
+          v.d.telemetry !== null && '@min-[48rem]/page:grid-cols-2',
+        )}
+      >
         <RightNow v={v} to={to} />
         <Connection v={v} />
       </div>
@@ -145,38 +151,6 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
 export const gameIcon = (id: string): string =>
   id === 'league' ? '/icon-league-of-legends.svg' : '/icon-age-of-empires.svg'
 
-function Level({
-  name,
-  value,
-  share,
-  to,
-  low = false,
-}: {
-  name: string
-  value: string
-  share: number | null
-  to: ReturnType<typeof deviceTo>
-  low?: boolean
-}) {
-  return (
-    <li className="border-border border-t first:border-t-0">
-      <Link
-        {...to}
-        className="-mx-3 grid min-h-12 grid-cols-[115px_minmax(60px,1fr)_auto_16px] items-center gap-x-4 rounded-lg px-3 py-2 text-foreground no-underline hover:bg-raised hover:no-underline max-rail:grid-cols-[minmax(0,1fr)_auto_16px] max-rail:gap-y-1.5"
-      >
-        <b className="text-body font-semibold">{name}</b>
-        <Progress
-          pct={share}
-          tone={low || (share !== null && share >= 90) ? 'bad' : undefined}
-          className="max-rail:order-4 max-rail:col-span-2"
-        />
-        <span className="text-right text-body text-muted-foreground tabular-nums">{value}</span>
-        <ChevronRight className="size-4 text-faint" />
-      </Link>
-    </li>
-  )
-}
-
 /** What is not free: on a Mac the used figure is of one part of the disk alone. */
 const fullness = (d: Disk): number | null =>
   d.free_bytes === null
@@ -187,6 +161,8 @@ const fullness = (d: Disk): number | null =>
 
 const shareOf = (used: number | null, of: number | null): number | null =>
   used === null || of === null || of === 0 ? null : (used / of) * 100
+
+const hot = (share: number | null) => share !== null && share >= 90
 
 /** The disk that is fullest: the one to look at. */
 function RightNow({ v, to }: { v: View; to: To }) {
@@ -200,17 +176,19 @@ function RightNow({ v, to }: { v: View; to: To }) {
       title={v.here === null && v.d.node.connected === false ? 'When last seen' : 'Right now'}
       place="device/overview#Right now"
     >
-      <ul className="m-0 list-none p-0">
+      <LevelList>
         <Level
           name="Processor"
           value={pct(t.cpu.usage_pct)}
           share={t.cpu.usage_pct}
+          low={hot(t.cpu.usage_pct)}
           to={to('machine')}
         />
         <Level
           name="Memory"
           value={`${bytes(t.memory.used_bytes)} of ${bytes(t.memory.total_bytes)}`}
           share={shareOf(t.memory.used_bytes, t.memory.total_bytes)}
+          low={hot(shareOf(t.memory.used_bytes, t.memory.total_bytes))}
           to={to('machine', 'memory')}
         />
         {disk !== undefined && (
@@ -218,6 +196,7 @@ function RightNow({ v, to }: { v: View; to: To }) {
             name={disks.length === 1 ? 'Storage' : (disk.name ?? disk.mount)}
             value={`${bytes(disk.free_bytes)} free of ${bytes(disk.total_bytes)}`}
             share={fullness(disk)}
+            low={hot(fullness(disk))}
             to={to('machine', 'storage')}
           />
         )}
@@ -230,7 +209,7 @@ function RightNow({ v, to }: { v: View; to: To }) {
             to={to('machine')}
           />
         )}
-      </ul>
+      </LevelList>
     </Section>
   )
 }
@@ -260,7 +239,7 @@ export function Connection({ v }: { v: View }) {
     { k: 'State', v: state },
     ...(l?.since == null || n.connected !== true ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
     ...(n.lanIp === null ? [] : [{ k: 'On the network', v: <Code>{n.lanIp}</Code> }]),
-    { k: 'Daedalus', v: s?.version ?? n.agentVersion },
+    { k: 'Daedalus', v: release(s?.version ?? n.agentVersion) },
     ...(tunnel === null
       ? []
       : [

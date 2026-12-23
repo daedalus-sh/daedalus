@@ -2,10 +2,10 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { Nothing } from '../components/device/kit'
 import { WatchPage } from '../components/device/light'
 import { Frame, FromServer } from '../components/device/page'
+import { Waiting } from '../components/device/waiting'
 import { GuardedAwait } from '../components/error'
 import { useLiveValue } from '../components/poll'
 import { deviceOf } from '../components/shell/open'
-import { BoardsSkeleton } from '../components/skeleton'
 import { ownNow } from '../components/this-computer/own'
 import { isAccessoryId, parseMachineId } from '../lib/agent/accessory'
 import type { AccessorySystemData } from '../lib/dashboard/accessory-system'
@@ -68,7 +68,7 @@ function DevicePage() {
   const at = { kind: 'device' as const, id, name, os, tab }
   const wait = (
     <Frame at={at} state={null}>
-      <BoardsSkeleton spans={[6, 6, 12]} />
+      <Waiting id={id} os={os} tab={tab} part={part} />
     </Frame>
   )
   // What each page of it asks for differs, so each is remembered on its own.

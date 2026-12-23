@@ -152,12 +152,13 @@ export function until(seconds: number | null | undefined): string {
   return `${String(Math.round(seconds / 86400))}d`
 }
 
-/** SMBIOS spells it "12th Gen Intel(R) Core(TM) i5-12600K". Nobody says that. */
+/** SMBIOS spells it "12th Gen Intel(R) Core(TM) i5-12600K" or "… 7800X3D 8-Core Processor". Nobody says that. */
 export function cpuName(v: string | null | undefined): string {
   return v === null || v === undefined
     ? DASH
     : v
         .replace(/\((R|TM)\)/g, '')
+        .replace(/\s\d+-Core Processor\s*$/, '')
         .replace(/\s+/g, ' ')
         .trim()
 }
@@ -212,3 +213,9 @@ export function flag(country: string | undefined | null): string {
  * rather than the day UTC was having.
  */
 export const localDay = (ms: number): string => new Date(ms).toLocaleDateString('en-CA')
+
+/** A release as people say it: "0.5.0+48" is "0.5.0 (48)", and where a build came from is left out. */
+export function release(v: string): string {
+  const [main = v, build] = v.split('+')
+  return build === undefined || !/^\d+$/.test(build) ? main : `${main} (${build})`
+}
