@@ -281,9 +281,6 @@ export const ERROR_NOTE = 'm-0 text-note text-danger-ink'
 export const FIELD_LABEL = 'text-body font-semibold'
 export const PANEL = 'flex flex-col gap-2 rounded-xl bg-raised p-4'
 
-/** An armed two-step's box (`ArmedConfirm`) on a settings tab. */
-export const ARMED_PANEL = 'flex flex-col gap-3 rounded-xl bg-raised p-4'
-
 /** A service that answered, but not with a yes. */
 export function Bad({ children }: { children: ReactNode }) {
   return (

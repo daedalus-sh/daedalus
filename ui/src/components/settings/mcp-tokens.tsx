@@ -27,8 +27,8 @@ const MAY: Record<McpScope, string> = {
 }
 
 const GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_6rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto]'
-const WIDE = '@max-[44rem]/table:hidden'
+  'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_6rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]'
+const WIDE = '@max-[38rem]/table:hidden'
 
 export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
   const [making, setMaking] = useState(false)
@@ -86,11 +86,18 @@ function Row({ t, onRevoke }: { t: McpTokenRow; onRevoke?: () => void }) {
   return (
     <li className={cn(GRID, TABLE_ROW)}>
       <span className="min-w-0">
-        <span className={cn(CELL_NAME, 'block', t.revokedAt !== null && 'text-muted-foreground')}>
+        <span
+          className={cn(
+            CELL_NAME,
+            'block whitespace-normal [overflow-wrap:anywhere]',
+            t.revokedAt !== null && 'text-muted-foreground',
+          )}
+        >
           {t.label}
         </span>
-        <span className="hidden text-note text-muted-foreground @max-[44rem]/table:block">
-          {MAY[t.scope]}, used {t.lastUsedAt === null ? 'never' : used}
+        <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
+          {MAY[t.scope]}, made <LocalTime at={t.createdAt} opts={DAY} />, used{' '}
+          {t.lastUsedAt === null ? 'never' : used}
         </span>
       </span>
       <span className={cn(CELL_QUIET, WIDE)}>{MAY[t.scope]}</span>

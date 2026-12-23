@@ -35,8 +35,8 @@ export function FirstWrite({ path }: { path: string }) {
 
 /** File, what it holds, whether it is what would be written now, and how Git has it. */
 const GRID =
-  'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_9.5rem_7.5rem] items-center gap-x-6 @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto]'
-const WIDE = '@max-[44rem]/table:hidden'
+  'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_9.5rem_7.5rem] items-center gap-x-6 @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]'
+const WIDE = '@max-[38rem]/table:hidden'
 
 const HOLDS: Record<SiteFileView['name'], string> = {
   'site.json': 'Address, mail, network, players',
@@ -88,7 +88,7 @@ export function SiteFiles({ dir, site }: { dir: SiteDir; site: SiteState | null 
           <li key={f.name} className={cn(GRID, TABLE_ROW)}>
             <span className="min-w-0">
               <span className={cn(CELL_NAME, 'block')}>{f.name}</span>
-              <span className="hidden text-note text-muted-foreground @max-[44rem]/table:block">
+              <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
                 {HOLDS[f.name]}
                 {'current' in f && f.current === false && ', differs from now'}
               </span>

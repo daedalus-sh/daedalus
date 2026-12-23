@@ -127,7 +127,9 @@ export function Ends({
       </ul>
       {list !== null && list.unknown.length > 0 && (
         <p className={cn(NOTE_SHOWN, 'mt-3')}>
-          {list.unknown.map((o) => o.name).join(', ')}{' '}
+          {new Intl.ListFormat('en', { type: 'conjunction' }).format(
+            list.unknown.map((o) => o.name),
+          )}{' '}
           {list.unknown.length === 1 ? 'keeps' : 'keep'} keys too. Nothing here can see when those
           end.
         </p>
