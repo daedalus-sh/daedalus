@@ -6,7 +6,9 @@
 #   screens the interface (ui/ and each module's own page), built once on
 #           Linux for the two Mac jobs, which carry it inside the app: it is
 #           the app, so a change to it runs this and ships.
-#   app     on a Mac: the core built for iOS into an XCFramework, the app
+#   app     on a Mac (the operator's own for main, as in agent.yml: a hosted
+#           one with this Xcode is often not to be had; a pull request, which
+#           may be anyone's code, only ever gets a hosted one): the core built for iOS into an XCFramework, the app
 #           built for a simulator, and the package's tests.
 #
 #   testflight  after both, for main only (a push, or Run workflow), once the
@@ -103,7 +105,8 @@ jobs:
   app:
     name: App (build, test)
     needs: screens
-    runs-on: xcode-27 # GitHub's arm64 image with Xcode 27; move to macos-27 when it ships
+    # xcode-27: GitHub's arm64 image with Xcode 27; move to macos-27 when it ships.
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON('["self-hosted","macOS","ARM64"]') || 'xcode-27' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -119,24 +122,35 @@ jobs:
           name: screens
           path: ios/Packages/DaedalusKit/Sources/DaedalusFeature/Screens
 
-      - name: Select Xcode
+      # For this job alone: which Xcode the Mac itself uses is its owner's choice.
+      - name: Xcode and Rust
         run: |
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          app="/Applications/Xcode_${XCODE_VERSION}.app"
+          [ -d "$app" ] || app=/Applications/Xcode.app
+          export DEVELOPER_DIR="$app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >>"$GITHUB_ENV"
           xcodebuild -version
+          xcodebuild -version | grep -q "^Xcode ${XCODE_VERSION%%.*}\." || { echo "::error::this needs Xcode ${XCODE_VERSION%%.*}"; exit 1; }
+          cd core
+          rustup toolchain install
+          dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
 
       - name: Build the core
         run: scripts/build-core.sh
 
-      - name: Pick simulator
+      # One of its own, gone after the job: the Mac's own simulators are somebody's.
+      - name: Make a simulator
         id: sim
         run: |
-          # Prefer the runtime that ships with the selected Xcode (e.g. iOS-27-0).
-          RUNTIME="iOS-${XCODE_VERSION//./-}"
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" \
-            '[.devices | to_entries[] | select(.key | endswith($rt)) | .value[] | select(.name | startswith("iPhone"))][0].udid // empty')
-          [ -n "$UDID" ] || { xcrun simctl list runtimes; exit 1; }
-          echo "Using simulator $UDID ($RUNTIME)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          read -r runtime device < <(xcrun simctl list runtimes -j | jq -r --arg v "${XCODE_VERSION%%.*}." \
+            '[.runtimes[] | select(.isAvailable and .platform == "iOS" and (.version | startswith($v)))] | last // empty
+             | "\(.identifier) \([.supportedDeviceTypes[] | select(.productFamily == "iPhone")] | last | .identifier)"') || true
+          if [ -z "${runtime:-}" ]; then
+            echo "::error::no iOS ${XCODE_VERSION%%.*} simulator on this Mac: run  xcodebuild -downloadPlatform iOS  there once"
+            exit 1
+          fi
+          echo "udid=$(xcrun simctl create daedalus-ci "$device" "$runtime")" >>"$GITHUB_OUTPUT"
+          echo "$device, $runtime"
 
       - name: Build app
         env:
@@ -147,6 +161,7 @@ jobs:
             -project Daedalus.xcodeproj \
             -scheme Daedalus \
             -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       # A package with several products gets one generated scheme for all of
@@ -160,6 +175,7 @@ jobs:
           xcodebuild test \
             -scheme DaedalusKit-Package \
             -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
             -resultBundlePath "$GITHUB_WORKSPACE/build/Tests.xcresult" 2>&1 | tee "$RUNNER_TEMP/test.log"
 
       # The tail of a failed xcodebuild log is its command list, not the
@@ -175,6 +191,12 @@ jobs:
           name: test-results
           path: build/Tests.xcresult
 
+      - name: Take the simulator away
+        if: always() && steps.sim.outputs.udid != ''
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: xcrun simctl delete "$UDID"
+
   testflight:
     name: TestFlight (archive, upload)
     needs: [core, screens, app]
@@ -185,7 +207,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'push' && github.event.head_commit.message &&
         !contains(github.event.head_commit.message, '[skip testflight]')))
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 60
     # The App Store Connect key lives in this environment, restricted to
     # main, so no other workflow or branch can reach it.
@@ -204,10 +226,18 @@ jobs:
           name: screens
           path: ios/Packages/DaedalusKit/Sources/DaedalusFeature/Screens
 
-      - name: Select Xcode
+      # For this job alone: which Xcode the Mac itself uses is its owner's choice.
+      - name: Xcode and Rust
         run: |
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          app="/Applications/Xcode_${XCODE_VERSION}.app"
+          [ -d "$app" ] || app=/Applications/Xcode.app
+          export DEVELOPER_DIR="$app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >>"$GITHUB_ENV"
           xcodebuild -version
+          xcodebuild -version | grep -q "^Xcode ${XCODE_VERSION%%.*}\." || { echo "::error::this needs Xcode ${XCODE_VERSION%%.*}"; exit 1; }
+          cd core
+          rustup toolchain install
+          dirname "$(rustup which cargo)" >>"$GITHUB_PATH"
 
       - name: Build the core
         run: scripts/build-core.sh
@@ -233,10 +263,13 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/Daedalus.xcarchive \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION=$(( RUN_NUMBER + BUILD_OFFSET ))
 
+      # A question from the keychain has nobody to answer it: do not wait an hour for one.
       - name: Export & upload to App Store Connect
+        timeout-minutes: 20
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
