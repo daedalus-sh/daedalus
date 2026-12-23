@@ -215,24 +215,25 @@
    apply bar's left offset, and the collapsed rail that narrows it. The
    bar is position:fixed, so it cannot inherit the sidebar's width — it
    used to hardcode 232px, which meant the mobile breakpoint had to
-   remember to move it too. Not themeable, so it sits outside both
+   remember to move it too. The inset is an iPhone's or iPad's, inside
+   the app: nothing in a browser. Not themeable, so it sits outside both
    blocks. */
 :root {
-  --sidebar-w: 244px;
+  --sidebar-w: calc(244px + env(safe-area-inset-left));
 }
 
 /* The rail collapsed to a column of icons. Desktop only — the media query
    is what keeps a phone from inheriting it, see below. */
 @media (width >= 52rem) {
   :root[data-nav="collapsed"] {
-    --sidebar-w: 60px;
+    --sidebar-w: calc(60px + env(safe-area-inset-left));
   }
 }
 
 /* Between the drawer and 70rem the rail is icons regardless (app.css). */
 @media (52rem <= width < 70rem) {
   :root {
-    --sidebar-w: 60px;
+    --sidebar-w: calc(60px + env(safe-area-inset-left));
   }
 }
 

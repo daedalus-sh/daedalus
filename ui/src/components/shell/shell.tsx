@@ -75,15 +75,22 @@ export function Shell({ children, theme, account, modules, engineOverride }: She
         theme={theme}
         onToggleRail={toggle}
       />
+      {/* Behind an iPad's clock, inside the app; no height in a browser. */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-chrome backdrop-blur-2xl max-rail:hidden"
+      />
       <PhoneBar drawer={drawer} onOpenPalette={onOpenPalette} />
       <PhoneDrawer drawer={drawer} {...rail} />
       <Rail {...rail} />
       <main
         className={cn(
-          'col-start-2 min-w-0 bg-background px-[clamp(1rem,3.2vw,3rem)] pt-8 pb-12 max-rail:pt-6 max-rail:pb-12',
+          'col-start-2 min-w-0 bg-background px-[clamp(1rem,3.2vw,3rem)] pt-8 pb-12 max-rail:pt-6 max-rail:pb-[calc(3rem+env(safe-area-inset-bottom))]',
+          // The insets are an iPhone's or iPad's, inside the app: nothing in a browser.
+          'pr-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-right))] max-rail:pl-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-left))]',
           // The content is a panel inset into the canvas the rail sits on,
           // one grey lighter: the rail reads as chrome, the page as the work.
-          'rail:my-2 rail:mr-2 rail:min-h-[calc(100vh-1rem)] max-rail:min-h-[calc(100dvh-3rem)] rail:rounded-[14px] rail:border rail:border-hairline rail:shadow-board',
+          'rail:mt-[calc(0.5rem+env(safe-area-inset-top))] rail:mr-2 rail:mb-[calc(0.5rem+env(safe-area-inset-bottom))] rail:min-h-[calc(100vh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-rail:min-h-[calc(100dvh-3rem-env(safe-area-inset-top))] rail:rounded-[14px] rail:border rail:border-hairline rail:shadow-board',
           // A whisper of the accent at the panel's head — light, not paint.
           '[background-image:radial-gradient(44rem_22rem_at_15%_-6rem,var(--glow-a),transparent_70%),radial-gradient(48rem_24rem_at_95%_-8rem,var(--glow-b),transparent_70%)] bg-no-repeat',
         )}

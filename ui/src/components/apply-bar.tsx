@@ -160,8 +160,8 @@ export function ApplyBar({
           // so it cannot inherit the grid column, and the collapsed rail moves
           // that variable rather than this rule.
           // A dock floating over the page's foot, inset like the rail.
-          'fixed right-[clamp(0.75rem,2.5vw,2.5rem)] bottom-4 left-[calc(var(--sidebar-w)+clamp(0.75rem,2.5vw,2.5rem))] z-20',
-          'max-rail:right-3 max-rail:left-3',
+          'fixed right-[calc(clamp(0.75rem,2.5vw,2.5rem)+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] left-[calc(var(--sidebar-w)+clamp(0.75rem,2.5vw,2.5rem))] z-20',
+          'max-rail:right-[calc(0.75rem+env(safe-area-inset-right))] max-rail:left-[calc(0.75rem+env(safe-area-inset-left))]',
           // One line on a desktop; on a phone the words take the full width
           // and the buttons a row of their own, right-aligned.
           'flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5',

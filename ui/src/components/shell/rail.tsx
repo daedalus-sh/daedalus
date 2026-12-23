@@ -65,8 +65,9 @@ export function Rail(props: RailBodyProps) {
       className={cn(
         // Flush on the canvas, no border of its own: the content panel
         // beside it is what is drawn, so the rail reads as chrome.
-        'fixed inset-y-0 left-0 z-20 flex w-(--sidebar-w) flex-col gap-2',
-        'px-3 pt-3 pb-3 nav-collapsed:px-2 max-rail:hidden',
+        'fixed inset-y-0 left-0 z-20 flex w-(--sidebar-w) flex-col gap-2 max-rail:hidden',
+        'pt-[calc(0.75rem+env(safe-area-inset-top))] pr-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pl-[calc(0.75rem+env(safe-area-inset-left))]',
+        'nav-collapsed:pr-2 nav-collapsed:pl-[calc(0.5rem+env(safe-area-inset-left))]',
       )}
     >
       <RailBody {...props} />
