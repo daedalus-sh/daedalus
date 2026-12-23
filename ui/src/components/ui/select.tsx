@@ -26,7 +26,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        'inline-flex h-9 w-fit min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-full border-0 bg-raised pr-3 pl-3.5 text-ui font-medium transition-colors duration-[120ms] hover:bg-lifted data-[size=sm]:h-8 data-[state=open]:bg-lifted max-rail:h-10 max-rail:data-[size=sm]:h-10',
+        'inline-flex h-9 w-fit min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-full border-0 bg-raised pr-3 pl-3.5 text-ui font-medium transition-colors duration-[120ms] hover:bg-lifted in-[.bg-raised]:bg-lifted in-[.bg-raised]:hover:bg-press data-[size=sm]:h-8 data-[state=open]:bg-lifted max-rail:h-10 max-rail:data-[size=sm]:h-10',
         '*:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:text-left',
         'data-[placeholder]:text-muted-foreground',
         'disabled:cursor-not-allowed disabled:opacity-50',

@@ -14,7 +14,7 @@ import { cn } from '../../lib/cn'
  * On a phone the area that answers a finger is 44 high, whatever the size.
  */
 const PLAIN =
-  'bg-raised text-foreground hover:not-disabled:bg-lifted active:not-disabled:bg-press aria-pressed:bg-lifted aria-expanded:bg-lifted'
+  'bg-raised text-foreground in-[.bg-raised]:bg-lifted in-[.bg-raised]:hover:not-disabled:bg-press hover:not-disabled:bg-lifted active:not-disabled:bg-press aria-pressed:bg-lifted aria-expanded:bg-lifted'
 
 const buttonVariants = cva(
   "relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-[7px] whitespace-nowrap rounded-full border-0 text-ui font-semibold no-underline transition-[background-color,opacity] duration-[120ms] hover:no-underline disabled:cursor-not-allowed disabled:text-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-rail:after:absolute max-rail:after:inset-x-0 max-rail:after:inset-y-[calc((100%-44px)/2)] max-rail:after:content-['']",
