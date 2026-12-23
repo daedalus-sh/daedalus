@@ -17,7 +17,6 @@ import { drawnBy } from '../lib/modules/drawn'
 import { moduleById, resolveModuleTab } from '../lib/modules/registry'
 import { placeOf } from '../lib/places'
 import {
-  BoxHead,
   MachineSystemView,
   type NodeTabId,
   nodeTabsFor,
@@ -25,12 +24,7 @@ import {
 } from '../modules/system/view/node'
 import { WatchSystemView } from '../modules/system/view/node/watch'
 import { fetchNodeClaudeFn } from '../server/claude'
-import {
-  fetchAccessorySystemFn,
-  fetchBoxHeadFn,
-  fetchMachineNodesFn,
-  fetchNodeSystemFn,
-} from '../server/machines'
+import { fetchAccessorySystemFn, fetchMachineNodesFn, fetchNodeSystemFn } from '../server/machines'
 import { fetchModuleBoards, fetchModulePage } from '../server/modules'
 
 const NodeClaudeView = later(() => import('../modules/system/view/node/claude'), 'NodeClaudeView')
@@ -154,11 +148,6 @@ export const Route = createFileRoute('/c/$category')({
       tab,
       nodes,
       nodeOs,
-      // The strip above the box's tabs, part of the frame too, remembered the same way.
-      boxHead:
-        picker && machine === null && tab === 'host'
-          ? await known('boxHead', fetchBoxHeadFn)
-          : null,
       machine,
       nodeTab,
       // A node's document is fetched on every tab: it is what the head strip
@@ -210,7 +199,6 @@ function CategoryPage() {
     generic,
     nodes,
     nodeOs,
-    boxHead,
     machine,
     nodeTab,
     node,
@@ -307,10 +295,7 @@ function CategoryPage() {
         </>
       ) : (
         <>
-          <Framed
-            page={`${spec.id}/${tab}`}
-            head={boxHead === null ? undefined : <BoxHead h={boxHead} />}
-          >
+          <Framed page={`${spec.id}/${tab}`}>
             {generic !== null && <GenericModulePage page={generic} />}
             {boards !== null && (
               <GuardedAwait

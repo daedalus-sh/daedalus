@@ -4,7 +4,6 @@ import { EMPTY, FOOT, LIST, MONO, ROW, ROW_MAIN } from '../../../../components/t
 import { Board } from '../../../../components/viz'
 import type { Telemetry } from '../../../../host/controller/generated'
 import { lightKind } from '../../../../lib/agent/light'
-import type { BoxHead as BoxHeadData } from '../../../../lib/dashboard/box-head'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, since } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
@@ -56,26 +55,6 @@ export function hours(h: number | null): string {
   if (h < 48) return `${String(h)}h`
   const years = h / 24 / 365
   return years >= 1 ? `${years.toFixed(1)}y` : `${String(Math.round(h / 24))}d`
-}
-
-/** The box's own strip, from the site export and the host snapshot. */
-export function BoxHead({ h }: { h: BoxHeadData }) {
-  return (
-    <HeadStrip
-      compact
-      mark={{ src: '/icon-nixos.webp', invert: false }}
-      name={h.hostname}
-      title={[h.os, h.kernel, h.arch, h.model].filter((x) => x !== null && x !== '').join(' · ')}
-      line={
-        <>
-          {h.os}
-          {h.kernel !== null && ` · ${h.kernel}`}
-          {` · ${h.arch}`}
-          {h.model !== null && ` · ${h.model}`}
-        </>
-      }
-    />
-  )
 }
 
 /** A node's strip, from its row, its status document and its telemetry. */

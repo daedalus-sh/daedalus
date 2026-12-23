@@ -1,5 +1,13 @@
+import { Find, useCut } from '@daedalus/ui/components/cut'
+import { TWO } from '@daedalus/ui/components/figure'
+import { useVerdict } from '@daedalus/ui/components/home/reads'
+import { Face, NoRows, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { PageState } from '@daedalus/ui/components/parts'
+import { useNow } from '@daedalus/ui/components/poll'
 import { Changelog } from '@daedalus/ui/components/release-notes'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
+import { useBroke } from '@daedalus/ui/components/server/reads'
 import {
   compareOf,
   Open,
@@ -7,193 +15,260 @@ import {
   SOURCE_NOTE,
   verdictOf,
 } from '@daedalus/ui/components/service-head'
-import { TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { EMPTY, FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
-import { Board, BoardGrid, Chip, Facts } from '@daedalus/ui/components/viz'
+import {
+  CELL_NAME,
+  CELL_QUIET,
+  CELL_SUB,
+  TABLE,
+  TABLE_EMPTY,
+  TABLE_HEAD,
+  TABLE_ROW,
+} from '@daedalus/ui/components/table'
+import { BarList, Days, Dot, Section } from '@daedalus/ui/components/viz'
+import type { AddressDays } from '@daedalus/ui/host/controller/generated'
 import { cn } from '@daedalus/ui/lib/cn'
-import { DASH, num, pct } from '@daedalus/ui/lib/format'
+import { num, pct } from '@daedalus/ui/lib/format'
+import { dayOf } from '@daedalus/ui/lib/home'
 import { useSite } from '@daedalus/ui/lib/site-context'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
-import { AllClear, LIST, MAIN } from '@daedalus/ui/modules/monitoring/view/shared'
+import { Globe, Lock } from 'lucide-react'
+import { useState } from 'react'
 
-// The Probes tab: gatus, the one watcher that looks at the box from outside —
-// what is not answering, the worst week, certificates and the slowest answers.
+// Server › Health › Is it up: every address, asked from outside each minute, over thirty days.
 
 type Probes = Extract<MonitoringData, { tab: 'probes' }>
 
 export default function ProbesView({ data: d }: { data: Probes }) {
   const site = useSite()
+  const wanted = useWanted()
+  const bad = d.failing.filter(wanted)
+  const all = (d.up ?? 0) + (d.down ?? 0)
+  const days = d.cert.days
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.up === null ? 'off' : bad.length > 0 ? 'bad' : 'ok'} />
+          {d.up === null
+            ? 'What answers could not be read now'
+            : d.failing.length === 0
+              ? `All ${num(all)} addresses answer`
+              : `${num(d.up)} of ${num(all)} addresses answer`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-gatus.svg"
         name="Gatus"
         version={d.running.version}
         versionNote={SOURCE_NOTE[d.running.source]}
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'the image tag — gatus publishes no version of its own')}
-        lede={
-          <>
-            The one watcher that looks from OUTSIDE: every check is a real HTTPS request through
-            traefik and the gate, so it alone can notice a certificate, router or IdP failing.
-          </>
-        }
-        // `status`, not `gatus`: the published label differs from the attribute
-        // name here, as it does for Pocket ID and Open WebUI. Deriving one from
-        // the other is how this dashboard grows links that 404.
+        compare={compareOf(d.gap, 'its image: Gatus does not say its own version')}
+        lede="Asks every address if it answers"
+        // `status`, not `gatus`: the address is not called after the service.
         actions={<Open name="Gatus" host="status" />}
       />
-
-      <BoardGrid>
-        <Status d={d} />
-
-        <TableSection
-          title="Worst week"
-          aside="7-day uptime, lowest first"
-          className="col-span-6 max-[78rem]:col-span-12"
-        >
-          <ul className={TABLE} aria-label="Lowest seven-day uptime">
-            <li className={cn(RANK_GRID, TABLE_HEAD)}>
-              <span>Endpoint</span>
-              <span className="text-right">Uptime</span>
-            </li>
-            {d.worst.length === 0 && <li className={TABLE_EMPTY}>nothing measured</li>}
-            {d.worst.map((w) => (
-              <li key={w.name} className={cn(RANK_GRID, TABLE_ROW_DENSE)}>
-                <span className="text-foreground [overflow-wrap:anywhere]">{w.name}</span>
-                <span
-                  className={cn(
-                    'text-right tabular-nums',
-                    w.uptime < 99 ? 'text-warning-ink font-semibold' : 'text-subdued',
-                  )}
-                >
-                  {pct(w.uptime, 2)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className={FOOT}>
-            Ranked by the WORST seven days rather than the average, because an average over
-            thirty-eight endpoints hides the one that is broken.
-          </p>
-        </TableSection>
-
-        <TableSection
-          title="Slowest to answer"
-          aside="last probe"
-          className="col-span-6 max-[78rem]:col-span-12"
-        >
-          <ul className={TABLE} aria-label="Slowest endpoints">
-            <li className={cn(RANK_GRID, TABLE_HEAD)}>
-              <span>Endpoint</span>
-              <span className="text-right">Answered in</span>
-            </li>
-            {d.slowest.length === 0 && <li className={TABLE_EMPTY}>nothing measured</li>}
-            {d.slowest.map((s) => (
-              <li key={s.label} className={cn(RANK_GRID, TABLE_ROW_DENSE)}>
-                <span className="text-foreground [overflow-wrap:anywhere]">{s.label}</span>
-                <span className="text-right text-subdued tabular-nums">
-                  {(s.value * 1000).toFixed(0)} ms
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className={FOOT}>
-            Probed from outside over HTTPS, so this includes TLS, the proxy and the forward-auth
-            round trip, not just the app.
-          </p>
-        </TableSection>
-
-        <Board title="Certificates" span={4}>
-          <Facts
-            rows={[
-              {
-                k: 'Soonest expiry',
-                v:
-                  d.cert.days === null ? (
-                    DASH
-                  ) : (
-                    <span className={cn(d.cert.days < 30 && 'text-warning-ink')}>
-                      {num(d.cert.days)} days
-                    </span>
-                  ),
-              },
-              { k: 'On', v: d.cert.host ?? DASH },
-              { k: '24h uptime', v: pct(d.uptime24h, 2) },
-            ]}
-          />
-          <p className={FOOT}>
-            One entrypoint-level wildcard covers <span className={MONO}>*.{site.baseDomain}</span>,
-            so this is one certificate for every hostname on the box. Renewal is DNS-01 through
-            Cloudflare and automatic. A number falling below thirty means lego is failing, and the
-            store is a single file that is in no backup.
-          </p>
-        </Board>
-
-        <Changelog gap={d.gap} span={8} />
-
-        <LogBoard
-          source={{ container: 'gatus' }}
-          title="Gatus logs"
-          foot={
-            <p className={FOOT}>
-              Gatus fetches the OIDC discovery document while starting and panics if it is not being
-              served yet, which is why it is one of the containers gated behind a bounded probe of
-              the real discovery URL rather than ordered after Pocket ID. See{' '}
-              <span className={MONO}>fleet.sso.discoveryConsumers</span>.
+      <div className="flex flex-col gap-11">
+        {d.failing.length > 0 && (
+          <Section title="Not answering">
+            <Rows label="Not answering">
+              {d.failing.map((name) => (
+                <Failing key={name} name={name} bad={wanted(name)} />
+              ))}
+            </Rows>
+            <p className="explain">
+              Asked each minute from outside, through the web door and the sign-in, as a visitor
+              would. One missed answer is often only a slow first connection, so nothing turns red
+              before three minutes of silence.
             </p>
-          }
-        />
-      </BoardGrid>
+          </Section>
+        )}
+        <Addresses failing={d.failing} wanted={wanted} />
+        <div className={TWO}>
+          <Section title="Worst this week">
+            <BarList
+              items={d.worst
+                // One that is away now stands above, and would make every other bar nothing.
+                .filter((w) => w.uptime < 100 && !d.failing.includes(w.name))
+                .map((w) => ({
+                  label: w.name,
+                  value: 100 - w.uptime,
+                  display: `${pct(100 - w.uptime, 2)} missed`,
+                }))}
+              empty="Every address answered every time"
+            />
+          </Section>
+          <Section title="Slowest to answer">
+            <BarList
+              items={d.slowest.map((s) => ({
+                ...s,
+                display: `${(s.value * 1000).toFixed(0)} ms`,
+              }))}
+              empty="Nothing was measured"
+            />
+            <p className="explain">
+              The last answer, with the certificate, the web door and the sign-in in it, not the app
+              alone.
+            </p>
+          </Section>
+        </div>
+        <Section title="Certificate">
+          <Rows label="Certificate">
+            <Row
+              face={<Face icon={Lock} />}
+              name={`*.${site.baseDomain}`}
+              what="One for every address. It renews by itself 30 days before it ends"
+              value={
+                <>
+                  {days !== null && days < 28 && <Dot state={days < 14 ? 'bad' : 'warn'} />}
+                  {days === null ? 'Not known' : `${num(Math.floor(days))} days left`}
+                </>
+              }
+            />
+          </Rows>
+          <p className="explain">
+            Fewer than 30 days means that it was not renewed. The certificate is one file and is in
+            no copy: it is asked for again, a few times a week at most.
+          </p>
+        </Section>
+      </div>
+      <Changelog gap={d.gap} />
+      <LogBoard
+        source={{ container: 'gatus' }}
+        title="What asks every address wrote"
+        foot={
+          <p className="explain">
+            Gatus reads the sign-in's description when it starts and stops if there is none, so it
+            waits for Pocket ID.
+          </p>
+        }
+      />
     </>
   )
 }
 
-/** Endpoint · one figure. */
-const RANK_GRID = 'grid items-center gap-x-6 grid-cols-[minmax(8rem,1fr)_7rem]'
-
-/** Every endpoint answering is one quiet line; anything down is a board listing it. */
-function Status({ d }: { d: Probes }) {
-  if (d.failing.length === 0) {
+/** Whether an address that does not answer needs somebody: the controller says, not this list. */
+function useWanted(): (name: string) => boolean {
+  const concerns = useVerdict().value?.home.concerns
+  const who = useAddress()
+  return (name) => {
+    const id = who(name).owner?.id
     return (
-      <AllClear
-        title="Everything answering"
-        detail={`All ${num(d.up)} endpoints answered their last probe.`}
-        aside={`${num(d.up)} up · ${num(d.down)} down`}
-        note="Some probe failures are not outages: a new connection into gluetun’s rootless namespace stalls about one time in forty, so roughly 2% of those probes fail against a service answering everyone. Tab dots wait three minutes of silence before turning red."
-      />
+      concerns?.some((c) => c.name === name || (id !== undefined && c.owner?.id === id)) ?? true
     )
   }
+}
+
+function Failing({ name, bad }: { name: string; bad: boolean }) {
+  const { owner } = useAddress()(name)
   return (
-    <Board
-      title="Not answering"
-      span={12}
-      aside={
-        <span className={NOTE}>
-          {num(d.up)} up · {num(d.down)} down
-        </span>
+    <Row
+      face={<Face owner={owner} icon={Globe} />}
+      name={name}
+      what={bad ? 'It should answer' : 'Nothing to do: its computer is off, or it has just stopped'}
+      value={
+        <>
+          <Dot state={bad ? 'bad' : 'off'} />
+          No answer
+        </>
       }
+    />
+  )
+}
+
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1fr)_170px_6rem_7rem]',
+  '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3',
+)
+const MID = '@max-[40rem]/table:hidden'
+
+const known = (days: AddressDays['days']) => days.filter((x) => x !== null)
+/** The share of all its answers over the days it was asked. */
+const share = (a: AddressDays): number => {
+  const d = known(a.days)
+  return d.length === 0 ? 1 : d.reduce((n, x) => n + x, 0) / d.length
+}
+
+function Addresses({ failing, wanted }: { failing: string[]; wanted: (name: string) => boolean }) {
+  const { value, failed } = useBroke()
+  const now = useNow(true) ?? Date.now()
+  const who = useAddress()
+  const [q, setQ] = useState('')
+  const down = new Set(failing)
+  const rows = (value?.addresses ?? [])
+    .filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort(
+      (a, b) =>
+        Number(down.has(b.name)) - Number(down.has(a.name)) ||
+        share(a) - share(b) ||
+        a.name.localeCompare(b.name),
+    )
+  const { shown, more } = useCut(rows, 12, q !== '')
+  return (
+    <Section
+      title="Every address"
+      aside={<Find value={q} onChange={setQ} label="Find an address" />}
     >
-      {d.failing.length === 0 ? (
-        <p className={EMPTY}>All {num(d.up)} endpoints answered their last probe.</p>
+      {value === null || value.addresses === null ? (
+        <NoRows failed={failed || value !== null} n={6} />
       ) : (
-        <ul className={LIST}>
-          {d.failing.map((f) => (
-            <li key={f}>
-              <span className={MAIN}>{f}</span>
-              <Chip tone="bad">down</Chip>
+        <>
+          <ul className={TABLE} aria-label="Every address">
+            <li className={cn(GRID, TABLE_HEAD)}>
+              <span>Address</span>
+              <span className={MID}>30 days</span>
+              <span className={cn(MID, 'text-right')}>Answered</span>
+              <span className="@max-[40rem]/table:text-right">Now</span>
             </li>
-          ))}
-        </ul>
+            {rows.length === 0 && <li className={TABLE_EMPTY}>No address is called that.</li>}
+            {shown.map((a) => {
+              const off = down.has(a.name)
+              const answered = pct(share(a) * 100, share(a) === 1 ? 0 : 2)
+              return (
+                <li key={a.name} className={cn(GRID, TABLE_ROW)}>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Face owner={a.owner ?? who(a.name).owner} icon={Globe} size={26} />
+                    <span className="min-w-0">
+                      <span className={cn(CELL_NAME, 'block')}>{a.name}</span>
+                      <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
+                        {`Answered ${answered} in 30 days`}
+                      </span>
+                    </span>
+                  </span>
+                  <span className={MID}>
+                    <Days
+                      inline
+                      days={a.days.map((x, i) => ({
+                        label: dayOf(now / 1000 - (a.days.length - 1 - i) * 86_400, now),
+                        // One check of the 1,440 of a day is a blink.
+                        state: x === null ? 'none' : x >= 0.995 ? 'ok' : x >= 0.95 ? 'warn' : 'bad',
+                        note:
+                          x === null ? 'not asked' : `answered ${pct(x * 100, x === 1 ? 0 : 1)}`,
+                      }))}
+                    />
+                  </span>
+                  <span className={cn(CELL_QUIET, MID, 'text-right')}>{answered}</span>
+                  <span className="inline-flex items-center gap-2 text-muted-foreground text-ui @max-[40rem]/table:justify-end">
+                    {off ? (
+                      <>
+                        <Dot state={wanted(a.name) ? 'bad' : 'off'} />
+                        No answer
+                      </>
+                    ) : (
+                      'Answers'
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          {more}
+        </>
       )}
-      <p className={FOOT}>
-        Some of what fails here is not an outage: traefik dials the *arrs at a port published out of
-        gluetun&rsquo;s rootless namespace, where a new connection stalls about ten seconds one time
-        in forty, and gatus times out at ten. Roughly 2% of those probes fail against a service
-        answering every request anybody made. That is why the tab dots elsewhere on this dashboard
-        require three minutes of silence before they turn red.
+      <p className="explain">
+        Each block is a day: grey when it answered, yellow when it missed some, red when it was away
+        for more than an hour of it.
       </p>
-    </Board>
+    </Section>
   )
 }

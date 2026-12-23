@@ -260,6 +260,17 @@ fn fill_alerts(
         })
         .collect();
     put(data, "/active", Value::Array(active));
+    let watches: Vec<Value> = flat
+        .iter()
+        .map(|(_, rule)| {
+            json!({
+                "name": str_or(&rule["name"], "?"),
+                "state": str_or(&rule["state"], "unknown"),
+                "paused": rule["isPaused"] == json!(true),
+            })
+        })
+        .collect();
+    put(data, "/watches", Value::Array(watches));
     // Folders in the order first met, then by count (a stable sort).
     let mut folders: Vec<(&str, u64)> = Vec::new();
     for (folder, _) in &flat {
@@ -412,6 +423,11 @@ mod tests {
         assert_eq!(data["rules"], json!(5));
         assert_eq!(data["firing"], json!(1));
         assert_eq!(data["pending"], json!(1));
+        assert_eq!(data["watches"].as_array().map(Vec::len), Some(5));
+        assert_eq!(
+            data["watches"][1],
+            json!({"name": "Disk", "state": "inactive", "paused": false})
+        );
         assert_eq!(
             data["active"],
             json!([
@@ -433,6 +449,7 @@ mod tests {
         fill_alerts(&mut data, &Value::Null, &Value::Null, &Value::Null, None);
         assert_eq!(data["rules"], Value::Null);
         assert_eq!(data["active"], json!([]));
+        assert_eq!(data["watches"], json!([]));
         assert_eq!(data["byFolder"], json!([]));
         assert_eq!(
             data["grafana"],

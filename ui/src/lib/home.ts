@@ -261,6 +261,12 @@ export function dayOf(at: number, now: number): string {
   const month = then.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3)
   return `${String(then.getDate())} ${month}${year ? ` ${String(then.getFullYear())}` : ''}`
 }
+/** A date somebody else wrote, "2026-09-21" or "09/21/2026", as "21 Sep 2026". */
+export function dated(s: string | null): string {
+  const t =
+    s === null ? Number.NaN : new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? `${s}T12:00` : s).getTime()
+  return Number.isNaN(t) ? '—' : dayOf(t / 1000, 0)
+}
 export const timeOf = (at: number): string =>
   new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 /** The time of today, the day of before. */

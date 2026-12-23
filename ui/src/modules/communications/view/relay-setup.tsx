@@ -1,163 +1,116 @@
 import type { ReactNode } from 'react'
-import { Ago } from '../../../components/ago'
-import { KeyValue } from '../../../components/modules/parts'
-import { CAPTION, FOOT, MONO, SUB } from '../../../components/tokens'
-import { Board, Chip } from '../../../components/viz'
-import { cn } from '../../../lib/cn'
+import { MONO } from '../../../components/tokens'
+import { Chip, Facts, Section } from '../../../components/viz'
 import { num } from '../../../lib/format'
+import { jobName } from '../../../lib/jobs'
 import type { Relay } from './shared'
 
-// Communications › the relay's setup: how msmtp reaches the account (as nix exported
-// it), and everything on the box that sends with the same account.
+// How mail leaves the server, and who may send it.
 
-/** How the connection is encrypted, in the words a reader expects. */
-function security(tls: boolean | null, starttls: boolean | null): ReactNode {
-  if (tls === null) return null
-  if (!tls) return <Chip tone="warn">none</Chip>
-  return starttls === true ? 'STARTTLS' : 'TLS from the first byte'
-}
+type Fact = { k: string; v: ReactNode }
 
-export function SmtpBoard({ d }: { d: Relay }) {
+export function HowItLeaves({ d, at }: { d: Relay; at: (ms: number) => string }) {
   const id = d.relay.identity
-  if (id === null) return null
-  const sec = security(id.tls, id.starttls)
-  const rows: { k: string; v: ReactNode }[] = [
-    ...(id.smtpHost === ''
+  const last = d.log?.deliveries.find((x) => x.ok)
+  const rows: Fact[] = [
+    ...(last === undefined ? [] : [{ k: 'The last one left', v: at(last.at) }]),
+    ...(id === null
       ? []
       : [
-          {
-            k: 'Server',
-            v: (
-              <span className={MONO}>
-                {id.smtpHost}
-                {id.smtpPort === null ? '' : `:${String(id.smtpPort)}`}
-              </span>
-            ),
-          },
+          ...(id.alertTo === '' ? [] : [{ k: 'To', v: id.alertTo }]),
+          ...(id.sender === '' ? [] : [{ k: 'From', v: id.sender }]),
+          ...(id.smtpHost === ''
+            ? []
+            : [
+                {
+                  k: 'Through',
+                  v: `${id.smtpHost}${id.smtpPort === null ? '' : `:${String(id.smtpPort)}`}`,
+                },
+              ]),
+          ...(id.auth === false
+            ? [{ k: 'Signs in', v: 'No' }]
+            : id.user === null
+              ? []
+              : [{ k: 'Signs in as', v: id.user }]),
+          ...(id.tls === null
+            ? []
+            : [
+                {
+                  k: 'Encrypted',
+                  v: id.tls ? (
+                    id.starttls === true ? (
+                      'Yes, STARTTLS'
+                    ) : (
+                      'Yes, from the start'
+                    )
+                  ) : (
+                    <Chip tone="warn">No</Chip>
+                  ),
+                },
+              ]),
+          ...(id.trustFile === null
+            ? []
+            : [{ k: 'Trusts', v: <span className={MONO}>{id.trustFile}</span> }]),
         ]),
-    ...(sec === null ? [] : [{ k: 'Encryption', v: sec }]),
-    ...(id.trustFile === null
-      ? []
-      : [{ k: 'Trusts', v: <span className={MONO}>{id.trustFile}</span> }]),
-    ...(id.auth === true && id.user !== null
-      ? [{ k: 'Signs in as', v: <span className={MONO}>{id.user}</span> }]
-      : id.auth === false
-        ? [{ k: 'Signs in', v: 'no' }]
-        : []),
-    ...(id.sender === '' ? [] : [{ k: 'From', v: <span className={MONO}>{id.sender}</span> }]),
-    ...(id.alertTo === '' ? [] : [{ k: 'To', v: <span className={MONO}>{id.alertTo}</span> }]),
   ]
   if (rows.length === 0) return null
-
   return (
-    <Board title="SMTP" span={12}>
-      <KeyValue rows={rows} />
-      <p className={FOOT}>
-        msmtp is the box&rsquo;s <span className={MONO}>sendmail</span>: every program that mails
-        through it sends from this account to this recipient. The settings are the ones nix wrote
-        into msmtp&rsquo;s configuration.
-      </p>
-    </Board>
+    <Section title="How it leaves">
+      <Facts list rows={rows} />
+    </Section>
   )
 }
 
-const UNITS = 'm-0 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-note text-muted-foreground'
-
-export function UsersBoard({ d }: { d: Relay }) {
+export function WhoMay({ d, at }: { d: Relay; at: (ms: number) => string }) {
   const { system, own } = d
-  const viaMsmtp: { k: string; v: ReactNode }[] = [
-    ...(system.smartd === true ? [{ k: 'smartd', v: 'a disk failing, or about to' }] : []),
-    ...(system.zed === true ? [{ k: 'ZFS ZED', v: 'a pool fault or a scrub with errors' }] : []),
-    ...(system.onFailure.length === 0
-      ? []
-      : [
-          {
-            k: 'Failure notices',
-            v: (
-              <>
-                {num(system.onFailure.length)} unit{system.onFailure.length === 1 ? '' : 's'} mail
-                when they fail
-                <span className={cn(UNITS, 'mt-1.5')}>
-                  {system.onFailure.map((u) => (
-                    <span key={u}>{u}</span>
-                  ))}
-                </span>
-              </>
-            ),
-          },
-        ]),
-  ]
   const g = own.grafana
-  const ownClient: { k: string; v: ReactNode }[] = [
+  const rows: Fact[] = [
+    ...(system.smartd === true ? [{ k: 'Disk tests', v: 'When a disk is failing' }] : []),
+    ...(system.zed === true ? [{ k: 'Storage', v: 'When a pool has errors' }] : []),
     ...(g === null || (g.contactPoints === null && g.failed === null)
       ? []
       : [
           {
-            k: 'Grafana',
-            v: (
-              <>
-                {[
-                  g.contactPoints === null
-                    ? null
-                    : `${num(g.contactPoints)} email contact point${g.contactPoints === 1 ? '' : 's'}`,
-                  g.failed === null ? null : `${num(g.failed)} failed in ${num(d.windowDays)} days`,
-                ]
-                  .filter((x) => x !== null)
-                  .join(' · ')}
-                {g.lastFailure !== null && (
-                  <span className={cn(CAPTION, 'mt-1 block')}>
-                    <Ago at={g.lastFailure.at} />: {g.lastFailure.error}
-                  </span>
-                )}
-              </>
-            ),
+            k: 'Alerts',
+            v: g.failed === null || g.failed === 0 ? 'Every one left' : lost(g.failed, null),
           },
         ]),
     ...(own.healthchecks === null
       ? []
-      : [
-          {
-            k: 'healthchecks',
-            v: `${num(own.healthchecks.sent)} sent · ${num(own.healthchecks.failed)} failed in ${num(d.windowDays)} days`,
-          },
-        ]),
-    ...(own.apps.length === 0
-      ? []
-      : [
-          {
-            k: 'Apps',
-            v: (
-              <span className={UNITS}>
-                {own.apps.map((a) => (
-                  <span key={a}>{a}</span>
-                ))}
-              </span>
-            ),
-          },
-        ]),
+      : [{ k: 'Late jobs', v: lost(own.healthchecks.failed, own.healthchecks.sent) }]),
+    ...own.apps.map((a) => ({ k: a, v: 'Its own mails' })),
   ]
-  if (viaMsmtp.length === 0 && ownClient.length === 0) return null
-
+  if (rows.length === 0 && system.onFailure.length === 0) return null
   return (
-    <Board title="Who uses this account" span={12}>
-      {viaMsmtp.length > 0 && (
-        <>
-          <p className={cn(SUB, 'mt-0')}>Through sendmail</p>
-          <KeyValue rows={viaMsmtp} />
-        </>
+    <Section title="Who may send">
+      <Facts list rows={rows} />
+      {g?.lastFailure != null && (
+        <p className="m-0 mt-3 text-muted-foreground text-note wrap-anywhere">
+          {`The last alert that did not leave: ${at(g.lastFailure.at)}. ${g.lastFailure.error}`}
+        </p>
       )}
-      {ownClient.length > 0 && (
-        <>
-          <p className={SUB}>With an SMTP client of their own</p>
-          <KeyValue rows={ownClient} />
-        </>
+      {system.onFailure.length > 0 && (
+        <details className="mt-2 text-ui">
+          <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground hover:text-foreground">
+            {`${num(system.onFailure.length)} jobs, when they fail`}
+          </summary>
+          <ul className="m-0 mt-1 list-none columns-2 gap-x-8 p-0 max-rail:columns-1">
+            {system.onFailure.map((u) => (
+              <li key={u} className="truncate py-1" title={u}>
+                {jobName(u.replace(/\.service$/, ''))}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-      <p className={FOOT}>
-        Failure notices are the units registered in{' '}
-        <span className={MONO}>fleet.monitoredJobs</span> with email on. The counts beside Grafana
-        and healthchecks come from their own logs over the same window; the apps listed have the
-        relay switched on in their settings.
-      </p>
-    </Board>
+    </Section>
   )
 }
+
+const lost = (failed: number, sent: number | null): string =>
+  [
+    sent === null ? null : `${num(sent)} left`,
+    failed > 0 ? `${num(failed)} did not` : sent === null ? 'Every one left' : null,
+  ]
+    .filter((x) => x !== null)
+    .join(', ')

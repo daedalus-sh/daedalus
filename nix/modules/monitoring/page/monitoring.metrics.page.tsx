@@ -1,154 +1,113 @@
+import { Level, TWO } from '@daedalus/ui/components/figure'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { EMPTY, FOOT, MONO, NOTE } from '@daedalus/ui/components/tokens'
-import { BarList, Board, BoardGrid, Chip, Facts, Trend } from '@daedalus/ui/components/viz'
+import { BarList, Dot, Facts, Section } from '@daedalus/ui/components/viz'
 import { bytes, compact, DASH, num } from '@daedalus/ui/lib/format'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
-import {
-  AllClear,
-  LIST,
-  MAIN,
-  SCRAPE_NEIGHBOURS,
-  SIDE,
-} from '@daedalus/ui/modules/monitoring/view/shared'
+import { SCRAPE_NEIGHBOURS } from '@daedalus/ui/modules/monitoring/view/shared'
+import { Gauge } from 'lucide-react'
 
-// The Metrics tab: prometheus — the targets not reporting and why, its storage
-// and reach, the series trend and the slowest scrapes.
+// Server › Health › Metrics: where every figure is kept, and who does not hand in theirs.
 
 type Metrics = Extract<MonitoringData, { tab: 'metrics' }>
 
 export default function MetricsView({ data: d }: { data: Metrics }) {
+  const who = useAddress()
+  const all = (d.targetsUp ?? 0) + (d.targetsDown ?? 0)
+  const { days, oldestDays } = d.retention
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={d.targetsUp === null ? 'off' : 'ok'} />
+          {d.targetsUp === null
+            ? 'What is measured could not be read now'
+            : `${num(d.targetsUp)} of ${num(all)} hand in their figures`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-prometheus.svg"
         name="Prometheus"
         version={d.version}
-        versionNote="reported by /api/v1/status/buildinfo"
+        versionNote="from Prometheus itself"
         verdict={verdictOf(d.gap)}
-        compare={compareOf(d.gap, 'from /api/v1/status/buildinfo')}
-        lede={
-          <>
-            Every rate, trend and seven-day figure on this dashboard comes from here. Its scrape
-            list is generated from each stack’s{' '}
-            <span className={MONO}>fleet.prometheusScrapes</span>.
-          </>
-        }
+        compare={compareOf(d.gap, 'as it says itself')}
+        lede="Keeps the figures"
         actions={<Open name="Prometheus" host="prometheus" />}
       />
-
-      <BoardGrid>
-        <Targets d={d} />
-
-        <Board title="Series, seven days" span={8}>
-          <Trend values={d.seriesTrend} height={110} />
-          <p className={FOOT}>
-            Active series is what memory here is spent on. A step up that never comes back down is a
-            new label with unbounded values. That is how a TSDB usually gets into trouble, and a
-            total sample count would not show it.
-          </p>
-        </Board>
-
-        <Board title="Storage" span={4}>
-          <Facts
-            rows={[
-              { k: 'Series in head', v: compact(d.series) },
-              // compact, not `rate` — that formatter is BYTES per second, and a
-              // sample count wearing a KB suffix is a wrong number, not a wrong
-              // unit.
-              {
-                k: 'Samples/sec',
-                v: d.samplesPerSec === null ? DASH : `${compact(d.samplesPerSec)}/s`,
-              },
-              { k: 'On disk', v: bytes(d.storageBytes) },
-              {
-                k: 'Retention',
-                v: d.retention.days === null ? DASH : `${num(d.retention.days)} days`,
-              },
-              {
-                k: 'Oldest sample',
-                v:
-                  d.retention.oldestDays === null
-                    ? DASH
-                    : `${num(d.retention.oldestDays)} days back`,
-              },
-            ]}
+      <div className="flex flex-col gap-11">
+        {d.down.length > 0 && (
+          <Section title="No figures from">
+            <Rows label="No figures from">
+              {d.down.map((t) => (
+                <Row
+                  key={`${t.job}-${t.instance}`}
+                  face={<Face owner={who(t.job).owner} icon={Gauge} />}
+                  name={t.job}
+                  what={t.instance}
+                  more={t.error}
+                />
+              ))}
+            </Rows>
+            <p className="explain">
+              With what each one answered when it was last asked. A computer that sleeps is here
+              too, and that is fine.
+            </p>
+          </Section>
+        )}
+        <Section title="How much it keeps">
+          <Level
+            title="Figures at once, 7 days"
+            values={d.seriesTrend}
+            hours={168}
+            height={96}
+            show={compact}
           />
-          <p className={FOOT}>
-            The two retention rows are the reading: if the oldest sample is well short of the
-            window, the disk cap bit before the time limit did and the history is shorter than
-            configured.
+          <p className="explain">
+            What its memory is spent on. A step up that never comes down again is a service that
+            makes a new figure for each thing it sees.
           </p>
-        </Board>
-
-        <Board title="Slowest scrapes" span={4}>
-          <BarList
-            items={d.slowestScrapes.map((s) => ({
-              ...s,
-              display: `${(s.value * 1000).toFixed(0)} ms`,
-            }))}
-            tone="muted"
-            empty="nothing measured"
-          />
-          <p className={FOOT}>
-            A scrape that approaches its interval is a target about to start missing samples.
-          </p>
-        </Board>
-
-        <Changelog gap={d.gap} span={8} />
-
-        <LogBoard
-          source={{ container: 'prometheus' }}
-          title="Prometheus logs"
-          neighbours={SCRAPE_NEIGHBOURS}
-        />
-      </BoardGrid>
-    </>
-  )
-}
-
-/** The scrape targets: one quiet line when all answer, the board when not. */
-function Targets({ d }: { d: Metrics }) {
-  if (d.down.length === 0) {
-    return (
-      <AllClear
-        title="Every target reporting"
-        detail={`All ${num(d.targetsUp)} scrape targets answered.`}
-        aside={`${num(d.targetsUp)} up · ${num(d.targetsDown)} down`}
-        note="Read from prometheus’s own API rather than from up == 0, because only the API carries the last error: the difference between “prometheus cannot reach this” and “this answered 401”."
+        </Section>
+        <div className={TWO}>
+          <Section title="Store">
+            <Facts
+              list
+              rows={[
+                { k: 'Figures now', v: num(d.series) },
+                {
+                  k: 'New values',
+                  v: d.samplesPerSec === null ? DASH : `${num(d.samplesPerSec)} a second`,
+                },
+                { k: 'On the disk', v: bytes(d.storageBytes) },
+                { k: 'Kept for', v: days === null ? DASH : `${num(days)} days` },
+                { k: 'Oldest', v: oldestDays === null ? DASH : `${num(oldestDays)} days ago` },
+              ]}
+            />
+            <p className="explain">
+              If the oldest is much younger than what should be kept, the store was full before.
+            </p>
+          </Section>
+          <Section title="Slowest to hand in">
+            <BarList
+              items={d.slowestScrapes.map((s) => ({
+                ...s,
+                display: `${(s.value * 1000).toFixed(0)} ms`,
+              }))}
+              empty="Nothing was measured"
+            />
+          </Section>
+        </div>
+      </div>
+      <Changelog gap={d.gap} />
+      <LogBoard
+        source={{ container: 'prometheus' }}
+        title="What Prometheus wrote"
+        neighbours={SCRAPE_NEIGHBOURS}
       />
-    )
-  }
-  return (
-    <Board
-      title="Targets not reporting"
-      span={12}
-      aside={
-        <span className={NOTE}>
-          {num(d.targetsUp)} up · {num(d.targetsDown)} down
-        </span>
-      }
-    >
-      {d.down.length === 0 ? (
-        <p className={EMPTY}>All {num(d.targetsUp)} scrape targets answered.</p>
-      ) : (
-        <ul className={LIST}>
-          {d.down.map((t) => (
-            <li key={`${t.job}-${t.instance}`}>
-              <Chip tone="bad">{t.job}</Chip>
-              <span className={`${MAIN} ${MONO}`}>{t.instance}</span>
-              <span className={SIDE}>{t.error}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className={FOOT}>
-        Read from prometheus&rsquo;s own API rather than from <span className={MONO}>up == 0</span>,
-        because only the API carries the last error: the difference between &ldquo;prometheus cannot
-        reach this&rdquo; and &ldquo;this answered 401&rdquo;. Both look like a dead target on a
-        graph.
-      </p>
-    </Board>
+    </>
   )
 }

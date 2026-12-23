@@ -61,6 +61,7 @@ async fn alerts(f: &Facts) -> Load {
         ("firing", NULL),
         ("pending", NULL),
         ("active", arr()),
+        ("watches", arr()),
         ("byFolder", arr()),
         (
             "grafana",

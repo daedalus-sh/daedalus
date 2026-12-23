@@ -96,7 +96,7 @@ function PostgresView({ d }: { d: Postgres }) {
       {d.mcp !== null && (
         <Changelog
           gap={d.mcp.gap}
-          title="Reading with Claude, what changed"
+          title="What changed, Claude"
           foot={
             <p className="explain">
               postgres-mcp signs in as claude_ro, who can read every database but the private ones,

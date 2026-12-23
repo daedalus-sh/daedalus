@@ -4,7 +4,7 @@ import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { NodeDeviceView } from './device'
 import { NoDocument } from './shared'
 
-export { BoxHead, MachineHead } from './shared'
+export { MachineHead } from './shared'
 
 const NodeBoardView = later(() => import('./board'), 'NodeBoardView')
 const NodeBrowsersView = later(() => import('./browsers'), 'NodeBrowsersView')

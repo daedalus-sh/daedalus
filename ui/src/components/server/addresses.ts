@@ -43,7 +43,7 @@ export function useAddress(): (name: string) => Who {
         name: label,
         owner:
           id === 'daedalus'
-            ? { kind: 'module', id, name: 'Daedalus' }
+            ? { kind: 'app', id, name: 'Daedalus' }
             : (owners.get(id) ??
               (mark === undefined ? null : { kind: 'module', id: mark, name: mark })),
       }

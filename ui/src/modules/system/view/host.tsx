@@ -1,383 +1,243 @@
-import { LEFT_FACTS } from '../../../components/claude/shared'
+import { Bot, CircleX } from 'lucide-react'
+import { Level, TWO } from '../../../components/figure'
+import { AllLink, Face, Row, Rows } from '../../../components/home/rows'
 import { LogBoard } from '../../../components/logs'
-import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../components/part'
-import {
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIST,
-  MONO,
-  NOTE,
-  ROW,
-  ROW_MAIN,
-  ROW_SIDE,
-} from '../../../components/tokens'
-import { BarList, Board, BoardGrid, Chip, Facts, Measures, Trend } from '../../../components/viz'
-import { cn } from '../../../lib/cn'
-import { DASH, duration, num, pct } from '../../../lib/format'
+import { PageState } from '../../../components/parts'
+import { useAddress } from '../../../components/server/addresses'
+import { useBroke } from '../../../components/server/reads'
+import { MONO } from '../../../components/tokens'
+import { BarList, Chip, Dot, Facts, Section } from '../../../components/viz'
+import { bytes, DASH, duration, num, pct } from '../../../lib/format'
 import type { Tone } from '../../../lib/tone'
 import type { SystemData } from '../data'
 import { ENROLLMENT } from './enrollment-logs'
-import { RestartControl } from './restart'
-import { CONTROLLER, HOST_READERS, PARTS } from './shared'
+import { CONTROLLER, HOST_READERS } from './shared'
 
-/* ── Host ─────────────────────────────────────────────────────────────── */
+// Server › System › Performance: how hard the server works, whether anything waits, and how warm it is.
 
 type Host = Extract<SystemData, { tab: 'host' }>
-
-// The page in reading order, each row a pair or a trio of related heights:
-//
-//   failed units (only when there are any — a fault goes above everything)
-//   Load ················· Temperature      what the machine is doing now
-//   Running · Pressure · The box            the small facts, three of a size
-//   Controller ··········· Generations      two lists of about one length
-//   Host journal
-//
-// Load is the focal point: the cpu figure is the one number on the page set
-// large, and everything else steps down from it.
-
-/** The figure the page is about: set larger than anything else on the tab. */
-const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 /** A temperature only takes colour when it is one to worry about. */
 function heat(c: number): Tone {
   return c >= 85 ? 'bad' : c >= 75 ? 'warn' : 'muted'
 }
 
-/**
- * The controller: the agent on the box, as it answers the app over its socket.
- * Its Claude row is the controller's own report and says so — the box's
- * Claude is still the Claude tab's, from the snapshot and its unit.
- */
-function ControllerBoard({ c }: { c: Host['controller'] }) {
-  return (
-    <Board
-      title="Controller"
-      span={8}
-      aside={
-        c.reachable ? <span className={NOTE}>running</span> : <Chip tone="bad">not reachable</Chip>
-      }
-    >
-      {c.reachable ? (
-        <div className={LEFT_FACTS}>
-          <Facts
-            list
-            rows={[
-              { k: 'Agent', v: <span className={MONO}>{c.version}</span> },
-              { k: 'Mode', v: c.mode },
-              { k: 'API', v: <span className={MONO}>v{c.api}</span> },
-              { k: 'Up', v: duration(c.uptimeSecs) },
-              { k: 'Telemetry', v: c.telemetry },
-              {
-                k: 'Claude, as it reports',
-                v:
-                  c.claude === null
-                    ? DASH
-                    : !c.claude.wanted
-                      ? 'off here'
-                      : c.claude.reporting
-                        ? (c.claude.state ?? 'reporting')
-                        : 'not reporting',
-              },
-              {
-                k: 'Capabilities',
-                // One quiet line: a pill per capability, seven of them, was the
-                // loudest thing on a panel whose verdict is the chip above.
-                v:
-                  c.capabilities.length === 0 ? (
-                    DASH
-                  ) : (
-                    <span className={cn(MONO, 'text-muted-foreground')}>
-                      {c.capabilities.join(' · ')}
-                    </span>
-                  ),
-              },
-            ]}
-          />
-        </div>
-      ) : (
-        <p className={EMPTY}>Controller not reachable: {c.error}</p>
-      )}
-      <p className={FOOT}>
-        The agent on this box, answering the app over the socket nix mounts into its container. It
-        answers for itself for now; the other machines move onto it next. Its Claude row is its own
-        report: the box&rsquo;s Claude is still the Claude tab&rsquo;s.
-      </p>
-    </Board>
-  )
+/** A sensor in words: the processor's cores, or the chip that reads it. */
+function sensor(label: string): string {
+  const core = /^coretemp \d+ temp(\d+)$/.exec(label)
+  if (core !== null) return core[1] === '1' ? 'Processor' : `Processor, sensor ${core[1] ?? ''}`
+  const [chip = label] = label.split(' ')
+  return /^nct/.test(chip) ? 'Motherboard' : chip === 'nvme' ? 'SSD' : label
 }
 
 export function HostView({ d }: { d: Host }) {
-  // The named list is the snapshot's and the count is prometheus's, and either
-  // can lead the other by ten minutes — so either one saying "failed" earns
-  // the board. Healthy, the Running board's "none" says it once.
-  const failing = d.failedUnitsList.length > 0 || (d.failedUnits ?? 0) > 0
-
+  const failed = d.failedUnitsList.length > 0 || (d.failedUnits ?? 0) > 0
+  const day = useBroke().value?.machine ?? null
+  const of = (v: readonly (number | null)[] | undefined) =>
+    (v ?? []).filter((x): x is number => x !== null)
   return (
-    <BoardGrid>
-      {failing && <FailedUnitsBoard d={d} />}
+    <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={failed || d.containers.down.length > 0 ? 'bad' : 'ok'} />
+          {`${num(d.containers.total)} running, ${
+            failed
+              ? `${num(Math.max(d.failedUnitsList.length, d.failedUnits ?? 0))} failed`
+              : 'none failed'
+          }`}
+        </span>
+      </PageState>
+      <div className="flex flex-col gap-11">
+        {(failed || d.containers.down.length > 0) && <Failed d={d} />}
+        <div className={TWO}>
+          <Section title="Processor" aside={pct(d.cpuPct)}>
+            <Level title="Busy, 6 hours" values={d.cpuSpark} hours={6} show={(v) => pct(v)} />
+          </Section>
+          <Section title="Heat" aside={hottest(d)}>
+            <Level
+              title="Warmest, 24 hours"
+              values={of(day?.heat)}
+              hours={24}
+              show={(v) => `${v.toFixed(0)}°`}
+            />
+          </Section>
+          <Section title="Memory" aside={<AllLink to={TAB('memory')}>What uses it</AllLink>}>
+            <Level
+              title="In use, 24 hours"
+              values={of(day?.memory)}
+              hours={24}
+              show={(v) => bytes(v)}
+            />
+          </Section>
+          <Section title="Network">
+            <Level
+              title="In and out, 24 hours"
+              values={of(day?.network)}
+              hours={24}
+              show={(v) => `${num(v, v < 10 ? 1 : 0)} Mbit/s`}
+            />
+          </Section>
+        </div>
+        <div className={TWO}>
+          <Section title="Does anything wait?">
+            <Facts
+              list
+              rows={[
+                { k: 'For the processor', v: share(d.pressure.cpu) },
+                { k: 'For memory', v: share(d.pressure.memory) },
+                { k: 'For the disks', v: share(d.pressure.io) },
+              ]}
+            />
+            <p className="explain">
+              The share of the last five minutes in which something stood still for each. If the
+              disks go up while the processor stays low, the disks are the slow part.
+            </p>
+          </Section>
+          <Section title="Waiting to run">
+            <Facts
+              list
+              rows={[
+                { k: 'Last minute', v: load(d.load.m1, d.cores) },
+                { k: '5 minutes', v: load(d.load.m5, d.cores) },
+                { k: '15 minutes', v: load(d.load.m15, d.cores) },
+              ]}
+            />
+            <p className="explain">
+              Programs that run or want to, on average. The processor does {num(d.cores)} at once;
+              more than that has to wait.
+            </p>
+          </Section>
+          <Section title="Warmest parts">
+            <BarList
+              items={d.temps.map((t) => ({
+                label: sensor(t.label),
+                value: t.value,
+                display: `${t.value.toFixed(0)}°`,
+                tone: heat(t.value),
+              }))}
+              max={100}
+              empty="No sensor answers"
+            />
+            <p className="explain">Amber from 75°, red from 85°.</p>
+          </Section>
+          <Daedalus c={d.controller} />
+        </div>
+        <Section
+          title="The system"
+          aside={
+            <AllLink to={{ to: '/server/$page', params: { page: 'nixos' } }}>
+              Restart, or go back
+            </AllLink>
+          }
+        >
+          <Facts
+            list
+            rows={[
+              { k: 'On for', v: duration(d.uptimeSeconds) },
+              { k: 'Kernel', v: d.kernel ?? DASH },
+              { k: 'States to go back to', v: num(d.generations.length) },
+            ]}
+          />
+        </Section>
+      </div>
+      <LogBoard
+        source={{ unit: 'init.scope' }}
+        title="What the system wrote"
+        neighbours={[CONTROLLER, ...HOST_READERS, ...ENROLLMENT]}
+      />
+    </>
+  )
+}
 
-      <LoadBoard d={d} />
+const TAB = (tab: string) =>
+  ({ to: '/c/$category', params: { category: 'system' }, search: { tab } }) as const
 
-      <Board
-        title="Temperature"
-        span={4}
-        aside={
-          d.temps.length > 0 && (
-            <span className={NOTE}>
-              hottest {Math.max(...d.temps.map((t) => t.value)).toFixed(0)}°
-            </span>
-          )
-        }
-      >
-        <BarList
-          items={d.temps.map((t) => ({
-            ...t,
-            display: `${t.value.toFixed(0)}°`,
-            tone: heat(t.value),
-          }))}
-          tone="muted"
-          empty="no sensors reporting"
-        />
-        <p className={FOOT}>
-          Every hwmon sensor the host reports. A bar takes colour only when its reading is one to
-          act on: amber from 75°, red from 85°.
+const hottest = (d: Host) =>
+  d.temps.length === 0 ? DASH : `${Math.max(...d.temps.map((t) => t.value)).toFixed(0)}°`
+
+function share(v: number | null): string {
+  if (v === null) return DASH
+  return v < 0.05 ? 'Never' : `${pct(v, 1)} of the time`
+}
+const load = (v: number | null, of: number | null) =>
+  v === null ? DASH : `${num(v, 1)} of ${num(of)}`
+
+/** Only drawn while something failed: a fault opens the page. */
+function Failed({ d }: { d: Host }) {
+  const who = useAddress()
+  return (
+    <Section title="Failed">
+      <Rows label="Failed">
+        {d.failedUnitsList.map((u) => (
+          <Row
+            key={u.unit}
+            face={<Face owner={null} icon={CircleX} />}
+            name={u.description ?? u.unit}
+            what={u.unit}
+            value={<Chip tone="bad">{u.subState === 'failed' ? 'Failed' : u.subState}</Chip>}
+          />
+        ))}
+        {d.containers.down.map((c) => (
+          <Row
+            key={c}
+            face={<Face owner={who(c).owner} icon={CircleX} />}
+            name={c}
+            what="Does not answer"
+            value={<Chip tone="bad">Not running</Chip>}
+          />
+        ))}
+      </Rows>
+      {d.failedUnitsList.length === 0 && (d.failedUnits ?? 0) > 0 && (
+        <p className="m-0 text-muted-foreground text-ui">
+          {`${num(d.failedUnits)} failed. The names follow within ten minutes.`}
         </p>
-      </Board>
-
-      <RunningBoard d={d} failing={failing} />
-
-      <PressureBoard d={d} />
-
-      {/* The machine itself, on the tab about the machine itself. It carries
-          no reading and is not trying to: every other panel here is a number
-          that moves, and this is the one thing on the page you could put a
-          hand on. The specification lives on Build — this is recognition, and
-          a link to the rest.
-
-          It is also where the restart lives, for the same reason: the one
-          control that acts on the object rather than on a service belongs on
-          the panel that IS the object. */}
-      <TheBoxBoard d={d} />
-
-      <ControllerBoard c={d.controller} />
-
-      <GenerationsBoard d={d} />
-
-      <HostJournalBoard />
-    </BoardGrid>
+      )}
+    </Section>
   )
 }
 
-function LoadBoard({ d }: { d: Host }) {
+/** The program behind this page, as it answers for itself. */
+function Daedalus({ c }: { c: Host['controller'] }) {
+  if (!c.reachable)
+    return (
+      <Section title="Daedalus" aside={<Chip tone="bad">Does not answer</Chip>}>
+        <p className="m-0 text-ui">{c.error}</p>
+      </Section>
+    )
   return (
-    <Board
-      title="Load"
-      span={8}
-      aside={<span className={NOTE}>{num(d.cores)} threads · last 6h</span>}
-    >
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-note text-muted-foreground">cpu now</span>
-          <p className={HEADLINE}>{pct(d.cpuPct, 1)}</p>
-        </div>
-        <Measures
-          items={[
-            { k: 'load 1m', v: num(d.load.m1, 2) },
-            { k: 'load 5m', v: num(d.load.m5, 2) },
-            { k: 'load 15m', v: num(d.load.m15, 2) },
-          ]}
-        />
-      </div>
-      <Trend values={d.cpuSpark} tone="muted" height={96} />
-      <p className={FOOT}>
-        Six hours of cpu, and the load averages beside it for scale: on {num(d.cores)} threads a
-        load of {num(d.cores)} is fully committed, not overloaded. What load cannot tell you is what
-        those tasks were waiting FOR, which is the Pressure panel below.
-      </p>
-    </Board>
-  )
-}
-
-function PressureBoard({ d }: { d: Host }) {
-  return (
-    <Board title="Pressure" span={4} aside={<span className={NOTE}>share of time</span>}>
-      {/* PSI — see `HostData.pressure`. */}
-      <div className="[&>dl]:grid-cols-3">
-        <Facts
-          rows={[
-            { k: 'CPU stalled', v: pct(d.pressure.cpu, 2) },
-            { k: 'I/O stalled', v: pct(d.pressure.io, 2) },
-            { k: 'Memory stalled', v: pct(d.pressure.memory, 2) },
-          ]}
-        />
-      </div>
-      <p className={FOOT}>
-        The share of time in which <em>something</em> was waiting on each resource rather than
-        running. Zero is the healthy reading and the usual one; I/O climbing while cpu stays flat is
-        a disk problem wearing a performance problem&rsquo;s clothes.
-      </p>
-    </Board>
-  )
-}
-
-function TheBoxBoard({ d }: { d: Host }) {
-  return (
-    <Board title="The box" span={4}>
-      {/* Recognition, not a catalogue plate: the photo is held small so the
-          board stands at the height of the two fact boards beside it. */}
-      <div className={cn(PART, 'pb-0 [&>img]:w-16')}>
-        <PartPhoto part={PARTS.case} />
-        <div className={PART_ID}>
-          <strong className={PART_NAME}>{PARTS.case.name}</strong>
-          <span className={PART_DETAIL}>
-            {d.kernel === null ? 'kernel unread' : `Linux ${d.kernel}`}, up{' '}
-            {duration(d.uptimeSeconds)}.
-          </span>
-        </div>
-      </div>
-      <RestartControl containers={d.containers.total} uptimeSeconds={d.uptimeSeconds} />
-    </Board>
-  )
-}
-
-function RunningBoard({ d, failing }: { d: Host; failing: boolean }) {
-  return (
-    <Board title="Running" span={4}>
+    <Section title="Daedalus">
       <Facts
+        list
         rows={[
-          { k: 'Uptime', v: duration(d.uptimeSeconds) },
-          { k: 'Kernel', v: d.kernel === null ? DASH : <span className={MONO}>{d.kernel}</span> },
-          { k: 'Containers', v: num(d.containers.total) },
+          { k: 'Version', v: <span className={MONO}>{c.version}</span> },
+          { k: 'On for', v: duration(c.uptimeSecs) },
           {
-            k: 'Failed units',
-            // Healthy is a quiet word; only a fault takes colour.
+            k: 'Claude',
             v:
-              d.failedUnits === null ? (
-                DASH
-              ) : d.failedUnits > 0 ? (
-                <span className="text-danger-ink">{num(d.failedUnits)}</span>
-              ) : (
-                <span className="text-muted-foreground">none</span>
-              ),
+              c.claude === null
+                ? DASH
+                : !c.claude.wanted
+                  ? 'Off here'
+                  : c.claude.reporting
+                    ? word(c.claude.state ?? 'answers')
+                    : 'Does not answer',
           },
+          { k: 'What it reports', v: word(c.telemetry) },
+          { k: 'Runs as', v: `${word(c.mode)}, API ${String(c.api)}` },
         ]}
       />
-      {d.containers.down.length > 0 && (
-        // Named, not counted — "3 containers down" makes you go hunting.
-        <p className={cn(CAPTION, 'text-danger-ink')}>
-          Not answering: {d.containers.down.join(', ')}
-        </p>
+      {c.capabilities.length > 0 && (
+        <details className="mt-3 text-ui">
+          <summary className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
+            <Bot aria-hidden="true" className="size-4" />
+            {`${num(c.capabilities.length)} things it can do`}
+          </summary>
+          <p className={`m-0 mt-2 ${MONO} text-muted-foreground wrap-anywhere`}>
+            {c.capabilities.join(', ')}
+          </p>
+        </details>
       )}
-      {!failing && (
-        <p className={FOOT}>
-          No systemd unit on the box is in the failed state: everything that ran either succeeded or
-          is still running. {FAILED_UNITS_NOTE}
-        </p>
-      )}
-    </Board>
+    </Section>
   )
 }
-
-/** What "no failed units" does and does not claim, wherever it is said. */
-const FAILED_UNITS_NOTE = (
-  <>
-    The count is prometheus&rsquo;s and the named list the host snapshot&rsquo;s, which the count
-    can lead by up to ten minutes. Empty is a weaker claim than it sounds: systemd restarts a
-    container that dies, so its unit only fails once the restarts run out, and a container can be up
-    and still not answer. &ldquo;No failed units&rdquo; and &ldquo;every container alive&rdquo; are
-    different questions. The second is the Containers row and its list of who is not answering.
-  </>
-)
-
-/** Drawn only while something has failed: a fault opens the page. */
-function FailedUnitsBoard({ d }: { d: Host }) {
-  return (
-    <Board
-      title={d.failedUnitsList.length === 0 ? 'No failed units' : 'Failed units'}
-      span={12}
-      aside={
-        d.failedUnitsList.length === 0 ? (
-          <Chip tone="ok">none</Chip>
-        ) : (
-          <Chip tone="bad">{num(d.failedUnitsList.length)}</Chip>
-        )
-      }
-    >
-      {d.failedUnitsList.length === 0 ? (
-        <p className={EMPTY}>
-          No systemd unit on the box is in the failed state. Everything that ran either succeeded or
-          is still running.
-        </p>
-      ) : (
-        <ul className={LIST}>
-          {d.failedUnitsList.map((u) => (
-            <li key={u.unit} className={ROW}>
-              <Chip tone="bad">{u.subState ?? 'failed'}</Chip>
-              <span className={cn(ROW_MAIN, MONO)}>{u.unit}</span>
-              <span className={ROW_SIDE}>{u.description ?? ''}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className={FOOT}>Named, from the host snapshot. {FAILED_UNITS_NOTE}</p>
-    </Board>
-  )
-}
-
-function GenerationsBoard({ d }: { d: Host }) {
-  return (
-    <Board
-      title="Generations"
-      span={4}
-      // Beside nothing between the drawer and a laptop: fill the row there.
-      spanMd={12}
-      aside={<span className={NOTE}>{num(d.generations.length)} on disk</span>}
-    >
-      <ul className={LIST}>
-        {[...d.generations]
-          .reverse()
-          // Eight, so the list runs the height of the Controller beside it.
-          .slice(0, 8)
-          .map((g) => (
-            <li key={g.id} className={ROW}>
-              <span className={cn(ROW_MAIN, 'tabular-nums', !g.current && 'text-subdued')}>
-                #{g.id}
-                {g.current && (
-                  <>
-                    {' '}
-                    <Chip tone="ok">current</Chip>
-                  </>
-                )}
-              </span>
-              <span className={ROW_SIDE}>{g.date}</span>
-            </li>
-          ))}
-      </ul>
-      <p className={FOOT}>
-        The rollback path: reboot and pick one from the systemd-boot menu.{' '}
-        <span className={MONO}>configurationLimit = 10</span> bounds that MENU. It does not prune
-        the profile, which is why {num(d.generations.length)} are on disk. They cost store space
-        until a garbage collection runs, and nothing here schedules one.
-      </p>
-    </Board>
-  )
-}
-
-function HostJournalBoard() {
-  return (
-    <LogBoard
-      source={{ unit: 'init.scope' }}
-      title="Host journal"
-      neighbours={[CONTROLLER, ...HOST_READERS, ...ENROLLMENT]}
-      foot={
-        <p className={FOOT}>
-          PID 1&rsquo;s own stream: unit starts, stops and failures for the whole box. Systemd files
-          its &ldquo;Starting&rdquo; and &ldquo;Finished&rdquo; lines here rather than under the
-          unit they are about, which is why a oneshot that succeeded looks silent in its own log and
-          lands in this one.
-        </p>
-      }
-    />
-  )
-}
+const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

@@ -150,6 +150,15 @@ export function ModelDecode({ model, segments }: { model: string; segments: Segm
  * the reading; a decode that guesses is worse than no decode, because the
  * whole point of this is checking a number before spending money on it.
  */
+/** What a person calls a drive: "Seagate IronWolf Pro, 16 TB". */
+export function diskName(model: string | null): string {
+  const s = decodeSeagate(model)
+  if (s === null)
+    return model?.replace(/^(Samsung) SSD /, '$1 ').replace(/ with Heatsink/, ',') ?? 'Disk'
+  const of = (k: string) => s.find((x) => x.key === k)?.label ?? ''
+  return `Seagate ${of('class')}, ${of('capacity')}`
+}
+
 export function decodeSeagate(model: string | null): Segment[] | null {
   if (model === null) return null
   const m = /^ST(\d+)([A-Z]{2})(\d+)(?:-(.+))?$/.exec(model)
