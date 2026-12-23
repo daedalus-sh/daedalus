@@ -710,11 +710,7 @@ fn computer(c: &Computer) -> ComputerVerdict {
     let seen = seconds(&c.last_seen_at);
     let (status, says, since) = match c.connected {
         Some(true) => (Status::Fine, "Connected.", None),
-        Some(false) if sleeps => (
-            Status::Fine,
-            "Asleep or off.",
-            seen,
-        ),
+        Some(false) if sleeps => (Status::Fine, "Asleep or off.", seen),
         Some(false) => (
             Status::Attention,
             "It should be connected, and is not.",

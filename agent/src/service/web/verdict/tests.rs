@@ -397,11 +397,7 @@ fn a_computer_that_may_sleep_is_fine_and_says_so() {
     assert_eq!(
         said,
         [
-            (
-                "laptop",
-                Status::Fine,
-                "Asleep or off."
-            ),
+            ("laptop", Status::Fine, "Asleep or off."),
             (
                 "desk",
                 Status::Attention,

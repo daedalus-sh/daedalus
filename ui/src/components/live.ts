@@ -9,25 +9,35 @@ export type Live<T> = { value: T | null; failed: boolean }
  * A read several parts of a page share: asked once for all of them, again every `ms` and when the
  * server is back. A failed read keeps the last answer.
  */
-export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
+export function shared<T>(read: () => Promise<T>, ms: number) {
   let now: Live<T> = { value: null, failed: false }
   let asked = 0
   let asking: Promise<void> | undefined
+  let late = false
   const listeners = new Set<() => void>()
   const say = (next: Live<T>) => {
     now = next
     for (const l of listeners) l()
   }
   const ask = (again: boolean): Promise<void> => {
-    if (asking === undefined && !again && Date.now() - asked < ms * 0.9) return Promise.resolve()
+    if (asking !== undefined) {
+      // It began before the server was back, and may end with the old connection.
+      late ||= again
+      return asking
+    }
+    if (!again && Date.now() - asked < ms * 0.9) return Promise.resolve()
     asked = Date.now()
-    asking ??= read()
+    asking = read()
       .then(
         (value) => say({ value, failed: false }),
         () => say({ ...now, failed: true }),
       )
       .finally(() => {
         asking = undefined
+        if (late) {
+          late = false
+          void ask(true)
+        }
       })
     return asking
   }
@@ -37,6 +47,12 @@ export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
       listeners.delete(l)
     }
   }
+  return { ask, subscribe, now: () => now }
+}
+
+/** That read as a hook, for every part that shows it. */
+export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
+  const { ask, subscribe, now } = shared(read, ms)
   let returned = 0
   return () => {
     const { returns } = useLink()
@@ -46,10 +62,6 @@ export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
       void ask(back)
     }, [returns])
     usePoll(() => ask(false), ms, true)
-    return useSyncExternalStore(
-      subscribe,
-      () => now,
-      () => now,
-    )
+    return useSyncExternalStore(subscribe, now, now)
   }
 }

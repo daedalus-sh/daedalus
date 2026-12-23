@@ -103,12 +103,12 @@ struct PageShellTests {
         _ = try await say(#"{"do":"bootstrap"}"#)
         box.answer = ("application/json", Data(#"{"value":"the apps"}"#.utf8))
         _ = try await say(act("apps.list", kept: false))
-        _ = try await say(act("health.snapshot", kept: false))
+        _ = try await say(act("apps.variable_reveal", kept: false))
         box.answer = nil
         let asked = box.asked.count
         let kept = try #require(try await say(act("apps.list", kept: true)))
         #expect(kept.contains("the apps") && kept.contains("asOf"))
-        #expect(try await say(act("health.snapshot", kept: true)) == "null", "not one to keep")
+        #expect(try await say(act("apps.variable_reveal", kept: true)) == "null", "not one to keep")
         #expect(try await say(#"{"do":"bootstrap","kept":true}"#)?.contains("one Owner") == true)
         #expect(box.asked.count == asked, "a kept answer asks nobody")
         #expect(try await say(act("apps.list", kept: false))?.contains("\"trouble\":\"offline\"") == true)
