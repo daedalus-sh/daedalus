@@ -97,7 +97,7 @@ function ThreadRow({ t }: { t: T3Thread }) {
       <span className="flex min-w-0 flex-col">
         <span className={CELL_NAME}>{t.title === '' ? 'Untitled thread' : t.title}</span>
         <span className={CELL_SUB}>{t.project ?? 'no project'}</span>
-        {t.error !== null && <span className="truncate text-[0.75rem] text-danger">{t.error}</span>}
+        {t.error !== null && <span className="truncate text-note text-danger-ink">{t.error}</span>}
       </span>
       <span className="flex">
         <StateCell t={t} />

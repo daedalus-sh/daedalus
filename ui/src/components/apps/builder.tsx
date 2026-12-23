@@ -82,7 +82,7 @@ function ToolchainBoard({ d }: { d: Builder }) {
               <span className="min-w-0 flex-auto">
                 <span className={cn(MONO, 'block text-foreground')}>{m.app}</span>
                 {!d.toolchain.apps.includes(m.app) && (
-                  <span className="block text-[0.72rem] text-muted-foreground">
+                  <span className="block text-note text-muted-foreground">
                     no app of that name: inert
                   </span>
                 )}

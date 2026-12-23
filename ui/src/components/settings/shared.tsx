@@ -25,26 +25,26 @@ import { Chip } from '../viz'
    against 0.73rem and 0.86em) and, for the note, a step darker — `--text-muted`
    sits nearer the body ink than `--muted-foreground` does in the light theme. */
 
-export const MONO = 'font-mono text-[0.8125rem] [overflow-wrap:anywhere]'
+export const MONO = 'font-mono text-ui [overflow-wrap:anywhere]'
 
 /** A tab's column of sections: 40px between one section and the next. */
 export const SECTIONS = 'flex flex-col gap-10'
 
 /** The sentence under a section: what the rows above it mean, or what to do. Folds behind the ⓘ. */
-export const NOTE = 'explain m-0 max-w-[72ch] text-[0.8rem] leading-relaxed text-subdued'
+export const NOTE = 'explain m-0 max-w-[72ch] text-ui leading-relaxed text-subdued'
 
 /**
  * NOTE's look without the `explain` marker: a state or an instruction, always
  * visible. Prose that explains folds; a result ("Saved."), a failure, a
  * warning or the one instruction a form needs does not.
  */
-export const NOTE_SHOWN = 'm-0 max-w-[72ch] text-[0.8rem] leading-relaxed text-subdued'
+export const NOTE_SHOWN = 'm-0 max-w-[72ch] text-ui leading-relaxed text-subdued'
 
 /** The quieter line under a value: when it was read, what it was, what it needs. */
-export const ASIDE = 'text-[0.75rem] text-muted-foreground'
+export const ASIDE = 'text-note text-muted-foreground'
 
 /** ASIDE for a line that only explains a control: folded behind the section's ⓘ with the rest. */
-export const HINT = `explain ${ASIDE} max-w-[64ch] leading-[1.5]`
+export const HINT = `explain ${ASIDE} max-w-[64ch]`
 
 /**
  * The one height of a field in a settings row: Input, Picker trigger and the
@@ -52,7 +52,7 @@ export const HINT = `explain ${ASIDE} max-w-[64ch] leading-[1.5]`
  * padded auto height and a fixed 36px); the `data-[size=default]` half is the
  * trigger's own size rule, which a bare `h-8` does not outrank.
  */
-export const CONTROL_H = 'h-8 py-0 data-[size=default]:h-8 placeholder:text-muted-foreground/60'
+export const CONTROL_H = 'h-8 py-0 data-[size=default]:h-8 placeholder:text-muted-foreground'
 
 /**
  * The inner tile a disclosed form, an armed confirm or a sub-list sits in
@@ -60,7 +60,7 @@ export const CONTROL_H = 'h-8 py-0 data-[size=default]:h-8 placeholder:text-mute
  * inside a bordered panel is one frame too many) — one radius step inside
  * the panel's 16px, so it reads as part of it and not as a second card.
  */
-export const INSET = 'flex flex-col gap-3 rounded-xl bg-foreground/[0.035] p-4'
+export const INSET = 'flex flex-col gap-3 rounded-xl bg-raised p-4'
 
 /** A section's panel: the house table's frame, so a form and a list share one surface. */
 const FRAME = cn(TABLE, 'flex flex-col')
@@ -116,8 +116,8 @@ export function Rows({
             framed ? 'py-3.5' : 'py-2.5 first:pt-0 last:pb-0',
           )}
         >
-          <dt className="text-[0.8125rem] text-muted-foreground">{r.k}</dt>
-          <dd className="m-0 min-w-0 text-[0.8125rem] [overflow-wrap:anywhere]">{r.v}</dd>
+          <dt className="text-ui text-muted-foreground">{r.k}</dt>
+          <dd className="m-0 min-w-0 text-ui [overflow-wrap:anywhere]">{r.v}</dd>
         </div>
       ))}
     </dl>
@@ -180,7 +180,7 @@ export function Section({
   return (
     <section id={id} className="group/section flex min-w-0 scroll-mt-6 flex-col">
       <header className="mb-3 flex min-w-0 flex-col gap-1">
-        <h2 className="m-0 flex min-h-6 min-w-0 items-center gap-2 text-[0.875rem] text-foreground leading-tight [font-weight:600]">
+        <h2 className="m-0 flex min-h-6 min-w-0 items-center gap-2 text-ui text-foreground leading-tight font-semibold">
           {typeof icon === 'string' ? (
             <img
               src={icon}
@@ -200,19 +200,19 @@ export function Section({
           <span className="min-w-0 truncate">{title}</span>
           <ExplainToggle className="-my-1 hidden opacity-0 group-hover/section:opacity-100 group-has-[.explain]/section:inline-flex" />
           {aside !== undefined && (
-            <span className="ml-auto inline-flex flex-none items-center gap-2 text-[0.75rem] text-muted-foreground [font-weight:400] max-[40rem]:hidden">
+            <span className="ml-auto inline-flex flex-none items-center gap-2 text-note text-muted-foreground font-normal max-[40rem]:hidden">
               {aside}
             </span>
           )}
         </h2>
         {description !== undefined && (
-          <div className="max-w-[640px] text-[0.8rem] text-muted-foreground leading-relaxed">
+          <div className="max-w-[640px] text-ui text-muted-foreground leading-relaxed">
             {description}
           </div>
         )}
         {/* On a phone the reading drops under the title instead of crowding it. */}
         {aside !== undefined && (
-          <div className="hidden items-center gap-2 text-[0.75rem] text-muted-foreground max-[40rem]:flex">
+          <div className="hidden items-center gap-2 text-note text-muted-foreground max-[40rem]:flex">
             {aside}
           </div>
         )}
@@ -251,7 +251,7 @@ export function Pending({ className }: { className?: string }) {
 }
 
 export function Unset({ label = 'not set' }: { label?: ReactNode }) {
-  return <span className="text-[0.8rem] text-muted-foreground">{label}</span>
+  return <span className="text-ui text-muted-foreground">{label}</span>
 }
 
 export function ExtLink({ href, children }: { href: string; children?: ReactNode }) {
@@ -276,10 +276,10 @@ export function Commit({ rev, subject, at }: { rev: string; subject?: string; at
     <Stack>
       <Mono>{rev.slice(0, 10)}</Mono>
       {subject !== undefined && subject !== '' && (
-        <span className="text-[0.78rem] text-subdued [overflow-wrap:anywhere]">{subject}</span>
+        <span className="text-note text-subdued [overflow-wrap:anywhere]">{subject}</span>
       )}
       {at !== undefined && at !== '' && (
-        <span className="whitespace-nowrap text-[0.75rem] text-muted-foreground">
+        <span className="whitespace-nowrap text-note text-muted-foreground">
           {<When at={at} />}
         </span>
       )}
@@ -310,7 +310,7 @@ export function SourceNote({
   return (
     <p
       className={cn(
-        'm-0 -mt-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.75rem] text-muted-foreground',
+        'm-0 -mt-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-muted-foreground',
       )}
     >
       {meta.error !== null ? (
@@ -331,7 +331,7 @@ export function SourceNote({
         <>
           {meta.stale && <Chip tone="warn">stale</Chip>}
           <span>
-            From <Mono className="text-[0.75rem]">{file}</Mono>, written by {producer}
+            From <Mono className="text-note">{file}</Mono>, written by {producer}
             {meta.generatedAt !== null && (
               <>
                 {' '}
@@ -352,9 +352,9 @@ export function SourceNote({
    that looked slightly different from the one beside it would read as a
    different kind of thing. */
 
-export const ERROR_NOTE = 'm-0 text-[0.78rem] text-destructive'
-export const FIELD_LABEL = 'font-medium text-[0.8rem]'
-export const PANEL = 'flex flex-col gap-2 rounded-[9px] border border-subtle p-3'
+export const ERROR_NOTE = 'm-0 text-note text-danger-ink'
+export const FIELD_LABEL = 'font-medium text-ui'
+export const PANEL = 'flex flex-col gap-2 rounded-lg border border-subtle p-3'
 
 /** An armed two-step's box (`ArmedConfirm`) on a settings tab. */
 export const ARMED_PANEL = 'flex flex-col gap-3 rounded-md border border-subtle p-3'
@@ -364,7 +364,7 @@ export function Bad({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2">
       <Chip tone="bad">failing</Chip>
-      <span className="text-[0.78rem] text-subdued">{children}</span>
+      <span className="text-note text-subdued">{children}</span>
     </span>
   )
 }

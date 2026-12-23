@@ -130,8 +130,8 @@ function WhatARunnerHereWouldTakeBoard({ f }: { f: MinutesFacts }) {
       {d.saving.length === 0 ? (
         <p className={CAPTION}>No hosted job in the window.</p>
       ) : (
-        <ul className="m-0 list-none p-0 text-[0.8rem]">
-          <li className={cn(TAKE_GRID, 'pb-1.5 text-[0.72rem] text-muted-foreground')}>
+        <ul className="m-0 list-none p-0 text-ui">
+          <li className={cn(TAKE_GRID, 'pb-1.5 text-note text-muted-foreground')}>
             <span>Jobs that could move</span>
             <span className="text-right">Jobs</span>
             <span className="text-right">Wall min</span>
@@ -189,9 +189,7 @@ const REPO_GRID =
 /** A zero recedes to a dash, so the minutes that exist are what the eye finds. */
 function Minutes({ n, className }: { n: number; className?: string }) {
   return (
-    <span
-      className={cn(CELL_QUIET, 'text-right', n === 0 && 'text-muted-foreground/50', className)}
-    >
+    <span className={cn(CELL_QUIET, 'text-right', n === 0 && 'text-muted-foreground', className)}>
       {n === 0 ? DASH : num(n)}
     </span>
   )
@@ -229,7 +227,7 @@ function ByRepositoryTable({ f }: { f: MinutesFacts }) {
                 {r.repo}
               </Ext>
               {/* On a phone the per-image minutes are this second line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[38rem]/table:block">
+              <span className="hidden text-note text-muted-foreground tabular-nums @max-[38rem]/table:block">
                 {[
                   r.raw.linux > 0 && `Linux ${num(r.raw.linux)}`,
                   r.raw.windows > 0 && `Win ${num(r.raw.windows)}`,
@@ -243,7 +241,7 @@ function ByRepositoryTable({ f }: { f: MinutesFacts }) {
             <span
               className={cn(
                 'text-right tabular-nums',
-                r.billed > 0 ? 'text-foreground [font-weight:560]' : 'text-muted-foreground/50',
+                r.billed > 0 ? 'text-foreground font-semibold' : 'text-muted-foreground',
               )}
             >
               {r.billed > 0 ? num(r.billed) : DASH}
@@ -289,7 +287,7 @@ function CostPerWorkflowTable({ f }: { f: MinutesFacts }) {
           <li key={w.label} className={cn(WF_COST_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col">
               <span className="text-foreground [overflow-wrap:anywhere]">{w.label}</span>
-              <span className="hidden truncate text-[0.75rem] text-muted-foreground @max-[38rem]/table:block">
+              <span className="hidden truncate text-note text-muted-foreground @max-[38rem]/table:block">
                 {w.topJob === null ? DASH : `${w.topJob} · ${num(w.topJobBilled)}`}
               </span>
             </span>

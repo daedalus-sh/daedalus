@@ -21,7 +21,7 @@ import type { Mailbox, MailMessage, MailSender } from '../data/bridge'
 // rows keep one height and the columns one width.
 
 /** No figure: a quiet dash, so a blank cell never reads as a rendering fault. */
-const NONE = <span className="text-muted-foreground/50">{DASH}</span>
+const NONE = <span className="text-muted-foreground">{DASH}</span>
 
 /**
  * Sender, address, then the count with its bar. On a phone the address drops
@@ -35,7 +35,7 @@ const SENDER_GRID = cn(
 
 /** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
 const BAR =
-  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-foreground/[0.08] @max-[40rem]/table:hidden'
+  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-raised @max-[40rem]/table:hidden'
 const BAR_FILL =
   'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
@@ -69,10 +69,7 @@ function SenderRow({ s, max }: { s: MailSender; max: number }) {
     <li className={cn(SENDER_GRID, TABLE_ROW)}>
       <span className="min-w-0">
         <span
-          className={cn(
-            'block truncate text-[0.8125rem] text-foreground',
-            !named && 'font-mono text-[0.76rem]',
-          )}
+          className={cn('block truncate text-ui text-foreground', !named && 'font-mono text-note')}
           title={named ? s.name : s.address}
         >
           {named ? s.name : s.address}
@@ -80,7 +77,7 @@ function SenderRow({ s, max }: { s: MailSender; max: number }) {
         {/* On a phone the address is this line. */}
         {named && (
           <span
-            className="hidden truncate font-mono text-[0.7rem] text-muted-foreground @max-[40rem]/table:block"
+            className="hidden truncate font-mono text-axis text-muted-foreground @max-[40rem]/table:block"
             title={s.address}
           >
             {s.address}
@@ -97,7 +94,7 @@ function SenderRow({ s, max }: { s: MailSender; max: number }) {
             style={{ width: `${String(Math.max(1.5, (s.count / max) * 100))}%` }}
           />
         </span>
-        <span className="w-10 flex-none text-right text-[0.8125rem] text-foreground tabular-nums @max-[40rem]/table:w-auto">
+        <span className="w-10 flex-none text-right text-ui text-foreground tabular-nums @max-[40rem]/table:w-auto">
           {num(s.count)}
         </span>
       </span>
@@ -151,14 +148,14 @@ function Message({ msg }: { msg: MailMessage }) {
       <span className={cn(CELL_QUIET, 'wide whitespace-nowrap')}>
         <LocalTime at={msg.date} opts={DAY_TIME} />
       </span>
-      <span className="wide min-w-0 truncate text-[0.8rem]" title={msg.fromAddress}>
+      <span className="wide min-w-0 truncate text-ui" title={msg.fromAddress}>
         {from}
       </span>
       <span className="min-w-0">
         <span
           className={cn(
-            'block truncate text-[0.8125rem]',
-            msg.unread ? 'text-foreground [font-weight:600]' : 'text-subdued',
+            'block truncate text-ui',
+            msg.unread ? 'text-foreground font-semibold' : 'text-subdued',
             msg.subject === '' && 'text-muted-foreground',
           )}
           title={subject}

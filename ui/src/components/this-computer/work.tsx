@@ -110,7 +110,7 @@ function Runners({ d }: { d: Dashboard }) {
   const wrong = r.release === 'failed' ? r.release_message : r.blocked
   return (
     <Board title="Runners" aside={`${num(r.runs.filter(live).length)} of ${num(r.slots)} running`}>
-      {wrong !== null && <p className={`${CAPTION} text-danger`}>{wrong}</p>}
+      {wrong !== null && <p className={`${CAPTION} text-danger-ink`}>{wrong}</p>}
       {r.runs.length === 0 ? (
         <p className={EMPTY}>No jobs yet. GitHub hands them to this computer.</p>
       ) : (
@@ -119,7 +119,7 @@ function Runners({ d }: { d: Dashboard }) {
             <li key={run.name + run.started_at} className={`${ROW} flex-wrap`}>
               <span className={ROW_MAIN}>{run.job ?? run.name}</span>
               <Chip tone={RUN[run.phase][0]}>{RUN[run.phase][1]}</Chip>
-              <span className="w-full text-[0.75rem] text-muted-foreground">
+              <span className="w-full text-note text-muted-foreground">
                 {run.repo} ·{' '}
                 {live(run) ? (
                   `${run.step ?? 'starting'} · ${pct(run.cpu_percent)} · ${bytes(run.memory_bytes)}`
@@ -130,7 +130,7 @@ function Runners({ d }: { d: Dashboard }) {
                 )}
               </span>
               {live(run) && run.log_tail.length > 0 && (
-                <pre className="m-0 max-h-40 w-full overflow-auto rounded-lg bg-foreground/[0.035] p-3 font-mono text-[0.7rem]">
+                <pre className="m-0 max-h-40 w-full overflow-auto rounded-lg bg-raised p-3 font-mono text-axis">
                   {run.log_tail.slice(-8).join('\n')}
                 </pre>
               )}
@@ -163,7 +163,7 @@ function Models({ d }: { d: Dashboard }) {
       title={plain(p.kind)}
       aside={<Chip tone={!p.running ? 'muted' : p.healthy ? 'ok' : 'warn'}>{state}</Chip>}
     >
-      {p.error !== null && <p className={`${CAPTION} text-danger`}>{p.error}</p>}
+      {p.error !== null && <p className={`${CAPTION} text-danger-ink`}>{p.error}</p>}
       {busy !== null && (
         <p className={CAPTION}>
           {plain(busy.phase)}. {busy.message}

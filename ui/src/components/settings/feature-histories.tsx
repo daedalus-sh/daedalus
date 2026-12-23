@@ -24,7 +24,7 @@ function HistoryRow({ kept }: { kept: Kept }) {
       <span className="ml-auto flex items-center gap-1">
         {asking ? (
           <>
-            <span className="text-[0.8rem] text-danger">All of it, for good?</span>
+            <span className="text-ui text-danger-ink">All of it, for good?</span>
             <Button size="sm" variant="destructive" disabled={busy} onClick={forget}>
               Delete
             </Button>
@@ -43,7 +43,7 @@ function HistoryRow({ kept }: { kept: Kept }) {
           </Button>
         )}
       </span>
-      {error !== null && <span className="w-full text-danger">{error}</span>}
+      {error !== null && <span className="w-full text-danger-ink">{error}</span>}
     </li>
   )
 }

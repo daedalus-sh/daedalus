@@ -121,10 +121,10 @@ function WorkflowsTable({ repos }: { repos: Workflows['repos'] }) {
             <li className={cn(TABLE_ROW, 'flex flex-wrap items-center gap-x-4 gap-y-1 px-5')}>
               {listed.map((r) => (
                 <span key={r.repo} title={readNote(r)}>
-                  <Ext href={`${r.url}/actions`} className="text-[0.8rem] text-subdued">
+                  <Ext href={`${r.url}/actions`} className="text-ui text-subdued">
                     {r.repo}
                   </Ext>
-                  <span className="ml-1 text-[0.72rem] text-muted-foreground">{r.kind}</span>
+                  <span className="ml-1 text-note text-muted-foreground">{r.kind}</span>
                 </span>
               ))}
             </li>
@@ -179,7 +179,7 @@ function RepoGroup({ r }: { r: Workflows['repos'][number] }) {
             {w.lastRun !== null ? (
               <RunChip status={w.lastRun.status} conclusion={w.lastRun.conclusion} />
             ) : (
-              <span className="text-[0.75rem] text-muted-foreground">
+              <span className="text-note text-muted-foreground">
                 {w.state === 'unknown' ? 'no run read' : w.state.replace(/_/g, ' ')}
               </span>
             )}
@@ -188,7 +188,7 @@ function RepoGroup({ r }: { r: Workflows['repos'][number] }) {
             <span className="flex min-w-0 items-baseline gap-2">
               <Ext
                 href={w.url}
-                className="min-w-0 truncate text-foreground [font-weight:560] @max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]"
+                className="min-w-0 truncate text-foreground font-semibold @max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]"
               >
                 {w.name}
               </Ext>
@@ -197,17 +197,17 @@ function RepoGroup({ r }: { r: Workflows['repos'][number] }) {
               </span>
             </span>
             {/* On a phone the state and the tallies are this line. */}
-            <span className="hidden flex-wrap items-center gap-x-2 pt-0.5 text-[0.75rem] text-muted-foreground tabular-nums @max-[38rem]/table:flex">
+            <span className="hidden flex-wrap items-center gap-x-2 pt-0.5 text-note text-muted-foreground tabular-nums @max-[38rem]/table:flex">
               {w.lastRun !== null ? (
                 <RunChip status={w.lastRun.status} conclusion={w.lastRun.conclusion} />
               ) : (
                 <span>{w.state === 'unknown' ? 'no run read' : w.state.replace(/_/g, ' ')}</span>
               )}
               {w.runs > 0 && <span>· {num(w.runs)} runs</span>}
-              {w.failed > 0 && <span className="text-danger">· {num(w.failed)} failed</span>}
+              {w.failed > 0 && <span className="text-danger-ink">· {num(w.failed)} failed</span>}
               {w.runs > 0 && <span>· median {took(w.p50)}</span>}
             </span>
-            <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0 text-[0.75rem] text-muted-foreground">
+            <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0 text-note text-muted-foreground">
               <span>
                 on {w.triggers.length === 0 ? 'unknown' : w.triggers.map(triggerWord).join(', ')}
                 {w.schedules.length > 0 && ` (${w.schedules.join('; ')})`}
@@ -229,7 +229,7 @@ function RepoGroup({ r }: { r: Workflows['repos'][number] }) {
           <span
             className={cn(
               'tally text-right tabular-nums',
-              w.failed > 0 ? 'text-danger [font-weight:560]' : CELL_QUIET,
+              w.failed > 0 ? 'text-danger-ink font-semibold' : CELL_QUIET,
             )}
           >
             {w.failed > 0 ? num(w.failed) : DASH}

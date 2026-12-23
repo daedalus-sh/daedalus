@@ -65,7 +65,7 @@ function ReachRow({
           {next === 'public' ? 'Make public' : 'Home only'}
         </Button>
       )}
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }
@@ -125,7 +125,7 @@ export function NetworkSections({
   if (net === null) return <>{addresses}</>
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Network sections" className="flex gap-4 text-[0.85rem]">
+      <nav aria-label="Network sections" className="flex gap-4 text-ui">
         {SECTION_LINKS.map((s) => (
           <Link
             key={s.label}

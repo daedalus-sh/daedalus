@@ -89,7 +89,7 @@ function Row({ g }: { g: BridgeLogGroup }) {
       <span className="flex min-w-0 flex-col gap-0.5 py-1">
         <span
           className={cn(
-            'text-[0.8125rem] [overflow-wrap:break-word]',
+            'text-ui [overflow-wrap:break-word]',
             quiet ? 'text-muted-foreground' : 'text-foreground',
           )}
         >
@@ -100,7 +100,7 @@ function Row({ g }: { g: BridgeLogGroup }) {
           </span>
         </span>
         {g.detail !== null && (
-          <span className="font-mono text-[0.72rem] text-muted-foreground [overflow-wrap:break-word]">
+          <span className="font-mono text-note text-muted-foreground [overflow-wrap:break-word]">
             {g.detail}
           </span>
         )}

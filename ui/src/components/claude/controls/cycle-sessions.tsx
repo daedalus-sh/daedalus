@@ -136,7 +136,7 @@ export function CycleSessionsControl({
 
   return (
     <div className={RESTART}>
-      {error !== null && <p className={cn(RESTART_STATE, 'text-danger')}>{error}</p>}
+      {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"

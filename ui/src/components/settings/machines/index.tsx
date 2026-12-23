@@ -136,7 +136,7 @@ export function Machines({ d }: { d: MachinesData }) {
             k: r.operation,
             v: (
               <span className="inline-flex flex-col items-start gap-1">
-                <span className="text-[0.78rem]">
+                <span className="text-note">
                   {nameOf(d, r.target)}: may or may not have run: re-issue if needed
                 </span>
                 <span className={ASIDE}>
@@ -184,7 +184,7 @@ export function Machines({ d }: { d: MachinesData }) {
                       <span className={ASIDE}>not sent since this process started</span>
                     ) : sync.error !== null ? (
                       <span className="inline-flex flex-col items-start gap-1">
-                        <span className="text-[0.78rem] text-destructive">
+                        <span className="text-note text-danger-ink">
                           not delivered <Ago at={sync.at} />: {sync.error}
                         </span>
                         <span className={ASIDE}>{BACK}</span>
@@ -203,9 +203,7 @@ export function Machines({ d }: { d: MachinesData }) {
                   k: 'State',
                   v: (
                     <span className="inline-flex flex-col items-start gap-1">
-                      <span className="text-[0.78rem] text-destructive">
-                        not reachable: {c.error}
-                      </span>
+                      <span className="text-note text-danger-ink">not reachable: {c.error}</span>
                       <span className={ASIDE}>{BACK}</span>
                     </span>
                   ),

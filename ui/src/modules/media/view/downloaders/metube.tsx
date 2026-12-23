@@ -75,7 +75,7 @@ export function MetubePage({ d }: { d: Downloaders['metube'] }) {
                     className={cn(
                       CELL_QUIET,
                       'first-letter:uppercase',
-                      r.status !== 'finished' && 'text-danger',
+                      r.status !== 'finished' && 'text-danger-ink',
                     )}
                   >
                     {r.status}

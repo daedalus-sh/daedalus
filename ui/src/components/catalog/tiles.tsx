@@ -12,7 +12,7 @@ import { CELL_QUIET } from '../table'
 // The catalog's three preview tiles: what installing an entry takes, what
 // removing it keeps, and what a package changes in its members (wave 6.6.6).
 
-const TILE = 'flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-[0.8rem]'
+const TILE = 'flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-ui'
 
 export function needWords(n: CatalogNeed): string {
   const what = n.kind === 'capability' ? `a machine offering ${n.target}` : n.target
@@ -35,7 +35,7 @@ export function InstallTile({ shelf, switches }: { shelf: Shelf; switches: Modul
         )}
       </span>
       {p.unmet.length > 0 && (
-        <span className="text-danger">
+        <span className="text-danger-ink">
           Refused: it cannot run without {p.unmet.map(needWords).join(', ')}. Install or switch that
           on first.
         </span>
@@ -80,7 +80,7 @@ export function RemoveTile({ id, catalog }: { id: string; catalog: Catalog }) {
         {keepsData(p.retained) && '. Installing it again finds them where they were.'}
       </span>
       {p.blocking.length > 0 && (
-        <span className="text-danger">
+        <span className="text-danger-ink">
           Refused: {p.blocking.map((d) => d.name).join(', ')} cannot run without it. Remove those
           first, or keep this.
         </span>

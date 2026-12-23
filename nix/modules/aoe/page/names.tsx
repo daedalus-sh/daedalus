@@ -83,7 +83,7 @@ function NameRow({ u, seen }: { u: Unnamed; seen: string | null }) {
           Save
         </Button>
       </form>
-      {error !== null && <p className={cn(NOTE, 'm-0 text-danger')}>{error}</p>}
+      {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}
     </li>
   )
 }

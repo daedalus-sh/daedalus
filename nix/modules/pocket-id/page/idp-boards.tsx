@@ -175,7 +175,7 @@ export function DeclaredSection({ d }: { d: IdpData }) {
               />
               {g.rows.map((c) => (
                 <li key={c.id} className={cn(DECLARED_GRID, TABLE_ROW)}>
-                  <span className="truncate text-[0.84rem] text-foreground">{c.name}</span>
+                  <span className="truncate text-ui text-foreground">{c.name}</span>
                   <span
                     className={cn(
                       CELL_MONO,

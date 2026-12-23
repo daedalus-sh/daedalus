@@ -209,7 +209,7 @@ function WorkflowsBoard({ f }: { f: N8nFacts }) {
               max={flows[0]?.runs ?? 1}
               meta={
                 f.runs === 0 ? (
-                  <span className="text-danger">nothing in {total.days} days</span>
+                  <span className="text-danger-ink">nothing in {total.days} days</span>
                 ) : (
                   <>
                     {f.medianMs !== null && <span>{ms(f.medianMs)}</span>}
@@ -217,7 +217,9 @@ function WorkflowsBoard({ f }: { f: N8nFacts }) {
                         latency formatter tops out at minutes — a daily
                         schedule read "1440m 0s". */}
                     {f.everyMs !== null && <span>every {until(f.everyMs / 1000)}</span>}
-                    {f.failed > 0 && <span className="text-danger">{num(f.failed)} failed</span>}
+                    {f.failed > 0 && (
+                      <span className="text-danger-ink">{num(f.failed)} failed</span>
+                    )}
                     <span>{f.ago}</span>
                   </>
                 )

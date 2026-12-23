@@ -161,7 +161,7 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
             ]}
           />
           <div className="flex flex-col gap-1.5">
-            <span className="text-[0.72rem] text-muted-foreground">Models reached</span>
+            <span className="text-note text-muted-foreground">Models reached</span>
             {c.models.length === 0 ? (
               <span className={cn(CELL_MONO, 'truncate')}>{DASH}</span>
             ) : (
@@ -336,7 +336,7 @@ function JobsBoard({ data }: { data: HermesAgentData }) {
                 className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-hairline border-t py-2 first:border-t-0 first:pt-0"
               >
                 <span className={cn(MONO, 'min-w-0 text-foreground')}>{j.unit}</span>
-                <span className="flex items-center gap-2 text-[0.78rem] text-muted-foreground tabular-nums">
+                <span className="flex items-center gap-2 text-note text-muted-foreground tabular-nums">
                   {j.lastRunAgo === null ? (
                     'not run since boot'
                   ) : (

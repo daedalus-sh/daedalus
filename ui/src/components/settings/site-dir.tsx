@@ -27,7 +27,7 @@ function SourceControl({ dir, site }: { dir: SiteDir; site: SiteState | null }) 
 
   return (
     <Band>
-      <p className="m-0 max-w-[72ch] text-[0.8125rem] leading-[1.55]">
+      <p className="m-0 max-w-[72ch] text-ui">
         {!dir.exists ? (
           <>
             The directory does not exist yet. Writing it for the first time creates it inside the
@@ -67,7 +67,7 @@ function SourceControl({ dir, site }: { dir: SiteDir; site: SiteState | null }) 
       </p>
 
       {versioned && dir.inThisRepo && (
-        <label className="flex items-center gap-3 text-[0.82rem]" htmlFor="site-commit">
+        <label className="flex items-center gap-3 text-ui" htmlFor="site-commit">
           <Switch
             id="site-commit"
             checked={commit}

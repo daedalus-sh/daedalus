@@ -10,13 +10,11 @@ import type { Part } from '../lib/hardware/catalog'
    the rest use `PartHead`. */
 export const PART = 'flex min-h-10 items-center gap-3.5 pb-1'
 export const PART_ID = 'flex min-w-0 flex-auto flex-col items-start gap-1'
-export const PART_NAME =
-  'text-[0.95rem] text-foreground tracking-[-0.01em] [font-weight:550] wrap-anywhere'
-export const PART_DETAIL = 'text-[0.75rem] text-muted-foreground leading-[1.45]'
+export const PART_NAME = 'text-body text-foreground font-semibold wrap-anywhere'
+export const PART_DETAIL = 'text-note text-muted-foreground'
 
 /** What SMART calls a drive — the string you would type into a shop. */
-export const DISK_MODEL =
-  'text-[0.95rem] text-foreground tracking-[-0.01em] [font-weight:550] wrap-anywhere'
+export const DISK_MODEL = 'text-body text-foreground font-semibold wrap-anywhere'
 
 /** A part's photo and name, for the panels that have artwork. */
 export function PartHead({ part }: { part: Part }) {

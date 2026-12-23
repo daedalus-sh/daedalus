@@ -65,7 +65,7 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
           })
         }}
       >
-        <label htmlFor={field} className="text-[0.8125rem] text-muted-foreground">
+        <label htmlFor={field} className="text-ui text-muted-foreground">
           What the box gave you
         </label>
         <Input
@@ -78,7 +78,7 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
           onChange={(e) => setText(e.target.value)}
         />
         {c.platform !== 'windows' && text.trim().startsWith('daedalus://') && (
-          <label htmlFor={away} className="flex items-center gap-3 text-[0.8125rem]">
+          <label htmlFor={away} className="flex items-center gap-3 text-ui">
             <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
             Reach the box away from home too
           </label>

@@ -34,7 +34,7 @@ export function ShownOnce({
         get the next one).
       </p>
       <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-raised px-3.5 py-3">
-        <code className="min-w-0 flex-1 select-all font-mono text-[0.85rem] [overflow-wrap:anywhere]">
+        <code className="min-w-0 flex-1 select-all font-mono text-ui [overflow-wrap:anywhere]">
           {value}
         </code>
         <Button variant="outline" size="sm" onClick={copy} aria-label="Copy the recovery key">

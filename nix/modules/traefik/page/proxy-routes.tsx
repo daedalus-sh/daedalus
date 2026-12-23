@@ -104,10 +104,10 @@ export function PublishedTable({
       </ul>
 
       {/* What each group means: prose, so it folds behind the ⓘ. */}
-      <dl className="explain m-0 grid gap-x-6 gap-y-2 text-[0.78rem] leading-[1.55] text-muted-foreground md:grid-cols-3">
+      <dl className="explain m-0 grid gap-x-6 gap-y-2 text-note text-muted-foreground md:grid-cols-3">
         {groups.map((g) => (
           <div key={g.p}>
-            <dt className="text-subdued [font-weight:560]">{PROTECTION[g.p].title}</dt>
+            <dt className="text-subdued font-semibold">{PROTECTION[g.p].title}</dt>
             <dd className="m-0">{PROTECTION[g.p].note}</dd>
           </div>
         ))}
@@ -119,7 +119,7 @@ export function PublishedTable({
         requests over {d.windowDays} days.
       </p>
       {counts.errors > 0 && (
-        <p className={cn(CAPTION, 'text-warning')}>
+        <p className={cn(CAPTION, 'text-warning-ink')}>
           <b>
             {num(counts.errors)} piece{counts.errors === 1 ? '' : 's'} of configuration failed to
             build.
@@ -141,10 +141,10 @@ function Group({ title, rows, site }: { title: string; rows: ProxyData['routes']
             <span className="flex min-w-0 items-center gap-2">
               {/* The label is what differs between rows; the shared domain recedes,
                 as on the Apps list. */}
-              <span className="min-w-0 truncate font-mono text-[0.76rem] text-foreground [overflow-wrap:anywhere] @max-[40rem]/table:whitespace-normal @max-[40rem]/table:break-all">
+              <span className="min-w-0 truncate font-mono text-note text-foreground [overflow-wrap:anywhere] @max-[40rem]/table:whitespace-normal @max-[40rem]/table:break-all">
                 {stripBaseDomain(site, r.host)}
                 {r.host !== stripBaseDomain(site, r.host) && (
-                  <span className="text-muted-foreground/50">
+                  <span className="text-muted-foreground">
                     {r.host.slice(stripBaseDomain(site, r.host).length)}
                   </span>
                 )}
@@ -153,7 +153,7 @@ function Group({ title, rows, site }: { title: string; rows: ProxyData['routes']
             </span>
             {/* On a phone the other columns are this second line: reach, then
               the middleware — nothing is dropped, it is moved. */}
-            <span className="hidden flex-wrap items-center gap-x-2 text-[0.75rem] text-muted-foreground @max-[40rem]/table:flex">
+            <span className="hidden flex-wrap items-center gap-x-2 text-note text-muted-foreground @max-[40rem]/table:flex">
               <span>{r.remote ? 'Internet' : 'LAN only'}</span>
               {r.via !== null && <span className="font-mono">· {r.via}</span>}
             </span>
@@ -163,7 +163,7 @@ function Group({ title, rows, site }: { title: string; rows: ProxyData['routes']
           <span className="reach">
             {r.remote ? (
               <span
-                className="inline-flex items-center gap-1.5 text-[0.78rem] text-subdued [&>svg]:size-3.5 [&>svg]:opacity-70"
+                className="inline-flex items-center gap-1.5 text-note text-subdued [&>svg]:size-3.5 [&>svg]:opacity-70"
                 title="Also published through the tunnel: the internet can ask"
               >
                 <GlobeIcon aria-hidden="true" />
@@ -174,7 +174,7 @@ function Group({ title, rows, site }: { title: string; rows: ProxyData['routes']
             )}
           </span>
           <span className={cn(CELL_MONO, 'via')} title={r.via ?? undefined}>
-            {r.via ?? <span className="font-sans text-muted-foreground/50">{DASH}</span>}
+            {r.via ?? <span className="font-sans text-muted-foreground">{DASH}</span>}
           </span>
           {/* An em dash is not zero: traefik labels no request counters for
               its own dashboard's router, and a 0 there would read as "nobody

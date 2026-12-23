@@ -31,11 +31,11 @@ const WIDE = '@max-[60rem]/table:hidden'
 const MID = '@max-[38rem]/table:hidden'
 const NUM = cn(CELL_QUIET, 'text-right')
 /** No figure: a quiet dash, so a blank cell never reads as a rendering fault. */
-const NONE = <span className="text-muted-foreground/50">{DASH}</span>
+const NONE = <span className="text-muted-foreground">{DASH}</span>
 
 /** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
 const BAR =
-  'block h-1 min-w-8 @max-[38rem]/table:hidden flex-1 overflow-hidden rounded-full bg-foreground/[0.08]'
+  'block h-1 min-w-8 @max-[38rem]/table:hidden flex-1 overflow-hidden rounded-full bg-raised'
 const BAR_FILL =
   'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
@@ -148,7 +148,7 @@ function CallerRow({ caller, max, today }: { caller: Caller; max: number; today:
             style={{ width: `${String(Math.max(1.5, (caller.requests / max) * 100))}%` }}
           />
         </span>
-        <span className="w-12 flex-none text-right text-[0.8125rem] text-foreground tabular-nums @max-[38rem]/table:w-auto">
+        <span className="w-12 flex-none text-right text-ui text-foreground tabular-nums @max-[38rem]/table:w-auto">
           {num(caller.requests)}
         </span>
       </span>
@@ -156,7 +156,7 @@ function CallerRow({ caller, max, today }: { caller: Caller; max: number; today:
       <span className={cn(NUM, WIDE)}>
         {caller.latencyMs === null ? NONE : ms(caller.latencyMs)}
       </span>
-      <span className={cn(NUM, MID, caller.failed > 0 && 'text-danger')}>
+      <span className={cn(NUM, MID, caller.failed > 0 && 'text-danger-ink')}>
         {caller.failed > 0 ? num(caller.failed) : NONE}
       </span>
       {/* One name and a count. A caller reaching a single model is the norm,

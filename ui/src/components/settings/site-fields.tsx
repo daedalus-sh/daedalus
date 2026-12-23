@@ -35,7 +35,7 @@ const INPUT = cn(INPUT_MONO, 'w-[15rem] min-w-0 max-w-full')
 /** A one-line box or a picker: the same width and the one row height. */
 const BOX = cn(INPUT, CONTROL_H)
 
-const AFFIX = 'font-mono text-[0.8rem] text-muted-foreground'
+const AFFIX = 'font-mono text-ui text-muted-foreground'
 
 function useSiteSave() {
   // `refused` is why the server refused — a type the decoder would not take.
@@ -62,7 +62,7 @@ function Provenance({ edit, field }: { edit: SiteEdit; field: SiteField }) {
       <Chip tone="info">pending</Chip>
       <span className={ASIDE}>
         was{' '}
-        <Mono className="text-[0.75rem] text-muted-foreground">
+        <Mono className="text-note text-muted-foreground">
           {show(getSiteField(edit.committed, field))}
         </Mono>
       </span>
@@ -92,9 +92,7 @@ function Control({
         <Provenance edit={edit} field={field} />
         {saving && <span className={ASIDE}>saving…</span>}
       </div>
-      {error !== null && (
-        <FieldError className="max-w-[24rem] text-[0.75rem] leading-[1.45]">{error}</FieldError>
-      )}
+      {error !== null && <FieldError className="max-w-[24rem] text-note">{error}</FieldError>}
     </Field>
   )
 }
@@ -208,9 +206,7 @@ export function SiteSwitch({
           save({ [field]: v })
         }}
       />
-      <span className={checked ? 'text-[0.8125rem] text-subdued' : ASIDE}>
-        {checked ? 'active' : 'off'}
-      </span>
+      <span className={checked ? 'text-ui text-subdued' : ASIDE}>{checked ? 'active' : 'off'}</span>
     </Control>
   )
 }
@@ -254,7 +250,7 @@ function ListInner({
       <Textarea
         id={id}
         aria-label={label}
-        className={cn(INPUT, 'min-h-0 resize-none py-[0.45rem] leading-[1.5]')}
+        className={cn(INPUT, 'min-h-0 resize-none py-[0.45rem]')}
         value={draft}
         disabled={edit.committed === null}
         aria-invalid={error !== null}

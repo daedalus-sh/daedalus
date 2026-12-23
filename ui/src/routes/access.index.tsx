@@ -45,7 +45,7 @@ function AccountPage() {
               <p className={NOTE_SHOWN}>
                 Signed in as <Mono>{me.username}</Mono>, {me.role}.
               </p>
-              <p className="m-0 text-[0.75rem] text-muted-foreground">
+              <p className="m-0 text-note text-muted-foreground">
                 This session ends in at most <Until at={me.expiresAt * 1000} />, or after{' '}
                 {duration(me.limits.idleSeconds)} unused.
               </p>

@@ -54,8 +54,8 @@ export function FormBoard({ games }: { games: GameListItem[] }) {
             key={g.gameId}
             title={`${g.summary.champion ?? ''} · ${g.summary.result === 'win' ? 'Victory' : 'Defeat'}`}
             className={cn(
-              'size-3.5 rounded-[3px]',
-              g.summary.result === 'win' ? 'bg-(--info)' : 'bg-(--danger) opacity-70',
+              'size-3.5 rounded-sm',
+              g.summary.result === 'win' ? 'bg-chart-1' : 'bg-(--danger) opacity-70',
             )}
           />
         ))}
@@ -139,11 +139,7 @@ export function GamesBoard({ games }: { games: GameListItem[] }) {
               return (
                 <Fragment key={g.gameId}>
                   <tr
-                    className={cn(
-                      TABLE_ROW_DENSE,
-                      'cursor-pointer',
-                      isOpen && 'bg-foreground/[0.03]',
-                    )}
+                    className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
                     onClick={() => void toggle(g.gameId)}
                   >
                     <td>
@@ -183,7 +179,7 @@ export function GamesBoard({ games }: { games: GameListItem[] }) {
                           <span className="flex flex-col items-end leading-tight">
                             <span>{num(s.cs)}</span>
                             {perMin !== null && (
-                              <span className="text-[0.7rem] text-muted-foreground">
+                              <span className="text-axis text-muted-foreground">
                                 {perMin} a min
                               </span>
                             )}

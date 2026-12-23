@@ -32,7 +32,7 @@ export const LIST = 'm-0 flex list-none flex-col p-0'
 /* A wrapping row of two-word verdicts rather than a list: there are a handful,
    and the only thing being compared is whether any of them is not "Good". */
 export const PROVS = 'm-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0'
-export const PROV = 'flex items-center gap-1.5 text-[0.8rem]'
+export const PROV = 'flex items-center gap-1.5 text-ui'
 
 // The switch above a tab of several services, and its dot: the shell's now
 // (components/service-bar.tsx), because a tab whose services are module
@@ -66,7 +66,7 @@ export function HealthChecks({
     <ul className={LIST}>
       {checks.map((c) => (
         <li key={`${c.source}-${c.message}`} className={CHECK_ROW}>
-          <span className="flex min-w-0 items-center gap-2 text-[0.75rem] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-2 text-note text-muted-foreground">
             <span aria-hidden="true" className={cn(CHECK_DOT, CHECK_INK[c.level])} />
             <span className="truncate" title={c.source}>
               {c.source}
@@ -91,7 +91,7 @@ export function HealthChecks({
    for (which subsystem), the message is the part you read once you have found
    it. Below 34rem the two stack. */
 export const CHECK_ROW =
-  'grid grid-cols-[11rem_minmax(0,1fr)] items-baseline gap-3 border-hairline border-t py-2 text-[0.8125rem] first:border-t-0 first:pt-0 max-[34rem]:grid-cols-[minmax(0,1fr)] max-[34rem]:gap-0.5'
+  'grid grid-cols-[11rem_minmax(0,1fr)] items-baseline gap-3 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0 max-[34rem]:grid-cols-[minmax(0,1fr)] max-[34rem]:gap-0.5'
 
 /* Rows divided by hairlines, not a tinted box per row inside the board: the
    level is the dot, two literal strings so the scanner sees them. */
@@ -145,7 +145,7 @@ export const healthFailing = (checks: readonly unknown[], reachable: boolean) =>
   reachable && checks.length > 0
 
 /* Hangs under the head's link row, indented to its text column like the links. */
-const HEALTH_LINE = '-mt-3 mb-6 ml-15 text-[0.75rem] text-muted-foreground max-[44rem]:ml-0'
+const HEALTH_LINE = '-mt-3 mb-6 ml-15 text-note text-muted-foreground max-[44rem]:ml-0'
 
 /* ── a table with a heading ────────────────────────────────────────────────
    The house TableSection (components/table-section.tsx), with the two things
@@ -255,7 +255,7 @@ export function QueueTable({
 
 /** A phone-only second line in a table's first cell: what its hidden columns held. */
 export const PHONE_SUB =
-  'm-0 mt-0.5 hidden text-[0.75rem] text-muted-foreground [overflow-wrap:anywhere] @max-[38rem]/table:block'
+  'm-0 mt-0.5 hidden text-note text-muted-foreground [overflow-wrap:anywhere] @max-[38rem]/table:block'
 /** A name that wraps on a phone instead of truncating: it is what identifies the row. */
 export const WRAP_PHONE =
   '@max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]'

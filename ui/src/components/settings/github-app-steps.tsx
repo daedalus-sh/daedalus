@@ -85,7 +85,7 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
             onChange={(e) => {
               setName(e.target.value)
             }}
-            className="h-9 font-mono md:text-[0.8rem]"
+            className="h-9 font-mono md:text-ui"
           />
         </div>
         <Button type="submit" size="sm" className="h-9" disabled={!canCreate}>

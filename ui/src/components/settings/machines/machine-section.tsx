@@ -55,7 +55,7 @@ export function MachinesHead() {
  * once the table is too narrow to show those columns, so it is said once.
  */
 /** An open machine: a faint well, so its story reads as inside the row and the next row as the next machine. */
-export const OPEN = 'bg-foreground/[0.018]'
+export const OPEN = 'bg-raised'
 
 export type Fact = { k: string; v: ReactNode; wide?: boolean; half?: boolean; narrow?: boolean }
 
@@ -73,8 +73,8 @@ export function Facts({ facts }: { facts: Fact[] }) {
             f.narrow === true && 'hidden @max-[46rem]/table:flex',
           )}
         >
-          <dt className="text-[0.75rem] text-muted-foreground">{f.k}</dt>
-          <dd className="m-0 min-w-0 text-[0.8125rem]">{f.v}</dd>
+          <dt className="text-note text-muted-foreground">{f.k}</dt>
+          <dd className="m-0 min-w-0 text-ui">{f.v}</dd>
         </div>
       ))}
     </dl>
@@ -126,7 +126,7 @@ export function Summary({
     <div
       className={cn(
         MACHINE_GRID,
-        'relative min-h-[3.75rem] py-2.5 text-[0.8125rem]',
+        'relative min-h-[3.75rem] py-2.5 text-ui',
         toggles && TABLE_ROW_LINK,
       )}
     >
@@ -335,11 +335,7 @@ export function PendingRow({
             ? [
                 {
                   k: 'Six digits',
-                  v: (
-                    <span className="font-mono text-[1.5rem] leading-none tracking-wide">
-                      {p.pairing_code}
-                    </span>
-                  ),
+                  v: <span className="font-mono text-section">{p.pairing_code}</span>,
                   wide: true,
                 },
               ]

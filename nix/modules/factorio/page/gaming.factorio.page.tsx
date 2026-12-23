@@ -185,10 +185,7 @@ function FromTheDevsSection({ f }: { f: FactorioFacts }) {
                   href={n.url}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(
-                    TABLE_LINK,
-                    'text-[0.84rem] text-foreground @min-[34rem]/table:truncate',
-                  )}
+                  className={cn(TABLE_LINK, 'text-ui text-foreground @min-[34rem]/table:truncate')}
                   title={
                     n.kind === 'fff' ? 'Friday Facts' : n.kind === 'release' ? 'release' : 'post'
                   }

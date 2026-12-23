@@ -14,7 +14,7 @@ import { fetchLeagueKeyFn } from './server'
 // view, for deciding later what the rest of the page (and the MCP tools to
 // come) should read. What is kept, and for how long, is its footer.
 
-const PRE = `${MONO} m-0 max-h-[28rem] overflow-auto whitespace-pre rounded-md bg-muted/40 p-3 text-[0.72rem]`
+const PRE = `${MONO} m-0 max-h-[28rem] overflow-auto whitespace-pre rounded-md bg-muted/40 p-3 text-note`
 
 export function JsonView({ value }: { value: unknown }) {
   return <pre className={PRE}>{JSON.stringify(value, null, 2)}</pre>
@@ -98,11 +98,7 @@ export function RawBoard({
               return [
                 <tr
                   key={g.name}
-                  className={cn(
-                    TABLE_ROW_DENSE,
-                    'cursor-pointer',
-                    isOpen && 'bg-foreground/[0.03]',
-                  )}
+                  className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
                   onClick={() => setGroup(isOpen ? null : g.name)}
                 >
                   <td className={CELL_NAME}>
@@ -121,11 +117,7 @@ export function RawBoard({
                       return [
                         <tr
                           key={`${k.kind} ${k.key}`}
-                          className={cn(
-                            TABLE_ROW_DENSE,
-                            'cursor-pointer',
-                            on && 'bg-foreground/[0.03]',
-                          )}
+                          className={cn(TABLE_ROW_DENSE, 'cursor-pointer', on && 'bg-raised')}
                           onClick={() => void open(k.kind, k.key)}
                         >
                           <td className={cn(CELL_MONO, 'pl-6')}>

@@ -159,7 +159,7 @@ export function CommandPalette({
                 setActive(0)
               }}
               placeholder="Search pages, apps, machines, actions…"
-              className="h-14 min-w-0 flex-1 border-0 bg-transparent text-[0.98rem] text-foreground tracking-[-0.01em] outline-none placeholder:text-muted-foreground/70"
+              className="h-14 min-w-0 flex-1 border-0 bg-transparent text-state text-foreground outline-none placeholder:text-muted-foreground"
               aria-label="Search"
               role="combobox"
               aria-expanded
@@ -177,13 +177,13 @@ export function CommandPalette({
             className="max-h-[min(26rem,58vh)] overflow-y-auto overscroll-contain p-2"
           >
             {shown.length === 0 ? (
-              <p className="m-0 px-3 py-10 text-center text-[0.85rem] text-muted-foreground">
+              <p className="m-0 px-3 py-10 text-center text-ui text-muted-foreground">
                 Nothing matches “{query}”.
               </p>
             ) : (
               groups.map((g) => (
                 <div key={g.name} className="mb-1 last:mb-0">
-                  <div className="px-3 pt-2 pb-1 text-[0.7rem] text-muted-foreground [font-weight:550]">
+                  <div className="px-3 pt-2 pb-1 text-axis text-muted-foreground font-semibold">
                     {g.name}
                   </div>
                   {g.items.map(({ item, index }) => {
@@ -200,11 +200,11 @@ export function CommandPalette({
                         onMouseMove={() => setActive(order.indexOf(index))}
                         onClick={() => choose(item)}
                         className={cn(
-                          'flex h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[0.86rem] text-subdued',
-                          on && 'bg-foreground/[0.07] text-foreground',
+                          'flex h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-ui text-subdued',
+                          on && 'bg-lifted text-foreground',
                         )}
                       >
-                        <span className={cn(ICON_TILE, on && 'border-primary/40 text-primary')}>
+                        <span className={cn(ICON_TILE, on && 'border-primary/40 text-foreground')}>
                           {item.icon in LUCIDE ? (
                             LUCIDE[item.icon]
                           ) : (
@@ -213,7 +213,7 @@ export function CommandPalette({
                         </span>
                         <span className="min-w-0 flex-1 truncate">{item.label}</span>
                         {item.hint !== undefined && (
-                          <span className="flex-none text-[0.74rem] text-muted-foreground">
+                          <span className="flex-none text-note text-muted-foreground">
                             {item.hint}
                           </span>
                         )}
@@ -227,7 +227,7 @@ export function CommandPalette({
               ))
             )}
           </div>
-          <div className="flex items-center gap-4 border-hairline border-t px-4 py-2.5 text-[0.72rem] text-muted-foreground">
+          <div className="flex items-center gap-4 border-hairline border-t px-4 py-2.5 text-note text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <kbd className={KBD}>↑</kbd>
               <kbd className={KBD}>↓</kbd> to move
@@ -254,9 +254,9 @@ export function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
       data-label="Search"
       aria-label="Search and jump (⌘K)"
       className={cn(
-        'mb-1 flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-[7px] border border-hairline bg-foreground/[0.03] px-2',
-        'text-[0.8125rem] text-muted-foreground transition-[background-color,border-color,color] duration-150',
-        'hover:border-foreground/15 hover:bg-foreground/[0.06] hover:text-foreground',
+        'mb-1 flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md bg-raised px-2',
+        'text-ui text-muted-foreground transition-[background-color,border-color,color] duration-150',
+        'hover:border-foreground/15 hover:bg-lifted hover:text-foreground',
         'focus-visible:outline-2 focus-visible:outline-primary-dim focus-visible:outline-offset-2',
         'nav-collapsed:justify-center nav-collapsed:px-0',
       )}
@@ -269,21 +269,21 @@ export function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
 }
 
 const KBD =
-  'inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-hairline bg-foreground/[0.05] px-1.5 font-sans text-[0.68rem] text-muted-foreground [font-weight:500]'
+  'inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-raised px-1.5 font-sans text-axis text-muted-foreground font-medium'
 
 const ICON_TILE =
-  'inline-flex size-7 flex-none items-center justify-center rounded-[8px] border border-hairline bg-foreground/[0.04] text-muted-foreground [&>svg]:size-[15px] [&>svg]:opacity-100'
+  'inline-flex size-7 flex-none items-center justify-center rounded-md bg-raised text-muted-foreground [&>svg]:size-[15px] [&>svg]:opacity-100'
 
 const OVERLAY = cn(
-  'fixed inset-0 z-[90] bg-overlay/45 backdrop-blur-[3px]',
+  'fixed inset-0 z-[90] bg-veil',
   'data-[state=open]:animate-in data-[state=open]:fade-in-0',
   'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
 )
 
 const PANEL = cn(
   'fixed top-[13vh] left-1/2 z-[95] w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-hidden outline-none',
-  'rounded-[18px] border border-hairline bg-popover/80 backdrop-blur-2xl backdrop-saturate-150',
-  'shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow),0_0_80px_-30px_var(--glow-a)]',
+  'rounded-2xl border border-hairline bg-popover',
+  'shadow-float',
   'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:slide-in-from-top-2',
   'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97]',
   'duration-150',

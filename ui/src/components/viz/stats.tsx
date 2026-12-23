@@ -20,7 +20,7 @@ export const STAT_STRIP = `${GLASS} @container/strip mb-4 flex flex-wrap overflo
 // Six cells are 3 + 3 below 54rem rather than 5 + a lone sixth stretched across a
 // whole row (the strip knows its count: data-n).
 export const STAT =
-  '[[data-n="6"]>&]:@max-[54rem]/strip:basis-1/3 grid min-w-0 flex-[1_1_9rem] grid-rows-[auto_auto_1rem] content-start gap-1 px-5 pt-4 pb-4 shadow-[-1px_0_0_var(--hairline),0_-1px_0_var(--hairline)] [&>svg]:w-full'
+  '[[data-n="6"]>&]:@max-[54rem]/strip:basis-1/3 grid min-w-0 flex-[1_1_9rem] grid-rows-[auto_auto_1rem] content-start gap-1 px-5 pt-4 pb-4 shadow-[-1px_0_0_var(--border),0_-1px_0_var(--border)] [&>svg]:w-full'
 
 /**
  * The row of live readings at the top of a page — one bordered strip with
@@ -69,24 +69,22 @@ export function Stat({
 }) {
   return (
     <div className={STAT} title={title} style={tone === undefined ? undefined : toneStyle(tone)}>
-      <span className="truncate text-[0.75rem] font-medium text-muted-foreground">{label}</span>
+      <span className="truncate text-note font-medium text-muted-foreground">{label}</span>
       <span
         className={cn(
-          'text-[1.6rem] leading-[1.1] tracking-[-0.03em] tabular-nums max-[34rem]:text-[1.3rem] [font-weight:560] [overflow-wrap:anywhere]',
-          tone !== undefined && 'text-(--tone)',
+          'text-section tabular-nums font-semibold [overflow-wrap:anywhere]',
+          tone !== undefined && 'text-(--tone-ink)',
         )}
       >
         {value}
         {unit !== undefined && (
-          <em className="ml-1 text-[0.75rem] font-normal tracking-normal text-muted-foreground not-italic">
-            {unit}
-          </em>
+          <em className="ml-1 text-note font-normal text-muted-foreground not-italic">{unit}</em>
         )}
       </span>
       {spark !== undefined && spark.length > 1 ? (
         <Spark values={spark} tone={tone ?? 'muted'} />
       ) : sub !== undefined ? (
-        <span className="truncate text-[0.72rem] leading-4 text-muted-foreground">{sub}</span>
+        <span className="truncate text-note leading-4 text-muted-foreground">{sub}</span>
       ) : null}
     </div>
   )
@@ -115,7 +113,7 @@ export function Progress({
 }) {
   return (
     <span
-      className="block w-full overflow-hidden rounded-full bg-foreground/[0.08]"
+      className="block w-full overflow-hidden rounded-full bg-lifted"
       style={toneStyle(tone, { height })}
     >
       <span
@@ -169,10 +167,10 @@ export function Chip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-px text-[0.7rem] leading-[1.15rem] whitespace-nowrap font-[550] ring-1 ring-inset',
+        'inline-flex items-center gap-1 rounded-full px-2 py-px text-axis leading-[1.15rem] whitespace-nowrap font-semibold ring-1 ring-inset',
         quiet
           ? 'text-muted-foreground ring-hairline'
-          : 'bg-[color-mix(in_oklch,var(--tone)_13%,transparent)] text-(--tone) ring-[color-mix(in_oklch,var(--tone)_24%,transparent)]',
+          : 'bg-[color-mix(in_oklch,var(--tone)_13%,transparent)] text-(--tone-ink) ring-[color-mix(in_oklch,var(--tone)_24%,transparent)]',
         className,
       )}
       title={title}

@@ -83,11 +83,7 @@ export function Access({
           to="/apps/$name"
           params={{ name }}
           search={(prev) => ({ ...prev, tab: 'access' as const, range: w })}
-          className={cn(
-            SEGMENT_ITEM,
-            'px-2.5 py-0.5 text-[0.78rem]',
-            w === range && SEGMENT_ITEM_ON,
-          )}
+          className={cn(SEGMENT_ITEM, 'px-2.5 py-0.5 text-note', w === range && SEGMENT_ITEM_ON)}
           // "true", not "page": the active window is the current selection,
           // not the current location — the page is the same either side.
           aria-current={w === range ? 'true' : undefined}

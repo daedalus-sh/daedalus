@@ -33,17 +33,17 @@ import type { Wanted } from './shared'
    goes grey, since there is nothing left to wait for. */
 const UPNEXT = LIST
 const UPNEXT_ROW =
-  'flex items-baseline justify-between gap-3 border-hairline border-t py-2 text-[0.8125rem] first:border-t-0 first:pt-0'
+  'flex items-baseline justify-between gap-3 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0'
 const UPNEXT_TITLE = 'min-w-0 truncate'
-const UPNEXT_SUB = 'block truncate text-[0.72rem] text-muted-foreground not-italic'
-const UPNEXT_WHEN = 'whitespace-nowrap text-[0.75rem]'
+const UPNEXT_SUB = 'block truncate text-note text-muted-foreground not-italic'
+const UPNEXT_WHEN = 'whitespace-nowrap text-note'
 
 /* Only failures are coloured in the feed; a tone per event, as literal strings
    so the scanner sees them. */
 const EVENT_INK: Record<Wanted['sonarr']['history'][number]['tone'], string> = {
-  ok: 'text-success',
-  warn: 'text-warning',
-  bad: 'text-danger',
+  ok: 'text-foreground',
+  warn: 'text-warning-ink',
+  bad: 'text-danger-ink',
   muted: '',
 }
 
@@ -145,7 +145,7 @@ function TheLibraryBoard({ f }: { f: ArrFacts }) {
               (counts.wanted ?? 0) === 0 ? (
                 num(counts.wanted)
               ) : (
-                <span className="text-warning">{num(counts.wanted)}</span>
+                <span className="text-warning-ink">{num(counts.wanted)}</span>
               ),
           },
         ]}
@@ -224,7 +224,7 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
           detail: (
             <>
               {bytes(q.sizeBytes)}
-              {q.issue !== null && <span className="text-danger"> · {q.issue}</span>}
+              {q.issue !== null && <span className="text-danger-ink"> · {q.issue}</span>}
             </>
           ),
         }))}

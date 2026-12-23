@@ -13,18 +13,17 @@ export type AppRecord = NonNullable<LoaderData>['app']
    Whole literal strings, so Tailwind's scanner still sees every utility. */
 
 /** The sentence under a heading, or in place of a panel the app cannot fill. */
-export const LEDE = 'mt-1 mb-0 max-w-[74ch] text-[0.875rem] text-subdued'
+export const LEDE = 'mt-1 mb-0 max-w-[74ch] text-ui text-subdued'
 
 /** The one line of prose a stat strip is allowed, directly under the numbers. */
-export const STRIP_FOOT =
-  '-mt-1 mb-5 max-w-[74ch] text-[0.75rem] leading-[1.5] text-muted-foreground'
+export const STRIP_FOOT = '-mt-1 mb-5 max-w-[74ch] text-note text-muted-foreground'
 
 /** A hairline and a sentence-case label, opening a section inside a tab body. */
 export const SECTION_HEAD =
-  'mt-10 mr-0 mb-3 ml-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-hairline border-t pt-6 text-[0.8rem] font-[560] text-foreground'
+  'mt-10 mr-0 mb-3 ml-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-hairline border-t pt-6 text-ui font-semibold text-foreground'
 
 /** The muted note beside a section head. */
-export const SECTION_HEAD_SMALL = 'text-[0.78rem] font-normal text-muted-foreground'
+export const SECTION_HEAD_SMALL = 'text-note font-normal text-muted-foreground'
 
 /** The apps pages' pill shape, for `Chip`'s `className`. `Chip` is already the round
     tinted pill; this stays as the one name every apps call site passes. */
@@ -85,7 +84,7 @@ export function SegmentPicker<T extends string>({
             title={o.reason}
             className={cn(
               SEGMENT_ITEM,
-              'h-full min-h-6.5 py-0 text-[0.8rem]',
+              'h-full min-h-6.5 py-0 text-ui',
               o.value === value && SEGMENT_ITEM_ON,
               off && 'cursor-not-allowed opacity-50 hover:bg-transparent',
             )}
@@ -96,7 +95,7 @@ export function SegmentPicker<T extends string>({
             {o.icon !== undefined && <span aria-hidden="true">{o.icon}</span>}
             {o.label}
             {o.count !== undefined && (
-              <span className="text-[0.75rem] text-muted-foreground tabular-nums">{o.count}</span>
+              <span className="text-note text-muted-foreground tabular-nums">{o.count}</span>
             )}
           </button>
         )

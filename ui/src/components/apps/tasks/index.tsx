@@ -102,7 +102,7 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
         </p>
 
         {!running && (
-          <p className={cn(LEDE, 'text-danger')}>
+          <p className={cn(LEDE, 'text-danger-ink')}>
             {app.name} is not set up yet, so it has no container to run a task inside. Tasks can be
             authored now; the timers exist once its first image is in and it is set up.
           </p>
@@ -201,7 +201,7 @@ function EmptyState({
 }) {
   return (
     <div className={cn(GLASS, 'mt-6 border-dashed bg-transparent px-5 py-4 shadow-none')}>
-      <p className="m-0 max-w-[74ch] text-[0.9rem] text-subdued">
+      <p className="m-0 max-w-[74ch] text-body text-subdued">
         {app} runs nothing on a clock. A scheduled task is a command run inside this app’s own
         container on a systemd timer — a nightly digest, an hourly sync, a weekly prune — with its
         output in Loki and a mail if it fails.

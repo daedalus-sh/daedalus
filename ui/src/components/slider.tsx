@@ -52,12 +52,10 @@ export function Slider({
         disabled === true && 'opacity-50',
       )}
     >
-      <div className="min-w-0 text-[0.875rem] text-foreground">
+      <div className="min-w-0 text-ui text-foreground">
         {label}
         {hint !== undefined && (
-          <small className="mt-0.5 block text-[0.75rem] leading-[1.45] text-muted-foreground">
-            {hint}
-          </small>
+          <small className="mt-0.5 block text-note text-muted-foreground">{hint}</small>
         )}
       </div>
       <input
@@ -70,8 +68,8 @@ export function Slider({
           // Track and thumb need both vendor spellings. Each utility emits its
           // own rule, so an engine that does not know one selector drops only
           // that rule rather than the whole declaration block.
-          '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-foreground/[0.1]',
-          '[&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-foreground/[0.1]',
+          '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-lifted',
+          '[&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-lifted',
           '[&::-webkit-slider-thumb]:[-webkit-appearance:none] [&::-webkit-slider-thumb]:[appearance:none] [&::-webkit-slider-thumb]:mt-[-6px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-card',
           '[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-card',
           // At the sentinel the control is OFF, not at zero. Drawn as a solid
@@ -92,9 +90,9 @@ export function Slider({
           onChange(v <= OFF ? null : v)
         }}
       />
-      <div className="min-w-[5.5rem] text-right font-mono text-[0.875rem] tabular-nums whitespace-nowrap text-primary [&_small]:ml-1 [&_small]:text-[0.72rem] [&_small]:text-muted-foreground">
+      <div className="min-w-[5.5rem] text-right font-mono text-ui tabular-nums whitespace-nowrap text-foreground [&_small]:ml-1 [&_small]:text-note [&_small]:text-muted-foreground">
         {value === null ? (
-          <span className="text-[0.8rem] text-muted-foreground">uncapped</span>
+          <span className="text-ui text-muted-foreground">uncapped</span>
         ) : (
           format(value)
         )}
@@ -137,13 +135,9 @@ export function Toggle({
         disabled={disabled}
         onCheckedChange={onChange}
       />
-      <span className="min-w-0 text-[0.875rem] leading-5 text-foreground">
+      <span className="min-w-0 text-ui leading-5 text-foreground">
         {label}
-        {hint && (
-          <small className="mt-0.5 block text-[0.75rem] leading-[1.45] text-muted-foreground">
-            {hint}
-          </small>
-        )}
+        {hint && <small className="mt-0.5 block text-note text-muted-foreground">{hint}</small>}
       </span>
     </label>
   )

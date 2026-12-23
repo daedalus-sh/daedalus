@@ -169,14 +169,14 @@ export function ApplyBar({
           // Glass rather than opaque: the bar sits over the end of a scrolling
           // page, and content disappearing under a hard edge reads as the page
           // having ended. The edge carries the state; a glow under it, the urgency.
-          'border bg-popover/75 backdrop-blur-2xl backdrop-saturate-150',
-          'shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow)]',
+          'border bg-popover',
+          'shadow-float',
           status.state === 'failed' || unwell
-            ? 'border-danger/50 shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow),0_0_40px_-12px_var(--danger)]'
-            : 'border-primary/35 shadow-[inset_0_1px_0_var(--hairline-hi),var(--float-shadow),0_0_40px_-14px_var(--primary)]',
+            ? 'border-danger/50 shadow-float'
+            : 'border-primary/35 shadow-float',
         )}
       >
-        <div className="min-w-0 flex-[1_1_20rem] text-[0.87rem] max-[40rem]:basis-full">
+        <div className="min-w-0 flex-[1_1_20rem] text-ui max-[40rem]:basis-full">
           {running ? (
             <>
               <strong aria-live="polite">
@@ -189,7 +189,7 @@ export function ApplyBar({
                   <li
                     key={p}
                     className={cn(
-                      p === status.phase && 'text-primary',
+                      p === status.phase && 'text-foreground',
                       i < activeIndex && 'text-subdued line-through',
                     )}
                   >
@@ -197,7 +197,7 @@ export function ApplyBar({
                   </li>
                 ))}
                 {activeIndex === -1 && status.phase !== '' && (
-                  <li className="text-primary">{status.phase}</li>
+                  <li className="text-foreground">{status.phase}</li>
                 )}
               </ol>
             </>
@@ -205,7 +205,7 @@ export function ApplyBar({
             <>
               <strong>{failedTitle(status)}</strong>{' '}
               <span className="break-words">{status.note}</span>
-              <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-[40rem]:max-h-[34vh] whitespace-pre-wrap text-[0.74rem] text-danger">
+              <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-[40rem]:max-h-[34vh] whitespace-pre-wrap text-note text-danger-ink">
                 {status.error}
               </pre>
             </>
@@ -231,9 +231,9 @@ export function ApplyBar({
               >
                 {changed.map((c) => `${c.name} (${c.fields.join(', ')})`).join(' · ')}
               </span>
-              {refusal !== null && <span className="ml-2.5 text-danger">{refusal}</span>}
+              {refusal !== null && <span className="ml-2.5 text-danger-ink">{refusal}</span>}
               {discard.error !== null && (
-                <span className="ml-2.5 text-danger">{discard.error}</span>
+                <span className="ml-2.5 text-danger-ink">{discard.error}</span>
               )}
               {discard.notice !== null && (
                 <span className="ml-2.5 text-muted-foreground">{discard.notice}</span>

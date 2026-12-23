@@ -116,7 +116,7 @@ export function General({
 }
 
 /** A consequence worth knowing before the edit, under its field: always visible. */
-const WARN = `${ASIDE} max-w-[60ch] leading-[1.5]`
+const WARN = `${ASIDE} max-w-[60ch]`
 
 /** The domain, from the zones the API token can see; the zone id rides along. */
 function DomainPicker({ edit, zones }: { edit: SiteEdit; zones: ZoneList | null }) {

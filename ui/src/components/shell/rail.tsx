@@ -120,7 +120,7 @@ function RailHead({
   return (
     <div className="flex items-center gap-1 nav-collapsed:flex-col nav-collapsed:gap-2">
       <Link to="/apps" className={BRAND}>
-        <img src="/icon.svg" alt="" width={22} height={22} className="flex-none rounded-[6px]" />
+        <img src="/icon.svg" alt="" width={22} height={22} className="flex-none rounded-sm" />
         <span className="truncate nav-collapsed:hidden">Daedalus</span>
       </Link>
 

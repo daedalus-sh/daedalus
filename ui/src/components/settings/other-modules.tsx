@@ -43,7 +43,7 @@ function Host({ name }: { name: string }) {
   return (
     <span>
       <span className="text-subdued">{name.slice(0, dot)}</span>
-      <span className="text-muted-foreground/60">{name.slice(dot)}</span>
+      <span className="text-muted-foreground">{name.slice(dot)}</span>
     </span>
   )
 }
@@ -52,7 +52,7 @@ function Host({ name }: { name: string }) {
 function Where({ m }: { m: ModuleSwitch }) {
   if (m.hostnames.length > 0) {
     return (
-      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-[0.78rem]">
+      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-note">
         {m.hostnames.map((h) => (
           <Host key={h} name={h} />
         ))}
@@ -79,7 +79,7 @@ function Row({ m }: { m: ModuleSwitch }) {
           {m.id}
         </Mono>
         {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
-        {refused !== null && <span className="text-[0.78rem] text-danger">{refused}</span>}
+        {refused !== null && <span className="text-note text-danger-ink">{refused}</span>}
         {/* Where it answers, when the column for it has no room (a phone). */}
         <span className={cn('hidden basis-full', SHOW_STEPPED, !on && 'opacity-60')}>
           <Where m={m} />

@@ -9,8 +9,7 @@ import { Glyph, type GlyphName, isGlyph } from '../glyph'
 /** The glass panel every board, card and strip is drawn as: a veil over the
     canvas (`--surface`), a hairline edge, a lit top edge and a soft drop.
     One constant so a board and a settings card cannot drift apart. */
-export const GLASS =
-  'rounded-2xl border border-hairline bg-surface shadow-[inset_0_1px_0_var(--hairline-hi),var(--board-shadow)]'
+export const GLASS = 'rounded-2xl border border-hairline bg-surface'
 
 /** `Board`'s section. Full width on a phone, double the declared span on a
     laptop, the declared span on a desktop — the board grid is 12 wide at
@@ -44,7 +43,7 @@ export const BOARD_GRID = 'grid grid-cols-12 gap-4 max-[78rem]:[grid-auto-flow:d
 
 /** A board's title. Shared with the skeleton so nothing shifts on load. */
 export const BOARD_TITLE =
-  'm-0 flex min-w-0 items-center gap-2 text-[0.875rem] text-foreground tracking-[-0.01em] [font-weight:560]'
+  'm-0 flex min-w-0 items-center gap-2 text-ui text-foreground font-semibold'
 
 /**
  * A labelled box on a `BoardGrid`: a title, an optional `aside` in the header
@@ -95,7 +94,7 @@ export function Board({
           <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
           <ExplainToggle className="-my-1 hidden group-has-[.explain]/board:inline-flex opacity-0 group-hover/board:opacity-100" />
         </h3>
-        {aside !== undefined && <div className="min-w-0 text-[0.78rem]">{aside}</div>}
+        {aside !== undefined && <div className="min-w-0 text-note">{aside}</div>}
       </header>
       <div className={cn(BOARD_BODY, EXPLAIN_FOLDED)}>{children}</div>
     </section>
@@ -129,11 +128,11 @@ export function Measures({ items }: { items: { k: string; v: ReactNode; tone?: T
           className="flex flex-col gap-[0.05rem]"
           style={m.tone === undefined ? undefined : toneStyle(m.tone)}
         >
-          <dt className="text-[0.72rem] text-muted-foreground">{m.k}</dt>
+          <dt className="text-note text-muted-foreground">{m.k}</dt>
           <dd
             className={cn(
-              'm-0 text-[0.95rem] tabular-nums tracking-[-0.01em] [font-weight:520]',
-              m.tone === undefined ? 'text-foreground' : 'text-(--tone)',
+              'm-0 text-body tabular-nums font-medium',
+              m.tone === undefined ? 'text-foreground' : 'text-(--tone-ink)',
             )}
           >
             {m.v}
@@ -179,7 +178,7 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
           <dt
             className={cn(
               'text-muted-foreground',
-              list === true ? 'flex-none text-[0.82rem]' : 'text-[0.75rem]',
+              list === true ? 'flex-none text-ui' : 'text-note',
             )}
           >
             {r.k}
@@ -188,8 +187,8 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
             className={cn(
               'm-0',
               list === true
-                ? 'min-w-0 text-right text-[0.84rem] [font-weight:450] [overflow-wrap:anywhere] @max-[22rem]/board:text-left'
-                : 'text-[0.9375rem] tracking-[-0.01em] tabular-nums [font-weight:520] [overflow-wrap:anywhere]',
+                ? 'min-w-0 text-right text-ui font-normal [overflow-wrap:anywhere] @max-[22rem]/board:text-left'
+                : 'text-body tabular-nums font-medium [overflow-wrap:anywhere]',
             )}
           >
             {r.v}

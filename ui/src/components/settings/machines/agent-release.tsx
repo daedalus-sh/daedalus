@@ -57,7 +57,7 @@ export function policyAgent(ed: PolicyEditor, running: string, ready: string | n
       k: 'Agent release',
       v: (
         <Stack>
-          <span className="inline-flex flex-wrap items-center gap-3 text-[0.82rem]">
+          <span className="inline-flex flex-wrap items-center gap-3 text-ui">
             <span>
               runs <Mono>{running}</Mono>
               {ed.agentPin !== null && (
@@ -148,7 +148,7 @@ export function ApplyEverywhere({ machines }: { machines: readonly Machine[] }) 
     )
   return (
     <Band>
-      <span className="inline-flex flex-wrap items-center gap-3 text-[0.82rem]">
+      <span className="inline-flex flex-wrap items-center gap-3 text-ui">
         <Button size="sm" variant="outline" disabled={busy} onClick={apply}>
           Apply {offer.version} to every machine
         </Button>

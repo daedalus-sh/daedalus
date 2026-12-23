@@ -18,7 +18,7 @@ export function PhoneBar({ drawer, onOpenPalette }: { drawer: Drawer; onOpenPale
         'hidden max-rail:flex max-rail:items-center max-rail:gap-1.5',
         'sticky top-0 z-40 border-b border-b-hairline px-3 pt-[calc(0.45rem+env(safe-area-inset-top))] pb-[0.45rem]',
         'pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]',
-        'bg-chrome backdrop-blur-2xl backdrop-saturate-150',
+        'bg-sidebar',
       )}
     >
       <button

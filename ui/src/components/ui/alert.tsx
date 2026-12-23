@@ -7,10 +7,10 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-card text-card-foreground',
-        destructive: 'border-destructive/30 bg-destructive/8 text-destructive',
-        warning: 'border-warning/30 bg-warning/8 text-warning',
-        success: 'border-success/30 bg-success/8 text-success',
+        default: 'bg-card text-foreground',
+        destructive: 'border-destructive/30 bg-destructive/8 text-danger-ink',
+        warning: 'border-warning/30 bg-warning/8 text-warning-ink',
+        success: 'border-success/30 bg-success/8 text-foreground',
       },
     },
     defaultVariants: {
@@ -38,7 +38,7 @@ function AlertTitle({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-title"
-      className={cn('col-start-2 min-h-4 font-medium tracking-tight', className)}
+      className={cn('col-start-2 min-h-4 font-medium', className)}
       {...props}
     />
   )

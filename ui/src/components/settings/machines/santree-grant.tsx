@@ -49,7 +49,7 @@ export function SantreeGrant({
 
   return (
     <div ref={box} role="dialog" aria-labelledby={titleId} className={INSET}>
-      <h4 id={titleId} className="m-0 text-[0.875rem] [font-weight:560]">
+      <h4 id={titleId} className="m-0 text-ui font-semibold">
         Turn on santree for {n.name}
       </h4>
       <Rows

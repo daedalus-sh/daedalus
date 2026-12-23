@@ -159,7 +159,7 @@ export function ResultBoard({
       )}
       <Facts list rows={[{ k: 'deploy', v: <Outcome outcome={build.deploy} /> }]} />
       {app !== null && stageExposed(app.stage) && build.deploy.kind === 'deployed' && (
-        <p className="m-0 text-[0.82rem]">
+        <p className="m-0 text-ui">
           <a href={`https://${app.effectiveHostname}`} target="_blank" rel="noreferrer">
             ↗ {app.effectiveHostname}
           </a>
@@ -181,7 +181,7 @@ function tagsRow(build: BuildView): { k: string; v: ReactNode } {
     v: (
       <span className="inline-flex flex-wrap justify-end gap-1">
         {t.tags.map((tag) => (
-          <code key={tag} className="text-[0.75rem]" title={tag}>
+          <code key={tag} className="text-note" title={tag}>
             {tag.length > 20 ? `${tag.slice(0, tag.indexOf('-') + 8)}…` : tag}
           </code>
         ))}
@@ -208,7 +208,7 @@ function Outcome({ outcome }: { outcome: DeployOutcome }) {
       return <span className="text-subdued">waiting for the deploy</span>
     case 'deployed':
       return (
-        <span className={outcome.result === 'ok' ? 'text-foreground' : 'text-danger'}>
+        <span className={outcome.result === 'ok' ? 'text-foreground' : 'text-danger-ink'}>
           deployed, {outcome.result}
           {outcome.httpCode !== null ? ` (HTTP ${outcome.httpCode})` : ''} at {at(outcome.at)}
         </span>
@@ -248,20 +248,20 @@ const STEP_NOTE: Partial<Record<TimelineStep['status'], string>> = {
 
 function Step({ step }: { step: TimelineStep }) {
   return (
-    <li className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-[0.84rem] first:border-t-0 first:pt-0">
+    <li className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-ui first:border-t-0 first:pt-0">
       <Pulse on={step.status === 'running'} tone={STEP_TONE[step.status]} />
       <span
         className={
           step.status === 'pending' || step.status === 'skipped'
             ? 'text-muted-foreground'
             : step.status === 'failed'
-              ? 'text-danger'
+              ? 'text-danger-ink'
               : undefined
         }
       >
         {step.phase}
       </span>
-      <span className="ml-auto font-mono text-[0.78rem] text-muted-foreground">
+      <span className="ml-auto font-mono text-note text-muted-foreground">
         {STEP_NOTE[step.status] ?? (step.ms === null ? DASH : ms(step.ms))}
       </span>
     </li>
@@ -289,13 +289,13 @@ export function Checks({ build }: { build: BuildView }) {
           return (
             <li
               key={c}
-              className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-[0.84rem] first:border-t-0 first:pt-0"
+              className="flex items-center gap-2.5 border-hairline border-t py-1.5 text-ui first:border-t-0 first:pt-0"
             >
-              <span aria-hidden="true" className={failed ? 'text-danger' : 'text-success'}>
+              <span aria-hidden="true" className={failed ? 'text-danger-ink' : 'text-foreground'}>
                 {failed ? '✕' : '✓'}
               </span>
-              <code className={failed ? 'text-danger' : undefined}>{c}</code>
-              {failed && <span className="ml-auto text-[0.78rem] text-danger">failed</span>}
+              <code className={failed ? 'text-danger-ink' : undefined}>{c}</code>
+              {failed && <span className="ml-auto text-note text-danger-ink">failed</span>}
             </li>
           )
         })}

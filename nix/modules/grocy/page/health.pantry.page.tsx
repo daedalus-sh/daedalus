@@ -119,5 +119,5 @@ export default function PantryView({ data: d }: { data: Pantry }) {
 
 /** An overdue count: text ink at zero, the warning colour only when it is not. */
 function Overdue({ n }: { n: number | null }): string | React.JSX.Element {
-  return (n ?? 0) > 0 ? <span className="text-warning">{num(n)}</span> : num(n)
+  return (n ?? 0) > 0 ? <span className="text-warning-ink">{num(n)}</span> : num(n)
 }

@@ -89,7 +89,7 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
             inactive === 0 ? (
               <span className={NOTE}>all active</span>
             ) : (
-              <span className={cn(NOTE, 'text-danger')}>{num(inactive)} inactive</span>
+              <span className={cn(NOTE, 'text-danger-ink')}>{num(inactive)} inactive</span>
             )
           }
         >
@@ -103,7 +103,7 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                       fault this panel exists for. */}
                   <span>server {s.id}</span>
                   {s.active ? (
-                    <span className="text-[0.75rem] text-muted-foreground">active</span>
+                    <span className="text-note text-muted-foreground">active</span>
                   ) : (
                     <Chip tone="bad">inactive</Chip>
                   )}

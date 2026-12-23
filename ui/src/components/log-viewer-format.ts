@@ -2,11 +2,11 @@ import JSON5 from 'json5'
 // Presentation only. Both the original line and every field come from the
 // same redacted, size-limited response. Never interpret markup or terminal codes.
 export const colors = {
-  fatal: 'text-danger bg-danger/15',
-  error: 'text-danger bg-danger/10',
-  warn: 'text-warning bg-warning/10',
-  notice: 'text-success bg-success/10',
-  info: 'text-info bg-info/10',
+  fatal: 'text-danger-ink bg-danger/15',
+  error: 'text-danger-ink bg-danger/10',
+  warn: 'text-warning-ink bg-warning/10',
+  notice: 'text-foreground bg-success/10',
+  info: 'text-foreground bg-info/10',
   debug: 'text-subdued bg-muted',
   trace: 'text-muted-foreground bg-muted',
   other: 'text-muted-foreground',

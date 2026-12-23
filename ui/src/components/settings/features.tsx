@@ -44,7 +44,7 @@ function FeatureCell({
     run(() => saveNodePolicyFn({ data: patch }))
   }
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-[0.8rem]">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-ui">
       <span className="min-w-44 text-foreground">{feature.label}</span>
       <Chip tone={f.effective && !f.refused ? 'ok' : 'muted'}>{f.effective ? 'on' : 'off'}</Chip>
       {f.override === null ? (
@@ -56,11 +56,7 @@ function FeatureCell({
       {acknowledged === false && <Chip tone="muted">not yet reported back</Chip>}
       <span className="ml-auto flex gap-1">
         {feature.key === 'santree' && !f.effective ? (
-          <Link
-            className="text-[0.8rem] underline"
-            to="/settings"
-            search={santreeConfirm(machine.id)}
-          >
+          <Link className="text-ui underline" to="/settings" search={santreeConfirm(machine.id)}>
             Turn on…
           </Link>
         ) : (
@@ -74,7 +70,7 @@ function FeatureCell({
           </Button>
         )}
       </span>
-      {error !== null && <span className="w-full text-danger">{error}</span>}
+      {error !== null && <span className="w-full text-danger-ink">{error}</span>}
     </li>
   )
 }
@@ -238,12 +234,12 @@ export function Features({
         }
       >
         {placement.gateway.error !== null && (
-          <p className={`${NOTE_SHOWN} text-danger`}>
+          <p className={`${NOTE_SHOWN} text-danger-ink`}>
             The gateway's routes could not be read: {placement.gateway.error}
           </p>
         )}
         {sync !== null && sync.error !== null && (
-          <p className={`${NOTE_SHOWN} text-danger`}>The last sync stopped: {sync.error}</p>
+          <p className={`${NOTE_SHOWN} text-danger-ink`}>The last sync stopped: {sync.error}</p>
         )}
         <p className={NOTE}>
           Only you move a name: a second machine offering the same model is listed, not served. When

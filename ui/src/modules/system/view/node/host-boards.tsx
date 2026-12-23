@@ -73,7 +73,7 @@ export function RunningBoard({ f }: { f: HostFacts }) {
             k: node.os === 'macos' ? 'Jobs failing' : 'Services down',
             v:
               t.services.length > 0 ? (
-                <span className="text-danger">{num(t.services.length)}</span>
+                <span className="text-danger-ink">{num(t.services.length)}</span>
               ) : (
                 // Healthy is a quiet word; the count it is out of says what
                 // "none" covered.

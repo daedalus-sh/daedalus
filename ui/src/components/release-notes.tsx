@@ -27,24 +27,24 @@ import { Board, Chip } from './viz'
 const REL = 'group border-hairline border-t first:border-t-0'
 const REL_SUMMARY = cn(
   'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-1 px-0.5 py-2.5',
-  'hover:bg-foreground/[0.025] [&::-webkit-details-marker]:hidden',
-  "before:text-[0.7rem] before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
+  'hover:bg-raised [&::-webkit-details-marker]:hidden',
+  "before:text-axis before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
   'group-open:before:rotate-90',
 )
 const REL_BODY = 'px-0.5 pt-0 pb-3 pl-5'
-const REL_H5 = 'mt-3 mb-1 text-[0.75rem] text-foreground [font-weight:550]'
-const REL_ITEM = 'max-w-[90ch] text-[0.78rem] leading-[1.5] text-muted-foreground'
+const REL_H5 = 'mt-3 mb-1 text-note text-foreground font-semibold'
+const REL_ITEM = 'max-w-[90ch] text-note text-muted-foreground'
 
 /* Each step in the chain points at the next; the last is where you end up, so
    it carries the reading colour and the warning-tinted edge instead of an
    arrow. */
 const CHAIN_STEP =
-  "flex items-center gap-1 rounded-[7px] border border-hairline px-2 py-0.5 text-[0.75rem] text-muted-foreground after:ml-0.5 after:text-muted-foreground after:content-['→']"
+  "flex items-center gap-1 rounded-md border border-hairline px-2 py-0.5 text-note text-muted-foreground after:ml-0.5 after:text-muted-foreground after:content-['→']"
 const CHAIN_LAST =
   'border-[color-mix(in_oklch,var(--warning)_45%,transparent)] text-foreground after:content-none'
 
 const COMMIT =
-  'grid min-w-0 grid-cols-[4.5rem_1fr_auto] items-baseline gap-2.5 max-[40rem]:grid-cols-[1fr_auto] border-hairline border-t px-0.5 py-2 text-[0.8rem] first:border-t-0'
+  'grid min-w-0 grid-cols-[4.5rem_1fr_auto] items-baseline gap-2.5 max-[40rem]:grid-cols-[1fr_auto] border-hairline border-t px-0.5 py-2 text-ui first:border-t-0'
 
 /**
  * The running version and its verdict, as a changelog's aside: "2.0.1 ·
@@ -55,7 +55,7 @@ const COMMIT =
 export function VersionAside({ version, behind }: { version: string | null; behind?: number }) {
   return (
     <span className={`${NOTE} inline-flex items-center gap-2 whitespace-nowrap`}>
-      <span className="font-mono text-[0.72rem]">{version ?? 'version unknown'}</span>
+      <span className="font-mono text-note">{version ?? 'version unknown'}</span>
       {behind === undefined ? null : behind === 0 ? (
         <span>current</span>
       ) : (
@@ -90,16 +90,16 @@ export function ReleaseNotes({
       {releases.map((rel) => (
         <details key={rel.version} className={REL}>
           <summary className={REL_SUMMARY}>
-            <span className={cn(MONO_FACE, 'whitespace-nowrap text-[0.82rem] text-foreground')}>
+            <span className={cn(MONO_FACE, 'whitespace-nowrap text-ui text-foreground')}>
               {rel.version}
             </span>
             {/* Which of these you are actually on. Without it a list that runs from the
                 installed version upward reads as "all of this is pending". */}
             {rel.version === running && <Chip tone="ok">running</Chip>}
-            <span className="text-[0.75rem] whitespace-nowrap text-muted-foreground tabular-nums">
+            <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
               {rel.date}
             </span>
-            <span className="ml-auto truncate text-[0.72rem] text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-4">
+            <span className="ml-auto truncate text-note text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-4">
               {rel.sections.map((s) => s.name).join(' · ')}
             </span>
           </summary>
@@ -123,7 +123,7 @@ export function ReleaseNotes({
                 </section>
               ))
             )}
-            <p className="mt-3 mb-0 text-[0.75rem] text-muted-foreground">
+            <p className="mt-3 mb-0 text-note text-muted-foreground">
               {rel.truncated && 'Shortened. '}
               <a className="text-foreground" href={rel.url} target="_blank" rel="noreferrer">
                 Full notes ↗
@@ -231,7 +231,7 @@ export function Changelog({
               <span className="truncate text-foreground max-[40rem]:col-span-2 max-[40rem]:row-start-2 max-[40rem]:whitespace-normal!">
                 {c.subject}
               </span>
-              <span className="text-[0.72rem] whitespace-nowrap text-muted-foreground tabular-nums">
+              <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
                 {c.date}
               </span>
             </li>

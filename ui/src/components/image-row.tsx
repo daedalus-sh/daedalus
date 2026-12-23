@@ -115,9 +115,9 @@ function MidTrunc({
 
 /* The disclosure's summary: the grid, a row's height, the house hover. */
 const SUMMARY = cn(
-  'min-h-[3.25rem] cursor-pointer list-none py-2 text-[0.8125rem] transition-colors duration-100',
-  'hover:bg-foreground/[0.025] [&::-webkit-details-marker]:hidden',
-  'focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--brand-dim)]',
+  'min-h-[3.25rem] cursor-pointer list-none py-2 text-ui transition-colors duration-100',
+  'hover:bg-raised [&::-webkit-details-marker]:hidden',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
 )
 
 /**
@@ -199,9 +199,9 @@ export function ImageRow({
           ? 'border-hairline border-t first:border-t-0'
           : cn(
               TABLE_ROW,
-              'min-h-0 py-0 [&:has(details[open])]:bg-foreground/[0.012]',
+              'min-h-0 py-0 [&:has(details[open])]:bg-raised',
               // A group's members sit on a faint band under their header.
-              nested === true && 'bg-foreground/[0.012]',
+              nested === true && 'bg-raised',
             )
       }
     >
@@ -254,7 +254,7 @@ export function ImageRow({
             </span>
             {/* Where the version columns step away, the versions are the
                 name's second line: nothing is dropped, it is moved. */}
-            <span className="ml-5 hidden min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0 text-[0.75rem] text-muted-foreground @max-[56rem]/table:flex @max-[40rem]/board:flex">
+            <span className="ml-5 hidden min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0 text-note text-muted-foreground @max-[56rem]/table:flex @max-[40rem]/board:flex">
               <MidTrunc text={runningText} className="font-mono" />
               {/* The arrow travels with the new version: when the pair does not
                   fit on one line the new one wraps whole to a line of its own. */}
@@ -276,7 +276,7 @@ export function ImageRow({
               identifying part of a pin. */}
           <span
             className={cn(
-              'min-w-0 font-mono text-[0.75rem] text-muted-foreground [overflow-wrap:anywhere]',
+              'min-w-0 font-mono text-note text-muted-foreground [overflow-wrap:anywhere]',
               NARROW,
               table === undefined && CARD_NARROW,
             )}
@@ -290,12 +290,12 @@ export function ImageRow({
               column of settled rows. */}
           <span className={cn('min-w-0', NARROW, table === undefined && CARD_NARROW)}>
             {available !== null ? (
-              <span className={cn(MONO_FACE, 'flex min-w-0 text-[0.75rem] text-foreground')}>
+              <span className={cn(MONO_FACE, 'flex min-w-0 text-note text-foreground')}>
                 <span className="mr-1.5 flex-none text-muted-foreground">→</span>
                 <MidTrunc text={available} />
               </span>
             ) : r.verdict === 'tag-moved' ? (
-              <span className="text-[0.78rem] text-subdued">
+              <span className="text-note text-subdued">
                 <span className="mr-1.5 text-muted-foreground">→</span>new digest
               </span>
             ) : null}
@@ -352,7 +352,7 @@ export function ImageRow({
             // The exact ref this row would rewrite, last and quiet — it is
             // what a person copies into a shell to check something by hand,
             // and it is not part of the decision.
-            <p className={cn(MONO_FACE, 'm-0 text-[0.72rem] text-muted-foreground')}>
+            <p className={cn(MONO_FACE, 'm-0 text-note text-muted-foreground')}>
               {`${r.image}@${r.digest.slice(0, 19)}…`}
             </p>
           )}

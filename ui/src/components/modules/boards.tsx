@@ -220,10 +220,10 @@ function OffPanel({ module, tab }: { module: string; tab: string }) {
     <div
       className={cn(
         GLASS,
-        'flex flex-col items-start gap-4 p-6 text-[0.875rem] text-muted-foreground [overflow-wrap:anywhere] min-[44rem]:items-center min-[44rem]:gap-5 min-[44rem]:px-8 min-[44rem]:py-16 min-[44rem]:text-center',
+        'flex flex-col items-start gap-4 p-6 text-ui text-muted-foreground [overflow-wrap:anywhere] min-[44rem]:items-center min-[44rem]:gap-5 min-[44rem]:px-8 min-[44rem]:py-16 min-[44rem]:text-center',
       )}
     >
-      <p className="m-0 max-w-[56ch] leading-[1.6] min-[44rem]:text-[0.95rem]">
+      <p className="m-0 max-w-[56ch] min-[44rem]:text-body">
         {ids.map((id, i) => (
           <span key={id}>
             {i > 0 && ', '}

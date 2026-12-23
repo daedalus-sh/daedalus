@@ -81,9 +81,7 @@ export function HistorySection({ h }: { h: History }) {
             ))}
         </ul>
       ) : (
-        <p className="mt-0 mb-4 text-[0.8rem] text-muted-foreground">
-          No stage has been timed yet.
-        </p>
+        <p className="mt-0 mb-4 text-ui text-muted-foreground">No stage has been timed yet.</p>
       )}
 
       <ul className={cn(TABLE, 'mt-6')} aria-label="Builds by app">
@@ -103,10 +101,8 @@ export function HistorySection({ h }: { h: History }) {
               search={{ tab: 'deployments' }}
               className={cn(TABLE_LINK, 'min-w-0')}
             >
-              <span className="block truncate text-[0.875rem] text-foreground [font-weight:560]">
-                {a.app}
-              </span>
-              <span className="hidden text-[0.72rem] text-muted-foreground @max-[36rem]/table:block">
+              <span className="block truncate text-ui text-foreground font-semibold">{a.app}</span>
+              <span className="hidden text-note text-muted-foreground @max-[36rem]/table:block">
                 median {ms(a.medianMs)} ·{' '}
                 {a.successRate === null ? DASH : `${pct(a.successRate * 100)} landed`}
               </span>
@@ -116,7 +112,7 @@ export function HistorySection({ h }: { h: History }) {
               className={cn(
                 CELL_QUIET,
                 'text-right',
-                a.failed > 0 && 'text-foreground [font-weight:550]',
+                a.failed > 0 && 'text-foreground font-semibold',
               )}
             >
               {a.failed > 0 ? String(a.failed) : DASH}
@@ -127,7 +123,7 @@ export function HistorySection({ h }: { h: History }) {
                 CELL_QUIET,
                 'text-right',
                 NARROW,
-                a.successRate !== null && a.successRate < 1 && 'text-warning',
+                a.successRate !== null && a.successRate < 1 && 'text-warning-ink',
               )}
             >
               {a.successRate === null ? DASH : pct(a.successRate * 100)}
@@ -164,16 +160,16 @@ export function FailuresSection({ h }: { h: History }) {
                   params={{ name: f.app, id: f.id }}
                   className={cn(TABLE_LINK, 'flex min-w-0 flex-wrap items-baseline gap-x-2')}
                 >
-                  <span className="text-foreground [font-weight:560]">{f.app}</span>
+                  <span className="text-foreground font-semibold">{f.app}</span>
                   <code className={CELL_MONO}>{sha7(f.sha)}</code>
                 </Link>
                 {/* Every row here is a failure, so the stage is the fact that
                     differs — in ink, not another red pill. */}
-                <span className={cn('text-[0.78rem] text-foreground', FAIL_NARROW)}>{f.phase}</span>
-                <span className="min-w-0 text-[0.78rem] text-muted-foreground">
+                <span className={cn('text-note text-foreground', FAIL_NARROW)}>{f.phase}</span>
+                <span className="min-w-0 text-note text-muted-foreground">
                   {f.error ?? 'no error recorded'}
                   {/* The columns that step away on a narrow table live here. */}
-                  <span className="mt-0.5 hidden text-[0.72rem] @max-[44rem]/table:block">
+                  <span className="mt-0.5 hidden text-note @max-[44rem]/table:block">
                     failed in {f.phase} · <Ago at={f.at} />
                   </span>
                 </span>

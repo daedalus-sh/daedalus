@@ -55,7 +55,7 @@ function UsedBy({ accounts, id }: { accounts: AccountsData | null; id: string })
   const users = accounts.accounts[id]?.users ?? []
   if (users.length === 0) return <span className={CELL_QUIET}>nothing on this box</span>
   return (
-    <span className="flex flex-wrap gap-2 text-[0.8rem]">
+    <span className="flex flex-wrap gap-2 text-ui">
       {users.map((u) => (
         <Mono key={u}>{u}</Mono>
       ))}
@@ -211,9 +211,7 @@ export function Accounts({
                 <Stack>
                   <Mono>{<When at={status.mail.lastSentAt} />}</Mono>
                   {status.mail.lastRecipient !== null && (
-                    <span className="text-[0.78rem] text-subdued">
-                      to {status.mail.lastRecipient}
-                    </span>
+                    <span className="text-note text-subdued">to {status.mail.lastRecipient}</span>
                   )}
                 </Stack>
               ),

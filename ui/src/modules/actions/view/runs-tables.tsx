@@ -56,22 +56,20 @@ function RunRowLine({ r, showFailure = false }: { r: RunRow; showFailure?: boole
           className={cn(TABLE_LINK, 'block truncate @max-[38rem]/table:whitespace-normal')}
         >
           <span className="@max-[38rem]/table:hidden">
-            <span className="text-foreground [font-weight:560]">{r.repo}</span>
+            <span className="text-foreground font-semibold">{r.repo}</span>
             <span className="text-muted-foreground"> · </span>
             <span className="text-foreground">{r.workflow}</span>
           </span>
           {/* On a phone the workflow is the name, wrapping to two lines, and the
               repository is the muted line under it. */}
-          <span className="hidden text-foreground [font-weight:560] [overflow-wrap:anywhere] @max-[38rem]/table:inline">
+          <span className="hidden text-foreground font-semibold [overflow-wrap:anywhere] @max-[38rem]/table:inline">
             {r.workflow}
           </span>
           {r.branch !== null && r.branch !== 'main' && (
-            <span className="ml-1.5 font-mono text-[0.75rem] text-muted-foreground">
-              {r.branch}
-            </span>
+            <span className="ml-1.5 font-mono text-note text-muted-foreground">{r.branch}</span>
           )}
         </a>
-        <span className="hidden flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5 text-[0.75rem] text-muted-foreground @max-[38rem]/table:flex">
+        <span className="hidden flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5 text-note text-muted-foreground @max-[38rem]/table:flex">
           {!showFailure && <RunChip status={r.status} conclusion={r.conclusion} />}
           <span>{r.repo}</span>
           <span>· {r.event.replace(/_/g, ' ')}</span>
@@ -84,10 +82,10 @@ function RunRowLine({ r, showFailure = false }: { r: RunRow; showFailure?: boole
             className={cn(CELL_SUB, 'overflow-visible whitespace-normal [overflow-wrap:anywhere]')}
           >
             {r.failed.step === null ? (
-              <span className="text-danger">{r.failed.job}</span>
+              <span className="text-danger-ink">{r.failed.job}</span>
             ) : (
               <>
-                {r.failed.job} › <span className="text-danger">{r.failed.step}</span>
+                {r.failed.job} › <span className="text-danger-ink">{r.failed.step}</span>
               </>
             )}
           </p>
@@ -200,8 +198,8 @@ export function ByWorkflowTable({ d }: { d: Runs }) {
             <span className="flex min-w-0 flex-col">
               <span className="text-foreground [overflow-wrap:anywhere]">{w.label}</span>
               {/* On a phone failed and median are this line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[38rem]/table:block">
-                {w.failed > 0 && <span className="text-danger">{num(w.failed)} failed · </span>}
+              <span className="hidden text-note text-muted-foreground tabular-nums @max-[38rem]/table:block">
+                {w.failed > 0 && <span className="text-danger-ink">{num(w.failed)} failed · </span>}
                 median {took(w.p50)}
               </span>
             </span>
@@ -235,13 +233,13 @@ export function ByRepositoryTable({ d }: { d: Runs }) {
                 </Ext>
                 {/* The kind sits on the muted second line, always; on a phone the
                     tallies join it. */}
-                <span className="text-[0.75rem] text-muted-foreground tabular-nums">
+                <span className="text-note text-muted-foreground tabular-nums">
                   {r.kind}
                   {r.access === 'public' && ' · public'}
                   {readable && r.total > r.runs && ` · ${num(r.runs)} of ${num(r.total)} read`}
                   <span className="hidden @max-[38rem]/table:inline">
                     {readable && r.failed > 0 && (
-                      <span className="text-danger"> · {num(r.failed)} failed</span>
+                      <span className="text-danger-ink"> · {num(r.failed)} failed</span>
                     )}
                     {readable && r.p50 !== null && ` · median ${duration(r.p50)}`}
                   </span>
@@ -256,7 +254,7 @@ export function ByRepositoryTable({ d }: { d: Runs }) {
                   </span>
                 </>
               ) : (
-                <span className="col-span-3 text-right font-mono text-[0.75rem] text-warning @max-[38rem]/table:col-span-1">
+                <span className="col-span-3 text-right font-mono text-note text-warning-ink @max-[38rem]/table:col-span-1">
                   needs actions: read
                 </span>
               )}
@@ -271,10 +269,10 @@ export function ByRepositoryTable({ d }: { d: Runs }) {
 /** Zero failures is the norm and recedes to a dash; any failure is the ink. */
 function Failed({ n, className }: { n: number; className?: string }) {
   return n > 0 ? (
-    <span className={cn('text-right text-danger tabular-nums [font-weight:560]', className)}>
+    <span className={cn('text-right text-danger-ink tabular-nums font-semibold', className)}>
       {num(n)}
     </span>
   ) : (
-    <span className={cn(CELL_QUIET, 'text-right text-muted-foreground/60', className)}>{DASH}</span>
+    <span className={cn(CELL_QUIET, 'text-right text-muted-foreground', className)}>{DASH}</span>
   )
 }

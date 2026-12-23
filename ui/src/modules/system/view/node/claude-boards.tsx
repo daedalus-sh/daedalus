@@ -253,7 +253,7 @@ function UpdateControl({ node, claude }: { node: NodeRow; claude: NodeClaudeData
           of them shows up in a version number. */}
       {last !== null && (
         <span
-          className={`w-full text-[0.75rem] ${last.ok ? 'text-muted-foreground' : 'text-destructive'}`}
+          className={`w-full text-note ${last.ok ? 'text-muted-foreground' : 'text-danger-ink'}`}
         >
           last update <Ago at={last.at} />:{' '}
           {last.from !== null && last.to !== null && last.from !== last.to

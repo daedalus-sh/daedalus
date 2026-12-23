@@ -73,7 +73,7 @@ export function RestartServerControl({ live, reporting }: { live: number; report
   return (
     <div className={RESTART}>
       {(error ?? notice) !== null && (
-        <p className={cn(RESTART_STATE, error !== null ? 'text-danger' : 'text-success')}>
+        <p className={cn(RESTART_STATE, error !== null ? 'text-danger-ink' : 'text-foreground')}>
           {error ?? notice}
         </p>
       )}

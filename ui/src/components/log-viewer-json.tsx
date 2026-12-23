@@ -27,11 +27,11 @@ export function formatRecord(raw: string) {
     let tone = 'text-muted-foreground'
     if (!closing && !opening && text !== ',' && text !== ':') {
       if (previous === '{' || (previous === ',' && /^\s*:/.test(raw.slice(at))))
-        tone = 'text-info font-medium'
-      else if (/^["']/.test(text)) tone = 'text-success'
+        tone = 'text-foreground font-medium'
+      else if (/^["']/.test(text)) tone = 'text-foreground'
       else if (text === 'null') tone = 'text-subdued italic'
-      else if (text === 'true' || text === 'false') tone = 'text-danger font-medium'
-      else tone = 'text-primary-dim'
+      else if (text === 'true' || text === 'false') tone = 'text-subdued font-medium'
+      else tone = 'text-foreground tabular-nums'
     }
     parts.push({ text: space + text, tone, offset: match.index })
     if (opening) depth++

@@ -20,9 +20,9 @@ export const ARM_MS = 10_000
    where they can still change the answer. */
 export const RESTART = 'mt-1 flex flex-col items-start gap-2.5 border-hairline border-t pt-3'
 export const RESTART_ARMED = 'border-t-[color-mix(in_oklch,var(--danger)_35%,transparent)]'
-export const RESTART_COST = 'm-0 text-[0.8rem] text-muted-foreground leading-[1.5]'
-export const RESTART_STATE = 'text-[0.8rem] leading-[1.5]'
-export const RESTART_NOTE = 'text-[0.72rem] text-muted-foreground leading-[1.5]'
+export const RESTART_COST = 'm-0 text-ui text-muted-foreground'
+export const RESTART_STATE = 'text-ui'
+export const RESTART_NOTE = 'text-note text-muted-foreground'
 
 type Variant = NonNullable<Parameters<typeof buttonVariants>[0]>['variant']
 
@@ -96,10 +96,7 @@ export function TypedConfirm({
   return (
     <label
       htmlFor={id}
-      className={cn(
-        'flex flex-wrap items-center gap-2 text-[0.75rem] text-muted-foreground',
-        className,
-      )}
+      className={cn('flex flex-wrap items-center gap-2 text-note text-muted-foreground', className)}
     >
       <span>
         Type <span className={MONO}>{name}</span> to confirm

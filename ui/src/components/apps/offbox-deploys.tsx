@@ -46,22 +46,22 @@ export function VercelDeploys({ d }: { d: VercelDetail }) {
                 <span>
                   {/* Ready is the norm and reads quiet; an error or a build in flight keeps its chip. */}
                   {x.state === 'READY' ? (
-                    <span className="text-[0.78rem] text-muted-foreground">ready</span>
+                    <span className="text-note text-muted-foreground">ready</span>
                   ) : (
                     <Chip tone={DEPLOY_TONE[x.state] ?? 'info'}>{x.state.toLowerCase()}</Chip>
                   )}
                 </span>
-                <span className={cn('text-[0.78rem]', VDEP_WIDE)}>
+                <span className={cn('text-note', VDEP_WIDE)}>
                   {x.target === 'production' ? (
                     <Chip tone="accent">prod</Chip>
                   ) : (
                     <span className="text-muted-foreground">{x.target ?? DASH}</span>
                   )}
                 </span>
-                <span className="min-w-0 text-[0.8125rem] text-foreground [overflow-wrap:anywhere]">
+                <span className="min-w-0 text-ui text-foreground [overflow-wrap:anywhere]">
                   {x.message ?? DASH}
                   {/* The columns that step away on a phone live here. */}
-                  <span className="mt-0.5 hidden text-[0.72rem] text-muted-foreground @max-[40rem]/table:block">
+                  <span className="mt-0.5 hidden text-note text-muted-foreground @max-[40rem]/table:block">
                     {x.target ?? DASH} · {sha(x.sha)}
                     {x.inspectorUrl !== null && (
                       <>

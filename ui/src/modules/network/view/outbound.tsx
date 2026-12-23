@@ -313,7 +313,7 @@ function ExitBoard({ t }: { t: Outbound['tunnels'][number] }) {
       aside={
         // A provider's mark beside the title — the network a tunnel comes
         // out on is a brand, and the logo says it faster than the word.
-        <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-muted-foreground [&_img]:block [&_img]:rounded-[3px]">
+        <span className="inline-flex items-center gap-1.5 text-note text-muted-foreground [&_img]:block [&_img]:rounded-sm">
           <img src="/icon-protonvpn.svg" alt="" width={16} height={16} />
           {t.provider}
         </span>

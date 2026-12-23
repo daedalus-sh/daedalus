@@ -97,20 +97,20 @@ function DeviceRow({ d }: { d: Device }) {
         <span
           className={cn(
             'truncate',
-            active ? 'text-foreground [font-weight:520]' : 'text-subdued',
-            d.name === null && 'text-muted-foreground [font-weight:400]',
+            active ? 'text-foreground font-medium' : 'text-subdued',
+            d.name === null && 'text-muted-foreground font-normal',
           )}
         >
           {d.name ?? 'unnamed'}
         </span>
         {/* On a phone the address and hardware address are this second line. */}
-        <span className="hidden truncate font-mono text-[0.75rem] text-muted-foreground @max-[38rem]/table:block">
+        <span className="hidden truncate font-mono text-note text-muted-foreground @max-[38rem]/table:block">
           {d.ip} · {d.mac}
         </span>
       </span>
       <span
         className={cn(
-          'ipc font-mono text-[0.75rem] tabular-nums',
+          'ipc font-mono text-note tabular-nums',
           active ? 'text-subdued' : 'text-muted-foreground',
         )}
       >
@@ -127,7 +127,7 @@ function DeviceRow({ d }: { d: Device }) {
       <span className={cn(CELL_QUIET, 'text-right')}>
         {d.lastSeenAgo === null ? (
           <span
-            className="text-warning"
+            className="text-warning-ink"
             title="declared, but the resolver has never seen this address answer"
           >
             never
@@ -247,7 +247,10 @@ function ThePoolBoard({ f }: { f: DhcpFacts }) {
             v: dhcp.reservationsKnown ? (
               num(dhcp.reservations.length)
             ) : (
-              <span className="text-warning" title="the reservations hostsfile could not be read">
+              <span
+                className="text-warning-ink"
+                title="the reservations hostsfile could not be read"
+              >
                 unknown
               </span>
             ),
@@ -281,7 +284,7 @@ function LeasesBoard({ f }: { f: DhcpFacts }) {
               ) : dhcp.counters.declines === 0 ? (
                 0
               ) : (
-                <span className="text-warning">{num(dhcp.counters.declines)}</span>
+                <span className="text-warning-ink">{num(dhcp.counters.declines)}</span>
               ),
           },
           {
@@ -292,7 +295,7 @@ function LeasesBoard({ f }: { f: DhcpFacts }) {
               ) : dhcp.counters.nak === 0 ? (
                 0
               ) : (
-                <span className="text-warning">{num(dhcp.counters.nak)}</span>
+                <span className="text-warning-ink">{num(dhcp.counters.nak)}</span>
               ),
           },
         ]}

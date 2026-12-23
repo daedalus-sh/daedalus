@@ -40,7 +40,7 @@ export function TabSection({
         {title}
         <ExplainToggle className="-my-1 hidden group-has-[.explain]/sec:inline-flex" />
         {aside !== undefined && aside !== null && (
-          <span className="ml-auto flex items-center gap-3 text-[0.75rem] font-normal text-muted-foreground">
+          <span className="ml-auto flex items-center gap-3 text-note font-normal text-muted-foreground">
             {aside}
           </span>
         )}
@@ -52,5 +52,4 @@ export function TabSection({
 }
 
 /** Prose that opens a section and folds behind its ⓘ. */
-export const SECTION_EXPLAIN =
-  'explain mt-0 mb-4 max-w-[72ch] text-[0.78rem] leading-[1.55] text-muted-foreground'
+export const SECTION_EXPLAIN = 'explain mt-0 mb-4 max-w-[72ch] text-note text-muted-foreground'

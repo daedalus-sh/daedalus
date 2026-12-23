@@ -63,8 +63,8 @@ export function Policy({
   const hydrated = useHydrated()
   return (
     <>
-      <div className="flex h-8 items-center gap-2.5 border-hairline border-t bg-foreground/[0.02] px-5 text-[0.75rem]">
-        <span className="text-foreground [font-weight:560]">Policy</span>
+      <div className="flex h-8 items-center gap-2.5 border-hairline border-t bg-raised px-5 text-note">
+        <span className="text-foreground font-semibold">Policy</span>
         <span className="text-muted-foreground">
           what the box asks of it · each row saves on change
         </span>
@@ -253,8 +253,8 @@ function ProviderRow({
           }}
           aria-label={`Offer ${name} to the gateway`}
         />
-        <span className="text-[0.82rem]">{offer ? 'offered to the gateway' : 'not offered'}</span>
-        <span className="inline-flex items-center gap-2 text-[0.82rem]">
+        <span className="text-ui">{offer ? 'offered to the gateway' : 'not offered'}</span>
+        <span className="inline-flex items-center gap-2 text-ui">
           port
           <Input
             className={cn(CONTROL_H, 'w-26')}

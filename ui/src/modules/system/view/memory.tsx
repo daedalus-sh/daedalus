@@ -30,8 +30,7 @@ type Memory = Extract<SystemData, { tab: 'memory' }>
 // The focal point is AVAILABLE, the reading the Memory board's own note says
 // to read — not "used", which ZFS's cache makes look alarming on purpose.
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 export function MemoryView({ d }: { d: Memory }) {
   return (
@@ -85,7 +84,7 @@ function MemoryBoard({ d }: { d: Memory }) {
       aside={<span className={NOTE}>{bytes(d.total)} total</span>}
     >
       <div className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] text-muted-foreground">available</span>
+        <span className="text-note text-muted-foreground">available</span>
         <p className={HEADLINE}>{bytes(d.available)}</p>
       </div>
       <Progress
@@ -272,10 +271,10 @@ function CapsSection({ d }: { d: Memory }) {
           const tight = share !== null && share >= 85
           return (
             <li key={c.name} className={cn(CAP_GRID, TABLE_ROW)}>
-              <span className={cn(CELL_MONO, 'text-[0.78rem] text-foreground')} title={c.name}>
+              <span className={cn(CELL_MONO, 'text-note text-foreground')} title={c.name}>
                 {c.name}
               </span>
-              <span className={cn(N, CAP_MID, tight ? 'text-warning' : CELL_QUIET)}>
+              <span className={cn(N, CAP_MID, tight ? 'text-warning-ink' : CELL_QUIET)}>
                 {bytes(c.usageBytes)}
               </span>
               <span className={cn(CAP_MID, 'flex items-center gap-2.5')}>
@@ -286,8 +285,10 @@ function CapsSection({ d }: { d: Memory }) {
               </span>
               <span className={cn(N, CAP_MID, 'text-foreground')}>{bytes(c.limitBytes)}</span>
               <span className={cn(N, CAP_PHONE, CELL_QUIET)}>
-                <span className={tight ? 'text-warning' : undefined}>{bytes(c.usageBytes)}</span> /{' '}
-                {bytes(c.limitBytes)}
+                <span className={tight ? 'text-warning-ink' : undefined}>
+                  {bytes(c.usageBytes)}
+                </span>{' '}
+                / {bytes(c.limitBytes)}
               </span>
             </li>
           )

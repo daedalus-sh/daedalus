@@ -8,12 +8,11 @@ import type { GeneralFacts } from './general'
 import { FOOT, MONO, NOTE, Pairs } from './shared'
 
 /** A chart's own head: what it draws on the left, its readings on the right. */
-const CHART_HEAD = 'mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[0.75rem]'
+const CHART_HEAD = 'mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-note'
 /** The reading that leads a chart head: the rate right now. */
-const CHART_NOW =
-  'ml-auto text-[1.15rem] text-foreground tabular-nums tracking-[-0.015em] [font-weight:560]'
+const CHART_NOW = 'ml-auto text-detail text-foreground tabular-nums font-semibold'
 /** The quieter readings after it. */
-const CHART_MORE = 'text-muted-foreground tabular-nums [&_b]:text-subdued [&_b]:[font-weight:520]'
+const CHART_MORE = 'text-muted-foreground tabular-nums [&_b]:text-subdued [&_b]:font-medium'
 
 /**
  * One direction of the cable: a label, the rate now as the lead reading, and
@@ -37,7 +36,7 @@ function Direction({
   return (
     <div className="flex flex-col gap-1.5">
       <div className={CHART_HEAD}>
-        <span className="inline-flex items-center gap-1.5 text-subdued [font-weight:520]">
+        <span className="inline-flex items-center gap-1.5 text-subdued font-medium">
           <i
             className={cn('size-2 rounded-full', tone === 'info' ? 'bg-info' : 'bg-primary')}
             aria-hidden="true"
@@ -49,9 +48,7 @@ function Direction({
         </span>
         <span className={CHART_NOW}>
           {num(now, 1)}
-          <span className="ml-1 text-[0.75rem] text-muted-foreground [font-weight:450]">
-            Mbps now
-          </span>
+          <span className="ml-1 text-note text-muted-foreground font-normal">Mbps now</span>
         </span>
       </div>
       {/* A paired series: receive is the accent, send the info blue. */}
@@ -123,14 +120,14 @@ export function TheWayOutBoard({ f }: { f: GeneralFacts }) {
       {/* The one number on this page that cannot be read anywhere else on
           the box, so it is the board's headline rather than a table row. */}
       <div className="flex flex-col gap-0.5">
-        <span className="text-[0.75rem] text-muted-foreground">Public address</span>
-        <strong className="font-mono text-[1.45rem] leading-[1.2] tracking-[-0.02em] tabular-nums [font-weight:560]">
+        <span className="text-note text-muted-foreground">Public address</span>
+        <strong className="font-mono text-section tabular-nums font-semibold">
           {router.wan ?? DASH}
         </strong>
         <span
           className={cn(
-            'text-[0.75rem]',
-            router.wanError === null ? 'text-muted-foreground' : 'text-warning',
+            'text-note',
+            router.wanError === null ? 'text-muted-foreground' : 'text-warning-ink',
           )}
         >
           {router.wanError ?? 'this house, as Cloudflare’s edge sees it arrive'}
@@ -147,8 +144,8 @@ export function TheWayOutBoard({ f }: { f: GeneralFacts }) {
             className="grid grid-cols-[auto_1fr_auto_minmax(3rem,5rem)] items-center gap-2.5 py-2 not-first:border-t not-first:border-hairline"
           >
             <Pulse on={h.up === true} tone={h.up === true ? 'ok' : 'bad'} />
-            <span className="text-[0.8rem] text-foreground">{h.label}</span>
-            <span className={cn(MONO, 'text-[0.75rem] text-foreground tabular-nums')}>
+            <span className="text-ui text-foreground">{h.label}</span>
+            <span className={cn(MONO, 'text-note text-foreground tabular-nums')}>
               {rtt(h.rttMs)}
             </span>
             <Trend values={h.history} height={22} tone="muted" empty="" />
@@ -161,9 +158,9 @@ export function TheWayOutBoard({ f }: { f: GeneralFacts }) {
           { k: 'This box', v: <span className={MONO}>{router.lan}</span> },
         ]}
       />
-      <p className="m-0 flex items-baseline justify-between gap-3 border-hairline border-t pt-2.5 text-[0.8rem]">
+      <p className="m-0 flex items-baseline justify-between gap-3 border-hairline border-t pt-2.5 text-ui">
         <span className="text-muted-foreground">Link, negotiated</span>
-        <span className="tabular-nums [font-weight:520]">
+        <span className="tabular-nums font-medium">
           {wire.linkMbps === null ? DASH : `${num(wire.linkMbps)} Mbps`}
         </span>
       </p>
@@ -203,20 +200,16 @@ export function TheRouterBoard({ f }: { f: GeneralFacts }) {
           height={150}
         />
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <strong className="flex items-baseline gap-1.5 [text-wrap:balance] text-[1rem] tracking-[-0.01em] text-foreground [font-weight:600]">
+          <strong className="flex items-baseline gap-1.5 [text-wrap:balance] text-state text-foreground font-semibold">
             {router.model ?? 'Unknown'}
             {/* The hardware revision is part of the identity and never the
                 thing you are looking for, so it rides the model at the size
                 of a footnote. */}
             {router.hardware !== null && (
-              <span className="text-[0.72rem] font-normal text-muted-foreground">
-                {router.hardware}
-              </span>
+              <span className="text-note font-normal text-muted-foreground">{router.hardware}</span>
             )}
           </strong>
-          <span className="text-[0.75rem] leading-[1.4] text-muted-foreground">
-            {router.product}
-          </span>
+          <span className="text-note text-muted-foreground">{router.product}</span>
         </div>
       </div>
       <Pairs
@@ -262,11 +255,11 @@ export function TheLineItselfBoard({ f }: { f: GeneralFacts }) {
           against each other rather than one after the other. */}
       <div className="grid grid-cols-2 gap-5 @max-[30rem]/board:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[0.75rem] text-muted-foreground">Download, Mbps</span>
+          <span className="text-note text-muted-foreground">Download, Mbps</span>
           <Trend values={line.downHistory} tone="accent" height={72} />
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[0.75rem] text-muted-foreground">Upload, Mbps</span>
+          <span className="text-note text-muted-foreground">Upload, Mbps</span>
           <Trend values={line.upHistory} tone="info" height={72} />
         </div>
       </div>

@@ -195,7 +195,7 @@ function Panel2({ f }: { f: AlertsFacts }) {
                 ) : (
                   <>
                     {since(d.mail.lastSend.agoSeconds)}
-                    <span className="block text-[0.78rem] text-muted-foreground [font-weight:400] [overflow-wrap:anywhere]">
+                    <span className="block text-note text-muted-foreground font-normal [overflow-wrap:anywhere]">
                       from {d.mail.lastSend.unit}
                     </span>
                   </>
@@ -321,17 +321,17 @@ function FailedSendsTable({ f }: { f: AlertsFacts }) {
         {shown.map(({ latest: x, n }) => (
           <li key={x.unit} className={cn(SEND_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col py-1">
-              <span className="font-mono text-[0.76rem] text-foreground [overflow-wrap:anywhere]">
+              <span className="font-mono text-note text-foreground [overflow-wrap:anywhere]">
                 {x.unit}
                 {n > 1 && (
-                  <span className="ml-2 font-sans text-[0.75rem] text-muted-foreground">×{n}</span>
+                  <span className="ml-2 font-sans text-note text-muted-foreground">×{n}</span>
                 )}
               </span>
               {/* On a phone the error is this line, wrapping rather than cut. */}
               <span
                 className={cn(
-                  'hidden text-[0.75rem] text-muted-foreground @max-[40rem]/table:block',
-                  mailFailing && 'text-danger/90',
+                  'hidden text-note text-muted-foreground @max-[40rem]/table:block',
+                  mailFailing && 'text-danger-ink/90',
                 )}
               >
                 {x.error}
@@ -341,7 +341,7 @@ function FailedSendsTable({ f }: { f: AlertsFacts }) {
               className={cn(
                 CELL_QUIET,
                 'err py-1 [overflow-wrap:anywhere]',
-                mailFailing && 'text-danger/90',
+                mailFailing && 'text-danger-ink/90',
               )}
             >
               {x.error}
@@ -372,11 +372,11 @@ function DeliberatelySilentNote() {
   return (
     // Not a fault, and the page has to say so — a muted alert path and an
     // alert path that was never built look identical from here.
-    <p className="col-span-12 m-0 max-w-[40rem] text-[0.8rem] leading-[1.55] text-muted-foreground">
-      <span className="text-subdued [font-weight:560]">Deliberately silent.</span> Every Home
-      Assistant alert path on this box is switched off on purpose, indefinitely. Nothing here will
-      mention Home Assistant while that holds, and a quiet page is not evidence that it is well.
-      <span className="mt-1 block text-[0.78rem]">
+    <p className="col-span-12 m-0 max-w-[40rem] text-ui text-muted-foreground">
+      <span className="text-subdued font-semibold">Deliberately silent.</span> Every Home Assistant
+      alert path on this box is switched off on purpose, indefinitely. Nothing here will mention
+      Home Assistant while that holds, and a quiet page is not evidence that it is well.
+      <span className="mt-1 block text-note">
         The one that used to fire was the television being turned off, so{' '}
         <span className={MONO}>media_player</span> and <span className={MONO}>remote</span> are
         excluded. The 25 Tuya lights sitting unavailable are genuinely not healthy, which is why the

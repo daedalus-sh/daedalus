@@ -109,7 +109,7 @@ export function Machine({ d }: { d: Dashboard }) {
 
 function Row({ name, side }: { name: string; side: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-2 text-[0.8rem]">
+    <div className="flex min-w-0 items-baseline gap-2 text-ui">
       <span className={ROW_MAIN}>{name}</span>
       <span className={ROW_SIDE}>{side}</span>
     </div>
@@ -173,7 +173,7 @@ function SystemUpdates({ t }: { t: Telemetry }) {
       {u === null ? (
         <p className={EMPTY}>Not checked.</p>
       ) : u.error !== null ? (
-        <p className={`${CAPTION} text-danger`}>{u.error}</p>
+        <p className={`${CAPTION} text-danger-ink`}>{u.error}</p>
       ) : (
         <>
           {u.reboot_pending === true && (

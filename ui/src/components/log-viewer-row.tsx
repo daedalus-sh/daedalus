@@ -78,7 +78,7 @@ export const LogLine = memo(function LogLine({
       {row.fields.map(([key, value], i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: immutable logfmt records can repeat identical fields.
         <div className="contents" key={key + ':' + i}>
-          <dt className="text-info">
+          <dt className="text-foreground">
             <bdi>{key}</bdi>
           </dt>
           <dd>

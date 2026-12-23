@@ -52,7 +52,7 @@ const PHASES = [
   'pushing',
 ] as const
 
-const NOTE = 'm-0 text-[0.78rem] text-muted-foreground'
+const NOTE = 'm-0 text-note text-muted-foreground'
 
 /* The confirmation gate, drawn as a warning rather than as a form: its job is
    to interrupt, and the blast radius sentence above the input is the reason it
@@ -158,11 +158,11 @@ export function UpdateControl({
   if (mine && status.state === 'failed') {
     return (
       <div>
-        <strong className="text-[0.82rem]">Update failed at {status.phase}.</strong>{' '}
+        <strong className="text-ui">Update failed at {status.phase}.</strong>{' '}
         {status.commit === null || status.commit === ''
           ? 'Nothing was committed.'
           : 'The change was reverted and the system rebuilt onto the previous pin.'}
-        <pre className="mt-1.5 mb-2 max-h-28 overflow-auto whitespace-pre-wrap text-[0.75rem] text-danger">
+        <pre className="mt-1.5 mb-2 max-h-28 overflow-auto whitespace-pre-wrap text-note text-danger-ink">
           {status.error}
         </pre>
         <Button type="button" variant="outline" size="sm" onClick={() => router.invalidate()}>
@@ -182,9 +182,7 @@ export function UpdateControl({
         <Chip tone="ok">{status.phase === 'no-change' ? 'already there' : 'updated'}</Chip>
         <Moves status={status} />
         {status.commit !== null && status.commit !== '' && (
-          <span className={cn(MONO_FACE, 'text-[0.72rem] text-muted-foreground')}>
-            {status.commit}
-          </span>
+          <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>{status.commit}</span>
         )}
       </div>
     )
@@ -210,7 +208,7 @@ export function UpdateControl({
           <Picker
             aria-label="Target tag"
             mono
-            className="w-auto text-[0.78rem] data-[size=default]:h-8"
+            className="w-auto text-note data-[size=default]:h-8"
             value={to ?? ''}
             onChange={(v) => {
               setChosen(v)
@@ -231,14 +229,14 @@ export function UpdateControl({
 
       {ceremony !== null && (
         <div className={CEREMONY}>
-          <p className="mt-0 mb-2 text-[0.78rem] text-foreground">
+          <p className="mt-0 mb-2 text-note text-foreground">
             <strong>{t.container}</strong> {ceremony}.
           </p>
           <TypedConfirm name={t.container} value={typed} onChange={setTyped} />
         </div>
       )}
 
-      {refusal !== null && <p className="m-0 text-[0.8rem] text-danger">{refusal}</p>}
+      {refusal !== null && <p className="m-0 text-ui text-danger-ink">{refusal}</p>}
 
       {queue?.blockedBy != null && (
         <p className={NOTE}>
@@ -325,20 +323,20 @@ export function UpdateProgress({ status }: { status: ImageUpdateStatus }) {
   const at = PHASES.indexOf(status.phase as (typeof PHASES)[number])
   return (
     <div>
-      <ol className="m-0 inline-flex flex-wrap list-none gap-x-3.5 gap-y-1 p-0 text-[0.78rem] text-muted-foreground">
+      <ol className="m-0 inline-flex flex-wrap list-none gap-x-3.5 gap-y-1 p-0 text-note text-muted-foreground">
         {PHASES.map((p, i) => (
           <li
             key={p}
             className={cn(
-              p === status.phase && 'text-foreground [font-weight:600]',
-              i < at && 'text-muted-foreground/70 line-through',
+              p === status.phase && 'text-foreground font-semibold',
+              i < at && 'text-muted-foreground line-through',
             )}
           >
             {p}
           </li>
         ))}
         {at === -1 && status.phase !== '' && (
-          <li className="text-foreground [font-weight:600]">{status.phase}</li>
+          <li className="text-foreground font-semibold">{status.phase}</li>
         )}
       </ol>
       <Moves status={status} />
@@ -358,7 +356,7 @@ function Moves({ status }: { status: ImageUpdateStatus }) {
   if (status.moves.length === 0) return null
 
   return (
-    <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-[0.75rem]">
+    <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-note">
       {status.moves.map((m) => (
         <li key={m.container} className={cn('flex gap-2.5', !m.changed && 'text-muted-foreground')}>
           <span className="min-w-[11rem] text-foreground">{m.container}</span>

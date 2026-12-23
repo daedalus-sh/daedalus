@@ -136,11 +136,7 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
               return (
                 <Fragment key={g.key}>
                   <tr
-                    className={cn(
-                      TABLE_ROW_DENSE,
-                      'cursor-pointer',
-                      isOpen && 'bg-foreground/[0.03]',
-                    )}
+                    className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
                     onClick={() => void toggle(g.key)}
                   >
                     <td>
@@ -157,7 +153,7 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
                     <td>
                       {(s.players ?? []).map((p) => (
                         <span key={p.number} className="mr-4 inline-flex items-baseline gap-1.5">
-                          <span className={cn(p.me && '[font-weight:560]')}>{p.name}</span>
+                          <span className={cn(p.me && 'font-semibold')}>{p.name}</span>
                           <span className="text-muted-foreground">{p.civ}</span>
                           {p.resigned && <Chip tone="bad">resigned</Chip>}
                         </span>

@@ -32,9 +32,7 @@ export function PageHead({
   return (
     <>
       <header className="mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <h1 className="m-0 text-[1.5rem] leading-tight tracking-[-0.028em] [font-weight:620] max-[34rem]:text-[1.3rem]">
-          {title}
-        </h1>
+        <h1 className="m-0 text-[1.5rem] leading-tight font-semibold">{title}</h1>
         {fold && children !== undefined && (
           <ExplainToggle className="inline-flex" content={children} />
         )}
@@ -57,10 +55,7 @@ export function PageHead({
 function Lede({ className, ...props }: ComponentProps<'p'>) {
   return (
     <p
-      className={cn(
-        'mt-1 max-w-[68ch] text-[0.9rem] text-muted-foreground leading-relaxed',
-        className,
-      )}
+      className={cn('mt-1 max-w-[68ch] text-body text-muted-foreground leading-relaxed', className)}
       {...props}
     />
   )
@@ -71,7 +66,7 @@ export function Crumbs({ className, ...props }: ComponentProps<'p'>) {
   return (
     <p
       className={cn(
-        'mt-0 mb-4 text-muted-foreground text-[0.8rem] [&_a]:text-muted-foreground [&_a:hover]:text-foreground [&_span]:mx-1.5 [&_span]:opacity-50',
+        'mt-0 mb-4 text-muted-foreground text-ui [&_a]:text-muted-foreground [&_a:hover]:text-foreground [&_span]:mx-1.5 [&_span]:opacity-50',
         className,
       )}
       {...props}

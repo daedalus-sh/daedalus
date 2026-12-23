@@ -300,12 +300,12 @@ function TokenFreshness({ installation: i }: { installation: Installation }) {
     <Stack>
       <span className="inline-flex items-center gap-2">
         {left > 0 && !i.stale ? (
-          <span className="text-[0.78rem] text-muted-foreground">fresh</span>
+          <span className="text-note text-muted-foreground">fresh</span>
         ) : (
           <Chip tone={left <= 0 ? 'bad' : 'warn'}>{left <= 0 ? 'expired' : 'stale'}</Chip>
         )}
         {left > 0 && (
-          <span className="text-[0.78rem] text-subdued">
+          <span className="text-note text-subdued">
             expires in <Until at={expires} />
           </span>
         )}

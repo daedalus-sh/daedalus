@@ -121,15 +121,15 @@ export default function PhotosView({ data: d }: { data: Photos }) {
               {d.users.map((u) => (
                 <li key={u.name} className={cn(USERS_GRID, TABLE_ROW)}>
                   <span className="min-w-0">
-                    <span className="block truncate text-[0.84rem] text-foreground">{u.name}</span>
+                    <span className="block truncate text-ui text-foreground">{u.name}</span>
                     {/* Stills and videos step away on a phone; they live here. */}
-                    <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[34rem]/table:block">
+                    <span className="hidden text-note text-muted-foreground tabular-nums @max-[34rem]/table:block">
                       {num(u.photos)} stills · {num(u.videos)} videos
                     </span>
                   </span>
                   <span className={cn(CELL_QUIET, NUM_CELL, HIDE_NARROW)}>{num(u.photos)}</span>
                   <span className={cn(CELL_QUIET, NUM_CELL, HIDE_NARROW)}>{num(u.videos)}</span>
-                  <span className={cn(NUM_CELL, 'text-[0.84rem] text-foreground')}>
+                  <span className={cn(NUM_CELL, 'text-ui text-foreground')}>
                     {bytes(u.usageBytes)}
                   </span>
                 </li>

@@ -78,7 +78,7 @@ export function Shell({ children, theme, account, modules, engineOverride }: She
       {/* Behind an iPad's clock, inside the app; no height in a browser. */}
       <div
         aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-chrome backdrop-blur-2xl max-rail:hidden"
+        className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-sidebar max-rail:hidden"
       />
       <PhoneBar drawer={drawer} onOpenPalette={onOpenPalette} />
       <PhoneDrawer drawer={drawer} {...rail} />
@@ -90,9 +90,7 @@ export function Shell({ children, theme, account, modules, engineOverride }: She
           'pr-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-right))] max-rail:pl-[calc(clamp(1rem,3.2vw,3rem)+env(safe-area-inset-left))]',
           // The content is a panel inset into the canvas the rail sits on,
           // one grey lighter: the rail reads as chrome, the page as the work.
-          'rail:mt-[calc(0.5rem+env(safe-area-inset-top))] rail:mr-2 rail:mb-[calc(0.5rem+env(safe-area-inset-bottom))] rail:min-h-[calc(100vh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-rail:min-h-[calc(100dvh-3rem-env(safe-area-inset-top))] rail:rounded-[14px] rail:border rail:border-hairline rail:shadow-board',
-          // A whisper of the accent at the panel's head — light, not paint.
-          '[background-image:radial-gradient(44rem_22rem_at_15%_-6rem,var(--glow-a),transparent_70%),radial-gradient(48rem_24rem_at_95%_-8rem,var(--glow-b),transparent_70%)] bg-no-repeat',
+          'rail:mt-[calc(0.5rem+env(safe-area-inset-top))] rail:mr-2 rail:mb-[calc(0.5rem+env(safe-area-inset-bottom))] rail:min-h-[calc(100vh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-rail:min-h-[calc(100dvh-3rem-env(safe-area-inset-top))] rail:rounded-2xl rail:border rail:border-hairline',
         )}
       >
         {/* A measure for very wide windows: past it the boards would only

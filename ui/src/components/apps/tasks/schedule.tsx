@@ -45,7 +45,7 @@ export function ScheduleField({
   const scheduleErr = taskScheduleError(schedule)
   return (
     <Field className="gap-1.5 py-2">
-      <FieldLabel className="text-[0.75rem] font-normal text-muted-foreground">Schedule</FieldLabel>
+      <FieldLabel className="text-note font-normal text-muted-foreground">Schedule</FieldLabel>
       <div>
         <Segmented
           value={mode}
@@ -77,15 +77,15 @@ export function ScheduleField({
           preset that did not show its minute would be a schedule chosen
           blind — and the minute is the whole reason the presets exist. */}
       {scheduleErr !== null && !(mode === 'custom' && custom === '') ? (
-        <FieldError className="text-[0.75rem] leading-[1.5]">{scheduleErr}</FieldError>
+        <FieldError className="text-note">{scheduleErr}</FieldError>
       ) : (
-        <p className="mt-0.5 mr-0 mb-0 ml-0 flex flex-wrap items-baseline gap-x-3 text-[0.8rem]">
+        <p className="mt-0.5 mr-0 mb-0 ml-0 flex flex-wrap items-baseline gap-x-3 text-ui">
           <span>{schedule === '' ? 'No schedule yet' : describeSchedule(schedule)}</span>
-          <code className="text-[0.75rem] text-muted-foreground">{schedule}</code>
+          <code className="text-note text-muted-foreground">{schedule}</code>
         </p>
       )}
       {mode !== 'custom' && (
-        <FieldDescription className="text-[0.75rem] leading-[1.5]">
+        <FieldDescription className="text-note">
           The minute is derived from this app’s name, so it is stable across edits and never :00 —
           that is when myspeed’s speedtest takes house-wide DNS down for a couple of minutes.
         </FieldDescription>

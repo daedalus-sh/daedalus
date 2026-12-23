@@ -66,8 +66,7 @@ function nodeMemoryFacts({ d }: { d: NodeSystemData }) {
 
 type NodeMemoryFacts = NonNullable<ReturnType<typeof nodeMemoryFacts>>
 
-const HEADLINE =
-  'm-0 text-[2.25rem] leading-none tracking-[-0.035em] text-foreground tabular-nums [font-weight:560]'
+const HEADLINE = 'm-0 text-section text-foreground tabular-nums font-semibold'
 
 function MemoryBoard({ f }: { f: NodeMemoryFacts }) {
   const { node, m, usedPct } = f
@@ -80,7 +79,7 @@ function MemoryBoard({ f }: { f: NodeMemoryFacts }) {
     >
       {/* The reading the note below says to read, set as the page's figure. */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] text-muted-foreground">available</span>
+        <span className="text-note text-muted-foreground">available</span>
         <p className={HEADLINE}>{bytes(m.available_bytes)}</p>
       </div>
       <Progress pct={usedPct} tone={loadTone(usedPct)} />

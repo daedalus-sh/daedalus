@@ -23,7 +23,7 @@ export const OS_MARK: Record<string, { src: string; invert: boolean }> = {
 /* The compact strip: a caption that hugs the picker above it, and sits flush
    when the picker draws it in its own identity slot (`nav` ancestor). */
 const COMPACT =
-  'm-0 -mt-2 mb-4 flex min-h-5 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8rem] text-muted-foreground leading-snug [nav_&]:m-0'
+  'm-0 -mt-2 mb-4 flex min-h-5 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-ui text-muted-foreground leading-snug [nav_&]:m-0'
 
 /**
  * The strip above every System tab: the machine, its OS, and how it is.
@@ -61,7 +61,7 @@ export function HeadStrip({
   if (compact === true) {
     return (
       <p className={COMPACT} title={title}>
-        <span className="flex-none text-foreground [font-weight:520]">{name}</span>
+        <span className="flex-none text-foreground font-medium">{name}</span>
         {/* One line on a phone, cut with an ellipsis; the full text is the hover
             and the long-press title, and every word of it is still on the page
             as the machine's own Host and Build tabs. */}
@@ -85,13 +85,11 @@ export function HeadStrip({
       )}
       <div className="flex min-w-0 flex-auto flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h2 className="m-0 text-[1.05rem] text-foreground leading-tight tracking-[-0.015em] [font-weight:600]">
-            {name}
-          </h2>
+          <h2 className="m-0 text-detail text-foreground leading-tight font-semibold">{name}</h2>
           {chip !== undefined && <Chip tone={chip.tone}>{chip.label}</Chip>}
           {aside !== undefined && <span className={NOTE}>{aside}</span>}
         </div>
-        <p className="m-0 text-[0.8rem] text-muted-foreground leading-snug [overflow-wrap:anywhere]">
+        <p className="m-0 text-ui text-muted-foreground leading-snug [overflow-wrap:anywhere]">
           {line}
         </p>
       </div>
@@ -129,7 +127,7 @@ export function WipBoard({
           {children}
         </div>
         <div className="absolute inset-0 flex items-center justify-center p-3">
-          <span className="rounded-xl border border-hairline bg-popover px-3 py-1.5 text-center text-[0.75rem] text-muted-foreground leading-[1.4] shadow-[inset_0_1px_0_var(--hairline-hi)]">
+          <span className="rounded-xl border border-hairline bg-popover px-3 py-1.5 text-center text-note text-muted-foreground">
             {waits}
           </span>
         </div>

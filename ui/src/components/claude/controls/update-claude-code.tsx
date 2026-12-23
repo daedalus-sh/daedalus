@@ -90,7 +90,7 @@ export function UpdateClaudeCodeControl({
         <p className={RESTART_STATE}>Already pinned to {status.to} — nothing to move.</p>
       )}
       {moved && (
-        <p className={cn(RESTART_STATE, 'text-success')}>
+        <p className={cn(RESTART_STATE, 'text-foreground')}>
           Pinned {status.from} → {status.to}
           {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. The rebuild
           that installs it is running as an engine update —{' '}
@@ -100,9 +100,9 @@ export function UpdateClaudeCodeControl({
           narrates it. Every live session keeps the binary it started on until the server restarts.
         </p>
       )}
-      {refusal !== null && <p className={cn(RESTART_STATE, 'text-danger')}>{refusal}</p>}
+      {refusal !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}
       {refusal === null && status.state === 'failed' && (
-        <p className={cn(RESTART_STATE, 'text-danger')}>{status.error}</p>
+        <p className={cn(RESTART_STATE, 'text-danger-ink')}>{status.error}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button

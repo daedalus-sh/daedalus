@@ -105,9 +105,9 @@ export function TabBar<Id extends string>({
               {...linkTo(t.id)}
               data-tab={t.id}
               className={cn(
-                'inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 pt-1 pb-2.5 text-[0.8125rem] max-[40rem]:pt-2.5 max-[40rem]:pb-3 text-muted-foreground no-underline transition-colors duration-100 hover:text-foreground hover:no-underline [&>svg]:opacity-70',
+                'inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 pt-1 pb-2.5 text-ui max-[40rem]:pt-2.5 max-[40rem]:pb-3 text-muted-foreground no-underline transition-colors duration-100 hover:text-foreground hover:no-underline [&>svg]:opacity-70',
                 t.id === active &&
-                  'border-foreground text-foreground [font-weight:550] [&>svg]:opacity-100',
+                  'border-foreground text-foreground font-semibold [&>svg]:opacity-100',
                 t.muted === true && 'opacity-55 hover:opacity-90',
               )}
               aria-current={t.id === active ? 'page' : undefined}

@@ -62,7 +62,7 @@ export function ToolsModelsCalledBoard({ f }: { f: LitellmFacts }) {
               <span className={cn(CELL_QUIET, PHONE_HIDE, 'truncate')}>{t.server}</span>
               <div className="min-w-0">
                 <p
-                  className={cn(CELL_MONO, 'm-0 whitespace-normal text-[0.78rem] text-foreground')}
+                  className={cn(CELL_MONO, 'm-0 whitespace-normal text-note text-foreground')}
                   title={t.tool}
                 >
                   {t.tool}

@@ -265,22 +265,22 @@ function BucketsTable({ rows }: { rows: Garage['buckets'] }) {
         return (
           <li key={b.name} className={cn(BUCKET_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-[0.76rem] text-foreground">{b.name}</span>
+              <span className="truncate font-mono text-note text-foreground">{b.name}</span>
               {/* On a phone the middle columns are this line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[40rem]/table:block">
+              <span className="hidden text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
                 {num(b.objects)} objects
                 {lingering && (
-                  <span className="text-warning"> · {num(b.unfinishedUploads)} unfinished</span>
+                  <span className="text-warning-ink"> · {num(b.unfinishedUploads)} unfinished</span>
                 )}
               </span>
             </span>
             <span className={cn(CELL_QUIET, 'mid text-right')}>{num(b.objects)}</span>
-            <span className={cn(CELL_QUIET, 'mid text-right', lingering && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'mid text-right', lingering && 'text-warning-ink')}>
               {lingering
                 ? `${num(b.unfinishedUploads)} · ${bytes(b.unfinishedBytes)}`
                 : num(b.unfinishedUploads)}
             </span>
-            <span className={cn(CELL_QUIET, 'mid text-right', extraKeys && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'mid text-right', extraKeys && 'text-warning-ink')}>
               {num(b.keys)}
             </span>
             <span className="text-right text-foreground tabular-nums">

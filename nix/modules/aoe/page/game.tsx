@@ -191,11 +191,11 @@ function BuildOrder({ game, p }: { game: AoeGame; p: PlayerLine }) {
   return (
     <ol className="m-0 flex max-h-[26rem] list-none flex-col gap-1 overflow-y-auto p-0">
       {lines.map((l) => (
-        <li key={`${String(l.t)} ${l.text}`} className="flex items-baseline gap-3 text-[0.82rem]">
+        <li key={`${String(l.t)} ${l.text}`} className="flex items-baseline gap-3 text-ui">
           <span className="w-12 flex-none text-right tabular-nums text-muted-foreground">
             {clockText(l.t)}
           </span>
-          <span className={cn(l.kind === 'research' && 'text-(--info)')}>
+          <span className={cn(l.kind === 'research' && 'text-subdued')}>
             {l.text}
             {l.n > 1 && <span className="text-muted-foreground"> × {l.n}</span>}
           </span>
@@ -270,7 +270,7 @@ function TimelineBoard({ game }: { game: AoeGame }) {
           const who = r.p === undefined ? undefined : players.get(r.p)
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: two moments can share a clock and a text
-            <li key={n} className="flex items-baseline gap-3 text-[0.82rem]">
+            <li key={n} className="flex items-baseline gap-3 text-ui">
               <span className="w-12 flex-none text-right tabular-nums text-muted-foreground">
                 {clockText(r.t)}
               </span>

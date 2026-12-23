@@ -309,8 +309,8 @@ export function UpdatesView({ d }: { d: UpdatesData }) {
                       setToggled((t) => ({ ...t, [g.id]: !open }))
                     }}
                     className={cn(
-                      'group flex min-h-[3.25rem] w-full cursor-pointer items-center px-5 py-2 text-left text-[0.8125rem] transition-colors duration-100',
-                      'hover:bg-foreground/[0.025] focus-visible:shadow-[inset_0_0_0_2px_var(--brand-dim)] focus-visible:outline-none',
+                      'group flex min-h-[3.25rem] w-full cursor-pointer items-center px-5 py-2 text-left text-ui transition-colors duration-100',
+                      'hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none',
                     )}
                   >
                     <Chevron open={open} />

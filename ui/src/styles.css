@@ -43,20 +43,16 @@ body {
 body {
   margin: 0;
   color: var(--foreground);
-  font-family: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  letter-spacing: -0.005em;
-  font-feature-settings: "cv11", "ss01";
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  /* The canvas the rail sits on. The page itself is the inset panel
-     (shell.tsx), one step lighter — the Linear arrangement. */
 }
 
 ::selection {
-  background: color-mix(in oklch, var(--primary) 30%, transparent);
+  background: color-mix(in srgb, var(--ring) 30%, transparent);
 }
 
 /* Identifiers are the thing on this dashboard with no space in them: a
@@ -72,14 +68,13 @@ body {
    wraps the text and still reports the unbroken token as its minimum, so the
    container overflows anyway. */
 code {
-  font-family: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
-  letter-spacing: 0;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-/* Links are ink, not colour: the accent is for selection and focus, and an
-   orange word in a row read as a state. A hairline underline on hover. */
+/* Links are ink: a coloured word reads as a state. */
 a {
   color: var(--foreground);
   text-decoration: none;
@@ -91,18 +86,19 @@ a:hover {
 }
 
 h1 {
-  font-size: 1.75rem;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
   margin: 0;
-  font-weight: 600;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  letter-spacing: var(--text-title--letter-spacing);
+  font-weight: var(--text-title--font-weight);
 }
 
 h2 {
-  font-size: 1rem;
-  letter-spacing: -0.015em;
-  margin: 2.25rem 0 0.85rem;
-  font-weight: 600;
+  margin: 2.75rem 0 0.875rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+  letter-spacing: var(--text-section--letter-spacing);
+  font-weight: var(--text-section--font-weight);
 }
 
 /* ── keyframes ──────────────────────────────────────────────────────────────
@@ -110,9 +106,7 @@ h2 {
    keyframes name is not a class, so these outlive the rules that used them.
    route-progress: the bar sweeps in from the left while a loader runs,
    decelerating so it never reaches the right edge — arriving would be a lie,
-   since a loader has no known duration. sk-sweep: the one unconditional
-   animation in the app; everything else moves because something is
-   happening, this moves because nothing has yet.                          */
+   since a loader has no known duration. */
 
 @keyframes route-progress {
   0% {
@@ -159,14 +153,5 @@ h2 {
   }
   70% {
     box-shadow: 0 0 0 5px transparent;
-  }
-}
-
-@keyframes sk-sweep {
-  from {
-    background-position: 120% 0;
-  }
-  to {
-    background-position: -120% 0;
   }
 }

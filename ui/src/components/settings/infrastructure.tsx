@@ -34,7 +34,7 @@ function Dependents({ list }: { list: Need[] }) {
   if (live.length === 0)
     return <span className={CELL_QUIET}>Nothing that is on depends on it.</span>
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[0.8rem]">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-ui">
       {live.map((d) => (
         <li key={`${d.module}/${d.need}`} className="flex flex-wrap items-baseline gap-x-2">
           <Mono className="text-foreground">{d.module}</Mono>
@@ -51,7 +51,7 @@ function Dependents({ list }: { list: Need[] }) {
 function Preview({ p, on }: { p: SwitchPreview; on: boolean }) {
   const stops = [...p.runs.map((r) => `${r} (container)`), ...p.units.map((u) => `${u} (unit)`)]
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-[0.8rem]">
+    <div className="flex flex-col gap-2 rounded-xl border border-hairline px-4 py-3 text-ui">
       <span>
         {on ? 'Starts' : 'Stops'}:{' '}
         {stops.length === 0 ? (
@@ -61,7 +61,7 @@ function Preview({ p, on }: { p: SwitchPreview; on: boolean }) {
         )}
       </span>
       {p.blocking.length > 0 && (
-        <span className="text-danger">
+        <span className="text-danger-ink">
           Refused: {p.blocking.map((d) => d.module).join(', ')} cannot stay on without it. Switch
           those off first, or keep this on.
         </span>
@@ -102,7 +102,7 @@ function RoleRow({
     <li className={ROW}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Mono className="text-foreground">{name}</Mono>
-        <span className="text-muted-foreground text-[0.8rem]">
+        <span className="text-muted-foreground text-ui">
           {found === null ? 'no provider' : found.provider.name}
         </span>
         <Chip tone={running ? 'ok' : 'muted'}>{running ? 'on' : 'off'}</Chip>
@@ -148,7 +148,7 @@ function RoleRow({
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(null)}>
               Cancel
             </Button>
-            {error !== null && <span className="text-[0.8rem] text-danger">{error}</span>}
+            {error !== null && <span className="text-ui text-danger-ink">{error}</span>}
           </div>
         </>
       )}

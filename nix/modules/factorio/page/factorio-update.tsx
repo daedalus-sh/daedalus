@@ -86,7 +86,7 @@ export function FactorioVersionBoard({
                   setTyped('')
                 }}
               />
-              <span className={cn(MONO, 'text-[0.875rem] text-foreground')}>{o.version}</span>
+              <span className={cn(MONO, 'text-ui text-foreground')}>{o.version}</span>
               <Chip tone="ok">stable</Chip>
             </label>
           ))}
@@ -96,12 +96,12 @@ export function FactorioVersionBoard({
       {chosen !== null && (
         <div className="flex flex-col gap-2">
           <div className={CONFIRM}>
-            <p className="m-0 text-[0.8rem]">
+            <p className="m-0 text-ui">
               <strong>Clients must match.</strong> A Factorio client joins only a server on its own
               version, so anyone still on {installed ?? 'the old version'} is turned away until
               their game updates.
             </p>
-            <p className="m-0 mt-1.5 text-[0.8rem]">
+            <p className="m-0 mt-1.5 text-ui">
               <strong>One way for saves.</strong> The update does not start a game. The first time{' '}
               {chosen.version} loads a save it converts it, and {installed ?? 'the old version'}{' '}
               cannot open it afterwards.

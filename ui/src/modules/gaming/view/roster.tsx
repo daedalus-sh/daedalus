@@ -36,7 +36,7 @@ const HIDE_NARROW = '@max-[44rem]/table:hidden'
 const HEAD = 'size-8 rounded-md [image-rendering:pixelated]'
 const HEAD_BLANK = cn(
   HEAD,
-  'grid place-items-center bg-foreground/[0.06] text-[0.8rem] font-semibold text-muted-foreground',
+  'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
 )
 const INPUT = cn(INPUT_MONO, 'w-[13rem] max-w-full')
 
@@ -108,12 +108,12 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             {removing && <Chip tone="warn">leaves on Apply</Chip>}
             {r.opPending && <Chip tone="info">{r.op ? 'op on Apply' : 'not op on Apply'}</Chip>}
           </div>
-          <p className="m-0 flex flex-wrap gap-x-2.5 text-[0.78rem] text-muted-foreground/85">
-            <span className="font-mono text-[0.7rem] [overflow-wrap:anywhere]">{r.uuid}</span>
+          <p className="m-0 flex flex-wrap gap-x-2.5 text-note text-muted-foreground">
+            <span className="font-mono text-axis [overflow-wrap:anywhere]">{r.uuid}</span>
             {r.renamed !== null && <span>now {r.renamed} on Mojang</span>}
           </p>
           {/* The columns that step away on a phone, said here so nothing is lost. */}
-          <p className="m-0 hidden text-[0.78rem] text-muted-foreground/85 @max-[44rem]/table:block">
+          <p className="m-0 hidden text-note text-muted-foreground @max-[44rem]/table:block">
             {r.lastSeen === null ? (
               missing
             ) : (
@@ -123,7 +123,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             )}
             {skin === '' ? '' : ` · ${skin}`}
           </p>
-          {error !== null && <p className={cn(NOTE, 'm-0 text-danger')}>{error}</p>}
+          {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}
         </div>
       </div>
 
@@ -222,7 +222,7 @@ function AddPlayer() {
         {busy ? 'Checking with Mojang…' : 'Add'}
       </Button>
       {(error ?? notice) !== null && (
-        <span className={cn(NOTE, error !== null && 'text-danger')}>{error ?? notice}</span>
+        <span className={cn(NOTE, error !== null && 'text-danger-ink')}>{error ?? notice}</span>
       )}
     </form>
   )

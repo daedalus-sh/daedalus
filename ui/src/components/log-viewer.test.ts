@@ -55,7 +55,7 @@ it('uses text for hostile markup and highlights literal matches in the original 
   const html = renderToStaticMarkup(
     createElement(LogLine, { row, filter: '.*', onField: () => {} }),
   )
-  expect(html).toContain('text-danger')
+  expect(html).toContain('text-danger-ink')
   expect(html).toContain('<details')
   expect(html).toContain('>.*</mark>')
   expect(html).not.toContain('<script>')
@@ -184,8 +184,7 @@ it('renders a safe, colored record and keeps the search match', () => {
   const raw = "{\n\n  severity: 'NOTICE',\n  message: '<script>',\n code: '42P07'\n}"
   const html = renderToStaticMarkup(createElement(RecordPanel, { raw, filter: '42P07' }))
   expect(html).toContain('>42P07</mark>')
-  expect(html).toContain('text-info')
-  expect(html).toContain('text-success')
+  expect(html).toContain('text-foreground')
   expect(html).toContain('&lt;script&gt;')
   expect(html).not.toContain('<script>')
   expect(html).not.toContain('\n\n')

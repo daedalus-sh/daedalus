@@ -86,11 +86,11 @@ const CALLER_GRID = cn(
 )
 const NUM = cn(CELL_QUIET, 'wide text-right')
 /** No figure: a quiet dash, so a blank cell never reads as a rendering fault. */
-const NONE = <span className="text-muted-foreground/50">{DASH}</span>
+const NONE = <span className="text-muted-foreground">{DASH}</span>
 
 /** The bar is the comparison this table exists to make, so it is the one drawn thing in a row. */
 const BAR =
-  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-foreground/[0.08] @max-[40rem]/table:hidden'
+  'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-raised @max-[40rem]/table:hidden'
 const BAR_FILL =
   'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
@@ -146,21 +146,20 @@ function CallerRow({ c, max }: { c: RelayCaller; max: number }) {
       <span className="min-w-0">
         {/* One line, cut with an ellipsis: a unit is an identifier, and the
             whole of it is on the hover. */}
-        <span className="block truncate font-mono text-[0.76rem] text-foreground" title={c.unit}>
+        <span className="block truncate font-mono text-note text-foreground" title={c.unit}>
           {c.about === null ? (
             unitName(c.unit)
           ) : (
             <>
-              {c.about}{' '}
-              <span className="font-sans text-[0.75rem] text-muted-foreground">failed</span>
+              {c.about} <span className="font-sans text-note text-muted-foreground">failed</span>
             </>
           )}
         </span>
         {/* On a phone the counts are this line. */}
-        <span className="hidden truncate text-[0.72rem] text-muted-foreground tabular-nums @max-[40rem]/table:block">
+        <span className="hidden truncate text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
           {num(c.sent)} sent
-          {c.failed > 0 && <span className="text-warning"> · {num(c.failed)} not sent</span>} · last{' '}
-          <Ago at={c.lastAt} />
+          {c.failed > 0 && <span className="text-warning-ink"> · {num(c.failed)} not sent</span>} ·
+          last <Ago at={c.lastAt} />
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-3">
@@ -170,12 +169,12 @@ function CallerRow({ c, max }: { c: RelayCaller; max: number }) {
             style={{ width: `${String(Math.max(1.5, (attempts / max) * 100))}%` }}
           />
         </span>
-        <span className="w-10 flex-none text-right text-[0.8125rem] text-foreground tabular-nums @max-[40rem]/table:w-auto">
+        <span className="w-10 flex-none text-right text-ui text-foreground tabular-nums @max-[40rem]/table:w-auto">
           {num(attempts)}
         </span>
       </span>
       <span className={NUM}>{num(c.sent)}</span>
-      <span className={cn(NUM, c.failed > 0 && 'text-warning')}>
+      <span className={cn(NUM, c.failed > 0 && 'text-warning-ink')}>
         {c.failed > 0 ? num(c.failed) : NONE}
       </span>
       <span className={cn(NUM, 'whitespace-nowrap')}>

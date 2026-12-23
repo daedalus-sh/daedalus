@@ -51,16 +51,14 @@ function PieceRow({ p }: { p: Piece }) {
       <div className="min-w-0">
         <div className={CELL_NAME}>{p.name}</div>
         {p.pkg !== undefined && (
-          <p className="m-0 text-[0.78rem] text-muted-foreground/85">
-            <span className="font-mono text-[0.7rem]">{p.pkg}</span>
+          <p className="m-0 text-note text-muted-foreground">
+            <span className="font-mono text-axis">{p.pkg}</span>
             {p.detail !== undefined && <> · {p.detail}</>}
           </p>
         )}
       </div>
       <span className="flex min-w-0 items-center gap-2.5">
-        <span
-          className={cn(CELL_MONO, 'flex-none text-[0.78rem] whitespace-nowrap text-foreground')}
-        >
+        <span className={cn(CELL_MONO, 'flex-none text-note whitespace-nowrap text-foreground')}>
           {p.version ?? DASH}
         </span>
         {p.state}

@@ -46,7 +46,7 @@ export function RotationState({ r }: { r: RotationInfo }) {
           ({r.retires_at.slice(0, 16).replace('T', ' ')} UTC)
         </span>
       </Line>
-      <span className={cn(ASIDE, old > 0 && 'text-warning')}>
+      <span className={cn(ASIDE, old > 0 && 'text-warning-ink')}>
         {old === 0
           ? 'no machine is connected under the old key'
           : `${String(old)} machine${old === 1 ? '' : 's'} still connected under the old key — each was sent the statement`}

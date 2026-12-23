@@ -67,7 +67,7 @@ function EventRow({ event }: { event: RcEvent }) {
         {event.kind === 'drop' ? (
           <Chip tone={EVENT_TONE[event.kind]}>{EVENT_LABEL[event.kind]}</Chip>
         ) : (
-          <span className="text-[0.75rem] text-muted-foreground">{EVENT_LABEL[event.kind]}</span>
+          <span className="text-note text-muted-foreground">{EVENT_LABEL[event.kind]}</span>
         )}
       </span>
       <span

@@ -59,27 +59,26 @@ const TABS = APP_TABS
    breakpoint exposure drops to a full-width row under the title. */
 const HERO =
   'mb-8 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-4 max-rail:grid-cols-[auto_minmax(0,1fr)]'
-const HERO_ICON =
-  'grid size-12 place-items-center rounded-xl border border-hairline bg-foreground/[0.04] shadow-[inset_0_1px_0_var(--hairline-hi)] max-rail:size-10'
+const HERO_ICON = 'grid size-12 place-items-center rounded-xl bg-raised max-rail:size-10'
 /** Only the fault tints the frame: a running app is the norm and says so with
     its pill, so a green frame beside a green pill was the same fact twice. */
 const HERO_ICON_TONED =
   'border-[color-mix(in_oklch,var(--tone)_35%,transparent)] bg-[color-mix(in_oklch,var(--tone)_8%,transparent)]'
 const ICON_TONE: Partial<Record<AppState, Tone>> = { attention: 'bad' }
 const HERO_TITLE =
-  'm-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1.75rem] leading-tight tracking-[-0.028em] [font-weight:640] max-[34rem]:text-[1.35rem]'
-const HERO_DESC = 'mt-1 mb-0 max-w-[72ch] text-[0.9rem] text-muted-foreground'
+  'm-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[1.75rem] leading-tight font-bold max-[34rem]:text-[1.35rem]'
+const HERO_DESC = 'mt-1 mb-0 max-w-[72ch] text-body text-muted-foreground'
 /** Where it answers and where its code lives: quiet links, an icon each. */
 const HERO_LINKS =
-  'mt-2.5 mb-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[0.8rem] max-[34rem]:flex-col max-[34rem]:items-start'
+  'mt-2.5 mb-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ui max-[34rem]:flex-col max-[34rem]:items-start'
 const HERO_LINK =
-  'inline-flex min-w-0 items-center gap-1.5 font-mono text-[0.78rem] text-subdued no-underline hover:text-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:flex-none [&>svg]:text-muted-foreground'
+  'inline-flex min-w-0 items-center gap-1.5 font-mono text-note text-subdued no-underline hover:text-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:flex-none [&>svg]:text-muted-foreground'
 /* The exposure switch goes full-width below the rail breakpoint, where it sits
    alone in its own row — the descendant rules tell it so. */
 const HERO_EXPOSURE =
   'flex flex-col items-end gap-2 pt-1 max-rail:col-span-full max-rail:items-start max-rail:pt-0 max-rail:[&_[role=radiogroup]]:flex max-rail:[&_[role=radiogroup]]:w-full max-rail:[&_[role=radiogroup]]:max-w-[22.5rem] max-rail:[&_[role=radio]]:flex-1 max-rail:[&_[role=radio]]:justify-center max-[40rem]:items-stretch max-[40rem]:[&_[role=radiogroup]]:max-w-none'
 const EXPOSURE_NOTE =
-  'm-0 max-w-[16rem] text-right text-[0.75rem] text-muted-foreground max-rail:max-w-none max-rail:text-left'
+  'm-0 max-w-[16rem] text-right text-note text-muted-foreground max-rail:max-w-none max-rail:text-left'
 export const Route = createFileRoute('/apps/$name')({
   // The tab lives in the URL, not in component state: it survives a refresh,
   // it is linkable ("look at argus's settings"), and it renders on the
@@ -304,7 +303,7 @@ function AppHero({
 
       <div className={HERO_EXPOSURE}>
         <div className="flex items-center gap-2.5 max-[40rem]:flex-col max-[40rem]:items-stretch max-[40rem]:gap-1.5">
-          <span className="translate-y-px text-[0.75rem] text-muted-foreground">Exposure</span>
+          <span className="translate-y-px text-note text-muted-foreground">Exposure</span>
           <SegmentPicker
             value={app.stage}
             disabled={readOnly}

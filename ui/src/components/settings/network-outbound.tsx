@@ -56,7 +56,7 @@ function Edit({
       >
         {label}
       </Button>
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </>
   )
 }
@@ -129,7 +129,7 @@ function AddExit() {
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
         Cancel
       </Button>
-      {error !== null && <span className="basis-full text-[0.8rem] text-danger">{error}</span>}
+      {error !== null && <span className="basis-full text-ui text-danger-ink">{error}</span>}
     </li>
   )
 }

@@ -185,9 +185,9 @@ function TenantsBoard({ d }: { d: D }) {
                 {num(t.flows)} req{t.errors > 0 ? ` · ${num(t.errors)} failed` : ''}
               </span>
               {t.note !== '' && (
-                <span className="w-full text-[0.72rem] text-muted-foreground">{t.note}</span>
+                <span className="w-full text-note text-muted-foreground">{t.note}</span>
               )}
-              <span className="w-full text-[0.72rem] text-muted-foreground tabular-nums">
+              <span className="w-full text-note text-muted-foreground tabular-nums">
                 {t.lastSeen === null ? (
                   'no request since the proxy started'
                 ) : (
@@ -240,7 +240,7 @@ function RulesBoard({ d }: { d: D }) {
                 </span>
               )}
               {r.action !== '' && (
-                <span className="w-full text-[0.72rem] text-muted-foreground">{r.action}</span>
+                <span className="w-full text-note text-muted-foreground">{r.action}</span>
               )}
             </li>
           ))}
@@ -290,7 +290,7 @@ function CaBoard({ d }: { d: D }) {
           { k: 'Expires', v: d.caExpires ?? DASH },
           {
             k: 'SHA-256',
-            v: <span className={cn(MONO, 'text-[0.7rem]')}>{d.ca?.fingerprint ?? DASH}</span>,
+            v: <span className={cn(MONO, 'text-axis')}>{d.ca?.fingerprint ?? DASH}</span>,
           },
         ]}
       />

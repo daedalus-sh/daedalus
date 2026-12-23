@@ -21,9 +21,9 @@ import type { Data } from './home.house.data'
    "home" tints it, and a second border utility layered over a first would be
    decided by the stylesheet's order rather than by the string's. */
 const PERSON =
-  'flex items-center gap-1.5 rounded-full border bg-foreground/[0.03] px-2.5 py-1 text-[0.8rem] [&>em]:text-[0.75rem] [&>em]:not-italic [&>em]:text-muted-foreground'
+  'flex items-center gap-1.5 rounded-full border bg-raised px-2.5 py-1 text-ui [&>em]:text-note [&>em]:not-italic [&>em]:text-muted-foreground'
 const TEMP =
-  'flex max-w-[11rem] min-w-0 flex-col items-start gap-0.5 rounded-xl border border-hairline bg-foreground/[0.03] px-3 py-2 [&>strong]:text-[1.1rem] [&>strong]:tracking-tight [&>strong]:[font-weight:560] [&>strong]:tabular-nums [&>em]:max-w-full [&>em]:truncate [&>em]:text-[0.72rem] [&>em]:not-italic [&>em]:text-muted-foreground'
+  'flex max-w-[11rem] min-w-0 flex-col items-start gap-0.5 rounded-xl bg-raised px-3 py-2 [&>strong]:text-detail [&>strong]: [&>strong]:font-semibold [&>strong]:tabular-nums [&>em]:max-w-full [&>em]:truncate [&>em]:text-note [&>em]:not-italic [&>em]:text-muted-foreground'
 
 type House = Data
 
@@ -59,7 +59,7 @@ export default function HouseView({ data: d }: { data: House }) {
                 {num(d.entities)} entities · {num(d.integrations)} integrations
               </span>
             ) : (
-              <span className="text-[0.75rem] text-danger">not answering</span>
+              <span className="text-note text-danger-ink">not answering</span>
             )
           }
         >

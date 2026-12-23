@@ -33,24 +33,15 @@ import { BOARD, BOARD_BODY, BOARD_GRID, BOARD_HEAD, BOARD_TITLE, STAT, STAT_STRI
 //   state is indistinguishable from a real reading is the one bug none of this
 //   is allowed to have.
 //
-//   A loading placeholder is the only unconditional animation in the app.
-//   Everything else moves because something is happening; this moves because
-//   nothing has happened yet, which is exactly what it needs to say.
+//   It stands still. It is there the first time a page is seen, and never over
+//   content that is already on the screen.
 //
 // Every box below is IMPORTED from the file that owns the real component (the
 // UPPER_CASE constants above), never restated: a restated box is a box that
 // drifts, and the first rule is only true while the two strings are one.
 
-// The sweep, and the one place it is spelled. `@keyframes sk-sweep` lives in
-// styles.css, which keeps keyframes (a name, not a class) but no classes.
-const SWEEP = 'animate-[sk-sweep_1.35s_ease-in-out_infinite] motion-reduce:animate-none'
-
 // One grey block's own look, so `Bar` and the boxes that borrow it agree.
-const SK = cn(
-  'block rounded-md',
-  'bg-[image:linear-gradient(90deg,var(--panel-2)_0%,var(--raise)_50%,var(--panel-2)_100%)] bg-[length:220%_100%]',
-  SWEEP,
-)
+const SK = 'block rounded-md bg-raised'
 
 /** One grey block. `w` is any CSS length — a percentage reads best in a grid. */
 export function Bar({ w = '100%', h = 12 }: { w?: string; h?: number }) {
@@ -224,16 +215,7 @@ export function NewAppSkeleton() {
 
 /** A single free-form block, for tabs whose shape is one long list. */
 export function BlockSkeleton({ h = 240 }: { h?: number }) {
-  return (
-    <div
-      className={cn(
-        'rounded-2xl border border-hairline',
-        'bg-[image:linear-gradient(90deg,var(--surface)_0%,var(--surface-hover)_50%,var(--surface)_100%)] bg-[length:220%_100%]',
-        SWEEP,
-      )}
-      style={{ height: h }}
-    />
-  )
+  return <div className="rounded-2xl bg-raised" style={{ height: h }} />
 }
 
 /**

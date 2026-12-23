@@ -114,7 +114,7 @@ function TrafficRow({ row, ceiling }: { row: General['services'][number]; ceilin
       <span className="truncate text-foreground" title={row.name}>
         {row.name}
       </span>
-      <span className="flex h-1.5 min-w-0 overflow-hidden rounded-full bg-foreground/[0.06]">
+      <span className="flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
         <span
           className="bg-primary"
           style={{ width: width(row.in) }}
@@ -155,7 +155,7 @@ export function WhatThisHouseAsksForBoard({ f }: { f: GeneralFacts }) {
             <span className="min-w-0 text-foreground [overflow-wrap:break-word]" title={d.label}>
               <DottedName name={d.label} />
             </span>
-            <span className="bar flex h-1.5 min-w-0 overflow-hidden rounded-full bg-foreground/[0.06]">
+            <span className="bar flex h-1.5 min-w-0 overflow-hidden rounded-full bg-raised">
               <span
                 className="rounded-full bg-muted-foreground/55"
                 style={{ width: `${String(Math.max(3, (d.value / ceiling) * 100))}%` }}

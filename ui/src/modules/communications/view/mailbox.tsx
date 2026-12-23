@@ -127,7 +127,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
 
 /** Name · unread · messages, the two counts right-aligned in fixed tracks so they line up down a column. */
 const FOLDER_ROW =
-  'grid grid-cols-[minmax(0,1fr)_4.5rem_4rem] items-baseline gap-x-3 border-hairline border-b py-1.5 text-[0.8rem]'
+  'grid grid-cols-[minmax(0,1fr)_4.5rem_4rem] items-baseline gap-x-3 border-hairline border-b py-1.5 text-ui'
 
 function FolderRow({ f }: { f: BridgeFolder }) {
   const name = shortName(f.name)
@@ -136,7 +136,7 @@ function FolderRow({ f }: { f: BridgeFolder }) {
       <span className="min-w-0 truncate text-foreground" title={name}>
         {name}
       </span>
-      <span className="text-right text-[0.75rem] text-foreground tabular-nums [font-weight:560]">
+      <span className="text-right text-note text-foreground tabular-nums font-semibold">
         {f.unseen > 0 ? `${num(f.unseen)} unread` : ''}
       </span>
       <span className="text-right text-muted-foreground tabular-nums">{num(f.messages)}</span>

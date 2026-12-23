@@ -212,18 +212,18 @@ function TenantsTable({ rows }: { rows: Postgres['databases'] }) {
         return (
           <li key={db.name} className={cn(TENANT_GRID, TABLE_ROW_DENSE)}>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-[0.76rem] text-foreground">{db.name}</span>
+              <span className="truncate font-mono text-note text-foreground">{db.name}</span>
               {/* On a phone connections, cache hit and rollbacks are this line. */}
-              <span className="hidden text-[0.75rem] text-muted-foreground tabular-nums @max-[40rem]/table:block">
+              <span className="hidden text-note text-muted-foreground tabular-nums @max-[40rem]/table:block">
                 {num(db.connections)} conn ·{' '}
-                <span className={cn(cacheLow && 'text-warning')}>
+                <span className={cn(cacheLow && 'text-warning-ink')}>
                   {pct(db.cacheHitPct, 2)} cached
                 </span>
                 {' · '}
                 {(db.deadlocks ?? 0) > 0 ? (
-                  <span className="text-warning">{num(db.deadlocks)} deadlocks</span>
+                  <span className="text-warning-ink">{num(db.deadlocks)} deadlocks</span>
                 ) : (
-                  <span className={cn(rollbackHigh && 'text-warning')}>
+                  <span className={cn(rollbackHigh && 'text-warning-ink')}>
                     {num(db.rollbacks)} rollbacks
                   </span>
                 )}
@@ -238,15 +238,15 @@ function TenantsTable({ rows }: { rows: Postgres['databases'] }) {
             >
               {num(db.connections)}
             </span>
-            <span className={cn(CELL_QUIET, 'text-right', cacheLow && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'text-right', cacheLow && 'text-warning-ink')}>
               {pct(db.cacheHitPct, 2)}
             </span>
             <span className={cn(CELL_QUIET, 'mid text-right')}>
               {(db.deadlocks ?? 0) > 0 ? (
-                <span className="text-warning">{num(db.deadlocks)} deadlocks</span>
+                <span className="text-warning-ink">{num(db.deadlocks)} deadlocks</span>
               ) : (
                 <span
-                  className={cn(rollbackHigh && 'text-warning')}
+                  className={cn(rollbackHigh && 'text-warning-ink')}
                   title={share === null ? undefined : `${pct(share, 1)} of transactions`}
                 >
                   {num(db.rollbacks)}

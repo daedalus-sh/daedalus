@@ -74,10 +74,10 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
           {minted !== null && (
             <Band>
               <div className={INSET}>
-                <p className="m-0 text-[0.84rem] [font-weight:560]">
+                <p className="m-0 text-ui font-semibold">
                   Copy this now. It is not stored and cannot be shown again.
                 </p>
-                <Mono className="block break-all rounded-lg bg-foreground/[0.06] px-3 py-2 select-all">
+                <Mono className="block break-all rounded-lg bg-lifted px-3 py-2 select-all">
                   {minted.token}
                 </Mono>
                 <p className={NOTE_SHOWN}>
@@ -103,7 +103,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
               <Input
                 id={labelId}
                 value={label}
-                className={cn(CONTROL_H, 'w-[16rem] max-w-full md:text-[0.8125rem]')}
+                className={cn(CONTROL_H, 'w-[16rem] max-w-full md:text-ui')}
                 placeholder="a label, e.g. claude-code"
                 maxLength={64}
                 onChange={(e) => setLabel(e.target.value)}
@@ -229,7 +229,7 @@ function TokenRow({ t, busy, onRevoke }: { t: McpTokenRow; busy: boolean; onRevo
         {revoked ? (
           <span className={CELL_QUIET}>revoked</span>
         ) : t.scope === 'write' ? (
-          <span className="text-[0.78rem] text-foreground">write</span>
+          <span className="text-note text-foreground">write</span>
         ) : (
           <span className={CELL_QUIET}>{t.scope}</span>
         )}

@@ -57,7 +57,7 @@ export function JellyfinView({ d }: { d: Data }) {
           span={12}
           aside={
             d.pendingRestart ? (
-              <span className={cn(NOTE, 'text-warning')}>restart pending</span>
+              <span className={cn(NOTE, 'text-warning-ink')}>restart pending</span>
             ) : (
               <span className={NOTE}>github</span>
             )
@@ -202,29 +202,29 @@ function LibraryBoard({ f }: { f: JellyfinFacts }) {
         <dl className="m-0 grid w-full grid-cols-2 gap-x-6 gap-y-3 @max-[25rem]/board:max-w-[18rem]">
           {stats.map((s) => (
             <div key={s.k} className="flex min-w-0 flex-col gap-[0.05rem]">
-              <dt className="text-[0.75rem] text-muted-foreground">{s.k}</dt>
-              <dd className="m-0 text-[0.9375rem] tabular-nums [font-weight:520]">{s.v}</dd>
+              <dt className="text-note text-muted-foreground">{s.k}</dt>
+              <dd className="m-0 text-body tabular-nums font-medium">{s.v}</dd>
             </div>
           ))}
         </dl>
         <div className="min-w-0 @max-[56rem]/board:col-span-2 @max-[25rem]/board:col-span-1 @max-[25rem]/board:w-full">
-          <p className="m-0 mb-1.5 text-[0.75rem] text-muted-foreground">Growth, 30 days</p>
+          <p className="m-0 mb-1.5 text-note text-muted-foreground">Growth, 30 days</p>
           <Trend values={library.growth} tone="muted" height={48} />
         </div>
       </div>
 
       <div className="border-hairline border-t pt-3">
-        <p className="m-0 mb-1.5 text-[0.75rem] text-muted-foreground">Who watches</p>
+        <p className="m-0 mb-1.5 text-note text-muted-foreground">Who watches</p>
         {d.people.length === 0 ? (
           <p className={EMPTY}>could not read the user list</p>
         ) : (
           <ul className={'m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0'}>
             {d.people.map((p) => (
-              <li key={p.name} className="flex items-baseline gap-2 text-[0.8125rem]">
+              <li key={p.name} className="flex items-baseline gap-2 text-ui">
                 <span>{p.name}</span>
                 <span
                   className={cn(
-                    'whitespace-nowrap text-[0.75rem] text-muted-foreground',
+                    'whitespace-nowrap text-note text-muted-foreground',
                     p.lastSeenDays !== null && p.lastSeenDays > STALE_DAYS && 'opacity-55',
                   )}
                 >

@@ -86,7 +86,7 @@ function AccountRow({ u }: { u: BridgeAccount }) {
   return (
     <li className="flex min-w-0 flex-col gap-3 border-hairline border-t py-3.5 first:border-t-0 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="min-w-0 text-[0.875rem] text-foreground [font-weight:560] [overflow-wrap:anywhere]">
+        <span className="min-w-0 text-ui text-foreground font-semibold [overflow-wrap:anywhere]">
           {u.username}
         </span>
         <span className="flex items-center gap-2">
@@ -101,7 +101,7 @@ function AccountRow({ u }: { u: BridgeAccount }) {
       {shown.length > 0 && (
         // One line: the addresses are identifiers, and every one of them is on the hover.
         <p
-          className={cn(CAPTION, '-mt-2 truncate font-mono text-[0.75rem]')}
+          className={cn(CAPTION, '-mt-2 truncate font-mono text-note')}
           title={u.addresses.join(', ')}
         >
           {shown.join(', ')}
@@ -189,7 +189,7 @@ function Meter({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-[0.78rem]">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-note">
         <span className="text-muted-foreground">{label}</span>
         <span className="tabular-nums text-foreground [overflow-wrap:anywhere]">{value}</span>
       </div>

@@ -21,7 +21,7 @@ export function Cells({ repo, taken }: { repo: Repo; taken: boolean }) {
         {repo.language ?? '—'} · {repo.pushedAt ? fmtWhen(repo.pushedAt) : 'never pushed'}
         {taken && (
           <span
-            className="ml-2 text-primary opacity-0 transition-opacity duration-[120ms] group-hover/row:opacity-100 group-aria-selected/opt:opacity-100"
+            className="ml-2 text-foreground opacity-0 transition-opacity duration-[120ms] group-hover/row:opacity-100 group-aria-selected/opt:opacity-100"
             aria-hidden="true"
           >
             →
@@ -45,7 +45,7 @@ export function Chips({
     <span className={cn(REPO_CHIPS, className)}>
       {/* Nearly every repo here is private, so the word is quiet text, not a
           pill: the pills are left for what differs (archived, already an app). */}
-      {repo.private && <span className="text-[0.75rem] text-muted-foreground">private</span>}
+      {repo.private && <span className="text-note text-muted-foreground">private</span>}
       {repo.archived && (
         <Chip tone="warn" className={CHIP}>
           archived
@@ -91,7 +91,7 @@ export function Derivation({
     <dl className="mt-4 mr-0 mb-0 ml-0 grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 border-hairline border-l py-1 pr-0 pl-4">
       {rows.map((r) => (
         <Fragment key={r.label}>
-          <dt className="text-[0.75rem] text-muted-foreground">{r.label}</dt>
+          <dt className="text-note text-muted-foreground">{r.label}</dt>
           <dd className="m-0 font-mono text-[0.86em] text-subdued wrap-anywhere">
             <Threaded value={r.value} token={name} />
           </dd>
@@ -117,7 +117,7 @@ function Threaded({ value, token }: { value: string; token: string }) {
   return (
     <>
       {value.slice(0, at)}
-      <span className="text-primary">{token}</span>
+      <span className="text-foreground">{token}</span>
       {value.slice(at + token.length)}
     </>
   )
@@ -132,8 +132,8 @@ function fmtWhen(iso: string): string {
 
 export const REPO_CHIPS = 'flex items-center gap-1.5'
 
-export const REPO_DESC = 'min-w-0 truncate text-[0.85rem] text-subdued'
+export const REPO_DESC = 'min-w-0 truncate text-ui text-subdued'
 
-export const REPO_META = 'text-right text-[0.78rem] whitespace-nowrap text-muted-foreground'
+export const REPO_META = 'text-right text-note whitespace-nowrap text-muted-foreground'
 
-export const REPO_NAME = 'min-w-0 truncate font-[560]'
+export const REPO_NAME = 'min-w-0 truncate font-semibold'

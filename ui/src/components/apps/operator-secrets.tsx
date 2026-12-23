@@ -29,7 +29,7 @@ import { SECTION_EXPLAIN, TabSection } from './section'
        same nothing. */
 
 const FIELD = INPUT_ROW
-const SMALL_BTN = 'h-auto flex-none rounded-[7px] px-2 py-1 text-[0.72rem] leading-none'
+const SMALL_BTN = 'h-auto flex-none rounded-md px-2 py-1 text-note leading-none'
 /** Name · when it was set · the row's actions. */
 const SECRET_GRID = cn(
   'grid items-center gap-x-6 px-5',
@@ -122,7 +122,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
         )}
         {keys.map((k) => (
           <li className={cn(SECRET_GRID, TABLE_ROW)} key={k.key}>
-            <code className="min-w-0 font-mono text-[0.78rem] text-foreground [overflow-wrap:anywhere]">
+            <code className="min-w-0 font-mono text-note text-foreground [overflow-wrap:anywhere]">
               {k.key}
             </code>
             {form === k.key ? (
@@ -297,7 +297,7 @@ function SecretForm({
       >
         Cancel
       </Button>
-      {keyBad !== null && <span className="text-[0.75rem] text-danger">{keyBad}</span>}
+      {keyBad !== null && <span className="text-note text-danger-ink">{keyBad}</span>}
     </form>
   )
 }

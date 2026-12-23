@@ -17,8 +17,7 @@ const STEP =
   'relative flex min-w-0 flex-col gap-1 px-6 first:pl-0 last:pr-0 not-first:border-l not-first:border-hairline @max-[40rem]/board:border-l-0 @max-[40rem]/board:px-0'
 const ARROW =
   'absolute top-1/2 -left-[0.6875rem] size-[1.375rem] -translate-y-1/2 rounded-full border border-hairline bg-popover p-[0.2rem] text-muted-foreground @max-[40rem]/board:hidden'
-const FIGURE =
-  'm-0 text-[1.6rem] leading-[1.15] tracking-tight tabular-nums text-foreground [font-weight:560]'
+const FIGURE = 'm-0 text-section tabular-nums text-foreground font-semibold'
 /* The step's name, which for the two other tabs is the way to them. */
 const STEP_LINK = 'text-inherit no-underline hover:text-foreground hover:no-underline'
 

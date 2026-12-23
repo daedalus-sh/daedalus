@@ -65,7 +65,7 @@ export function GatewayView({ data }: { data: GatewayData }) {
             foot={
               <>
                 {routing.error !== null && (
-                  <p className={cn(CAPTION, 'text-danger')}>{routing.error}</p>
+                  <p className={cn(CAPTION, 'text-danger-ink')}>{routing.error}</p>
                 )}
                 <p className={FOOT}>
                   A route written by daedalus carries the machine and provider it came from and
@@ -148,7 +148,7 @@ function RouteGroup({ group, routes }: { group: string; routes: Route[] }) {
             <span className={cn(CELL_MONO, PHONE_HIDE)} title={r.upstream}>
               {r.upstream}
               {hosts.length > 1 && host !== main && (
-                <span className="block text-muted-foreground/70">{host}</span>
+                <span className="block text-muted-foreground">{host}</span>
               )}
             </span>
           </li>

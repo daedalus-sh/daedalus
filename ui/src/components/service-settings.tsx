@@ -35,15 +35,14 @@ import { Chip } from './viz'
 // from a module page's tab row, the module boards, the catalog and
 // Settings › Infrastructure.
 
-const OVERLAY =
-  'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)] backdrop-blur-[2px]'
+const OVERLAY = 'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 const PANEL = cn(
   'fixed top-1/2 left-1/2 z-[71] w-[min(92vw,36rem)] max-h-[88vh] overflow-y-auto',
   '-translate-x-1/2 -translate-y-1/2 rounded-2xl border border-hairline bg-popover p-5',
-  'text-popover-foreground shadow-(--float-shadow) outline-none',
+  'text-foreground shadow-float outline-none',
 )
 const INPUT = cn(INPUT_MONO, 'w-[11rem] max-w-full')
-const AFFIX = 'font-mono text-[0.8rem] text-muted-foreground'
+const AFFIX = 'font-mono text-ui text-muted-foreground'
 
 const EXPOSURE = [
   { value: 'lan', label: 'LAN only' },
@@ -138,10 +137,7 @@ function ServiceSettingsDialog({
         <Dialog.Content className={PANEL} aria-labelledby={titleId}>
           <div className="mb-4 flex items-start gap-3">
             <div className="min-w-0 flex-auto">
-              <Dialog.Title
-                id={titleId}
-                className="m-0 text-[1rem] tracking-[-0.01em] [font-weight:600]"
-              >
+              <Dialog.Title id={titleId} className="m-0 text-state font-semibold">
                 {ids.length === 1 ? 'This service' : 'These services'}
               </Dialog.Title>
               <Dialog.Description className={cn(NOTE, 'm-0 mt-0.5')}>
@@ -162,7 +158,7 @@ function ServiceSettingsDialog({
             </Dialog.Close>
           </div>
           {failed !== null ? (
-            <p className="m-0 text-[0.75rem] text-danger">{failed}</p>
+            <p className="m-0 text-note text-danger-ink">{failed}</p>
           ) : rows === null ? (
             <p className={NOTE}>Reading the box…</p>
           ) : rows.length === 0 ? (
@@ -201,14 +197,14 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
   }
 
   return (
-    <section className="rounded-xl border border-hairline bg-surface px-4 py-3.5 shadow-[inset_0_1px_0_var(--hairline-hi)]">
+    <section className="rounded-xl border border-hairline bg-surface px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn(MONO, 'text-[0.875rem]')}>{m.id}</span>
+        <span className={cn(MONO, 'text-ui')}>{m.id}</span>
         <Chip tone={desired ? 'ok' : 'muted'}>{desired ? 'on' : 'off'}</Chip>
         {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
         <span className="ml-auto flex items-center gap-2">
           {m.structural ? (
-            <span className="text-[0.75rem] text-muted-foreground" title={structuralWhy(m)}>
+            <span className="text-note text-muted-foreground" title={structuralWhy(m)}>
               always on
             </span>
           ) : (
@@ -226,8 +222,8 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
         {m.structural && ` · ${structuralWhy(m)}`}
       </p>
       {asking && (
-        <div className="mt-3 rounded-lg border border-hairline bg-foreground/[0.03] p-3">
-          <p className="m-0 text-[0.8rem] leading-[1.5]">
+        <div className="mt-3 rounded-lg bg-raised p-3">
+          <p className="m-0 text-ui">
             Switching <b>{m.id}</b> off stops{' '}
             {m.containers.map((c, i) => (
               <span key={c}>
@@ -267,7 +263,7 @@ function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
           ))}
         </div>
       )}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{refused}</p>}
+      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
     </section>
   )
 }
@@ -315,7 +311,7 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
   }
 
   return (
-    <div className="text-[0.8rem]">
+    <div className="text-ui">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <label htmlFor={inputId} className="min-w-[4.5rem] text-muted-foreground">
           {w.name === id ? 'Address' : w.name}
@@ -355,7 +351,7 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0 text-[0.72rem] font-normal text-subdued underline underline-offset-2 hover:text-foreground"
+            className="h-auto p-0 text-note font-normal text-subdued underline underline-offset-2 hover:text-foreground"
             disabled={saving}
             onClick={() => write({ label: null, public: null })}
           >
@@ -364,8 +360,8 @@ function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => v
         )}
       </div>
       {w.aliases.length > 0 && <p className={CAPTION}>also answers at {w.aliases.join(', ')}</p>}
-      {local !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{local}</p>}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger')}>{refused}</p>}
+      {local !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{local}</p>}
+      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
     </div>
   )
 }

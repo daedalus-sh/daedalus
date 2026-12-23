@@ -80,7 +80,7 @@ export function AccountMenu({ account, ...rest }: Props) {
 }
 
 // Radix lights a row through its own attribute; a plain link lights on hover.
-const NATIVE_ITEM = cn(MENU_ITEM, 'hover:bg-foreground/[0.05] hover:text-foreground')
+const NATIVE_ITEM = cn(MENU_ITEM, 'hover:bg-raised hover:text-foreground')
 
 function NativeMenu({
   active,
@@ -206,10 +206,10 @@ function Menu({
             <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
               <Avatar account={account} size={34} />
               <span className="min-w-0">
-                <span className="block truncate text-[0.84rem] text-foreground [font-weight:560]">
+                <span className="block truncate text-ui text-foreground font-semibold">
                   {account.name}
                 </span>
-                <span className="block truncate text-[0.75rem] text-muted-foreground">
+                <span className="block truncate text-note text-muted-foreground">
                   {account.email || account.username}
                 </span>
               </span>
@@ -242,7 +242,7 @@ function Menu({
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="pt-1.5 pb-0.5 text-[0.75rem] text-muted-foreground [font-weight:500]">
+        <DropdownMenuLabel className="pt-1.5 pb-0.5 text-note text-muted-foreground font-medium">
           Theme
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup

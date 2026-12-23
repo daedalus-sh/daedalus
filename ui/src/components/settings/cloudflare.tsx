@@ -46,20 +46,20 @@ export function Identified({
         <Pending />
       ) : live === null ? (
         <>
-          <span className="text-[0.82rem] text-muted-foreground">not readable with the token</span>
-          <span className="text-[0.75rem] text-subdued">needs {needs}</span>
+          <span className="text-ui text-muted-foreground">not readable with the token</span>
+          <span className="text-note text-subdued">needs {needs}</span>
         </>
       ) : (
         <span className="inline-flex items-center gap-2">
           {live.status === 'active' || live.status === 'healthy' ? (
-            <span className="text-[0.78rem] text-muted-foreground">{live.status}</span>
+            <span className="text-note text-muted-foreground">{live.status}</span>
           ) : (
             <Chip tone="warn">{live.status || 'unknown'}</Chip>
           )}
           <Mono>{live.name}</Mono>
         </span>
       )}
-      <span className="text-[0.8125rem] text-muted-foreground [overflow-wrap:anywhere]">{id}</span>
+      <span className="text-ui text-muted-foreground [overflow-wrap:anywhere]">{id}</span>
     </Stack>
   )
 }
@@ -76,8 +76,8 @@ export function Token({
   if (!check.ok) return <Bad>{check.reason ?? 'rejected'}</Bad>
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="text-[0.78rem] text-muted-foreground">{check.value.status ?? 'active'}</span>
-      <span className="text-[0.78rem] text-subdued">
+      <span className="text-note text-muted-foreground">{check.value.status ?? 'active'}</span>
+      <span className="text-note text-subdued">
         {check.value.expiresOn === null
           ? 'no expiry'
           : `expires ${check.value.expiresOn.slice(0, 10)}`}
@@ -190,7 +190,7 @@ export function TokenForm<V>({
           setToken(e.target.value)
         }}
         aria-invalid={local !== null}
-        className="font-mono md:text-[0.8rem]"
+        className="font-mono md:text-ui"
       />
       <p className={NOTE_SHOWN}>{children}</p>
       {(local ?? error) !== null && (

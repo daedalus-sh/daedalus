@@ -55,7 +55,7 @@ export function TrafficBoard({ f }: { f: LitellmFacts }) {
         empty="the gateway’s ledger is empty"
       />
       {daily.length > 0 && (
-        <p className={cn(AXIS, 'text-[0.75rem]')}>
+        <p className={cn(AXIS, 'text-note')}>
           <span>{firstDate.slice(5)}</span>
           <span>requests per day</span>
           <span>{todayDate.slice(5)}</span>

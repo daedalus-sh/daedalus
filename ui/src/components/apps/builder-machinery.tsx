@@ -126,7 +126,7 @@ export function MachineryBoard({ m }: { m: Machinery }) {
                 <span className="min-w-0 flex-auto">
                   <span className={cn(MONO, 'block text-foreground')}>{u.unit}</span>
                   {u.lastExitAt !== null && (
-                    <span className="block text-[0.72rem] text-muted-foreground">
+                    <span className="block text-note text-muted-foreground">
                       last exit <Ago at={u.lastExitAt} />
                     </span>
                   )}
@@ -134,7 +134,7 @@ export function MachineryBoard({ m }: { m: Machinery }) {
                 {unitTone(u) === 'ok' || unitTone(u) === 'muted' ? (
                   // Running or cleanly exited is the norm: quiet text. Only a
                   // failure or a unit mid-transition keeps its chip.
-                  <span className="whitespace-nowrap text-[0.75rem] text-muted-foreground">
+                  <span className="whitespace-nowrap text-note text-muted-foreground">
                     {u.active}
                     {u.sub === '' ? '' : ` · ${u.sub}`}
                   </span>

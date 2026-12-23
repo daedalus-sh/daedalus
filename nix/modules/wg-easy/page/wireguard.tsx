@@ -173,7 +173,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
                 className={cn(
                   CELL_SUB,
                   'hidden @max-[38rem]/table:block',
-                  p.handshakeAgo === null && 'text-warning',
+                  p.handshakeAgo === null && 'text-warning-ink',
                 )}
               >
                 {p.ipv4 ?? DASH} · {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
@@ -184,7 +184,7 @@ function PeersTable({ f }: { f: WireguardFacts }) {
             </span>
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.rx)}</span>
             <span className={cn(CELL_QUIET, 'dir text-right')}>{bytes(p.tx)}</span>
-            <span className={cn(CELL_QUIET, 'hs', p.handshakeAgo === null && 'text-warning')}>
+            <span className={cn(CELL_QUIET, 'hs', p.handshakeAgo === null && 'text-warning-ink')}>
               {p.handshakeAgo === null ? 'never' : since(p.handshakeAgo)}
             </span>
             <span className="text-right text-foreground tabular-nums">{bytes(p.rx + p.tx)}</span>

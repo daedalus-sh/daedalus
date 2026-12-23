@@ -28,7 +28,7 @@ export function policyAwake(ed: PolicyEditor): Row[] {
               onCheckedChange={ed.setAwake}
               aria-label="Keep awake"
             />
-            <span className="text-[0.82rem]">{ed.awake ? 'held awake' : 'may sleep'}</span>
+            <span className="text-ui">{ed.awake ? 'held awake' : 'may sleep'}</span>
           </span>
           <span className={HINT}>
             On, the agent holds a power request for as long as it runs and turns the plan's sleep
@@ -54,7 +54,7 @@ export function policyAlert(ed: PolicyEditor): Row[] {
               onCheckedChange={ed.setAlertLink}
               aria-label="Alert when disconnected"
             />
-            <span className="text-[0.82rem]">{ed.alertLink ? 'alerts' : 'quiet'}</span>
+            <span className="text-ui">{ed.alertLink ? 'alerts' : 'quiet'}</span>
           </span>
           <span className={HINT}>
             On, Grafana's Machine Link Down fires after the link has been down for 5 minutes. Turn
@@ -80,7 +80,7 @@ export function policyClaude(ed: PolicyEditor, n: NodeRow): Row[] {
               onCheckedChange={ed.setClaude}
               aria-label="Claude remote control"
             />
-            <span className="text-[0.82rem]">{ed.claude ? 'runs' : 'off'}</span>
+            <span className="text-ui">{ed.claude ? 'runs' : 'off'}</span>
             {/* Update first, then restart: that is the order they are
                 used in, and the cheap one should not be reached past
                 the expensive one. */}
@@ -141,7 +141,7 @@ export function policyRunners(ed: PolicyEditor, n: NodeRow): Row[] {
               onCheckedChange={ed.setRunners}
               aria-label="GitHub runners"
             />
-            <span className="text-[0.82rem]">{ed.runners ? 'runs jobs' : 'off'}</span>
+            <span className="text-ui">{ed.runners ? 'runs jobs' : 'off'}</span>
             {ed.runners && (
               <Picker
                 value={String(ed.runnersParallel)}
@@ -190,7 +190,7 @@ export function policySantree(
               }
               aria-label="santree"
             />
-            <span className="text-[0.82rem]">
+            <span className="text-ui">
               {ed.santree ? "opens the box's projects" : ed.askingSantree ? 'confirm below' : 'off'}
             </span>
           </span>

@@ -84,7 +84,7 @@ function EventRow({ e }: { e: BridgeEvent }) {
         </span>
         {/* On a phone the detail is this line, wrapping rather than cut. */}
         {e.detail !== '' && (
-          <span className="hidden text-[0.75rem] text-muted-foreground [overflow-wrap:break-word] @max-[40rem]/table:block">
+          <span className="hidden text-note text-muted-foreground [overflow-wrap:break-word] @max-[40rem]/table:block">
             {e.detail}
           </span>
         )}

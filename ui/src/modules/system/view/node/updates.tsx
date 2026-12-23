@@ -241,7 +241,7 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
           starting and hourly after.
         </p>
       ) : u.error !== null && pending.length === 0 ? (
-        <p className={cn(EMPTY, 'text-warning')}>The search did not answer: {u.error}</p>
+        <p className={cn(EMPTY, 'text-warning-ink')}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
         <p className={EMPTY}>Windows Update has nothing to offer.</p>
       ) : (

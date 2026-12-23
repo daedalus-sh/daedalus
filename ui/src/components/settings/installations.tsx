@@ -127,7 +127,7 @@ function AccountRow({
       <span className="flex items-center justify-end gap-3">
         {i.state === 'not-installed' && trusted && installUrl !== null && i.accountId !== null && (
           <a
-            className="text-[0.78rem]"
+            className="text-note"
             href={`${installUrl}/permissions?target_id=${String(i.accountId)}`}
             target="_blank"
             rel="noreferrer"
@@ -173,7 +173,7 @@ function AddAccount({ action }: { action: Action }) {
         placeholder="an org or account name"
         aria-label="GitHub account to trust"
         spellCheck={false}
-        className={cn(CONTROL_H, 'md:text-[0.8rem]')}
+        className={cn(CONTROL_H, 'md:text-ui')}
       />
       <Button
         type="submit"

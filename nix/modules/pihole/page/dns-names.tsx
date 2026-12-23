@@ -67,9 +67,9 @@ export function DeclaredNames({ lan }: { lan: Lan }) {
         {shown.map((n) => (
           <li key={n.fqdn} className={cn(GRID, TABLE_ROW_DENSE)} title={n.fqdn}>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate font-mono text-[0.76rem] text-foreground">{n.short}</span>
+              <span className="truncate font-mono text-note text-foreground">{n.short}</span>
               {/* On a phone the address and zone columns are this second line. */}
-              <span className="hidden truncate text-[0.75rem] text-muted-foreground @max-[36rem]/table:block">
+              <span className="hidden truncate text-note text-muted-foreground @max-[36rem]/table:block">
                 {n.elsewhere ? n.ip : 'this box'}
                 {n.public && ' · public'}
               </span>

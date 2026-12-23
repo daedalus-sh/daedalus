@@ -53,7 +53,7 @@ export function LogTab({ lines }: { lines: Line[] }) {
       </div>
       <div
         ref={foot}
-        className={cn(GLASS, 'h-[65vh] overflow-auto px-4 py-3 font-mono text-[0.75rem]')}
+        className={cn(GLASS, 'h-[65vh] overflow-auto px-4 py-3 font-mono text-note')}
         onScroll={(e) => {
           const el = e.currentTarget
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
@@ -61,7 +61,7 @@ export function LogTab({ lines }: { lines: Line[] }) {
       >
         {shown.length === 0 && <p className={EMPTY}>Nothing to show.</p>}
         {shown.map((l) => (
-          <p key={`${l.from}${String(l.seq)}${l.at}`} className="m-0 flex gap-3 leading-[1.7]">
+          <p key={`${l.from}${String(l.seq)}${l.at}`} className="m-0 flex gap-3">
             <span className="flex-none text-muted-foreground">
               {new Date(l.at).toLocaleTimeString('en-GB')}
             </span>
@@ -69,9 +69,9 @@ export function LogTab({ lines }: { lines: Line[] }) {
               className={cn(
                 'w-10 flex-none',
                 l.level === 'error'
-                  ? 'text-danger'
+                  ? 'text-danger-ink'
                   : l.level === 'warn'
-                    ? 'text-warning'
+                    ? 'text-warning-ink'
                     : 'text-muted-foreground',
               )}
             >

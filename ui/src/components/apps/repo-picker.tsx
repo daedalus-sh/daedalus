@@ -31,8 +31,7 @@ import { GHOST_BTN } from './shared'
 export const PICKER_HEAD = 'mb-3 flex items-center gap-4'
 /** The search field's share of that row. */
 export const PICKER_SEARCH = 'flex-[0_1_22rem]'
-export const PICKER_COUNT =
-  'ml-auto text-[0.75rem] whitespace-nowrap text-muted-foreground tabular-nums'
+export const PICKER_COUNT = 'ml-auto text-note whitespace-nowrap text-muted-foreground tabular-nums'
 
 /** The frame. The border and the radius sit here rather than on the scroller:
     a mask applied to the bordered element fades the border away with the rows. */
@@ -69,13 +68,13 @@ export const REPO_OPT = cn('group/opt col-span-full grid min-w-0 grid-cols-subgr
 export const REPO_ROW = cn(
   'group/row col-span-full grid min-h-(--repo-row-h) w-full cursor-pointer grid-cols-subgrid items-baseline border-0 bg-transparent px-4 py-2.5 text-left text-foreground',
   NO_SUBGRID,
-  'hover:bg-foreground/[0.05] hover:no-underline group-aria-selected/opt:bg-foreground/[0.075] group-aria-selected/opt:no-underline',
+  'hover:bg-raised hover:no-underline group-aria-selected/opt:bg-lifted group-aria-selected/opt:no-underline',
   // Inset, unlike the shell's rings: the row is full-bleed inside a clipping
   // frame, so an outward offset would be cut off by the picker box.
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-dim',
 )
 
-export const PICKER_HINT = 'mt-2 mb-0 text-[0.72rem] text-muted-foreground'
+export const PICKER_HINT = 'mt-2 mb-0 text-note text-muted-foreground'
 
 /* Picked, so the search and the list collapse to the single line they
    produced — the choice is made, and the page below it is the point now. */
@@ -195,7 +194,7 @@ export function RepoPicker({
         {/* A flex row, not the list's grid: the name and its chips are the
             answer and never shrink; the description takes what is left. */}
         <div className={REPO_PICKED}>
-          <span className={cn(REPO_NAME, 'flex-none text-[1rem]')}>{picked.name}</span>
+          <span className={cn(REPO_NAME, 'flex-none text-state')}>{picked.name}</span>
           <Chips repo={picked} taken={taken.includes(picked.name)} className="flex-none" />
           <span className={cn(REPO_DESC, 'flex-[1_1_14rem]')}>{picked.description ?? '—'}</span>
           <Button
@@ -300,7 +299,7 @@ export function RepoPicker({
             )
           })}
           {visible.length === 0 && (
-            <div className="col-span-full px-4 py-6 text-[0.85rem] text-muted-foreground">
+            <div className="col-span-full px-4 py-6 text-ui text-muted-foreground">
               No repositories match that filter.
             </div>
           )}

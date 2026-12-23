@@ -104,7 +104,7 @@ export function StatusCell({ m }: { m: Machine }) {
   // A phone is away most of the day: when it was last seen, said quietly, and
   // none of a computer's verdicts (it holds nothing awake and updates itself).
   if (m.node?.light === true && m.node.state !== 'revoked') {
-    return <LightLink n={m.node} className="text-[0.78rem] text-muted-foreground" />
+    return <LightLink n={m.node} className="text-note text-muted-foreground" />
   }
   const v = verdict(m)
   // Not connected is the one quiet verdict that still wants a look: a dot, not a chip.
@@ -112,12 +112,12 @@ export function StatusCell({ m }: { m: Machine }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
       {away ? (
-        <span className="inline-flex items-center gap-1.5 text-[0.78rem] text-subdued">
+        <span className="inline-flex items-center gap-1.5 text-note text-subdued">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
           {v.chip}
         </span>
       ) : v.tone === 'ok' || v.tone === 'muted' ? (
-        <span className="text-[0.78rem] text-muted-foreground">{v.chip}</span>
+        <span className="text-note text-muted-foreground">{v.chip}</span>
       ) : (
         <Chip tone={v.tone}>{v.chip}</Chip>
       )}
@@ -188,7 +188,7 @@ export function TunnelCell({ t }: { t: TunnelStatus }) {
         </span>
       </Line>
       {t.endpoint !== '' && <span className={ASIDE}>through {t.endpoint}</span>}
-      {t.error !== null && <span className="text-[0.78rem] text-destructive">{t.error}</span>}
+      {t.error !== null && <span className="text-note text-danger-ink">{t.error}</span>}
     </span>
   )
 }

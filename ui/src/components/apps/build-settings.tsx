@@ -23,7 +23,7 @@ import { type AppRecord, GHOST_BTN } from './shared'
 // not saveApp: the columns are engine-only, so a change here is live at once
 // and never waits for, or shows up in, an Apply.
 
-const FIELD_LABEL = 'text-[0.75rem] text-muted-foreground'
+const FIELD_LABEL = 'text-note text-muted-foreground'
 
 export function BuildSettings({ app }: { app: AppRecord }) {
   const repo = appRepo(useSite(), app.name)
@@ -104,7 +104,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
                       <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer">
                         {repo}
                       </a>{' '}
-                      <span className="font-mono text-[0.75rem] text-muted-foreground">
+                      <span className="font-mono text-note text-muted-foreground">
                         #{app.githubRepoId}
                       </span>
                     </span>
@@ -119,7 +119,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
             </p>
           )}
           {error !== null && (
-            <p role="alert" className="m-0 text-[0.78rem] text-danger">
+            <p role="alert" className="m-0 text-note text-danger-ink">
               {error}
             </p>
           )}
@@ -186,7 +186,7 @@ function EnvMapEditor({
 
   return (
     <section aria-labelledby={headId} className="flex flex-col gap-2">
-      <h4 id={headId} className="m-0 text-[0.84rem] [font-weight:550]">
+      <h4 id={headId} className="m-0 text-ui font-semibold">
         {title}
       </h4>
       <p className={FOOT}>{help}</p>
@@ -239,7 +239,7 @@ function EnvMapEditor({
         </ul>
       )}
       {problem !== null && dirty && (
-        <p role="alert" className="m-0 text-[0.75rem] text-danger">
+        <p role="alert" className="m-0 text-note text-danger-ink">
           {problem}
         </p>
       )}

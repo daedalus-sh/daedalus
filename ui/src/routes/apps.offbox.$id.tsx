@@ -143,9 +143,7 @@ function OffboxSite() {
         >
           {(d) =>
             d === null ? (
-              <p className="text-subdued text-[0.85rem]">
-                {site.platform} did not answer for this site.
-              </p>
+              <p className="text-subdued text-ui">{site.platform} did not answer for this site.</p>
             ) : d.kind === 'pages' ? (
               <PagesBoards site={site} d={d.detail} />
             ) : (
@@ -234,7 +232,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
                   {/* "deployed" is the norm, so it is quiet; anything else is the news. */}
                   <span
                     className={cn(
-                      'text-[0.78rem]',
+                      'text-note',
                       x.state === 'deployed' ? 'text-muted-foreground' : 'text-foreground',
                     )}
                   >
@@ -267,10 +265,10 @@ function VercelBoards({ d }: { d: VercelDetail }) {
         <Board
           title="Traffic"
           span={4}
-          aside={<span className="text-[0.78rem] text-subdued">Web Analytics</span>}
+          aside={<span className="text-note text-subdued">Web Analytics</span>}
         >
           {d.analytics === null ? (
-            <p className="m-0 text-subdued text-[0.82rem]">
+            <p className="m-0 text-subdued text-ui">
               Web Analytics is off for this project, so Vercel counts nothing to show.
             </p>
           ) : (
@@ -285,10 +283,10 @@ function VercelBoards({ d }: { d: VercelDetail }) {
         <Board
           title="Firewall"
           span={4}
-          aside={<span className="text-[0.78rem] text-subdued">last 24 h</span>}
+          aside={<span className="text-note text-subdued">last 24 h</span>}
         >
           {d.firewall === null ? (
-            <p className="m-0 text-subdued text-[0.82rem]">Vercel would not say.</p>
+            <p className="m-0 text-subdued text-ui">Vercel would not say.</p>
           ) : (
             <>
               <Measures

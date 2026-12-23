@@ -51,13 +51,13 @@ export function RemovePanel({
           the moment the name is being typed rather than scrolled past to reach
           the box. */}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)] items-start gap-6 max-[50rem]:grid-cols-[minmax(0,1fr)]">
-        <div className="[&>p]:mt-0 [&>p]:mr-0 [&>p]:mb-2 [&>p]:ml-0 [&>p]:text-[0.85rem] [&>p]:leading-[1.55] [&>p]:text-subdued">
+        <div className="[&>p]:mt-0 [&>p]:mr-0 [&>p]:mb-2 [&>p]:ml-0 [&>p]:text-ui [&>p]:[&>p]:text-subdued">
           <p>
             Deletes the registry entry with its variables, tasks, build and deploy history, and its
             link to the GitHub repository. The next Apply removes the container, the traefik router,
             the pi-hole record, the gatus probe and the Cloudflare route.
           </p>
-          <p className="mb-0 text-[0.75rem] leading-[1.5] text-muted-foreground">
+          <p className="mb-0 text-note text-muted-foreground">
             <b>Not removed:</b>{' '}
             {[
               postgres && `the ${name} database and role on the shared cluster`,
@@ -92,7 +92,7 @@ export function RemovePanel({
             type="button"
             variant="outline"
             size="sm"
-            className="border-danger/50 bg-transparent text-[0.84rem] text-danger hover:bg-danger/12 hover:text-danger dark:bg-transparent"
+            className="border-danger/50 bg-transparent text-ui text-danger-ink hover:bg-danger/12 hover:text-danger-ink dark:bg-transparent"
             disabled={confirm !== name || busy}
             onClick={remove}
           >
@@ -131,7 +131,7 @@ export function TextField({
     // `has-[:disabled]:opacity-100`: a disabled row dims its INPUT, not its
     // label — the label is what says which field is locked.
     <Field className="gap-1 py-2 has-[:disabled]:opacity-100">
-      <FieldLabel htmlFor={id} className="text-[0.75rem] font-normal text-muted-foreground">
+      <FieldLabel htmlFor={id} className="text-note font-normal text-muted-foreground">
         {label}
       </FieldLabel>
       <Input
@@ -158,11 +158,9 @@ export function TextField({
         }}
       />
       {error !== null ? (
-        <FieldError className="text-[0.75rem] leading-[1.5]">{error}</FieldError>
+        <FieldError className="text-note">{error}</FieldError>
       ) : (
-        hint !== undefined && (
-          <FieldDescription className="text-[0.75rem] leading-[1.5]">{hint}</FieldDescription>
-        )
+        hint !== undefined && <FieldDescription className="text-note">{hint}</FieldDescription>
       )}
     </Field>
   )

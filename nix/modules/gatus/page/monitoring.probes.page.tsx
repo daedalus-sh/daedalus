@@ -65,7 +65,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
                 <span
                   className={cn(
                     'text-right tabular-nums',
-                    w.uptime < 99 ? 'text-warning [font-weight:560]' : 'text-subdued',
+                    w.uptime < 99 ? 'text-warning-ink font-semibold' : 'text-subdued',
                   )}
                 >
                   {pct(w.uptime, 2)}
@@ -114,7 +114,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
                   d.cert.days === null ? (
                     DASH
                   ) : (
-                    <span className={cn(d.cert.days < 30 && 'text-warning')}>
+                    <span className={cn(d.cert.days < 30 && 'text-warning-ink')}>
                       {num(d.cert.days)} days
                     </span>
                   ),

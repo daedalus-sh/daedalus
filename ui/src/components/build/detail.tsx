@@ -217,7 +217,7 @@ function BuildAlerts({ name, build, open }: { name: string; build: BuildView; op
             {build.state === 'failed' ? 'The build failed' : `The build is ${build.state}`}
           </AlertTitle>
           <AlertDescription>
-            <p className="m-0 font-mono text-[0.8rem] [overflow-wrap:anywhere]">{build.error}</p>
+            <p className="m-0 font-mono text-ui [overflow-wrap:anywhere]">{build.error}</p>
           </AlertDescription>
         </Alert>
       )}

@@ -175,13 +175,13 @@ function ReachGroup({ title, rows }: { title: string; rows: Data['openWebui']['r
             >
               {r.name}
             </span>
-            <p className={cn(PHONE_SUB, r.flag && 'text-danger')}>{r.detail}</p>
+            <p className={cn(PHONE_SUB, r.flag && 'text-danger-ink')}>{r.detail}</p>
           </div>
           <span
             className={cn(
               r.kind === 'model' ? CELL_MONO : CELL_QUIET,
               'truncate @max-[38rem]/table:hidden',
-              r.flag && 'text-danger',
+              r.flag && 'text-danger-ink',
             )}
             title={r.detail}
           >

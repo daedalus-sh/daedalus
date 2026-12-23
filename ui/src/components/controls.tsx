@@ -77,7 +77,7 @@ export function AppIcon({
       <span
         // The three hsl() reads are the one place a colour is computed rather
         // than named: the hue is per-instance, so it cannot be a theme token.
-        className="grid flex-none place-items-center rounded-md leading-none [font-weight:650] text-[0.72em] text-[hsl(var(--mono-hue)_55%_72%)] bg-[hsl(var(--mono-hue)_45%_12%)] shadow-[inset_0_0_0_1px_hsl(var(--mono-hue)_40%_22%)]"
+        className="grid flex-none place-items-center rounded-md leading-none font-bold text-[0.72em] text-[hsl(var(--mono-hue)_55%_72%)] bg-[hsl(var(--mono-hue)_45%_12%)] shadow-[inset_0_0_0_1px_hsl(var(--mono-hue)_40%_22%)]"
         style={{ width: size, height: size, ['--mono-hue' as string]: String(hue(name)) }}
         aria-hidden="true"
       >
@@ -121,7 +121,7 @@ export function StatePill({ state }: { state: AppState }) {
     <Chip
       tone={toned ? STATE_TONE[state] : 'muted'}
       className={cn(
-        'gap-1.5 py-0.5 pr-2.5 pl-2 text-[0.75rem]',
+        'gap-1.5 py-0.5 pr-2.5 pl-2 text-note',
         !toned && 'bg-transparent text-subdued ring-hairline',
       )}
     >
@@ -164,7 +164,7 @@ export function RefreshButton({
         // Right-aligned and smaller inside a section heading, which is a
         // baseline-aligned flex row — hence the self-alignment, since a 30px
         // button has no useful baseline.
-        '[h2>&]:ml-auto [h2>&]:size-7.5 [h2>&]:self-center [h2>&]:text-[0.95rem]',
+        '[h2>&]:ml-auto [h2>&]:size-7.5 [h2>&]:self-center [h2>&]:text-body',
       )}
       title={label}
       aria-label={label}
@@ -266,7 +266,7 @@ export function Segmented<T extends string>({
           {'dot' in o && <Pulse on={o.dot === 'ok'} tone={o.dot ?? 'muted'} />}
           {o.label}
           {o.count !== undefined && (
-            <span className="text-muted-foreground tabular-nums [font-weight:450]">{o.count}</span>
+            <span className="text-muted-foreground tabular-nums font-normal">{o.count}</span>
           )}
         </button>
       ))}

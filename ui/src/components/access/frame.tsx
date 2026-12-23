@@ -29,19 +29,11 @@ export function AccessCard({
     <div className="flex min-h-dvh items-center justify-center px-4 py-10">
       <Card className={cn('w-full max-w-[24rem] gap-6 py-7', wide && 'max-w-[40rem]')}>
         <CardHeader className="justify-items-center gap-3 text-center">
-          <img
-            src="/icon.svg"
-            alt=""
-            width={44}
-            height={44}
-            className="size-11 rounded-[11px] shadow-[inset_0_1px_0_var(--hairline-hi)]"
-          />
+          <img src="/icon.svg" alt="" width={44} height={44} className="size-11 rounded-xl" />
           <div className="flex flex-col gap-1.5">
-            <h1 className="m-0 text-[1.25rem] leading-tight tracking-[-0.02em] [font-weight:620]">
-              {title}
-            </h1>
+            <h1 className="m-0 text-[1.25rem] leading-tight font-semibold">{title}</h1>
             {lede !== undefined && (
-              <p className="m-0 text-[0.82rem] text-muted-foreground leading-relaxed">{lede}</p>
+              <p className="m-0 text-ui text-muted-foreground leading-relaxed">{lede}</p>
             )}
           </div>
         </CardHeader>

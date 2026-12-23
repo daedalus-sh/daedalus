@@ -25,7 +25,7 @@ import { type Tone, toneStyle } from '../lib/tone'
 
 /** The frame: one glass panel, rows inside. A query container named `table`. */
 export const TABLE =
-  '@container/table m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0 shadow-[inset_0_1px_0_var(--hairline-hi),var(--board-shadow)]'
+  '@container/table m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0'
 
 /**
  * The labels row: a faint band, small muted labels, centred in its fixed
@@ -34,31 +34,31 @@ export const TABLE =
  * it drew its labels against the top border over an empty band.
  */
 export const TABLE_HEAD =
-  'h-[2.125rem] items-center border-hairline border-b bg-foreground/[0.02] text-[0.72rem] text-muted-foreground [font-weight:500]'
+  'h-[2.125rem] items-center border-hairline border-b bg-raised text-note text-muted-foreground font-medium'
 
 /** A row. Hairline above every row except the first after the head or a group. */
 export const TABLE_ROW =
-  'group/row relative min-h-11 border-hairline border-t py-2 text-[0.8125rem] transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
+  'group/row relative min-h-11 border-hairline border-t py-2 text-ui transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
 
 /** A row that is a link (stretch an anchor inside with TABLE_LINK). */
 export const TABLE_ROW_LINK =
-  'hover:bg-foreground/[0.025] has-[a:focus-visible]:bg-foreground/[0.04] has-[a:focus-visible]:shadow-[inset_0_0_0_2px_var(--brand-dim)]'
+  'hover:bg-raised has-[a:focus-visible]:bg-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset'
 
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =
   'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'
 
 /** The first cell's name: the one primary-ink text in a row. */
-export const CELL_NAME = 'truncate text-[0.875rem] text-foreground [font-weight:560]'
+export const CELL_NAME = 'truncate text-ui text-foreground font-semibold'
 /** A second line under the name. */
-export const CELL_SUB = 'm-0 truncate text-[0.78rem] text-muted-foreground/85'
+export const CELL_SUB = 'm-0 truncate text-note text-muted-foreground'
 /** A quiet value: a time, a count, a repeated word. */
-export const CELL_QUIET = 'text-[0.78rem] text-muted-foreground tabular-nums'
+export const CELL_QUIET = 'text-note text-muted-foreground tabular-nums'
 /** An identifier: host, digest, path. */
-export const CELL_MONO = 'min-w-0 truncate font-mono text-[0.72rem] text-muted-foreground'
+export const CELL_MONO = 'min-w-0 truncate font-mono text-note text-muted-foreground'
 
 /** An empty table says so in one row. */
-export const TABLE_EMPTY = 'px-5 py-12 text-center text-[0.85rem] text-muted-foreground'
+export const TABLE_EMPTY = 'px-5 py-12 text-center text-ui text-muted-foreground'
 
 /** A group inside a table: a quiet band with a name and a note, no head of its own. */
 export function TableGroup({
@@ -80,14 +80,14 @@ export function TableGroup({
     <li
       data-group=""
       className={cn(
-        'flex h-8 items-center gap-2.5 border-hairline border-y bg-foreground/[0.02] px-5 text-[0.75rem] first:border-t-0',
+        'flex h-8 items-center gap-2.5 border-hairline border-y bg-raised px-5 text-note first:border-t-0',
         className,
       )}
     >
       <span
         className={cn(
-          '[font-weight:560]',
-          tone === undefined ? 'text-foreground' : 'text-(--tone)',
+          'font-semibold',
+          tone === undefined ? 'text-foreground' : 'text-(--tone-ink)',
         )}
         style={tone === undefined ? undefined : toneStyle(tone)}
       >
@@ -101,9 +101,9 @@ export function TableGroup({
 
 /** A heading above a table or a group of boards: one pattern for the whole app. */
 export const SECTION_TITLE =
-  'mt-10 mb-3 flex flex-wrap items-center gap-x-2 text-[0.875rem] text-foreground [font-weight:600] first:mt-0'
+  'mt-10 mb-3 flex flex-wrap items-center gap-x-2 text-ui text-foreground font-semibold first:mt-0'
 /** The line under a SECTION_TITLE. */
-export const SECTION_NOTE = '-mt-2 mb-3 text-[0.8rem] text-muted-foreground'
+export const SECTION_NOTE = '-mt-2 mb-3 text-ui text-muted-foreground'
 
 /**
  * A denser row, for a long list of short identifiers (hostnames, names on the
@@ -111,7 +111,7 @@ export const SECTION_NOTE = '-mt-2 mb-3 text-[0.8rem] text-muted-foreground'
  * rather than a page. Use it in place of TABLE_ROW, never beside it in one table.
  */
 export const TABLE_ROW_DENSE =
-  'group/row relative min-h-10 border-hairline border-t py-1.5 text-[0.8125rem] transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
+  'group/row relative min-h-10 border-hairline border-t py-1.5 text-ui transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 first:border-t-0'
 
 /**
  * The tail of a long table, folded: the last row is a quiet toggle that shows
@@ -135,16 +135,13 @@ export function TableMore({
     <li className="flex min-h-10 items-center border-hairline border-t px-5">
       <button
         type="button"
-        className="cursor-pointer border-0 bg-transparent p-0 text-[0.78rem] text-muted-foreground transition-colors hover:text-foreground"
+        className="cursor-pointer border-0 bg-transparent p-0 text-note text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={open}
         onClick={onToggle}
       >
         <span
           aria-hidden="true"
-          className={cn(
-            'mr-1.5 inline-block text-[0.7rem] transition-transform',
-            open && 'rotate-90',
-          )}
+          className={cn('mr-1.5 inline-block text-axis transition-transform', open && 'rotate-90')}
         >
           ▸
         </span>

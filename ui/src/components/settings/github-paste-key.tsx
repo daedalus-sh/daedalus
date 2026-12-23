@@ -99,7 +99,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
         onChange={(e) => {
           setPem(e.target.value)
         }}
-        className="max-h-60 font-mono text-[0.75rem] md:text-[0.75rem]"
+        className="max-h-60 font-mono text-note md:text-note"
       />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -115,7 +115,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
             onChange={(e) => {
               setWebhookSecret(e.target.value)
             }}
-            className="h-9 font-mono md:text-[0.8rem]"
+            className="h-9 font-mono md:text-ui"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -131,7 +131,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
             onChange={(e) => {
               setClientSecret(e.target.value)
             }}
-            className="h-9 font-mono md:text-[0.8rem]"
+            className="h-9 font-mono md:text-ui"
           />
         </div>
       </div>

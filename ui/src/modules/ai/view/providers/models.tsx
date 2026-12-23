@@ -12,15 +12,14 @@ import { MODEL_GRID, ModelRow, NARROW, NARROWEST } from './model-row'
 
 /* Only present mid-download, so it stands above the table — tinted, not coloured. */
 const DOWNLOADS = 'm-0 mb-3 flex list-none flex-col gap-1 p-0'
-const DOWNLOAD =
-  'flex gap-2.5 rounded-lg bg-foreground/[0.04] px-3 py-1.5 text-[0.75rem] text-subdued'
+const DOWNLOAD = 'flex gap-2.5 rounded-lg bg-raised px-3 py-1.5 text-note text-subdued'
 
 /* Build numbers for the runtimes named on the models. One line: that is all
    they are worth once the runtime itself is stated per model. */
-const BUILDS = 'm-0 flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] text-muted-foreground'
+const BUILDS = 'm-0 flex flex-wrap gap-x-4 gap-y-1 text-note text-muted-foreground'
 
 /* A kind with nothing in its slot: the one row that is a state, not a model. */
-const SLOT_EMPTY = 'col-span-full text-[0.8rem]'
+const SLOT_EMPTY = 'col-span-full text-ui'
 
 type Group = { mode: CatalogEntry['mode']; models: CatalogEntry[] }
 
@@ -86,7 +85,9 @@ function ModelKind({ group, m }: { group: Group; m: ProviderMachine }) {
           {/* An empty slot is only worth calling out where a slot is a thing:
               a provider the box cannot load into has no empty slot, just
               nothing resident. */}
-          <span className={cn(SLOT_EMPTY, m.manageable ? 'text-warning' : 'text-muted-foreground')}>
+          <span
+            className={cn(SLOT_EMPTY, m.manageable ? 'text-warning-ink' : 'text-muted-foreground')}
+          >
             {m.manageable
               ? 'Slot free: nothing loaded. The next request cold-loads one.'
               : 'Nothing resident right now.'}
@@ -138,7 +139,7 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           <>
             {num(m.models.length)} in the catalog · {num(onDisk.length)} on disk
             {diskGb > 0 && ` (${num(diskGb, 1)} GB)`} ·{' '}
-            <span className={m.offerableCount > 0 ? undefined : 'text-warning'}>
+            <span className={m.offerableCount > 0 ? undefined : 'text-warning-ink'}>
               {num(m.offerableCount)} offered to the gateway
             </span>{' '}
             · {num(routed)} routed now

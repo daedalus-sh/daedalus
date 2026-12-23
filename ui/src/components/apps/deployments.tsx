@@ -113,13 +113,13 @@ export function Deployments({
     reads quiet; a failure is loud. */
 function DeployLine({ d }: { d: DeployRow }) {
   return (
-    <li className={cn(DEPLOY_GRID, TABLE_ROW, d.isCurrent && 'bg-foreground/[0.025]')}>
+    <li className={cn(DEPLOY_GRID, TABLE_ROW, d.isCurrent && 'bg-raised')}>
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-2.5">
           <code
             className={cn(
-              'truncate text-[0.8rem]',
-              d.isCurrent ? 'text-foreground [font-weight:600]' : 'text-subdued',
+              'truncate text-ui',
+              d.isCurrent ? 'text-foreground font-semibold' : 'text-subdued',
             )}
           >
             {d.shortRevision ?? d.digest.slice(0, 12)}
@@ -127,7 +127,7 @@ function DeployLine({ d }: { d: DeployRow }) {
           {d.isCurrent && <Chip className={CHIP}>current</Chip>}
         </span>
         {/* On a phone the hidden columns live here, under the revision. */}
-        <span className="mt-0.5 hidden text-[0.75rem] text-muted-foreground @max-[40rem]/table:block">
+        <span className="mt-0.5 hidden text-note text-muted-foreground @max-[40rem]/table:block">
           <span className="whitespace-nowrap">
             <When at={d.startedAt} />
           </span>{' '}
@@ -146,7 +146,7 @@ function DeployLine({ d }: { d: DeployRow }) {
       </span>
       <span>
         {d.result === 'ok' ? (
-          <span className="text-[0.78rem] text-muted-foreground">success</span>
+          <span className="text-note text-muted-foreground">success</span>
         ) : (
           <Chip tone="bad" className={CHIP}>
             failed
@@ -163,12 +163,12 @@ function DeployLine({ d }: { d: DeployRow }) {
           CELL_QUIET,
           'text-right',
           WIDE,
-          d.httpCode !== null && !d.httpCode.startsWith('2') && 'text-danger',
+          d.httpCode !== null && !d.httpCode.startsWith('2') && 'text-danger-ink',
         )}
       >
         {d.httpCode ?? '—'}
       </span>
-      <span className={cn('min-w-0 truncate text-right text-[0.78rem]', NARROW)}>
+      <span className={cn('min-w-0 truncate text-right text-note', NARROW)}>
         {d.commitUrl ? (
           <a
             href={d.commitUrl}
@@ -179,7 +179,7 @@ function DeployLine({ d }: { d: DeployRow }) {
             view commit ↗
           </a>
         ) : (
-          <span className="text-muted-foreground/70">
+          <span className="text-muted-foreground">
             {d.shortRevision ? 'no source link' : 'image labels unavailable'}
           </span>
         )}
@@ -212,7 +212,7 @@ function Activity({ activity }: { activity: ActivityData }) {
           title="Deploy activity"
           icon="logs"
           span={12}
-          aside={<span className="text-[0.75rem] text-muted-foreground">last 6 hours</span>}
+          aside={<span className="text-note text-muted-foreground">last 6 hours</span>}
         >
           {rolled.length === 0 ? (
             <p className={EMPTY}>Nothing in the last 6 hours.</p>
@@ -220,7 +220,7 @@ function Activity({ activity }: { activity: ActivityData }) {
             // Scrolls inside its own bordered box, and takes no negative margins
             // to bleed to the board's edges: a caption follows it, and margins
             // that pulled outward would pull that caption up over the last rows.
-            <div className="max-h-80 overflow-auto overscroll-contain rounded-xl border border-hairline bg-foreground/[0.03] font-mono text-[0.75rem]">
+            <div className="max-h-80 overflow-auto overscroll-contain rounded-xl bg-raised font-mono text-note">
               {rolled.map((l) => (
                 <div
                   key={l.key}
@@ -237,7 +237,7 @@ function Activity({ activity }: { activity: ActivityData }) {
                     // The repeat count for a folded run. Right-aligned in its own
                     // column so the messages stay on one left edge.
                     <span
-                      className="rounded-[5px] bg-foreground/[0.06] px-1 tabular-nums whitespace-nowrap text-muted-foreground"
+                      className="rounded-sm bg-lifted px-1 tabular-nums whitespace-nowrap text-muted-foreground"
                       title={`Repeated ${String(l.count)} times, most recently at ${l.lastAt}`}
                     >
                       ×{l.count}

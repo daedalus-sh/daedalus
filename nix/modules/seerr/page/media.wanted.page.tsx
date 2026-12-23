@@ -44,7 +44,7 @@ function RequestStatus({
   tone: Data['seerr']['requests'][number]['tone']
 }) {
   if (tone === 'ok' || tone === 'muted') return <span className={CELL_QUIET}>{status}</span>
-  if (tone === 'info') return <span className="text-[0.78rem] text-foreground">{status}</span>
+  if (tone === 'info') return <span className="text-note text-foreground">{status}</span>
   return (
     <span>
       <Chip tone={tone}>{status}</Chip>
@@ -101,7 +101,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
               d.requests.map((r, i) => (
                 <li key={`${r.title}-${String(i)}`} className={cn(REQ_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
-                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block [font-weight:500]')}>
+                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block font-medium')}>
                       {r.title}
                     </span>
                     <p className={PHONE_SUB}>

@@ -67,7 +67,7 @@ export function PreviewBoard({
           the whole page is in frame: a frame stretched to the board's height
           cropped its sides. */}
       <a
-        className="relative block aspect-16/10 overflow-hidden rounded-lg border border-hairline bg-foreground/[0.04]"
+        className="relative block aspect-16/10 overflow-hidden rounded-lg bg-raised"
         href={client.picture(`deploy-shot/${name}?v=${shot.v}`)}
         target="_blank"
         rel="noreferrer"
@@ -97,7 +97,7 @@ function pageRow(ok: boolean) {
     v: ok ? (
       <span className={QUIET}>rendered</span>
     ) : (
-      <span className="text-danger [font-weight:550]">errored</span>
+      <span className="text-danger-ink font-semibold">errored</span>
     ),
   }
 }
@@ -117,7 +117,7 @@ function lastDeployRows(lastDeploy: Frame['lastDeploy']) {
             lastDeploy.result === 'ok' ? (
               <span className={QUIET}>ok</span>
             ) : (
-              <span className="text-danger [font-weight:550]">{lastDeploy.result}</span>
+              <span className="text-danger-ink font-semibold">{lastDeploy.result}</span>
             ),
         },
       ]
@@ -181,7 +181,7 @@ export function DeploymentBoard({
                 {
                   k: 'pulls',
                   v: (
-                    <span className="text-danger [font-weight:550]">
+                    <span className="text-danger-ink font-semibold">
                       failing, check the registry
                     </span>
                   ),
@@ -241,7 +241,7 @@ export function WorkspaceBoard({
                   href={`https://github.com/${repo}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-foreground hover:text-primary"
+                  className="text-foreground hover:text-foreground"
                 >
                   {repo}
                 </a>
@@ -264,7 +264,7 @@ export function WorkspaceBoard({
             {
               k: 'tree',
               v: workspace.dirty ? (
-                <span className="text-warning [font-weight:550]">uncommitted changes</span>
+                <span className="text-warning-ink font-semibold">uncommitted changes</span>
               ) : (
                 <span className={QUIET}>clean</span>
               ),
@@ -290,7 +290,7 @@ export function WorkspaceBoard({
               v: workspace.sync ? (
                 <span
                   className={
-                    workspace.sync.result === 'failed' ? 'text-danger [font-weight:550]' : QUIET
+                    workspace.sync.result === 'failed' ? 'text-danger-ink font-semibold' : QUIET
                   }
                   title={workspace.sync.detail || undefined}
                 >
@@ -330,9 +330,9 @@ function RedeployButton({ name }: { name: string }) {
   })
 
   return (
-    <span className="inline-flex items-center gap-2.5 text-[0.75rem]">
+    <span className="inline-flex items-center gap-2.5 text-note">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-danger" title={answer.detail || undefined}>
+        <span className="text-danger-ink" title={answer.detail || undefined}>
           {answer.outcome === 'refused' ? answer.detail : 'the deploy failed'}
         </span>
       )}

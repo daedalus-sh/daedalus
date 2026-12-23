@@ -62,18 +62,16 @@ export function ServiceHead({
     <div className={SVC_HEAD}>
       <img className={SVC_LOGO} src={logo} alt="" width={44} height={44} />
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="m-0 text-[1.125rem] leading-tight tracking-[-0.015em] text-foreground [font-weight:600]">
-          {name}
-        </h2>
+        <h2 className="m-0 text-detail leading-tight text-foreground font-semibold">{name}</h2>
         {/* The version, attached to the name it is the version OF, with its
             verdict beside it — the three are one sentence, so they sit on one
             line rather than in separate cards a screen apart. */}
         <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-mono text-[0.84rem] tabular-nums text-foreground [font-weight:500] [overflow-wrap:anywhere]">
+          <span className="font-mono text-ui tabular-nums text-foreground font-medium [overflow-wrap:anywhere]">
             {version ?? DASH}
           </span>
           {versionNote !== undefined && (
-            <span className="text-[0.75rem] text-muted-foreground max-[40rem]:order-3 max-[40rem]:basis-full">
+            <span className="text-note text-muted-foreground max-[40rem]:order-3 max-[40rem]:basis-full">
               {versionNote}
             </span>
           )}
@@ -83,7 +81,7 @@ export function ServiceHead({
             column is the measure, so a tablet has no empty strip beside it. Two lines: a head that reads as a paragraph is a
             page that has not decided what it is about. Never clamped: each
             page keeps its own copy short instead. */}
-        <p className="m-0 mt-0.5 max-w-none text-[0.84rem] leading-[1.5] text-muted-foreground min-[78rem]:max-w-[40rem]">
+        <p className="m-0 mt-0.5 max-w-none text-ui text-muted-foreground min-[78rem]:max-w-[40rem]">
           {lede}
         </p>
       </div>
@@ -128,13 +126,11 @@ function VersionCompare({
     >
       {rows.map((r) => (
         <span key={r.k} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-0.5">
-          <span className="text-[0.72rem] text-muted-foreground [font-weight:500]">{r.k}</span>
-          <span className="font-mono text-[0.84rem] text-foreground tabular-nums [font-weight:500] [overflow-wrap:anywhere]">
+          <span className="text-note text-muted-foreground font-medium">{r.k}</span>
+          <span className="font-mono text-ui text-foreground tabular-nums font-medium [overflow-wrap:anywhere]">
             {r.v ?? DASH}
           </span>
-          <span className="col-span-full text-[0.72rem] leading-[1.4] text-muted-foreground">
-            {r.note}
-          </span>
+          <span className="col-span-full text-note text-muted-foreground">{r.note}</span>
         </span>
       ))}
     </InfoHint>
@@ -300,11 +296,11 @@ export function LinkRow({ links }: { links: { label: string; href: string }[] })
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.
-    <p className="-mt-4 mr-0 mb-6 ml-15 flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] max-[44rem]:ml-0 max-[40rem]:mt-0 max-[40rem]:flex-nowrap max-[40rem]:gap-2 max-[40rem]:overflow-x-auto max-[40rem]:[scrollbar-width:none]">
+    <p className="-mt-4 mr-0 mb-6 ml-15 flex flex-wrap gap-x-4 gap-y-1 text-note max-[44rem]:ml-0 max-[40rem]:mt-0 max-[40rem]:flex-nowrap max-[40rem]:gap-2 max-[40rem]:overflow-x-auto max-[40rem]:[scrollbar-width:none]">
       {links.map((l) => (
         <a
           key={l.href}
-          className="whitespace-nowrap text-muted-foreground no-underline transition-colors hover:text-foreground max-[40rem]:flex max-[40rem]:min-h-10 max-[40rem]:flex-none max-[40rem]:items-center max-[40rem]:rounded-full max-[40rem]:border max-[40rem]:border-hairline max-[40rem]:px-3.5 max-[40rem]:text-[0.8rem]"
+          className="whitespace-nowrap text-muted-foreground no-underline transition-colors hover:text-foreground max-[40rem]:flex max-[40rem]:min-h-10 max-[40rem]:flex-none max-[40rem]:items-center max-[40rem]:rounded-full max-[40rem]:border max-[40rem]:border-hairline max-[40rem]:px-3.5 max-[40rem]:text-ui"
           href={l.href}
           target="_blank"
           rel="noreferrer"

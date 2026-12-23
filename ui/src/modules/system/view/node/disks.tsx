@@ -117,7 +117,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
           >
             <div className="flex min-w-0 flex-col items-start gap-1 pb-1">
               <strong className={DISK_MODEL}>{drive.name || '?'}</strong>
-              <span className="text-[0.72rem] text-subdued leading-[1.3]">
+              <span className="text-note text-subdued">
                 {drive.kind === null
                   ? ssd
                     ? 'solid state'
@@ -132,7 +132,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
               {/* The one line here that is never read and always needed: it is
                   what an RMA asks for. Only the full document carries it. */}
               {drive.serial !== null && (
-                <span className={cn(MONO_FACE, 'text-[0.72rem] text-muted-foreground')}>
+                <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>
                   {drive.serial}
                 </span>
               )}
@@ -243,8 +243,8 @@ function CheckedFacts({ rows, stacked }: { rows: { k: string; v: string }[]; sta
           key={r.k}
           className="flex flex-col gap-0.5 border-hairline border-t py-2.5 first:border-t-0 first:pt-0"
         >
-          <dt className="text-[0.75rem] text-muted-foreground">{r.k}</dt>
-          <dd className="m-0 text-[0.82rem] text-foreground leading-[1.45]">{r.v}</dd>
+          <dt className="text-note text-muted-foreground">{r.k}</dt>
+          <dd className="m-0 text-ui text-foreground">{r.v}</dd>
         </div>
       ))}
     </dl>

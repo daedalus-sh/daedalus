@@ -213,7 +213,7 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
           hourly after.
         </p>
       ) : u.error !== null && pending.length === 0 ? (
-        <p className={`${EMPTY} text-warning`}>The search did not answer: {u.error}</p>
+        <p className={`${EMPTY} text-warning-ink`}>The search did not answer: {u.error}</p>
       ) : pending.length === 0 ? (
         <p className={EMPTY}>
           Software Update has nothing for this Mac
@@ -327,7 +327,7 @@ export function ReleaseRow({
             {bare ?? 'Apple published no developer notes for this version'}
           </span>
         ) : (
-          <span className="flex flex-col gap-0.5 text-[0.78rem] text-muted-foreground leading-[1.5]">
+          <span className="flex flex-col gap-0.5 text-note text-muted-foreground">
             {sections.map((s) => (
               <span key={`${s.area}/${s.kind}`}>
                 <span className="text-foreground">

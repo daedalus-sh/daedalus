@@ -59,7 +59,7 @@ export type MachineItem = {
 // The control, then — under it, never crammed beside it — the picked machine's
 // one muted line, which wraps safely at any width.
 const ROW = 'mb-4 flex min-w-0 flex-col items-start gap-2'
-const COUNT = 'text-[0.72rem] text-muted-foreground tabular-nums'
+const COUNT = 'text-note text-muted-foreground tabular-nums'
 const DOT = 'inline-block size-1.5 flex-none rounded-full bg-(--tone)'
 
 export function MachineSwitcher({
@@ -121,7 +121,7 @@ export function MachineSwitcher({
         })}
       </div>
       {identity !== undefined && (
-        <div className="min-h-5 w-full min-w-0 text-[0.8rem] text-muted-foreground">{identity}</div>
+        <div className="min-h-5 w-full min-w-0 text-ui text-muted-foreground">{identity}</div>
       )}
     </nav>
   )

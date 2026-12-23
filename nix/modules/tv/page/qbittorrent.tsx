@@ -92,7 +92,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                   qbt.counts.stalled === 0 ? (
                     num(0)
                   ) : (
-                    <span className="text-warning">{num(qbt.counts.stalled)}</span>
+                    <span className="text-warning-ink">{num(qbt.counts.stalled)}</span>
                   ),
               },
               {
@@ -101,7 +101,7 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                   qbt.counts.errored === 0 ? (
                     num(0)
                   ) : (
-                    <span className="text-danger">{num(qbt.counts.errored)}</span>
+                    <span className="text-danger-ink">{num(qbt.counts.errored)}</span>
                   ),
               },
             ]}

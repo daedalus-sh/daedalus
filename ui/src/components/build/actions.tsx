@@ -27,8 +27,8 @@ export function CancelBuildButton({ app, id }: { app: string; id: string }) {
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-[0.75rem]">
-      {error !== null && <span className="max-w-[28rem] text-right text-danger">{error}</span>}
+    <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
+      {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
       {armed && <span className="text-subdued">Stop it where it is?</span>}
       <Button
         type="button"
@@ -57,7 +57,7 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
   }
 
   return (
-    <span className="mt-2 inline-flex flex-wrap items-center gap-2.5 text-[0.75rem]">
+    <span className="mt-2 inline-flex flex-wrap items-center gap-2.5 text-note">
       <Button
         type="button"
         variant="outline"
@@ -68,7 +68,7 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
       >
         {busy ? 'Sending…' : 'Retry report'}
       </Button>
-      {error !== null && <span className="text-danger">{error}</span>}
+      {error !== null && <span className="text-danger-ink">{error}</span>}
     </span>
   )
 }

@@ -1,18 +1,22 @@
 import { type ClassValue, clsx } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { extendTailwindMerge } from 'tailwind-merge'
+
+/** The type scale of theme.css: unnamed here, `text-note` would read as a
+    colour and drop the real one beside it. */
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      'font-size': [
+        { text: ['axis', 'note', 'ui', 'body', 'state', 'detail', 'section', 'sub', 'title'] },
+      ],
+      shadow: [{ shadow: ['float'] }],
+    },
+  },
+})
 
 /**
- * Join class names, letting the LAST conflicting Tailwind utility win.
- *
- * `clsx` alone would emit `px-2 px-4` and leave the winner to whichever
- * rule the stylesheet happens to define later — which for two utilities in
- * the same layer is arbitrary. `twMerge` understands the utility grammar
- * and drops the loser, so a component can take `className` from a caller
- * and have that override its own defaults. Every shadcn primitive is
- * written against that guarantee.
- *
- * It only knows about Tailwind utilities; any other class name passes
- * through untouched.
+ * Join class names, letting the LAST conflicting Tailwind utility win, so a
+ * component can take `className` from a caller and have it override its own.
  */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))

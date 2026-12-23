@@ -81,7 +81,7 @@ export function AppRail({ app }: { app: AppRailContext }) {
       <span className={NAV_DIVIDER} aria-hidden="true" />
       {/* Which app this is. Hidden when the rail collapses — at 64px there is
           no room for a name, and the icons below still work unchanged. */}
-      <span className="overflow-hidden text-ellipsis whitespace-nowrap px-[0.65rem] pt-0.5 pb-1.5 font-[550] text-[0.78rem] text-foreground nav-collapsed:hidden">
+      <span className="overflow-hidden text-ellipsis whitespace-nowrap px-[0.65rem] pt-0.5 pb-1.5 font-semibold text-note text-foreground nav-collapsed:hidden">
         {app.name}
       </span>
 

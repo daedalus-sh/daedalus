@@ -22,7 +22,7 @@ import type { GameDetail } from './read'
 export function GameView({ g }: { g: GameDetail }) {
   const board = g.board
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-foreground/[0.02] p-4 ring-1 ring-hairline">
+    <div className="flex flex-col gap-3 rounded-lg bg-raised p-4 ring-1 ring-hairline">
       {board === null ? (
         <p className={CAPTION}>The client has not sent this game&apos;s record yet.</p>
       ) : (
@@ -58,7 +58,7 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
               {t.win !== null && (
                 <Chip tone={t.win ? 'info' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
               )}
-              <span className="font-normal normal-case tracking-normal">
+              <span className="font-normal normal-case">
                 {String(t.kills)} kills · {compact(t.gold)} gold
                 {objectives.length > 0 && ` · ${objectives.join(' · ')}`}
               </span>
@@ -73,13 +73,13 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
       </thead>
       <tbody>
         {t.players.map((p) => (
-          <tr key={p.name} className={cn(TABLE_ROW_DENSE, p.me && 'bg-(--accent)/[0.06]')}>
+          <tr key={p.name} className={cn(TABLE_ROW_DENSE, p.me && 'bg-raised')}>
             <td>
               <span className="flex items-center gap-2.5">
                 <span className="relative">
                   <ChampIcon id={p.championId} name={null} size={28} />
                   {p.level !== null && (
-                    <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-[0.6rem] tabular-nums ring-1 ring-hairline">
+                    <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-axis tabular-nums ring-1 ring-hairline">
                       {p.level}
                     </span>
                   )}

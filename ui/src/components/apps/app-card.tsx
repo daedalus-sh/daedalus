@@ -54,7 +54,7 @@ export const SITE_DOT: Record<SiteState, AppState> = {
 /** The list's frame: one glass panel, rows inside it. A query container, so
     the rows lay out from the width the list actually has. */
 export const APP_TABLE =
-  '@container/applist m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0 shadow-[inset_0_1px_0_var(--hairline-hi),var(--board-shadow)]'
+  '@container/applist m-0 list-none overflow-hidden rounded-2xl border border-hairline bg-surface p-0'
 
 /** Six columns wide, four in a laptop half-window, two on a phone. */
 export const APP_GRID = cn(
@@ -74,19 +74,19 @@ export const WIDE = '@max-[64rem]/applist:hidden'
 export const MID = '@max-[38rem]/applist:hidden'
 
 const HEAD =
-  'h-[2.125rem] border-hairline border-b bg-foreground/[0.02] text-[0.72rem] text-muted-foreground [font-weight:500]'
+  'h-[2.125rem] border-hairline border-b bg-raised text-note text-muted-foreground font-medium'
 
 /** A row: the whole of it is the link (`after:` stretches the name's anchor). */
 export const ROW =
-  'group/row relative min-h-[3.25rem] border-hairline border-t py-2 transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 hover:bg-foreground/[0.025] has-[a:focus-visible]:bg-foreground/[0.04] has-[a:focus-visible]:shadow-[inset_0_0_0_2px_var(--brand-dim)]'
+  'group/row relative min-h-[3.25rem] border-hairline border-t py-2 transition-colors duration-100 [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0 hover:bg-raised has-[a:focus-visible]:bg-raised has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset'
 const STRETCH =
   'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'
 
-const NAME = 'flex min-w-0 items-center gap-2 text-[0.875rem] text-foreground [font-weight:560]'
+const NAME = 'flex min-w-0 items-center gap-2 text-ui text-foreground font-semibold'
 const DESC =
-  'm-0 truncate text-[0.78rem] text-muted-foreground/85 @max-[38rem]/applist:line-clamp-2 @max-[38rem]/applist:whitespace-normal'
-const MONO_CELL = 'min-w-0 truncate font-mono text-[0.72rem] text-muted-foreground'
-const QUIET = 'text-[0.78rem] text-muted-foreground tabular-nums'
+  'm-0 truncate text-note text-muted-foreground @max-[38rem]/applist:line-clamp-2 @max-[38rem]/applist:whitespace-normal'
+const MONO_CELL = 'min-w-0 truncate font-mono text-note text-muted-foreground'
+const QUIET = 'text-note text-muted-foreground tabular-nums'
 
 /** The first column: icon, name (with its badges), description. */
 function Identity({
@@ -102,7 +102,7 @@ function Identity({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span className="relative inline-flex size-7 flex-none overflow-hidden rounded-[7px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[7px] after:shadow-[inset_0_0_0_1px_var(--hairline)]">
+      <span className="relative inline-flex size-7 flex-none overflow-hidden rounded-md after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:shadow-[inset_0_0_0_1px_var(--border)]">
         {icon}
       </span>
       <div className="min-w-0">
@@ -130,8 +130,8 @@ function Status({ state, label }: { state: AppState; label?: string }) {
   return (
     <span
       className={cn(
-        'flex min-w-0 items-center gap-2 text-[0.78rem]',
-        state === 'running' ? 'text-muted-foreground' : 'text-foreground [font-weight:500]',
+        'flex min-w-0 items-center gap-2 text-note',
+        state === 'running' ? 'text-muted-foreground' : 'text-foreground font-medium',
       )}
     >
       {/* No dot for the normal case: a column of green dots says nothing. */}
@@ -153,7 +153,7 @@ function Host({ host, className }: { host: string; className?: string }) {
   return (
     <code className={cn(MONO_CELL, className)}>
       {dot < 0 ? host : host.slice(0, dot)}
-      {dot >= 0 && <span className="text-muted-foreground/50">{host.slice(dot)}</span>}
+      {dot >= 0 && <span className="text-muted-foreground">{host.slice(dot)}</span>}
     </code>
   )
 }
@@ -242,9 +242,9 @@ export function AppRow({ row }: { row: Row }) {
       <span
         className={cn(
           MID,
-          'inline-flex items-center gap-1.5 text-[0.78rem] [&>svg]:size-3.5 [&>svg]:opacity-70',
+          'inline-flex items-center gap-1.5 text-note [&>svg]:size-3.5 [&>svg]:opacity-70',
           // The common case recedes; an exception gets ink and its mark.
-          row.stage === 'live' && !row.isNew ? 'text-muted-foreground/85' : 'text-subdued',
+          row.stage === 'live' && !row.isNew ? 'text-muted-foreground' : 'text-subdued',
         )}
         title={row.isNew ? 'Setting up: this is where it will run' : exposure.title}
       >
@@ -275,7 +275,7 @@ export function AppRow({ row }: { row: Row }) {
         {row.deployed === null ? (
           '—'
         ) : row.deployed.result === 'failed' ? (
-          <span className="text-danger">
+          <span className="text-danger-ink">
             failed <Ago at={row.deployed.at} />
           </span>
         ) : (
@@ -356,9 +356,9 @@ export function GroupRow({ title, note }: { title: string; note: string }) {
   return (
     <li
       data-group=""
-      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-foreground/[0.02] px-5 text-[0.75rem]"
+      className="flex h-8 items-center gap-2.5 border-hairline border-y bg-raised px-5 text-note"
     >
-      <span className="text-foreground [font-weight:560]">{title}</span>
+      <span className="text-foreground font-semibold">{title}</span>
       <span className="text-muted-foreground">{note}</span>
     </li>
   )

@@ -70,7 +70,7 @@ const NARROW_HIDE = '@max-[40rem]/table:hidden'
     word; anything else keeps its tinted chip, so the exception carries the ink. */
 function BuildStateCell({ state }: { state: BuildState }) {
   if (state !== 'succeeded') return <BuildStateChip state={state} />
-  return <span className="text-[0.78rem] text-muted-foreground">succeeded</span>
+  return <span className="text-note text-muted-foreground">succeeded</span>
 }
 
 /** The app's last ten box builds, as a table; a row opens its build page. */
@@ -112,7 +112,7 @@ export function BuildsBoard({
         build still waiting in the queue rather than lining up behind it.
       </p>
       {!buildOnBox && (
-        <p className="mt-0 mb-3 text-[0.82rem] text-subdued">
+        <p className="mt-0 mb-3 text-ui text-subdued">
           Box builds are off for this app, so pushes build wherever the repo builds them today.{' '}
           <Link to="/apps/$name" params={{ name: app }} search={{ tab: 'settings' }}>
             Turn on Build on this box
@@ -121,7 +121,7 @@ export function BuildsBoard({
         </p>
       )}
       {buildOnBox && !linked && (
-        <p className="mt-0 mb-3 text-[0.82rem] text-subdued">
+        <p className="mt-0 mb-3 text-ui text-subdued">
           Not linked to its GitHub repository yet. Build now or the next push links it through the
           installed App.
         </p>
@@ -158,7 +158,7 @@ export function BuildsBoard({
                   params={{ name: app, id: b.id }}
                   className={cn(TABLE_LINK, 'min-w-0')}
                 >
-                  <span className="font-mono text-[0.78rem] text-foreground">{sha7(b.sha)}</span>
+                  <span className="font-mono text-note text-foreground">{sha7(b.sha)}</span>
                   {/* On a phone the hidden columns live here, under the commit. */}
                   <span
                     className={cn(CELL_SUB, 'hidden whitespace-normal @max-[40rem]/table:block')}
@@ -236,8 +236,8 @@ export function BuildNowButton({
   }
 
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-[0.75rem]">
-      {error !== null && <span className="max-w-[28rem] text-right text-danger">{error}</span>}
+    <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
+      {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
       <Button
         type="button"
         variant="outline"
@@ -265,7 +265,7 @@ export function DetectionLine({ app, build }: { app: string; build: OverviewBuil
   return (
     // A small list, not a sentence: each finding is one item that wraps whole,
     // so no line begins with a separator or breaks mid-finding.
-    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-1 p-0 text-[0.8rem] text-subdued">
+    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-1 p-0 text-ui text-subdued">
       {parts.map((p) => (
         <li key={p.text} className="min-w-0 [overflow-wrap:anywhere]">
           {p.code === true ? (
@@ -281,7 +281,7 @@ export function DetectionLine({ app, build }: { app: string; build: OverviewBuil
         <Link
           to="/apps/$name/builds/$id"
           params={{ name: app, id: build.summary.id }}
-          className="font-mono text-[0.75rem]"
+          className="font-mono text-note"
         >
           {sha7(build.summary.sha)}
         </Link>

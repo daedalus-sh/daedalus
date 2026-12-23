@@ -1,333 +1,212 @@
-/* The palette, and the only place a colour is written down.
-   ─────────────────────────────────────────────────────────────────────────
-   The vocabulary is shadcn's (`--background`, `--foreground`, `--primary`,
-   `--muted-foreground`, …) in OKLCH. That is not a style preference: a
-   theme preset — the ones tweakcn emits, and the ones the Appearance page
-   stores — is exactly a `{light, dark}` map over these names. Authoring in
-   any other vocabulary would mean translating every preset by hand.
+/* The palette, the type and the measures: the only place one is written down.
 
-   Five surfaces and inks shadcn has no name for are this app's own, and a
-   preset may set them too (lib/theme.ts THEMEABLE):
+   The names are shadcn's where shadcn has one, so a palette (lib/theme.ts) is
+   a small map over them. The app's own:
 
-     --panel-2      bg-raised        an interactive layer: a field, a menu,
-                                     a toggle, a hover fill — never a card
-     --raise        bg-lifted        one step above that: a chip, a hover
-                                     on a raised layer
-     --border-soft  border-subtle    the hairline inside a card
-     --text-muted   text-subdued     secondary ink, a step darker than
-                                     --muted-foreground in light
-     --brand-dim    *-primary-dim    the brand, quieter: focus rings
-
-   They are literal colours rather than derivations because light needs its
-   own surface ladder: on a light page the raised layers go darker, not
-   lighter, so they cannot be mirrored from the dark ones. Code reads them
-   through the utilities on the right (the `@theme inline` block below);
-   `var(--panel-2)` and friends are for inside an arbitrary value.
-
-   The dark values are the exact OKLCH of the hex palette this app shipped
-   with (#0a0a0a, #ededed, #e2795a …), converted losslessly. Light is the
-   mirror of the same hues. */
+     --panel-2      bg-raised     fill: a button, a chip, a field at rest
+     --raise        bg-lifted     the same under a pointer
+     --press        bg-press      the same held down
+     --selected     bg-selected   the open item of the bar
+     --text-muted   text-subdued  second ink
+     --faint        *-faint       marks and chevrons, never text
+     --brand-dim    *-primary-dim the focus ring
+     --*-ink                      a verdict as words; the plain one is for marks */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  --background: oklch(0.995 0.001 270);
-  --foreground: oklch(0.1448 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.1448 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.1448 0 0);
+  --sidebar: #f0f0f1;
+  --background: #fdfdfd;
+  --card: #fff;
+  --foreground: #18181a;
+  --muted-foreground: #5f5f65;
+  --faint: #a2a2a8;
+  --border: #e9e9eb;
+  --input: #dadadd;
+  --panel-2: #f2f2f3;
+  --raise: #e8e8ea;
+  --press: #dfdfe2;
+  --selected: #e3e3e6;
 
-  /* Primary is the brand orange. It carries dark text, not white: at
-     L≈0.69 the contrast against white text is 2.4:1, which fails on a
-     button label. */
-  --primary: oklch(0.6881 0.1381 37.27);
-  --primary-foreground: oklch(0.1448 0 0);
+  --primary: #18181a;
+  --primary-foreground: #fff;
 
-  --secondary: oklch(0.968 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.968 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.968 0 0);
-  --accent-foreground: oklch(0.2 0 0);
-  --destructive: oklch(0.5794 0.1776 23.72);
-  --destructive-foreground: oklch(0.985 0 0);
+  --success: #1f9d57;
+  --warning: #c47f00;
+  --danger: #d6323a;
+  --off: #b9b9be;
+  --warning-ink: #8a5a00;
+  --danger-ink: #b8242c;
+  --danger-fill: #fdeeee;
 
-  --border: oklch(0.905 0.003 75);
-  --input: oklch(0.89 0.003 75);
-  --ring: oklch(0.6881 0.1381 37.27);
-
-  /* The status triad. `success`/`warning`/`danger` are not shadcn names —
-     shadcn only ships `destructive` — but every board on this dashboard
-     renders a verdict, so they are first-class tokens rather than a tone
-     computed in a component. */
-  --success: oklch(0.5637 0.1114 158.88);
-  --warning: oklch(0.6507 0.1295 79.85);
-  --danger: oklch(0.5794 0.1776 23.72);
-  /* The fourth status colour: "this is a fact, not a verdict" — a count, a
-     rate, a reading with nothing wrong or right about it. It was a bare
-     #5b8dd9 repeated in seven places before the tone system moved into
-     lib/tone.ts, which is why it is a token now. */
-  --info: oklch(0.552 0.1269 258.52);
-  /* The veil under a drawer or a dialog. Black in both modes on purpose — a
-     scrim dims the page rather than tinting it — and a token so the one
-     place a literal colour lives is this file. Callers add the opacity. */
-  --overlay: oklch(0 0 0);
-
-  --chart-1: oklch(0.6881 0.1381 37.27);
-  --chart-2: oklch(0.5637 0.1114 158.88);
-  --chart-3: oklch(0.6507 0.1295 79.85);
-  --chart-4: oklch(0.5794 0.1776 23.72);
-  --chart-5: oklch(0.5 0 0);
-
-  --sidebar: oklch(0.972 0.002 270);
-  --sidebar-foreground: oklch(0.1448 0 0);
-  --sidebar-primary: oklch(0.6881 0.1381 37.27);
-  --sidebar-primary-foreground: oklch(0.1448 0 0);
-  --sidebar-accent: oklch(0.968 0 0);
-  --sidebar-accent-foreground: oklch(0.2 0 0);
-  --sidebar-border: oklch(0.9 0 0);
-  --sidebar-ring: oklch(0.6881 0.1381 37.27);
-
-  --radius: 10px;
-
-  /* The app's own five (see the header). */
-  --panel-2: oklch(0.962 0.003 75);
-  --raise: oklch(0.935 0.003 75);
-  --border-soft: oklch(0.925 0.003 75);
-  --text-muted: oklch(0.44 0 0);
-  --brand-dim: oklch(0.5698 0.134 36.78);
+  --chart-1: #8f8f95;
+  --chart-2: #c9c9cd;
+  --ring: #3b82f6;
+  --rim: rgb(0 0 0 / 8%);
+  --veil: rgb(20 20 22 / 28%);
+  --overlay: #000;
+  --knob: #fff;
+  --lifted-chip: #fff;
+  --float-shadow:
+    0 0 0 1px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 5%), 0 20px 56px rgb(0 0 0 / 16%);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Dark grey, not black — the Linear / Notion ladder. Three steps, each a
-     little lighter: the canvas the rail sits on (`--sidebar`), the content
-     panel inset into it (`--background`), and the boards on the panel
-     (`--surface`, a veil derived below). A hint of cool hue keeps the greys
-     from reading as brown next to the warm accent. */
-  --background: oklch(0.2 0.004 270);
-  --foreground: oklch(0.94 0.002 270);
-  --card: oklch(0.23 0.004 270);
-  --card-foreground: oklch(0.94 0.002 270);
-  --popover: oklch(0.245 0.004 270);
-  --popover-foreground: oklch(0.94 0.002 270);
+  --sidebar: #141416;
+  --background: #1c1c1e;
+  --card: #242427;
+  --foreground: #f1f1f2;
+  --muted-foreground: #a3a3a9;
+  --faint: #6d6d74;
+  --border: #2c2c2f;
+  --input: #3b3b3f;
+  --panel-2: #27272a;
+  --raise: #313135;
+  --press: #3a3a3f;
+  --selected: #2b2b2f;
 
-  --primary: oklch(0.6881 0.1381 37.27);
-  --primary-foreground: oklch(0.1448 0 0);
+  --primary: #f1f1f2;
+  --primary-foreground: #18181a;
 
-  --secondary: oklch(0.25 0.004 270);
-  --secondary-foreground: oklch(0.94 0.002 270);
-  --muted: oklch(0.25 0.004 270);
-  --muted-foreground: oklch(0.68 0.006 270);
-  --accent: oklch(0.28 0.004 270);
-  --accent-foreground: oklch(0.94 0.002 270);
-  --destructive: oklch(0.6294 0.1776 23.72);
-  --destructive-foreground: oklch(0.1448 0 0);
+  --success: #3ec47a;
+  --warning: #e2a63a;
+  --danger: #ff6a6a;
+  --off: #5d5d64;
+  --warning-ink: #e9b75c;
+  --danger-ink: #ff8a8a;
+  --danger-fill: #3a2225;
 
-  --border: oklch(0.3 0.004 270);
-  --input: oklch(0.31 0.004 270);
-  --ring: oklch(0.6881 0.1381 37.27);
-
-  --success: oklch(0.6637 0.1114 158.88);
-  --warning: oklch(0.7507 0.1295 79.85);
-  --danger: oklch(0.6294 0.1776 23.72);
-  --info: oklch(0.642 0.1269 258.52);
-  --overlay: oklch(0 0 0);
-
-  --chart-1: oklch(0.6881 0.1381 37.27);
-  --chart-2: oklch(0.6637 0.1114 158.88);
-  --chart-3: oklch(0.7507 0.1295 79.85);
-  --chart-4: oklch(0.6294 0.1776 23.72);
-  --chart-5: oklch(0.709 0 0);
-
-  --sidebar: oklch(0.172 0.004 270);
-  --sidebar-foreground: oklch(0.9461 0 0);
-  --sidebar-primary: oklch(0.6881 0.1381 37.27);
-  --sidebar-primary-foreground: oklch(0.1448 0 0);
-  --sidebar-accent: oklch(0.24 0.004 270);
-  --sidebar-accent-foreground: oklch(0.9461 0 0);
-  --sidebar-border: oklch(0.3012 0 0);
-  --sidebar-ring: oklch(0.6881 0.1381 37.27);
-
-  --panel-2: oklch(0.25 0.004 270);
-  --raise: oklch(0.285 0.004 270);
-  --border-soft: oklch(0.275 0.004 270);
-  --text-muted: oklch(0.76 0.004 270);
-  --brand-dim: oklch(0.5698 0.134 36.78);
+  --chart-1: #8a8a91;
+  --chart-2: #48484d;
+  --rim: rgb(255 255 255 / 10%);
+  --veil: rgb(0 0 0 / 50%);
+  --lifted-chip: #3c3c41;
+  --float-shadow: 0 0 0 1px #3b3b3f, 0 24px 64px rgb(0 0 0 / 55%);
 }
 
-/* ── The glass layer ──────────────────────────────────────────────────────
-   Derived, never stored: every value below is a mix of the themeable
-   tokens above, so a preset that moves the accent moves the glow with it
-   and none of these needs a preset entry.
-
-     --surface        a resting board: a veil over the canvas, not a fill
-     --surface-hover  the same veil, one step up, under a pointer
-     --hairline       a glass edge — the board's border, a divider
-     --hairline-hi    the lit top edge of a raised layer (inset shadow)
-     --chrome         rail, apply bar, menus: the layers that blur what
-                      scrolls beneath them
-     --glow-a/-b      the ambient light on the canvas (styles.css, body)
-     --board-shadow   a board's depth: a contact shadow and a soft drop
-     --float-shadow   a layer above the page: menus, the palette, the bar
-
-   Light needs its own mixes: on a light page a veil is mostly white and
-   the edge is a dark hairline, the exact inverse of dark. */
-:root,
-[data-theme="light"] {
-  --surface: color-mix(in oklch, var(--card) 78%, transparent);
-  --surface-hover: var(--card);
-  --hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
-  --hairline-hi: color-mix(in oklch, var(--card) 90%, transparent);
-  --chrome: color-mix(in oklch, var(--background) 72%, transparent);
-  /* None in light: on a white panel a tint reads as a smudge, not light. */
-  --glow-a: transparent;
-  --glow-b: transparent;
-  --board-shadow:
-    0 0 0 0.5px color-mix(in oklch, var(--foreground) 3%, transparent),
-    0 1px 2px color-mix(in oklch, var(--overlay) 4%, transparent),
-    0 8px 24px -14px color-mix(in oklch, var(--overlay) 14%, transparent);
-  --float-shadow:
-    0 1px 2px color-mix(in oklch, var(--overlay) 6%, transparent),
-    0 18px 50px -12px color-mix(in oklch, var(--overlay) 22%, transparent);
-}
-
-[data-theme="dark"] {
-  --surface: color-mix(in oklch, var(--foreground) 2.6%, transparent);
-  --surface-hover: color-mix(in oklch, var(--foreground) 4.5%, transparent);
-  --hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
-  --hairline-hi: color-mix(in oklch, var(--foreground) 5%, transparent);
-  --chrome: color-mix(in oklch, var(--background) 78%, transparent);
-  --glow-a: color-mix(in oklch, var(--primary) 5%, transparent);
-  --glow-b: color-mix(in oklch, var(--info) 6%, transparent);
-  --board-shadow:
-    0 1px 2px color-mix(in oklch, var(--overlay) 30%, transparent),
-    0 10px 30px -16px color-mix(in oklch, var(--overlay) 60%, transparent);
-  --float-shadow:
-    0 1px 2px color-mix(in oklch, var(--overlay) 40%, transparent),
-    0 24px 60px -12px color-mix(in oklch, var(--overlay) 70%, transparent);
-}
-
-/* One definition, three consumers: the shell's first grid column, the
-   apply bar's left offset, and the collapsed rail that narrows it. The
-   bar is position:fixed, so it cannot inherit the sidebar's width — it
-   used to hardcode 232px, which meant the mobile breakpoint had to
-   remember to move it too. The inset is an iPhone's or iPad's, inside
-   the app: nothing in a browser. Not themeable, so it sits outside both
-   blocks. */
+/* The bar's width: the shell's first column, and what the apply bar and the
+   panel stand clear of. `--sidebar-w` is 0 on a phone, where the places stand
+   at the bottom. The insets are an iPhone's or iPad's, inside the app. */
 :root {
-  --sidebar-w: calc(244px + env(safe-area-inset-left));
+  --bar: 236px;
+  --bar-folded: 72px;
+  --sidebar-w: calc(var(--bar) + env(safe-area-inset-left));
 }
-
-/* The rail collapsed to a column of icons. Desktop only — the media query
-   is what keeps a phone from inheriting it, see below. */
-@media (width >= 52rem) {
+@media (width >= 45rem) {
   :root[data-nav="collapsed"] {
-    --sidebar-w: calc(60px + env(safe-area-inset-left));
+    --sidebar-w: calc(var(--bar-folded) + env(safe-area-inset-left));
   }
 }
-
-/* Between the drawer and 70rem the rail is icons regardless (app.css). */
-@media (52rem <= width < 70rem) {
+@media (45rem <= width < 62.5rem) {
   :root {
-    --sidebar-w: calc(60px + env(safe-area-inset-left));
+    --sidebar-w: calc(var(--bar-folded) + env(safe-area-inset-left));
   }
 }
-
-/* The rail is out of flow below the breakpoint — a drawer, not a column —
-   so it occupies no width at all, and `--sidebar-w` is what tells the
-   grid and the apply bar so. Keyed on the same media query the `rail:`
-   variant generates, and it also has to beat `data-nav="collapsed"`,
-   because that preference is remembered per browser and a phone must not
-   inherit a 64px rail from a laptop. */
-@media (width < 52rem) {
+@media (width < 45rem) {
   :root,
   :root[data-nav="collapsed"] {
     --sidebar-w: 0px;
   }
 }
 
-/* Not `@theme inline`: a breakpoint is a build-time constant that Tailwind
-   compiles into media queries, and there is nothing to swap at runtime.
-
-   52rem is the shell's one real breakpoint — where the rail stops being a
-   column and becomes a drawer. Naming it means `rail:` and `max-rail:` are
-   generated as exact complements of each other, which hand-written
-   `min-width`/`max-width` arithmetic on rem values gets wrong in both
-   directions: overlapping at the boundary, or leaving a gap. */
+/* Not `inline`: a breakpoint is a constant of the build, and the type sizes
+   are changed on a phone below. */
 @theme {
-  --breakpoint-rail: 52rem;
+  /* Where the bar becomes the places at the bottom. */
+  --breakpoint-rail: 45rem;
+
+  --text-axis: 0.75rem;
+  --text-axis--line-height: 1rem;
+  --text-note: 0.8125rem;
+  --text-note--line-height: 1.125rem;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-state: 1rem;
+  --text-state--line-height: 1.5rem;
+  --text-detail: 1.0625rem;
+  --text-detail--line-height: 1.5rem;
+  --text-detail--letter-spacing: -0.008em;
+  --text-detail--font-weight: 700;
+  --text-section: 1.375rem;
+  --text-section--line-height: 1.75rem;
+  --text-section--letter-spacing: -0.012em;
+  --text-section--font-weight: 700;
+  --text-sub: 2.125rem;
+  --text-sub--line-height: 2.5rem;
+  --text-sub--letter-spacing: -0.008em;
+  --text-sub--font-weight: 800;
+  --text-title: 3rem;
+  --text-title--line-height: 3.25rem;
+  --text-title--letter-spacing: -0.018em;
+  --text-title--font-weight: 800;
+
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+}
+@media (width < 45rem) {
+  :root {
+    --text-body: 1rem;
+    --text-sub: 2rem;
+    --text-sub--line-height: 2.375rem;
+    --text-title: 2.5rem;
+    --text-title--line-height: 2.75rem;
+  }
 }
 
-/* Tailwind's utility namespace, mapped onto the tokens above.
-   `inline` is required: without it Tailwind copies the token's VALUE at
-   build time and a runtime theme swap would move nothing. With it the
-   utility emits `var(--color-background)` → `var(--background)`, so
-   overriding the token on `<html>` restyles the page live — which is
-   exactly what the Appearance page does. */
+/* `inline`, so a utility reads the token and not its value of the build: a
+   palette set on <html> restyles the page live. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--panel-2);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-faint: var(--faint);
+  --color-destructive: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
   --color-danger: var(--danger);
-  --color-info: var(--info);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-fill: var(--danger-fill);
+  --color-off: var(--off);
+  --color-info: var(--chart-2);
   --color-overlay: var(--overlay);
+  --color-veil: var(--veil);
+  --color-rim: var(--rim);
+  --color-knob: var(--knob);
+  --color-lifted-chip: var(--lifted-chip);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-raised: var(--panel-2);
   --color-lifted: var(--raise);
-  --color-subtle: var(--border-soft);
-  --color-subdued: var(--text-muted);
-  --color-primary-dim: var(--brand-dim);
-  --color-surface: var(--surface);
-  --color-surface-hover: var(--surface-hover);
-  --color-hairline: var(--hairline);
-  --color-chrome: var(--chrome);
+  --color-press: var(--press);
+  --color-selected: var(--selected);
+  --color-subtle: var(--border);
+  --color-subdued: var(--muted-foreground);
+  --color-primary-dim: var(--ring);
+  --color-surface: transparent;
+  --color-surface-hover: var(--panel-2);
+  --color-hairline: var(--border);
 
-  --shadow-board: var(--board-shadow);
   --shadow-float: var(--float-shadow);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 6px);
-
-  /* The two families the hand-written CSS already used. Restated as
-     Tailwind tokens so `font-sans` / `font-mono` and the legacy `.mono`
-     class cannot drift apart. */
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }

@@ -133,7 +133,7 @@ function PlayerCell({ p, id, me }: { p: LivePlayer; id: number | null; me: boole
       <span className="relative">
         <ChampIcon id={id} name={p.champion} size={32} dim={p.isDead} />
         {p.level !== null && (
-          <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-[0.62rem] tabular-nums ring-1 ring-hairline">
+          <span className="absolute -right-1 -bottom-1 rounded-full bg-background px-1 text-axis tabular-nums ring-1 ring-hairline">
             {p.level}
           </span>
         )}

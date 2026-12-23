@@ -30,7 +30,7 @@ import type { AppRecord } from './shared'
 // `driftOf` compares these rows against the nix manifest.
 
 const FIELD = INPUT_ROW
-const SMALL_BTN = 'h-auto px-2.5 py-1 text-[0.75rem] text-subdued'
+const SMALL_BTN = 'h-auto px-2.5 py-1 text-note text-subdued'
 /** Name · value (its note under it) · the row's actions, in a column of their
     own so they line up down the table. */
 const VAR_GRID = cn(
@@ -42,9 +42,9 @@ const VAR_GRID = cn(
     column of Edit/Remove on every row was most of what the table drew. */
 const ACTIONS =
   'flex items-center justify-end gap-1.5 whitespace-nowrap opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100'
-const KEY_CELL = 'min-w-0 font-mono text-[0.78rem] text-foreground [overflow-wrap:anywhere]'
+const KEY_CELL = 'min-w-0 font-mono text-note text-foreground [overflow-wrap:anywhere]'
 const VALUE_CELL =
-  'min-w-0 font-mono text-[0.78rem] text-subdued [overflow-wrap:anywhere] @max-[44rem]/table:col-start-1 @max-[44rem]/table:row-start-2'
+  'min-w-0 font-mono text-note text-subdued [overflow-wrap:anywhere] @max-[44rem]/table:col-start-1 @max-[44rem]/table:row-start-2'
 const ROW_SPAN = 'col-start-2 col-end-4 min-w-0 py-1 @max-[44rem]/table:col-start-1'
 
 export function Variables({
@@ -205,7 +205,7 @@ export function Variables({
                           type="button"
                           variant="destructive"
                           size="sm"
-                          className={cn(SMALL_BTN, 'text-danger')}
+                          className={cn(SMALL_BTN, 'text-danger-ink')}
                           disabled={saving}
                           onClick={() => {
                             write(
@@ -354,8 +354,8 @@ function VariableForm({
           setNote(e.target.value)
         }}
       />
-      {keyBad !== null && <span className="text-[0.75rem] text-danger">{keyBad}</span>}
-      {valueBad !== null && <span className="text-[0.75rem] text-danger">{valueBad}</span>}
+      {keyBad !== null && <span className="text-note text-danger-ink">{keyBad}</span>}
+      {valueBad !== null && <span className="text-note text-danger-ink">{valueBad}</span>}
     </form>
   )
 }

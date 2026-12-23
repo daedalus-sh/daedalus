@@ -131,7 +131,7 @@ const WIDE = '@max-[52rem]/table:hidden'
 const MID = '@max-[38rem]/table:hidden'
 const NUM = cn(CELL_QUIET, 'text-right')
 
-const BAR = 'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-foreground/[0.08]'
+const BAR = 'block h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-raised'
 const BAR_FILL =
   'block h-full origin-left animate-[bar-grow_600ms_cubic-bezier(0.2,0.9,0.2,1)_both] rounded-full bg-muted-foreground opacity-60 motion-reduce:animate-none'
 
@@ -183,7 +183,7 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
       </span>
       <span className={cn(NUM, MID)}>{num(i.grabs)}</span>
       <span className={cn(NUM, WIDE)}>{i.responseMs === null ? '' : num(i.responseMs)}</span>
-      <span className={cn(NUM, MID, i.failedQueries > 0 && 'text-danger')}>
+      <span className={cn(NUM, MID, i.failedQueries > 0 && 'text-danger-ink')}>
         {i.failedQueries > 0 ? num(i.failedQueries) : ''}
       </span>
     </li>

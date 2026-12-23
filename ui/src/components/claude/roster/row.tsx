@@ -24,7 +24,7 @@ import { STATE_LABEL, STATE_TONE } from './tones'
    the right edge, and this board reads as part of that page only if it does
    the same. `shrink-0` because the truncating side slots to its left would
    otherwise give away the button's width before their own. */
-const ROW_BTN = 'ml-auto h-7 shrink-0 px-2.5 text-[0.75rem]'
+const ROW_BTN = 'ml-auto h-7 shrink-0 px-2.5 text-note'
 
 /* The side column: how the row stands on its first line, the ids the CLI and
    claude.ai go by on its second. Right-aligned, so the ids form a column. */
@@ -44,14 +44,14 @@ const SIDE_LINE =
    anything that is not a measurement, so it reads as context under the title
    rather than as a second title. */
 const PROMPT =
-  'm-0 mt-1 truncate text-[0.75rem] leading-[1.45] text-muted-foreground max-[40rem]:line-clamp-2 max-[40rem]:whitespace-normal!'
+  'm-0 mt-1 truncate text-note text-muted-foreground max-[40rem]:line-clamp-2 max-[40rem]:whitespace-normal!'
 
 /* The metadata line. Wraps rather than scrolls — a row here is already a
    block, and a horizontal scrollbar inside one would be the third scroll axis
    on the page. The gap is wide enough that the groups read as groups without
    a separator glyph between them. */
 const META =
-  'mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.72rem] text-muted-foreground tabular-nums'
+  'mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-note text-muted-foreground tabular-nums'
 const META_ITEM = 'inline-flex min-w-0 max-w-full items-center gap-1'
 const META_ICON = 'shrink-0 opacity-65'
 
@@ -70,9 +70,9 @@ function FactIconFor({ name }: { name: FactIcon }) {
 /* What DOES belong under the row: the armed state. It carries a sentence
    about what the click costs, which is the one thing worth a second line. */
 const CTRL = 'mt-2 flex flex-col items-start gap-1.5'
-const CTRL_COST = 'text-[0.78rem] text-foreground leading-[1.5]'
-const CTRL_NOTE = 'text-[0.72rem] text-muted-foreground leading-[1.5]'
-const CTRL_STATE = 'm-0 mt-1.5 text-[0.75rem] leading-[1.5]'
+const CTRL_COST = 'text-note text-foreground'
+const CTRL_NOTE = 'text-note text-muted-foreground'
+const CTRL_STATE = 'm-0 mt-1.5 text-note'
 
 type ActiveControl = Extract<RowControl, { session: string }>
 
@@ -141,7 +141,7 @@ export function RosterRow({
           <span
             className={cn(
               ROW_MAIN,
-              'text-[0.84rem] [font-weight:520] max-[40rem]:whitespace-normal! max-[40rem]:[text-overflow:clip]',
+              'text-ui font-medium max-[40rem]:whitespace-normal! max-[40rem]:[text-overflow:clip]',
             )}
             title={row.label}
           >
@@ -279,7 +279,7 @@ function RowIds({ row }: { row: RosterEntry }) {
   const ids = [cliName, row.live?.remote_id ?? null, shownId].filter((x) => x !== null)
   if (ids.length === 0) return null
   return (
-    <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 font-mono text-[0.72rem] text-muted-foreground">
+    <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 font-mono text-note text-muted-foreground">
       {ids.map((id) => (
         <span key={id} className="whitespace-nowrap">
           {id}
@@ -331,9 +331,9 @@ function RowOutcome({ outcome }: { outcome: ActionOutcome }) {
   if (outcome.state === 'running')
     return <p className={CTRL_STATE}>{outcome.detail || 'Working…'}</p>
   if (outcome.state === 'done') {
-    return <p className={cn(CTRL_STATE, 'text-success')}>{outcome.detail || 'Done.'}</p>
+    return <p className={cn(CTRL_STATE, 'text-foreground')}>{outcome.detail || 'Done.'}</p>
   }
-  return <p className={cn(CTRL_STATE, 'text-danger')}>{outcome.detail}</p>
+  return <p className={cn(CTRL_STATE, 'text-danger-ink')}>{outcome.detail}</p>
 }
 
 /** The sentence an armed row shows: what this press costs, per verb. */

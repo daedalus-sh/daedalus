@@ -193,7 +193,7 @@ function ShippingBoard({ f }: { f: LogsFacts }) {
               d.ship.dropped24h === null ? (
                 DASH
               ) : d.ship.dropped24h > 0 ? (
-                <span className="text-warning">{num(d.ship.dropped24h)}</span>
+                <span className="text-warning-ink">{num(d.ship.dropped24h)}</span>
               ) : (
                 'none'
               ),
@@ -204,7 +204,7 @@ function ShippingBoard({ f }: { f: LogsFacts }) {
               d.ship.retries24h === null ? (
                 DASH
               ) : d.ship.retries24h > 0 ? (
-                <span className="text-warning">{num(d.ship.retries24h)}</span>
+                <span className="text-warning-ink">{num(d.ship.retries24h)}</span>
               ) : (
                 'none'
               ),

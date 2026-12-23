@@ -222,7 +222,9 @@ function Registration({ d }: { d: Zone }) {
                 DASH
               ) : (
                 <span
-                  className={expiryVerdict(reg).tone === 'ok' ? 'text-success' : 'text-warning'}
+                  className={
+                    expiryVerdict(reg).tone === 'ok' ? 'text-foreground' : 'text-warning-ink'
+                  }
                 >
                   {until(reg.expiresIn)}
                 </span>
@@ -238,9 +240,9 @@ function Registration({ d }: { d: Zone }) {
               reg.status.length === 0 ? (
                 DASH
               ) : locked ? (
-                <span className="text-success">on</span>
+                <span className="text-foreground">on</span>
               ) : (
-                <span className="text-warning">off</span>
+                <span className="text-warning-ink">off</span>
               ),
           },
           {
@@ -249,7 +251,7 @@ function Registration({ d }: { d: Zone }) {
               reg.signed === null ? (
                 DASH
               ) : reg.signed ? (
-                <span className="text-success">signed</span>
+                <span className="text-foreground">signed</span>
               ) : (
                 <span className="text-muted-foreground">not signed</span>
               ),

@@ -14,9 +14,9 @@ import { Alert, AlertDescription } from './ui/alert'
 // A calm inline notice, not a loud bar: the tint and the hairline carry the
 // tone, the sentence stays in body ink so it reads as text.
 const CALM =
-  'mb-6 rounded-xl border-warning/25 bg-warning/8 px-4 py-3 text-foreground [&>svg]:text-warning'
+  'mb-6 rounded-xl border-warning/25 bg-warning/8 px-4 py-3 text-foreground [&>svg]:text-warning-ink'
 const CALM_BODY =
-  'text-[0.84rem] text-muted-foreground opacity-100 [&_strong]:text-foreground [&_strong]:[font-weight:560] [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2'
+  'text-ui text-muted-foreground opacity-100 [&_strong]:text-foreground [&_strong]:font-semibold [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2'
 
 export function EngineOverrideBanner({ on }: { on: boolean }) {
   if (!on) return null
