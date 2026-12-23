@@ -3,7 +3,6 @@ import { Wizard } from '../components/apps/new-wizard'
 import { GuardedAwait } from '../components/error'
 import { PlaceHead } from '../components/place-head'
 import { NewAppSkeleton } from '../components/skeleton'
-import { useSite } from '../lib/site-context'
 import { fetchNewAppOptions } from '../server/registry'
 
 // Adding an app.
@@ -16,9 +15,7 @@ import { fetchNewAppOptions } from '../server/registry'
 // builds it), its first build queued at once, and set up by ONE Apply when
 // that build has published (lib/apps/setup.ts). The form asks where it runs,
 // Lab or Public, and the app's page shows the way there.
-// Step 3 below reports what the box will find when it builds the repo. It
-// gates nothing: no fact about a repository is a reason to refuse a row that
-// starts nothing yet.
+// What is found in the repository is said and prevents nothing.
 //
 // What this page deliberately cannot do: create the repo or push to it.
 // Daedalus reads a repository's contents and never writes them; all it posts
@@ -30,18 +27,22 @@ export const Route = createFileRoute('/apps/new')({
 })
 
 function NewAppPage() {
-  const site = useSite()
   const { options } = Route.useLoaderData()
 
   return (
     <>
-      <PlaceHead page="apps:apps" sub="Add an app">
-        One repository under <code>github.com/{site.owner}</code> — one the server’s GitHub App is
-        installed on — becomes one entry in the registry. The container, hostname, TLS, DNS, probe,
-        builds and deploy timer are all derived from it.
-      </PlaceHead>
-
-      <GuardedAwait resetKey="options" promise={options} fallback={<NewAppSkeleton />}>
+      <GuardedAwait
+        resetKey="options"
+        promise={options}
+        fallback={
+          <>
+            <PlaceHead page="/catalog" sub="An app you made">
+              Pick its repository on GitHub.
+            </PlaceHead>
+            <NewAppSkeleton />
+          </>
+        }
+      >
         {(data) => <Wizard options={data} />}
       </GuardedAwait>
     </>

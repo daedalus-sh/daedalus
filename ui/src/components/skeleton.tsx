@@ -1,15 +1,4 @@
 import { cn } from '../lib/cn'
-import { FIRST_STEP_HEAD, WIZARD, WIZARD_STEP } from './apps/new-wizard'
-import {
-  PICKER_BOX,
-  PICKER_COUNT,
-  PICKER_HEAD,
-  PICKER_HINT,
-  PICKER_SEARCH,
-  REPO_LIST,
-  REPO_OPT,
-  REPO_ROW,
-} from './apps/repo-picker'
 import { SVC_HEAD, SVC_LOGO } from './service-head'
 import { TABLE } from './table'
 import { BOARD, BOARD_BODY, BOARD_GRID, BOARD_HEAD, BOARD_TITLE, STAT, STAT_STRIP } from './viz'
@@ -167,48 +156,17 @@ export function RowsSkeleton({ count = 3, height = 58 }: { count?: number; heigh
   )
 }
 
-/**
- * The first step of /apps/new: section head, search row, repository list.
- *
- * Not a generic `RowsSkeleton`: that reserves neither the head nor the search
- * field, so the real picker would land ~5rem lower. This borrows the picker's
- * own boxes (`PICKER_HEAD`, `PICKER_BOX`, `REPO_ROW`), so the bars land in the
- * picker's columns.
- */
+/** The list of repositories, before it was read. */
 export function NewAppSkeleton() {
   return (
-    <div className={WIZARD}>
-      <section className={WIZARD_STEP}>
-        <h2 className={FIRST_STEP_HEAD}>
-          <Bar w="8rem" h={9} />
-        </h2>
-        <div className={PICKER_HEAD}>
-          {/* The search field's box, greyed. `h-9` is the Input primitive's
-              own height, because that field is what sets the height of the
-              head row it sits in. */}
-          <span className={cn(SK, PICKER_SEARCH, 'h-9 rounded-md')} />
-          <span className={PICKER_COUNT}>
-            <Bar w="7rem" h={9} />
-          </span>
+    <div aria-hidden="true">
+      <div className="mb-4 h-9 max-w-sm rounded-full bg-raised" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="flex min-h-14 items-center gap-3.5">
+          <span className="size-8 rounded-[23%] bg-raised" />
+          <Bar w="30%" h={12} />
         </div>
-        <div className={PICKER_BOX}>
-          <div className={REPO_LIST}>
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className={REPO_OPT}>
-                <div className={REPO_ROW}>
-                  <Bar w="62%" h={12} />
-                  <Bar w="3.4rem" h={12} />
-                  <Bar w="74%" h={11} />
-                  <Bar w="8rem" h={10} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <p className={PICKER_HINT}>
-          <Bar w="11rem" h={8} />
-        </p>
-      </section>
+      ))}
     </div>
   )
 }

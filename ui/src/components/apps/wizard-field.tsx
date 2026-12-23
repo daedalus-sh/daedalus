@@ -1,59 +1,41 @@
-import { type ReactNode, useId } from 'react'
-import { INPUT_FORM } from '../tokens'
-import { Field, FieldDescription, FieldError, FieldLabel } from '../ui/field'
+import { useId } from 'react'
 import { Input } from '../ui/input'
+import { SettingRow } from './setting-row'
 
-/**
- * A plain controlled field.
- *
- * Not the TextField from the app detail page: that one saves on blur because
- * it edits a record that already exists, and every keystroke here belongs to a
- * form that has not been submitted yet.
- */
+/** Words to type in a form that is sent as a whole: a setting's row that saves nothing by itself. */
 export function WizardField({
   label,
+  hint,
   value,
   placeholder,
-  hint,
-  disabled,
-  validate,
+  error = null,
   onChange,
 }: {
   label: string
+  hint?: string
   value: string
   placeholder?: string
-  hint?: ReactNode
-  disabled?: boolean
-  validate?: (v: string) => string | null
+  /** Why it cannot be what is typed. */
+  error?: string | null
   onChange: (v: string) => void
 }) {
   const id = useId()
-  const error = validate ? validate(value) : null
   return (
-    // `has-[:disabled]:opacity-100`: the Name row is disabled by design — the
-    // repo decides it — and dimming its label would say "locked" about the one
-    // field the reader most needs to read. The input dims itself.
-    <Field className="gap-1 py-2 has-[:disabled]:opacity-100">
-      <FieldLabel htmlFor={id} className="text-note font-normal text-muted-foreground">
-        {label}
-      </FieldLabel>
+    <SettingRow name={label} help={hint} id={id}>
       <Input
         id={id}
-        type="text"
-        className={INPUT_FORM}
+        className="w-[280px] @max-[34rem]/board:w-full"
         value={value}
         placeholder={placeholder}
-        disabled={disabled}
+        spellCheck={false}
         aria-invalid={error !== null}
-        onChange={(e) => {
-          onChange(e.target.value)
-        }}
+        onChange={(e) => onChange(e.target.value)}
       />
-      {error !== null ? (
-        <FieldError className="text-note">{error}</FieldError>
-      ) : (
-        hint !== undefined && <FieldDescription className="text-note">{hint}</FieldDescription>
+      {error !== null && (
+        <p role="alert" className="mt-1.5 mb-0 max-w-[280px] text-danger-ink text-ui">
+          {error}
+        </p>
       )}
-    </Field>
+    </SettingRow>
   )
 }

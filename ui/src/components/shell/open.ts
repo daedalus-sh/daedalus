@@ -270,7 +270,7 @@ export function atOf(matches: readonly Match[]): At {
         tab: isServiceTab(search.tab) ? search.tab : 'overview',
       }
     case '/apps/new':
-      return { kind: 'page', key: 'apps:apps', sub: 'Add an app' }
+      return { kind: 'page', key: '/catalog', sub: 'An app you made' }
     case '/apps/offbox/$id': {
       const d = m.loaderData as { site?: { name: string } } | undefined
       return { kind: 'page', key: 'apps:apps', sub: d?.site?.name ?? params.id ?? '' }
