@@ -128,6 +128,7 @@ let
     webApps = lib.mapAttrs (_: w: { inherit (w) hostname; }) config.fleet.webApps;
     vaultHas = id: slot: builtins.pathExists (config.fleet.site.moduleVault + "/${id}/${slot}");
   };
+  ownership = import ./ownership.nix { inherit lib; } { inherit config options definitions; };
   resolved = import ./resolve.nix { inherit lib; } {
     inherit selected roles;
     definitions = lib.attrValues definitions;
@@ -158,7 +159,20 @@ in
   # Whose is each unit and container (ownership.nix).
   config.fleet.export.domains.ownership = {
     schemaVersion = 1;
-    data = import ./ownership.nix { inherit lib; } { inherit config options definitions; };
+    data = removeAttrs ownership [
+      "state"
+      "databases"
+      "needs"
+      "writes"
+    ];
+  };
+  # Where each service's state is kept (copies.nix).
+  config.fleet.export.domains.copies = {
+    schemaVersion = 1;
+    data = import ./copies.nix { inherit lib; } {
+      inherit config ownership;
+      provider = role: infrastructure.data.roles.${role}.provider or null;
+    };
   };
   # How System › Updates groups and draws each module's pins: the module's
   # name and mark unless its `updates` says otherwise, and the module whose

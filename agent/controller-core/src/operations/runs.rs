@@ -5,4 +5,8 @@ pub(super) const ACTIONS: &[Action] = &[
     read("runs.list", Owner)
         .answers("RunList")
         .browser("runs", "fetchRuns"),
+    // When each service's data was last copied, and what nothing copies.
+    read("runs.copies", Owner)
+        .answers("CopyList")
+        .browser("runs", "fetchCopies"),
 ];

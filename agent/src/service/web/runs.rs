@@ -136,11 +136,11 @@ impl Ownership {
         let export: Export = serde_json::from_slice(bytes).ok()?;
         (export.domain == "ownership" && export.schema_version == 1).then_some(export.data)
     }
-    async fn read(ctx: &Context) -> Option<Self> {
+    pub(super) async fn read(ctx: &Context) -> Option<Self> {
         let path = ctx.export.as_ref()?.join("ownership.json");
         Self::parse(&read_bounded(&path, LIMIT).await?)
     }
-    fn named(&self, owner: &str) -> Option<Owner> {
+    pub(super) fn named(&self, owner: &str) -> Option<Owner> {
         let (kind, id) = match owner.split_once(':') {
             Some(("module", id)) => (OwnerKind::Module, id),
             Some(("app", id)) => (OwnerKind::App, id),

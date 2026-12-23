@@ -29,6 +29,7 @@ export type {
   ActionOutcome,
   Command,
   CommandOk,
+  CopyList,
   Methods,
   RunList,
   SessionAction,

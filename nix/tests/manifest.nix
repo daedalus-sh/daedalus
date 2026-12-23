@@ -69,6 +69,7 @@ assert import ./slot-lifecycle.nix { inherit lib; };
 assert import ./service-contracts.nix { inherit lib; };
 assert import ./manifest-resolution.nix { inherit lib; };
 assert import ./ownership.nix { inherit lib; };
+assert import ./copies.nix { inherit lib; };
 assert lib.all check (lib.importJSON ../lib/manifest/cases.json);
 assert pdf.settings.authGroups.default == [ "admins" ] && pdf.resources.training-data.uid == 0;
 # Each word refused where it makes no sense: one list, read by the agent's

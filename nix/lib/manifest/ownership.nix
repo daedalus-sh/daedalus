@@ -191,6 +191,33 @@ let
       (written.${name} or null)
     ]
   ) config.systemd.services;
+  # Unit -> the directories it says it writes, from the definitions alone: a
+  # merged unit would read its script, and one script is this very export.
+  words =
+    section: key:
+    lib.concatMap (v: lib.splitString " " (toString v)) (
+      lib.concatMap lib.toList (bodies (section.${key} or [ ]))
+    );
+  sets = v: lib.filter lib.isAttrs (bodies v);
+  said =
+    section: read:
+    lib.zipAttrsWith (_: lib.concatLists) (
+      map (
+        d:
+        lib.mapAttrs (
+          _: v: lib.concatMap read (lib.concatMap (u: sets (u.${section} or { })) (sets v))
+        ) d.value
+      ) (options.systemd.services.definitionsWithLocations or [ ])
+    );
+  writes = said "serviceConfig" (
+    s:
+    map (d: "/var/lib/${d}") (lib.filter (d: d != "") (words s "StateDirectory"))
+    ++ map (p: lib.head (lib.splitString ":" (lib.removePrefix "-" p))) (
+      words s "ReadWritePaths" ++ words s "BindPaths"
+    )
+  );
+  # What must be mounted for it, which is all some units say of their state.
+  needs = said "unitConfig" (s: words s "RequiresMountsFor");
   known = lib.filterAttrs (_: o: o != null);
 in
 {
@@ -199,6 +226,11 @@ in
   containers = known containers;
   # What runs because an own app was deployed.
   afterDeploy = lib.filter (name: units ? ${name}) deployed;
+  # For copies.nix, and not exported: path -> owner, database -> owner, and
+  # what each unit writes and needs mounted.
+  inherit writes needs;
+  state = known (entries (options.fleet.statePaths or { }));
+  databases = known (entries (options.fleet.appDatabases or { }));
   # Names as a person knows them.
   names = lib.mapAttrs (_: def: def.name) (lib.filterAttrs (_: def: def ? name) definitions);
 }

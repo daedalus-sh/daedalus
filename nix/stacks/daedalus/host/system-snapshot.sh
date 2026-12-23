@@ -180,16 +180,19 @@ pools_json() {
 # says. It is a ZFS property, so no filesystem exporter can reach it.
 datasets_json() {
   local snapcounts
-  # One pass for the per-dataset snapshot COUNT — the tier policy says the
-  # steady state is 39 per fully-enrolled dataset, and a dataset drifting off
-  # that number means a timer stopped or a tier was changed.
-  snapcounts=$("$ZFS" list -H -t snapshot -o name 2>/dev/null | "$SED" 's/@.*//' | sort | uniq -c |
-    "$AWK" '{printf "%s\t%s\n", $2, $1}' || true)
+  # One pass for the per-dataset snapshot COUNT and the newest one's time — the
+  # tier policy says the steady state is 39 per fully-enrolled dataset, and a
+  # dataset drifting off that number means a timer stopped or a tier was
+  # changed.
+  snapcounts=$("$ZFS" list -Hp -t snapshot -o name,creation 2>/dev/null |
+    "$AWK" -F'\t' '{ sub(/@.*/, "", $1); n[$1]++; if ($2 > at[$1]) at[$1] = $2 }
+      END { for (d in n) printf "%s\t%s\t%s\n", d, n[d], at[d] }' || true)
 
   "$ZFS" list -Hp -o name,used,usedbysnapshots,referenced,available,mountpoint 2>/dev/null |
     "$JQ" -R -s --arg counts "$snapcounts" '
-      ( [ $counts | split("\n")[] | select(length > 0) | split("\t") ]
-        | map({ key: .[0], value: (.[1] | tonumber) }) | from_entries ) as $n
+      [ $counts | split("\n")[] | select(length > 0) | split("\t") ] as $rows
+      | ( $rows | map({ key: .[0], value: (.[1] | tonumber) }) | from_entries ) as $n
+      | ( $rows | map({ key: .[0], value: (.[2] | tonumber) }) | from_entries ) as $at
       | [ split("\n")[] | select(length > 0) | split("\t")
           | { name:            .[0],
               usedBytes:       (.[1] | tonumber),
@@ -197,7 +200,8 @@ datasets_json() {
               referencedBytes: (.[3] | tonumber),
               availableBytes:  (.[4] | tonumber),
               mountpoint:      (if .[5] == "-" or .[5] == "none" then null else .[5] end),
-              snapshots:       ($n[.[0]] // 0) } ]'
+              snapshots:       ($n[.[0]] // 0),
+              latestAt:        $at[.[0]] } ]'
 }
 
 # ── replication ───────────────────────────────────────────────────────────

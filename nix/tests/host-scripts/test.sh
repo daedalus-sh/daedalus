@@ -975,6 +975,20 @@ check "a container that does not run is listed beside them, without a label" \
     and .[0].startedAt == 9" "$T/images/containers.json" >/dev/null'
 check "podman is asked twice" '[ "$(cat "$T/podman.calls")" = "$(printf "ps\nimage")" ]'
 
+# ── 17. a dataset's newest snapshot, whatever order they are listed in ─────
+echo "# system-snapshot"
+stub zfs <<'EOF'
+case "$*" in
+*"-t snapshot"*) printf 'tank/state@b\t1700000900\ntank/state@a\t1700000100\ntank/media@x\t90\n' ;;
+*) printf 'tank/state\t10\t2\t8\t90\tlegacy\ntank/none\t1\t0\t1\t90\tnone\n' ;;
+esac
+EOF
+sed -n '/^datasets_json() {/,/^}/p' "$HOST/system-snapshot.sh" >"$T/datasets.sh"
+# shellcheck source=/dev/null
+(. "$T/datasets.sh" && ZFS="$T/bin/zfs" AWK="$(command -v awk)" JQ="$(command -v jq)" datasets_json) >"$T/datasets.json"
+check "each dataset says how many snapshots it has and when the newest was taken" \
+  'jq -e "map([.name, .snapshots, .latestAt]) == [[\"tank/state\", 2, 1700000900], [\"tank/none\", 0, null]]" "$T/datasets.json" >/dev/null'
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/images.out"
   cat "$T/register.out" 2>/dev/null || true
