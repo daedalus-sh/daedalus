@@ -333,7 +333,14 @@ mod tests {
         let holder = lock(&path)?;
         assert!(lock(&path).is_err());
         drop(holder);
-        drop(lock(&path)?);
+        // A program another test starts holds a copy of the lock until it runs.
+        let free = (0..100).any(|_| {
+            lock(&path).is_ok() || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                false
+            }
+        });
+        assert!(free);
         std::fs::remove_file(path)?;
         Ok(())
     }
