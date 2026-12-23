@@ -13,6 +13,8 @@ import { Dot } from './viz'
 type Rest = {
   /** The page's actions, right of the title. */
   aside?: ReactNode
+  /** A picture beside the whole head. */
+  mark?: ReactNode
   /** The line under the title: how it is. */
   children?: ReactNode
 }
@@ -72,7 +74,13 @@ export function ThingHead({ at, title, aside, children }: Rest & { at: At; title
  * item's pages. `page` is the page's key (lib/places.ts), from the route's own data, so the head and
  * what is under it change together. `sub` names a page under that one.
  */
-export function PlaceHead({ page, sub, aside, children }: Rest & { page: string; sub?: string }) {
+export function PlaceHead({
+  page,
+  sub,
+  aside,
+  mark,
+  children,
+}: Rest & { page: string; sub?: string }) {
   const modules = useModules()
   const at: At = { kind: 'page', key: page, ...(sub === undefined ? {} : { sub }) }
   const open = useOpenAt(at)
@@ -88,6 +96,7 @@ export function PlaceHead({ page, sub, aside, children }: Rest & { page: string;
         title={open.title}
         sub={!first}
         place={first}
+        mark={mark}
         aside={
           aside === undefined && fronts.length === 0 ? undefined : (
             <>

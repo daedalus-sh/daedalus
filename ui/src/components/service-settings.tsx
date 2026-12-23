@@ -14,7 +14,16 @@ import { errorText } from '../lib/redact'
 import { useShown } from '../lib/shown'
 import { useSite } from '../lib/site-context'
 import { fetchModuleSwitchFn, setModuleEnabledFn, setModuleWebFn } from '../server/modules'
-import { CAPTION, FOOT, FOOT_BASE, INPUT_MONO, MONO, NOTE } from './tokens'
+import {
+  CAPTION,
+  DIALOG_OVERLAY,
+  DIALOG_PANEL,
+  FOOT,
+  FOOT_BASE,
+  INPUT_MONO,
+  MONO,
+  NOTE,
+} from './tokens'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Picker } from './ui/picker'
@@ -34,12 +43,6 @@ import { Chip } from './viz'
 // from a module page's tab row, the module boards, the catalog and
 // Server › System › Who does what.
 
-const OVERLAY = 'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
-const PANEL = cn(
-  'fixed top-1/2 left-1/2 z-[71] w-[min(92vw,36rem)] max-h-[88vh] overflow-y-auto',
-  '-translate-x-1/2 -translate-y-1/2 rounded-2xl bg-popover p-5 shadow-float',
-  'text-foreground shadow-float outline-none',
-)
 const INPUT = cn(INPUT_MONO, 'w-[11rem] max-w-full')
 const AFFIX = 'font-mono text-ui text-muted-foreground'
 
@@ -131,8 +134,8 @@ function ServiceSettingsDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {children}
       <Dialog.Portal>
-        <Dialog.Overlay className={OVERLAY} />
-        <Dialog.Content className={PANEL} aria-labelledby={titleId}>
+        <Dialog.Overlay className={DIALOG_OVERLAY} />
+        <Dialog.Content className={DIALOG_PANEL} aria-labelledby={titleId}>
           <div className="mb-4 flex items-start gap-3">
             <div className="min-w-0 flex-auto">
               <Dialog.Title id={titleId} className="m-0 text-state font-semibold">

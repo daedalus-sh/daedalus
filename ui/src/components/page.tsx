@@ -10,6 +10,7 @@ import { cn } from '../lib/cn'
 export function PageHead({
   title,
   aside,
+  mark,
   sub = false,
   place = false,
   everything = false,
@@ -18,6 +19,8 @@ export function PageHead({
   title: ReactNode
   /** The actions: one main button at most. */
   aside?: ReactNode
+  /** A picture at the right of the whole head, beside the line too. */
+  mark?: ReactNode
   sub?: boolean
   /** A place's first page: on a phone Search and the person stand beside its title. */
   place?: boolean
@@ -52,8 +55,15 @@ export function PageHead({
           {aside}
         </div>
       )}
+      {mark !== undefined && <div className="row-span-2 pt-0.5 max-rail:row-span-1">{mark}</div>}
       {(children !== undefined || everything) && (
-        <div className="col-span-full mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-state text-muted-foreground">
+        <div
+          className={cn(
+            mark === undefined ? 'col-span-full' : 'col-start-1 max-rail:col-span-full',
+            place && 'max-rail:-mr-[100px]',
+            'mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-state text-muted-foreground',
+          )}
+        >
           {children}
           {everything && (
             <a

@@ -1,5 +1,7 @@
 import { RefreshCwIcon } from 'lucide-react'
+import { useState } from 'react'
 import { client } from '../lib/client'
+import { useLink } from '../lib/client/link'
 import { cn } from '../lib/cn'
 import { bytes } from '../lib/format'
 import type { Tone } from '../lib/tone'
@@ -33,10 +35,8 @@ export function StateDot({
 /**
  * An app's own icon, or a monogram when it does not serve one.
  *
- * `hasIcon` is resolved on the server and passed in rather than discovered
- * here with an `onError` handler: these pages are server-rendered, and an
- * <img> that 404s would flash a broken-image glyph before any client code
- * could swap it out. The monogram is then the first thing drawn, not a repair.
+ * `hasIcon` says so where it is known; elsewhere the picture is asked for, and the monogram stands in
+ * for one that does not come.
  */
 export function AppIcon({
   name,
@@ -47,7 +47,10 @@ export function AppIcon({
   hasIcon: boolean
   size?: number
 }) {
-  if (!hasIcon) {
+  // Asked for again when the server is back.
+  const { returns } = useLink()
+  const [none, setNone] = useState(-1)
+  if (!hasIcon || none === returns) {
     return (
       <span
         className="grid flex-none place-items-center rounded-[23%] bg-lifted font-bold text-muted-foreground"
@@ -69,6 +72,7 @@ export function AppIcon({
       height={size}
       loading="lazy"
       decoding="async"
+      onError={() => setNone(returns)}
     />
   )
 }

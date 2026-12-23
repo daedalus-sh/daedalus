@@ -69,7 +69,9 @@ export function Section({
           <div className="min-w-0 text-ui text-muted-foreground tabular-nums">{aside}</div>
         )}
         {note !== undefined && (
-          <div className="basis-full max-w-[44rem] text-ui text-subdued">{note}</div>
+          <div className="basis-full text-subdued text-ui">
+            <div className="max-w-[44rem]">{note}</div>
+          </div>
         )}
       </header>
       <div className={cn(BOARD_BODY, EXPLAIN_FOLDED)}>{children}</div>
