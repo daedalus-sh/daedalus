@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-app"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "anyhow",
  "daedalus-agent",
