@@ -39,7 +39,15 @@ function collect(from: HTMLElement | null): string {
  * The ⓘ. `className` carries the visibility rule, because only the caller
  * knows its group's name: `hidden group-has-[.explain]/board:inline-flex`.
  */
-export function ExplainToggle({ className, content }: { className: string; content?: ReactNode }) {
+export function ExplainToggle({
+  className,
+  content,
+  label = 'What this means',
+}: {
+  className: string
+  content?: ReactNode
+  label?: string
+}) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [html, setHtml] = useState('')
@@ -56,9 +64,9 @@ export function ExplainToggle({ className, content }: { className: string; conte
           // A tap on a touch screen has no hover to open it.
           onClick={() => show(!open)}
           aria-expanded={open}
-          aria-label="What this means"
+          aria-label={label}
           className={cn(
-            'size-6 flex-none cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 [@media(pointer:coarse)]:size-9',
+            'relative size-6 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-2.5',
             'text-muted-foreground transition-[color,background-color,opacity] duration-150',
             'hover:bg-lifted hover:text-foreground',
             'focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2',
@@ -86,7 +94,7 @@ export function ExplainToggle({ className, content }: { className: string; conte
             // The prose arrives with its board styling; in the bubble it is
             // plain paragraphs at the bubble's measure and ink.
             '[&_*]:max-w-none [&_p]:m-0 [&_p]:text-ui [&_p]:text-subdued [&_p+p]:mt-2',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
+            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] duration-[120ms]',
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
           )}
         >

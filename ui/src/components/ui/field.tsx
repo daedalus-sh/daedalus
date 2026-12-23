@@ -28,7 +28,6 @@ function Field({
         'group/field flex w-full gap-2',
         'data-[orientation=vertical]:flex-col',
         'data-[orientation=horizontal]:flex-row data-[orientation=horizontal]:items-center data-[orientation=horizontal]:justify-between',
-        'has-[:disabled]:opacity-60',
         className,
       )}
       {...props}
