@@ -25,12 +25,13 @@ struct PageShellTests {
 
     @Test func theScreensDrawWithoutTheBox() async throws {
         let box = StandIn()
-        let shell = PageShell(door: box)
+        let shell = PageShell(door: box, keeper: Keeper(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))
         defer { withExtendedLifetime(shell) {} }
         let web = shell.makeWebView()
         // WebKit counts no text as shown in a page without a size, and `innerText` is what is shown.
         web.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        try await until(web, "location.pathname === '/this-computer' && document.body.innerText.includes('Test iPhone')")
+        // The app's own words for a server that does not answer, and never WebKit's.
+        try await until(web, "document.body.innerText.includes('This iPhone')")
         #expect(box.asked.first?.url?.absoluteString == "https://box.invalid/operations/bootstrap")
         #expect(try await run(web, "return window.isSecureContext && typeof crypto.randomUUID === 'function'") as? Bool == true)
     }
@@ -83,6 +84,63 @@ struct PageShellTests {
         #expect(box.asked.first?.value(forHTTPHeaderField: "Authorization") == "Bearer \(StandIn.token)")
     }
 
+    /// What may be kept is answered again without the server, by its declaration and for one person only.
+    @Test func whatMayBeKeptIsAnsweredWithoutTheServer() async throws {
+        let (box, shell, web) = try await hostile()
+        defer { withExtendedLifetime(shell) {} }
+        func say(_ message: String) async throws -> String? {
+            try await run(web, "return JSON.stringify(await webkit.messageHandlers.daedalus.postMessage(m))", ["m": message]) as? String
+        }
+        func act(_ id: String, kept: Bool) -> String {
+            #"{"do":"act","kept":\#(kept),"question":{"id":"\#(id)","version":1,"requestId":"\#(UUID().uuidString)","revision":"r"}}"#
+        }
+        // Nobody named yet: nothing is kept.
+        box.answer = ("application/json", Data(#"{"value":"early"}"#.utf8))
+        _ = try await say(act("apps.list", kept: false))
+        #expect(try await say(act("apps.list", kept: true)) == "null")
+
+        box.answer = ("application/json", Data(#"{"signedIn":true,"as":"one Owner"}"#.utf8))
+        _ = try await say(#"{"do":"bootstrap"}"#)
+        box.answer = ("application/json", Data(#"{"value":"the apps"}"#.utf8))
+        _ = try await say(act("apps.list", kept: false))
+        _ = try await say(act("health.snapshot", kept: false))
+        box.answer = nil
+        let asked = box.asked.count
+        let kept = try #require(try await say(act("apps.list", kept: true)))
+        #expect(kept.contains("the apps") && kept.contains("asOf"))
+        #expect(try await say(act("health.snapshot", kept: true)) == "null", "not one to keep")
+        #expect(try await say(#"{"do":"bootstrap","kept":true}"#)?.contains("one Owner") == true)
+        #expect(box.asked.count == asked, "a kept answer asks nobody")
+        #expect(try await say(act("apps.list", kept: false))?.contains("\"trouble\":\"offline\"") == true)
+
+        // The same person at another level.
+        box.answer = ("application/json", Data(#"{"signedIn":true,"as":"one Guest"}"#.utf8))
+        _ = try await say(#"{"do":"bootstrap"}"#)
+        #expect(try await say(act("apps.list", kept: true)) == "null")
+        // Removed by the server.
+        box.status = 401
+        #expect(try await say(act("apps.list", kept: false))?.contains("\"trouble\":\"removed\"") == true)
+        #expect(try await say(#"{"do":"bootstrap","kept":true}"#) == "null")
+    }
+
+    @Test func thePageCanOnlyAskToUnpair() async throws {
+        let (box, shell, web) = try await hostile()
+        defer { withExtendedLifetime(shell) {} }
+        for what in ["unpair", "repair"] {
+            _ = try await run(web, "return await webkit.messageHandlers.daedalus.postMessage(m)", ["m": #"{"do":"\#(what)"}"#])
+        }
+        #expect(box.askedToUnpair == 1 && box.repaired == 1)
+        #expect(box.appURL != nil)
+    }
+
+    @Test func thePageIsToldToLookAgain() async throws {
+        let (box, shell, web) = try await hostile()
+        defer { withExtendedLifetime(shell) {} }
+        _ = try await run(web, "addEventListener('daedalus:look', () => { window.looked = true })")
+        box.moved?()
+        try await until(web, "window.looked === true")
+    }
+
     @Test func aPictureIsDrawnAndNothingElseIsRead() async throws {
         let (box, shell, web) = try await hostile()
         defer { withExtendedLifetime(shell) {} }
@@ -105,8 +163,9 @@ struct PageShellTests {
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
         try Data("<!doctype html><p>hello</p>".utf8).write(to: files.appending(path: "index.html"))
         let box = StandIn()
-        let shell = PageShell(door: box, files: files)
+        let shell = PageShell(door: box, files: files, keeper: Keeper(folder: files.appending(path: "kept")))
         let web = shell.makeWebView()
+        web.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         try await until(web, "document.readyState === 'complete' && document.body.innerText === 'hello'")
         return (box, shell, web)
     }
@@ -129,6 +188,10 @@ private final class StandIn: PageBox {
     static let token = "ddevice_stand-in"
     let appURL = URL(string: "https://box.invalid")
     var asked: [URLRequest] = []
+    var status = 200
+    var repaired = 0
+    var askedToUnpair = 0
+    var moved: (() -> Void)?
     /// Nil: the box is out of reach.
     var answer: (kind: String, data: Data)?
 
@@ -137,15 +200,19 @@ private final class StandIn: PageBox {
         let request = try make(appURL, Self.token)
         asked.append(request)
         guard let answer, let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
                                              headerFields: ["Content-Type": answer.kind])
-        else { throw BoxError.unreachable("This device is offline.") }
+        else { throw BoxError.away(.offline) }
         return (answer.data, response)
     }
 
+    func repair() async { repaired += 1 }
+    func askToUnpair() { askedToUnpair += 1 }
+
     func device() async -> JSONValue {
         ["name": "Test iPhone", "model": "iPhone18,1", "os": "iOS 27.0", "app": "1.0 (1)", "memory": 8_000_000_000,
-         "storage": .null, "battery": .null, "watch": .null, "box": "box.invalid", "link": .null, "handshake": .null,
-         "error": .null]
+         "storage": .null, "battery": .null, "watch": .null, "box": "box.invalid", "node": .null, "link": .null,
+         "endpoint": .null, "address": .null, "handshake": .null, "error": .null,
+         "background": ["allowed": true, "at": .null]]
     }
 }

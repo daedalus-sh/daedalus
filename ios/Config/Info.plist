@@ -14,6 +14,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- The pages' own background, so nothing flashes between the launch and the first page. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<!-- The background report (DaedalusApp.refreshTask spells the same identifier). -->
 	<key>UIBackgroundModes</key>
 	<array>

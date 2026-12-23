@@ -35,12 +35,20 @@ final class Box: PageBox {
     private(set) var pairError: String?
     /// Shown here and on the box while the owner decides.
     private(set) var pairDigits: String?
-    /// The box answered 401: this node was revoked or forgotten in Settings › Machines.
+    /// The server answered 401: this node was revoked or forgotten there. A later answer takes it back.
     private(set) var removed = false
+    /// The page asked to unpair: the app asks the person.
+    var askingToUnpair = false
     /// The last transport failure, cleared by the next answer.
     private(set) var unreachable: String?
-    /// Counts returns to the foreground: screens key their polling on it, so each starts fresh.
+    /// Counts returns to the foreground: the reports start again with each.
     private(set) var epoch = 0
+
+    /// Called when what this device can reach may have changed: another network, or the app is back.
+    @ObservationIgnored var moved: (() -> Void)?
+    @ObservationIgnored private let network = NWPathMonitor()
+    @ObservationIgnored private var online = true
+    @ObservationIgnored private var networkSince = Date.distantPast
 
     @ObservationIgnored private var session: URLSession?
     @ObservationIgnored private var opening: Task<URLSession, Error>?
@@ -55,6 +63,18 @@ final class Box: PageBox {
         suspended = UIApplication.shared.applicationState == .background
         Keychain.openAfterFirstUnlock()
         pairing = Keychain.read(Pairing.self, account: Keychain.pairing)
+        network.pathUpdateHandler = { @Sendable [weak self] path in
+            let online = path.status != .unsatisfied
+            Task { @MainActor in self?.moved(online: online) }
+        }
+        network.start(queue: .main)
+    }
+
+    private func moved(online: Bool) {
+        // The first word is where the app started, not a move.
+        networkSince = networkSince == .distantPast ? .distantPast.addingTimeInterval(1) : .now
+        self.online = online
+        moved?()
     }
 
     var isPaired: Bool { pairing != nil }
@@ -98,14 +118,15 @@ final class Box: PageBox {
         }
         guard let done = step.done else {
             throw BoxError.server(step.declined == true
-                ? "The owner declined this device." : "The box did not finish. Show a new code and scan it.")
+                ? "The owner declined this device." : "The server did not finish. Show a new code and scan it.")
         }
         let profile = Pairing(app: app, boxName: link.host, nodeID: done.identity.nodeID, token: done.token,
                               wireguard: done.wireguard, controller: .init(pin: done.pin, address: done.address),
                               site: done.site)
         guard Keychain.save(done.identity, account: Keychain.device), Keychain.save(profile, account: Keychain.pairing)
-        else { throw BoxError.server("This device joined but could not save its keys. Revoke it on the box, then add it again.") }
+        else { throw BoxError.server("This device joined but could not save its keys. Remove it on the server, then add it again.") }
         await close()
+        await Keeper.shared.drop()
         pairing = profile
         removed = false
         unreachable = nil
@@ -128,10 +149,10 @@ final class Box: PageBox {
             } catch let error as URLError {
                 if error.code == .cancelled { throw CancellationError() }
                 guard waiting else {
-                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Connect this device to your box's Wi-Fi or to its VPN, then scan again. If the code was used, show a new one.")
+                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Connect this device to your home Wi-Fi or to its VPN, then scan again. If the code was used, show a new one.")
                 }
             }
-            guard Date.now < deadline else { throw BoxError.unreachable("The box stopped answering. Show a new code and scan it.") }
+            guard Date.now < deadline else { throw BoxError.unreachable("The server stopped answering. Show a new code and scan it.") }
             try await Task.sleep(for: .seconds(2))
         }
     }
@@ -157,6 +178,7 @@ final class Box: PageBox {
         guard pairing != nil, !isPairing else { return }
         isPairing = true
         defer { isPairing = false }
+        await Keeper.shared.drop()
         var confirm = false
         if !removed {
             _ = try? await transport()
@@ -169,7 +191,7 @@ final class Box: PageBox {
             return
         }
         if confirm {
-            pairError = "This device was forgotten here, but the box did not confirm it. Revoke it in Settings › Machines."
+            pairError = "This device was forgotten here, but the server did not confirm it. Remove it there too, in its list of devices."
         }
         pairing = nil
         removed = false
@@ -179,42 +201,20 @@ final class Box: PageBox {
 
     // MARK: Calls
 
-    /// One API call, decoded.
-    func call<T: Decodable & Sendable>(_ endpoint: API.Endpoint, as type: T.Type = T.self) async throws -> T {
-        guard let pairing, let app = pairing.appURL, !removed else { throw BoxError.notPaired }
-        if suspended { throw CancellationError() }
-        let request = try API.request(endpoint, app: app, token: pairing.token)
-        do {
-            let (data, response) = try await send(request, on: try await transport())
-            unreachable = nil
-            return try API.decode(type, status: response.statusCode, data: data)
-        } catch let error as BoxError {
-            switch error {
-            case .unauthorized: removed = true
-            case .unreachable(let why): unreachable = why
-            default: break
-            }
-            throw error
-        }
-    }
-
-    /// A call whose answer does not matter beyond having worked.
-    func send(_ endpoint: API.Endpoint) async throws {
-        _ = try await call(endpoint, as: Ignored.self)
-    }
-
     /// Bring the core up if it is not, and hand the link a fresh sample of this device. The link sends
     /// it now if connected, else when it connects: this is what keeps the box's page for this device true.
     func reportDevice() async {
         guard isPaired, !removed, !suspended, (try? await transport()) != nil else { return }
         guard let sample = DeviceFacts.current().telemetry() else { return }
         await NodeCore.report(sample)
+        _ = await coreStatus()
     }
 
     /// Hand the watch the box as it stands, if a watch with the app is there to show it.
     func tellWatch() async {
         guard let name = pairing?.boxName, WatchBridge.shared.hasWatchApp,
-              let overview = try? await call(API.overview, as: Overview.self)
+              let (data, response) = try? await carry({ API.overview(app: $0, token: $1) }), response.statusCode == 200,
+              let overview = try? JSONDecoder().decode(Overview.self, from: data)
         else { return }
         WatchBridge.shared.send(BoxGlance(box: name, troubles: overview.troubles, at: .now))
     }
@@ -250,6 +250,7 @@ final class Box: PageBox {
         for _ in 0..<40 where !Task.isCancelled {
             if let link = await NodeCore.status()?.link, link.connected == true, link.state == "approved" {
                 try? await Task.sleep(for: .seconds(2))
+                UserDefaults.standard.set(Date.now, forKey: Self.reported)
                 return
             }
             try? await Task.sleep(for: .milliseconds(500))
@@ -274,6 +275,7 @@ final class Box: PageBox {
         guard suspended else { return }
         suspended = false
         epoch += 1
+        moved?()
     }
 
     /// How the core stands. When the controller has rotated its key, the new pin is kept: the link
@@ -284,6 +286,10 @@ final class Box: PageBox {
             pairing.controller.pin = pin
             if Keychain.save(pairing, account: Keychain.pairing) { self.pairing = pairing }
         }
+        if status?.link?.state == "revoked", !removed {
+            removed = true
+            await Keeper.shared.drop()
+        }
         return status
     }
 
@@ -293,35 +299,64 @@ final class Box: PageBox {
 
     // MARK: The pages inside the app
 
-    /// Whether this device's key opens the box's screens: one that joined with an owner's approval has such a
-    /// key. One from before that has a key for `/api/v1` alone.
-    var opensScreens: Bool { pairing?.site != nil }
+    /// Whether this device's key opens the pages: one that joined with an owner's approval has such a key.
+    /// One from before that has a key for `/api/v1` alone, and pairs again.
+    var opensPages: Bool { pairing?.site != nil }
 
     var appURL: URL? { pairing?.appURL }
 
     /// One request of the pages'. The page wakes a moment before the app does, so a call made then waits.
+    /// A removed device still asks: only an answer can say it was let in again.
     func carry(_ make: (URL, String) throws -> URLRequest) async throws -> (Data, HTTPURLResponse) {
         for _ in 0 ..< 20 where suspended { try await Task.sleep(for: .milliseconds(100)) }
-        guard !suspended else { throw BoxError.unavailable("The app is closed.") }
-        guard opensScreens, let pairing, let app = pairing.appURL, !removed else { throw BoxError.notPaired }
+        guard !suspended else { throw BoxError.closed }
+        guard opensPages, let pairing, let app = pairing.appURL else { throw BoxError.notPaired }
         let request = try make(app, pairing.token)
+        guard online else { throw BoxError.away(.offline) }
+        var used: URLSession?
         do {
-            let (data, response) = try await send(request, on: try await transport())
+            let session = try await transport()
+            used = session
+            let (data, response) = try await send(request, on: session)
             unreachable = nil
-            if response.statusCode == 401 { removed = true }
+            removed = response.statusCode == 401
             return (data, response)
-        } catch let error as BoxError {
-            if case .unreachable(let why) = error { unreachable = why }
-            throw error
+        } catch BoxError.unreachable(let why) {
+            guard !suspended else { throw BoxError.closed }
+            unreachable = why
+            let trouble = Trouble.of(online: online, handshakeAgo: await NodeCore.status()?.tunnel?.handshakeAgoSecs,
+                                     networkAge: Date.now.timeIntervalSince(networkSince))
+            // A tunnel that leads nowhere is made again for the next question.
+            if trouble == .tunnel, used === session { await close() }
+            throw BoxError.away(trouble)
         }
     }
 
     func device() async -> JSONValue {
         let status = await coreStatus()
-        return DeviceFacts.current().page(
-            box: appURL?.host() ?? "", link: status?.link?.state, handshake: status?.tunnel?.handshakeAgoSecs,
-            error: unreachable ?? status?.tunnel?.error ?? status?.link?.error)
+        return DeviceFacts.current().page(.init(
+            box: appURL?.host() ?? "", node: pairing?.nodeID, link: status?.link?.state,
+            endpoint: status?.tunnel?.endpoint ?? pairing?.wireguard?.endpoint, address: pairing?.wireguard?.address,
+            handshake: status?.tunnel?.handshakeAgoSecs,
+            error: unreachable ?? status?.tunnel?.error ?? status?.link?.error,
+            backgroundAllowed: UIApplication.shared.backgroundRefreshStatus == .available,
+            backgroundAt: UserDefaults.standard.object(forKey: Self.reported) as? Date))
     }
+
+    /// Bring the way home up again from nothing.
+    func repair() async {
+        await close()
+        _ = try? await transport()
+        moved?()
+    }
+
+    /// The page's button. The app asks, so no page can do it alone; a device already removed has nothing to lose.
+    func askToUnpair() {
+        if removed { Task { await unpair() } } else { askingToUnpair = true }
+    }
+
+    /// When a report last left with the app closed.
+    private static let reported = "reported.at"
 
     // MARK: Transport
 
@@ -383,7 +418,7 @@ final class Box: PageBox {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                throw BoxError.server("The box did not answer over HTTP.")
+                throw BoxError.server("The server did not answer over HTTP.")
             }
             return (data, http)
         } catch let error as URLError {
@@ -397,10 +432,10 @@ final class Box: PageBox {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
             "This device is offline."
         case .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
-            "The box did not answer\(through)."
+            "The server did not answer\(through)."
         case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
              .secureConnectionFailed:
-            "The box's certificate was not accepted."
+            "The server's certificate was not accepted."
         default:
             error.localizedDescription
         }

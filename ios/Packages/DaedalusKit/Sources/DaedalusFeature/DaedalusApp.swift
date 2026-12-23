@@ -1,5 +1,6 @@
 import BackgroundTasks
 import SwiftUI
+import WebKit
 
 /// The app's one product. The app target embeds `DaedalusApp.rootView`, calls `launch()` when it starts
 /// and forwards its background refresh to `refresh()`.
@@ -32,7 +33,7 @@ public enum DaedalusApp {
     }
 }
 
-/// Unpaired, the app is one screen: scan the code. Paired, it is the box.
+/// Unpaired, the app is one screen: scan the code. Paired, it is the page, whole screen, server or not.
 struct AppRoot: View {
     @State private var box = Box.shared
     @State private var offered: PairLink?
@@ -40,20 +41,13 @@ struct AppRoot: View {
 
     var body: some View {
         Group {
-            if box.removed {
-                ContentUnavailableView {
-                    Label("Removed from the box", systemImage: "iphone.slash")
-                } description: {
-                    Text("This device was revoked or forgotten in Settings › Machines. Pair it again with a new code.")
-                } actions: {
-                    Button("Pair again") { Task { await box.unpair() } }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if box.isPaired {
-                MainView()
-                    // The node reports itself while the app is open: now, then every minute. The watch
-                    // is told how the box is as often, whatever screen is open. Closed, the node reports when iOS
-                    // grants a refresh (`DaedalusApp.refresh`) or the watch asks.
+            if !box.isPaired {
+                PairView()
+            } else if box.opensPages {
+                PageScreen()
+                    // The node reports itself while the app is open: now, then every minute, and the watch is
+                    // told how the server is as often. Closed, the node reports when iOS grants a refresh
+                    // (`DaedalusApp.refresh`) or the watch asks.
                     .task(id: box.epoch) {
                         while !Task.isCancelled {
                             await box.reportDevice()
@@ -62,14 +56,22 @@ struct AppRoot: View {
                         }
                     }
             } else {
-                PairView()
+                ContentUnavailableView {
+                    Label("Pair this device again", systemImage: "qrcode")
+                } description: {
+                    Text("It was added before a server asked its owner to approve each device. Add it again with a new code.")
+                } actions: {
+                    Button("Pair again") { Task { await box.unpair() } }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DS.canvas, ignoresSafeAreaEdges: .all)
         .tint(DS.brand)
-        .animation(.default, value: box.isPaired)
-        // A link can come from anywhere, so the box it names is confirmed; a scan is its own confirmation.
+        // A link can come from anywhere, so the server it names is confirmed; a scan is its own confirmation.
         .onOpenURL { offered = PairLink(string: $0.absoluteString) }
-        .confirmationDialog("Pair with \(offered?.host ?? "this box")?",
+        .confirmationDialog("Pair with \(offered?.host ?? "this server")?",
                             isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }),
                             titleVisibility: .visible) {
             Button("Pair with \(offered?.host ?? "it")") {
@@ -80,7 +82,13 @@ struct AppRoot: View {
                 }
             }
         } message: {
-            Text(box.pairing.map { "This device forgets \($0.boxName)." } ?? "Only if you asked for this code on your own box.")
+            Text(box.pairing.map { "This device forgets \($0.boxName)." } ?? "Only if you asked for this code on your own server.")
+        }
+        .alert("Unpair this device?", isPresented: $box.askingToUnpair) {
+            Button("Unpair", role: .destructive) { Task { await box.unpair() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It forgets \(box.pairing?.boxName ?? "the server") and everything it kept from it. To use it again, scan a new code.")
         }
         // From the first value on: an app iOS started in the background may meet its scene late.
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -95,27 +103,32 @@ struct AppRoot: View {
     }
 }
 
-/// The paired app: a tab bar on an iPhone, a sidebar on an iPad.
-struct MainView: View {
+/// The page, under the clock and behind the keyboard: it keeps clear of both itself.
+private struct PageScreen: View {
+    @State private var box = Box.shared
+    @State private var shell = PageShell()
+
     var body: some View {
-        TabView {
-            Tab("Overview", systemImage: "gauge.with.dots.needle.67percent") {
-                OverviewView()
+        if shell.gaveUp {
+            ContentUnavailableView {
+                Label("Daedalus keeps stopping", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text("This device may be short of memory. Nothing is lost.")
+            } actions: {
+                Button("Try again") { shell.tryAgain() }
+                    .buttonStyle(.borderedProminent)
             }
-            Tab("Updates", systemImage: "arrow.down.circle") {
-                UpdatesView()
-            }
-            Tab("Machines", systemImage: "desktopcomputer") {
-                MachinesView()
-            }
-            Tab("Claude", systemImage: "sparkles") {
-                ClaudeView()
-            }
-            // An iPhone's bar holds five: Settings is the gear on Overview.
-            Tab("Daedalus", systemImage: "rectangle.on.rectangle") {
-                ScreensView()
-            }
+        } else {
+            PageView(shell: shell)
+                .ignoresSafeArea()
+                .onChange(of: box.epoch) { shell.returned() }
         }
-        .tabViewStyle(.sidebarAdaptable)
     }
+}
+
+private struct PageView: UIViewRepresentable {
+    let shell: PageShell
+
+    func makeUIView(context: Context) -> WKWebView { shell.makeWebView() }
+    func updateUIView(_ web: WKWebView, context: Context) {}
 }

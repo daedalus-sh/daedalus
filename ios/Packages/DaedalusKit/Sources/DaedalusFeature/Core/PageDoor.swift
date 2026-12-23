@@ -4,7 +4,8 @@ import FoundationNetworking
 #endif
 
 /// What the pages inside the app may ask of it: an action by name, who may use what, four pictures, this
-/// device's own facts, and a page of the box in Safari. Nothing here takes an address or gives a key away.
+/// device's own facts, a page of the box in Safari, and the few things only the app can do (try the way home
+/// again, unpair, tap the hand). Nothing here takes an address or gives a key away.
 ///
 /// The page is not trusted. This reads each message whole, refuses anything it does not know, and builds
 /// the request itself; the token is added here and never goes back.
@@ -19,13 +20,24 @@ nonisolated enum PageDoor {
     static let answerLimit = 8 * 1024 * 1024
     static let pictureLimit = 16 * 1024 * 1024
     static let patience: TimeInterval = 15
+    /// The bootstrap also asks whether the server is there: that answer is wanted sooner.
+    static let bootstrapPatience: TimeInterval = 8
 
     enum Ask: Equatable, Sendable {
-        case bootstrap
-        case act(id: String, body: Data)
+        /// `kept` asks for the last answer this device holds, and sends nothing.
+        case bootstrap(kept: Bool)
+        /// `name` is the file its answer may be kept in, nil when it may not.
+        case act(id: String, body: Data, name: String?, kept: Bool)
         case device
         case openBox(path: String)
+        /// Bring the way home up again from nothing.
+        case repair
+        /// The person is asked by the app, not by the page.
+        case unpair
+        case haptic(Haptic)
     }
+
+    enum Haptic: String, Sendable { case done, failed }
 
     /// Words for the page. They name no address and no key.
     struct Refusal: Error, Equatable, LocalizedError, Sendable {
@@ -42,24 +54,34 @@ nonisolated enum PageDoor {
         let said = try object(try? JSONSerialization.jsonObject(with: Data(message.utf8)))
         switch said["do"] as? String {
         case "bootstrap":
-            try only(["do"], in: said)
-            return .bootstrap
+            try only(["do", "kept"], in: said)
+            return .bootstrap(kept: try flag("kept", in: said))
         case "device":
             try only(["do"], in: said)
             return .device
+        case "repair":
+            try only(["do"], in: said)
+            return .repair
+        case "unpair":
+            try only(["do"], in: said)
+            return .unpair
+        case "haptic":
+            try only(["do", "kind"], in: said)
+            guard let kind = (said["kind"] as? String).flatMap(Haptic.init(rawValue:)) else { throw unread }
+            return .haptic(kind)
         case "open_box":
             try only(["do", "path"], in: said)
             guard let path = said["path"] as? String else { throw unread }
             return .openBox(path: path)
         case "act":
-            try only(["do", "question"], in: said)
-            return try act(try object(said["question"]))
+            try only(["do", "question", "kept"], in: said)
+            return try act(try object(said["question"]), kept: try flag("kept", in: said))
         default:
             throw unread
         }
     }
 
-    private static func act(_ question: [String: Any]) throws -> Ask {
+    private static func act(_ question: [String: Any], kept: Bool) throws -> Ask {
         try only(["id", "version", "requestId", "revision", "input"], in: question)
         guard let id = question["id"] as? String, PageAction.names.contains(id) else {
             throw Refusal("This app knows no such action.")
@@ -68,7 +90,14 @@ nonisolated enum PageDoor {
               let request = question["requestId"] as? String, UUID(uuidString: request) != nil,
               let revision = question["revision"] as? String, !revision.isEmpty, revision.utf8.count <= 256
         else { throw unread }
-        return .act(id: id, body: try JSONSerialization.data(withJSONObject: question))
+        return .act(id: id, body: try JSONSerialization.data(withJSONObject: question),
+                    name: Keeper.name(id, input: question["input"]), kept: kept)
+    }
+
+    private static func flag(_ key: String, in object: [String: Any]) throws -> Bool {
+        guard let value = object[key] else { return false }
+        guard let value = value as? Bool else { throw unread }
+        return value
     }
 
     private static let unread = Refusal("The app could not read that.")
@@ -85,7 +114,9 @@ nonisolated enum PageDoor {
     // MARK: What goes to the box
 
     static func bootstrap(app: URL, token: String) throws -> URLRequest {
-        try request("/operations/bootstrap", app: app, token: token)
+        var request = try request("/operations/bootstrap", app: app, token: token)
+        request.timeoutInterval = bootstrapPatience
+        return request
     }
 
     static func action(_ id: String, body: Data, app: URL, token: String) throws -> URLRequest {
@@ -103,7 +134,7 @@ nonisolated enum PageDoor {
     }
 
     private static func request(_ path: String, app: URL, token: String) throws -> URLRequest {
-        guard let url = boxURL(path, app: app) else { throw Refusal("The box has no address.") }
+        guard let url = boxURL(path, app: app) else { throw Refusal("The server has no address.") }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: patience)
         request.httpShouldHandleCookies = false
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -114,9 +145,16 @@ nonisolated enum PageDoor {
 
     /// The box's answer for the page: its status, and its text when that is JSON.
     static func body(_ response: HTTPURLResponse, data: Data) throws -> String? {
-        guard data.count <= answerLimit else { throw Refusal("The box's answer is too long.") }
+        guard data.count <= answerLimit else { throw Refusal("The server's answer is too long.") }
         guard response.mimeType?.lowercased() == "application/json" else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Whose answers these are, as the bootstrap says: this person at this level. Nil from a box that does
+    /// not say, whose answers are then not kept.
+    static func reader(_ bootstrap: String) -> String? {
+        let said = try? JSONSerialization.jsonObject(with: Data(bootstrap.utf8)) as? [String: Any]
+        return said?["signedIn"] as? Bool == true ? said?["as"] as? String : nil
     }
 
     /// A picture's kind, or nil when what came is not one to draw.
@@ -176,6 +214,8 @@ nonisolated enum PageDoor {
     enum Way: Equatable, Sendable {
         /// A page of the app's own: the web view may show it.
         case stay
+        /// One of the box's pages under its own address: the app has it, here.
+        case inside(URL)
         /// Out of the app, in Safari.
         case out(URL)
         case nowhere
@@ -187,15 +227,35 @@ nonisolated enum PageDoor {
             guard isOurs(url) else { return .nowhere }
             let path = url.path(percentEncoded: true)
             // What only the box serves, spelled as if it were here.
-            guard ["/api/", "/access/", "/auth/"].contains(where: path.hasPrefix) else { return .stay }
+            guard isTheBoxs(path) else { return .stay }
             return box(path + (url.query(percentEncoded: true).map { "?\($0)" } ?? ""), app: app)
         case pictureScheme:
             return pictureRoute(url).map { box("/api/\($0)", app: app) } ?? .nowhere
         case "https", "http":
-            return url.host()?.isEmpty == false && url.user() == nil ? .out(url) : .nowhere
+            guard url.host()?.isEmpty == false, url.user() == nil else { return .nowhere }
+            return inside(url, app: app).map(Way.inside) ?? .out(url)
         default:
             return .nowhere
         }
+    }
+
+    /// What only the box serves: no page of the app's.
+    private static func isTheBoxs(_ path: String) -> Bool {
+        ["/api", "/access", "/auth", "/mcp", "/operations", "/settings/github/callback"]
+            .contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+
+    /// The app's own page for an address of the box, or nil when it is another place or no page.
+    private static func inside(_ url: URL, app: URL?) -> URL? {
+        guard let app, app.scheme == "https", url.scheme == "https", url.host() == app.host(), (url.port ?? 443) == (app.port ?? 443),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        parts.scheme = scheme
+        parts.host = host
+        parts.port = nil
+        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        guard let own = parts.url, isOurs(own), !isTheBoxs(own.path(percentEncoded: true)) else { return nil }
+        return own
     }
 
     private static func box(_ path: String, app: URL?) -> Way {

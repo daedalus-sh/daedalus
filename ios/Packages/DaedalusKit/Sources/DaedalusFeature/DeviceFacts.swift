@@ -50,8 +50,21 @@ struct DeviceFacts {
         return try? JSONEncoder().encode(JSONValue.object(sample))
     }
 
+    /// What only the app knows of how this device stands with the server. No key and no token.
+    struct Standing {
+        var box: String
+        var node: String?
+        var link: String?
+        var endpoint: String?
+        var address: String?
+        var handshake: Double?
+        var error: String?
+        var backgroundAllowed: Bool
+        var backgroundAt: Date?
+    }
+
     /// What the page about this device shows (ui/src/lib/client/phone.ts, `ThisPhone`).
-    func page(box: String, link: String?, handshake: Double?, error: String?) -> JSONValue {
+    func page(_ standing: Standing) -> JSONValue {
         func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
         var storage = JSONValue.null, battery = JSONValue.null, watch = JSONValue.null
         if let total = storageTotalBytes, let free = storageFreeBytes {
@@ -62,15 +75,24 @@ struct DeviceFacts {
                        "lowPower": .bool(lowPower)]
         }
         if let facts = WatchBridge.shared.facts {
-            watch = ["name": .string(facts.name), "battery": facts.batteryPercent.map(JSONValue.number) ?? .null]
+            watch = ["name": .string(facts.name), "battery": facts.batteryPercent.map(JSONValue.number) ?? .null,
+                     "at": Self.time(facts.sampledAt)]
         }
         return [
             "name": .string(name), "model": .string(model),
             "os": .string("\(os == "ipados" ? "iPadOS" : "iOS") \(osVersion)"),
             "app": .string("\(appVersion) (\(appBuild))"), "memory": .integer(Int64(clamping: memoryBytes)),
-            "storage": storage, "battery": battery, "watch": watch, "box": .string(box), "link": text(link),
-            "handshake": handshake.map(JSONValue.number) ?? .null, "error": text(error),
+            "storage": storage, "battery": battery, "watch": watch, "box": .string(standing.box),
+            "node": text(standing.node), "link": text(standing.link), "endpoint": text(standing.endpoint),
+            "address": text(standing.address), "handshake": standing.handshake.map(JSONValue.number) ?? .null,
+            "error": text(standing.error),
+            "background": ["allowed": .bool(standing.backgroundAllowed), "at": Self.time(standing.backgroundAt)],
         ]
+    }
+
+    /// A moment as the page counts it: milliseconds.
+    private static func time(_ at: Date?) -> JSONValue {
+        at.map { .integer(Int64($0.timeIntervalSince1970 * 1000)) } ?? .null
     }
 
     /// The paired watch, as its app last read it: an accessory of this node, not a node of its own.

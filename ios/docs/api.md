@@ -3,7 +3,10 @@
 Everything the iPhone and iPad app exchanges with the control plane: the pair
 link, the join, and `/api/v1`. The server side is
 `agent/src/service/web/access/enrollment.rs` and
-`agent/src/service/web/phone.rs`; its tests hold each answer to recorded ones. A change to either is a
+`agent/src/service/web/phone.rs`; its tests hold each answer to recorded ones. The app's screens
+are its pages now, which ask by the names of the actions
+(`agent/controller-core/src/operations/`): of `/api/v1`, 0.5.0 uses the overview
+alone, for its watch, and 0.4.0 the rest. A change to either is a
 change here in the same commit, with a line under [Changes](#changes).
 
 The link to the controller (the node's ed25519 key, its hello, its telemetry)
@@ -30,7 +33,7 @@ without its `/32`):
 
 | Port | What |
 |---|---|
-| 443/tcp | traefik: `/api/v1/*`, HTTPS |
+| 443/tcp | traefik, HTTPS: `/operations/*` and the pictures for the pages, `/api/v1/*` |
 | the port in `controller.address` | the controller's link (the agent's protocol) |
 
 Nothing else at that address answers (the tunnel's firewall drops it), and
@@ -1059,6 +1062,8 @@ type AppItem = {
 
 ## Changes
 
+- **2026-12-23** App 0.5.0: no native screens. The bootstrap says whose answers follow (`as`), so the app drops
+  what it kept for someone else.
 Append only. A breaking change is a new `/api/v2`, never an edit to v1.
 
 - **v1** (2026-11-12): pairing (`daedalus://pair` v1, `POST /api/node/pair`),

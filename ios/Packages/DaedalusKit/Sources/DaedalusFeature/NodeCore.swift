@@ -200,7 +200,7 @@ nonisolated extension NodeCore {
     @concurrent
     static func nextJoin(_ handle: String, reply: String) async throws -> JoinStep {
         let pointer = handle.withCString { h in reply.withCString { daedalus_pair_next(h, $0) } }
-        return try unwrap(pointer, as: JoinStep.self, doing: "check the box's answer")
+        return try unwrap(pointer, as: JoinStep.self, doing: "check the server's answer")
     }
 
     static func cancelJoin(_ handle: String) {

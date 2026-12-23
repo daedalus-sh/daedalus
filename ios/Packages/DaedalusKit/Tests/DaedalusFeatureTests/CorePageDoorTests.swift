@@ -18,8 +18,9 @@ nonisolated struct CorePageDoorTests {
     private func u(_ text: String) throws -> URL { try #require(URL(string: text)) }
 
     @Test func anActionByNameGoesToItsOwnAddressWithTheTokenAddedHere() throws {
-        guard case .act(let id, let body) = try PageDoor.read(Self.question(more: #","input":{"n":3,"on":true,"x":1.5}"#))
+        guard case .act(let id, let body, let name, false) = try PageDoor.read(Self.question(more: #","input":{"n":3,"on":true,"x":1.5}"#))
         else { Issue.record("not an action"); return }
+        #expect(name?.hasPrefix("apps.list~") == true)
         let sent = try PageDoor.action(id, body: body, app: app, token: "ddevice_x")
         #expect(sent.url?.absoluteString == "https://box.example.org/operations/apps.list")
         #expect(sent.httpMethod == "POST")
@@ -42,6 +43,8 @@ nonisolated struct CorePageDoorTests {
     @Test(arguments: [
         "", "null", "[]", "1", #""bootstrap""#, "{}", #"{"do":"token"}"#, #"{"do":"fetch","url":"https://x.example"}"#,
         #"{"do":"bootstrap","url":"https://x.example"}"#, #"{"do":"device","token":true}"#,
+        #"{"do":"bootstrap","kept":"yes"}"#, #"{"do":"repair","endpoint":"x.example:1"}"#, #"{"do":"unpair","ask":false}"#,
+        #"{"do":"haptic"}"#, #"{"do":"haptic","kind":"long"}"#, #"{"do":"keep","name":"apps.list","body":"{}"}"#,
         #"{"do":"open_box"}"#, #"{"do":"open_box","path":1}"#, #"{"do":"act"}"#,
         act("null"), act(#"{"id":"apps.list"}"#), question(more: #","token":"x""#),
         question(more: #","headers":{"Authorization":"x"}"#),
@@ -99,9 +102,17 @@ nonisolated struct CorePageDoorTests {
         for ours in ["daedalus-app://localhost/", "daedalus-app://localhost/apps/iris?tab=env"] {
             #expect(PageDoor.way(try u(ours), app: app) == .stay)
         }
-        for web in ["https://github.com/a/b", "http://192.168.0.1/", "https://box.example.org/apps"] {
+        for web in ["https://github.com/a/b", "http://192.168.0.1/", "http://box.example.org/apps",
+                    "https://box.example.org:8443/apps", "https://box.example.org/api/x", "https://box.example.org/auth",
+                    "https://box.example.org/access/keys", "https://other.example.org/apps"] {
             #expect(PageDoor.way(try u(web), app: app) == .out(try u(web)))
         }
+        // The server's own address for a page of the app: the page is here.
+        for (there, here) in [("https://box.example.org/apps/iris?tab=env#x", "/apps/iris?tab=env#x"),
+                              ("https://box.example.org", "/"), ("https://box.example.org/apiary", "/apiary")] {
+            #expect(PageDoor.way(try u(there), app: app) == .inside(try u("daedalus-app://localhost\(here)")))
+        }
+        #expect(PageDoor.way(try u("https://box.example.org/apps"), app: nil) == .out(try u("https://box.example.org/apps")))
         #expect(PageDoor.way(try u("daedalus-app://localhost/api/shot-run/a/b.png?x=1"), app: app)
             == .out(try u("https://box.example.org/api/shot-run/a/b.png?x=1")))
         for no in ["daedalus-app://other/", "daedalus-app://localhost:8/", "daedalus-app://me@localhost/",

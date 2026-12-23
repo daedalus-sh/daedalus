@@ -24,13 +24,13 @@ struct PairView: View {
                 .frame(width: 88, height: 88)
                 .accessibilityHidden(true)
             VStack(spacing: 10) {
-                Text("Pair with your box")
+                Text("Pair with your server")
                     .font(.largeTitle.bold())
-                Text("On the box, open Settings › Machines and add a device. Then scan the code it shows.")
+                Text("In Daedalus on another device, add a device. Then scan the code it shows.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Label("Be on your box's Wi-Fi, or connected to its VPN, for this first pairing.", systemImage: "wifi")
+                Label("Be on your home Wi-Fi, or connected to its VPN, for this first pairing.", systemImage: "wifi")
                     .font(.callout)
                     .multilineTextAlignment(.leading)
                     .padding(.top, 6)
@@ -71,7 +71,7 @@ struct PairView: View {
                 }
                 .disabled(box.isPairing)
             }
-            Text("After pairing, the app reaches your box from any network, with no VPN to turn on.")
+            Text("After pairing, the app reaches your server from any network, with no VPN to turn on.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -99,7 +99,7 @@ struct PairView: View {
 struct QRScannerView: View {
     let onFound: (PairLink) -> Void
     let onCancel: () -> Void
-    @State private var message = "Point the camera at the code in Settings › Machines."
+    @State private var message = "Point the camera at the code on your server."
     /// Camera access, asked for on appear: the scanner reports itself unavailable until it is granted.
     @State private var cameraAllowed: Bool?
 
@@ -115,7 +115,7 @@ struct QRScannerView: View {
                     if let link = PairLink(string: payload) {
                         onFound(link)
                     } else {
-                        message = "That isn't a Daedalus pairing code. Add this device in Settings › Machines."
+                        message = "That isn't a Daedalus pairing code. Add this device on your server."
                     }
                 }
                 .ignoresSafeArea()
@@ -208,7 +208,7 @@ private struct ApprovalView: View {
                 ProgressView()
                 Text("Waiting for approval").font(.headline)
             }
-            Text("The box shows the same digits. Check that they match, then approve there with your password.")
+            Text("Your server shows the same digits. Check that they match, then approve there with your password.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()

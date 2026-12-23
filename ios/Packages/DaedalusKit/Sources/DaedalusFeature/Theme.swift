@@ -1,62 +1,37 @@
 import SwiftUI
 import UIKit
 
-/// Daedalus on a phone looks like iOS: system surfaces, system type, SF Symbols. What it brings of its own
-/// is one accent (the web app's `--primary`, in the asset catalog as AccentColor) and a level's colour.
+/// What little this app draws itself (pairing, and the words for a page that will not start) has the pages'
+/// own look: their canvas and one accent.
 enum DS {
     static let brand = Color(light: 0xE2795A, dark: 0xE2795A)
+    static let canvas = Color(uiColor: .canvas)
     static let radius: CGFloat = 14
-    static let gap: CGFloat = 12
-
-    static func mono(_ style: Font.TextStyle = .footnote) -> Font { .system(style, design: .monospaced) }
 }
 
-/// How well something is doing, as the whole app colours it.
-nonisolated enum Level: Hashable, Sendable {
-    case ok, warn, bad, idle
+extension UIColor {
+    /// The pages' background (ui/src/theme.css, `--background`), and the launch screen's (`LaunchBackground` in
+    /// the app's assets): the three are one colour, so nothing flashes between them.
+    nonisolated static var canvas: UIColor { UIColor(light: 0xFDFDFD, dark: 0x1C1C1E) }
 
-    var color: Color {
-        switch self {
-        case .ok: .green
-        case .warn: .orange
-        case .bad: .red
-        case .idle: .secondary
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .ok: "checkmark.circle.fill"
-        case .warn: "exclamationmark.triangle.fill"
-        case .bad: "xmark.octagon.fill"
-        case .idle: "circle.dashed"
-        }
-    }
-
-    /// A share of something finite (a disk, memory): amber from 80%, red from 92%.
-    static func usage(_ fraction: Double?) -> Level {
-        guard let fraction else { return .idle }
-        if fraction >= 0.92 { return .bad }
-        if fraction >= 0.80 { return .warn }
-        return .ok
-    }
-}
-
-extension Color {
-    /// A color that follows the light/dark appearance, from two `0xRRGGBB` values.
+    /// A colour that follows the light/dark appearance, from two `0xRRGGBB` values.
     ///
     /// The provider must stay `@Sendable` (nonisolated). SwiftUI resolves colors on its async render thread
     /// while something animates; a provider inferred as main-actor code (this package's default isolation)
     /// traps there with `_dispatch_assert_queue_fail`. `ThemeThreadingTests` guards it.
-    nonisolated init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { @Sendable traits in
+    nonisolated convenience init(light: UInt32, dark: UInt32) {
+        self.init { @Sendable traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
                            green: CGFloat((hex >> 8) & 0xFF) / 255,
                            blue: CGFloat(hex & 0xFF) / 255,
                            alpha: 1)
-        })
+        }
     }
+}
+
+extension Color {
+    nonisolated init(light: UInt32, dark: UInt32) { self.init(uiColor: UIColor(light: light, dark: dark)) }
 }
 
 /// The daedalus mark: a square labyrinth drawn as one unbroken line (the web app's icon.svg).

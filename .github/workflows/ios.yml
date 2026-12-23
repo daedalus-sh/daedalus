@@ -3,8 +3,9 @@
 #   core    the Rust core (ios/core) on Linux: fmt, clippy, tests. It builds
 #           on the agent's shared crate (agent/core), so a change there
 #           runs this too.
-#   screens the interface (ui/), built once on Linux for the two Mac jobs,
-#           which carry it inside the app.
+#   screens the interface (ui/ and each module's own page), built once on
+#           Linux for the two Mac jobs, which carry it inside the app: it is
+#           the app, so a change to it runs this and ships.
 #   app     on a Mac: the core built for iOS into an XCFramework, the app
 #           built for a simulator, and the package's tests.
 #
@@ -23,6 +24,10 @@ on:
     paths:
       - "ios/**"
       - "agent/core/**"
+      - "ui/**"
+      - "controller-web/**"
+      - "nix/modules/*/page/**"
+      - "!ui/**.md"
       - ".github/workflows/ios.yml"
       - "!ios/**.md"
   push:
@@ -30,6 +35,10 @@ on:
     paths:
       - "ios/**"
       - "agent/core/**"
+      - "ui/**"
+      - "controller-web/**"
+      - "nix/modules/*/page/**"
+      - "!ui/**.md"
       - ".github/workflows/ios.yml"
       - "!ios/**.md"
   workflow_dispatch:
@@ -169,7 +178,7 @@ jobs:
   testflight:
     name: TestFlight (archive, upload)
     needs: [core, screens, app]
-    # A shared-core commit can run both checks without shipping an app.
+    # A change to the core or the pages can run the checks without shipping an app.
     # Only the pushed tip opts out. A deliberate manual run still works.
     if: >-
       github.ref == 'refs/heads/main' && vars.IOS_DEPLOY_ENABLED == 'true' &&
