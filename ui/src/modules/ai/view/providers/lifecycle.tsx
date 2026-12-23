@@ -4,11 +4,11 @@
 // subgen is a container a rebuild manages.
 
 import { CircleAlertIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { Ago } from '../../../../components/ago'
-import { FOOT, MONO, MONO_FACE } from '../../../../components/tokens'
+import { TWO } from '../../../../components/figure'
+import { MONO, MONO_FACE } from '../../../../components/tokens'
 import { Alert, AlertDescription } from '../../../../components/ui/alert'
-import { Board, Chip, type Tone } from '../../../../components/viz'
+import { Chip, Dot, type DotState, Facts, Section, type Tone } from '../../../../components/viz'
 import type { LifecyclePhase } from '../../../../host/controller/generated'
 import { cn } from '../../../../lib/cn'
 import { DASH } from '../../../../lib/format'
@@ -22,47 +22,23 @@ import { toneStyle } from '../../../../lib/tone'
 import type { ProviderMachine } from '../../data/providers'
 import { LifecycleControls, underWay } from './lifecycle-controls'
 
-/* The facts on the left, read down; what changes them on the right. At a
-   board this wide a six-across fact grid wrapped every value onto two lines. */
-const SPLIT =
-  'grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-x-10 gap-y-5 @max-[46rem]/board:grid-cols-1'
-
-/* Key/value on a label column: the board is wide, so values sit left beside
-   their labels rather than right-aligned a column-width away from them. */
-const KV = 'm-0 grid grid-cols-[11rem_minmax(0,1fr)] content-start @max-[22rem]/board:grid-cols-1'
-const KV_ROW =
-  'col-span-2 grid grid-cols-subgrid items-baseline gap-x-4 @max-[22rem]/board:col-span-1 @max-[22rem]/board:gap-y-0.5 border-hairline border-t py-2 text-ui first:border-t-0 first:pt-0'
-
-function KeyValues({ rows }: { rows: { k: string; v: ReactNode }[] }) {
-  return (
-    <dl className={KV}>
-      {rows.map((r) => (
-        <div key={r.k} className={KV_ROW}>
-          <dt className="text-muted-foreground">{r.k}</dt>
-          <dd className="m-0 min-w-0 text-foreground [overflow-wrap:anywhere]">{r.v}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 /** Two spellings of one release ("v2026.40.0", "2026.40.0") are the same release. */
 const sameVersion = (a: string | null | undefined, b: string | null | undefined) =>
   a != null && b != null && a.replace(/^v/, '') === b.replace(/^v/, '')
 
-const STARTUP = { enabled: 'yes', disabled: 'no', missing: 'no entry' } as const
+const STARTUP = { enabled: 'Yes', disabled: 'No', missing: 'Not set up' } as const
 
 const PHASE: Record<LifecyclePhase, { label: string; tone: Tone }> = {
-  downloading: { label: 'downloading', tone: 'info' },
-  stopping: { label: 'stopping the server', tone: 'info' },
-  installing: { label: 'installing', tone: 'info' },
-  verifying: { label: 'verifying', tone: 'info' },
-  wiring: { label: 'applying its settings', tone: 'info' },
-  powering: { label: 'starting', tone: 'info' },
-  rolling_back: { label: 'rolling back', tone: 'warn' },
-  done: { label: 'installed', tone: 'ok' },
-  failed: { label: 'failed', tone: 'bad' },
-  rolled_back: { label: 'rolled back', tone: 'warn' },
+  downloading: { label: 'Downloading', tone: 'info' },
+  stopping: { label: 'Stopping it', tone: 'info' },
+  installing: { label: 'Installing', tone: 'info' },
+  verifying: { label: 'Checking it', tone: 'info' },
+  wiring: { label: 'Setting it up', tone: 'info' },
+  powering: { label: 'Starting', tone: 'info' },
+  rolling_back: { label: 'Going back', tone: 'warn' },
+  done: { label: 'Done', tone: 'ok' },
+  failed: { label: 'Failed', tone: 'bad' },
+  rolled_back: { label: 'Rolled back', tone: 'warn' },
 }
 
 /** The page's facts for the install and process lines (lib/providers/lifecycle-text.ts). */
@@ -71,6 +47,7 @@ function factsOf(m: ProviderMachine): LifecycleFacts {
   return {
     speaks: m.speaksLifecycle,
     present: m.presence !== null,
+    reported: m.reported,
     running: m.presence?.running === true,
     install: g?.install,
     pid: g?.pid,
@@ -82,27 +59,32 @@ function factsOf(m: ProviderMachine): LifecycleFacts {
 export function LifecycleBoard({ m }: { m: ProviderMachine }) {
   const g = m.managed
   const running = m.presence?.running === true
-  const chip: { label: string; tone: Tone } = underWay(g?.lifecycle?.phase)
-    ? { label: 'installing', tone: 'info' }
+  const [state, word]: [DotState, string] = underWay(g?.lifecycle?.phase)
+    ? ['run', 'Installing']
     : running
-      ? { label: 'running', tone: 'ok' }
+      ? ['ok', 'Running']
       : m.presence !== null
-        ? { label: 'stopped', tone: 'muted' }
-        : { label: 'not installed', tone: 'muted' }
+        ? ['off', 'Stopped']
+        : ['off', m.reported ? 'Not installed' : 'Not known']
   const facts = factsOf(m)
   const install = installText(facts)
 
   return (
-    <Board
-      title={`${m.kindName} on this machine`}
-      span={12}
-      aside={<Chip tone={chip.tone}>{chip.label}</Chip>}
+    <Section
+      title={m.kindName}
+      aside={
+        <span className="inline-flex items-center gap-2">
+          <Dot state={state} />
+          {word}
+        </span>
+      }
     >
-      <div className={SPLIT}>
-        <KeyValues
+      <div className={TWO}>
+        <Facts
+          list
           rows={[
             {
-              k: 'Install',
+              k: 'Installed',
               v:
                 install.tone === null ? (
                   install.text
@@ -118,18 +100,18 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
             {
               k: 'Installer',
               v: sameVersion(g?.install?.installer_version, m.version)
-                ? 'the same release'
+                ? 'The same version'
                 : (g?.install?.installer_version ?? DASH),
             },
             { k: 'Starts on its own', v: g?.startup == null ? DASH : STARTUP[g.startup] },
             { k: 'Process', v: processText(facts) },
             {
-              k: 'Pinned release',
+              k: 'Held at',
               v:
                 m.asked?.pin == null
-                  ? 'none'
+                  ? 'Nothing, takes the newest'
                   : sameVersion(m.asked.pin, m.version)
-                    ? 'this release'
+                    ? 'This version'
                     : m.asked.pin,
             },
           ]}
@@ -140,13 +122,13 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
           <LastInstall m={m} />
         </div>
       </div>
-      <p className={FOOT}>
-        The machine’s agent does the work: it downloads the pinned release from Lemonade’s own
-        GitHub releases, checks its size and SHA-256, installs it silently, waits for the server to
-        report the new version and rolls back to the last good installer when it does not. Start and
-        Stop are kept: the agent starts it again if it stops, unless its user quit it.
+      <p className="explain">
+        Daedalus on that computer does the work: it takes the version from GitHub, checks that it
+        arrived whole, installs it and waits until it answers. When it does not, the last good one
+        comes back. Start and Stop last: it is started again if it stops, unless someone there
+        closed it.
       </p>
-    </Board>
+    </Section>
   )
 }
 
@@ -156,22 +138,22 @@ function Notices({ m }: { m: ProviderMachine }) {
   const notes: string[] = []
   if (g?.noUserSession === true) {
     notes.push(
-      'Nobody is logged on. On Windows the server lives in the user’s tray, so it serves only while someone is logged in; it starts again with the next logon.',
+      'Nobody is signed in on it. On Windows it runs only while someone is, and starts with the next sign-in.',
     )
   }
   if (g?.manualOff === true) {
     notes.push(
-      'Its user quit it from the tray. It stays off until the next logon or a Start here; the agent does not fight it.',
+      'Someone closed it there. It stays off until the next sign-in, or until you press Start.',
     )
   }
   if (m.speaksLifecycle === false) {
     notes.push(
-      'This machine’s agent is too old to report how Lemonade was installed and how it runs, or to install, update, start and stop it. Update the agent; this page fills in with its next report.',
+      'Daedalus on this computer is too old to install, update, start or stop it. Update it there; the rest then shows here.',
     )
   }
   if (unmanagedInstall(factsOf(m))) {
     notes.push(
-      'This server is not an install the agent can manage (no MSI or package record — an older installer). Uninstall it by hand once, then Install here; the models and settings in the profile stay.',
+      'It was installed in a way Daedalus cannot manage. Remove it there once and press Install here; its models and settings stay.',
     )
   }
   if (notes.length === 0) return null
@@ -203,7 +185,7 @@ function LastInstall({ m }: { m: ProviderMachine }) {
   return (
     <section className="border-hairline border-t pt-3">
       <div className="flex flex-wrap items-baseline gap-2 text-ui">
-        <span className="text-muted-foreground">Last install</span>
+        <span className="text-muted-foreground">Last installed</span>
         <span className={cn(MONO, 'whitespace-nowrap')}>
           {l.from_version === null ? '' : `${l.from_version} → `}
           {l.version}
@@ -223,15 +205,17 @@ function LastInstall({ m }: { m: ProviderMachine }) {
           <CircleAlertIcon />
           <AlertDescription>
             <p className="m-0">
-              Gone from the catalog after this install, so the gateway names derived from them have
-              nothing behind them: <span className={MONO}>{l.vanished.join(', ')}</span>.
+              These models went away with this version, and nothing answers to their names now:{' '}
+              <span className={MONO}>{l.vanished.join(', ')}</span>.
             </p>
           </AlertDescription>
         </Alert>
       )}
       {l.log_tail.length > 0 && (
         <details className="group mt-2">
-          <summary className={LOG_SUMMARY}>Installer log, last {l.log_tail.length} lines</summary>
+          <summary className={LOG_SUMMARY}>
+            What the installer wrote, last {l.log_tail.length} lines
+          </summary>
           <pre className={cn(MONO_FACE, LOG)}>{l.log_tail.join('\n')}</pre>
         </details>
       )}

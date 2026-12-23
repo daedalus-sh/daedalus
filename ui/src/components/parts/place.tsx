@@ -8,7 +8,6 @@ export function ServerPage({
   sub,
   aside,
   state,
-  parts = true,
   children,
 }: {
   /** Its key on the map (lib/places.ts). */
@@ -17,8 +16,6 @@ export function ServerPage({
   aside?: ReactNode
   /** The line under the title, when the page itself knows it before its parts do. */
   state?: ReactNode
-  /** False for a page that has no Parts and logs. */
-  parts?: boolean
   children: ReactNode
 }) {
   return (
@@ -27,7 +24,7 @@ export function ServerPage({
       <PlaceHead
         page={page}
         {...(sub === undefined ? {} : { sub })}
-        everything={parts}
+        everything
         aside={
           <>
             {aside}
@@ -36,7 +33,7 @@ export function ServerPage({
         }
       >
         {state !== undefined && (
-          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 after:text-faint after:content-['·']">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 max-rail:mr-1 after:text-faint after:content-['·'] max-rail:after:hidden!">
             {state}
           </span>
         )}

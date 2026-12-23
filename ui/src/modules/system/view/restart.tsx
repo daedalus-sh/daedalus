@@ -69,6 +69,7 @@ export function RestartControl({
   if (armed && phase !== 'dispatching' && phase !== 'down') {
     return (
       <ArmedConfirm
+        className="flex flex-col items-start gap-3"
         cost={
           <>
             Everything on the server stops for a couple of minutes.{' '}

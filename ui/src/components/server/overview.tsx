@@ -5,7 +5,6 @@ import {
   Hammer,
   HardDrive,
   Layers,
-  type LucideIcon,
   Network,
   RotateCw,
   ScrollText,
@@ -20,11 +19,12 @@ import { sum } from '../../lib/log-counts'
 import { FULL, poolName } from '../../lib/pools'
 import { PARTS } from '../../modules/system/view/shared'
 import { useVerdict, useWaiting } from '../home/reads'
-import { Face, Row, Rows } from '../home/rows'
+import { Rows } from '../home/rows'
 import { ServerPage } from '../parts'
 import { useNow } from '../poll'
 import { Dot, Progress, Section } from '../viz'
 import { MadeOf } from './made-of'
+import { Line, reading, unread } from './overview-line'
 import {
   useBackups,
   useBuilder,
@@ -70,10 +70,13 @@ const WIRES = [
 ]
 
 function Machine() {
-  const host = useHost().value
+  const asked = useHost()
+  const host = asked.value
   const memory = useMemory().value
-  const pools = usePools().value
-  const restart = nextRestart(useRuns().value?.runs)
+  const disks = usePools()
+  const pools = disks.value
+  const runs = useRuns()
+  const restart = nextRestart(runs.value?.runs)
   const hot = host === null ? null : Math.max(0, ...host.temps.map((t) => t.value))
   const named = (pools?.pools ?? []).map((p) => ({
     ...p,
@@ -122,18 +125,27 @@ function Machine() {
         title={hot === null || hot === 0 ? 'Heat' : `${hot.toFixed(0)}°`}
         tone={hot !== null && hot >= 85 ? 'bad' : hot !== null && hot >= 75 ? 'warn' : undefined}
       >
-        {host === null ? 'Reading…' : `${pct(host.cpuPct)} busy`}
+        {host === null ? unread(asked.failed) : `${pct(host.cpuPct)} busy`}
         {memory !== null && `, ${amount(memory.used, memory.total)}`}
       </Label>
-      <Disk at="top-[193px] left-0" name="System disk" pool={system} />
+      <Disk at="top-[193px] left-0" name="System disk" pool={system} failed={disks.failed} />
       <Label
         at="top-[33px] right-0"
         to={{ to: '/server/$page', params: { page: 'nixos' } }}
         title={host?.uptimeSeconds == null ? 'Running' : `On for ${long(host.uptimeSeconds)}`}
       >
-        {restart === null ? 'No restart is planned' : `Restarts at ${timeOf(restart)}`}
+        {runs.value === null
+          ? unread(runs.failed)
+          : restart === null
+            ? 'No restart is planned'
+            : `Restarts at ${timeOf(restart)}`}
       </Label>
-      <Disk at="top-[193px] right-0" name={other?.says ?? 'Media disk'} pool={other} />
+      <Disk
+        at="top-[193px] right-0"
+        name={other?.says ?? 'Media disk'}
+        pool={other}
+        failed={disks.failed}
+      />
     </div>
   )
 }
@@ -190,7 +202,9 @@ function Disk({
   at,
   name,
   pool,
+  failed,
 }: {
+  failed: boolean
   at: string
   name: string
   pool: { capacityPct: number; allocBytes: number; sizeBytes: number; health: string } | undefined
@@ -205,7 +219,7 @@ function Disk({
           : undefined
   return (
     <Label at={at} to={page('system', 'pools')} title={name} tone={tone}>
-      {pool === undefined ? 'Reading…' : amount(pool.allocBytes, pool.sizeBytes)}
+      {pool === undefined ? unread(failed) : amount(pool.allocBytes, pool.sizeBytes)}
       <Progress pct={pool?.capacityPct ?? null} tone={tone} className="mt-2.5" />
     </Label>
   )
@@ -213,33 +227,14 @@ function Disk({
 
 /* ── its pages, a line each ───────────────────────────────────────────── */
 
-/** A line that is still being read says nothing instead of a wrong thing. */
-const READING = <span className="text-faint">Reading…</span>
-
-function Line({
-  to,
-  icon,
-  name,
-  what,
-  value,
-}: {
-  to: NavigateOptions
-  icon: LucideIcon
-  name: string
-  what: ReactNode
-  value?: ReactNode
-}) {
-  return <Row to={to} face={<Face icon={icon} />} name={name} what={what} value={value} />
-}
-
 function HowItIs() {
-  const verdict = useVerdict().value
-  const waiting = useWaiting().value
+  const { value: verdict, failed: noVerdict } = useVerdict()
+  const { value: waiting, failed: noWaiting } = useWaiting()
   const updates = waiting?.things.find((w) => w.kind === 'updates')
   const restart = waiting?.things.some((w) => w.kind === 'restart') === true
   const hour = useLastHour()
   const errors = hour.value === null ? null : sum(hour.value.levels.error)
-  const net = useNetwork().value
+  const { value: net, failed: noNet } = useNetwork()
   const away = net?.hops.find((h) => h.up === false)
   const n = verdict?.home.concerns.length ?? 0
   return (
@@ -251,7 +246,7 @@ function HowItIs() {
           name="Health"
           what={
             verdict === null
-              ? READING
+              ? reading(noVerdict)
               : n === 0
                 ? `${num(verdict.services.length)} services watched`
                 : verdict.home.concerns.map((c) => c.name).join(', ')
@@ -275,7 +270,9 @@ function HowItIs() {
           icon={ArrowDownToLine}
           name="Updates"
           what={
-            waiting === null ? READING : (updates?.says ?? 'Everything is on its newest version')
+            waiting === null
+              ? reading(noWaiting)
+              : (updates?.says ?? 'Everything is on its newest version')
           }
           value={
             updates?.count != null ? (
@@ -304,7 +301,7 @@ function HowItIs() {
           name="Network"
           what={
             net === null
-              ? READING
+              ? reading(noNet)
               : net.line.down === null
                 ? 'The line was not measured'
                 : `${num(net.line.down)} Mbps down, ${num(net.line.up)} up`
@@ -326,12 +323,13 @@ const loudest = (n: number): string =>
   n === 0 ? 'No errors' : `Errors from ${num(n)} ${n === 1 ? 'service' : 'services'}`
 
 function WhatItDoes() {
-  const ai = useGateway().value
-  const backups = useBackups().value
+  const { value: ai, failed: noAi } = useGateway()
+  const { value: backups, failed: noBackups } = useBackups()
   const lag = Math.max(...(backups?.pairs ?? []).map((p) => p.targetAt ?? 0).map((t) => -t))
   const now = useNow(true) ?? Date.now()
-  const building = useBuilder().value
-  const runs = useRuns().value?.runs
+  const { value: building, failed: noBuilding } = useBuilder()
+  const every = useRuns()
+  const runs = every.value?.runs
   const running = runs?.filter((r) => r.state === 'running' || r.state === 'working').length
   const failed = runs?.filter((r) => r.state === 'failed' || r.state === 'restarting') ?? []
   return (
@@ -341,14 +339,22 @@ function WhatItDoes() {
           to={page('ai', 'providers')}
           icon={Sparkles}
           name="AI"
-          what={ai === null ? READING : `${num(ai.callers.filter((c) => c.live).length)} ask it`}
+          what={
+            ai === null ? reading(noAi) : `${num(ai.callers.filter((c) => c.live).length)} ask it`
+          }
           value={ai?.today == null ? undefined : `${num(ai.today.requests)} today`}
         />
         <Line
           to={page('system', 'pools')}
           icon={HardDrive}
           name="Storage"
-          what={backups === null ? READING : 'Copied to the second disk'}
+          what={
+            backups === null
+              ? reading(noBackups)
+              : lag === 0
+                ? 'A copy was never made'
+                : 'Copied to the second disk'
+          }
           value={Number.isFinite(lag) && lag !== 0 ? since(now / 1000 + lag) : undefined}
         />
         <Line
@@ -357,7 +363,7 @@ function WhatItDoes() {
           name="Builds"
           what={
             building === null
-              ? READING
+              ? reading(noBuilding)
               : building.length === 0
                 ? 'Nothing is building'
                 : `${building.map((b) => b.app).join(', ')} ${building.length === 1 ? 'is' : 'are'} building`
@@ -368,7 +374,7 @@ function WhatItDoes() {
           to={{ to: '/server/$page', params: { page: 'running' } }}
           icon={Layers}
           name="System"
-          what={running === undefined ? READING : `${num(running)} running`}
+          what={running === undefined ? reading(every.failed) : `${num(running)} running`}
           value={
             runs === undefined ? undefined : failed.length === 0 ? (
               'None failed'

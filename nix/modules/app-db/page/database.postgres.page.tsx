@@ -144,8 +144,8 @@ function PostgresView({ d }: { d: Postgres }) {
 }
 
 const GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1.6fr)_7rem_8rem_8rem_6rem]',
+  'grid items-center gap-x-4',
+  'grid-cols-[minmax(0,1fr)_6rem_6.5rem_6rem_4.5rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
 const MID = '@max-[40rem]/table:hidden'

@@ -174,7 +174,7 @@ export function BackupsView({ d }: { d: Backups }) {
         neighbours={[
           {
             source: { unit: 'syncoid-rpool-home.service' },
-            label: 'syncoid — home',
+            label: 'Your folders',
             role: 'the copy of your folders',
             note: 'Same schedule and the same flags. Both run --quiet, which drops syncoid’s progress-meter stage: the bundled pv aborts intermittently under headless piping and a crashed pv breaks the pipe and fails the whole replication.',
           },

@@ -17,6 +17,8 @@ const METHOD: Record<ProviderInstall['method'], string> = {
 export type LifecycleFacts = {
   /** The agent speaks install and power; null without a hello. */
   speaks: boolean | null
+  /** The computer has said anything at all since Daedalus started. */
+  reported: boolean
   /** The agent reported this provider at all (running or installed). */
   present: boolean
   running: boolean
@@ -30,28 +32,29 @@ export type Worded = { text: string; tone: 'warn' | null }
 
 /** The install line: how it was installed and for whom, or why that is not known. */
 export function installText(f: LifecycleFacts): Worded {
-  if (!f.present) return { text: 'none', tone: null }
-  if (f.speaks === false) return { text: 'not reported — its agent is too old', tone: 'warn' }
-  if (f.speaks === null) return { text: 'unknown — its agent has not said hello', tone: null }
+  if (!f.reported) return { text: 'Not known: it has not connected yet', tone: null }
+  if (!f.present) return { text: 'No', tone: null }
+  if (f.speaks === false) return { text: 'Not known: Daedalus on it is too old', tone: 'warn' }
+  if (f.speaks === null) return { text: 'Not known: it has not connected yet', tone: null }
   const i = f.install
-  if (i == null) return { text: 'not one the agent can manage', tone: 'warn' }
-  const scope =
-    i.scope === 'machine' ? 'per machine' : `per user${i.user === null ? '' : ` (${i.user})`}`
-  return { text: `${METHOD[i.method]} · ${scope}`, tone: null }
+  if (i == null) return { text: 'Not in a way Daedalus can manage', tone: 'warn' }
+  const scope = i.scope === 'machine' ? 'for everyone on it' : `for ${i.user ?? 'one person'}`
+  return { text: `${METHOD[i.method]}, ${scope}`, tone: null }
 }
 
 /** The process line: its pid, session and owner, or as much as is known. */
 export function processText(f: LifecycleFacts): string {
   if (f.pid != null) {
     return [
-      `pid ${String(f.pid)}`,
+      `Number ${String(f.pid)}`,
       ...(f.session == null ? [] : [`session ${String(f.session)}`]),
       ...(f.owner == null ? [] : [f.owner]),
-    ].join(' · ')
+    ].join(', ')
   }
-  if (f.running) return 'running · pid not reported'
-  if (!f.present) return 'none'
-  return 'not running'
+  if (f.running) return 'Running'
+  if (!f.reported) return 'Not known'
+  if (!f.present) return 'None'
+  return 'Not running'
 }
 
 /** The uninstall-by-hand notice belongs only to an agent that looked and found no record. */

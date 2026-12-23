@@ -108,7 +108,9 @@ function ReachRow({
           </Button>
         ) : (
           <span className={cn(CELL_QUIET, WIDE)}>
-            {owner === null ? 'Set in the app' : 'Stays home'}
+            {who.owner?.kind === 'app' && who.owner.id !== 'daedalus'
+              ? 'Set in the app'
+              : 'Stays home'}
           </span>
         )}
       </span>

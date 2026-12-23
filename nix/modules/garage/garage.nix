@@ -284,7 +284,7 @@ in
       };
     };
 
-    fleet.imageUpdates.garage.ceremony = "every app's files live in it, and a newer Garage cannot be downgraded once it has opened the store — the only way back from a bad bump is forward";
+    fleet.imageUpdates.garage.ceremony = "every app's files live in it, and it cannot go back once the new version has opened them, so if something breaks the only way out is a newer version";
 
     fleet.statePaths = {
       "${root}" = { };

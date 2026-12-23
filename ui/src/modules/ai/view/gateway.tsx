@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Find, useCut } from '../../../components/cut'
-import { Section } from '../../../components/viz'
+import { PageState } from '../../../components/parts'
+import { Dot, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
 import type { GatewayData } from '../data/gateway'
@@ -37,6 +38,16 @@ const MID = '@max-[38rem]/table:hidden'
 export function GatewayView({ data }: { data: GatewayData }) {
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot state={data.configured && data.routing.error === null ? 'ok' : 'off'} />
+          {!data.configured
+            ? 'Not set up'
+            : data.routing.error !== null
+              ? 'It could not be asked now'
+              : `Answers, ${num(data.routing.routes.length)} models to ask`}
+        </span>
+      </PageState>
       <LitellmView data={data} />
       {data.configured && <Models data={data} />}
     </>

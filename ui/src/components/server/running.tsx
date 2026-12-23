@@ -81,8 +81,8 @@ export function Running() {
           onChange={setKind}
           options={RUN_FILTERS.map((f) => ({
             ...f,
-            count: runs.filter((r) => isRun(r, f.value)).length,
-          })).filter((f) => f.value === 'all' || f.count > 0)}
+            count: value === null ? undefined : runs.filter((r) => isRun(r, f.value)).length,
+          })).filter((f) => f.value === 'all' || (f.count ?? 0) > 0)}
         />
         <Find value={q} onChange={setQ} />
       </div>

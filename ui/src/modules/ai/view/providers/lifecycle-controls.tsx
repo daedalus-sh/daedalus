@@ -94,7 +94,7 @@ function PowerButton({ m }: { m: ProviderMachine }) {
       {error !== null && <span className="text-note text-danger-ink">{error}</span>}
       {m.asked?.wanted != null && error === null && (
         <span className="text-note text-muted-foreground">
-          kept {m.asked.wanted === 'start' ? 'running' : 'stopped'}
+          {m.asked.wanted === 'start' ? 'Kept running' : 'Kept stopped'}
         </span>
       )}
     </span>
@@ -111,10 +111,7 @@ function AlwaysOn({ m }: { m: ProviderMachine }) {
       <Toggle
         checked={on}
         label="Start on its own"
-        hint={
-          error ??
-          (m.os === 'windows' ? 'with the user’s logon, from the tray' : 'with the machine’s boot')
-        }
+        hint={error ?? (m.os === 'windows' ? 'When someone signs in' : 'When the computer starts')}
         disabled={busy}
         onChange={(v) => {
           show(v)
@@ -138,14 +135,14 @@ function InstallControl({ m }: { m: ProviderMachine }) {
   const phase = m.managed?.lifecycle?.phase
 
   if (latest === null) {
-    return <p className={EMPTY}>No release of {m.kindName} to offer: GitHub did not answer.</p>
+    return <p className={EMPTY}>GitHub did not say which version of {m.kindName} is the newest.</p>
   }
   if (busy || underWay(phase)) {
     return (
       <div className={RESTART}>
         <p className={RESTART_STATE}>
           Installing <span className={MONO}>{m.managed?.lifecycle?.version ?? `v${latest}`}</span>
-          {m.managed?.lifecycle != null && ` — ${m.managed.lifecycle.message}`}
+          {m.managed?.lifecycle != null && `. ${m.managed.lifecycle.message}`}
         </p>
       </div>
     )
@@ -158,8 +155,8 @@ function InstallControl({ m }: { m: ProviderMachine }) {
       {installed && (
         <p className="m-0 text-ui text-subdued">
           {behind === 0
-            ? 'This is the newest release.'
-            : `v${latest} is out — ${String(behind)} release${behind === 1 ? '' : 's'} newer than ${m.version ?? 'what runs'}.`}
+            ? 'This is the newest version.'
+            : `v${latest} is ready, ${String(behind)} ${behind === 1 ? 'version' : 'versions'} newer.`}
         </p>
       )}
       {installed && behind > 0 && <Notes installed={m.version} />}
@@ -167,11 +164,12 @@ function InstallControl({ m }: { m: ProviderMachine }) {
       {offer &&
         (armed ? (
           <ArmedConfirm
+            className="flex flex-col items-start gap-3"
             variant="default"
             cost={
               installed
-                ? `The server stops for the install — a minute or two — and every loaded model is put down. The agent checks the new version answers and rolls back to ${m.version ?? 'the current one'} if it does not.`
-                : `Downloads v${latest} from Lemonade’s GitHub releases and installs it for this machine’s user, then starts it.`
+                ? `It stops for a minute or two and its models with it. If the new version does not answer, ${m.version ?? 'the one it has'} comes back.`
+                : `Takes v${latest} from GitHub, installs it on that computer and starts it.`
             }
             confirm={verb}
             onConfirm={() => {
@@ -217,7 +215,7 @@ function Notes({ installed }: { installed: string | null }) {
       }}
     >
       <summary className="cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']">
-        Release notes
+        What changed
       </summary>
       <div className="mt-2">
         {notes?.error != null ? (
@@ -232,7 +230,7 @@ function Notes({ installed }: { installed: string | null }) {
             <ReleaseNotes
               releases={notes.data.releases}
               running={notes.data.installed}
-              empty={notes.data.note ?? 'no published notes'}
+              empty={notes.data.note ?? 'Nothing was written about it'}
             />
           </>
         )}

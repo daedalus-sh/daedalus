@@ -554,7 +554,7 @@ in
     # including daedalus's own — so the page that starts the update is behind
     # the thing being restarted, and a failure looks like the dashboard dying
     # rather than like a rebuild rolling back.
-    fleet.imageUpdates.traefik.ceremony = "fronts every published hostname, including this page — a bad switch reads as the dashboard going down";
+    fleet.imageUpdates.traefik.ceremony = "every address goes through it, this page's too, so if something breaks this page stops answering as well";
 
     virtualisation.oci-containers.containers = proofContainers // {
       traefik = mkRootlessContainer {

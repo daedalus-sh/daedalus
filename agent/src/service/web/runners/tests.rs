@@ -404,7 +404,7 @@ fn a_runner_the_machine_forgot_ends_after_the_grace() {
     pass(&mut w, &mut slot).unwrap();
     assert_eq!(
         w.runners["lost"]["outcome"],
-        json!("the machine has no record of it")
+        json!("the computer has no record of it")
     );
     assert_eq!(w.calls, ["pins", "remove o/a 77"]);
 

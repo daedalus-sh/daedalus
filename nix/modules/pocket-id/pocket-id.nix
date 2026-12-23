@@ -144,7 +144,7 @@ in
         # reverted the whole batch, and pocket-id could not go back — every
         # login lost over an unrelated container. Ceremony is about never
         # letting it ride in a batch whose revert it cannot survive.
-        fleet.imageUpdates.pocket-id.ceremony = "every login on the box rides it, and a downgrade is refused: a newer pocket-id migrates the database on first start, so the updater cannot revert this one — the only way back is forward";
+        fleet.imageUpdates.pocket-id.ceremony = "every sign-in goes through it, and it cannot go back: the new version changes the database the first time it starts, so if something breaks the only way out is a newer version";
 
         # Unwedges the scheduler's expired-data cleanup, which self-blocks on
         # a stale marker encoding — see assets/repair-cleanup-marker.sql for

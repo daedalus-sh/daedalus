@@ -194,8 +194,8 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {groups.length > 0 && (
             <p className={FOOT}>
               {m.manageable
-                ? 'One model of each kind is resident at a time, so picking a different one means putting the current one down. Switch does both in order, because a pinned model is exempt from eviction and the incoming load is refused if the slot is not freed first. Figures survive an eviction, so a model you have not run today still shows what it managed last time — but not a restart of the provider, which is where they are counted. A figure that is still zero is left blank.'
-                : 'This provider serves one model and holds it for its lifetime; there is no slot to change.'}
+                ? 'One model of each kind is ready at a time. Switch puts the ready one down first and then loads the other, also when it is kept ready. The figures are from the last time a model ran, and start again when the program does. Nothing counted is left blank.'
+                : 'It has one model, always ready.'}
             </p>
           )}
         </>

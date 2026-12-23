@@ -212,12 +212,7 @@ function SettingsPage() {
 
 /** Two of these tabs are pages of the Server place, with its head and its width. */
 function Head({ page, children }: { page: string; children: ReactNode }) {
-  if (placeOf(page)[0].id === 'server')
-    return (
-      <ServerPage page={page} parts={false}>
-        {children}
-      </ServerPage>
-    )
+  if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{children}</ServerPage>
   return (
     <>
       <PlaceHead page={page} />
