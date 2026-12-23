@@ -30,7 +30,7 @@ export function Details({
   return (
     <section
       data-place={place}
-      className="grid min-w-0 scroll-mt-6 gap-x-10 gap-y-3 border-border border-t py-6 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)]"
+      className="grid min-w-0 scroll-mt-6 gap-x-10 gap-y-3 border-border border-t py-6 first-of-type:border-t-0 first-of-type:pt-0 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)]"
     >
       <header className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 @min-[48rem]/page:flex-col @min-[48rem]/page:justify-start">
         <h2 className="m-0 text-detail">{title}</h2>
@@ -54,7 +54,7 @@ export function Lines({ rows }: { rows: LineRow[] }) {
           className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-0.5 border-border border-b py-2.5 first:pt-0.5 last:border-b-0"
         >
           <dt className="text-body font-semibold">{r.k}</dt>
-          <dd className="m-0 ml-auto min-w-0 text-right text-body text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+          <dd className="m-0 min-w-0 text-body text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
             {r.v}
           </dd>
           {r.sub !== undefined && (

@@ -1,8 +1,10 @@
 import { Ago } from '../../../../components/ago'
 import { OutIcon } from '../../../../components/out-icon'
-import { Board, Chip, Facts, Measures } from '../../../../components/viz'
+import { Board, Chip } from '../../../../components/viz'
+import { cn } from '../../../../lib/cn'
 import type { MacRelease } from '../../../../lib/dashboard/macos-releases'
 import { bytes, DASH, num } from '../../../../lib/format'
+import { Facts, Measures } from './facts'
 import type { NodeMacosFacts } from './macos'
 import { CAPTION, EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
 
@@ -181,8 +183,12 @@ export function Panel2({ f }: { f: NodeMacosFacts }) {
               {p.severity !== null && <Chip tone="warn">{p.severity}</Chip>}
               <span className={ROW_MAIN}>{p.title}</span>
               <span className={ROW_SIDE}>
-                {p.size_bytes !== null && `${bytes(p.size_bytes)}`}
-                {p.restart === true ? 'restarts' : p.restart === false ? 'no restart' : ''}
+                {[
+                  p.size_bytes === null ? null : bytes(p.size_bytes),
+                  p.restart === null ? null : p.restart ? 'restarts' : 'no restart',
+                ]
+                  .filter((x) => x !== null)
+                  .join(', ')}
               </span>
             </li>
           ))}
@@ -255,7 +261,7 @@ export function ReleaseRow({
   const more = r.notes.length - sections.length
   return (
     <li className={`${ROW} flex-wrap`}>
-      <span className={`${ROW_MAIN} flex min-w-0 flex-col gap-1 whitespace-normal`}>
+      <div className={`${ROW_MAIN} flex min-w-0 flex-col gap-1 whitespace-normal`}>
         <span className="flex flex-wrap items-center gap-2">
           <span>
             {label} <span className={MONO}>{r.version}</span>
@@ -276,36 +282,39 @@ export function ReleaseRow({
             {bare ?? 'Apple published no developer notes for this version'}
           </span>
         ) : (
-          <span className="flex flex-col gap-0.5 text-note text-muted-foreground">
+          <details className="text-ui font-normal text-muted-foreground">
+            <summary className="cursor-pointer py-1 hover:text-foreground max-rail:py-3">
+              What changed
+            </summary>
             {sections.map((s) => (
-              <span key={`${s.area}/${s.kind}`}>
-                <span className="text-foreground">
+              <p key={`${s.area}/${s.kind}`} className="m-0 mt-1.5">
+                <span className="font-semibold text-foreground">
                   {s.area}
-                  {s.kind !== 'Notes' && ` · ${s.kind.toLowerCase()}`}:
+                  {s.kind !== 'Notes' && `, ${s.kind.toLowerCase()}`}:
                 </span>{' '}
                 {s.items.slice(0, SHOW_ITEMS).join(' ')}
                 {s.items.length > SHOW_ITEMS && (
                   <span className={NOTE}> +{num(s.items.length - SHOW_ITEMS)}</span>
                 )}
-              </span>
+              </p>
             ))}
             {more > 0 && (
-              <span className={NOTE}>
+              <p className={cn(NOTE, 'm-0 mt-1.5')}>
                 and {num(more)} more {more === 1 ? 'area' : 'areas'} in the full notes
-              </span>
+              </p>
             )}
-          </span>
+          </details>
         )}
-      </span>
-      <span className={`${ROW_SIDE} flex flex-col items-end gap-0.5`}>
+      </div>
+      <span className="flex flex-none gap-4 text-ui">
         {r.notesUrl !== null && (
           <a href={r.notesUrl} target="_blank" rel="noreferrer">
-            release notes <OutIcon />
+            Release notes <OutIcon />
           </a>
         )}
         {r.securityUrl !== null && (
           <a href={r.securityUrl} target="_blank" rel="noreferrer">
-            security content <OutIcon />
+            Security content <OutIcon />
           </a>
         )}
       </span>

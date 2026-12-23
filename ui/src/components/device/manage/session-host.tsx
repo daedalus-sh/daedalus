@@ -7,9 +7,12 @@ import { fetchSessionHostFn, restartSessionHostFn } from '../../../server/nodes'
 import { ArmedConfirm } from '../../armed-confirm'
 import { useRootAction } from '../../root-action'
 import { ASIDE, ERROR_NOTE, INSET, Line, Mono, NOTE_SHOWN } from '../../settings/shared'
+import { plain } from '../../this-computer/words'
 import { Button } from '../../ui/button'
 import { useArmed } from '../../use-armed'
 import { Chip } from '../../viz'
+import { State } from '../overview'
+import { dotOf } from '../runs'
 
 // The session host on one line (host/session-host.ts): how it stands, which
 // build runs, the terminals it holds and the machines connected, and the
@@ -24,7 +27,7 @@ export function SessionHost({ line }: { line: SessionHostLine }) {
   return (
     <span className="inline-flex flex-col items-start gap-1">
       <Line>
-        <Chip tone={line.tone}>{line.chip}</Chip>
+        <State dot={dotOf(line.tone)}>{plain(line.chip)}</State>
         {line.restartPending && <Chip tone="warn">A new version waits for a restart</Chip>}
         {line.version !== null && <Mono>{line.version}</Mono>}
         {line.facts.length > 0 && <span className={ASIDE}>{line.facts.join(', ')}</span>}

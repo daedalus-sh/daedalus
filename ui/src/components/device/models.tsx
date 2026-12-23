@@ -71,10 +71,12 @@ function ModelRow({
           <Mono>{m.id}</Mono>
         </span>
         <span className={ASIDE}>
-          {m.loaded ? 'loaded · ' : ''}
-          {m.downloaded ? '' : 'not downloaded · '}
-          {m.labels.join(', ') || 'no labels'}
-          {m.sizeGb !== null && ` · ${String(m.sizeGb)} GB`}
+          {[
+            ...(m.loaded ? ['loaded'] : []),
+            ...(m.downloaded ? [] : ['not downloaded']),
+            ...(m.labels.length === 0 ? ['no labels'] : m.labels),
+            ...(m.sizeGb === null ? [] : [`${String(m.sizeGb)} GB`]),
+          ].join(', ')}
         </span>
       </span>
       <Picker

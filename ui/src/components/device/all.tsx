@@ -5,6 +5,7 @@ import { accessoryOf } from '../../lib/agent/accessory'
 import { newer, updateAllOf } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
 import { num, pct } from '../../lib/format'
+import { SERVER_PARTS } from '../../lib/hardware/catalog'
 import { PLACES } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveNodePolicyFn } from '../../server/nodes'
@@ -30,7 +31,7 @@ function state(n: NodeRow, own: string | null): { dot: DotState; words: ReactNod
     dot: 'off',
     words: (
       <>
-        {n.light ? 'Seen' : 'Asleep, seen'} <Ago at={n.lastSeenAt} />
+        Seen <Ago at={n.lastSeenAt} />
       </>
     ),
   }
@@ -55,7 +56,7 @@ export function Devices({
       aria-label="Devices"
     >
       <Tile to={server.to} name="Server" dot="ok" words="On">
-        <DevicePhoto os="linux" className="h-full w-full" />
+        <DevicePhoto os="linux" hardware={{ case: SERVER_PARTS.case }} className="h-full w-full" />
       </Tile>
       {mine.map((n) => {
         const watch = accessoryOf(n)

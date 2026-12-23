@@ -1,10 +1,11 @@
 import { Ago } from '../../../../components/ago'
 import { PART, PART_DETAIL, PART_ID, PART_NAME } from '../../../../components/part'
-import { Board, BoardGrid, Chip, Facts } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import type { Browser } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { DASH, num } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
+import { Facts } from './facts'
 import { CAPTION, EMPTY, MONO, NOTE } from './shared'
 
 /* ── Chromium ─────────────────────────────────────────────────────────── */

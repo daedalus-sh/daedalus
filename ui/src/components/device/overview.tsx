@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Session } from '../../host/controller/generated'
+import type { Disk, Session } from '../../host/controller/generated'
 import type { DevicePart, DeviceTab } from '../../lib/devices'
 import { bytes, duration, num, pct, rate } from '../../lib/format'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
@@ -11,7 +11,7 @@ import { gameWords, linkWords, tunnelWords } from '../this-computer/words'
 import { Dot, type DotState, Progress, Section, Trend } from '../viz'
 import { Code, Face, type LineRow, Lines, Nothing, OpenRow } from './kit'
 import { isLive } from './runs'
-import type { View } from './view'
+import { disksOf, type View } from './view'
 
 /** A computer's first page: what works on it now, how full it is, and how it is connected. */
 export function Overview({ v }: { v: View }) {
@@ -177,6 +177,14 @@ function Level({
   )
 }
 
+/** What is not free: on a Mac the used figure is of one part of the disk alone. */
+const fullness = (d: Disk): number | null =>
+  d.free_bytes === null
+    ? shareOf(d.used_bytes, d.total_bytes)
+    : d.total_bytes === null
+      ? null
+      : (1 - d.free_bytes / d.total_bytes) * 100
+
 const shareOf = (used: number | null, of: number | null): number | null =>
   used === null || of === null || of === 0 ? null : (used / of) * 100
 
@@ -184,16 +192,14 @@ const shareOf = (used: number | null, of: number | null): number | null =>
 function RightNow({ v, to }: { v: View; to: To }) {
   const t = v.d.telemetry
   if (t === null) return null
-  const disks = [...t.disks]
-    .filter((x) => x.total_bytes !== null && x.total_bytes > 0)
-    .sort(
-      (a, b) =>
-        (shareOf(b.used_bytes, b.total_bytes) ?? 0) - (shareOf(a.used_bytes, a.total_bytes) ?? 0),
-    )
+  const disks = disksOf(t).sort((a, b) => (fullness(b) ?? 0) - (fullness(a) ?? 0))
   const disk = disks[0]
   const b = t.battery
   return (
-    <Section title="Right now" place="device/overview#Right now">
+    <Section
+      title={v.here === null && v.d.node.connected === false ? 'When last seen' : 'Right now'}
+      place="device/overview#Right now"
+    >
       <ul className="m-0 list-none p-0">
         <Level
           name="Processor"
@@ -210,8 +216,8 @@ function RightNow({ v, to }: { v: View; to: To }) {
         {disk !== undefined && (
           <Level
             name={disks.length === 1 ? 'Storage' : (disk.name ?? disk.mount)}
-            value={`${bytes(disk.free_bytes)} free`}
-            share={shareOf(disk.used_bytes, disk.total_bytes)}
+            value={`${bytes(disk.free_bytes)} free of ${bytes(disk.total_bytes)}`}
+            share={fullness(disk)}
             to={to('machine', 'storage')}
           />
         )}
@@ -236,7 +242,8 @@ export function Connection({ v }: { v: View }) {
   const { node: n, status: s } = d
   const l = s?.controller ?? null
   const words = here === null ? null : linkWords(here.c)
-  const tunnel = l?.tunnel ?? null
+  // Away, what it last said of its way home is no longer so.
+  const tunnel = here === null && n.connected !== true ? null : (l?.tunnel ?? null)
   const state: ReactNode =
     words !== null ? (
       <State dot={DOT[words.tone] ?? 'off'}>{words.title}</State>
@@ -262,7 +269,9 @@ export function Connection({ v }: { v: View }) {
             v: <State dot={DOT[tunnelWords(tunnel)[0]] ?? 'off'}>{tunnelWords(tunnel)[1]}</State>,
           },
         ]),
-    ...(s?.os_uptime_secs == null ? [] : [{ k: 'Running for', v: duration(s.os_uptime_secs) }]),
+    ...(s?.os_uptime_secs == null || (here === null && n.connected !== true)
+      ? []
+      : [{ k: 'Running for', v: duration(s.os_uptime_secs) }]),
   ]
   return (
     <Section title="Connection" place="device/overview#Connection">

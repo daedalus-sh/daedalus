@@ -95,13 +95,17 @@ export function AliasRow({
   return (
     <li className="border-border border-t py-3.5 first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-rail:basis-full">
           <p className="m-0 break-all text-body font-semibold">{view.alias}</p>
           <p className="m-0 text-ui text-muted-foreground">
-            {by === null ? `${String(view.offers.length)} could` : targetWords(by, names)}
+            {by === null
+              ? `${String(view.offers.length)} model${view.offers.length === 1 ? '' : 's'} could answer`
+              : targetWords(by, names)}
           </p>
         </div>
-        <State dot={STATE[state].dot}>{STATE[state].words}</State>
+        <span className="max-rail:flex-1">
+          <State dot={STATE[state].dot}>{STATE[state].words}</State>
+        </span>
         <Button
           size="sm"
           variant="ghost"

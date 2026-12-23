@@ -14,13 +14,14 @@ import {
   PartPhoto,
 } from '../../../../components/part'
 import { deviceTo } from '../../../../components/shell/open'
-import { Board, Facts, Measures } from '../../../../components/viz'
+import { Board } from '../../../../components/viz'
 import type { Telemetry } from '../../../../host/controller/generated'
 import { cn } from '../../../../lib/cn'
 import { bytes, DASH, num, pct, shortVendor, temp } from '../../../../lib/format'
 import { type ChosenKind, type Part, partMatching } from '../../../../lib/hardware/catalog'
 import type { NodeRow } from '../../../../lib/repo/nodes'
 import type { BuildFacts } from './build'
+import { Facts, Measures } from './facts'
 import { EMPTY, LIST, loadTone, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE, SUB } from './shared'
 
 export function GraphicsPanel({ f }: { f: BuildFacts }) {
@@ -198,7 +199,11 @@ export function MemoryFacts({
           { k: 'Type', v: first?.kind ?? DASH },
           { k: 'Speed', v: first?.speed_mts == null ? DASH : `${num(first.speed_mts)} MT/s` },
           { k: 'Maker', v: first?.manufacturer ?? DASH },
-          { k: 'Part', v: <span className={MONO}>{first?.part_number ?? DASH}</span> },
+          {
+            k: 'Part',
+            v:
+              first?.part_number == null ? DASH : <span className={MONO}>{first.part_number}</span>,
+          },
           { k: 'Ceiling', v: soldered ? 'as bought' : bytes(m.max_capacity_bytes) },
         ]}
       />

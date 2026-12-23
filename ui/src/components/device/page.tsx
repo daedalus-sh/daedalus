@@ -19,7 +19,7 @@ import { linkWords, phoneWords } from '../this-computer/words'
 import { Button } from '../ui/button'
 import { Dot } from '../viz'
 import { Nothing } from './kit'
-import { factsOf, LightPage } from './light'
+import { factsOf, LightPage, systemOf } from './light'
 import { Overview } from './overview'
 import { OwnPhone, useThisPhone } from './own-phone'
 import { DevicePhoto } from './photo'
@@ -123,7 +123,9 @@ export function FromServer({
       <Frame
         at={at}
         state={lightStanding(d)}
-        facts={[f?.model, f?.osVersion].filter((x): x is string => x != null)}
+        facts={[f?.model, f?.osVersion == null ? null : `${systemOf(n.os)} ${f.osVersion}`].filter(
+          (x): x is string => x != null,
+        )}
         photo={photoFrom(d)}
       >
         <LightPage d={d} tab={tab} />

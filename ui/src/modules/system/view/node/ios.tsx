@@ -1,9 +1,10 @@
 import { Ago } from '../../../../components/ago'
-import { Board, BoardGrid, Chip, Facts, Measures } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import { lightKind } from '../../../../lib/agent/light'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { DASH, num } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
+import { Facts, Measures } from './facts'
 import { ReleaseRow } from './macos-boards'
 import { CAPTION, EMPTY, LIST, lightOsName, MONO, NOTE } from './shared'
 

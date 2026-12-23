@@ -1,10 +1,11 @@
 import { Ago } from '../../../../components/ago'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
-import { Board, BoardGrid, Chip, Facts, Measures } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import type { App, Telemetry } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num, pct } from '../../../../lib/format'
 import { partMatching } from '../../../../lib/hardware/catalog'
+import { Facts, Measures } from './facts'
 import { EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
 
 /* ── Graphics ─────────────────────────────────────────────────────────── */

@@ -4,7 +4,7 @@ import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../co
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../../components/table'
 import { TableSection } from '../../../../components/table-section'
 import { MONO_FACE } from '../../../../components/tokens'
-import { Board, BoardGrid, Chip, Facts, Measures } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { BoardInfo } from '../../../../lib/dashboard/board-info'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
@@ -12,6 +12,7 @@ import { bytes, DASH, num, shortVendor } from '../../../../lib/format'
 import { partMatching } from '../../../../lib/hardware/catalog'
 import { gigabyteRevision } from '../../../../lib/hardware/gigabyte'
 import type { Tone } from '../../../../lib/tone'
+import { Facts, Measures } from './facts'
 import { CAPTION, EMPTY, MONO, NOTE } from './shared'
 
 /* ── Motherboard ──────────────────────────────────────────────────────── */
@@ -101,7 +102,7 @@ function TheBoardBoard({ f }: { f: BoardFacts }) {
           <strong className={PART_NAME}>{info.model ?? DASH}</strong>
           <span className={PART_DETAIL}>
             {shortVendor(info.vendor)}
-            {info.form !== null && ` · ${info.form}`}
+            {info.form !== null && `, ${info.form}`}
           </span>
         </div>
       </div>

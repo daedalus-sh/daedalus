@@ -1,10 +1,11 @@
 import { Ago } from '../../../../components/ago'
 import { OutIcon } from '../../../../components/out-icon'
-import { Board, BoardGrid, Chip, Facts } from '../../../../components/viz'
+import { Board, BoardGrid, Chip } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
+import { Facts } from './facts'
 import { CAPTION, EMPTY, LIST, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE } from './shared'
 
 /* ── Updates ──────────────────────────────────────────────────────────── */
@@ -158,8 +159,12 @@ function Panel({ f }: { f: NodeUpdatesFacts }) {
                       {', '}
                     </>
                   )}
-                  {p.size_bytes !== null && `${bytes(p.size_bytes)} · `}
-                  {p.restart === true ? 'restarts' : p.restart === false ? 'no restart' : ''}
+                  {[
+                    p.size_bytes === null ? null : bytes(p.size_bytes),
+                    p.restart === null ? null : p.restart ? 'restarts' : 'no restart',
+                  ]
+                    .filter((x) => x !== null)
+                    .join(', ')}
                 </span>
               </li>
             )

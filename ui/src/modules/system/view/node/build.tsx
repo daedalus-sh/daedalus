@@ -1,9 +1,10 @@
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
-import { Board, BoardGrid, Facts, Measures } from '../../../../components/viz'
+import { Board, BoardGrid } from '../../../../components/viz'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { cpuName, DASH, num, pct, shortVendor, temp } from '../../../../lib/format'
 import { partById, partMatching } from '../../../../lib/hardware/catalog'
 import { CasePanel, ChosenBoard, GraphicsPanel, MemoryFacts, PowerPanel } from './build-panels'
+import { Facts, Measures } from './facts'
 import { MONO, NOTE } from './shared'
 
 /* ── Build ────────────────────────────────────────────────────────────── */
@@ -125,11 +126,7 @@ function BoardPanel({ f }: { f: BuildFacts }) {
 function ProcessorPanel({ f }: { f: BuildFacts }) {
   const { status, t, cpuPart } = f
   return (
-    <Board
-      title="Processor"
-      span={4}
-      aside={<span className={NOTE}>{temp(t.cpu.temperature_c)}</span>}
-    >
+    <Board title="Processor" span={4}>
       <div className={PART}>
         {cpuPart !== null && <PartPhoto part={cpuPart} />}
         <div className={PART_ID}>

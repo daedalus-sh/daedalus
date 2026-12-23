@@ -74,6 +74,10 @@ export function liveData(here: Here, server: NodeSystemData | null): NodeSystemD
   }
 }
 
+/** Under this it is a part of the system or a picture of a disk, not somewhere to keep things. */
+const SMALL = 10e9
+export const disksOf = (t: Telemetry) => t.disks.filter((x) => (x.total_bytes ?? 0) >= SMALL)
+
 export type Standing = { dot: DotState; words: string; sub?: string }
 
 /** How the computer is, in one sentence: the thing to act on first. */
@@ -84,7 +88,7 @@ export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
     return { dot: 'off', words: 'Nobody can say how it is now' }
   if (s === null || (n.connected === false && here === null))
     return { dot: 'off', words: `Asleep or off, last seen ${since(n.lastSeenAgo)}` }
-  const full = t?.disks.find((x) => {
+  const full = (t === null ? [] : disksOf(t)).find((x) => {
     const total = x.total_bytes
     return total !== null && total > 0 && x.free_bytes !== null && x.free_bytes / total < 0.1
   })

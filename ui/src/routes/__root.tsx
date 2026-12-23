@@ -26,7 +26,8 @@ const FRAME_MS = 400
 
 /** The frame with nothing of the server's in it. `filled`: whether that came after all. */
 const bare = (filled: Promise<boolean>) => ({
-  theme: DEFAULT_THEME,
+  // As the computer or the phone is: the server's choice is not known.
+  theme: { ...DEFAULT_THEME, scheme: 'system' as const },
   site: UNBOUND_SITE,
   modules: [],
   missing: [] as string[],

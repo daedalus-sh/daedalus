@@ -22,7 +22,7 @@ import { claudeSessionFn, fetchClaudeActionFn } from '../../../server/claude'
 import { ARM_MS } from '../../armed-confirm'
 import { TABLE, TableGroup } from '../../table'
 import { TableSection } from '../../table-section'
-import { CAPTION, EMPTY, FOOT, MONO } from '../../tokens'
+import { CAPTION, EMPTY } from '../../tokens'
 import { useArmedKey } from '../../use-armed'
 import { useVerbRequest } from '../../verb-request'
 import { CycleSessionsControl } from '../controls/cycle-sessions'
@@ -91,25 +91,21 @@ export function RosterBoard({
     // on the page, and the rows run edge to edge inside it.
     <TableSection
       className="mt-6"
-      title="Session roster"
-      aside={missing !== null && rows.length === 0 ? 'no roster yet' : populationLine(rows)}
+      title="Sessions"
+      aside={missing !== null && rows.length === 0 ? 'Not read yet' : populationLine(rows)}
     >
       {/* Without a roster the connected sessions (from the report) are still
           drawn; what is missing is the rest — transcripts, agents, verbs. */}
       {missing !== null && (
         <p className={EMPTY}>
-          No roster yet: {missing}. The connected sessions below come from the Remote Control
-          report; the transcripts, the background agents and their verbs appear once the agent
-          reports a roster, within a minute of it starting.
+          Not everything was read: {missing}. What can go on, and stopping or resuming, come back
+          with the next report.
         </p>
       )}
       {rows.length === 0 ? (
         missing === null && (
           <p className={EMPTY}>
-            No sessions, no transcripts and no agents. Nothing is connected — the server is still
-            listening, and a session appears here within a minute of being started from claude.ai or
-            the app — and there is nothing on disk to resume either, or nobody has ever run{' '}
-            <span className={MONO}>claude</span> as this user.
+            No sessions. Start one from claude.ai or the app, and it is here within a minute.
           </p>
         )
       ) : (
@@ -120,7 +116,7 @@ export function RosterBoard({
             (i === 0 || shown[i - 1]?.state !== r.state) && (
               <TableGroup
                 key={`g-${r.state}`}
-                title={`${STATE_GROUP[r.state].title} · ${num(counts[r.state])}`}
+                title={`${STATE_GROUP[r.state].title} ${num(counts[r.state])}`}
                 note={STATE_GROUP[r.state].note}
                 // On a phone the explanation stacks under the title instead of
                 // wrapping the title itself into three lines.
@@ -155,14 +151,13 @@ export function RosterBoard({
 
       {rows.length > shown.length && (
         <p className={CAPTION}>
-          {num(rows.length - shown.length)} older transcript
-          {rows.length - shown.length === 1 ? '' : 's'} not listed, of{' '}
-          {num(roster?.transcript_total ?? 0)} on disk.
+          And {num(rows.length - shown.length)} older, of {num(roster?.transcript_total ?? 0)} kept
+          there.
           {(roster?.empty_count ?? 0) > 0 && (
             <>
               {' '}
-              {num(roster?.empty_count ?? 0)} more {roster?.empty_count === 1 ? 'is' : 'are'} empty
-              — opened and never spoken to, so there is nothing in them to resume.
+              {num(roster?.empty_count ?? 0)} {roster?.empty_count === 1 ? 'was' : 'were'} opened
+              and never used.
             </>
           )}
         </p>
@@ -174,35 +169,14 @@ export function RosterBoard({
 
       {stale > 0 && (
         <p className={CAPTION}>
-          {num(stale)} session {stale === 1 ? 'file' : 'files'} in{' '}
-          <span className={MONO}>~/.claude/sessions</span> with no process behind{' '}
-          {stale === 1 ? 'it' : 'them'} — left by a session that exited uncleanly. Not an error;
-          worth watching only if it grows.
+          {num(stale)} {stale === 1 ? 'session' : 'sessions'} ended without a goodbye. Watch it only
+          if it grows.
         </p>
       )}
 
       {errors.length > 0 && (
-        <p className={CAPTION}>The agent could not read everything: {errors.join('; ')}.</p>
+        <p className={CAPTION}>Not everything could be read: {errors.join('; ')}.</p>
       )}
-
-      {/* ONE paragraph, deliberately: the board says the rest by itself (the
-          chips and buttons are the populations and their verbs, an armed row
-          states its cost), and the reasoning lives where the behaviour is —
-          lib/claude-roster.ts (the two sources, the pid rule, the four verbs),
-          lib/claude-meta.ts (the counts, the prompt, why a zero never prints),
-          agent/src/claude/sessions/ (the selector and its guards). What
-          stays here is the one thing a reader would otherwise get WRONG, and
-          the one limit on what the board is able to claim. */}
-      <p className={FOOT}>
-        <b>Resume continues the session it names.</b>{' '}
-        <span className={MONO}>claude --resume &lt;id&gt;</span> keeps that id and appends to that
-        same transcript — measured on CLI 2.1.260, at the console and under{' '}
-        <span className={MONO}>--remote-control</span>. Branching is the opt-in,{' '}
-        <span className={MONO}>--fork-session</span>, and nothing on this page passes it. Nothing
-        writes an end-of-session marker either, so a transcript with no process behind it is all
-        this board can honestly say: <b>resumable</b> means there is something to pick up, not that
-        it finished.
-      </p>
     </TableSection>
   )
 }
@@ -217,18 +191,18 @@ export function RosterBoard({
    are different things, which is easiest to see when only the present ones
    are named. */
 function populationLine(rows: RosterEntry[]): string {
-  if (rows.length === 0) return 'nothing connected, nothing on disk'
+  if (rows.length === 0) return 'None'
   const counts = countByState(rows)
   return (
     [
       [counts.alive, 'connected'],
       [counts.background, 'background'],
-      [counts.dormant, 'dormant'],
+      [counts.dormant, 'left behind'],
       [counts.orphan, 'no transcript'],
-      [counts.resumable, 'resumable'],
+      [counts.resumable, 'can go on'],
     ] as const
   )
     .filter(([k]) => k > 0)
     .map(([k, word]) => `${num(k)} ${word}`)
-    .join(' · ')
+    .join(', ')
 }

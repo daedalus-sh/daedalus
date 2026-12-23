@@ -72,6 +72,8 @@ export function Link({ v: { d, here } }: { v: View }) {
   const s = d.status
   const l = s?.controller ?? null
   const n = d.node
+  // Away, what it last said of its connection is no longer so.
+  const now = here !== null || n.connected === true
   const t = l?.tunnel ?? null
   const words = here === null ? null : linkWords(here.c)
   const refused = [
@@ -103,7 +105,7 @@ export function Link({ v: { d, here } }: { v: View }) {
       : [
           { k: 'Server', v: <Code copy>{l.address}</Code> },
           ...(l.found_via === null ? [] : [{ k: 'Found by', v: plain(l.found_via) }]),
-          ...(l.since === null ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
+          ...(l.since === null || !now ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
           ...(l.error === null ? [] : [{ k: 'Last error', v: l.error }]),
           ...(l.rotated === null ? [] : [{ k: 'The server’s key changed', v: l.rotated }]),
         ]),
@@ -133,7 +135,9 @@ export function Link({ v: { d, here } }: { v: View }) {
       : [
           {
             k: 'Away from home',
-            v: (
+            v: !now ? (
+              'Set up'
+            ) : (
               <State
                 dot={
                   tunnelWords(t)[0] === 'ok' ? 'ok' : tunnelWords(t)[0] === 'bad' ? 'bad' : 'warn'
@@ -149,14 +153,20 @@ export function Link({ v: { d, here } }: { v: View }) {
             ? []
             : [{ k: 'Which is', v: <Code copy>{t.resolved}</Code> }]),
           { k: 'Its address inside', v: <Code copy>{t.address}</Code> },
-          {
-            k: 'Last heard through it',
-            v:
-              t.last_handshake_secs === null ? 'Not yet' : `${duration(t.last_handshake_secs)} ago`,
-          },
+          ...(now
+            ? [
+                {
+                  k: 'Last heard through it',
+                  v:
+                    t.last_handshake_secs === null
+                      ? 'Not yet'
+                      : `${duration(t.last_handshake_secs)} ago`,
+                },
+              ]
+            : []),
           { k: 'Through it', v: `${bytes(t.rx_bytes)} in, ${bytes(t.tx_bytes)} out` },
         ]),
-    ...(s === null
+    ...(s === null || !now
       ? []
       : [
           {
@@ -164,7 +174,7 @@ export function Link({ v: { d, here } }: { v: View }) {
             v: s.tray.reporting ? 'Open' : 'Closed, or nobody is logged in',
           },
         ]),
-    ...(s?.santree == null
+    ...(s?.santree == null || !now
       ? []
       : [{ k: 'santree terminals', v: `${num(s.santree.open)} of ${num(s.santree.max)}` }]),
     ...(refused.length === 0

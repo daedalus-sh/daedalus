@@ -1,6 +1,6 @@
 import type { NodePolicy } from '../../host/node-policy'
 import { cn } from '../../lib/cn'
-import { type Part, partById, partMatching } from '../../lib/hardware/catalog'
+import { type Part, partById, partMatching, partsOfKind } from '../../lib/hardware/catalog'
 
 // A device's picture: its photo when the catalog has one, else a drawing of its kind.
 
@@ -12,6 +12,10 @@ export function photoOf(
 ): Part['photo'] {
   const whole = partMatching('machine', model, hardware?.finish)?.photo
   if (whole != null) return whole
+  // Before it says its model: the colour chosen for it names the picture.
+  const chosen = hardware?.finish
+  if (model == null && chosen != null)
+    return partsOfKind('machine').find((p) => p.finish?.id === chosen)?.photo ?? null
   return os === 'windows' || os === 'linux' ? (partById(hardware?.case)?.photo ?? null) : null
 }
 

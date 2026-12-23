@@ -38,7 +38,7 @@ export function linkWords(c: ThisComputer): Said {
 
 function joined(l: LinkStatus): Said {
   const at = l.address === null ? '' : `Server at ${l.address}`
-  const sub = l.error ?? at
+  const sub = l.error === null ? at : l.error.charAt(0).toUpperCase() + l.error.slice(1)
   switch (l.state) {
     case 'connecting':
       return { tone: 'warn', title: 'Connecting to the server', sub }

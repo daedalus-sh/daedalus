@@ -46,7 +46,7 @@ body. Every response carries `Cache-Control: no-store`.
 
 ## Pairing
 
-An owner presses **Add a device** on Settings › Machines, chooses whose it is
+An owner presses **Add a device** on Devices, chooses whose it is
 and whether it can look or also act, and gets a QR code. The phone scans it,
 both show the same six digits, and the owner approves with their password.
 Before the approval nothing is provisioned and nothing is stored. Bodies and
@@ -99,7 +99,7 @@ What the phone may do is its **level**, under its person's own role: `look` is
 every `GET` below, `act` is all of it. An owner changes it at any time, and it
 counts from the next request. Today every operation needs an owner.
 
-**Leaving.** Revoke on Settings › Machines, and the phone's own `leave` over
+**Leaving.** Revoke on Devices, and the phone's own `leave` over
 the link, end its access and delete its tunnel. After that `/api/v1` answers 401.
 Joining again takes a new code.
 
@@ -710,7 +710,7 @@ give it a row and a page. Its item, directly after its phone's:
 |---|---|
 | `id` | `<phone id>.watch`. One watch per phone. |
 | `kind` | `'accessory'` |
-| `name` | Its display name: the one set on Settings › Machines, else the name the watch reports, else `"Apple Watch"`. |
+| `name` | Its display name: the one set on Devices, else the name the watch reports, else `"Apple Watch"`. |
 | `os` | `"watchos"` |
 | `arch` | `""` |
 | `agentVersion` | `null` |

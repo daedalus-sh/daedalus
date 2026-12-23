@@ -1,11 +1,12 @@
 import { DISK_MODEL } from '../../../../components/part'
 import { MONO_FACE } from '../../../../components/tokens'
-import { Board, BoardGrid, Chip, Facts, Measures, Progress } from '../../../../components/viz'
+import { Board, BoardGrid, Chip, Progress } from '../../../../components/viz'
 import type { Drive, Telemetry } from '../../../../host/controller/generated'
 import { cn } from '../../../../lib/cn'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num, pct } from '../../../../lib/format'
 import type { Tone } from '../../../../lib/tone'
+import { Facts, Measures } from './facts'
 import {
   EMPTY,
   hours,
@@ -16,7 +17,6 @@ import {
   ofTotal,
   ROW,
   ROW_MAIN,
-  ROW_SIDE,
   SUB,
   share,
 } from './shared'
@@ -49,19 +49,26 @@ function VolumeRows({ volumes }: { volumes: Telemetry['disks'] }) {
   return (
     <ul className={LIST}>
       {volumes.map((v) => {
-        const p = share(v.used_bytes, v.total_bytes)
+        // What is not free: on a Mac the used figure is of one part of the disk alone.
+        const used =
+          v.free_bytes === null || v.total_bytes === null
+            ? v.used_bytes
+            : v.total_bytes - v.free_bytes
+        const p = share(used, v.total_bytes)
         return (
           <li key={v.mount} className={`${ROW} flex-wrap`}>
             <span className={cn(ROW_MAIN, 'flex items-baseline gap-2')}>
               <span className={cn(MONO, 'font-medium')}>{v.mount}</span>
-              <span className={NOTE}>{[v.name, v.fs].filter(Boolean).join(', ')}</span>
+              <span className={NOTE}>
+                {[v.mount.endsWith(v.name ?? '') ? null : v.name, v.fs].filter(Boolean).join(', ')}
+              </span>
             </span>
-            <span className={`${ROW_SIDE} flex items-center gap-3`}>
+            <span className={'flex flex-none items-center gap-3 text-ui text-muted-foreground'}>
               <span className="w-20 flex-none">
                 <Progress pct={p} tone={loadTone(p)} />
               </span>
               <span className="tabular-nums">
-                {ofTotal(v.used_bytes, v.total_bytes)}
+                {ofTotal(used, v.total_bytes)}
                 {p !== null && `, ${pct(p)}`}
               </span>
             </span>
@@ -136,15 +143,13 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
               ]}
             />
 
-            <h4 className={SUB}>Errors</h4>
+            {(drive.read_errors !== null || drive.write_errors !== null) && (
+              <h4 className={SUB}>Errors</h4>
+            )}
             <Facts
               rows={[
                 { k: 'Read errors', v: num(drive.read_errors) },
                 { k: 'Write errors', v: num(drive.write_errors) },
-                {
-                  k: 'Verdict',
-                  v: drive.health === null ? DASH : h.label,
-                },
               ]}
             />
 

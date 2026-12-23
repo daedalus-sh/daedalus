@@ -1,6 +1,7 @@
-import { BarList, Board, BoardGrid, Facts, Measures, Progress } from '../../../../components/viz'
+import { BarList, Board, BoardGrid, Progress } from '../../../../components/viz'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, num } from '../../../../lib/format'
+import { Facts, Measures } from './facts'
 import { EMPTY, LIST, loadTone, MONO, NOTE, ROW, ROW_MAIN, ROW_SIDE, SUB, share } from './shared'
 
 /* ── Memory ───────────────────────────────────────────────────────────── */

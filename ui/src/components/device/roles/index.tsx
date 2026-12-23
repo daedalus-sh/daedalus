@@ -184,7 +184,7 @@ function Computers({
                 asleep={!m.connected}
                 className="h-16 w-28"
               />
-              <span className="w-full truncate">{m.name}</span>
+              <span className="line-clamp-2 w-full">{m.name}</span>
             </Link>
           )
         })}

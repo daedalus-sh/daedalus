@@ -108,16 +108,14 @@ function Claude({ v }: { v: View }) {
           {
             k: 'Restarts',
             v: num(r.restarts),
-            ...(r.last_exit === null ? {} : { sub: `The last one ended: ${r.last_exit}` }),
+            ...(r.last_exit === null ? {} : { sub: <LastExit text={r.last_exit} /> }),
           },
           { k: 'Runs as', v: <Code>{r.user}</Code> },
           { k: 'Its home', v: <Code>{r.home}</Code> },
           {
             k: 'Its command',
             v: <Code>{r.path}</Code>,
-            ...(r.install_method === null
-              ? {}
-              : { sub: `Installed by ${plain(r.install_method)}` }),
+            ...(r.install_method === null ? {} : { sub: `The ${r.install_method} install.` }),
           },
           ...(env === null ? [] : [{ k: 'At claude.ai', v: <Code copy>{env}</Code> }]),
           ...(r.log === null ? [] : [{ k: 'Its log', v: <Code>{r.log}</Code> }]),
@@ -149,13 +147,13 @@ function Claude({ v }: { v: View }) {
           <Nothing>
             {s !== null && !s.tray.reporting && s.policy.claude_remote_control
               ? 'Nobody is logged in there, and Claude runs with their sign-in.'
-              : 'Off. Turned on, Claude works here and you drive it from claude.ai or your phone.'}{' '}
+              : 'Turned on, Claude works here and you drive it from claude.ai or your phone.'}{' '}
             <Link {...settings}>Settings</Link>
           </Nothing>
         ) : (
           <>
-            {c.detail !== null && <Wrong>{c.detail}</Wrong>}
-            {r?.last_line != null && (
+            {c.detail !== null && <Wrong>{plain(c.detail)}</Wrong>}
+            {r?.last_line != null && c.state !== 'running' && (
               <p className="m-0 text-ui text-muted-foreground">It last said: {r.last_line}</p>
             )}
             {claude?.reportError != null && here === null && (
@@ -224,6 +222,17 @@ function Claude({ v }: { v: View }) {
           />
         </div>
       )}
+    </>
+  )
+}
+
+/** "exit 1 after 1 s at <time>", with the time as an age. */
+function LastExit({ text }: { text: string }) {
+  const [, what, at] = /^(.*) at (\d{4}-\d\d-\d\dT\S+)$/.exec(text) ?? []
+  if (what === undefined || at === undefined) return `The last one ended: ${text}`
+  return (
+    <>
+      The last one ended <Ago at={at} />: {what}
     </>
   )
 }
@@ -352,6 +361,11 @@ function Provider({ p, machine }: { p: ProviderReport; machine: string }) {
     })),
     { k: 'Models here', v: here === undefined ? 'Not read' : num(here) },
     { k: 'Version', v: p.version ?? DASH },
+    ...p.backends.map((b) => ({
+      k: 'Runs them with',
+      v: [b.recipe, b.backend, b.version].filter(Boolean).join(', '),
+      id: `with${b.recipe}${b.backend}`,
+    })),
     { k: 'Port', v: String(p.port) },
     ...(p.owner === null ? [] : [{ k: 'Runs as', v: p.owner }]),
     ...(p.startup === null ? [] : [{ k: 'Starts', v: plain(p.startup) }]),
