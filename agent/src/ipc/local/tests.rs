@@ -156,6 +156,41 @@ fn the_methods_reach_the_shared_state() {
         .contains("nix"));
 }
 
+/// `update.apply`: a newer release, asked for by the operator, taken once by
+/// the updater; never this version, an older one, or the controller's.
+#[cfg(unix)]
+#[test]
+fn an_update_is_the_operator_s_to_ask_for_here() {
+    let root = Peer::Uid(0);
+    let to = |v: &str| serde_json::json!({ "version": v });
+    let s = shared(Mode::Node);
+    assert!(ask(&s, Some(&root), "update.apply", to("99.0.0")).is_ok());
+    assert!(s.update.take_check_request());
+    assert_eq!(s.update.take_apply().unwrap().to_string(), "99.0.0");
+    assert_eq!(s.update.take_apply(), None);
+    for no in [crate::VERSION, "0.39.0", "latest"] {
+        assert!(
+            ask(&s, Some(&root), "update.apply", to(no)).is_err(),
+            "{no}"
+        );
+    }
+    let e = ask(&s, None, "update.apply", to("99.0.0")).unwrap_err();
+    assert!(e.msg.contains("may not change"), "{}", e.msg);
+    // By itself unless the operator says no; kept, and theirs alone.
+    assert!(!s.state.get().manual_updates);
+    let on = |on: bool| serde_json::json!({ "on": on });
+    assert!(ask(&s, None, "update.auto", on(false)).is_err());
+    ask(&s, Some(&root), "update.auto", on(false)).unwrap();
+    assert!(s.state.get().manual_updates);
+    ask(&s, Some(&root), "update.auto", on(true)).unwrap();
+    assert!(!s.state.get().manual_updates);
+    assert!(s.update.take_check_request());
+    let c = shared(Mode::Controller);
+    assert!(ask(&c, Some(&root), "update.auto", on(false)).is_err());
+    assert!(ask(&c, Some(&root), "update.apply", to("99.0.0")).is_err());
+    assert_eq!(s.update.take_apply(), None);
+}
+
 /// `settings.set`: the operator's alone; nothing sent for a value the box
 /// holds; santree ON sends nothing and names the page, or says where to
 /// turn it on when this machine knows no app.

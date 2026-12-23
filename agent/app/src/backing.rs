@@ -10,13 +10,15 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use daedalus_agent::core::config::Config;
-use daedalus_agent::ipc::local::{call, LocalRequest, SetAnswer, SetParams};
+use daedalus_agent::ipc::local::{call, ApplyParams, LocalRequest, SetAnswer, SetParams};
 use daedalus_agent::node::settings::Key;
 use daedalus_agent::session::{Backing, Places, Poll, Session, Tick, Watcher};
 
 /// What a click asks.
 pub enum Ask {
     CheckUpdates,
+    /// Install this release, which the menu showed as ready.
+    Update(String),
     RestartClaude,
     UpdateClaude,
     /// A switch, and the value asked for.
@@ -102,6 +104,10 @@ fn run(mut backing: Box<dyn Backing>, asked: &Receiver<Ask>, mut tell: impl FnMu
 fn answer(backing: &mut dyn Backing, a: Ask) {
     match a {
         Ask::CheckUpdates => backing.check_updates_now(),
+        Ask::Update(version) => {
+            let _ = call::<String>(&LocalRequest::UpdateApply(ApplyParams { version }));
+            backing.poll_now();
+        }
         Ask::RestartClaude => backing.restart_claude(),
         Ask::UpdateClaude => {
             let _ = call::<String>(&LocalRequest::ClaudeUpdate);

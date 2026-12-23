@@ -1,6 +1,7 @@
 //! What the updater says and is asked (update/): a newer release, the one kept
 //! ready for the box to apply, a restart
-//! waiting for the service manager, and a check asked for now.
+//! waiting for the service manager, a check asked for now, and a release
+//! asked for on this machine.
 
 use std::sync::Mutex;
 
@@ -22,6 +23,9 @@ struct Flags {
     /// Raised by the local socket's `update.check` or by the controller's
     /// command; the updater clears it when it looks.
     check_requested: bool,
+    /// The release asked for on this machine (the local socket's
+    /// `update.apply`); the updater takes it when it looks.
+    asked_here: Option<semver::Version>,
 }
 
 impl UpdateState {
@@ -59,6 +63,19 @@ impl UpdateState {
     pub fn request_check(&self) {
         self.flags.lock_ok().check_requested = true;
         self.stop.nudge();
+    }
+
+    pub fn request_apply(&self, v: semver::Version) {
+        let mut f = self.flags.lock_ok();
+        f.asked_here = Some(v);
+        f.check_requested = true;
+        drop(f);
+        self.stop.nudge();
+    }
+
+    /// The release asked for on this machine since the last call; clears it.
+    pub fn take_apply(&self) -> Option<semver::Version> {
+        self.flags.lock_ok().asked_here.take()
     }
 
     /// Whether a check was asked for since the last call; clears it.

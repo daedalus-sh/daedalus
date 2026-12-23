@@ -644,10 +644,7 @@ fn an_apply_installs_only_a_newer_release_and_never_downgrades() {
     // Absent: nothing installed; the newest is only kept ready.
     assert_eq!(apply_of(None, &running), Ok(Apply::Waiting));
     // This agent's version: held there, newer releases included.
-    assert_eq!(
-        apply_of(Some("0.40.0"), &running),
-        Ok(Apply::Hold(v("0.40.0")))
-    );
+    assert_eq!(apply_of(Some("0.40.0"), &running), Ok(Apply::Waiting));
     // Newer: exactly it.
     assert_eq!(
         apply_of(Some("0.40.1"), &running),
@@ -657,9 +654,8 @@ fn an_apply_installs_only_a_newer_release_and_never_downgrades() {
         apply_of(Some(" 0.41.0 "), &running),
         Ok(Apply::Install(v("0.41.0")))
     );
-    // Older: refused, never a downgrade.
-    let older = apply_of(Some("0.39.4"), &running).unwrap_err();
-    assert!(older.contains("never downgrades"), "{older}");
+    // Older: the machine was updated on its own; never a downgrade.
+    assert_eq!(apply_of(Some("0.39.4"), &running), Ok(Apply::Waiting));
     // Below the first release that reads the key: it would swing back.
     let below = apply_of(Some("0.38.2"), &v("0.38.0")).unwrap_err();
     assert!(below.contains("0.39.0"), "{below}");
@@ -705,19 +701,20 @@ fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
     assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
     assert_eq!(
         apply_line(&Ok(Apply::Waiting), Some(&ready)),
-        "0.41.0 ready; press Apply in Devices › Add and manage on the box to install it"
+        "0.41.0 ready to install"
     );
+    assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
     assert_eq!(
-        apply_line(&Ok(Apply::Hold(v("0.40.0"))), Some(&ready)),
-        "at 0.40.0, the release the box applies; 0.41.0 ready; press Apply in Devices › Add and manage on the box to install it"
+        apply_line(&Ok(Apply::Waiting), Some(&ready)),
+        "0.41.0 ready to install"
     );
     assert_eq!(
         apply_line(&Ok(Apply::Install(v("0.41.0"))), Some(&ready)),
-        "0.41.0 applied by the box"
+        "installing 0.41.0"
     );
     let refused = apply_line(&Err("0.39.4 is older".into()), None);
     assert!(
-        refused.starts_with("the box's apply is refused: 0.39.4 is older"),
+        refused.starts_with("the version the box asks for is refused: 0.39.4 is older"),
         "{refused}"
     );
 }

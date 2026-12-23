@@ -2,6 +2,7 @@ import type { SettingKey } from '../../host/controller/generated'
 import type { Dashboard } from '../../lib/client/computer'
 import { bytes, DASH, duration, num, pct, rate } from '../../lib/format'
 import { Ago, DAY_TIME, LocalTime } from '../ago'
+import { Copy } from '../copy'
 import { CAPTION, EMPTY, LIST, MONO, ROW, ROW_MAIN, ROW_SIDE } from '../tokens'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
@@ -58,10 +59,17 @@ export function Overview({ here, d }: { here: Here; d: Dashboard }) {
         <Switches here={here} d={d} />
         <Connection here={here} d={d} />
         <Board title="Traffic with the box" span={12} aside="last 10 minutes">
-          <Trend
-            values={traffic?.history.map((b) => b.sent + b.received) ?? []}
-            empty="Nothing flows until this computer is connected."
-          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            {(['sent', 'received'] as const).map((way) => (
+              <div key={way}>
+                <p className={`${CAPTION} mb-1.5`}>{way === 'sent' ? 'Sent' : 'Received'}</p>
+                <Trend
+                  values={traffic?.history.map((b) => b[way]) ?? []}
+                  empty="Nothing flows until this computer is connected."
+                />
+              </div>
+            ))}
+          </div>
           <ul className={LIST}>
             {(traffic?.kinds ?? []).map((k) => (
               <li key={k.kind + k.dir} className={ROW}>
@@ -136,7 +144,14 @@ function Connection({ here, d }: { here: Here; d: Dashboard }) {
   const words = linkWords(c)
   const t = l?.tunnel ?? null
   const mono = (v: string | null | undefined) =>
-    v == null ? DASH : <span className={MONO}>{v}</span>
+    v == null ? (
+      DASH
+    ) : (
+      <span className="inline-flex items-center gap-1">
+        <span className={MONO}>{v}</span>
+        <Copy text={v} />
+      </span>
+    )
   if (l === null)
     return (
       <Board title="Connection">
@@ -150,6 +165,7 @@ function Connection({ here, d }: { here: Here; d: Dashboard }) {
         rows={[
           { k: 'State', v: <Chip tone={words.tone}>{words.title}</Chip> },
           { k: 'Box', v: mono(l.address) },
+          ...(l.found_via === null ? [] : [{ k: 'Found by', v: plain(l.found_via) }]),
           ...(l.since === null
             ? []
             : [{ k: 'Since', v: <LocalTime at={l.since} opts={DAY_TIME} /> }]),
@@ -164,7 +180,11 @@ function Connection({ here, d }: { here: Here; d: Dashboard }) {
                   k: 'Tunnel',
                   v: <Chip tone={tunnelWords(t)[0]}>{t.error ?? tunnelWords(t)[1]}</Chip>,
                 },
-                { k: 'Its far end', v: mono(t.resolved ?? t.endpoint) },
+                { k: 'Its far end', v: mono(t.endpoint) },
+                ...(t.resolved === null || t.resolved === t.endpoint
+                  ? []
+                  : [{ k: 'Resolved to', v: mono(t.resolved) }]),
+                ...(t.address === null ? [] : [{ k: 'Its address', v: mono(t.address) }]),
                 {
                   k: 'Last handshake',
                   v:

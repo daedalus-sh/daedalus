@@ -77,9 +77,18 @@ function Page({ here, box }: { here: Here; box: Box | null }) {
               {link.title}
             </span>
             {box === 'here' && (
-              <Button asChild size="sm" className="ml-auto">
-                <a href="/">Open Daedalus</a>
-              </Button>
+              <span className="ml-auto flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => here.ask({ do: 'open_machine' })}
+                >
+                  Its page in Daedalus
+                </Button>
+                <Button asChild size="sm">
+                  <a href="/">Open Daedalus</a>
+                </Button>
+              </span>
             )}
           </>
         }

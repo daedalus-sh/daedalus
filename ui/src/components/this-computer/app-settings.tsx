@@ -20,6 +20,7 @@ export function AppSettings({ here }: { here: Here }) {
   const { c, ask, busy } = here
   const s = c.dashboard?.status
   const joined = isJoined(c) && !c.controller
+  const ready = s?.update_ready ?? null
   return (
     <div className={`${SECTIONS} max-w-[60rem]`}>
       <Section
@@ -97,6 +98,24 @@ export function AppSettings({ here }: { here: Here }) {
             ? []
             : [
                 {
+                  k: 'Update automatically',
+                  v: (
+                    <Line>
+                      <Switch
+                        aria-label="Update automatically"
+                        checked={!s.manual_updates}
+                        disabled={busy || !c.mayChange}
+                        onCheckedChange={(on) => ask({ do: 'auto_update', on })}
+                      />
+                      <span className={ASIDE}>
+                        {s.manual_updates
+                          ? 'New versions wait here until you update.'
+                          : 'A version that does not start well is undone by itself.'}
+                      </span>
+                    </Line>
+                  ),
+                },
+                {
                   k: 'Last check',
                   v: (
                     <Line>
@@ -105,6 +124,21 @@ export function AppSettings({ here }: { here: Here }) {
                     </Line>
                   ),
                 },
+                ...(s.updated_from === null
+                  ? []
+                  : [
+                      {
+                        k: 'Updated from',
+                        v: (
+                          <Line>
+                            <Mono>{s.updated_from}</Mono>
+                            <span className={ASIDE}>
+                              <Ago at={s.updated_at} />
+                            </span>
+                          </Line>
+                        ),
+                      },
+                    ]),
               ]),
         ]}
       >
@@ -117,10 +151,14 @@ export function AppSettings({ here }: { here: Here }) {
         <Button
           size="sm"
           className="self-start"
-          disabled={busy || s === undefined}
-          onClick={() => ask({ do: 'check_updates' })}
+          disabled={
+            busy || s === undefined || s.restart_pending || (ready !== null && !c.mayChange)
+          }
+          onClick={() =>
+            ask(ready === null ? { do: 'check_updates' } : { do: 'update', version: ready })
+          }
         >
-          {s?.update_available == null ? 'Check for updates' : `Update to ${s.update_available}`}
+          {ready === null ? 'Check for updates' : `Update to ${ready}`}
         </Button>
       </Section>
       <Section title="When something is wrong">

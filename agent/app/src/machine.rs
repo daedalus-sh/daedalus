@@ -2,7 +2,9 @@
 //! the fixed list of what the page may ask here.
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
-use daedalus_agent::ipc::local::{call, call_within, LocalRequest, DEADLINE};
+use daedalus_agent::ipc::local::{
+    call, call_within, ApplyParams, AutoParams, LocalRequest, DEADLINE,
+};
 use daedalus_agent::node::settings::{Key, View};
 use daedalus_agent::VERSION;
 use serde::Deserialize;
@@ -66,6 +68,14 @@ pub enum Asked {
         value: bool,
     },
     CheckUpdates,
+    /// Install the release the page showed as ready.
+    Update {
+        version: String,
+    },
+    /// "Update automatically", kept on this machine.
+    AutoUpdate {
+        on: bool,
+    },
     UpdateClaude,
     RestartClaude,
     Prefs {
@@ -105,6 +115,17 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
     match a {
         Asked::Set { key, value } => app.ask(Ask::Set(key, value)),
         Asked::CheckUpdates => app.ask(Ask::CheckUpdates),
+        Asked::Update { version } => {
+            return said(
+                call(&LocalRequest::UpdateApply(ApplyParams { version })),
+                "Not updated",
+            )
+        }
+        Asked::AutoUpdate { on } => {
+            return call::<Value>(&LocalRequest::UpdateAuto(AutoParams { on }))
+                .map(|_| None)
+                .map_err(|e| format!("Not changed: {e}"))
+        }
         Asked::UpdateClaude => app.ask(Ask::UpdateClaude),
         Asked::RestartClaude => app.ask(Ask::RestartClaude),
         Asked::Prefs { change } => crate::set_prefs(handle, app, &change)?,

@@ -101,6 +101,8 @@ methods! {
         "claude.restart" => ClaudeRestart,
         "claude.update" => ClaudeUpdate,
         "update.check" => UpdateCheck,
+        "update.apply" => UpdateApply(ApplyParams),
+        "update.auto" => UpdateAuto(AutoParams),
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,
@@ -118,6 +120,20 @@ methods! {
 pub struct SetParams {
     pub key: crate::node::settings::Key,
     pub value: bool,
+}
+
+/// `update.apply`'s parameters: the release to install, as the page showed it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyParams {
+    pub version: String,
+}
+
+/// `update.auto`'s parameters: whether releases are installed by themselves.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoParams {
+    pub on: bool,
 }
 
 /// `settings.set`'s answer: exactly one of the three is present.

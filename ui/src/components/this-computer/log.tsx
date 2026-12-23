@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { BOX, EMPTY, INPUT_FORM, SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
+import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import type { Line } from './use-computer'
 
@@ -11,6 +12,11 @@ const LEVELS = [
   ['Warnings', 1],
   ['Errors', 0],
 ] as const
+const FROM = [
+  ['Both', null],
+  ['Service', 'service'],
+  ['App', 'app'],
+] as const
 
 /** What the service and the app wrote since the page opened, newest at the foot. */
 export function LogTab({ lines }: { lines: Line[] }) {
@@ -18,8 +24,11 @@ export function LogTab({ lines }: { lines: Line[] }) {
   const [find, setFind] = useState('')
   const foot = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const [from, setFrom] = useState<Line['from'] | null>(null)
+  const [held, setHeld] = useState<Line[] | null>(null)
   const word = find.trim().toLowerCase()
-  const shown = lines
+  const shown = (held ?? lines)
+    .filter((l) => from === null || l.from === from)
     .filter((l) => (RANK[l.level] ?? 3) <= most && l.text.toLowerCase().includes(word))
     .slice(-500)
   const last = shown.at(-1)
@@ -42,6 +51,19 @@ export function LogTab({ lines }: { lines: Line[] }) {
             </button>
           ))}
         </div>
+        <div className={SEGMENT_TRACK}>
+          {FROM.map(([label, id]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={from === id}
+              className={cn(SEGMENT_ITEM, from === id && SEGMENT_ITEM_ON)}
+              onClick={() => setFrom(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <Input
           aria-label="Find in the log"
           placeholder="Find"
@@ -49,6 +71,14 @@ export function LogTab({ lines }: { lines: Line[] }) {
           className={cn(INPUT_FORM, 'max-w-[16rem]')}
           onChange={(e) => setFind(e.target.value)}
         />
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={held !== null}
+          onClick={() => setHeld(held === null ? lines : null)}
+        >
+          {held === null ? 'Pause' : 'Continue'}
+        </Button>
       </div>
       <div
         ref={foot}

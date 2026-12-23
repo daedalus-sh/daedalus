@@ -42,6 +42,8 @@ struct Drawn {
     header: Option<Header>,
     note: bool,
     settings: Option<View>,
+    /// The release a click on the updates row installs.
+    ready: Option<String>,
 }
 
 impl Bar {
@@ -127,9 +129,10 @@ impl Bar {
             None => {}
         }
         drawn.settings = settings;
+        drawn.ready = page.filter(|_| may).and_then(model::ready);
         self.updates.set_enabled(page.is_some())?;
         self.updates
-            .set_text(page.map_or("Check for updates".into(), model::update_line))?;
+            .set_text(page.map_or("Check for updates".into(), |p| model::update_line(p, may)))?;
         if drawn.header.as_ref() != Some(&head) {
             self.header.set_text(&head.text)?;
             self.dot(head.dot)?;
@@ -168,6 +171,10 @@ impl Bar {
         drawn.settings.as_ref().map(|s| model::next_value(key, s))
     }
 
+    fn ready(&self) -> Option<String> {
+        self.drawn.lock_ok().ready.clone()
+    }
+
     fn login_items(&self) -> bool {
         self.drawn
             .lock_ok()
@@ -182,7 +189,10 @@ pub fn clicked(app: &AppHandle, id: &str) {
     match id {
         "header" if state.bar().is_some_and(Bar::login_items) => crate::os::open_login_items(),
         "header" | "window" => crate::window::show(app),
-        "updates" => state.ask(Ask::CheckUpdates),
+        "updates" => state.ask(match state.bar().and_then(Bar::ready) {
+            Some(v) => Ask::Update(v),
+            None => Ask::CheckUpdates,
+        }),
         "quit" => crate::quit(app),
         id => {
             let Some(key) = SWITCHES.iter().find(|k| id_of(**k) == id) else {

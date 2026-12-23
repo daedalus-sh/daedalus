@@ -5,7 +5,7 @@ import { bytes, DASH, num, pct } from '../../lib/format'
 import { Ago } from '../ago'
 import { CAPTION, EMPTY, LIST, MONO, ROW, ROW_MAIN, ROW_SIDE } from '../tokens'
 import { Button } from '../ui/button'
-import { Board, BoardGrid, Chip, Facts } from '../viz'
+import { Board, BoardGrid, Chip, Facts, Trend } from '../viz'
 import type { Here } from './use-computer'
 import { CLAUDE, gameWords, plain, RUN } from './words'
 
@@ -79,6 +79,7 @@ function Claude({ here, d }: { here: Here; d: Dashboard }) {
 }
 
 function Games({ d }: { d: Dashboard }) {
+  const sent = d.traffic?.history.map((b) => b.games) ?? []
   return (
     <Board title="Games">
       <ul className={LIST}>
@@ -87,12 +88,25 @@ function Games({ d }: { d: Dashboard }) {
           return (
             <li key={id} className={ROW}>
               <span className={ROW_MAIN}>{g.name}</span>
-              <span className={ROW_SIDE}>{g.detail}</span>
+              <span className={ROW_SIDE}>
+                {g.detail}
+                {g.running && g.since !== null && (
+                  <>
+                    {g.detail !== null && ' · '}since <Ago at={g.since} />
+                  </>
+                )}
+              </span>
               <Chip tone={tone}>{state}</Chip>
             </li>
           )
         })}
       </ul>
+      {sent.some((v) => v > 0) && (
+        <div>
+          <p className={`${CAPTION} mb-1.5`}>Sent to the box, last 10 minutes</p>
+          <Trend values={sent} />
+        </div>
+      )}
     </Board>
   )
 }
@@ -174,6 +188,8 @@ function Models({ d }: { d: Dashboard }) {
         rows={[
           { k: 'Version', v: mono(p.version) },
           { k: 'Port', v: mono(p.port) },
+          ...(p.owner === null ? [] : [{ k: 'Runs as', v: mono(p.owner) }]),
+          ...(p.startup === null ? [] : [{ k: 'Starts', v: plain(p.startup) }]),
           { k: 'Models', v: p.models === null ? DASH : `${num(p.models.length)} installed` },
           ...p.loaded.map((m) => ({ k: 'Loaded', v: mono(m.id) })),
           ...p.downloads.map((m) => ({ k: 'Downloading', v: `${m.model}, ${pct(m.percent)}` })),

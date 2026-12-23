@@ -105,7 +105,7 @@ pub(super) fn release_version(v: &semver::Version) -> semver::Version {
     }
 }
 
-pub(super) fn running_version() -> semver::Version {
+pub fn running_version() -> semver::Version {
     release_version(&semver::Version::parse(crate::VERSION).expect("the version is semver"))
 }
 
