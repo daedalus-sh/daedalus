@@ -302,10 +302,6 @@ in
   config = lib.mkIf config.fleet.modules.shotter.enable (
     lib.mkMerge [
       {
-        fleet.daedalus.viewer.units = [
-          "shotter-image"
-          "shotter-prune"
-        ];
         fleet.statePaths."${stateDir}" = {
           uid = 0;
         };

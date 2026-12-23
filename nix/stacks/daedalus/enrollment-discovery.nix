@@ -74,7 +74,6 @@ in
               }
               ./assets/census-enrollment-discovery.sh;
         };
-        fleet.daedalus.viewer.units = [ "avahi-daemon" ];
         fleet.monitoredJobs.avahi-daemon = { };
 
         services.avahi = {

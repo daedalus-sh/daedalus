@@ -150,18 +150,6 @@ let
 in
 {
   errors = pageErrors ++ actionErrors;
-  # The glue units a generic page shows, for the log viewer to list: the
-  # page hides nothing the module runs (selection.nix hands them on).
-  viewerUnits = lib.unique (
-    lib.concatMap (
-      id:
-      let
-        def = definitions.${id};
-        generic = lib.any (p: (p.view or null) == "generic") (lib.attrValues (def.faces.pages or { }));
-      in
-      lib.optionals (enabled id && generic) (subject id def).units
-    ) (lib.attrNames definitions)
-  );
   data = {
     modules = lib.mapAttrs (
       id: def:

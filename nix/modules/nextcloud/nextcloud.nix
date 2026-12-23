@@ -91,11 +91,6 @@ in
   };
 
   config = lib.mkIf config.fleet.modules.nextcloud.enable {
-    fleet.daedalus.viewer.units = [
-      "nextcloud-cron"
-      "nextcloud-image-build"
-    ];
-
     fleet.manualPins = lib.mkMerge [
       nextcloudImage.pins
       {

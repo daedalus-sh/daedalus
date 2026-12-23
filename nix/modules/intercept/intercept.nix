@@ -197,7 +197,6 @@ in
 
         fleet.logStacks.intercept = [ "intercept" ];
         fleet.daedalus.metricInputs."network.intercept.metrics" = "INTERCEPT";
-        fleet.daedalus.viewer.units = [ "intercept-ca" ];
 
         # mitmweb's UI. Admins only: its flows hold every tenant's secrets.
         fleet.webApps.mitm = {

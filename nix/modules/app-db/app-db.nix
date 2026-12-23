@@ -372,7 +372,6 @@ in
       # The read-only MCP server's pin and its release gap.
       "database.postgres.mcp" = "POSTGRES_MCP";
     };
-    fleet.daedalus.viewer.units = [ "app-db-claude-ro" ];
 
     # LAN access for direct-TLS postgres clients (DBeaver, psql, JDBC).
     # One shared hostname for the whole cluster; the client picks the

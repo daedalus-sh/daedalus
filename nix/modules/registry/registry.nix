@@ -200,7 +200,6 @@ in
     fleet.daedalus.metricInputs."registry.images.metrics" = "REGISTRY_IMAGES";
     # zot_info's build and the release feed (the version and its gap).
     fleet.daedalus.metricInputs."registry.images.version" = "REGISTRY_VERSION";
-    fleet.daedalus.viewer.units = [ "registry-config-render" ];
 
     # zot prints its whole configuration at INFO on every start, and masks only
     # the secrets it knows to be secrets (the OIDC client secret). That line

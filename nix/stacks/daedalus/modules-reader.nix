@@ -1108,7 +1108,6 @@ in
         # Shown as every reader is: its log stream, a failure mails, and the
         # daedalus-edge row is its version (the same build; its note names
         # this unit).
-        fleet.daedalus.viewer.units = [ "daedalus-modules-host" ];
         fleet.monitoredJobs.daedalus-modules-host = { };
       })
     ]

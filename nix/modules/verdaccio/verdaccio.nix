@@ -75,7 +75,6 @@ in
     fleet.daedalus.metricInputs."registry.packages.metrics" = "REGISTRY_PACKAGES";
     # The pin and the release feed (the running version and its gap).
     fleet.daedalus.metricInputs."registry.packages.version" = "VERDACCIO_VERSION";
-    fleet.daedalus.viewer.units = [ "verdaccio-image-build" ];
     fleet.manualPins = lib.mkMerge [
       verdaccioImage.pins
       {

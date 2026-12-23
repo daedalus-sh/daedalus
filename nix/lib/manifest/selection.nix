@@ -145,8 +145,6 @@ in
     inherit lib;
     inherit (config) fleet;
   };
-  # A generic page shows the logs of every unit its module declares.
-  config.fleet.daedalus.viewer.units = faces.viewerUnits;
   # Roles, providers, dependents and accounts (infrastructure.nix).
   config.fleet.export.domains.infrastructure = {
     schemaVersion = 1;

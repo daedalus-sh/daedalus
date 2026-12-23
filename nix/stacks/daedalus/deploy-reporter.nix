@@ -95,6 +95,5 @@ in
         TimeoutStartSec = lib.mkForce "3min";
       };
     };
-    fleet.daedalus.viewer.units = lib.mkIf haveGithubApp [ "daedalus-report-binding" ];
   };
 }

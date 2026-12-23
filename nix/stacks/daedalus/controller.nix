@@ -335,13 +335,39 @@ let
   viewerSources =
     let
       containers = builtins.attrNames config.virtualisation.oci-containers.containers;
+      containerUnits = map (name: "podman-" + name) containers;
+      # The operating system's own that the module system never names; the
+      # rest of them are the `systemd-` family.
+      osUnits = [
+        "emergency"
+        "fstrim"
+        "rescue"
+      ];
       visible = name: !(lib.any (prefix: lib.hasPrefix prefix name) viewer.privatePrefixes);
       stacks = lib.filterAttrs (
         name: members: visible name && members != [ ] && lib.all visible members
       ) config.fleet.logStacks;
+      # Every unit the generation defines, the operator's own too. A container's
+      # unit is the container's own entry above, and a private one's holds the
+      # very lines `privatePrefixes` keeps out, so neither is listed here.
+      # `user@` gathers every container anybody runs by hand, private or not.
       # Sorted by unit file name, whichever module named them.
       units = lib.sort (a: b: a + ".service" < b + ".service") (
-        builtins.filter (name: builtins.hasAttr name config.systemd.services) (lib.unique viewer.units)
+        builtins.filter
+          (
+            name:
+            visible name
+            && !(builtins.elem name containerUnits)
+            && !(lib.hasPrefix "podman-" name && !visible (lib.removePrefix "podman-" name))
+            && name != "user@"
+          )
+          (
+            lib.unique (
+              builtins.attrNames config.systemd.services
+              ++ builtins.attrNames config.systemd.user.services
+              ++ osUnits
+            )
+          )
       );
     in
     builtins.toJSON (
@@ -352,6 +378,10 @@ let
       ++ map (name: { unit = name + ".service"; }) units
       ++ [ { unit = "init.scope"; } ]
       ++ lib.optional (config.systemd.services ? "notify-email@") { units = "notify-email@.+"; }
+      ++ [
+        { units = "systemd-.+\\.service"; }
+        { unit = "claude-session"; }
+      ]
       ++ map (pattern: { units = pattern; }) viewer.unitPatterns
       ++ map (job: { inherit job; }) viewer.jobs
     );
@@ -637,15 +667,6 @@ in
       default = [ ];
       description = "Log `stack` labels the viewer lists beside `fleet.logStacks` (`kernel` always).";
     };
-    units = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      description = ''
-        systemd services (names without `.service`; a template keeps its
-        `@`) the viewer lists. Each module names its own glue units; a name
-        the generation does not define is skipped.
-      '';
-    };
     unitPatterns = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -815,25 +836,6 @@ in
       # The native app's Claude view (/api/v1/claude, daily/views.rs).
       "api.claude.feeds" = "API_CLAUDE_FEEDS";
     };
-    # The platform's and the control plane's own units.
-    fleet.daedalus.viewer.units = [
-      "claude-mcp-json"
-      "daedalus-boot-quiet"
-      "daedalus-build@"
-      "daedalus-claude-rc"
-      "daedalus-controller"
-      "daedalus-host-reader"
-      "daedalus-image-snapshot"
-      "daedalus-switch-quiet"
-      "daedalus-system-snapshot"
-      "daedalus-version-update@"
-      "ddclient"
-      "hc-ping@"
-      "smartd"
-      "zfs-converge"
-      "zfs-scrub"
-      "zfs-zed"
-    ];
     fleet.statePaths.${dataDir}.mode = "0700";
     fleet.statePaths.${storeDir}.mode = "0700";
 
@@ -1398,7 +1400,7 @@ in
         after = keys;
       };
 
-    # Shown as every reader is: its log stream (viewer.units, above), a
+    # Shown as every reader is: its log stream, a
     # failure mails, and the daedalus-edge row is its version.
     fleet.monitoredJobs.daedalus-host-reader = lib.mkIf hostReader { };
     systemd.services.daedalus-host-reader = lib.mkIf hostReader {

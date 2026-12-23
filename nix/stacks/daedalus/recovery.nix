@@ -114,8 +114,6 @@ in
             PrivateTmp = true;
           };
         };
-        # Its runs (never the code) in the control plane's log viewer.
-        fleet.daedalus.viewer.units = [ "daedalus-console-print" ];
       })
     ]
   );

@@ -165,10 +165,6 @@ in
       "gaming.minecraft.profiles" = "MINECRAFT_PROFILES";
       "gaming.activity.loki" = "GAME_LOGS";
     };
-    fleet.daedalus.viewer.units = [
-      "minecraft-backup"
-      "minecraft-roster"
-    ];
     # Asked by fleet-upgrade-preflight before a reboot-level upgrade
     # (engine platform/upgrade-guard): RCON's own count, read-only.
     # Informational (WARN, never FAIL): whether players matter is the

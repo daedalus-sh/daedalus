@@ -52,7 +52,6 @@ in
     fleet.networkRuns.daedalus-vpn.attachments = [ "wg-easy-api" ];
     fleet.manualPins.daedalus-edge.containers = [ "daedalus-vpn" ];
     fleet.logStacks.daedalus = [ "daedalus-vpn" ];
-    fleet.daedalus.viewer.units = [ "daedalus-vpn-key" ];
     fleet.monitoredJobs.daedalus-vpn-key = { };
     # The operator already owns this rootless container. Ask its fixed
     # executable for a verdict. No host-side process reads the credential.

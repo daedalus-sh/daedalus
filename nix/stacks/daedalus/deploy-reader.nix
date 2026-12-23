@@ -127,11 +127,8 @@ in
         };
         sops.secrets."github-app-pem".restartUnits = [ "daedalus-deploy-grant.service" ];
         fleet.monitoredJobs.daedalus-deploy-grant = { };
-        # Nothing hidden: the grant's journal is readable in the log viewer.
-        fleet.daedalus.viewer.units = [ "daedalus-deploy-grant" ];
       })
       (lib.mkIf haveVercel {
-        fleet.daedalus.viewer.units = [ "daedalus-deploy-vercel-key" ];
         systemd.services.daedalus-deploy-vercel-key = mkSecretRender {
           description = "Render the Vercel token for the deploy reader";
           prep = ''

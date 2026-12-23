@@ -70,7 +70,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    fleet.daedalus.viewer.units = [ "pihole-ftl" ];
     # Network's resolver, General's lookups and DHCP's counters and devices,
     # read from FTL's API by the control plane's host reader
     # (agent/edge/src/host.rs) on the host's loopback.

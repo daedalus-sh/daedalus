@@ -226,13 +226,6 @@ in
   # (identity.nix); this file is their implementation.
   config = lib.mkIf config.fleet.modules.pocket-id.enable (
     lib.mkMerge [
-      {
-        fleet.daedalus.viewer.units = [
-          "pocket-id-clients"
-          "sso-client-secrets"
-        ];
-      }
-
       # Every oidc-gated webApp IS a client — derived, not restated. The
       # middleware traefik generates for `auth = "oidc"` is useless without
       # a client at the IdP, so the two are one decision.

@@ -24,6 +24,9 @@ pub enum Source {
 pub enum Family {
     #[serde(rename = "garage-.+\\.service")]
     Garage,
+    /// The operating system's own, which no configuration names.
+    #[serde(rename = "systemd-.+\\.service")]
+    System,
     #[serde(rename = "notify-email@.+")]
     Notification,
     #[serde(rename = r"daedalus-enrollment-(stage|activate|abort|return)\.service")]
@@ -43,6 +46,7 @@ impl Source {
                 ))
             }
             Self::Units(Family::Garage) => return Some(("unit", r"garage-.+\.service")),
+            Self::Units(Family::System) => return Some(("unit", r"systemd-.+\.service")),
             Self::Units(Family::Notification) => return Some(("unit", "notify-email@.+")),
         };
         (value.len() <= 255
@@ -84,6 +88,10 @@ impl Source {
             ),
             Self::Units(Family::Garage) => value
                 .strip_prefix("garage-")
+                .and_then(|s| s.strip_suffix(".service"))
+                .is_some_and(|s| !s.is_empty() && !s.contains('\n')),
+            Self::Units(Family::System) => value
+                .strip_prefix("systemd-")
                 .and_then(|s| s.strip_suffix(".service"))
                 .is_some_and(|s| !s.is_empty() && !s.contains('\n')),
             Self::Units(Family::Notification) => value
@@ -383,6 +391,41 @@ mod tests {
                 .project(&body("unit", bad, vec![row(1, "ok")]))
                 .is_none());
         }
+    }
+    #[test]
+    fn a_registry_names_one_of_many_without_listing_each() {
+        let unit = |s: &str| Source::Unit(s.into());
+        let allowed = BTreeSet::from([
+            unit("mail@.service"),
+            unit("backup.service"),
+            Source::Units(Family::System),
+        ]);
+        for name in [
+            "backup.service",
+            "mail@backup.service.service",
+            "systemd-journald.service",
+        ] {
+            assert!(unit(name).permitted(&allowed), "{name}");
+        }
+        for name in [
+            "podman-chat.service",
+            "user@1000.service",
+            "mail@backup.timer",
+            "systemd-journald.socket",
+        ] {
+            assert!(!unit(name).permitted(&allowed), "{name}");
+        }
+        assert!(!Source::Container("backup.service".into()).permitted(&allowed));
+        // The answer must still carry the unit that was asked for.
+        let source = unit("systemd-journald.service");
+        let read = Read::history(&allowed, &source, "", Window::Hour, END).unwrap();
+        let rows = vec![row(1, "ok")];
+        assert!(read
+            .project(&body("unit", "systemd-journald.service", rows.clone()))
+            .is_some());
+        assert!(read
+            .project(&body("unit", "systemd-logind.service", rows))
+            .is_none());
     }
     #[test]
     fn truncation_is_visible_and_keeps_most_recent_complete_utf8() {

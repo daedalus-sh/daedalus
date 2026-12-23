@@ -510,11 +510,6 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        fleet.daedalus.viewer.units = [
-          "t3code"
-          "t3code-projects"
-          "t3code-status"
-        ];
         # `t3 pair`, `t3 policy show`, `t3 auth …` for the operator's shell.
         environment.systemPackages = [ package ];
         environment.variables = {

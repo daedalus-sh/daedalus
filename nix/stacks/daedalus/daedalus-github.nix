@@ -173,7 +173,6 @@ in
         "daedalus-controller.service"
       ];
     };
-    fleet.daedalus.viewer.units = lib.optional (haveGithubApp && directHook) "daedalus-github-render";
 
     # The minter's output dir: root-owned and root-only-writable, so its
     # write_json_atomic publishes directly as root and nothing a container
