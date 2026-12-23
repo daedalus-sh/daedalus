@@ -1,70 +1,71 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { KeyRoundIcon } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
-import { AccessCard, FIELD, Off, useSession, Waiting } from '../components/access/frame'
+import { useEffect, useState } from 'react'
+import {
+  Gate,
+  GateError,
+  GateLinks,
+  Off,
+  Shell,
+  useSession,
+  Waiting,
+} from '../components/access/frame'
+import { PASSWORD_HINT } from '../components/access/own-password'
 import { ShownOnce } from '../components/access/shown-once'
-import { ERROR_NOTE, FIELD_LABEL, Mono, NOTE_SHOWN } from '../components/settings/shared'
+import { TextField } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
 import { useAction } from '../components/use-action'
-import { post, recoveryKeyOf } from '../lib/browser-sign-in'
+import { homeOf, post, recoveryKeyOf } from '../lib/browser-sign-in'
 
-// The first owner of the controller's own sign-in (wave 6.4.2). The proof is
-// a code minted on the host (`daedalus-access-setup`), never this browser's
-// address or another sign-in: whoever can run it there may own the site.
-// The answer carries the owner's first recovery key (wave 6.4.4), shown here
-// once before the account page.
+// The first owner. The proof is a code made on the server (`daedalus-access-setup`), never this
+// browser's address or another sign-in: whoever can run it there may own the home. The answer
+// carries the owner's first recovery key, shown here once.
 
 export const Route = createFileRoute('/access/setup')({ component: SetupPage })
 
 function SetupPage() {
   const [me] = useSession()
+  const [done, setDone] = useState<{ key: string; to: string } | null>(null)
   useEffect(() => {
     if (me?.state === 'signed-in') window.location.assign('/access')
   }, [me])
 
+  if (done !== null)
+    return (
+      <Gate title="Your recovery key" place="frame/sign-in/setup#First owner">
+        <ShownOnce value={done.key} onDone={() => window.location.assign(done.to)} />
+      </Gate>
+    )
+  const taken = me?.state === 'signed-out' && me.ownerExists
   return (
-    <AccessCard
-      title="Set up the first owner"
+    <Gate
+      title="Welcome"
       lede={
-        <>
-          On the host, run <Mono>sudo daedalus-access-setup</Mono>. It prints a code that works
-          once, for ten minutes.
-        </>
+        taken
+          ? 'This home has an owner already.'
+          : 'You are the first here, so you become the owner.'
       }
+      place="frame/sign-in/setup#First owner"
     >
       {me === undefined || me.state === 'signed-in' ? (
         <Waiting />
       ) : me.state === 'off' ? (
         <Off reason={me.reason} />
-      ) : me.ownerExists ? (
-        <p className={NOTE_SHOWN}>
-          This site already has an owner. <a href="/access/sign-in">Sign in</a> instead.
-        </p>
+      ) : taken ? (
+        <GateLinks>
+          <a href="/access/sign-in">Sign in</a>
+        </GateLinks>
       ) : (
-        <SetupForm />
+        <SetupForm onDone={(key, to) => setDone({ key, to })} />
       )}
-    </AccessCard>
+    </Gate>
   )
 }
 
-function SetupForm() {
-  const ids = { code: useId(), user: useId(), pass: useId() }
+function SetupForm({ onDone }: { onDone: (key: string, to: string) => void }) {
   const [code, setCode] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [key, setKey] = useState<string | null>(null)
   const { run, busy, error } = useAction()
-
-  if (key !== null) {
-    return (
-      <ShownOnce
-        value={key}
-        done="Continue to the account"
-        onDone={() => window.location.assign('/access')}
-      />
-    )
-  }
   return (
     <form
       className="flex flex-col gap-4"
@@ -75,55 +76,44 @@ function SetupForm() {
           onDone: (v) => {
             setPassword('')
             const first = recoveryKeyOf(v)
-            if (first !== null) setKey(first)
-            else window.location.assign('/access')
+            if (first !== null) onDone(first, homeOf(v))
+            else window.location.assign(homeOf(v))
           },
         })
       }}
     >
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.code}>
-          Setup code
-        </label>
-        <Input
-          id={ids.code}
-          value={code}
-          autoComplete="off"
-          className="font-mono"
-          onChange={(e) => setCode(e.target.value)}
-        />
-      </div>
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.user}>
-          Owner's username
-        </label>
-        <Input
-          id={ids.user}
-          value={username}
-          autoComplete="username"
-          onChange={(e) => setUsername(e.target.value)}
-        />
-      </div>
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.pass}>
-          Password (12 or more characters)
-        </label>
-        <Input
-          id={ids.pass}
-          type="password"
-          value={password}
-          autoComplete="new-password"
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </div>
-      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+      <TextField
+        label="User name"
+        autoComplete="username"
+        autoCapitalize="none"
+        value={username}
+        onValue={setUsername}
+      />
+      <TextField
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        hint={PASSWORD_HINT}
+        value={password}
+        onValue={setPassword}
+      />
+      <TextField
+        label="The code from the server"
+        autoComplete="off"
+        className="font-mono"
+        hint="It works once, for ten minutes. On the server, run"
+        value={code}
+        onValue={setCode}
+      />
+      <Shell>sudo daedalus-access-setup</Shell>
+      <GateError>{error}</GateError>
       <Button
         type="submit"
-        className="mt-1 w-full"
+        size="lg"
+        className="mt-2 w-full"
         disabled={busy || code === '' || username === '' || password === ''}
       >
-        <KeyRoundIcon aria-hidden="true" />
-        Create the owner and sign in
+        Become the owner
       </Button>
     </form>
   )

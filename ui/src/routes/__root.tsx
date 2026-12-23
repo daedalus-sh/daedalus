@@ -25,7 +25,7 @@ export const Route = createRootRoute({
   loader: async ({ location }) => {
     if (isAccessPage(location.pathname))
       return {
-        theme: DEFAULT_THEME,
+        theme: { ...DEFAULT_THEME, scheme: 'system' as const },
         site: UNBOUND_SITE,
         modules: null,
         missing: [] as string[],

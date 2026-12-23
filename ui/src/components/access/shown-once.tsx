@@ -1,17 +1,15 @@
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useId, useState } from 'react'
-import { FIELD_LABEL, NOTE_SHOWN } from '../settings/shared'
 import { Button } from '../ui/button'
 
-// A recovery key, shown the one time the controller hands it out (wave
-// 6.4.4): after a setup, a rotation or a recovery. It is not kept anywhere
-// on this page or in the browser; leaving without storing it loses it, and
-// the owner then makes a new one from /access.
+// A recovery key, shown the one time the controller hands it out: after a setup, a new one or a
+// recovery. It is kept nowhere on this page or in the browser; leaving without storing it loses it,
+// and the owner then makes another in Settings.
 
 export function ShownOnce({
   value,
   onDone,
-  done = 'Continue',
+  done = 'Go in',
 }: {
   value: string
   onDone: () => void
@@ -27,14 +25,13 @@ export function ShownOnce({
       .catch(() => setCopied(false))
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className={NOTE_SHOWN}>
-        Your recovery key. It is shown this once: store it in your password manager now. With it, a
-        fresh browser signs you back in after losing every device, and it then works no more (you
-        get the next one).
+    <div className="flex flex-col gap-5 text-left">
+      <p className="m-0 text-body text-muted-foreground">
+        It is shown this once. Keep it in your password manager: if you lose every device, it lets
+        you back in one time, and gives you the next one.
       </p>
-      <div className="flex items-center gap-2 rounded-xl bg-raised px-3.5 py-3">
-        <code className="min-w-0 flex-1 select-all font-mono text-ui [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-3 rounded-[14px] bg-raised py-3 pr-3 pl-4">
+        <code className="min-w-0 flex-1 select-all font-mono text-ui leading-6 [overflow-wrap:anywhere]">
           {value}
         </code>
         <Button variant="outline" size="sm" onClick={copy} aria-label="Copy the recovery key">
@@ -42,16 +39,20 @@ export function ShownOnce({
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      <label className="flex items-center gap-2" htmlFor={box}>
+      <label
+        className="flex min-h-9 cursor-pointer items-center gap-2.5 text-ui font-medium"
+        htmlFor={box}
+      >
         <input
           id={box}
           type="checkbox"
+          className="size-4 accent-foreground"
           checked={stored}
           onChange={(e) => setStored(e.target.checked)}
         />
-        <span className={FIELD_LABEL}>I stored it in my password manager</span>
+        I stored it in my password manager
       </label>
-      <Button className="w-full" disabled={!stored} onClick={onDone}>
+      <Button size="lg" className="w-full" disabled={!stored} onClick={onDone}>
         {done}
       </Button>
     </div>

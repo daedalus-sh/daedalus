@@ -1,6 +1,7 @@
 /** The settings pages, as their address names them. */
 export const SETTINGS_TABS = [
   'general',
+  'people',
   'network',
   'repository',
   'machines',

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import type { BoxSettings, IntegrationStatus, ZoneList } from '../../core/settings/types'
 import type { SiteEdit, SiteState } from '../../core/site'
 import type { MachinesData } from '../../lib/dashboard/machines'
@@ -7,6 +7,7 @@ import type { ModuleSwitch } from '../../lib/module-switch'
 import type {
   Accounts as AccountsData,
   Catalog,
+  EndingList,
   NetworkDraft,
   NetworkEffective,
   Placement,
@@ -24,8 +25,10 @@ import { General } from './general'
 import type { GithubAppProps } from './github-app'
 import { Infrastructure } from './infrastructure'
 import { Machines } from './machines'
+import { MaybeAwait } from './maybe-await'
 import { Network } from './network'
 import { NetworkSections } from './network-routes'
+import { PeoplePage } from './people'
 import { Repository } from './repository'
 import { NOTE_SHOWN } from './shared'
 
@@ -50,34 +53,10 @@ type SettingsTabData = {
   modules: Promise<ModuleSwitch[]> | null
   roles: Roles | null
   accounts: AccountsData | null
+  dates: Promise<EndingList> | null
   catalog: Catalog | null
   net: Promise<NetworkEffective | null> | null
   placement: Promise<Placement | null> | null
-}
-
-/**
- * A section drawn from a value that may still be streaming: with no promise
- * it is drawn once with null, and with one it is drawn with null until the
- * promise settles and then with the value — the same component either way,
- * so the page does not reflow when the value lands.
- */
-function MaybeAwait<T>({
-  resetKey,
-  slot,
-  promise,
-  render,
-}: {
-  resetKey: string
-  slot: string
-  promise: Promise<T> | null
-  render: (value: T | null) => ReactNode
-}) {
-  if (promise === null) return render(null)
-  return (
-    <GuardedAwait resetKey={resetKey} slot={slot} promise={promise} fallback={render(null)}>
-      {(v) => render(v)}
-    </GuardedAwait>
-  )
 }
 
 export function SettingsTabBody({
@@ -85,11 +64,16 @@ export function SettingsTabBody({
   section,
   data,
   github,
+  adding,
+  onAdding,
 }: {
   tab: string
   section?: 'inbound' | 'outbound' | undefined
   data: SettingsTabData
   github: GithubAppProps
+  /** Settings › People: its Add dialog, whose button stands in the page's head. */
+  adding: boolean
+  onAdding: (open: boolean) => void
 }) {
   const { theme, settings, edit, timezones, mcpTokens } = data
   const { run, busy: pending } = useAction()
@@ -98,6 +82,8 @@ export function SettingsTabBody({
   // invalidation below is what makes the SERVER agree, which matters because
   // the palette is server-rendered into the document head.
   const [choice, setChoice] = useState(theme)
+  // Held here: the live answers draw the accounts again when they land.
+  const [account, setAccount] = useState<string | null>(github.notice === null ? null : 'github')
 
   return (
     <>
@@ -111,6 +97,7 @@ export function SettingsTabBody({
           )}
         />
       )}
+      {tab === 'people' && <PeoplePage adding={adding} onAdding={onAdding} />}
       {tab === 'network' && (
         <MaybeAwait
           resetKey={tab}
@@ -159,6 +146,9 @@ export function SettingsTabBody({
               settings={settings.integrations}
               status={status}
               accounts={data.accounts}
+              dates={data.dates}
+              open={account}
+              onOpen={setAccount}
               edit={edit}
               github={github}
             />

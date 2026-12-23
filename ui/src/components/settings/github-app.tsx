@@ -1,40 +1,29 @@
-import { ExternalLinkIcon } from 'lucide-react'
+import { ArrowUpRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type {
   GithubAppState,
   GithubAppStatus,
-  GithubCallbackCode,
   GithubCallbackNotice,
+  InstallationStatus,
 } from '../../core/settings/types'
 import type { SiteGithubApp } from '../../core/site/file'
-import type { Tone } from '../../lib/tone'
-import { Until, When } from '../ago'
+import { Ago, Until } from '../ago'
 import { useNow } from '../poll'
-import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
-import { Chip } from '../viz'
+import type { DotState } from '../viz'
+import { AccountFace } from './account-bits'
 import { CreateApp, PendingApply } from './github-app-steps'
+import { CallbackNotice } from './github-notice'
 import { PasteKey } from './github-paste-key'
-import {
-  ASIDE,
-  Band,
-  ExtLink,
-  Mono,
-  NOTE_SHOWN,
-  Pending,
-  Rows,
-  Section,
-  Stack,
-  Unset,
-} from './shared'
+import { Installations } from './installations'
+import { StateWord } from './parts'
+import { ExtLink, Mono, NOTE_SHOWN, Pending } from './shared'
+import { PanelFacts, PanelPart, SidePanel } from './side-panel'
 
-// The GitHub section of Settings › Accounts: the box's own GitHub App from
-// creation through installation.
-//
-// One module because it is one state machine — `GithubAppStatus.state` moves
-// none → created → installed, the callback banner explains how the last
-// transition went, and the pending-Apply banner is the state it gets stuck in.
-// Reading any one of those alone tells you very little.
+// GitHub, in its panel: this home's own GitHub App from its making to the accounts it reads. One state
+// machine (`GithubAppStatus.state`: none, created, installed); the notice says how the last step went,
+// and an App made but not applied is the state it can get stuck in. No secret ever reaches this page
+// but the ones typed into its recovery form.
 
 export type GithubAppProps = {
   app: GithubAppStatus | null
@@ -42,275 +31,191 @@ export type GithubAppProps = {
   onDismissNotice: () => void
 }
 
-const APP_STATE: Record<GithubAppState, { tone: Tone; label: string }> = {
-  none: { tone: 'muted', label: 'not created' },
-  created: { tone: 'warn', label: 'not installed' },
-  installed: { tone: 'ok', label: 'installed' },
-  'installed-elsewhere': { tone: 'warn', label: 'installed elsewhere' },
-  'pending-apply': { tone: 'warn', label: 'waiting for Apply' },
+export const APP_STATE: Record<GithubAppState, { state: DotState; label: string }> = {
+  none: { state: 'off', label: 'Not connected' },
+  created: { state: 'warn', label: 'Not installed' },
+  installed: { state: 'ok', label: 'Connected' },
+  'installed-elsewhere': { state: 'warn', label: 'On another account' },
+  'pending-apply': { state: 'warn', label: 'Waits for Apply' },
 }
 
-/**
- * The box's own GitHub App (core/settings/github-app.ts). Creating one is a
- * real form POST to github.com; GitHub sends the browser back to
- * /settings/github/callback, and the server trades the code for the App's
- * credentials, seals them and applies. No secret ever reaches this component
- * except the ones typed into the recovery form, which are cleared on submit.
- */
-export function GithubApp({ app, notice, onDismissNotice }: GithubAppProps) {
+export function GithubPanel({
+  app,
+  notice,
+  onDismissNotice,
+  owner,
+  installations,
+  users,
+  onClose,
+  onStep,
+}: GithubAppProps & {
+  /** The account whose repositories are built. */
+  owner: string
+  installations: InstallationStatus[] | null
+  users: ReactNode
+  onClose: () => void
+  onStep: (by: 1 | -1) => void
+}) {
   const identity = app !== null && app.state !== 'none' ? app.identity : undefined
   return (
-    <Section
-      title="GitHub App"
-      icon="/icon-github.svg"
-      mono
-      description="The box’s own App, which is how it talks to GitHub once created and installed."
-      aside={
-        app === null ? (
-          <Pending className="w-20" />
-        ) : (
-          <Chip tone={APP_STATE[app.state].tone}>{APP_STATE[app.state].label}</Chip>
-        )
-      }
-      body={
-        <>
-          {(notice !== null ||
-            (app !== null && (app.state === 'none' || app.pending !== undefined))) && (
-            <Band>
-              {notice !== null && (
-                <CallbackNotice notice={notice} app={app} onDismiss={onDismissNotice} />
-              )}
-              {app !== null && app.state === 'none' && <CreateApp app={app} />}
-              {app !== null && app.state !== 'none' && app.pending !== undefined && (
-                <PendingApply pending={app.pending} owner={app.owner} appsUrl={app.appsUrl} />
-              )}
-            </Band>
-          )}
-          {app !== null && identity !== undefined && <Rows rows={appFacts(app, identity)} />}
-        </>
+    <SidePanel
+      over="Account"
+      face={<AccountFace icon="/icon-github.svg" />}
+      title="GitHub"
+      detail="Builds your apps, and reads their code"
+      onClose={onClose}
+      onStep={onStep}
+      foot={
+        app !== null && identity !== undefined ? (
+          <>
+            {app.state === 'created' && app.installUrl !== undefined && (
+              <Button asChild>
+                <a href={app.installUrl} target="_blank" rel="noreferrer">
+                  Install on GitHub
+                  <ArrowUpRightIcon />
+                </a>
+              </Button>
+            )}
+            {app.settingsUrl !== undefined && (
+              <Button asChild variant="outline">
+                <a href={app.settingsUrl} target="_blank" rel="noreferrer">
+                  Its settings
+                  <ArrowUpRightIcon />
+                </a>
+              </Button>
+            )}
+            <PasteKey settingsUrl={app.settingsUrl} />
+          </>
+        ) : undefined
       }
     >
-      {app !== null && identity !== undefined && (
-        <div className="flex flex-wrap items-center gap-2 [&>form]:basis-full">
-          <AppActions app={app} identity={identity} />
-          <PasteKey settingsUrl={app.settingsUrl} />
-        </div>
+      {notice !== null && <CallbackNotice notice={notice} app={app} onDismiss={onDismissNotice} />}
+      {app !== null && app.state !== 'none' && app.pending !== undefined && (
+        <PendingApply pending={app.pending} owner={app.owner} appsUrl={app.appsUrl} />
       )}
-    </Section>
-  )
-}
-
-/**
- * One sentence per callback code (core/settings/github-app.ts). The redirect
- * carries only the code, so no text from a URL ever reaches the page, and a
- * code this table does not know reads as `unknown`.
- */
-const CALLBACK_SENTENCES: Record<GithubCallbackCode, string> = {
-  'state-expired':
-    'The creation expired. GitHub has to send you back within an hour of starting it.',
-  'state-mismatch':
-    'The answer from GitHub did not match an App creation started here, or it had already been used.',
-  'other-actor': 'Someone else started this App creation. Start it again yourself.',
-  'conversion-failed': 'GitHub did not hand over the App’s credentials.',
-  'conversion-timeout':
-    'GitHub took too long to hand over the App’s credentials, and the code it sent works only once.',
-  'owner-mismatch':
-    'GitHub created the App under a different account from the one this box builds for.',
-  'seal-failed': 'The App’s credentials could not be encrypted, so nothing was applied.',
-  'apply-refused':
-    'The Apply was refused. The App’s key and secrets are kept here, encrypted, until it goes through; retry from the banner below.',
-  'already-created':
-    'This box already has a GitHub App, and this creation was not started as a replacement.',
-  unknown: 'Something failed on this server while finishing the App.',
-}
-
-const callbackSentence = (code: string | null): string =>
-  code !== null && Object.hasOwn(CALLBACK_SENTENCES, code)
-    ? CALLBACK_SENTENCES[code as GithubCallbackCode]
-    : CALLBACK_SENTENCES.unknown
-
-function CallbackNotice({
-  notice,
-  app,
-  onDismiss,
-}: {
-  notice: GithubCallbackNotice
-  app: GithubAppStatus | null
-  onDismiss: () => void
-}) {
-  const view =
-    notice.github === 'created'
-      ? {
-          variant: 'success' as const,
-          title: 'GitHub App created',
-          body: 'Its private key and secrets are encrypted and the Apply has started. Install the App once the rebuild finishes.',
-        }
-      : notice.github === 'installed'
-        ? {
-            variant: 'success' as const,
-            title: 'Installed on GitHub',
-            body: 'The box is fetching access now; this can take a minute.',
-          }
-        : notice.github === 'pending'
-          ? {
-              variant: 'warning' as const,
-              title: 'GitHub App created, but not applied',
-              body: CALLBACK_SENTENCES['apply-refused'],
-            }
-          : {
-              variant: 'destructive' as const,
-              title: 'The GitHub App was not set up',
-              body: callbackSentence(notice.code),
-            }
-  return (
-    <Alert variant={view.variant}>
-      <AlertTitle>{view.title}</AlertTitle>
-      <AlertDescription>
-        <p className="m-0">{view.body}</p>
-        {/* GitHub registers the App before it redirects, so a failed callback
-            can leave one behind holding the name. The link comes from the
-            server's status, never from the query. */}
-        {notice.github === 'failed' && (
-          <p className="m-0">
-            If GitHub created the App anyway, delete it before starting again, or its name stays
-            taken:{' '}
-            {app === null ? (
-              'Developer settings › GitHub Apps on GitHub'
-            ) : (
-              <a
-                href={app.appsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2"
-              >
-                {app.owner}’s GitHub Apps
-              </a>
-            )}
-            .
-          </p>
+      {app !== null && app.state === 'none' && <CreateApp app={app} />}
+      {app !== null && identity !== undefined && (
+        <>
+          <PanelFacts rows={appFacts(app, identity)} />
+          <AppNote app={app} identity={identity} />
+        </>
+      )}
+      <PanelPart>
+        <PanelFacts
+          rows={[
+            {
+              k: 'Your repositories',
+              v:
+                owner === '' ? (
+                  'Not set'
+                ) : (
+                  <ExtLink href={`https://github.com/${owner}`}>{owner}</ExtLink>
+                ),
+            },
+            { k: 'Used by', v: users },
+          ]}
+        />
+      </PanelPart>
+      <PanelPart title="On which accounts">
+        {installations === null ? (
+          <Pending />
+        ) : (
+          <Installations
+            list={installations}
+            settingsUrl={app?.settingsUrl ?? null}
+            installUrl={app?.installUrl ?? null}
+          />
         )}
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 h-7" onClick={onDismiss}>
-          Dismiss
-        </Button>
-      </AlertDescription>
-    </Alert>
+      </PanelPart>
+    </SidePanel>
   )
 }
 
 type Installation = NonNullable<GithubAppStatus['installation']>
 
-/** The App's facts, as the section's rows: what it is, and — once installed — where and how fresh. */
+/** What the App is and, once installed, where and how fresh its token is. */
 function appFacts(app: GithubAppStatus, identity: SiteGithubApp): { k: string; v: ReactNode }[] {
   const inst = app.installation
   const installed = app.state === 'installed' || app.state === 'installed-elsewhere'
-  const rows: { k: string; v: ReactNode }[] = [
+  return [
+    {
+      k: 'State',
+      v: <StateWord state={APP_STATE[app.state].state}>{APP_STATE[app.state].label}</StateWord>,
+    },
     { k: 'App', v: <ExtLink href={identity.htmlUrl}>{identity.slug}</ExtLink> },
-    { k: 'App id', v: <Mono>{String(identity.id)}</Mono> },
-    { k: 'Client id', v: <Mono>{identity.clientId}</Mono> },
-    { k: 'Owner', v: <Mono>{identity.owner}</Mono> },
+    { k: 'App number', v: <Mono className="text-note">{String(identity.id)}</Mono> },
+    { k: 'Client number', v: <Mono className="text-note">{identity.clientId}</Mono> },
+    { k: 'Belongs to', v: identity.owner },
+    ...(installed && inst !== undefined
+      ? [
+          {
+            k: 'Installed on',
+            v:
+              inst.account === null ? (
+                'Not known'
+              ) : (
+                <ExtLink href={`https://github.com/${inst.account.login}`}>
+                  {inst.account.login}
+                </ExtLink>
+              ),
+          },
+          {
+            k: 'It sees there',
+            v:
+              inst.repositorySelection === 'all'
+                ? 'Every repository'
+                : inst.repositorySelection === 'selected'
+                  ? 'The ones you picked'
+                  : 'Not known',
+          },
+          { k: 'Its token', v: <TokenFreshness installation={inst} /> },
+        ]
+      : []),
   ]
-  if (installed && inst !== undefined) {
-    rows.push(
-      {
-        k: 'Installed on',
-        v:
-          inst.account === null ? (
-            <Unset />
-          ) : (
-            <ExtLink href={`https://github.com/${inst.account.login}`}>
-              {inst.account.login}
-            </ExtLink>
-          ),
-      },
-      {
-        k: 'Repositories',
-        v:
-          inst.repositorySelection === 'all' ? (
-            <span>every repository</span>
-          ) : inst.repositorySelection === 'selected' ? (
-            <span>selected repositories</span>
-          ) : (
-            <Unset />
-          ),
-      },
-      { k: 'Token', v: <TokenFreshness installation={inst} /> },
-    )
-  }
-  return rows
 }
 
-/** What the App's state asks for next: install it, install it on the owner too, or its settings. */
-function AppActions({ app, identity }: { app: GithubAppStatus; identity: SiteGithubApp }) {
+/** What the App's state asks for next. */
+function AppNote({ app, identity }: { app: GithubAppStatus; identity: SiteGithubApp }) {
   const inst = app.installation
-  const installed = app.state === 'installed' || app.state === 'installed-elsewhere'
-  return (
-    <div className="flex flex-col gap-3 empty:hidden has-[p]:basis-full">
-      {app.state === 'created' && app.installUrl !== undefined && (
-        <div className="flex flex-col gap-2">
-          <div>
-            <Button asChild size="sm">
-              <a href={app.installUrl} target="_blank" rel="noreferrer">
-                Install on GitHub
-                <ExternalLinkIcon />
-              </a>
-            </Button>
-          </div>
-          <p className={NOTE_SHOWN}>{installNote(inst)}</p>
-        </div>
-      )}
-      {app.state === 'installed-elsewhere' && inst?.account != null && (
-        <p className={NOTE_SHOWN}>
-          The installation the host found is on {inst.account.login}, but the box builds{' '}
-          {identity.owner}’s repositories. Install the App on {identity.owner} as well.
-        </p>
-      )}
-      {installed && app.settingsUrl !== undefined && (
-        <div>
-          <Button asChild variant="outline" size="sm">
-            <a href={app.settingsUrl} target="_blank" rel="noreferrer">
-              App settings
-              <ExternalLinkIcon />
-            </a>
-          </Button>
-        </div>
-      )}
-    </div>
-  )
+  const says =
+    app.state === 'created'
+      ? installNote(inst)
+      : app.state === 'installed-elsewhere' && inst?.account != null
+        ? `It is installed on ${inst.account.login}, but the server builds the repositories of ${identity.owner}. Install it on ${identity.owner} too.`
+        : null
+  return says === null ? null : <p className={`${NOTE_SHOWN} mt-4`}>{says}</p>
 }
 
 function installNote(inst: Installation | undefined): string {
-  const pick = 'Pick the repositories the box should build; more can be added later.'
-  if (inst === undefined) {
-    return `Not installed yet. ${pick} It shows as installed here once the host’s token minter has run.`
-  }
-  if (inst.state === 'error') {
-    return `Not installed yet. ${pick} The host’s token minter says: ${inst.reason ?? 'error'}.`
-  }
-  return `Not installed yet. ${pick}`
+  const pick = 'Install it and pick the repositories to build; more can be added later.'
+  if (inst === undefined) return `${pick} It shows here once the server has asked for its token.`
+  if (inst.state === 'error') return `${pick} The server says: ${inst.reason ?? 'error'}.`
+  return pick
 }
 
 function TokenFreshness({ installation: i }: { installation: Installation }) {
-  // Before mount the server's clock would decide "expired" and the browser's
-  // could disagree: read as fresh until the browser's own clock says.
+  // Until the browser's own clock says, it reads as fresh: the server's could disagree.
   const now = useNow(false)
   const expires = i.expiresAt === null ? Number.NaN : Date.parse(i.expiresAt)
-  if (!i.hasToken || !Number.isFinite(expires)) return <Chip tone="bad">no token</Chip>
+  if (!i.hasToken || !Number.isFinite(expires)) return <StateWord state="bad">None</StateWord>
   const left = now === null ? Number.POSITIVE_INFINITY : (expires - now) / 1000
   return (
-    <Stack>
-      <span className="inline-flex items-center gap-2">
-        {left > 0 && !i.stale ? (
-          <span className="text-note text-muted-foreground">fresh</span>
-        ) : (
-          <Chip tone={left <= 0 ? 'bad' : 'warn'}>{left <= 0 ? 'expired' : 'stale'}</Chip>
-        )}
-        {left > 0 && (
-          <span className="text-note text-subdued">
-            expires in <Until at={expires} />
-          </span>
-        )}
-      </span>
-      {i.mintedAt !== '' && <span className={ASIDE}>minted {<When at={i.mintedAt} />}</span>}
-    </Stack>
+    <>
+      {left <= 0 ? (
+        <StateWord state="bad">Ended</StateWord>
+      ) : i.stale ? (
+        <StateWord state="warn">Not renewed</StateWord>
+      ) : null}
+      {left > 0 && (
+        <span className="block">
+          Ends in <Until at={expires} />, renewed by itself
+        </span>
+      )}
+      {i.mintedAt !== '' && (
+        <span className="block text-note text-muted-foreground">
+          Made <Ago at={i.mintedAt} />
+        </span>
+      )}
+    </>
   )
 }

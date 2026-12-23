@@ -210,7 +210,7 @@ export const SETTINGS: Place = {
   items: [
     item('general', 'General', SlidersHorizontal, 'identity', ['settings:general']),
     item('you', 'You', UserRound, 'profile account', ['/profile']),
-    item('people', 'People', Users, 'accounts', ['home/signin']),
+    item('people', 'People', Users, 'accounts', ['settings:people', 'home/signin']),
     item('accounts', 'Accounts', Plug, 'integrations', ['settings:accounts']),
     item('appearance', 'Appearance', Contrast, 'theme', ['settings:appearance']),
     item('repository', 'Site files', Folder, 'config', ['settings:repository']),
@@ -268,6 +268,7 @@ const APPS_PAGES: Record<string, readonly [label: string, words: string]> = {
 }
 const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string]> = {
   general: ['General', 'hostname domain timezone name language mail'],
+  people: ['People', 'owner member guest invite password role'],
   network: ['Addresses', 'lan ip gateway inbound outbound settings hostname'],
   repository: ['Site files', 'git repository site.json commit'],
   machines: ['Add and manage', 'nodes agent policy key iphone wake'],
@@ -280,6 +281,7 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 
 /** The names of pages whose module calls them something else. */
 const LABELS: Record<string, string> = {
+  'home/signin': 'Signing in',
   'network/general': 'Overview',
   'monitoring/logs': 'Log store',
   'monitoring/probes': 'Is it up',

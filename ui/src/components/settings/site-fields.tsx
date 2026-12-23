@@ -4,7 +4,7 @@ import { cn } from '../../lib/cn'
 import { useShown } from '../../lib/shown'
 import { getSiteField, parseUpstreams } from '../../lib/site-fields'
 import { saveSiteEditFn } from '../../server/site'
-import { INPUT_MONO } from '../tokens'
+
 import { Alert, AlertDescription } from '../ui/alert'
 import { Field, FieldError } from '../ui/field'
 import { Input } from '../ui/input'
@@ -12,30 +12,18 @@ import { Picker, type PickerGroup } from '../ui/picker'
 import { Switch } from '../ui/switch'
 import { Textarea } from '../ui/textarea'
 import { useAction } from '../use-action'
-import { Chip } from '../viz'
-import { ASIDE, CONTROL_H, Mono } from './shared'
 
-// The editable rows of the settings tabs — the fields nix sources from
-// site.json, and nothing else.
-//
-// Each control shows the DESIRED value (what an Apply would write) and saves
-// it on blur or Enter, one field per request; the server decodes the whole
-// document and refuses a bad type, and that refusal is shown under the box.
-// When desired differs from what is committed, the row says so — a `pending`
-// chip and the committed value beside it — because until Apply runs nothing
-// on the box has changed, and the operator should be able to see what they
-// are changing FROM. Setting a field back to its committed value is how an
-// edit is undone: the data layer drops the draft when nothing differs.
-//
-// The controls live inside a `Rows` row's value cell, so the label is the
-// row's `dt` and the input carries it as `aria-label`; the `Field` wrapper
-// groups the control with its error the way the form rows elsewhere do.
+import { ASIDE, CONTROL_H } from './shared'
 
-const INPUT = cn(INPUT_MONO, 'w-[15rem] min-w-0 max-w-full')
+// The settings that live in site.json. Each shows the value an Apply would write and saves on blur,
+// Enter or choice, one field at a time; the server refuses a bad one and its reason stands under the
+// box. While it differs from what is committed the row says what it was; setting it back undoes it.
+
+const INPUT = 'w-[15rem] min-w-0 max-w-full'
 /** A one-line box or a picker: the same width and the one row height. */
 const BOX = cn(INPUT, CONTROL_H)
 
-const AFFIX = 'font-mono text-ui text-muted-foreground'
+const AFFIX = 'text-ui text-muted-foreground'
 
 function useSiteSave() {
   // `refused` is why the server refused — a type the decoder would not take.
@@ -50,23 +38,15 @@ function useSiteSave() {
 function show(v: unknown): string {
   if (v === null || v === undefined || v === '') return 'not set'
   if (Array.isArray(v)) return v.map(String).join(', ')
-  if (typeof v === 'boolean') return v ? 'active' : 'off'
+  if (typeof v === 'boolean') return v ? 'on' : 'off'
   return String(v)
 }
 
-/** The `pending` chip and the committed value, when the two differ. */
+/** The value in the site files, while this one waits for Apply. */
 function Provenance({ edit, field }: { edit: SiteEdit; field: SiteField }) {
   if (edit.committed === null || !edit.changes.includes(field)) return null
   return (
-    <>
-      <Chip tone="info">pending</Chip>
-      <span className={ASIDE}>
-        was{' '}
-        <Mono className="text-note text-muted-foreground">
-          {show(getSiteField(edit.committed, field))}
-        </Mono>
-      </span>
-    </>
+    <span className={ASIDE}>Was {show(getSiteField(edit.committed, field))}. Waits for Apply.</span>
   )
 }
 
@@ -85,13 +65,11 @@ function Control({
 }) {
   return (
     <Field invalid={error !== null} className="w-full min-w-0 max-w-full items-start gap-1">
-      {/* The control first, then what is known about the value beside it: the
-          eye lands on the field, and the pending chip reads as a remark on it. */}
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         {children}
-        <Provenance edit={edit} field={field} />
-        {saving && <span className={ASIDE}>saving…</span>}
+        {saving && <span className={ASIDE}>Saving</span>}
       </div>
+      <Provenance edit={edit} field={field} />
       {error !== null && <FieldError className="max-w-[24rem] text-note">{error}</FieldError>}
     </Field>
   )
@@ -206,7 +184,7 @@ export function SiteSwitch({
           save({ [field]: v })
         }}
       />
-      <span className={checked ? 'text-ui text-subdued' : ASIDE}>{checked ? 'active' : 'off'}</span>
+      <span className={checked ? 'text-ui text-subdued' : ASIDE}>{checked ? 'On' : 'Off'}</span>
     </Control>
   )
 }
@@ -297,7 +275,6 @@ export function SiteSelect({ edit, field, label, groups, patchFor, disabled }: S
         options={groups}
         aria-label={label}
         className={cn(BOX, 'w-full sm:w-[20rem]')}
-        mono
         busy={saving}
         failed={refused !== null}
         disabled={edit.committed === null || saving || disabled === true}
@@ -317,8 +294,8 @@ export function SiteUnwritten({ edit }: { edit: SiteEdit }) {
       <AlertDescription>
         <p className="m-0">
           <code>site/site.json</code> has not been written yet, so these fields are locked: there is
-          no committed value for an edit to differ from. Write it once from the Site tab; after that
-          a change here is a pending edit and Apply is what makes it real.
+          no committed value for an edit to differ from. Write it once from Site files; after that a
+          change here is a pending edit and Apply is what makes it real.
         </p>
       </AlertDescription>
     </Alert>

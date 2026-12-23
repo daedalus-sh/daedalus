@@ -1,8 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { useState } from 'react'
+import { useSession } from '../components/access/frame'
+import { AddButton } from '../components/access/people'
+import { HAS_SESSION } from '../components/in-browser'
 import { later } from '../components/later'
-
 import { Measure } from '../components/page'
 import { PlaceHead } from '../components/place-head'
+import { BESIDE } from '../components/settings/parts'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
 import type { GithubCallbackNotice } from '../core/settings/types'
@@ -14,6 +18,7 @@ import { fetchAccounts, fetchRoles } from '../server/infrastructure'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
 import { fetchPlacement } from '../server/placement'
+import { fetchDates } from '../server/runs'
 import {
   fetchBoxSettings,
   fetchGithubAppStatus,
@@ -178,6 +183,8 @@ export const Route = createFileRoute('/settings')({
       // integration checks.
       zones: general ? fetchZones() : null,
       integrations: deps.tab === 'accounts' ? fetchIntegrationStatus() : null,
+      // Asks the registry, the proxy and each account's issuer.
+      dates: deps.tab === 'accounts' ? fetchDates() : null,
       // Deferred for the same reason: it renders site.json to hash it, for the
       // one tab that shows the answer.
       site: deps.tab === 'repository' ? fetchSiteState() : null,
@@ -195,15 +202,32 @@ function SettingsPage() {
   // when the live checks land (components/settings/use-github-landing.ts).
   const github = useGithubLanding(search, githubApp)
 
+  const [adding, setAdding] = useState(false)
+  const [me] = useSession(HAS_SESSION && tab === 'people')
+  const owner = me?.state === 'signed-in' && me.role === 'owner'
+
   return (
-    <>
-      <PlaceHead page={`settings:${tab}`} />
+    <div className={BESIDE}>
+      <PlaceHead
+        page={`settings:${tab}`}
+        aside={
+          tab === 'people' && owner ? <AddButton onClick={() => setAdding(true)} /> : undefined
+        }
+      />
       <Measure className="flex flex-col gap-5 pb-24">
         {/* One place for the bytes an Apply would write, whichever tab the
             edit was made on — the tabs show fields, this shows the file. */}
         <SiteDiff edit={edit} />
-        <SettingsTabBody tab={tab} section={search.section} data={data} github={github} />
+        <SettingsTabBody
+          key={tab}
+          tab={tab}
+          section={search.section}
+          data={data}
+          github={github}
+          adding={adding}
+          onAdding={setAdding}
+        />
       </Measure>
-    </>
+    </div>
   )
 }

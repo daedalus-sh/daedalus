@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { BoxSettings, ZoneList } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
 import { client } from '../../lib/client'
@@ -8,30 +8,15 @@ import { groupZones } from '../../lib/timezones'
 import { saveSiteEditFn } from '../../server/site'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import {
-  ASIDE,
-  ExtLink,
-  Line,
-  NOTE,
-  Pending,
-  SECTIONS,
-  Section,
-  SourceNote,
-  Stack,
-  Value,
-} from './shared'
+import { SettingRow } from './parts'
+import { SourceNote } from './shared'
 import { type SelectGroupSpec, SiteSelect, SiteText, SiteUnwritten } from './site-fields'
 
-// Settings › General: what the box calls itself.
+// Settings › General: what the server calls itself.
 //
-// Two rows are pickers over a list somebody else owns. The domain is one of the
-// Cloudflare zones the API token can see, saved together with that zone's id;
-// the timezone is one of the zones this system's tzdata names. The server
-// refuses a value outside either list, so the pickers are the convenient path
-// and not the only guard.
-//
-// `zones` is null while Cloudflare is being asked; everything else renders at
-// once. The NixOS release is not here on purpose (routes/settings.tsx says why).
+// Two rows choose from a list somebody else owns: the domain is one of the Cloudflare zones the token
+// can see, saved together with that zone's id, and the time zone is one of tzdata's names. The server
+// refuses a value outside either list. `zones` is null while Cloudflare is being asked.
 
 export function General({
   settings,
@@ -46,96 +31,94 @@ export function General({
   zones: ZoneList | null
 }) {
   const g = settings.general
-
   const tzGroups: SelectGroupSpec[] = groupZones(timezones).map((grp) => ({
     label: grp.region,
     options: grp.zones.map((z) => ({ value: z, label: z })),
   }))
-
   return (
-    <div className={SECTIONS}>
+    <div className="flex flex-col gap-11">
       <SiteUnwritten edit={edit} />
-
-      <Section
-        title="Identity"
-        description="What this box calls itself. Every hostname it publishes is exactly one label under the domain."
-        rows={[
-          { k: 'Hostname', v: <Value v={g.hostname} /> },
-          {
-            k: 'Domain',
-            v: (
-              <Stack className="gap-1.5">
-                <DomainPicker edit={edit} zones={zones} />
-                <span className={WARN}>
-                  Changing it renames every hostname on the box and reissues its wildcard
-                  certificate — every published URL, tunnel route and login redirect moves with it.
-                  It is allowed, and it is the most drastic edit on this page.
-                </span>
-              </Stack>
-            ),
-          },
-          { k: 'This control plane', v: <ControlPlane edit={edit} reserved={g.reservedLabels} /> },
-          {
-            k: 'Timezone',
-            v: (
-              <Stack className="gap-1.5">
-                <SiteSelect
-                  edit={edit}
-                  field="identity.timezone"
-                  label="Timezone"
-                  groups={tzGroups}
-                  disabled={timezones.length === 0}
-                />
-                <span className={WARN}>
-                  Every container is started with the timezone, so applying a new one restarts all
-                  of them.
-                </span>
-              </Stack>
-            ),
-          },
-        ]}
-      >
-        <p className={NOTE}>
-          The domains are the Cloudflare zones the API token can see, and a zone's id is saved with
-          it. A zone appears here once that token covers it.
-        </p>
-        <p className={NOTE}>
-          The control plane's name is the part in front of the domain. Once a rename is applied, the
-          old address keeps working beside the new one until you confirm from the new address, so a
-          name that turns out not to work cannot lock you out of this page.
-        </p>
-      </Section>
-
+      <div data-place="settings/general#Identity">
+        <SettingRow
+          name="Name of the server"
+          note="What your devices call it. Set when it was installed."
+        >
+          <span className="text-body">{g.hostname}</span>
+        </SettingRow>
+        <SettingRow
+          wide
+          name="Address"
+          note={
+            <>
+              Every app is one name under it. Another address moves all of them: their pages, their
+              certificate and every sign-in.
+              {zones !== null && !zones.ok && <Said>{zones.reason}</Said>}
+            </>
+          }
+        >
+          <DomainPicker edit={edit} zones={zones} />
+        </SettingRow>
+        <SettingRow
+          wide
+          name="Daedalus"
+          note={
+            <>
+              Where this page is. After a move the old address keeps working until you confirm from
+              the new one.
+              <Moved edit={edit} />
+            </>
+          }
+        >
+          <SiteText
+            edit={edit}
+            field="identity.controlPlane"
+            label="Address of Daedalus"
+            validate={(v) => controlPlaneLabelError(v, g.reservedLabels as ReservedLabels)}
+            suffix={`.${edit.desired.identity.baseDomain}`}
+            className="w-[11rem]"
+          />
+        </SettingRow>
+        <SettingRow wide name="Time zone" note="A new one starts every app again.">
+          <SiteSelect
+            edit={edit}
+            field="identity.timezone"
+            label="Time zone"
+            groups={tzGroups}
+            disabled={timezones.length === 0}
+          />
+        </SettingRow>
+      </div>
       <SourceNote
         meta={settings.sources.site}
         file="/export/site.json"
-        producer="daedalus-export-publish at activation"
+        producer="daedalus-export-publish"
       />
     </div>
   )
 }
 
-/** A consequence worth knowing before the edit, under its field: always visible. */
-const WARN = `${ASIDE} max-w-[60ch]`
+function Said({ children }: { children: ReactNode }) {
+  return <span className="mt-1 block text-foreground">{children}</span>
+}
 
-/** The domain, from the zones the API token can see; the zone id rides along. */
+/** The domain, from the zones the token can see; the zone's id rides along. */
 function DomainPicker({ edit, zones }: { edit: SiteEdit; zones: ZoneList | null }) {
   const list = zones?.ok === true ? zones.value : []
-  const groups: SelectGroupSpec[] =
-    list.length === 0
-      ? []
-      : [
-          {
-            label: 'Cloudflare zones',
-            options: list.map((z) => ({ value: z.name, label: z.name })),
-          },
-        ]
-  const picker = (
+  return (
     <SiteSelect
       edit={edit}
       field="identity.baseDomain"
-      label="Domain"
-      groups={groups}
+      label="Address"
+      groups={
+        list.length === 0
+          ? []
+          : [
+              {
+                label: 'On Cloudflare',
+                options: list.map((z) => ({ value: z.name, label: z.name })),
+              },
+            ]
+      }
       disabled={zones?.ok !== true}
       patchFor={(name) => ({
         'identity.baseDomain': name,
@@ -143,88 +126,48 @@ function DomainPicker({ edit, zones }: { edit: SiteEdit; zones: ZoneList | null 
       })}
     />
   )
-  if (zones === null) {
-    return (
-      <Stack>
-        {picker}
-        <Pending />
-      </Stack>
-    )
-  }
-  if (!zones.ok) {
-    return (
-      <Stack>
-        {picker}
-        <span className={ASIDE}>{zones.reason}</span>
-      </Stack>
-    )
-  }
-  return picker
 }
 
 /**
- * The control plane's own address. Only the label is a choice: the scheme is
- * always https and the domain is the one picked above, so those are drawn
- * around the box rather than typed into it. A rename keeps the old address
- * answering (core/site keepPreviousAddress), and the old one is retired from
- * the new address — reaching this page there is the proof it works.
+ * While two addresses answer: the way to the new one, or, once there, the button that ends the old.
+ * Reaching this page at the new address is the proof that it works.
  */
-function ControlPlane({ edit, reserved }: { edit: SiteEdit; reserved: ReservedLabels }) {
+function Moved({ edit }: { edit: SiteEdit }) {
   const was = edit.committed?.identity ?? null
-  // Where the page was actually reached, which only the browser knows; null on
-  // the server render, so nothing here depends on it until hydration.
+  // Where the page was reached, which only the browser knows.
   const [here, setHere] = useState<string | null>(null)
   useEffect(() => {
     setHere(client.host())
   }, [])
-  const current = was === null ? null : `${was.controlPlane}.${was.baseDomain}`
-  const old =
-    was === null || was.controlPlanePrevious === null
-      ? null
-      : `${was.controlPlanePrevious}.${was.baseDomain}`
+  const { run, busy, error } = useAction()
+  if (was === null || was.controlPlanePrevious === null) return null
+  const current = `${was.controlPlane}.${was.baseDomain}`
+  const old = `${was.controlPlanePrevious}.${was.baseDomain}`
+  if (here !== current)
+    return (
+      <Said>
+        It moved to{' '}
+        <a href={`https://${current}`} target="_blank" rel="noreferrer">
+          {current}
+        </a>
+        . Confirm it from there. {old} works until you do.
+      </Said>
+    )
   return (
-    <Stack>
-      <SiteText
-        edit={edit}
-        field="identity.controlPlane"
-        label="Control plane name"
-        validate={(v) => controlPlaneLabelError(v, reserved)}
-        prefix="https://"
-        suffix={`.${edit.desired.identity.baseDomain}`}
-        className="w-[11rem]"
-      />
-      {old !== null &&
-        current !== null &&
-        (here === current ? (
-          <RetireOldAddress old={old} />
-        ) : (
-          <span className={ASIDE}>
-            Moved to <ExtLink href={`https://${current}`}>{current}</ExtLink>. Confirm it from
-            there; {old} keeps working until you do.
-          </span>
-        ))}
-    </Stack>
-  )
-}
-
-function RetireOldAddress({ old }: { old: string }) {
-  const { run, busy: saving, error } = useAction()
-  return (
-    <Stack>
-      <Line>
-        <span className={ASIDE}>{old} still answers too.</span>
+    <Said>
+      <span className="flex flex-wrap items-center gap-3 pt-1">
+        {old} still answers too.
         <Button
-          variant="outline"
           size="sm"
-          disabled={saving}
-          onClick={() => {
+          disabled={busy}
+          onClick={() =>
             run(() => saveSiteEditFn({ data: { 'identity.controlPlanePrevious': null } }))
-          }}
+          }
         >
           Confirm this address
         </Button>
-      </Line>
-      {error !== null && <span className={ASIDE}>{error}</span>}
-    </Stack>
+      </span>
+      {error !== null && <span className="block text-danger-ink">{error}</span>}
+    </Said>
   )
 }

@@ -1,60 +1,45 @@
 import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
+import { BESIDE } from '@daedalus/ui/components/settings/parts'
+import { SignInCheck } from '@daedalus/ui/components/settings/sign-in-check'
 import { Button } from '@daedalus/ui/components/ui/button'
-import { BoardGrid } from '@daedalus/ui/components/viz'
 import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
-import { AppsSection, DeclaredSection, LogsBoard, SigningInBoard } from './idp-boards'
+import { AppsSection } from './idp-apps'
+import { DeclaredSection, LogsSection, SigningInSection } from './idp-boards'
 import { AccountsSection, DevicesSection, GroupsSection } from './idp-who'
 
 /**
- * Pocket ID: who can get in, and who did. The audit log is the panel — see
- * `loadIdp` on why it is the only record of a sign-in.
- *
- * Read top down: how much signing in happened (the chart), who has an
- * account, the groups and the devices that hold a key, then the applications
- * it opened (the table the page is for), then the list that only matters when
- * it holds a surprise — a client nothing declares — then the releases and the
- * log.
+ * Pocket ID, what the apps ask who you are: how much it is used, who has an account and from what,
+ * the apps that ask it, and whether it knows the same apps as the server does.
  */
 export default function IdpView({ data: d }: { data: IdpData }) {
-  const { window: w } = d
-  const shared = d.clients.filter((c) => c.sharesHost)
-  const idle = d.clients.filter((c) => c.used === 0).length
-  // The bar's scale. Not the list's order — see the note on the loader.
-  const max = Math.max(...d.clients.map((c) => c.used), 1)
-
+  const behind = d.gap.behind.length
   return (
-    <>
+    <div className={BESIDE}>
       <ServiceHead
         logo="/icon-pocket-id.svg"
         name="Pocket ID"
         version={d.version}
-        versionNote="pinned in the flake"
         verdict={verdictOf(d.gap)}
         compare={[
           {
-            k: 'Latest',
+            k: 'Newest',
             v: d.gap.latest,
             note:
               d.gap.latest === null
                 ? 'GitHub did not answer'
-                : d.gap.behind.length === 0
-                  ? 'this is what is running'
-                  : `${String(d.gap.behind.length)} release${d.gap.behind.length === 1 ? '' : 's'} between them`,
+                : behind === 0
+                  ? 'This is what runs'
+                  : `${String(behind)} ${behind === 1 ? 'version' : 'versions'} between them`,
           },
           {
-            k: 'Pinned by',
-            v: null,
-            note: 'an exact tag in stacks/pocket-id — it serves no version',
+            k: 'What runs',
+            v: d.version,
+            note: 'Read from its pinned version: it does not say its own',
           },
         ]}
-        lede={
-          <>
-            Passkeys only, so there is no password here to guess, phish or reuse. Every admin UI
-            sits behind it, so one sign-in opens all of them for the day.
-          </>
-        }
+        lede="One passkey opens every app for the day. There is no password to guess or steal."
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={d.url} target="_blank" rel="noreferrer">
@@ -70,22 +55,21 @@ export default function IdpView({ data: d }: { data: IdpData }) {
         ]}
       />
 
-      <BoardGrid>
-        <SigningInBoard d={d} w={w} />
-
+      <div className="flex flex-col gap-11">
+        <div className="border-border border-y">
+          <SignInCheck issuer={d.url} />
+        </div>
+        <SigningInSection d={d} />
         <AccountsSection d={d} />
-        <GroupsSection d={d} />
-        <DevicesSection d={d} />
-
-        <AppsSection d={d} shared={shared} idle={idle} max={max} />
-
-        {/* The join nothing else can make — see `IdpData['nix']`. */}
+        <div className="grid grid-cols-2 gap-x-12 gap-y-11 max-[62.5rem]:grid-cols-1">
+          <DevicesSection d={d} />
+          <GroupsSection d={d} />
+        </div>
+        <AppsSection d={d} />
         <DeclaredSection d={d} />
-
-        <Changelog gap={d.gap} span={12} />
-
-        <LogsBoard />
-      </BoardGrid>
-    </>
+        <Changelog gap={d.gap} />
+        <LogsSection />
+      </div>
+    </div>
   )
 }

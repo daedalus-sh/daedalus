@@ -1,252 +1,242 @@
-import { useId, useState } from 'react'
+import { CheckIcon, CopyIcon, PlusIcon } from 'lucide-react'
+import { useState } from 'react'
 import { cn } from '../../lib/cn'
 import type { McpScope, McpTokenRow } from '../../lib/mcp'
 import { MCP_TOOLS } from '../../server/mcp-tools'
 import { mintMcpTokenFn, revokeMcpTokenFn } from '../../server/settings'
-import { When } from '../ago'
-import { CELL_QUIET, CELL_SUB, TABLE_HEAD, TABLE_ROW } from '../table'
-import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
+import { Ago, DAY, LocalTime } from '../ago'
+import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW, TableMore } from '../table'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
+import { Picker } from '../ui/picker'
 import { useAction } from '../use-action'
-import { Band, CONTROL_H, ERROR_NOTE, INSET, Mono, NOTE, NOTE_SHOWN, Section } from './shared'
+import { Section } from '../viz'
+import { TextField } from './parts'
+import { ERROR_NOTE, NOTE_SHOWN } from './shared'
+import { AskDialog, DialogFoot } from './side-panel'
 
-// Minting and revoking the credentials that reach /mcp.
-//
-// ── the one rule this panel exists to enforce ─────────────────────────────
-//
-// The token is shown ONCE, here, immediately after minting, and is then gone —
-// the server stored a SHA-256 digest and cannot produce the value again. So
-// the disclosure is deliberately loud and deliberately dismissible only by the
-// operator: there is no "reveal" beside a row, because there is nothing to
-// reveal. Lose it and mint another.
-//
-// ── why the scope picker is two radio-ish buttons and not a list ──────────
-//
-// There are two scopes and there will not be a third (lib/mcp.ts says why), so
-// a select would be a widget standing in for a sentence. The sentence is the
-// point: `read` reaches the loaders, `write` reaches those plus the five
-// mutations, and the counts below come from the same catalogue the server
-// registers from, so this panel cannot describe a surface that does not exist.
+// The tokens an assistant shows to use this server's tools. One is shown once, when it is made: the
+// server keeps only a digest and cannot give it again. How many tools each may use is counted from the
+// same list the server offers them from.
 
 const READS = MCP_TOOLS.filter((t) => t.scope === 'read').length
-const WRITES = MCP_TOOLS.filter((t) => t.scope === 'write').length
+const ALL = MCP_TOOLS.length
+
+const MAY: Record<McpScope, string> = {
+  read: `Only read, ${String(READS)} tools`,
+  write: `Change things, ${String(ALL)} tools`,
+}
+
+const GRID =
+  'grid items-center gap-x-6 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_6rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]'
+const WIDE = '@max-[38rem]/table:hidden'
 
 export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
-  const labelId = useId()
-  const [label, setLabel] = useState('')
-  const [scope, setScope] = useState<McpScope>('read')
-  const { run, busy, error } = useAction()
-  const [minted, setMinted] = useState<{ label: string; token: string } | null>(null)
-
-  const mint = () => {
-    if (label.trim() === '') return
-    run(() => mintMcpTokenFn({ data: { label: label.trim(), scope } }), {
-      onDone: (r) => {
-        setMinted({ label: r.value.row.label, token: r.value.token })
-        setLabel('')
-      },
-    })
-  }
-
-  const revoke = (id: string) => {
-    run(() => revokeMcpTokenFn({ data: { id } }))
-  }
-
+  const [making, setMaking] = useState(false)
+  const [ending, setEnding] = useState<McpTokenRow | null>(null)
+  const [old, setOld] = useState(false)
   const live = tokens.filter((t) => t.revokedAt === null)
-
+  const revoked = tokens.filter((t) => t.revokedAt !== null)
   return (
     <Section
-      title="MCP tokens"
-      description={
-        <>
-          The credential an agent presents to <Mono>/mcp</Mono>. LAN only — this box publishes no
-          public route to the control plane.
-        </>
-      }
+      title="Tokens for assistants"
+      place="settings/developer#Tokens for assistants"
       aside={
-        live.length === 0
-          ? 'none live'
-          : `${String(live.length)} live token${live.length === 1 ? '' : 's'}`
-      }
-      body={
-        <>
-          {minted !== null && (
-            <Band>
-              <div className={INSET}>
-                <p className="m-0 text-ui font-semibold">
-                  Copy this now. It is not stored and cannot be shown again.
-                </p>
-                <Mono className="block break-all rounded-lg bg-lifted px-3 py-2 select-all">
-                  {minted.token}
-                </Mono>
-                <p className={NOTE_SHOWN}>
-                  For <strong>{minted.label}</strong>. Writes it makes are recorded as{' '}
-                  <Mono>mcp:{minted.label}</Mono>.
-                </p>
-                <div>
-                  <Button variant="outline" size="sm" onClick={() => setMinted(null)}>
-                    I have copied it
-                  </Button>
-                </div>
-              </div>
-            </Band>
-          )}
-
-          {/* Minting: a label, a scope and the button on one line, what the
-              scope reaches under it. */}
-          <Band>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="sr-only" htmlFor={labelId}>
-                Label
-              </label>
-              <Input
-                id={labelId}
-                value={label}
-                className={cn(CONTROL_H, 'w-[16rem] max-w-full md:text-ui')}
-                placeholder="a label, e.g. claude-code"
-                maxLength={64}
-                onChange={(e) => setLabel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') mint()
-                }}
-              />
-              {/* One of two: the segmented control, not two buttons that both look pressable. */}
-              <fieldset className={cn(SEGMENT_TRACK, 'm-0 min-w-0')} aria-label="Scope">
-                <button
-                  type="button"
-                  aria-pressed={scope === 'read'}
-                  className={cn(SEGMENT_ITEM, scope === 'read' && SEGMENT_ITEM_ON)}
-                  onClick={() => setScope('read')}
-                >
-                  read ({READS} tools)
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={scope === 'write'}
-                  className={cn(SEGMENT_ITEM, scope === 'write' && SEGMENT_ITEM_ON)}
-                  onClick={() => setScope('write')}
-                >
-                  write ({READS + WRITES} tools)
-                </button>
-              </fieldset>
-              <Button
-                size="sm"
-                className="h-8"
-                disabled={busy || label.trim() === ''}
-                onClick={mint}
-              >
-                Mint
-              </Button>
-            </div>
-            <p className={NOTE_SHOWN}>
-              {scope === 'read'
-                ? 'Reads only: the registry, builds, deploys, image freshness, DNS, the site document and what an Apply would carry.'
-                : `Reads plus the ${String(WRITES)} mutations — build, cancel, deploy, image pin, Apply. The same doors the buttons here use, and no others.`}
-            </p>
-            <p className={NOTE}>
-              The label names the holder, and becomes the actor of everything the token writes — a
-              build row, a commit, a journal line.
-            </p>
-            {error !== null && <p className={ERROR_NOTE}>{error}</p>}
-          </Band>
-
-          {tokens.length === 0 ? (
-            <Band>
-              <p className={NOTE_SHOWN}>
-                No tokens. Until one is minted, <Mono>/mcp</Mono> refuses every request.
-              </p>
-            </Band>
-          ) : (
-            <ul className="m-0 list-none border-hairline border-t p-0">
-              <li className={cn(GRID, TABLE_HEAD)}>
-                <span>Label</span>
-                <span>Scope</span>
-                <span className={STEP}>Minted</span>
-                <span className={PHONE_HIDE}>Last used</span>
-                <span />
-              </li>
-              {tokens.map((t) => (
-                <TokenRow key={t.id} t={t} busy={busy} onRevoke={() => revoke(t.id)} />
-              ))}
-            </ul>
-          )}
-        </>
+        <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+          <PlusIcon />
+          New token
+        </Button>
       }
     >
-      <p className={NOTE_SHOWN}>
+      <ul className={TABLE}>
+        {tokens.length > 0 && (
+          <li className={cn(GRID, TABLE_HEAD)}>
+            <span>Name</span>
+            <span className={WIDE}>May</span>
+            <span className={cn(WIDE, 'text-right')}>Made</span>
+            <span className={cn(WIDE, 'text-right')}>Last used</span>
+            <span />
+          </li>
+        )}
+        {live.map((t) => (
+          <Row key={t.id} t={t} onRevoke={() => setEnding(t)} />
+        ))}
+        {old && revoked.map((t) => <Row key={t.id} t={t} />)}
+        {revoked.length > 0 && (
+          <TableMore
+            open={old}
+            onToggle={() => setOld(!old)}
+            more={`And ${String(revoked.length)} revoked`}
+            less="Only the ones that work"
+          />
+        )}
+      </ul>
+      <p className={cn(NOTE_SHOWN, 'mt-3')}>
         {live.length === 0
-          ? 'Nothing can call the MCP server right now.'
-          : 'Revoking is immediate: the next call is refused.'}
+          ? 'No assistant can use this server now.'
+          : 'They work at home only: this door is not open to the outside.'}
       </p>
+      {making && <NewToken onClose={() => setMaking(false)} />}
+      {ending !== null && <Revoke t={ending} onClose={() => setEnding(null)} />}
     </Section>
   )
 }
 
-/** Label, scope, minted, last used, the action — one grid for the head and every row. */
-const GRID =
-  'grid grid-cols-[minmax(0,1fr)_4.5rem_12rem_12rem_5.5rem] items-center gap-x-6 @max-[52rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_12rem_5.5rem] @max-[38rem]/table:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem] @max-[38rem]/table:gap-x-3'
-/** The column that steps away first. */
-const STEP = '@max-[52rem]/table:hidden'
-/** The last-used column, which on a phone moves under the label. */
-const PHONE_HIDE = '@max-[38rem]/table:hidden'
-
-/**
- * One token. A live read token is the norm and stays quiet; a write token
- * says its scope in ink, because it can change the box; a revoked one recedes whole.
- */
-function TokenRow({ t, busy, onRevoke }: { t: McpTokenRow; busy: boolean; onRevoke: () => void }) {
-  const revoked = t.revokedAt !== null
+function Row({ t, onRevoke }: { t: McpTokenRow; onRevoke?: () => void }) {
+  const used = t.lastUsedAt === null ? 'Never' : <Ago at={t.lastUsedAt} />
   return (
-    <li className={cn(GRID, TABLE_ROW, revoked && 'text-muted-foreground')}>
-      <span className="flex min-w-0 flex-col">
-        <Mono
+    <li className={cn(GRID, TABLE_ROW)}>
+      <span className="min-w-0">
+        <span
           className={cn(
-            'truncate @max-[38rem]/table:whitespace-normal',
-            !revoked && 'text-foreground',
+            CELL_NAME,
+            'block whitespace-normal [overflow-wrap:anywhere]',
+            t.revokedAt !== null && 'text-muted-foreground',
           )}
         >
           {t.label}
-        </Mono>
-        {t.revokedAt !== null && (
-          <span className={CELL_SUB}>
-            revoked <When at={t.revokedAt} />
-          </span>
-        )}
-        {/* The columns a phone has no room for, as the label's second line. */}
-        <span className={cn(CELL_SUB, 'hidden whitespace-normal @max-[38rem]/table:block')}>
-          minted <When at={t.createdAt} /> ·{' '}
-          {t.lastUsedAt === null ? (
-            'never used'
-          ) : (
-            <>
-              last used <When at={t.lastUsedAt} />
-            </>
-          )}
+        </span>
+        <span className="hidden text-note text-muted-foreground @max-[38rem]/table:block">
+          {MAY[t.scope]}, made <LocalTime at={t.createdAt} opts={DAY} />, used{' '}
+          {t.lastUsedAt === null ? 'never' : used}
         </span>
       </span>
-      <span>
-        {revoked ? (
-          <span className={CELL_QUIET}>revoked</span>
-        ) : t.scope === 'write' ? (
-          <span className="text-note text-foreground">write</span>
-        ) : (
-          <span className={CELL_QUIET}>{t.scope}</span>
-        )}
+      <span className={cn(CELL_QUIET, WIDE)}>{MAY[t.scope]}</span>
+      <span className={cn(CELL_QUIET, WIDE, 'text-right')}>
+        <LocalTime at={t.createdAt} opts={DAY} />
       </span>
-      <span className={cn(CELL_QUIET, STEP, 'whitespace-nowrap')}>
-        <When at={t.createdAt} />
-      </span>
-      <span className={cn(CELL_QUIET, PHONE_HIDE, 'whitespace-nowrap')}>
-        {t.lastUsedAt === null ? 'never used' : <When at={t.lastUsedAt} />}
-      </span>
+      <span className={cn(CELL_QUIET, WIDE, 'text-right')}>{used}</span>
       <span className="text-right">
-        {!revoked && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onRevoke}>
+        {t.revokedAt === null ? (
+          <Button variant="destructive" size="sm" onClick={onRevoke}>
             Revoke
           </Button>
+        ) : (
+          <span className={CELL_QUIET}>
+            Ended <LocalTime at={t.revokedAt} opts={DAY} />
+          </span>
         )}
       </span>
     </li>
+  )
+}
+
+function NewToken({ onClose }: { onClose: () => void }) {
+  const [label, setLabel] = useState('')
+  const [scope, setScope] = useState<McpScope>('read')
+  const [made, setMade] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
+  const name = label.trim()
+  if (made !== null)
+    return (
+      <AskDialog
+        title={`The token of ${name}`}
+        detail="It is shown this once. Give it to the assistant now; if it is lost, revoke it and make another."
+        onClose={onClose}
+      >
+        <TokenOnce value={made} />
+        <DialogFoot>
+          <Button onClick={onClose}>I have it</Button>
+        </DialogFoot>
+      </AskDialog>
+    )
+  return (
+    <AskDialog title="New token" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (name === '') return
+          run(() => mintMcpTokenFn({ data: { label: name, scope } }), {
+            onDone: (r) => setMade(r.value.token),
+          })
+        }}
+      >
+        <TextField
+          label="Who has it"
+          hint="What it changes is written down under this name"
+          autoFocus
+          maxLength={64}
+          value={label}
+          onValue={setLabel}
+        />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-ui font-semibold">May</span>
+          <Picker
+            value={scope}
+            aria-label="May"
+            className="w-full"
+            options={[
+              { value: 'read', label: MAY.read },
+              { value: 'write', label: MAY.write },
+            ]}
+            onChange={(v) => setScope(v as McpScope)}
+          />
+          <span className="text-note text-muted-foreground">
+            {scope === 'read'
+              ? 'Apps, builds, updates, names, the site files and what an Apply would change'
+              : 'Also builds, puts versions live, updates and applies: what the buttons here do, and no more'}
+          </span>
+        </div>
+        {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+        <DialogFoot>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy || name === ''}>
+            {busy ? 'Making it' : 'Make it'}
+          </Button>
+        </DialogFoot>
+      </form>
+    </AskDialog>
+  )
+}
+
+function Revoke({ t, onClose }: { t: McpTokenRow; onClose: () => void }) {
+  const { run, busy, error } = useAction()
+  return (
+    <AskDialog
+      title={`Revoke ${t.label}?`}
+      detail="Whatever uses it stops at once. It cannot be brought back; make a new one instead."
+      onClose={onClose}
+    >
+      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+      <DialogFoot>
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          variant="destructive"
+          disabled={busy}
+          onClick={() => run(() => revokeMcpTokenFn({ data: { id: t.id } }), { onDone: onClose })}
+        >
+          Revoke
+        </Button>
+      </DialogFoot>
+    </AskDialog>
+  )
+}
+
+function TokenOnce({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="flex items-center gap-3 rounded-[14px] bg-raised py-3 pr-3 pl-4">
+      <code className="min-w-0 flex-1 select-all font-mono text-ui leading-6 [overflow-wrap:anywhere]">
+        {value}
+      </code>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label="Copy the token"
+        onClick={() =>
+          navigator.clipboard
+            .writeText(value)
+            .then(() => setCopied(true))
+            .catch(() => setCopied(false))
+        }
+      >
+        {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+        {copied ? 'Copied' : 'Copy'}
+      </Button>
+    </div>
   )
 }

@@ -247,9 +247,9 @@ export function SourceNote({
         </>
       ) : !meta.available ? (
         <>
-          <Chip tone="muted">not published</Chip>
+          <Chip tone="muted">not written</Chip>
           <span>
-            <Mono>{file}</Mono> has not been written yet — {producer} has not run.
+            <Mono>{file}</Mono> is not there yet: {producer} has not run.
           </span>
         </>
       ) : (
@@ -259,11 +259,11 @@ export function SourceNote({
             From <Mono className="text-note">{file}</Mono>, written by {producer}
             {meta.generatedAt !== null && (
               <>
-                {' '}
+                {', '}
                 <Ago at={meta.generatedAt} />
               </>
             )}
-            {meta.stale && ' — older than its timer promises; the producer has stopped.'}
+            {meta.stale && '. It is older than it should be: what writes it has stopped.'}
           </span>
         </>
       )}
@@ -280,9 +280,6 @@ export function SourceNote({
 export const ERROR_NOTE = 'm-0 text-note text-danger-ink'
 export const FIELD_LABEL = 'text-body font-semibold'
 export const PANEL = 'flex flex-col gap-2 rounded-xl bg-raised p-4'
-
-/** An armed two-step's box (`ArmedConfirm`) on a settings tab. */
-export const ARMED_PANEL = 'flex flex-col gap-3 rounded-xl bg-raised p-4'
 
 /** A service that answered, but not with a yes. */
 export function Bad({ children }: { children: ReactNode }) {

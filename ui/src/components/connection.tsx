@@ -133,8 +133,8 @@ export function NothingYet({ failure }: { failure: string | null }) {
       data-start={failure !== null ? 'failed' : (link.trouble ?? link.at)}
     >
       <OwnTheme scheme="system" />
-      <div className="grid max-w-[26rem] justify-items-center gap-3">
-        <img src="/icon.svg" alt="" className="size-14" />
+      <div className="grid max-w-[26rem] justify-items-center">
+        <img src="/icon.svg" alt="" width={72} height={72} className="size-18" />
         {/* A quick start says nothing: the words come after a moment. */}
         <div
           role="status"
@@ -144,25 +144,33 @@ export function NothingYet({ failure }: { failure: string | null }) {
               : undefined
           }
         >
-          <h1 className="m-0 mt-2 text-xl [font-weight:620]">{words.title}</h1>
-          <p className="m-0 mt-1 text-muted-foreground">{words.doing}</p>
+          <h1 className="m-0 mt-6 text-sub">{words.title}</h1>
+          <p className="m-0 mt-1.5 text-state text-muted-foreground">{words.doing}</p>
           {link.at === 'away' && !removed && failure === null && client.kept !== null && (
-            <p className="m-0 mt-3 text-muted-foreground text-sm">
+            <p className="m-0 mt-3 text-ui text-muted-foreground">
               Nothing is kept on this device yet. Once it has connected, it also opens without the
               server.
             </p>
           )}
         </div>
-        <div className="mt-3 flex min-h-10 flex-wrap justify-center gap-2">
+        <div className="mt-8 flex min-h-11 flex-wrap justify-center gap-2">
           {removed && client.phone !== null ? (
-            <Button onClick={() => void client.phone?.unpair()}>Pair again</Button>
+            <Button size="lg" onClick={() => void client.phone?.unpair()}>
+              Pair again
+            </Button>
           ) : failure !== null || link.at === 'updated' ? (
-            <Button onClick={() => window.location.reload()}>Reload</Button>
+            <Button size="lg" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
           ) : (
-            link.at === 'away' && <Button onClick={() => void look()}>Try now</Button>
+            link.at === 'away' && (
+              <Button size="lg" onClick={() => void look()}>
+                Try now
+              </Button>
+            )
           )}
           {link.at === 'away' && !removed && own && (
-            <Button asChild variant="outline">
+            <Button asChild size="lg" variant="outline">
               <a href={THIS_COMPUTER}>{thisDevice()}</a>
             </Button>
           )}

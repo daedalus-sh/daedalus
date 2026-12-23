@@ -1,169 +1,122 @@
-import { ExternalLinkIcon } from 'lucide-react'
 import { useId, useState } from 'react'
-
 import { pasteAppKeyFn } from '../../server/settings'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
 import { useAction } from '../use-action'
-import { ERROR_NOTE, FIELD_LABEL, INSET, NOTE_SHOWN } from './shared'
-
-// The GitHub App's recovery form, and only that.
-//
-// Split out from the App section beside it because it is the one place on this
-// page where three secrets are typed in at once. Everything else under GitHub
-// reports state; this hands the box credentials, so the rules that keep them
-// from lingering — cleared on submit, never read back — are easier to hold to
-// when nothing else shares the file.
+import { Out, TextField } from './parts'
+import { ERROR_NOTE } from './shared'
+import { AskDialog, DialogFoot } from './side-panel'
 
 /**
- * Recovery: a new private key for the App site.json names. The three values
- * are typed here, sent once, and cleared on submit; nothing comes back.
+ * A new private key for the App this home already has. The one place where three secrets are typed at
+ * once, so it has a file of its own: they are sent once, cleared on the way out, and nothing comes back.
  */
 export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
   const pemId = useId()
-  const webhookId = useId()
-  const clientId = useId()
   const [open, setOpen] = useState(false)
   const [pem, setPem] = useState('')
   const [webhookSecret, setWebhookSecret] = useState('')
   const [clientSecret, setClientSecret] = useState('')
-  const { run, busy, error, notice, clear: forget } = useAction()
-
-  const clear = () => {
+  const { run, busy, error, notice, clear } = useAction()
+  const forget = () => {
     setPem('')
     setWebhookSecret('')
     setClientSecret('')
   }
-  const ready = !busy && pem.trim() !== '' && webhookSecret !== '' && clientSecret !== ''
-
-  const submit = () => {
-    if (!ready) return
-    const data = { pem, webhookSecret, clientSecret }
+  const close = () => {
+    setOpen(false)
+    forget()
     clear()
-    run(() => pasteAppKeyFn({ data }), {
-      onDone: () => {
-        setOpen(false)
-      },
-      notice: 'Encrypted and applying. The new webhook secret has to be saved on GitHub too.',
-    })
   }
-
-  if (!open) {
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setOpen(true)
-            forget()
-          }}
-        >
-          Paste a private key…
-        </Button>
-        {error !== null ? (
-          <span className={ERROR_NOTE}>{error}</span>
-        ) : (
-          notice !== null && <span className={NOTE_SHOWN}>{notice}</span>
-        )}
-      </div>
-    )
-  }
-
+  const ready = !busy && pem.trim() !== '' && webhookSecret !== '' && clientSecret !== ''
   return (
-    <form
-      className={INSET}
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
-      <p className={NOTE_SHOWN}>
-        For a lost or rotated key. The box keeps the key, the webhook secret and the client secret
-        in one sealed file it cannot read back, so all three are replaced together. On the App’s
-        settings page, generate a private key and a new client secret, and set a new webhook secret
-        there as well: deliveries fail to verify while the two sides disagree.
-      </p>
-      <label htmlFor={pemId} className={FIELD_LABEL}>
-        Private key
-      </label>
-      <Textarea
-        id={pemId}
-        rows={6}
-        value={pem}
-        spellCheck={false}
-        autoComplete="off"
-        placeholder="-----BEGIN RSA PRIVATE KEY-----"
-        onChange={(e) => {
-          setPem(e.target.value)
-        }}
-        className="max-h-60 font-mono text-note md:text-note"
-      />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={webhookId} className={FIELD_LABEL}>
-            Webhook secret
-          </label>
-          <Input
-            id={webhookId}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={webhookSecret}
-            onChange={(e) => {
-              setWebhookSecret(e.target.value)
-            }}
-            className="h-9 font-mono md:text-ui"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={clientId} className={FIELD_LABEL}>
-            Client secret
-          </label>
-          <Input
-            id={clientId}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={clientSecret}
-            onChange={(e) => {
-              setClientSecret(e.target.value)
-            }}
-            className="h-9 font-mono md:text-ui"
-          />
-        </div>
-      </div>
-      {error !== null && (
-        <p role="alert" className={ERROR_NOTE}>
-          {error}
-        </p>
-      )}
-      <div className="mt-1 flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={!ready}>
-          {busy ? 'Encrypting…' : 'Encrypt and apply'}
-        </Button>
-        {settingsUrl !== undefined && (
-          <Button asChild variant="outline" size="sm">
-            <a href={settingsUrl} target="_blank" rel="noreferrer">
-              App settings
-              <ExternalLinkIcon />
-            </a>
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setOpen(false)
-            clear()
-          }}
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Paste a new key
+      </Button>
+      {open && (
+        <AskDialog
+          title={notice === null ? 'New GitHub key' : 'Taken in'}
+          detail={
+            notice ?? (
+              <>
+                For a key that was lost or changed. All three are kept in one sealed file, so they
+                are replaced together. Make them on{' '}
+                {settingsUrl === undefined ? (
+                  'the settings page of the App'
+                ) : (
+                  <Out href={settingsUrl}>the settings page of the App</Out>
+                )}
+                , and save the same webhook secret there.
+              </>
+            )
+          }
+          onClose={close}
         >
-          Cancel
-        </Button>
-      </div>
-    </form>
+          {notice !== null ? (
+            <DialogFoot>
+              <Button onClick={close}>Done</Button>
+            </DialogFoot>
+          ) : (
+            <form
+              className="flex flex-col gap-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!ready) return
+                const data = { pem, webhookSecret, clientSecret }
+                forget()
+                run(() => pasteAppKeyFn({ data }), {
+                  notice:
+                    'It is sealed and being applied. Until GitHub has the same webhook secret, no build starts by itself.',
+                })
+              }}
+            >
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={pemId} className="text-ui font-semibold">
+                  Private key
+                </label>
+                <Textarea
+                  id={pemId}
+                  rows={5}
+                  value={pem}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="-----BEGIN RSA PRIVATE KEY-----"
+                  onChange={(e) => setPem(e.target.value)}
+                  className="max-h-60 font-mono text-note md:text-note"
+                />
+              </div>
+              <TextField
+                label="Webhook secret"
+                type="password"
+                autoComplete="off"
+                value={webhookSecret}
+                onValue={setWebhookSecret}
+              />
+              <TextField
+                label="Client secret"
+                type="password"
+                autoComplete="off"
+                value={clientSecret}
+                onValue={setClientSecret}
+              />
+              {error !== null && (
+                <p role="alert" className={ERROR_NOTE}>
+                  {error}
+                </p>
+              )}
+              <DialogFoot>
+                <Button type="button" variant="ghost" onClick={close}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={!ready}>
+                  {busy ? 'Sealing it' : 'Seal and apply'}
+                </Button>
+              </DialogFoot>
+            </form>
+          )}
+        </AskDialog>
+      )}
+    </>
   )
 }
