@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useId } from 'react'
 import { cn } from '../../lib/cn'
 import { IconTile } from '../icon-tile'
@@ -38,14 +38,14 @@ export function SettingRow({
       <div className="min-w-0 flex-1">
         <div className="text-body font-semibold">{name}</div>
         {note !== undefined && (
-          <div className="mt-0.5 max-w-[34rem] text-ui text-muted-foreground [overflow-wrap:anywhere]">
+          <div className="mt-0.5 max-w-[34rem] text-pretty text-ui text-muted-foreground [overflow-wrap:anywhere]">
             {note}
           </div>
         )}
       </div>
       <div
         className={cn(
-          'flex min-w-0 flex-none items-center justify-end gap-2',
+          'flex min-w-0 flex-none items-center justify-end gap-2 text-body',
           wide &&
             'max-rail:justify-start [&_[data-slot=field]]:items-end max-rail:[&_*]:max-w-full max-rail:[&_[data-slot=field]]:items-stretch',
         )}
@@ -95,7 +95,7 @@ export function OpenRow({
       onClick={onOpen}
       className={cn(
         'relative isolate flex min-h-[60px] w-full cursor-pointer items-center gap-3.5 border-0 border-border border-t bg-transparent py-2.5 text-left first:border-t-0',
-        'before:-z-10 before:-inset-x-3 before:inset-y-0 before:absolute before:rounded-xl hover:before:bg-raised',
+        'before:-z-10 before:-inset-x-3 before:inset-y-0 before:absolute before:rounded-xl before:transition-colors before:duration-[120ms] hover:before:bg-raised active:before:bg-press',
         open && 'before:bg-selected hover:before:bg-selected',
       )}
     >
@@ -171,3 +171,21 @@ export const Out = ({ href, children }: { href: string; children: ReactNode }) =
     {children}
   </a>
 )
+
+/** More about it, for who wants it. */
+export function More({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-ui font-medium text-muted-foreground transition-colors duration-[120ms] hover:text-foreground max-rail:min-h-11 [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="size-4 transition-transform duration-150 group-open:rotate-180"
+        />
+      </summary>
+      <div className="fade-in flex animate-in flex-col gap-2.5 pt-1 pb-3 duration-150">
+        {children}
+      </div>
+    </details>
+  )
+}

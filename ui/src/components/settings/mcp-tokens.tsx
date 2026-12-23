@@ -70,7 +70,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
           />
         )}
       </ul>
-      <p className={cn(NOTE_SHOWN, 'mt-3')}>
+      <p className={NOTE_SHOWN}>
         {live.length === 0
           ? 'No assistant can use this server now.'
           : 'They work at home only: this door is not open to the outside.'}

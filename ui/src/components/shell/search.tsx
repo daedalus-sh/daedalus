@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import { SearchIcon } from 'lucide-react'
+import { SearchIcon, XIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { client } from '../../lib/client'
@@ -10,6 +10,7 @@ import { fetchMachineNodesFn } from '../../server/machines'
 import { saveTheme } from '../../server/settings'
 import { fetchPaletteFn } from '../../server/shell'
 import { AppIcon } from '../controls'
+import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { type Found, find, inLogs, type SearchData, searchItems, type Verb } from './search-items'
 
@@ -72,11 +73,11 @@ export function Search({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fade-in fixed inset-0 z-[90] animate-in bg-veil duration-100" />
+        <Dialog.Overlay className="fade-in fixed inset-0 z-[90] animate-in bg-veil duration-[120ms] data-[state=closed]:animate-out data-[state=closed]:fade-out" />
         <Dialog.Content
           aria-describedby={undefined}
           data-place="frame/search"
-          className="fade-in zoom-in-[0.98] motion-reduce:animate-none animate-in duration-[120ms] ease-(--glide) fixed top-[13vh] left-1/2 z-[95] w-[min(580px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover shadow-float outline-none max-rail:top-[calc(12px+env(safe-area-inset-top))] max-rail:w-[calc(100vw-1.5rem)]"
+          className="fade-in zoom-in-[0.98] data-[state=closed]:fade-out data-[state=closed]:animate-out animate-in duration-[120ms] ease-(--glide) fixed top-[13vh] left-1/2 z-[95] w-[min(580px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl bg-popover shadow-float outline-none max-rail:top-[calc(12px+env(safe-area-inset-top))] max-rail:w-[calc(100vw-1.5rem)]"
         >
           <Dialog.Title className="sr-only">Search</Dialog.Title>
           <Field items={items} theme={theme} onFold={onFold} onDone={() => onOpenChange(false)} />
@@ -107,6 +108,13 @@ function Field({
   const [last] = useState(recent)
   const list = useRef<HTMLDivElement>(null)
 
+  /** There is more of the list below. */
+  const [below, setBelow] = useState(false)
+  const measure = () => {
+    const el = list.current
+    if (el !== null) setBelow(el.scrollHeight - el.clientHeight - el.scrollTop > 4)
+  }
+
   const groups = useMemo(() => {
     const q = query.trim()
     if (q === '')
@@ -129,6 +137,7 @@ function Field({
   // biome-ignore lint/correctness/useExhaustiveDependencies: another list is another chosen row.
   useEffect(() => {
     list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
+    measure()
   }, [on, flat])
 
   const verb = (v: Verb) => {
@@ -183,13 +192,27 @@ function Field({
           aria-controls="found"
           aria-activedescendant={`found-${String(on)}`}
         />
+        <Dialog.Close asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close"
+            className="-mr-2 hidden max-rail:inline-flex"
+          >
+            <XIcon />
+          </Button>
+        </Dialog.Close>
       </div>
       <div
         ref={list}
+        onScroll={measure}
         id="found"
         role="listbox"
         aria-label="Found"
-        className="max-h-[min(396px,60vh)] overflow-y-auto overscroll-contain border-border border-t p-1.5"
+        className={cn(
+          'max-h-[min(396px,60vh)] overflow-y-auto overscroll-contain border-border border-t p-1.5',
+          below && '[mask-image:linear-gradient(black_calc(100%-40px),transparent)]',
+        )}
       >
         {groups.map((g) => (
           <div key={g.name}>

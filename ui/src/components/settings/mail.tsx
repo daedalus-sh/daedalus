@@ -13,7 +13,7 @@ import { SiteText } from './site-fields'
 function silence(status: IntegrationStatus) {
   switch (status.logState) {
     case 'pending':
-      return 'Still being read'
+      return 'Reading the log'
     case 'unavailable':
       return 'The log does not answer'
     case 'disabled':

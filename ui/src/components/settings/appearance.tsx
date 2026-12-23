@@ -38,13 +38,13 @@ export function Appearance({
               aria-pressed={on}
               onClick={() => onChange({ ...value, scheme: l.id })}
               className={cn(
-                'group flex cursor-pointer flex-col items-stretch rounded-xl border-0 bg-transparent p-0 text-center text-body',
+                'group flex cursor-pointer flex-col items-stretch rounded-xl border-0 bg-transparent p-0 text-center text-body transition-colors duration-[120ms] hover:text-foreground',
                 on ? 'font-semibold text-foreground' : 'text-muted-foreground',
               )}
             >
               <span
                 className={cn(
-                  'relative mb-2.5 block aspect-[1.58] overflow-hidden rounded-xl max-rail:aspect-[1.1]',
+                  'relative mb-2.5 block aspect-[1.58] overflow-hidden rounded-xl transition-shadow duration-[120ms] max-rail:aspect-[1.1]',
                   on
                     ? 'shadow-[0_0_0_2.5px_var(--foreground)]'
                     : 'shadow-[0_0_0_1px_var(--rim)] group-hover:shadow-[0_0_0_1px_var(--faint)]',
@@ -60,7 +60,7 @@ export function Appearance({
       </div>
 
       <Section title="Colour" place="settings/appearance#Tint">
-        <div className="flex flex-wrap gap-x-6 gap-y-4 max-rail:gap-x-2">
+        <div className="-ml-3.5 flex flex-wrap gap-x-6 gap-y-4 max-rail:gap-x-2">
           {PRESETS.map((p) => (
             <Tint
               key={p.id}
@@ -126,7 +126,7 @@ function Tint({ preset, on, onPick }: { preset: ThemePreset; on: boolean; onPick
     >
       <span
         className={cn(
-          'size-11 rounded-full',
+          'size-11 rounded-full transition-shadow duration-[120ms]',
           on
             ? 'shadow-[0_0_0_3px_var(--background),0_0_0_5px_var(--foreground)]'
             : 'shadow-[inset_0_0_0_1px_var(--rim)]',

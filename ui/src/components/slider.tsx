@@ -48,7 +48,7 @@ export function Slider({
       <input
         type="range"
         className={cn(
-          'col-span-full w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed max-rail:h-8',
+          'col-span-full w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed max-rail:h-11',
           '@min-[34rem]/board:col-auto',
           // Each engine drops the other's rules, so both are spelled.
           '[&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-press',

@@ -7,6 +7,7 @@ import { ExplainToggle } from '../explain'
 import { TABLE } from '../table'
 import { Skeleton } from '../ui/skeleton'
 import { Chip, Dot, Section as Titled } from '../viz'
+import { SettingRow } from './parts'
 
 // What the settings tabs, Profile and the enrolment page are built from: sections of rows, a name and
 // its value or control, with the prose that explains a section folded behind its ⓘ.
@@ -49,23 +50,16 @@ export function Band({ children, className }: { children: ReactNode; className?:
   return <div className={cn(BAND, className)}>{children}</div>
 }
 
-const ROW_GRID = cn(
-  'grid min-h-12 grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-center gap-x-6',
-  '@max-[48rem]/table:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] @max-[48rem]/table:gap-x-4',
-  '@max-[30rem]/table:grid-cols-1 @max-[30rem]/table:gap-y-1.5',
-)
-
-/** Rows: the name in a column of its own, the value beside it; over it on a phone. */
-export function Rows({ rows }: { rows: { k: string; v: ReactNode }[] }) {
+/** Rows: the name at the left, its value or control at the right; on a phone a control goes under it. */
+export function Rows({ rows }: { rows: { k: string; v: ReactNode; wide?: boolean }[] }) {
   return (
-    <dl className="m-0 border-border border-t first:border-t-0">
+    <div>
       {rows.map((r) => (
-        <div key={r.k} className={cn(ROW_GRID, 'border-border border-b py-2.5 last:border-b-0')}>
-          <dt className="text-body font-semibold">{r.k}</dt>
-          <dd className="m-0 min-w-0 text-ui [overflow-wrap:anywhere]">{r.v}</dd>
-        </div>
+        <SettingRow key={r.k} name={r.k} wide={r.wide === true}>
+          {r.v}
+        </SettingRow>
       ))}
-    </dl>
+    </div>
   )
 }
 
@@ -109,7 +103,7 @@ export function Section({
   description?: ReactNode
   /** A reading at the right of the title line: a count, a state. */
   aside?: ReactNode
-  rows?: { k: string; v: ReactNode }[]
+  rows?: { k: string; v: ReactNode; wide?: boolean }[]
   /** Edge-to-edge content between the rows and the foot band. */
   body?: ReactNode
   children?: ReactNode
@@ -176,7 +170,7 @@ export function Pending({ className }: { className?: string }) {
   return <Skeleton className={cn('inline-block h-4 w-28 align-middle', className)} />
 }
 
-export function Unset({ label = 'not set' }: { label?: ReactNode }) {
+export function Unset({ label = 'Not set' }: { label?: ReactNode }) {
   return <span className="text-ui text-muted-foreground">{label}</span>
 }
 
@@ -186,12 +180,9 @@ export function ExtLink({ href, children }: { href: string; children?: ReactNode
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={cn(
-        MONO,
-        'text-foreground no-underline decoration-foreground/30 underline-offset-[3px] hover:text-foreground hover:underline',
-      )}
+      className="text-foreground no-underline decoration-foreground/30 underline-offset-[3px] hover:text-foreground hover:underline"
     >
-      {children ?? href}
+      {children ?? href.replace(/^https?:\/\//, '')}
     </a>
   )
 }

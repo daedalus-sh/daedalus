@@ -171,16 +171,16 @@ export function Saving({
       {dir.toplevel === null || !dir.inThisRepo ? (
         <p className={NOTE_SHOWN}>{standing(dir)}</p>
       ) : (
-        <>
+        <div>
           <SettingRow
             name="Save each change to Git"
             note={
               error !== null ? (
                 <span className={ERROR_NOTE}>{error}</span>
               ) : commit ? (
-                'Every change is a commit of its own, sent to GitHub, so you can always go back'
+                'Every change is a commit of its own, sent to GitHub, so you can always go back.'
               ) : (
-                'Changes are made ready and wait for you. Your next commit takes them along'
+                'Changes are made ready and wait for you. Your next commit takes them along.'
               )
             }
           >
@@ -196,7 +196,7 @@ export function Saving({
           </SettingRow>
           <SettingRow
             name="In the name of"
-            note="Every commit Daedalus makes has this name. Who pressed the button is written inside it"
+            note="Every commit Daedalus makes has this name. Who pressed the button is written inside it."
             wide
           >
             <SiteSelect
@@ -214,7 +214,7 @@ export function Saving({
               ]}
             />
           </SettingRow>
-        </>
+        </div>
       )}
     </Section>
   )

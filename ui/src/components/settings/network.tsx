@@ -1,5 +1,6 @@
 import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
+import { duration } from '../../lib/format'
 import {
   dailyResetError,
   hostnameShapeError,
@@ -16,6 +17,9 @@ import { SiteList, SiteSwitch, SiteText, SiteUnwritten } from './site-fields'
 /** Optional address: empty is null in the document, anything else is a quad. */
 const gatewayError = (v: string) => (v.trim() === '' ? null : ipv4Error(v))
 
+/** `300s` in words; what is not seconds stays as it is written. */
+const every = (v: string) => (/^\d+s$/.test(v) ? duration(Number.parseInt(v, 10)) : v)
+
 export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteEdit }) {
   const n = settings.network
   return (
@@ -23,7 +27,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
       <PageState>
         <span className="inline-flex items-center gap-2">
           <Dot state="ok" />
-          {`At ${n.lanIp} at home`}
+          {`${n.lanIp} at home`}
         </span>
       </PageState>
       <SiteUnwritten edit={edit} />
@@ -34,6 +38,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         rows={[
           {
             k: 'Address at home',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -45,6 +50,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'Network card',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -57,6 +63,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'Router',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -69,6 +76,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'Name from outside',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -97,15 +105,10 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         icon="/icon-cloudflare.svg"
         description="The provider changes it now and then. ddclient keeps the name pointed at it."
         rows={[
-          { k: 'Name kept', v: <Value v={n.ddns.host} /> },
+          { k: 'Name kept', v: n.ddns.host || <Unset /> },
           {
             k: 'Looks every',
-            v:
-              n.ddns.interval === '' ? (
-                <Unset />
-              ) : (
-                <span className="tabular-nums">{n.ddns.interval}</span>
-              ),
+            v: n.ddns.interval === '' ? <Unset /> : every(n.ddns.interval),
           },
         ]}
       />
@@ -121,6 +124,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'From and to',
+            wide: true,
             v: (
               <span className="grid w-80 max-w-full grid-cols-[1fr_auto_1fr] items-start gap-2 max-rail:w-full">
                 <SiteText
@@ -143,6 +147,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'Kept for',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -154,6 +159,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'Router they use',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -179,6 +185,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         rows={[
           {
             k: 'Nightly restart',
+            wide: true,
             v: (
               <SiteText
                 edit={edit}
@@ -191,6 +198,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           },
           {
             k: 'It asks',
+            wide: true,
             v: (
               <SiteList
                 edit={edit}

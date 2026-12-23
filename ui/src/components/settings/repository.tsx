@@ -33,52 +33,54 @@ export function Repository({
     <div className={SECTIONS}>
       {!f.site.exists && <FirstWrite path={f.site.path} />}
       <Section title="Now" place="settings/files#Repository">
-        <SettingRow name="Saved" note={head(f.head, 'Nothing is saved yet')}>
-          <Saved facts={f} />
-        </SettingRow>
-        <SettingRow
-          name="On GitHub"
-          note={
-            [repoName(f.remote), f.upstream?.ref].filter(Boolean).join(', ') ||
-            'It is kept nowhere else'
-          }
-        >
-          <Upstream upstream={f.upstream} />
-        </SettingRow>
-        <SettingRow
-          name="What runs"
-          place="settings/files#What runs"
-          note={<Runs repository={r} />}
-        >
-          <RunsState repository={r} />
-        </SettingRow>
-        {!same && (
-          <SettingRow name="Last change Daedalus made" note={head(f.lastApply, '')}>
-            <StateWord state="ok">Saved</StateWord>
+        <div>
+          <SettingRow name="Saved" note={head(f.head, 'Nothing is saved yet')}>
+            <Saved facts={f} />
           </SettingRow>
-        )}
-        <SettingRow
-          name="Last Apply"
-          note={
-            same ? (
-              head(f.lastApply, 'There was none yet')
-            ) : (
-              <>
-                Saved as <Mono className="text-note">{r.applyStatus.commit?.slice(0, 8)}</Mono>
-              </>
-            )
-          }
-        >
-          <LastApply status={r.applyStatus} />
-        </SettingRow>
-        <SettingRow name="Where it is" note="The folder on the server, and its branch">
-          <span className="text-right text-ui">
-            <Mono className="text-note">{f.path}</Mono>
-            {f.branch !== null && <span className="block text-muted-foreground">{f.branch}</span>}
-          </span>
-        </SettingRow>
+          <SettingRow
+            name="On GitHub"
+            note={
+              [repoName(f.remote), f.upstream?.ref].filter(Boolean).join(', ') ||
+              'It is kept nowhere else'
+            }
+          >
+            <Upstream upstream={f.upstream} />
+          </SettingRow>
+          <SettingRow
+            name="What runs"
+            place="settings/files#What runs"
+            note={<Runs repository={r} />}
+          >
+            <RunsState repository={r} />
+          </SettingRow>
+          {!same && (
+            <SettingRow name="Last change Daedalus made" note={head(f.lastApply, '')}>
+              <StateWord state="ok">Saved</StateWord>
+            </SettingRow>
+          )}
+          <SettingRow
+            name="Last Apply"
+            note={
+              same ? (
+                head(f.lastApply, 'There was none yet')
+              ) : (
+                <>
+                  Saved as <Mono className="text-note">{r.applyStatus.commit?.slice(0, 8)}</Mono>
+                </>
+              )
+            }
+          >
+            <LastApply status={r.applyStatus} />
+          </SettingRow>
+          <SettingRow name="Where it is" note="The folder on the server, and its branch">
+            <span className="text-right text-ui">
+              <Mono className="text-note">{f.path}</Mono>
+              {f.branch !== null && <span className="block text-muted-foreground">{f.branch}</span>}
+            </span>
+          </SettingRow>
+        </div>
         {says.map((s) => (
-          <p key={s} className={`${NOTE_SHOWN} mt-2`}>
+          <p key={s} className={`${NOTE_SHOWN}`}>
             {s}
           </p>
         ))}

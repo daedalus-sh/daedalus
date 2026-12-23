@@ -42,6 +42,8 @@ export function General({
     <div className="flex flex-col gap-11">
       <SiteUnwritten edit={edit} />
       <div data-place="settings/general#Identity">
+        {/* A phone lists the other pages above this one. */}
+        <h2 className="m-0 mb-1 hidden text-section max-rail:block">General</h2>
         <SettingRow
           name="Name of the server"
           note="What your devices call it. Set when it was installed."

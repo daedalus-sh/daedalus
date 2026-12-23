@@ -234,7 +234,7 @@ function PersonPanel({
         </SettingRow>
         <SettingRow
           name="May sign in"
-          note={self ? 'This is you: turning it off signs you out' : 'Off signs them out at once'}
+          note={self ? 'This is you: turning it off signs you out.' : 'Off signs them out at once.'}
         >
           <Switch
             aria-label={`${p.username} may sign in`}

@@ -16,7 +16,7 @@ export function ItemRows({ rows }: { rows: readonly Row[] }) {
           <Link
             key={id}
             {...to}
-            className="flex min-h-[52px] items-center gap-3.5 border-border border-t text-body font-semibold text-foreground no-underline first:border-t-0 hover:no-underline"
+            className="flex min-h-[52px] items-center gap-3.5 border-border border-t text-body font-semibold text-foreground no-underline transition-colors duration-[120ms] first:border-t-0 hover:no-underline active:text-muted-foreground"
           >
             <Icon className="size-5 flex-none text-muted-foreground" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 truncate">{label}</span>

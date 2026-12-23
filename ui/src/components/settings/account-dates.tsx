@@ -7,6 +7,7 @@ import { useNow } from '../poll'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW, TableMore } from '../table'
 import { Button } from '../ui/button'
 import { Dot, Section } from '../viz'
+import { More } from './parts'
 import { NOTE_SHOWN, Pending } from './shared'
 import { PanelFacts, PanelPart, SidePanel } from './side-panel'
 
@@ -126,13 +127,18 @@ export function Ends({
         )}
       </ul>
       {list !== null && list.unknown.length > 0 && (
-        <p className={cn(NOTE_SHOWN, 'mt-3')}>
-          {new Intl.ListFormat('en', { type: 'conjunction' }).format(
-            list.unknown.map((o) => o.name),
-          )}{' '}
-          {list.unknown.length === 1 ? 'keeps' : 'keep'} keys too. Nothing here can see when those
-          end.
-        </p>
+        <div className="-mt-4">
+          <More
+            title={`${String(list.unknown.length)} more keep keys, and nothing here sees when those end`}
+          >
+            <p className={NOTE_SHOWN}>
+              {new Intl.ListFormat('en', { type: 'conjunction' }).format(
+                list.unknown.map((o) => o.name),
+              )}
+              .
+            </p>
+          </More>
+        </div>
       )}
       {d !== undefined && (
         <SidePanel

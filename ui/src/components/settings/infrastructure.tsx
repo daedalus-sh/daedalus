@@ -30,7 +30,7 @@ const JOBS: Record<string, [job: string, does: string]> = {
   monitoring: ['Measuring', 'Keeps every figure of the server'],
   'object-storage': ['Files of apps', 'Keeps what they are given'],
   'package-mirror': ['Packages', 'A copy of npm at home'],
-  probes: ['Checks', 'Asks every address if it answers'],
+  probes: ['Health', 'Asks every address if it answers'],
   publication: ['From the internet', 'Lets others in, to what you opened'],
   registry: ['Images', 'Keeps every app that was built'],
   'remote-access': ['Your VPN', 'Lets you in from anywhere'],
@@ -166,7 +166,7 @@ function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
           : !running
             ? 'Off'
             : needs.length > 0
-              ? `${num(needs.length)} need it`
+              ? `${num(needs.length)} ${needs.length === 1 ? 'needs' : 'need'} it`
               : null
       }
     />

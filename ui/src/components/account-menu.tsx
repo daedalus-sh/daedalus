@@ -150,7 +150,7 @@ function Menu({
           <DropdownMenuItem asChild>
             <Link to="/profile">
               <UserIcon />
-              Profile
+              You
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>

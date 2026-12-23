@@ -4,6 +4,7 @@ import { type Session, session } from '../../lib/browser-sign-in'
 import { client } from '../../lib/client'
 import { cn } from '../../lib/cn'
 import { ERROR_NOTE } from '../settings/shared'
+import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
 
 // The pages outside the frame: signing in, the first owner, the way back in. One question in the
@@ -118,3 +119,10 @@ export function useHost(): string {
   useEffect(() => setHost(client.host()), [])
   return host
 }
+
+/** The way in, on a page that needs a signed-in browser. */
+export const SignIn = () => (
+  <Button asChild variant="outline">
+    <a href="/access/sign-in">Sign in</a>
+  </Button>
+)

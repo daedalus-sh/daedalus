@@ -154,7 +154,6 @@ export function find(items: readonly Found[], query: string): Found[] {
     const sub = item.sub?.toLowerCase() ?? ''
     const more = item.words.toLowerCase()
     let s = item.sub === undefined ? 0.4 : 0
-    if (item.group === 'Logs') s -= 0.6
     const all = words.every((w) => {
       const best = Math.max(
         met(label, w),
@@ -165,7 +164,8 @@ export function find(items: readonly Found[], query: string): Found[] {
       s += best
       return best > 0
     })
-    if (all) scored.push({ item, s })
+    // A log's raw name comes after a page that only speaks of it.
+    if (all) scored.push({ item, s: item.group === 'Logs' ? s * 0.4 : s })
   }
   return scored.sort((a, b) => b.s - a.s).map((x) => x.item)
 }

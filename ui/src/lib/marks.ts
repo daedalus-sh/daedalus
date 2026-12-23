@@ -13,6 +13,7 @@ const RUNS: Record<string, string> = {
   monitoring: 'grafana',
   'proton-bridge': 'proton-mail',
   calibre: 'calibre-web',
+  cloudflared: 'cloudflare',
   downloads: 'qbittorrent',
   registry: 'zot',
   tv: 'jellyfin',

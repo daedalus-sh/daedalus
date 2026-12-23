@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon } from 'lucide-react'
 import { client } from '../../lib/client'
-import { useSession } from '../access/frame'
+import { SignIn, useSession } from '../access/frame'
 import { People } from '../access/people'
 import { HAS_SESSION } from '../in-browser'
 import { Button } from '../ui/button'
@@ -28,11 +28,14 @@ export function PeoplePage({
   if (me === undefined) return null
   if (me.state !== 'signed-in')
     return (
-      <p className={NOTE_SHOWN}>
-        {me.state === 'off'
-          ? (me.reason ?? 'Signing in with a password is not switched on for this Daedalus.')
-          : 'This browser is not signed in.'}
-      </p>
+      <div className="flex flex-col items-start gap-4">
+        <p className={NOTE_SHOWN}>
+          {me.state === 'off'
+            ? (me.reason ?? 'Signing in with a password is not switched on for this Daedalus.')
+            : 'This browser is not signed in.'}
+        </p>
+        {me.state === 'signed-out' && <SignIn />}
+      </div>
     )
   if (me.role !== 'owner')
     return <p className={NOTE_SHOWN}>Only an owner sees who else may come in.</p>

@@ -10,7 +10,7 @@ import {
 } from '../lib/profile-fields'
 import { mailAddressError } from '../lib/site-fields'
 import { resetProfilePictureFn, saveProfileFn, uploadProfilePictureFn } from '../server/profile'
-import { useSession } from './access/frame'
+import { SignIn, useSession } from './access/frame'
 import { OwnPassword } from './access/own-password'
 import { RecoveryRows } from './access/recovery'
 import { SessionNote } from './access/session-note'
@@ -45,9 +45,14 @@ export function ProfilePage({
       ) : profile.ok ? (
         <Person profile={profile.value} role={role} />
       ) : (
-        <p className={NOTE_SHOWN} data-place="settings#Profile">
-          {profile.reason}
-        </p>
+        <div className="flex flex-col items-start gap-4" data-place="settings#Profile">
+          <p className={NOTE_SHOWN}>
+            {HAS_SESSION && me !== undefined && me.state !== 'signed-in'
+              ? 'Sign in to see your name, your mail and your picture.'
+              : profile.reason}
+          </p>
+          {me?.state === 'signed-out' && <SignIn />}
+        </div>
       )}
 
       <Section title="How you sign in" place="settings#Sign-in">
@@ -65,7 +70,7 @@ export function ProfilePage({
           {!HAS_SESSION ? (
             <SettingRow
               name="Password and recovery key"
-              note="Only a signed-in browser changes them"
+              note="Only a signed-in browser changes them."
             >
               <Button variant="outline" onClick={() => client.openWeb('/profile')}>
                 Open in the browser
@@ -357,7 +362,10 @@ function SavedInner({ field, value, validate, hint, ...rest }: SavedProps) {
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape') setDraft(value)
+        if (e.key === 'Escape' && draft !== value) {
+          e.preventDefault()
+          setDraft(value)
+        }
       }}
     />
   )

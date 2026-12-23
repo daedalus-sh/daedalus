@@ -105,7 +105,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
-      className={cn(MENU_ITEM, 'w-full pr-9 max-rail:min-h-11', className)}
+      className={cn(MENU_ITEM, 'w-full scroll-my-9 pr-9 max-rail:min-h-11', className)}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

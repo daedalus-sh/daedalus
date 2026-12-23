@@ -24,7 +24,7 @@ export function OwnPassword() {
         note={
           done
             ? 'Changed. Everywhere else you were signed in, you are signed out.'
-            : 'Opens Daedalus without Pocket ID'
+            : 'Opens Daedalus without Pocket ID.'
         }
       >
         <Button variant="outline" onClick={() => setOpen(true)}>
