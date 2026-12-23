@@ -10,7 +10,7 @@ import {
 } from '../../lib/site-fields'
 import { PageState } from '../parts'
 import { Dot } from '../viz'
-import { Line, NOTE, NOTE_SHOWN, SECTIONS, Section, SourceNote, Unset, Value } from './shared'
+import { NOTE, NOTE_SHOWN, SECTIONS, Section, SourceNote, Unset, Value } from './shared'
 import { SiteList, SiteSwitch, SiteText, SiteUnwritten } from './site-fields'
 
 /** Optional address: empty is null in the document, anything else is a quad. */
@@ -122,23 +122,23 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
           {
             k: 'From and to',
             v: (
-              <Line className="flex-nowrap max-rail:flex-wrap">
+              <span className="grid w-80 max-w-full grid-cols-[1fr_auto_1fr] items-start gap-2 max-rail:w-full">
                 <SiteText
                   edit={edit}
                   field="network.dhcp.start"
                   label="From"
                   validate={ipv4Error}
-                  className="w-[9.5rem]"
+                  className="w-full"
                 />
-                <span className="text-muted-foreground">–</span>
+                <span className="text-muted-foreground leading-9 max-rail:leading-11">–</span>
                 <SiteText
                   edit={edit}
                   field="network.dhcp.end"
                   label="To"
                   validate={ipv4Error}
-                  className="w-[9.5rem]"
+                  className="w-full"
                 />
-              </Line>
+              </span>
             ),
           },
           {
@@ -149,7 +149,6 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
                 field="network.dhcp.leaseTime"
                 label="Kept for"
                 validate={leaseTimeError}
-                className="w-[9.5rem]"
               />
             ),
           },

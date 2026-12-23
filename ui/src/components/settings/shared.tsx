@@ -3,9 +3,10 @@ import type { ReactNode } from 'react'
 import type { SourceMeta } from '../../core/settings/types'
 import { cn } from '../../lib/cn'
 import { Ago, When } from '../ago'
+import { ExplainToggle } from '../explain'
 import { TABLE } from '../table'
 import { Skeleton } from '../ui/skeleton'
-import { Chip, Section as Titled } from '../viz'
+import { Chip, Dot, Section as Titled } from '../viz'
 
 // What the settings tabs, Profile and the enrolment page are built from: sections of rows, a name and
 // its value or control, with the prose that explains a section folded behind its ⓘ.
@@ -213,13 +214,8 @@ export function Commit({ rev, subject, at }: { rev: string; subject?: string; at
 }
 
 /**
- * Where a section's facts came from, and whether to believe them — the
- * caption under a tab's last section, pulled up to it.
- *
- * Three states the reader distinguishes and this line has to as well: the
- * producer never ran (nothing to show), it is broken (say what broke), it
- * stopped (the file is older than its timer promises). A clean read states
- * the file and its age and gets out of the way.
+ * Where a tab's facts came from. Read well, it says when, and the file and its writer are behind the
+ * ⓘ; never written, broken or too old, it says that in the open.
  */
 export function SourceNote({
   meta,
@@ -232,42 +228,37 @@ export function SourceNote({
   /** Who writes it, for the reader who goes looking. */
   producer: string
 }) {
+  const from = (
+    <>
+      <Mono className="text-note">{file}</Mono>, written by {producer}
+    </>
+  )
+  const bad =
+    meta.error !== null
+      ? `This page could not be read: ${meta.error}`
+      : !meta.available
+        ? 'The server has not told Daedalus about this yet.'
+        : meta.stale
+          ? 'This is older than it should be: what writes it has stopped.'
+          : null
   return (
-    <p
-      className={cn(
-        'm-0 -mt-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-muted-foreground',
-      )}
-    >
-      {meta.error !== null ? (
-        <>
-          <Chip tone="bad">unreadable</Chip>
-          <span>
-            <Mono>{file}</Mono> — {meta.error}
-          </span>
-        </>
-      ) : !meta.available ? (
-        <>
-          <Chip tone="muted">not written</Chip>
-          <span>
-            <Mono>{file}</Mono> is not there yet: {producer} has not run.
-          </span>
-        </>
-      ) : (
-        <>
-          {meta.stale && <Chip tone="warn">stale</Chip>}
-          <span>
-            From <Mono className="text-note">{file}</Mono>, written by {producer}
-            {meta.generatedAt !== null && (
-              <>
-                {', '}
-                <Ago at={meta.generatedAt} />
-              </>
-            )}
-            {meta.stale && '. It is older than it should be: what writes it has stopped.'}
-          </span>
-        </>
-      )}
-    </p>
+    <div className="-mt-7 flex min-h-6 items-center gap-1.5 text-note text-muted-foreground">
+      {bad !== null && <Dot state={meta.error !== null ? 'bad' : 'warn'} />}
+      <span>
+        {bad}
+        {meta.generatedAt !== null && (
+          <>
+            {' '}
+            Read <Ago at={meta.generatedAt} />
+          </>
+        )}
+      </span>
+      <ExplainToggle
+        className="inline-flex"
+        label="Where this comes from"
+        content={<p>From {from}.</p>}
+      />
+    </div>
   )
 }
 

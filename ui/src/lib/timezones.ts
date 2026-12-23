@@ -30,3 +30,9 @@ export function groupZones(zones: readonly string[]): TimezoneGroup[] {
     .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : byCodeUnit(a, b)))
     .map(([region, list]) => ({ region: region === '' ? 'Universal' : region, zones: list }))
 }
+
+/** A zone as people say it: the city, and the country or state tzdata puts before it. */
+export function zoneName(zone: string): string {
+  const [, ...place] = zone.split('/')
+  return (place.length === 0 ? [zone] : place.reverse()).join(', ').replaceAll('_', ' ')
+}

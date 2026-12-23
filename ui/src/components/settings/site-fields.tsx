@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 import type { SiteEdit, SiteField } from '../../core/site'
 import { cn } from '../../lib/cn'
 import { useShown } from '../../lib/shown'
@@ -7,23 +7,20 @@ import { saveSiteEditFn } from '../../server/site'
 
 import { Alert, AlertDescription } from '../ui/alert'
 import { Field, FieldError } from '../ui/field'
-import { Input } from '../ui/input'
+import { FIELD, Input } from '../ui/input'
 import { Picker, type PickerGroup } from '../ui/picker'
 import { Switch } from '../ui/switch'
 import { Textarea } from '../ui/textarea'
 import { useAction } from '../use-action'
 
-import { ASIDE, CONTROL_H } from './shared'
+import { ASIDE } from './shared'
 
 // The settings that live in site.json. Each shows the value an Apply would write and saves on blur,
 // Enter or choice, one field at a time; the server refuses a bad one and its reason stands under the
 // box. While it differs from what is committed the row says what it was; setting it back undoes it.
 
-const INPUT = 'w-[15rem] min-w-0 max-w-full'
-/** A one-line box or a picker: the same width and the one row height. */
-const BOX = cn(INPUT, CONTROL_H)
-
-const AFFIX = 'text-ui text-muted-foreground'
+/** Every control of a settings row has this one width; on a phone, all there is. */
+const BOX = 'w-80 max-w-full max-rail:w-full'
 
 function useSiteSave() {
   // `refused` is why the server refused — a type the decoder would not take.
@@ -43,16 +40,25 @@ function show(v: unknown): string {
 }
 
 /** The value in the site files, while this one waits for Apply. */
-function Provenance({ edit, field }: { edit: SiteEdit; field: SiteField }) {
+function Provenance({
+  edit,
+  field,
+  say = show,
+}: {
+  edit: SiteEdit
+  field: SiteField
+  say?: ((v: unknown) => string) | undefined
+}) {
   if (edit.committed === null || !edit.changes.includes(field)) return null
   return (
-    <span className={ASIDE}>Was {show(getSiteField(edit.committed, field))}. Waits for Apply.</span>
+    <span className={ASIDE}>Was {say(getSiteField(edit.committed, field))}. Waits for Apply.</span>
   )
 }
 
 function Control({
   edit,
   field,
+  say,
   error,
   saving,
   children,
@@ -61,6 +67,8 @@ function Control({
   field: SiteField
   error: string | null
   saving: boolean
+  /** How a value of this field is said. */
+  say?: (v: unknown) => string
   children: ReactNode
 }) {
   return (
@@ -69,7 +77,7 @@ function Control({
         {children}
         {saving && <span className={ASIDE}>Saving</span>}
       </div>
-      <Provenance edit={edit} field={field} />
+      <Provenance edit={edit} field={field} say={say} />
       {error !== null && <FieldError className="max-w-[24rem] text-note">{error}</FieldError>}
     </Field>
   )
@@ -87,8 +95,7 @@ type TextProps = {
   className?: string
   /** What a blank box stands for. */
   placeholder?: string
-  /** Fixed text drawn around the box — the parts of a value that are not a choice. */
-  prefix?: string
+  /** The end of the value that is not a choice, inside the box. */
   suffix?: string
 }
 
@@ -110,7 +117,6 @@ function TextInner({
   nullable,
   className,
   placeholder,
-  prefix,
   suffix,
   value,
 }: TextProps & { value: string }) {
@@ -127,32 +133,54 @@ function TextInner({
     if (v === value) return
     save({ [field]: nullable === true && v === '' ? null : v })
   }
+  const input = {
+    id,
+    type: 'text',
+    'aria-label': label,
+    value: draft,
+    disabled: edit.committed === null,
+    'aria-invalid': error !== null,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') e.currentTarget.blur()
+      if (e.key === 'Escape' && draft !== value) {
+        e.preventDefault()
+        setDraft(value)
+      }
+    },
+  }
   return (
     <Control edit={edit} field={field} error={error} saving={saving}>
-      <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 max-[40rem]:w-full">
-        <span className="flex min-w-0 max-w-full items-center gap-2 max-[40rem]:w-full">
-          {prefix !== undefined && <span className={AFFIX}>{prefix}</span>}
-          <Input
-            id={id}
-            type="text"
-            aria-label={label}
-            placeholder={placeholder}
-            className={cn(BOX, prefix !== undefined && 'min-w-0 flex-1 sm:flex-none', className)}
-            value={draft}
-            disabled={edit.committed === null}
-            aria-invalid={error !== null}
-            onChange={(e) => {
-              setDraft(e.target.value)
-            }}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') setDraft(value)
-            }}
-          />
-        </span>
-        {suffix !== undefined && <span className={cn(AFFIX, 'break-all')}>{suffix}</span>}
-      </span>
+      {suffix === undefined ? (
+        <Input {...input} placeholder={placeholder} className={cn(BOX, className)} />
+      ) : (
+        <label
+          htmlFor={id}
+          className={cn(
+            FIELD,
+            BOX,
+            'flex h-9 cursor-text items-center px-3 focus-within:shadow-[inset_0_0_0_2px_var(--ring)] max-rail:h-11',
+            error !== null && 'shadow-[inset_0_0_0_1px_var(--danger)]',
+            edit.committed === null && 'cursor-not-allowed opacity-50',
+          )}
+        >
+          {/* As wide as what is in it, so that the end stands right after it. */}
+          <span className="inline-grid min-w-[1ch] overflow-hidden">
+            <span aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-pre">
+              {draft}
+            </span>
+            <input
+              {...input}
+              size={1}
+              spellCheck={false}
+              autoCapitalize="none"
+              className="col-start-1 row-start-1 w-full min-w-0 border-0 bg-transparent p-0 text-inherit outline-none focus-visible:outline-none"
+            />
+          </span>
+          <span className="flex-none text-muted-foreground">{suffix}</span>
+        </label>
+      )}
     </Control>
   )
 }
@@ -184,7 +212,6 @@ export function SiteSwitch({
           save({ [field]: v })
         }}
       />
-      <span className={checked ? 'text-ui text-subdued' : ASIDE}>{checked ? 'On' : 'Off'}</span>
     </Control>
   )
 }
@@ -228,7 +255,7 @@ function ListInner({
       <Textarea
         id={id}
         aria-label={label}
-        className={cn(INPUT, 'min-h-0 resize-none py-[0.45rem]')}
+        className={cn(BOX, 'min-h-0 resize-none')}
         value={draft}
         disabled={edit.committed === null}
         aria-invalid={error !== null}
@@ -239,7 +266,10 @@ function ListInner({
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur()
-          if (e.key === 'Escape') setDraft(text)
+          if (e.key === 'Escape' && draft !== text) {
+            e.preventDefault()
+            setDraft(text)
+          }
         }}
       />
     </Control>
@@ -267,14 +297,16 @@ type SelectProps = {
 export function SiteSelect({ edit, field, label, groups, patchFor, disabled }: SelectProps) {
   const value = getSiteField(edit.desired, field)
   const current = typeof value === 'string' ? value : ''
+  const say = (v: unknown) =>
+    groups.flatMap((g) => g.options).find((o) => o.value === v)?.label ?? show(v)
   const { save, saving, refused } = useSiteSave()
   return (
-    <Control edit={edit} field={field} error={refused} saving={saving}>
+    <Control edit={edit} field={field} error={refused} saving={saving} say={say}>
       <Picker
         value={current}
         options={groups}
         aria-label={label}
-        className={cn(BOX, 'w-full sm:w-[20rem]')}
+        className={BOX}
         busy={saving}
         failed={refused !== null}
         disabled={edit.committed === null || saving || disabled === true}

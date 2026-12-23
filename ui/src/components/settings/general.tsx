@@ -4,7 +4,7 @@ import type { SiteEdit } from '../../core/site'
 import { client } from '../../lib/client'
 import type { ReservedLabels } from '../../lib/hostname'
 import { controlPlaneLabelError } from '../../lib/site-fields'
-import { groupZones } from '../../lib/timezones'
+import { groupZones, zoneName } from '../../lib/timezones'
 import { saveSiteEditFn } from '../../server/site'
 import { REPORT_IS, SaveReport } from '../save-report'
 import { Button } from '../ui/button'
@@ -34,7 +34,9 @@ export function General({
   const g = settings.general
   const tzGroups: SelectGroupSpec[] = groupZones(timezones).map((grp) => ({
     label: grp.region,
-    options: grp.zones.map((z) => ({ value: z, label: z })),
+    options: grp.zones
+      .map((z) => ({ value: z, label: zoneName(z) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   }))
   return (
     <div className="flex flex-col gap-11">
@@ -76,7 +78,6 @@ export function General({
             label="Address of Daedalus"
             validate={(v) => controlPlaneLabelError(v, g.reservedLabels as ReservedLabels)}
             suffix={`.${edit.desired.identity.baseDomain}`}
-            className="w-[11rem]"
           />
         </SettingRow>
         <SettingRow wide name="Time zone" note="A new one starts every app again.">
