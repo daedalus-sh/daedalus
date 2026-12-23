@@ -30,12 +30,16 @@ nonisolated final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sen
         return try? JSONDecoder().decode(WatchFacts.self, from: data)
     }
 
+    /// A paired watch that has the app, once the channel is up.
+    var hasWatchApp: Bool {
+        WCSession.isSupported() && WCSession.default.activationState == .activated
+            && WCSession.default.isWatchAppInstalled
+    }
+
     /// Hand the watch the box as it stands. The latest replaces the last; it arrives when the watch app
     /// next runs.
     func send(_ glance: BoxGlance) {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
-              WCSession.default.isWatchAppInstalled, let data = WatchLink.encode(glance)
-        else { return }
+        guard hasWatchApp, let data = WatchLink.encode(glance) else { return }
         try? WCSession.default.updateApplicationContext([WatchLink.glanceKey: data])
     }
 

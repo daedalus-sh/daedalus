@@ -1,3 +1,4 @@
+import DaedalusShared
 import Foundation
 import Network
 import Observation
@@ -208,6 +209,14 @@ final class Box {
         guard isPaired, !removed, !suspended, (try? await transport()) != nil else { return }
         guard let sample = DeviceFacts.current().telemetry() else { return }
         await NodeCore.report(sample)
+    }
+
+    /// Hand the watch the box as it stands, if a watch with the app is there to show it.
+    func tellWatch() async {
+        guard let name = pairing?.boxName, WatchBridge.shared.hasWatchApp,
+              let overview = try? await call(API.overview, as: Overview.self)
+        else { return }
+        WatchBridge.shared.send(BoxGlance(box: name, troubles: overview.troubles, at: .now))
     }
 
     /// One report with the app out of the foreground: bring the core up, hand the link a sample, wait for

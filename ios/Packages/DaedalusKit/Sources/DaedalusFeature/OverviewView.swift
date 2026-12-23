@@ -1,4 +1,3 @@
-import DaedalusShared
 import SwiftUI
 
 /// The box at a glance: is anything wrong, and how hard is it working.
@@ -56,11 +55,6 @@ struct OverviewView: View {
             .navigationTitle(box.pairing?.boxName ?? "Overview")
             .refreshable { await feed.refresh() }
             .task(id: box.epoch) { await feed.poll(every: 15) }
-            // The watch shows the box as this screen last read it.
-            .onChange(of: feed.loadedAt) {
-                guard let overview = feed.value, let name = box.pairing?.boxName else { return }
-                WatchBridge.shared.send(BoxGlance(box: name, troubles: overview.troubles, at: .now))
-            }
         }
     }
 

@@ -51,11 +51,13 @@ struct AppRoot: View {
                 }
             } else if box.isPaired {
                 MainView()
-                    // The node reports itself while the app is open: now, then every minute. Closed, it
-                    // reports when iOS grants a refresh (`DaedalusApp.refresh`) or the watch asks.
+                    // The node reports itself while the app is open: now, then every minute. The watch
+                    // is told how the box is as often, whatever screen is open. Closed, the node reports when iOS
+                    // grants a refresh (`DaedalusApp.refresh`) or the watch asks.
                     .task(id: box.epoch) {
                         while !Task.isCancelled {
                             await box.reportDevice()
+                            await box.tellWatch()
                             try? await Task.sleep(for: .seconds(60))
                         }
                     }
