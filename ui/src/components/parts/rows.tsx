@@ -138,7 +138,7 @@ export function ChangesPart({
   const newest = gap?.releases.at(0)
   const what =
     behind === 0
-      ? 'What this version brought'
+      ? 'In this version'
       : gap === null
         ? `${String(behind)} ${behind === 1 ? 'change' : 'changes'} since this was built`
         : `${String(behind)} newer ${behind === 1 ? 'version' : 'versions'}`

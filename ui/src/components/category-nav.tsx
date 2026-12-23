@@ -1,6 +1,6 @@
 import type { PageSpec } from '../lib/modules/manifest'
-import { useFolds } from './parts/host'
-import { BoardsSkeleton, ServiceHeadSkeleton } from './skeleton'
+import { PageState, useFolds } from './parts/host'
+import { BoardsSkeleton, ServiceHeadSkeleton, Soon } from './skeleton'
 
 /**
  * The service header and the grid, sized to the page that is arriving.
@@ -22,6 +22,12 @@ export function BoardsPlaceholder({ spec, tab }: { spec: PageSpec; tab: string }
   return (
     <>
       {t?.head !== false && !folds && <ServiceHeadSkeleton />}
+      {/* The line under the title keeps its height, so the tabs stay where they are. */}
+      <PageState>
+        <span className="inline-flex h-[1lh] items-center">
+          <Soon w={180} />
+        </span>
+      </PageState>
       <BoardsSkeleton spans={t?.boardSpans ?? spec.boardSpans} />
     </>
   )
