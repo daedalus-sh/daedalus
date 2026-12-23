@@ -1,124 +1,114 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { LifeBuoyIcon, MonitorIcon } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
-import { AccessCard, FIELD, Off, useSession, Waiting } from '../components/access/frame'
+import { useEffect, useState } from 'react'
+import {
+  Gate,
+  GateError,
+  GateLinks,
+  Off,
+  Shell,
+  useSession,
+  Waiting,
+} from '../components/access/frame'
+import { PASSWORD_HINT } from '../components/access/own-password'
 import { ShownOnce } from '../components/access/shown-once'
-import { ERROR_NOTE, FIELD_LABEL, Mono, NOTE_SHOWN } from '../components/settings/shared'
+import { TextField } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
 import { useAction } from '../components/use-action'
-import { consolePrints, post, recoveryKeyOf } from '../lib/browser-sign-in'
+import { consolePrints, homeOf, post, recoveryKeyOf } from '../lib/browser-sign-in'
 
-// The way back in after losing every device (wave 6.4.4), open to a fresh
-// browser with no session: an owner's recovery key, or a one-time code the
-// box prints on its own screen (or over SSH, `sudo daedalus-access-console`).
-// Either sets a new password, ends every earlier session of that owner's and
-// hands out the next recovery key, shown here once. Nothing here asks the
-// identity provider: the controller checks both itself.
+// The way back in after losing every device, open to a browser with no session: an owner's recovery
+// key, or a one-time code the server shows on its own screen (or over SSH). Either sets a new
+// password, ends every earlier session of that owner's and hands out the next recovery key, shown
+// here once. Nothing here asks the identity provider.
 
 export const Route = createFileRoute('/access/recover')({ component: RecoverPage })
 
+type Done = (answer: unknown) => void
+
 function RecoverPage() {
   const [me] = useSession()
-  const [next, setNext] = useState<string | null>(null)
+  const [by, setBy] = useState<'key' | 'code'>('key')
+  const [next, setNext] = useState<{ key: string; to: string } | null>(null)
+  const done: Done = (v) => {
+    const key = recoveryKeyOf(v)
+    if (key !== null) setNext({ key, to: homeOf(v) })
+    else window.location.assign(homeOf(v))
+  }
 
+  if (next !== null)
+    return (
+      <Gate title="Your next recovery key" place="frame/sign-in/recover#Recover">
+        <ShownOnce value={next.key} onDone={() => window.location.assign(next.to)} />
+      </Gate>
+    )
   return (
-    <AccessCard
-      title="Recover access"
-      lede="For an owner who has lost every signed-in device or their password."
+    <Gate
+      title="Back in"
+      lede={
+        by === 'key'
+          ? 'With the recovery key you stored.'
+          : 'With a code from the server itself. It works once, for ten minutes.'
+      }
+      place="frame/sign-in/recover#Recover"
     >
       {me === undefined ? (
         <Waiting />
       ) : me.state === 'off' ? (
         <Off reason={me.reason} />
-      ) : next !== null ? (
-        <ShownOnce
-          value={next}
-          done="Continue to the account"
-          onDone={() => window.location.assign('/access')}
-        />
       ) : (
         <>
-          <KeyForm onDone={setNext} />
-          <ConsoleForm onDone={setNext} />
-          <p className={NOTE_SHOWN}>
-            <a href="/access/sign-in">Back to sign-in</a>
-          </p>
+          {by === 'key' ? <KeyForm onDone={done} /> : <CodeForm onDone={done} />}
+          <GateLinks>
+            <button
+              type="button"
+              className="cursor-pointer border-0 bg-transparent py-2 text-muted-foreground underline decoration-faint underline-offset-[3px] hover:text-foreground"
+              onClick={() => setBy(by === 'key' ? 'code' : 'key')}
+            >
+              {by === 'key' ? 'I have no key' : 'I have a key'}
+            </button>
+            <a href="/access/sign-in">Sign in</a>
+          </GateLinks>
         </>
       )}
-    </AccessCard>
+    </Gate>
   )
 }
 
-/** What the next recovery key is to the page: shown once, then gone. */
-type Next = (key: string) => void
-
-function NewPassword({ id, value, set }: { id: string; value: string; set: (v: string) => void }) {
-  return (
-    <div className={FIELD}>
-      <label className={FIELD_LABEL} htmlFor={id}>
-        New password (12 or more characters)
-      </label>
-      <Input
-        id={id}
-        type="password"
-        value={value}
-        autoComplete="new-password"
-        onChange={(e) => set(e.target.value)}
-      />
-    </div>
-  )
-}
-
-function KeyForm({ onDone }: { onDone: Next }) {
-  const ids = { key: useId(), pass: useId() }
+function KeyForm({ onDone }: { onDone: Done }) {
   const [key, setKey] = useState('')
   const [password, setPassword] = useState('')
   const { run, busy, error } = useAction()
-
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        run(() => post('recover/key', { key, password }), {
-          invalidate: false,
-          onDone: (v) => {
-            setKey('')
-            setPassword('')
-            const next = recoveryKeyOf(v)
-            if (next !== null) onDone(next)
-            else window.location.assign('/access')
-          },
-        })
+        run(() => post('recover/key', { key, password }), { invalidate: false, onDone })
       }}
     >
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.key}>
-          Recovery key
-        </label>
-        <Input
-          id={ids.key}
-          value={key}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          onChange={(e) => setKey(e.target.value)}
-        />
-      </div>
-      <NewPassword id={ids.pass} value={password} set={setPassword} />
-      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
-      <Button type="submit" className="w-full" disabled={busy || key === '' || password === ''}>
-        <LifeBuoyIcon aria-hidden="true" />
-        Recover with the key
+      <TextField
+        label="Recovery key"
+        autoComplete="off"
+        className="font-mono"
+        value={key}
+        onValue={setKey}
+      />
+      <NewPassword value={password} set={setPassword} />
+      <GateError>{error}</GateError>
+      <Button
+        type="submit"
+        size="lg"
+        className="mt-2 w-full"
+        disabled={busy || key === '' || password === ''}
+      >
+        Go in
       </Button>
     </form>
   )
 }
 
-function ConsoleForm({ onDone }: { onDone: Next }) {
-  const ids = { code: useId(), user: useId(), pass: useId() }
-  const [prints, setPrints] = useState<boolean>()
+function CodeForm({ onDone }: { onDone: Done }) {
+  const [prints, setPrints] = useState(false)
   const [code, setCode] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -129,82 +119,82 @@ function ConsoleForm({ onDone }: { onDone: Next }) {
       .then(setPrints)
       .catch(() => setPrints(false))
   }, [])
-
   return (
     <form
-      className="flex flex-col gap-4 border-hairline border-t pt-5"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         run(() => post('recover/console', { code, username, password }), {
           invalidate: false,
-          onDone: (v) => {
-            setCode('')
-            setPassword('')
-            const next = recoveryKeyOf(v)
-            if (next !== null) onDone(next)
-            else window.location.assign('/access')
-          },
+          onDone,
         })
       }}
     >
-      <p className={NOTE_SHOWN}>
-        No key? A one-time code from the box itself works for ten minutes.{' '}
-        {prints ? 'Ask for one on its screen, or ' : 'On the box, '}run{' '}
-        <Mono>sudo daedalus-access-console</Mono>
-        {prints ? ' over SSH.' : '.'}
-      </p>
       {prints && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={ask.busy}
-          onClick={() =>
-            ask.run(() => post('recover/console-print'), {
-              invalidate: false,
-              notice: "A code is on the box's screen.",
-            })
-          }
-        >
-          <MonitorIcon aria-hidden="true" />
-          Show a code on the box's screen
-        </Button>
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={ask.busy}
+            onClick={() =>
+              ask.run(() => post('recover/console-print'), {
+                invalidate: false,
+                notice: 'The code is on the screen of the server.',
+              })
+            }
+          >
+            Show a code on the server's screen
+          </Button>
+          <GateError>{ask.error}</GateError>
+          {ask.notice !== null && (
+            <p role="status" className="m-0 text-ui">
+              {ask.notice}
+            </p>
+          )}
+        </>
       )}
-      {ask.error !== null && <p className={ERROR_NOTE}>{ask.error}</p>}
-      {ask.notice !== null && <p className={NOTE_SHOWN}>{ask.notice}</p>}
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.code}>
-          Console code
-        </label>
-        <Input
-          id={ids.code}
-          value={code}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          onChange={(e) => setCode(e.target.value)}
-        />
+      <div className="flex flex-col gap-1.5 text-left text-ui text-muted-foreground">
+        {prints ? 'Or run this on it, over SSH' : 'Run this on the server'}
+        <Shell>sudo daedalus-access-console</Shell>
       </div>
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={ids.user}>
-          Owner's username
-        </label>
-        <Input
-          id={ids.user}
-          value={username}
-          autoComplete="username"
-          onChange={(e) => setUsername(e.target.value)}
-        />
-      </div>
-      <NewPassword id={ids.pass} value={password} set={setPassword} />
-      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+      <TextField
+        label="The code"
+        autoComplete="off"
+        className="font-mono"
+        value={code}
+        onValue={setCode}
+      />
+      <TextField
+        label="User name of the owner"
+        autoComplete="username"
+        autoCapitalize="none"
+        value={username}
+        onValue={setUsername}
+      />
+      <NewPassword value={password} set={setPassword} />
+      <GateError>{error}</GateError>
       <Button
         type="submit"
-        className="w-full"
+        size="lg"
+        className="mt-2 w-full"
         disabled={busy || code === '' || username === '' || password === ''}
       >
-        <LifeBuoyIcon aria-hidden="true" />
-        Recover with the code
+        Go in
       </Button>
     </form>
+  )
+}
+
+function NewPassword({ value, set }: { value: string; set: (v: string) => void }) {
+  return (
+    <TextField
+      label="New password"
+      type="password"
+      autoComplete="new-password"
+      hint={PASSWORD_HINT}
+      value={value}
+      onValue={set}
+    />
   )
 }

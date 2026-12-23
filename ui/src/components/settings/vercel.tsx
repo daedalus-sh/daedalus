@@ -2,70 +2,75 @@ import type { ReactNode } from 'react'
 import type { VercelStatus } from '../../core/settings/types'
 import { vercelTokenShapeError } from '../../lib/vercel-token'
 import { replaceVercelTokenFn } from '../../server/settings'
-import { PLATFORM_ICONS } from '../apps/app-card'
-import { Chip } from '../viz'
-import { Token, TokenForm } from './cloudflare'
-import { Pending, Section } from './shared'
+import { TokenState } from './account-bits'
+import { Out } from './parts'
+import { NOTE_SHOWN, Pending } from './shared'
+import { PanelFacts, SidePanel } from './side-panel'
+import { TokenButton, tokenEnd } from './token-form'
 
-// The Vercel section of Settings › Accounts: the token the off-box list
-// reads Vercel with (core/offbox/vercel.ts), whether it still works, which
-// scopes it reaches, what on the box uses it, and the form that sets or
-// replaces it.
-
-export function Vercel({
+export function VercelPanel({
+  face,
   configured,
   status,
-  usedBy,
+  users,
+  onClose,
+  onStep,
 }: {
+  face: ReactNode
   configured: boolean
-  status: VercelStatus | null
-  /** What on this box uses the token (the controller's `accounts.list`), the last row. */
-  usedBy: ReactNode
+  status: VercelStatus | undefined
+  users: ReactNode
+  onClose: () => void
+  onStep: (by: 1 | -1) => void
 }) {
   return (
-    <Section
+    <SidePanel
+      over="Account"
+      face={face}
       title="Vercel"
-      icon={PLATFORM_ICONS.Vercel}
-      description="The projects hosted on Vercel, read for the Apps page: their domains, deployments, traffic and firewall."
-      rows={[
-        {
-          k: 'API token',
-          v: <Token configured={configured} check={status === null ? undefined : status.token} />,
-        },
-        {
-          k: 'Reads',
-          v: !configured ? (
-            <Chip tone="muted">nothing yet</Chip>
-          ) : status === null ? (
-            <Pending />
-          ) : status.scopes.length === 0 ? (
-            <Chip tone="muted">no scope</Chip>
-          ) : (
-            <span className="inline-flex flex-wrap gap-1.5">
-              {status.scopes.map((s) => (
-                <Chip key={s} tone="muted">
-                  {s}
-                </Chip>
-              ))}
-            </span>
-          ),
-        },
-        { k: 'Used by', v: usedBy },
-      ]}
+      detail="Shows the sites you have there"
+      onClose={onClose}
+      onStep={onStep}
+      foot={
+        <TokenButton
+          opener={configured ? 'Replace the token' : 'Add a token'}
+          main={!configured}
+          title={configured ? 'New Vercel token' : 'Connect Vercel'}
+          label="Token"
+          shapeError={vercelTokenShapeError}
+          apply={(token) => replaceVercelTokenFn({ data: { token } })}
+          said={(v) => `It works, as ${v.user}. Daedalus starts again with it.`}
+        >
+          Make one at <Out href="https://vercel.com/account/settings/tokens">vercel.com</Out>, for
+          the team that has the sites, with a last day. It is tried there first, then sealed in the
+          vault and applied.
+        </TokenButton>
+      }
     >
-      <TokenForm
-        opener={configured ? 'Replace token…' : 'Add token…'}
-        label="Vercel token"
-        shapeError={vercelTokenShapeError}
-        apply={(token) => replaceVercelTokenFn({ data: { token } })}
-        notice={(v) =>
-          `Checked and applying: it reads as ${v.user}. The control plane restarts with it.`
-        }
-      >
-        Create one at vercel.com › Account Settings › Tokens, scoped to the team that holds the
-        projects, with an expiry. Vercel has no read-only token; the box only ever reads with it. It
-        is checked against Vercel first, then encrypted here, saved to site/vault/ and applied.
-      </TokenForm>
-    </Section>
+      <PanelFacts
+        rows={[
+          { k: 'Token', v: <TokenState configured={configured} check={status?.token} /> },
+          ...tokenEnd(configured, status?.token),
+          ...(status?.user == null ? [] : [{ k: 'Signed in as', v: status.user }]),
+          {
+            k: 'Reads',
+            v: !configured ? (
+              'Nothing yet'
+            ) : status === undefined ? (
+              <Pending />
+            ) : status.scopes.length === 0 ? (
+              'Nothing'
+            ) : (
+              status.scopes.join(', ')
+            ),
+          },
+          { k: 'Used by', v: users },
+        ]}
+      />
+      <p className={`${NOTE_SHOWN} mt-6`}>
+        It shows each site beside the apps at home: its addresses, versions, visits and firewall. It
+        only ever reads, though Vercel has no token that can only read.
+      </p>
+    </SidePanel>
   )
 }

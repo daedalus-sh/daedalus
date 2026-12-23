@@ -3,18 +3,15 @@ import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
 import { Measure } from '../components/page'
 import { PlaceHead } from '../components/place-head'
+import { Button } from '../components/ui/button'
+import { client } from '../lib/client'
 import { known } from '../lib/known'
 import { fetchOperator, fetchProfile } from '../server/profile'
 
 const ProfilePage = later(() => import('../components/profile'), 'ProfilePage')
 
-// The person, not the box: the Pocket ID account the signed-in operator uses
-// everywhere, and the one thing about them nix owns. Reached from the account
-// menu at the foot of the rail, beside Settings, and kept apart from it — see
-// components/profile.tsx for why.
-//
-// The Linux account is a file read and is awaited. The profile asks Pocket
-// ID, so it streams in behind the page like every other upstream.
+// Settings › You. The account on the server is a file read and is awaited; the profile asks Pocket
+// ID, so it comes in behind the page.
 
 export const Route = createFileRoute('/profile')({
   loader: async () => ({
@@ -28,8 +25,17 @@ function Page() {
   const { operator, profile } = Route.useLoaderData()
   return (
     <>
-      <PlaceHead page="/profile" />
-
+      <PlaceHead
+        page="/profile"
+        aside={
+          client.signOut === null ? undefined : (
+            // A full page load: this is the server's own address, not a page.
+            <Button asChild variant="outline">
+              <a href={client.signOut}>Sign out</a>
+            </Button>
+          )
+        }
+      />
       <Measure>
         <GuardedAwait
           resetKey="profile"

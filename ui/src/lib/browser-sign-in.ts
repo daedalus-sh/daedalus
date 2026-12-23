@@ -216,3 +216,9 @@ export async function recovery(): Promise<Recovery | Refused> {
     consolePrint: v.consolePrint === true,
   }
 }
+
+/** Where a person goes once in: the app's own pages open to an owner alone. */
+export function homeOf(answer: unknown): string {
+  const s = readSession(answer)
+  return s.state === 'signed-in' && s.role === 'owner' ? '/' : '/access'
+}

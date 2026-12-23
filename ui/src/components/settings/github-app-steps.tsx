@@ -2,24 +2,23 @@
 // Apply a registration is waiting on.
 
 import { useRouter } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GithubAppStatus } from '../../core/settings/types'
 import {
   discardGithubPendingApplyFn,
   retryGithubApplyFn,
   startGithubAppFn,
 } from '../../server/settings'
-import { When } from '../ago'
+import { DAY_TIME, LocalTime } from '../ago'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
 import { useAction } from '../use-action'
-import { ERROR_NOTE, FIELD_LABEL, NOTE, NOTE_SHOWN } from './shared'
+import { TextField } from './parts'
+import { ERROR_NOTE, NOTE_SHOWN } from './shared'
 
 type Launch = { action: string; manifest: string; state: string }
 
 export function CreateApp({ app }: { app: GithubAppStatus }) {
-  const id = useId()
   const [name, setName] = useState(app.defaultName)
   const { run, busy, error } = useAction()
   const [launch, setLaunch] = useState<Launch | null>(null)
@@ -58,43 +57,32 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className={NOTE}>
-        The box registers an App of its own under {app.owner}. GitHub shows what the App may do and
-        sends you back here once you confirm. Its private key and secrets are exchanged on the
-        server and encrypted before they are applied; this page never holds them.
+    <div className="mb-6 flex flex-col gap-4">
+      <p className="m-0 text-ui text-muted-foreground">
+        This home makes an App of its own under {app.owner}. GitHub shows what it may do and sends
+        you back here. Its keys go from GitHub to the server and are sealed there; this page never
+        has them.
       </p>
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
           create()
         }}
       >
-        <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
-          <label htmlFor={id} className={FIELD_LABEL}>
-            App name
-          </label>
-          <Input
-            id={id}
-            value={name}
-            maxLength={app.nameMax}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={tooLong}
-            onChange={(e) => {
-              setName(e.target.value)
-            }}
-            className="h-9 font-mono md:text-ui"
-          />
-        </div>
-        <Button type="submit" size="sm" className="h-9" disabled={!canCreate}>
-          {busy || launch !== null ? 'Opening GitHub…' : 'Create GitHub App…'}
+        <TextField
+          label="Name on GitHub"
+          hint={`Nobody else on GitHub may have it. ${String(app.nameMax)} letters at most`}
+          value={name}
+          maxLength={app.nameMax}
+          autoComplete="off"
+          aria-invalid={tooLong}
+          onValue={setName}
+        />
+        <Button type="submit" className="self-start" disabled={!canCreate}>
+          {busy || launch !== null ? 'Opening GitHub' : 'Make it on GitHub'}
         </Button>
       </form>
-      <p className={NOTE_SHOWN}>
-        App names are unique across GitHub, {app.nameMax} characters at most.
-      </p>
       {error !== null && (
         <p role="alert" className={ERROR_NOTE}>
           {error}
@@ -136,19 +124,19 @@ export function PendingApply({
   // nothing had happened, while the one step left is on GitHub.
   if (discarded !== null) {
     return (
-      <Alert>
-        <AlertTitle>Discarded {discarded}</AlertTitle>
+      <Alert className="mb-5">
+        <AlertTitle>Thrown away: {discarded}</AlertTitle>
         <AlertDescription>
           <p className="m-0">
-            The box forgot its encrypted key and secrets, so it can no longer use this App. The App
-            itself may still exist on GitHub: delete it from{' '}
+            The server forgot its keys, so it cannot use this App any more. It may still be on
+            GitHub: delete it from{' '}
             <a
               href={appsUrl}
               target="_blank"
               rel="noreferrer"
               className="underline underline-offset-2"
             >
-              {owner}’s GitHub Apps
+              the GitHub Apps of {owner}
             </a>{' '}
             if nothing else uses it, or its name stays taken.
           </p>
@@ -169,25 +157,26 @@ export function PendingApply({
 
   const retry = () => {
     run(() => retryGithubApplyFn(), {
-      notice: 'Applying. Install the App once the rebuild finishes.',
+      notice: 'It is being applied. Install the App once that is done.',
     })
   }
 
   return (
-    <Alert variant="warning">
-      <AlertTitle>{pending.slug} exists on GitHub but has not been applied</AlertTitle>
+    <Alert variant="warning" className="mb-5">
+      <AlertTitle>{pending.slug} is on GitHub, but not applied here</AlertTitle>
       <AlertDescription>
         <p className="m-0">{pending.reason}</p>
         <p className="m-0">
-          Its key and secrets are kept here, encrypted, since {<When at={pending.at} />}. Retry once
-          nothing else is waiting to be applied, or discard them if this App is not the one to keep.
+          Its keys are kept here, sealed, since <LocalTime at={pending.at} opts={DAY_TIME} />. Try
+          again once nothing else waits for Apply, or throw them away if this is not the App to
+          keep.
         </p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>
-            {busy ? 'Working…' : 'Retry Apply'}
+            {busy ? 'Working' : 'Try again'}
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={discard}>
-            Discard
+            Throw away
           </Button>
           {(error ?? notice) !== null && (
             <span className={error !== null ? ERROR_NOTE : NOTE_SHOWN}>{error ?? notice}</span>

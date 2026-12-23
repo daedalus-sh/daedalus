@@ -1,128 +1,170 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { post, type Recovery, recovery, recoveryKeyOf } from '../../lib/browser-sign-in'
-import { Until } from '../ago'
-import { ERROR_NOTE, FIELD_LABEL, NOTE_SHOWN } from '../settings/shared'
+import { DAY, LocalTime, Until } from '../ago'
+import { SettingRow, TextField } from '../settings/parts'
+import { ERROR_NOTE } from '../settings/shared'
+import { AskDialog, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
 import { useAction } from '../use-action'
-import { FIELD } from './frame'
 import { ShownOnce } from './shown-once'
 
-// An owner's recovery on the controller's own sign-in (wave 6.4.4): whether
-// they hold a recovery key, a new one (which ends the old), the key revoked,
-// and a console code still outstanding cancelled. Making or revoking a key
-// asks for the password again: a session left open on a shared screen must
-// not be enough to take the way back in.
+// An owner's way back in: whether they hold a recovery key, a new one (which ends the old), the key
+// revoked, and a code still out on the server's screen cancelled. Making or revoking a key asks for
+// the password again: a session left open on a shared screen must not be enough to take it.
 
-const SECTION_TITLE = 'm-0 text-ui font-semibold'
+type Ask = 'make' | 'revoke'
 
-const when = (at: number) =>
-  new Date(at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-export function RecoveryPanel() {
-  const ids = { pass: useId() }
+export function RecoveryRows() {
   const [state, setState] = useState<Recovery | string>()
-  const [password, setPassword] = useState('')
+  const [ask, setAsk] = useState<Ask | null>(null)
   const [shown, setShown] = useState<string | null>(null)
-  const { run, busy, error, notice } = useAction()
+  const { run, busy, error } = useAction()
 
   const load = useCallback(() => {
     recovery()
       .then((v) => setState('ok' in v ? v.reason : v))
-      .catch(() => setState('The controller did not answer.'))
+      .catch(() => setState('The server did not answer.'))
   }, [])
   useEffect(load, [load])
 
-  const act = (path: string, said: string, body: Record<string, string> = {}) =>
-    run(() => post(path, body), {
-      invalidate: false,
-      notice: said,
-      onDone: (v) => {
-        setPassword('')
-        setShown(recoveryKeyOf(v))
-        load()
-      },
-    })
-
-  if (shown !== null) {
-    return (
-      <section className="flex flex-col gap-3 border-hairline border-t pt-5">
-        <h2 className={SECTION_TITLE}>Recovery</h2>
-        <ShownOnce value={shown} done="Done" onDone={() => setShown(null)} />
-      </section>
-    )
-  }
-
+  const known = typeof state === 'object' ? state : null
+  const has = known !== null && known.keyMadeAt !== null
   return (
-    <section className="flex flex-col gap-3 border-hairline border-t pt-5">
-      <h2 className={SECTION_TITLE}>Recovery</h2>
-      {state === undefined ? (
-        <p className={NOTE_SHOWN}>Reading…</p>
-      ) : typeof state === 'string' ? (
-        <p className={ERROR_NOTE}>{state}</p>
-      ) : (
-        <>
-          <p className={NOTE_SHOWN}>
-            {state.keyMadeAt === null
-              ? 'You hold no recovery key. Without one, losing every signed-in device leaves only the console code on the box.'
-              : `Your recovery key was made ${when(state.keyMadeAt)}. It works once, in any browser, at /access/recover.`}
-          </p>
-          <div className={FIELD}>
-            <label className={FIELD_LABEL} htmlFor={ids.pass}>
-              Your password, to make or revoke a key
-            </label>
-            <Input
-              id={ids.pass}
-              type="password"
-              value={password}
-              autoComplete="current-password"
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              disabled={busy || password === ''}
-              onClick={() =>
-                act('recovery/rotate', 'A new key is made; the old one no longer works.', {
-                  password,
-                })
-              }
-            >
-              {state.keyMadeAt === null ? 'Make a recovery key' : 'Make a new key'}
-            </Button>
-            {state.keyMadeAt !== null && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || password === ''}
-                onClick={() =>
-                  act('recovery/revoke', 'Your recovery key no longer works.', { password })
-                }
-              >
-                Revoke the key
-              </Button>
-            )}
-          </div>
-          {state.consoleUntil !== null && (
-            <div className="flex items-center justify-between gap-3">
-              <p className={NOTE_SHOWN}>
-                A console code is outstanding for <Until at={state.consoleUntil * 1000} />.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => act('recovery/console-cancel', 'The console code no longer works.')}
-              >
-                Cancel it
-              </Button>
-            </div>
-          )}
-        </>
+    <>
+      <SettingRow
+        name="Recovery key"
+        wide
+        place="settings#Recovery key"
+        note={
+          known === null ? (
+            typeof state === 'string' ? (
+              <span className="text-danger-ink">{state}</span>
+            ) : (
+              'One moment'
+            )
+          ) : known.keyMadeAt === null ? (
+            'You have none. If you lose every device, only a code on the server itself lets you back in.'
+          ) : (
+            <>
+              Made on <LocalTime at={known.keyMadeAt * 1000} opts={DAY} />. It lets you back in
+              once, after you lose every device.
+            </>
+          )
+        }
+      >
+        {has && (
+          <Button variant="destructive" onClick={() => setAsk('revoke')}>
+            Revoke
+          </Button>
+        )}
+        <Button variant="outline" disabled={known === null} onClick={() => setAsk('make')}>
+          {has ? 'Make a new one' : 'Make one'}
+        </Button>
+      </SettingRow>
+      {known !== null && known.consoleUntil !== null && (
+        <SettingRow
+          name="A code is out"
+          note={
+            <>
+              Somebody asked the server for a way back in. It works for{' '}
+              <Until at={known.consoleUntil * 1000} />.
+              {error !== null && <span className="block text-danger-ink">{error}</span>}
+            </>
+          }
+        >
+          <Button
+            variant="destructive"
+            disabled={busy}
+            onClick={() =>
+              run(() => post('recovery/console-cancel'), { invalidate: false, onDone: load })
+            }
+          >
+            Cancel it
+          </Button>
+        </SettingRow>
       )}
-      {error !== null && <p className={ERROR_NOTE}>{error}</p>}
-      {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
-    </section>
+      {ask !== null && (
+        <KeyForm
+          ask={ask}
+          has={has}
+          onClose={() => setAsk(null)}
+          onDone={(key) => {
+            setAsk(null)
+            setShown(key)
+            load()
+          }}
+        />
+      )}
+      {shown !== null && (
+        <AskDialog title="Your recovery key" onClose={() => setShown(null)}>
+          <ShownOnce value={shown} done="Done" onDone={() => setShown(null)} />
+        </AskDialog>
+      )}
+    </>
+  )
+}
+
+function KeyForm({
+  ask,
+  has,
+  onClose,
+  onDone,
+}: {
+  ask: Ask
+  has: boolean
+  onClose: () => void
+  onDone: (key: string | null) => void
+}) {
+  const [password, setPassword] = useState('')
+  const { run, busy, error } = useAction()
+  const make = ask === 'make'
+  return (
+    <AskDialog
+      title={make ? 'Make a recovery key' : 'Revoke your recovery key?'}
+      detail={
+        make
+          ? has
+            ? 'The one you have stops working.'
+            : 'It is shown once, for your password manager.'
+          : 'If you lose every device, there is no way back in from outside until you make another.'
+      }
+      onClose={onClose}
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          run(() => post(make ? 'recovery/rotate' : 'recovery/revoke', { password }), {
+            invalidate: false,
+            onDone: (v) => onDone(recoveryKeyOf(v)),
+          })
+        }}
+      >
+        <TextField
+          label="Your password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onValue={setPassword}
+        />
+        {error !== null && (
+          <p role="alert" className={ERROR_NOTE}>
+            {error}
+          </p>
+        )}
+        <DialogFoot>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant={make ? 'default' : 'destructive'}
+            disabled={busy || password === ''}
+          >
+            {make ? 'Make it' : 'Revoke'}
+          </Button>
+        </DialogFoot>
+      </form>
+    </AskDialog>
   )
 }
