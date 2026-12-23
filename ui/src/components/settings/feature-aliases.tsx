@@ -16,7 +16,7 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono } from './shared'
 
-// One model alias on Settings › Features (wave 6.6.6): the machine the plan
+// One model alias on Devices › What each does (wave 6.6.6): the machine the plan
 // chooses, what the gateway routes to now, every offer with its last report,
 // and the confirm that assigns or withdraws it. Nothing here moves an alias
 // without that confirm.

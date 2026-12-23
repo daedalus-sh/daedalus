@@ -251,7 +251,7 @@ function ContainersBoard({ f }: { f: MinecraftFacts }) {
       <p className={FOOT}>
         The images, not the game: the server image is itzg's, which downloads the Paper jar above on
         every start, and minecraft-monitor turns the status ping into the numbers on this page. Open
-        a row for its release notes and the update — the same row System › Updates draws.
+        a row for its release notes and the update — the same row Server › Updates draws.
       </p>
     </Board>
   )

@@ -8,7 +8,7 @@ import { REBOOT_REQUIRED } from '../../../lib/reboot-required'
 // What the version boards share: the option rows, the confirm box, and the
 // run as drawn under the button. The version update is one
 // (`version-update`, host/update-status.ts), so a run of another target is not this tab's to
-// report. System › T3 Code draws its run with this too.
+// report. Apps › AI › T3 Code draws its run with this too.
 
 export const OPTION = cn(
   'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors',

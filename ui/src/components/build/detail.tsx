@@ -4,6 +4,7 @@ import type { BuildPageApp } from '../../lib/operation-types'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { BuildNowButton, BuildStateChip, requesterLabel } from '../apps/builds'
+import { OutIcon } from '../out-icon'
 import { ThingHead } from '../place-head'
 import type { At } from '../shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
@@ -141,7 +142,7 @@ function BuildActions({
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm">
         <a href={commitUrl} target="_blank" rel="noreferrer">
-          Commit ↗
+          Commit <OutIcon />
         </a>
       </Button>
       {build.checkRunId !== null && (
@@ -151,14 +152,14 @@ function BuildActions({
             target="_blank"
             rel="noreferrer"
           >
-            Check run ↗
+            Check run <OutIcon />
           </a>
         </Button>
       )}
       {build.deploymentId !== null && (
         <Button asChild variant="outline" size="sm">
           <a href={`https://github.com/${repo}/deployments`} target="_blank" rel="noreferrer">
-            Deployment ↗
+            Deployment <OutIcon />
           </a>
         </Button>
       )}

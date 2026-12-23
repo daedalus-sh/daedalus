@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { ServiceHead } from '@daedalus/ui/components/service-head'
 import { CAPTION, FOOT } from '@daedalus/ui/components/tokens'
@@ -42,7 +43,7 @@ export default function RecordView({ data: d }: { data: Record_ }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={d.url} target="_blank" rel="noreferrer">
-              Open getbased ↗
+              Open getbased <OutIcon />
             </a>
           </Button>
         }

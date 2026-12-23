@@ -35,7 +35,7 @@ export const PROVIDER_NAME: Record<ProviderKind, string> = {
 }
 
 /**
- * The kinds a NODE can offer, and so the rows Settings › Machines draws for
+ * The kinds a NODE can offer, and so the rows Devices › Add and manage draws for
  * one. `subgen` is left out on purpose: it is a container on this box, not
  * something a machine on the network runs, and the box contributes it from
  * its own module list (host/providers/fleet.ts). Adding a kind to this list

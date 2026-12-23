@@ -44,7 +44,7 @@ export function NodeHostView({ d }: { d: NodeSystemData }) {
 
       {/* The machine itself, on the tab about the machine itself — as the
           box's own page pictures its case. A machine the catalog knows (a
-          Mac, by model and the finish chosen on Settings › Machines) gets its
+          Mac, by model and the finish chosen on Devices › Add and manage) gets its
           photograph; any other gets the OS mark where the case would be: the
           one thing about it you would recognise from across the room. */}
       <MachineBoard f={f} />

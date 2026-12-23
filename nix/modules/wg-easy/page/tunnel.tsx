@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -65,7 +66,7 @@ export function CfTunnelView({ t }: { t: Inbound['tunnel'] }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noreferrer">
-              Cloudflare dashboard ↗
+              Cloudflare dashboard <OutIcon />
             </a>
           </Button>
         }

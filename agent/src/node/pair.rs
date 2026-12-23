@@ -45,7 +45,7 @@ pub struct Pairing {
 impl Pairing {
     pub fn new(pin: &str, controller: Option<&str>) -> Result<Self> {
         let d = parse_fingerprint(pin.trim())
-            .context("the pin is not a controller key (Settings › Machines shows it)")?;
+            .context("the pin is not a controller key (Devices › Add and manage shows it)")?;
         Ok(Self {
             pin: format_fingerprint(&d),
             controller: check_controller(controller)?,
@@ -101,7 +101,7 @@ pub fn parse_args(args: &[String]) -> Result<(Option<Pairing>, Option<String>)> 
     Ok((pairing, controller))
 }
 
-/// What someone pasted into the tray's box : the key alone, the key and `host:port`, or a whole `pair` or install line from Settings › Machines
+/// What someone pasted into the tray's box : the key alone, the key and `host:port`, or a whole `pair` or install line from Devices › Add and manage
 /// (`--pin`/`-Pin`, `--controller`/`-Controller`, quoted or not).
 pub fn parse_pasted(text: &str) -> Result<Pairing> {
     let words: Vec<&str> = text
@@ -130,7 +130,7 @@ pub fn parse_pasted(text: &str) -> Result<Pairing> {
         i += 1;
     }
     let Some(pin) = pin else {
-        bail!("no controller key in what was pasted: copy it from Settings › Machines")
+        bail!("no controller key in what was pasted: copy it from Devices › Add and manage")
     };
     Pairing::new(pin, controller)
 }
@@ -185,7 +185,7 @@ pub fn command_line(pin: &str, controller: Option<&str>) -> String {
 pub fn unpaired_hint() -> String {
     format!(
         "not paired: this machine trusts no controller yet, so it connects to none. Copy the \
-         controller key from Settings › Machines, then run\n  {}\nor use \"Pair with the \
+         controller key from Devices › Add and manage, then run\n  {}\nor use \"Pair with the \
          box…\" in the tray.",
         command_line("<key>", None)
     )
@@ -204,14 +204,14 @@ pub fn standing(link: &LinkStatus, pin: &str) -> Option<String> {
     match link.state? {
         LinkState::Pending => Some(match &link.pairing_code {
             Some(code) => format!(
-                "this machine shows  {code}\nIn Daedalus, open Settings › Machines, check the \
+                "this machine shows  {code}\nIn Daedalus, open Devices › Add and manage, check the \
                  six digits are the same, and approve it."
             ),
-            None => "waiting for approval in Daedalus, Settings › Machines".into(),
+            None => "waiting for approval in Daedalus, Devices › Add and manage".into(),
         }),
         LinkState::Approved if link.connected => Some("connected: the box approved it".into()),
         LinkState::Revoked => Some(
-            "the box revoked this machine: forget it in Settings › Machines, and it can ask to \
+            "the box revoked this machine: forget it in Devices › Add and manage, and it can ask to \
              join again"
                 .into(),
         ),

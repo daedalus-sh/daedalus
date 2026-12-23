@@ -54,9 +54,9 @@ export function ScheduleField({
             onMode(v)
           }}
           options={[
-            { value: 'hourly', label: 'Hourly', icon: '↻' },
-            { value: 'daily', label: 'Daily', icon: '☾' },
-            { value: 'custom', label: 'Custom', icon: '✎' },
+            { value: 'hourly', label: 'Hourly' },
+            { value: 'daily', label: 'Daily' },
+            { value: 'custom', label: 'Custom' },
           ]}
         />
       </div>

@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn'
 import { ms } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { When } from '../ago'
+import { OutIcon } from '../out-icon'
 import {
   CELL_MONO,
   CELL_QUIET,
@@ -113,7 +114,7 @@ export function Deployments({
     reads quiet; a failure is loud. */
 function DeployLine({ d }: { d: DeployRow }) {
   return (
-    <li className={cn(DEPLOY_GRID, TABLE_ROW, d.isCurrent && 'bg-raised')}>
+    <li className={cn(DEPLOY_GRID, TABLE_ROW)}>
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-2.5">
           <code
@@ -139,7 +140,7 @@ function DeployLine({ d }: { d: DeployRow }) {
               rel="noreferrer"
               className="relative z-10 block whitespace-nowrap"
             >
-              view commit ↗
+              view commit <OutIcon />
             </a>
           ) : null}
         </span>
@@ -174,7 +175,7 @@ function DeployLine({ d }: { d: DeployRow }) {
             rel="noreferrer"
             className="text-muted-foreground hover:text-foreground"
           >
-            view commit ↗
+            view commit <OutIcon />
           </a>
         ) : (
           <span className="text-muted-foreground">

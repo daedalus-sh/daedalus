@@ -9,7 +9,7 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono, NOTE, Section } from './shared'
 
-// Settings › Infrastructure › Other modules (wave 6.6.7): the switches no
+// Server › System › Who does what › Other modules (wave 6.6.7): the switches no
 // other screen holds. An app, connector or package is installed and removed
 // in the catalog, and a role's provider is switched on its role row; what is
 // left (an exporter, a sidecar, a feature with no role) is a row here, with

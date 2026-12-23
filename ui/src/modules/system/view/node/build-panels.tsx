@@ -283,7 +283,7 @@ function NotChosen({ kind, node }: { kind: ChosenKind; node: NodeRow }) {
     <p className={EMPTY}>
       Not chosen. Nothing in the machine reports its {what}; pick it on{' '}
       <Link to="/settings" search={{ tab: 'machines' }}>
-        Settings › Machines
+        Devices › Add and manage
       </Link>
       , under {node.name}.
     </p>

@@ -49,7 +49,12 @@ export const LogLine = memo(function LogLine({
   const showMatch = filter && !summary.includes(filter) && row.line.includes(filter)
   const content = (
     <>
-      <span className="flex h-7 w-3.5 shrink-0 max-rail:h-5 items-center justify-center text-muted-foreground">
+      <span
+        className={cn(
+          'flex h-7 w-3.5 shrink-0 items-center justify-center text-muted-foreground max-rail:h-5',
+          row.fields.length === 0 && 'max-rail:hidden',
+        )}
+      >
         {row.fields.length > 0 && (
           <ChevronRight aria-hidden="true" className="size-3.5 group-open/record:rotate-90" />
         )}
@@ -58,7 +63,7 @@ export const LogLine = memo(function LogLine({
       <span
         title={LEVELS[row.level].label}
         className={cn(
-          'mt-2.5 size-2 max-rail:mt-1.5 flex-none rounded-full',
+          'relative mt-2.5 size-2 max-rail:mt-1.5 flex-none rounded-full',
           LEVELS[row.level].dot,
         )}
       >

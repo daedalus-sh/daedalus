@@ -39,7 +39,7 @@ export const SCRAPE_NEIGHBOURS: readonly LogNeighbour[] = [
     source: { container: 'node-exporter' },
     label: 'node-exporter',
     role: 'the host’s own numbers',
-    note: 'Everything the System › Host and Memory tabs draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
+    note: 'Everything the Server › Overview and System pages draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
   },
   {
     source: { unit: 'host-liveness-exporter.service' },

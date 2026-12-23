@@ -85,12 +85,12 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ pem: string; webhookSecret: string; clientSecret: string }")
         .answers("GithubAppApply")
         .browser("settings", "pasteAppKeyFn"),
-    // Settings › Integrations › Cloudflare › Replace token.
+    // Settings › Accounts › Cloudflare › Replace token.
     write("settings.replace_cloudflare_token", Owner)
         .takes("{ token: string }")
         .answers("TokenReplaceOutcome")
         .browser("settings", "replaceCloudflareTokenFn"),
-    // Settings › Integrations › Vercel: the token the off-box list reads Vercel with,
+    // Settings › Accounts › Vercel: the token the off-box list reads Vercel with,
     // checked then sealed for site/vault/ by the controller.
     write("settings.replace_vercel_token", Owner)
         .takes("{ token: string }")

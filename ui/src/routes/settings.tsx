@@ -55,7 +55,7 @@ import { fetchSiteEdit, fetchSiteState } from '../server/site'
 // menu: everything here is about the machine, and a person filed among its
 // network and accounts read as one more property of it. And what the
 // box RUNS — the NixOS release, its support window, the channel — is on
-// System › Updates beside the engine's pin, with the other things that move.
+// Server › Updates beside the engine's pin, with the other things that move.
 //
 // Where each tab stands in the interface is lib/places.ts: several are pages of Devices or Server.
 

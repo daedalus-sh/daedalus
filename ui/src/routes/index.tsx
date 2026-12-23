@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { AppIcon } from '../components/controls'
 import { GuardedAwait } from '../components/error'
+import { OutIcon } from '../components/out-icon'
 import { PlaceHead } from '../components/place-head'
 import { problemsOf } from '../components/shell/dots'
 import { rootOf } from '../components/shell/open'
@@ -99,7 +100,7 @@ function Home() {
                             className={TILE}
                           >
                             {face}
-                            <span className="ml-auto text-faint">↗</span>
+                            <OutIcon className="ml-auto" />
                           </a>
                         )}
                       </li>

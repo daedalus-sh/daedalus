@@ -236,7 +236,7 @@ pub(super) fn sent_of(images: &[Image]) -> Vec<Value> {
 }
 
 /// The last set sent and how the controller answered (`DesiredSync`), for
-/// Settings › Machines' "keys handed over" (web/nodes.rs `machine.list`).
+/// Devices › Add and manage' "keys handed over" (web/nodes.rs `machine.list`).
 static LAST_SYNC: Mutex<Option<Value>> = Mutex::new(None);
 
 pub(in crate::service) fn last_sync() -> Value {

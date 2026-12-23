@@ -4,7 +4,7 @@
 //! `machine.report`, `machines.accessory_system`, `machines.box_head`,
 //! `machines.machine_nodes`, `claude.node_claude`, the controller's own
 //! `system.info`, `claude.status` and `claude.roster`, the box's vitals
-//! (`daily/system.rs`, as System › Host and Memory read them), the
+//! (`daily/system.rs`, as Server › Overview and Memory read them), the
 //! `health.storage` tool, and Claude Code's release gap through the feed
 //! reader (`api.claude.feeds`'s). Nothing here reads a source of its own:
 //! each view is a projection, field for field and in the app's key order.
@@ -123,7 +123,7 @@ fn js_space(c: char) -> bool {
 
 // ── the box's vitals ────────────────────────────────────────────────────────
 
-/// `hostSection`: System › Host's data as the phone shows it, the failed
+/// `hostSection`: Server › Overview's data as the phone shows it, the failed
 /// units by name from the host snapshot.
 pub(super) fn host_section(h: &J, failed: J) -> J {
     let f = |k: &str| get(h, k).cloned();
@@ -150,7 +150,7 @@ pub(super) fn host_section(h: &J, failed: J) -> J {
     ])
 }
 
-/// `memorySection`: System › Memory's data as the phone shows it.
+/// `memorySection`: Server › System › Memory's data as the phone shows it.
 pub(super) fn memory_section(m: &J) -> J {
     let f = |k: &str| get(m, k).cloned();
     build(vec![

@@ -161,7 +161,7 @@ export type SetupSteps = {
   retained: CatalogEntry['retained']
 }
 
-// Settings › Network, Inbound and Outbound: each web app's reach and sign-in,
+// Server › Network › Addresses, Inbound and Outbound: each web app's reach and sign-in,
 // each VPN exit and its tenants, each direct client's approved forward
 // proxies, and the source that won each choice.
 
@@ -205,7 +205,7 @@ export type NetworkEffective = {
   proxies: Record<string, ForwardProxy>
 }
 
-// Settings › Infrastructure and Settings › Accounts: roles, their providers and
+// Server › System › Who does what and Settings › Accounts: roles, their providers and
 // dependents, and the accounts the box holds credentials for.
 
 /** One need on a role or a module: who has it, and what it does without it. */
@@ -291,7 +291,7 @@ export type ActionPreview = {
 /** How a santree grant ended. */
 export type SantreeGrant = { ok: true; already: boolean } | { ok: false; reason: string }
 
-// Settings › Features: what each machine may offer, what it refuses itself, and
+// Devices › What each does: what each machine may offer, what it refuses itself, and
 // which machine serves each model alias.
 
 export type FeatureDef = {

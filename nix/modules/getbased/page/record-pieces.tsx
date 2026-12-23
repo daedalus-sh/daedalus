@@ -2,6 +2,7 @@
 // table — the app and its relay, then the agent tools one build makes.
 
 import { QuietState, SECTION_SPAN } from '@daedalus/ui/components/modules/parts'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import {
   CELL_MONO,
   CELL_NAME,
@@ -130,7 +131,7 @@ export function PiecesBoard({ d }: { d: Record_ }) {
           target="_blank"
           rel="noreferrer"
         >
-          {d.agents.library.url} ↗
+          {d.agents.library.url} <OutIcon />
         </a>
       ),
       addr: d.agents.library.url,

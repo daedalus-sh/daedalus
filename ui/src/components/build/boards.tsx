@@ -18,6 +18,7 @@ import { stageExposed } from '../../lib/stage'
 import type { Tone } from '../../lib/tone'
 import { requesterLabel } from '../apps/builds'
 import { GuardedAwait } from '../error'
+import { OutIcon } from '../out-icon'
 import { CAPTION, EMPTY } from '../tokens'
 import { Board, Chip, Dot, type DotState, Facts } from '../viz'
 import { FollowLog } from './follow-log'
@@ -57,7 +58,7 @@ export function CommitBoard({
             k: 'commit',
             v: (
               <a href={commitUrl} target="_blank" rel="noreferrer" className="font-mono">
-                {sha7(build.sha)} ↗
+                {sha7(build.sha)} <OutIcon />
               </a>
             ),
           },
@@ -161,7 +162,7 @@ export function ResultBoard({
       {app !== null && stageExposed(app.stage) && build.deploy.kind === 'deployed' && (
         <p className="m-0 text-ui">
           <a href={`https://${app.effectiveHostname}`} target="_blank" rel="noreferrer">
-            ↗ {app.effectiveHostname}
+            <OutIcon /> {app.effectiveHostname}
           </a>
         </p>
       )}

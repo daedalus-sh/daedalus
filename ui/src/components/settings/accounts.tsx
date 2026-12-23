@@ -24,7 +24,7 @@ import { Vercel } from './vercel'
 
 // Settings › Accounts (waves 6.6.4 and 6.6.7): each third-party account the
 // box holds a credential for, what uses it, and the form that replaces it.
-// The old Settings › Integrations was folded in here by 6.6.7: its four
+// The old Settings › Accounts was folded in here by 6.6.7: its four
 // sections are this tab's, in the order a request travels — the edge, the
 // source of the code, the mail that reports on it — and the two services on
 // this box worth a link close it.

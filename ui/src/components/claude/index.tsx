@@ -13,11 +13,13 @@
 // lib/dashboard/claude.ts. That is why the derived helpers live in
 // verdicts.ts beside the view, and why each host status's idle shape is
 // restated beside the control that polls it.
+
 import type { ClaudeData } from '../../lib/dashboard/claude'
 import type { VersionGap } from '../../lib/dashboard/github'
 import { DASH, duration, num, text } from '../../lib/format'
 import { Until } from '../ago'
 import { LogBoard } from '../logs'
+import { OutIcon } from '../out-icon'
 import { useNow } from '../poll'
 import { Changelog } from '../release-notes'
 import { ServiceHead } from '../service-head'
@@ -142,7 +144,7 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
               target="_blank"
               rel="noreferrer"
             >
-              ↗ Open a session
+              <OutIcon /> Open a session
             </a>
           </Button>
         )

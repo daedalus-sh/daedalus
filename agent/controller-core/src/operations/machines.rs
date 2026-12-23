@@ -13,7 +13,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .phone("POST", "/machines/:id/command"),
     read("machine.detail", Owner)
         .phone("GET", "/machines/:id"),
-    // Settings › Machines' cards: every decided machine with its policy, and the keys
+    // Devices › Add and manage' cards: every decided machine with its policy, and the keys
     // waiting.
     read("machine.list", Owner)
         .answers("MachinesData")

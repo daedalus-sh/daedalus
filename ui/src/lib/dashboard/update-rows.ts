@@ -5,7 +5,7 @@ import type { ImageFreshness, RunningVersion } from './images'
 // One pin as an update decision: what runs, what the registry has, and — for
 // a container's digest pin — what the button would move it to.
 //
-// System › Updates draws every pin on the box from this; a service tab draws
+// Server › Updates draws every pin on the box from this; a service tab draws
 // the few containers it fronts from the same rows, so a verdict never reads
 // one way on the fleet page and another on the service's own.
 //

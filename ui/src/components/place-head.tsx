@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useMemo } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { Fragment, type ReactNode, useMemo } from 'react'
 import { type Page, pagesOf, placeOf } from '../lib/places'
 import { Crumbs, PageHead } from './page'
 import { ServiceSettingsButton } from './service-settings'
@@ -29,10 +30,14 @@ export function WayUp({ at }: { at: At }) {
   if (up.length === 0) return null
   return (
     <Crumbs>
-      {up.map((u) => (
-        <Link key={u.label} {...u.to} activeProps={{}}>
-          {u.label}
-        </Link>
+      {up.map((u, i) => (
+        <Fragment key={u.label}>
+          {i > 0 && <ChevronRightIcon aria-hidden="true" className="text-faint" />}
+          <Link {...u.to} activeProps={{}}>
+            {i === 0 && <ChevronLeftIcon aria-hidden="true" />}
+            {u.label}
+          </Link>
+        </Fragment>
       ))}
     </Crumbs>
   )

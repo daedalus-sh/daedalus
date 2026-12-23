@@ -86,7 +86,7 @@ export function Crumbs({ children }: { children: ReactNode }) {
   return (
     <nav
       aria-label="Above this page"
-      className="absolute -top-[38px] -left-2.5 flex items-center gap-0.5 text-ui text-muted-foreground max-rail:hidden [&>a+a]:before:mr-1.5 [&>a+a]:before:text-faint [&>a+a]:before:content-['›'] [&>a:first-child]:before:mr-1 [&>a:first-child]:before:content-['‹'] [&>a]:flex [&>a]:h-[26px] [&>a]:items-center [&>a]:rounded-md [&>a]:px-1.5 [&>a]:text-muted-foreground [&>a]:no-underline [&>a:hover]:bg-raised [&>a:hover]:text-foreground"
+      className="absolute -top-[38px] -left-2.5 flex items-center gap-0.5 text-ui text-muted-foreground max-rail:hidden [&>a]:flex [&>a]:h-[26px] [&>a]:items-center [&>a]:gap-1 [&>a]:rounded-md [&>a]:px-1.5 [&_svg]:size-4 [&_svg]:flex-none [&>a]:text-muted-foreground [&>a]:no-underline [&>a:hover]:bg-raised [&>a:hover]:text-foreground"
     >
       {children}
     </nav>

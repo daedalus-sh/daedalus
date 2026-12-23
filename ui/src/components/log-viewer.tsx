@@ -231,7 +231,7 @@ function Viewer({ source, window: range, title, foot, find = '' }: Props) {
           setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 8)
         }}
         aria-label={title}
-        className="-mx-3 max-h-[min(36rem,70vh)] min-h-32 overflow-auto px-6 font-mono text-note"
+        className="relative -mx-3 max-h-[min(36rem,70vh)] min-h-32 overflow-auto px-6 font-mono text-note"
       >
         {!visible.length &&
           (state === 'Live' || state === 'Paused') &&

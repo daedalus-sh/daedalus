@@ -705,11 +705,11 @@ fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
     assert_eq!(apply_line(&Ok(Apply::Waiting), None), "up to date");
     assert_eq!(
         apply_line(&Ok(Apply::Waiting), Some(&ready)),
-        "0.41.0 ready; press Apply in Settings › Machines on the box to install it"
+        "0.41.0 ready; press Apply in Devices › Add and manage on the box to install it"
     );
     assert_eq!(
         apply_line(&Ok(Apply::Hold(v("0.40.0"))), Some(&ready)),
-        "at 0.40.0, the release the box applies; 0.41.0 ready; press Apply in Settings › Machines on the box to install it"
+        "at 0.40.0, the release the box applies; 0.41.0 ready; press Apply in Devices › Add and manage on the box to install it"
     );
     assert_eq!(
         apply_line(&Ok(Apply::Install(v("0.41.0"))), Some(&ready)),

@@ -13,7 +13,7 @@ import { AliasRow } from './feature-aliases'
 import { Histories } from './feature-histories'
 import { Mono, NOTE, NOTE_SHOWN, SECTIONS, Section } from './shared'
 
-// Settings › Features (wave 6.6.6). What each machine may offer: the fleet's
+// Devices › What each does (wave 6.6.6). What each machine may offer: the fleet's
 // default, this machine's override and what the machine refuses itself
 // (local refusal wins, whatever the box asks); the box's own features as
 // their modules stand; and each model alias: which machine the plan chooses,

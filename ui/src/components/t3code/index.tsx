@@ -8,10 +8,12 @@
 // and the logs never depend on the reading.
 //
 // Types only from lib/dashboard/t3code (it is server-only).
+
 import type { T3CodeData } from '../../lib/dashboard/t3code'
 import { DASH, num } from '../../lib/format'
 import { Ago } from '../ago'
 import { LogBoard } from '../logs'
+import { OutIcon } from '../out-icon'
 import { Changelog } from '../release-notes'
 import { ServiceHead } from '../service-head'
 import { CAPTION, EMPTY, FOOT, NOTE } from '../tokens'
@@ -100,7 +102,7 @@ function T3Head({ f, verdict, restart }: { f: T3Facts; verdict: Verdict; restart
           <RestartButton r={restart} pending={pending} />
           <Button asChild variant="outline" size="sm">
             <a href={data.url} target="_blank" rel="noreferrer">
-              ↗ Open
+              <OutIcon /> Open
             </a>
           </Button>
         </>

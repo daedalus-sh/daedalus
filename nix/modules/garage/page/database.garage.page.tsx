@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
@@ -211,7 +212,7 @@ function ConsoleBoard({ c, url }: { c: NonNullable<Garage['console']>; url: stri
       span={12}
       aside={
         <a className={NOTE} href={url} target="_blank" rel="noreferrer">
-          {url.replace(/^https:\/\//, '')} ↗
+          {url.replace(/^https:\/\//, '')} <OutIcon />
         </a>
       }
     >

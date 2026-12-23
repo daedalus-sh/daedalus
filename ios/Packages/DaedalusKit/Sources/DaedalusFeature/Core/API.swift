@@ -154,7 +154,7 @@ nonisolated enum API {
 }
 
 nonisolated enum BoxError: Error, Equatable, LocalizedError, Sendable {
-    /// The box no longer accepts this device's token: it was revoked or forgotten in Settings › Machines.
+    /// The box no longer accepts this device's token: it was revoked or forgotten in Devices › Add and manage.
     case unauthorized
     /// The box understood and will not, with the flow's own reason.
     case refused(String)
@@ -167,7 +167,7 @@ nonisolated enum BoxError: Error, Equatable, LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .unauthorized: "This device was removed from the box. Pair it again from Settings › Machines."
+        case .unauthorized: "This device was removed from the box. Pair it again from Devices › Add and manage."
         case .refused(let why), .unavailable(let why), .server(let why), .unreachable(let why): why
         case .notPaired: "This device is not paired with a box."
         }

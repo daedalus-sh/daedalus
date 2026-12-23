@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn'
 import type { VercelDetail } from '../../lib/external-apps'
 import { DASH } from '../../lib/format'
 import { Ago } from '../ago'
+import { OutIcon } from '../out-icon'
 import { CELL_MONO, CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Chip } from '../viz'
 import { TabSection } from './section'
@@ -72,7 +73,7 @@ export function VercelDeploys({ d }: { d: VercelDetail }) {
                           rel="noreferrer"
                           className="relative z-10"
                         >
-                          open in Vercel ↗
+                          open in Vercel <OutIcon />
                         </a>
                       </>
                     )}
@@ -91,7 +92,7 @@ export function VercelDeploys({ d }: { d: VercelDetail }) {
                       aria-label="open in Vercel"
                       className="text-muted-foreground hover:text-foreground"
                     >
-                      ↗
+                      <OutIcon />
                     </a>
                   )}
                 </span>

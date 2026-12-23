@@ -105,7 +105,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
       <Section
         title="DHCP"
         icon="/icon-pihole.svg"
-        description="Pi-hole's scope for the household. Reservations live in an encrypted hosts file and are on the Network › DHCP tab."
+        description="Pi-hole's scope for the household. Reservations live in an encrypted hosts file and are on the Server › Network › DHCP tab."
         rows={[
           {
             k: 'Server',

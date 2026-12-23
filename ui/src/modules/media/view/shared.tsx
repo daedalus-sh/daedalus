@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { LogNeighbour } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection as HouseTableSection } from '../../../components/table-section'
 import { EMPTY } from '../../../components/tokens'
@@ -77,7 +78,7 @@ export function HealthChecks({
             {c.url !== null && (
               <a href={c.url} target="_blank" rel="noreferrer">
                 {' '}
-                wiki ↗
+                wiki <OutIcon />
               </a>
             )}
           </span>

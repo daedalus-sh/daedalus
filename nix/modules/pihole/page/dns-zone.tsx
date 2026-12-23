@@ -1,3 +1,4 @@
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { LinkRow, ServiceHead } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
 import type { Tone } from '@daedalus/ui/components/viz'
@@ -79,7 +80,7 @@ export function ZoneView({ d }: { d: Zone }) {
               target="_blank"
               rel="noreferrer"
             >
-              Open the zone ↗
+              Open the zone <OutIcon />
             </a>
           </Button>
         }

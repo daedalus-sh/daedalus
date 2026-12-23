@@ -196,7 +196,7 @@ export function MachineBoard({ f }: { f: ClaudeFacts }) {
       <p className={FOOT}>
         Whether Claude runs here at all, and whether the machine is held awake, are its policy on{' '}
         <Link to="/settings" search={{ tab: 'machines' }}>
-          Settings › Machines
+          Devices › Add and manage
         </Link>
         , with the rest of the machine: what it is, whether it answers, and whether the box trusts
         it.

@@ -19,7 +19,7 @@ const PANEL = cn(BOX, 'flex flex-col gap-3 px-5 py-4')
 
 // The card that moves the engine's own pin.
 //
-// One home, the top of System › Updates, above the image rows — the engine is
+// One home, the top of Server › Updates, above the image rows — the engine is
 // the one pin on that page that is not a container, and the update it offers
 // is the same act aimed at the lock file: fast-forward the clone, move the
 // pin, build, switch, verify that THIS control plane came back, revert if it

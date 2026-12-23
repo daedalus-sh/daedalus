@@ -1,4 +1,5 @@
 import { countryName } from '../../lib/country-name'
+import { OutIcon } from '../out-icon'
 // The Access tab's boards: where requests came from, who sent them, what
 // they asked for, and what was refused.
 
@@ -122,7 +123,7 @@ export function RejectsBoard({
               rel="noreferrer"
               className="hover:no-underline"
             >
-              ↗ Grafana
+              <OutIcon /> Grafana
             </a>
           </Button>
         }
@@ -222,7 +223,7 @@ export function GeoPanel({
             rel="noreferrer"
             className="hover:no-underline"
           >
-            ↗ Grafana
+            <OutIcon /> Grafana
           </a>
         </Button>
       }

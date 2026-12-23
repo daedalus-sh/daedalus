@@ -8,7 +8,7 @@ import { useAction } from '../use-action'
 import { Chip } from '../viz'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
 
-// Settings › Network › Outbound (wave 6.6.5): exits, their tenants and the
+// Server › Network › Addresses › Outbound (wave 6.6.5): exits, their tenants and the
 // forward proxies, with what a move would restart. Each choice goes into the
 // site draft and reaches site/network.json with the next Apply
 // (core/site/network-edit.ts). Inbound and the section switch are

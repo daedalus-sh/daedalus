@@ -1,5 +1,6 @@
 import type { LogNeighbour } from '../../../components/logs'
 import { LogBoard } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { Button } from '../../../components/ui/button'
 import { Board, Chip, Measures, Pulse, Trend } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
@@ -218,7 +219,7 @@ export function TheRouterBoard({ f }: { f: GeneralFacts }) {
       />
       <Button asChild size="sm" variant="outline" className="mt-auto self-start">
         <a href={router.adminUrl} target="_blank" rel="noreferrer">
-          Open the admin ↗
+          Open the admin <OutIcon />
         </a>
       </Button>
       <p className={FOOT}>

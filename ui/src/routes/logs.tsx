@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { grafanaFind, ServiceLogs } from '../components/logs'
+import { OutIcon } from '../components/out-icon'
 import { PlaceHead } from '../components/place-head'
 import { EMPTY } from '../components/tokens'
 import { Button } from '../components/ui/button'
@@ -69,7 +70,7 @@ function Streams({ find }: { find: string }) {
           </span>
           <Button asChild>
             <a href={grafanaFind(site, find)} target="_blank" rel="noreferrer">
-              Look in all ↗
+              Look in all <OutIcon />
             </a>
           </Button>
         </div>

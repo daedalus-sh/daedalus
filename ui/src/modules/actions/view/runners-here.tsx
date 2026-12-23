@@ -31,7 +31,8 @@ export function SetupBoard({ here }: { here: RunnersHere }) {
     return (
       <Board title="Set up runners" span={12} aside={<Chip>no machine</Chip>}>
         <p className="m-0 text-ui">
-          No machine runs runners. Switch one on in {settings('Settings › Machines', 'machines')}.
+          No machine runs runners. Switch one on in{' '}
+          {settings('Devices › Add and manage', 'machines')}.
         </p>
       </Board>
     )

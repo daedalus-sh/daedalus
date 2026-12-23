@@ -199,9 +199,8 @@ export function ImageRow({
           ? 'border-hairline border-t first:border-t-0'
           : cn(
               TABLE_ROW,
-              'min-h-0 py-0 [&:has(details[open])]:bg-raised',
+              'min-h-0 py-0',
               // A group's members sit on a faint band under their header.
-              nested === true && 'bg-raised',
             )
       }
     >

@@ -5,6 +5,7 @@ import { VercelDeploys } from '../components/apps/offbox-deploys'
 import { TabSection } from '../components/apps/section'
 import { StateDot } from '../components/controls'
 import { GuardedAwait } from '../components/error'
+import { OutIcon } from '../components/out-icon'
 import { PlaceHead } from '../components/place-head'
 import { BoardsSkeleton } from '../components/skeleton'
 import {
@@ -189,7 +190,7 @@ function PagesBoards({ site, d }: { site: ExternalApp; d: PagesDetail }) {
               rel="noreferrer"
               className="text-muted-foreground hover:text-foreground"
             >
-              all ↗
+              all <OutIcon />
             </a>
           )
         }

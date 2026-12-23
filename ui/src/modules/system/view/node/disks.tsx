@@ -199,7 +199,7 @@ export function NodeDisksView({ d }: { d: NodeSystemData }) {
         <p className={FOOT}>
           {node.os === 'windows'
             ? 'The same attributes smartctl would read, handed over by the storage stack, so the temperature here is at most ten minutes old. A drive the OS marks warning has crossed a threshold the drive itself set. Unlike the box, nothing here runs a self-test on a schedule; the counters are what the drive accumulates on its own.'
-            : 'Apple exposes whether SMART is verified and nothing behind it. Temperature, hours and wear would need smartmontools installed on the machine, which the agent does not do; if that is ever wanted, it is a policy switch on Settings › Machines, not a change here.'}
+            : 'Apple exposes whether SMART is verified and nothing behind it. Temperature, hours and wear would need smartmontools installed on the machine, which the agent does not do; if that is ever wanted, it is a policy switch on Devices › Add and manage, not a change here.'}
         </p>
       </Board>
 

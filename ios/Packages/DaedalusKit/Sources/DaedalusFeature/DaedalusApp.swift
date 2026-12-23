@@ -44,7 +44,7 @@ struct AppRoot: View {
                 ContentUnavailableView {
                     Label("Removed from the box", systemImage: "iphone.slash")
                 } description: {
-                    Text("This device was revoked or forgotten in Settings › Machines. Pair it again with a new code.")
+                    Text("This device was revoked or forgotten in Devices › Add and manage. Pair it again with a new code.")
                 } actions: {
                     Button("Pair again") { Task { await box.unpair() } }
                         .buttonStyle(.borderedProminent)

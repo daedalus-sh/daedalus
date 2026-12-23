@@ -32,7 +32,7 @@ import { Chip } from './viz'
 // here rebuilds. The Apply bar (pending-apply-bar.tsx, on every page) is where
 // the change lands, as for every other site change. The same dialog opens
 // from a module page's tab row, the module boards, the catalog and
-// Settings › Infrastructure.
+// Server › System › Who does what.
 
 const OVERLAY = 'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 const PANEL = cn(

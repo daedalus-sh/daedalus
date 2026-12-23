@@ -288,7 +288,6 @@ function AppHero({
               {
                 value: 'off',
                 label: STAGE_LABEL.off,
-                icon: '⏻',
                 // The forward-auth middleware is generated FROM the ingress,
                 // so an app gated that way has nothing left to gate once the
                 // ingress is gone. The platform asserts this
@@ -300,8 +299,8 @@ function AppHero({
                     ? 'Auth is enforced at the ingress (proxy mode), so this app cannot be unexposed while it relies on that gate.'
                     : undefined,
               },
-              { value: 'lab', label: STAGE_LABEL.lab, icon: '⛨' },
-              { value: 'live', label: STAGE_LABEL.live, icon: '↗' },
+              { value: 'lab', label: STAGE_LABEL.lab },
+              { value: 'live', label: STAGE_LABEL.live },
             ]}
           />
         </div>

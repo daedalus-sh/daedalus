@@ -225,11 +225,10 @@ export function Settings({
             patch({ authMode: v })
           }}
           options={[
-            { value: 'none', label: 'None', icon: '○' },
+            { value: 'none', label: 'None' },
             {
               value: 'proxy',
               label: 'Forward-auth',
-              icon: '⛨',
               // Both are nix assertions (the ingress one in
               // nix/modules/apps/apps.nix, the health path in
               // platform/publishing.nix). Greyed out with the reason rather
@@ -241,7 +240,7 @@ export function Settings({
                   ? 'Set a health path first. It is the unauthenticated path the gate lets through, so the probe tests the app instead of the login redirect.'
                   : undefined,
             },
-            { value: 'native', label: 'App is the client', icon: '⚿' },
+            { value: 'native', label: 'App is the client' },
           ]}
         />
         <p className={FOOT}>

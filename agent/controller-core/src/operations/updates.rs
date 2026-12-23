@@ -16,7 +16,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .phone("POST", "/updates/claude-code")
         .ai(
             40,
-            "Pin Claude Code to its newest version, the same run as System › Claude.",
+            "Pin Claude Code to its newest version, the same run as Apps › AI › Claude.",
             &[],
         ),
     // Ask the host to move the engine's pin to the clone's `main` and rebuild.
@@ -26,7 +26,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .phone("POST", "/updates/engine")
         .ai(
             39,
-            "Move the engine to its newest commit, the same run as System › Updates.",
+            "Move the engine to its newest commit, the same run as Server › Updates.",
             &[],
         ),
     // Ask the host to move one or more pins and rebuild onto them.
@@ -39,7 +39,7 @@ pub(super) const ACTIONS: &[Action] = &[
             16,
             "Move one or more container image pins, then rebuild and switch.",
             &[
-                need("targets", r#"{"minItems":1,"type":"array","items":{"type":"object","properties":{"container":{"type":"string","minLength":1},"toTag":{"description":"Omit to re-resolve the tag this container is already on.","type":"string"}},"required":["container"]},"description":"One or more pins to move, each by the name its System › Updates row shows: a container, or the id of a base the configuration pins (e.g. the one a locally built image is built FROM). Several become ONE commit, build and switch."}"#),
+                need("targets", r#"{"minItems":1,"type":"array","items":{"type":"object","properties":{"container":{"type":"string","minLength":1},"toTag":{"description":"Omit to re-resolve the tag this container is already on.","type":"string"}},"required":["container"]},"description":"One or more pins to move, each by the name its Server › Updates row shows: a container, or the id of a base the configuration pins (e.g. the one a locally built image is built FROM). Several become ONE commit, build and switch."}"#),
                 may("confirm", r#"{"description":"The pin name, typed out. Required for a pin whose fleet.imageUpdates entry declares a ceremony, or a majorCeremony and the move is to a new major.","type":"string"}"#),
             ],
         ),

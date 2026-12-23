@@ -43,7 +43,7 @@ const CC_IDLE: ClaudeCodeUpdateStatus = {
  * status is one file with one run in it, so a second poller here would
  * either report somebody else's history — the stale-status bug
  * `usePolledStatus`'s claim mechanism exists to prevent — or need its own
- * copy of that mechanism plus the nine-phase tracker System › Updates
+ * copy of that mechanism plus the nine-phase tracker Server › Updates
  * already draws. Naming where the rest of the move is being narrated costs a
  * sentence and cannot be wrong.
  *
@@ -94,7 +94,7 @@ export function UpdateClaudeCodeControl({
           {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. The rebuild
           that installs it is running as an engine update —{' '}
           <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-            System › Updates
+            Server › Updates
           </Link>{' '}
           narrates it. Every live session keeps the binary it started on until the server restarts.
         </p>

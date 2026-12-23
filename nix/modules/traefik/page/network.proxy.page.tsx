@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -66,7 +67,7 @@ export default function TraefikView({ data: d }: { data: ProxyData }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={d.dashboardUrl} target="_blank" rel="noreferrer">
-              Open the dashboard ↗
+              Open the dashboard <OutIcon />
             </a>
           </Button>
         }

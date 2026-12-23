@@ -1,6 +1,7 @@
 import { DAY_TIME, LocalTime } from '@daedalus/ui/components/ago'
 import { LogBoard } from '@daedalus/ui/components/logs'
 import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '@daedalus/ui/components/modules/parts'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { ReleaseNotes, UpgradeChain } from '@daedalus/ui/components/release-notes'
 import { ServiceHead } from '@daedalus/ui/components/service-head'
 import {
@@ -58,7 +59,7 @@ export default function FactorioView({ data }: { data: Extract<GamingData, { tab
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={factorio.adminUrl} target="_blank" rel="noreferrer">
-              Open server manager ↗
+              Open server manager <OutIcon />
             </a>
           </Button>
         }

@@ -1,5 +1,5 @@
 /**
- * Settings › Features (wave 6.6.6): a feature's override as a machine
+ * Devices › What each does (wave 6.6.6): a feature's override as a machine
  * policy patch, and what an alias row says.
  *
  * An override is the machine's own policy key, written as the Machines tab

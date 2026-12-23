@@ -47,7 +47,7 @@ function joined(l: LinkStatus): Said {
           l.pairing_code === null
             ? 'Waiting for approval'
             : `Waiting for approval: ${l.pairing_code}`,
-        sub: 'In Daedalus, Settings › Machines, check that the digits are the same and approve.',
+        sub: 'In Daedalus, Devices › Add and manage, check that the digits are the same and approve.',
       }
     case 'revoked':
       return {

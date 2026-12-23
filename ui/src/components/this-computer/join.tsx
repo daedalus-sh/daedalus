@@ -25,8 +25,8 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
           <>
             <p className="m-0 font-mono text-[2rem] tracking-[0.12em]">{c.joining.digits}</p>
             <p className={NOTE_SHOWN}>
-              Daedalus shows the same six digits in Settings › Machines. If they match, approve it
-              there and choose whether this app can look, or look and act.
+              Daedalus shows the same six digits in Devices › Add and manage. If they match, approve
+              it there and choose whether this app can look, or look and act.
             </p>
           </>
         ) : (
@@ -47,8 +47,8 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
       title={joined ? 'Let this app in' : 'Join a box'}
       description={
         joined
-          ? 'This computer has joined. To show the box’s screens here, add a device in Daedalus, Settings › Machines, and paste its link.'
-          : 'In Daedalus, open Settings › Machines and add this computer. Paste what it gives you here.'
+          ? 'This computer has joined. To show the box’s screens here, add a device in Daedalus, Devices › Add and manage, and paste its link.'
+          : 'In Daedalus, open Devices › Add and manage and add this computer. Paste what it gives you here.'
       }
     >
       {removed && (
@@ -93,7 +93,7 @@ export function Join({ here, removed }: { here: Here; removed: boolean }) {
               variant="outline"
               onClick={() => here.ask({ do: 'open_machine' })}
             >
-              Open Settings › Machines
+              Open Devices › Add and manage
             </Button>
           )}
         </div>

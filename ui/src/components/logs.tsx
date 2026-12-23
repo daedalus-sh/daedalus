@@ -5,13 +5,13 @@
 // Drilldown on the same stream.
 
 import { type ReactNode, useState } from 'react'
-
 import { cn } from '../lib/cn'
 import type { LogSource } from '../lib/log-source'
 import type { Site } from '../lib/site'
 import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
+import { OutIcon } from './out-icon'
 import { FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -219,7 +219,7 @@ export function ServiceLogs({
             target="_blank"
             rel="noreferrer"
           >
-            Search ↗
+            Search <OutIcon />
           </a>
         </Button>
       </div>

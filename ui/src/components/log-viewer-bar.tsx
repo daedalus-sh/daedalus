@@ -66,7 +66,7 @@ export function FindLines({
 }) {
   return (
     <form
-      className="relative min-w-40 flex-[1_1_16rem]"
+      className="relative min-w-40 flex-[1_1_16rem] max-rail:basis-full"
       onSubmit={(e) => {
         e.preventDefault()
         onFind()

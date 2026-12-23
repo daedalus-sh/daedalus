@@ -21,7 +21,7 @@ const PANEL = cn(
   '[&>dl]:grid-cols-1 @[28rem]/board:[&>dl]:grid-cols-2 @[40rem]/board:[&>dl]:grid-cols-3 @[70rem]/board:[&>dl]:grid-cols-6',
 )
 
-// The NixOS release this generation was built with — on System › Updates
+// The NixOS release this generation was built with — on Server › Updates
 // beside the engine's pin, because it is the third thing on the box that can
 // move: the images by digest, the engine by rev, nixpkgs by channel commit
 // (weekly, by the autoupgrade timer) and by release (a hand edit to the

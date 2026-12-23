@@ -8,7 +8,7 @@
    row. The `StatStrip` above is not a duplicate: `N of <max>` is a fact
    about the server, not about a session.
 
-   The same board on the box (System › Claude) and on every machine's Claude
+   The same board on the box (Apps › AI › Claude) and on every machine's Claude
    tab: `node` null is the box's controller, an id is that machine. */
 
 import { useRouter } from '@tanstack/react-router'

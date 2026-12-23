@@ -165,7 +165,6 @@ export function Segmented<T extends string>({
   options: {
     value: T
     label: string
-    icon?: string
     dot?: Tone | null
     /** A tally beside the label: the filter IS the count. */
     count?: number
@@ -198,7 +197,6 @@ export function Segmented<T extends string>({
             onChange(o.value)
           }}
         >
-          {o.icon && <span aria-hidden="true">{o.icon}</span>}
           {(o.dot === 'bad' || o.dot === 'warn') && <Dot state={o.dot} />}
           {o.label}
           {o.count !== undefined && (

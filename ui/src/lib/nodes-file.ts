@@ -19,7 +19,7 @@
 // platform/site.nix as `fleet.nodes`; example-host/site/nodes.json is its sample.
 //
 // Schema 2 (Daedalus 1.0 wave 6.6.6) adds `bindings`: by model alias, the
-// machine Settings › Features assigned it to (a node's id, "box" for this
+// machine Devices › What each does assigned it to (a node's id, "box" for this
 // box's own provider, null once withdrawn or its machine left), the provider
 // kind, the model and the stored revision the next reassignment names. The
 // controller writes them (`placement.assign` → nodes.write_file with a bind);

@@ -505,7 +505,7 @@ fn apply_subgen(data: &mut Value, answered: bool) {
     put(data, "/defaultMachine", pick);
 }
 
-/// Which of the two reads AI › Providers makes: the routing table on a box
+/// Which of the two reads Server › AI makes: the routing table on a box
 /// with a gateway, subgen's status on one that runs it.
 fn providers_asks(data: &Value) -> (bool, bool) {
     (
@@ -516,7 +516,7 @@ fn providers_asks(data: &Value) -> (bool, bool) {
     )
 }
 
-/// AI › Providers' two service reads (`loadProviders`): the gateway's routing
+/// Server › AI' two service reads (`loadProviders`): the gateway's routing
 /// table, when the box has a gateway, and this box's subgen, when it runs
 /// one. Every other machine's row is what its agent reported, and stays.
 async fn providers(data: &mut Value, socket: &Path) -> Result<()> {
@@ -915,7 +915,7 @@ pub(in super::super) const SPECS: &[Spec] = &[
         source: "modules",
         fill: |data, path| Box::pin(hermes_gateway(data, path)),
     },
-    // System › Registry: zot's catalog and Verdaccio's package counts (6.1.4);
+    // Server › Builds: zot's catalog and Verdaccio's package counts (6.1.4);
     // their versions and gaps are `registry.{images,packages}.version`.
     Spec {
         id: "registry.images.catalog",
@@ -971,7 +971,7 @@ pub(in super::super) const SPECS: &[Spec] = &[
         source: "modules",
         fill: |data, path| Box::pin(fields(data, path, Read::Indexer, "", PROWLARR, None)),
     },
-    // AI › Gateway's routing table and AI › Providers' two service reads
+    // AI › Gateway's routing table and Server › AI' two service reads
     // (6.1.2).
     Spec {
         id: "ai.gateway.routes",
@@ -1162,7 +1162,7 @@ mod tests {
         }
     }
 
-    /// AI › Gateway's and AI › Providers' reads against Node's loaders
+    /// AI › Gateway's and Server › AI' reads against Node's loaders
     /// (`fixtures/routing.json`, frozen: its recorder, the app's
     /// `modules/ai/data/routing-parity.test.ts`, went with Node's reads in
     /// 6.1.6, `git show f5ec0709:app/src/modules/ai/data/routing-parity.test.ts`):

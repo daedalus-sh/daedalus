@@ -6,6 +6,7 @@ import { railpackSpoke } from '../../lib/build-detect'
 import { type BuildView, frameworkName, isOpenBuild } from '../../lib/build-display'
 import { cacheHitRatio } from '../../lib/build-facts'
 import { bytes, DASH, pct } from '../../lib/format'
+import { OutIcon } from '../out-icon'
 import { CAPTION, EMPTY } from '../tokens'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { BarList, Chip, Facts } from '../viz'
@@ -234,7 +235,7 @@ export function RailpackSaid({ build }: { build: BuildView }) {
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{l.message}</span>
           {l.docsPath !== null && (
             <a href={docsUrl(l.docsPath)} target="_blank" rel="noreferrer" className="text-note">
-              docs ↗
+              docs <OutIcon />
             </a>
           )}
         </li>

@@ -147,7 +147,7 @@ function Models({ d }: { d: Dashboard }) {
   if (p === null)
     return (
       <Board title="Model server" aside={<Chip>None</Chip>}>
-        <p className={EMPTY}>One can be installed here from AI › Providers in Daedalus.</p>
+        <p className={EMPTY}>One can be installed here from Server › AI in Daedalus.</p>
       </Board>
     )
   const state = !p.running

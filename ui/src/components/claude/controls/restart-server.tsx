@@ -20,7 +20,7 @@ import { useArmed } from '../../use-armed'
  * one, is this button or a reboot. A remote session running the restart
  * itself would end with it.
  *
- * Two steps like the box restart on System › Host, but the cost spelled out at
+ * Two steps like the box restart on Server › Overview, but the cost spelled out at
  * arm time is a different one: sessions, not the house. The controller answers
  * at once — the instruction is queued for its session, which acts on it with
  * its next report — so the outcome shown is "queued", and the boards show the

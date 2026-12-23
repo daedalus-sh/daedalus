@@ -8,7 +8,7 @@ import {
   railpackValueRefusal,
 } from './builds'
 
-// Apps › <name> › Settings › Builds: what a request may change. Engine-only
+// Apps › <name> › Server › Builds: what a request may change. Engine-only
 // columns: nix never reads them, so a save here ships nothing
 // and lights no Apply bar. Client-safe, so the editors show the same verdicts
 // the server enforces. The name and value rules themselves are lib/builds.ts's,

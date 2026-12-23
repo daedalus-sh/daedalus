@@ -88,7 +88,7 @@ fn reader(name: &str) -> Result<PathBuf> {
         .context("missing metrics reader")
 }
 
-/// System › Host's metrics, as its tab fills them from the controller's
+/// Server › Overview's metrics, as its tab fills them from the controller's
 /// reader: the current values and the processor's six hours. The phone's
 /// overview and the box's page read these (views.ts `hostSection`); the
 /// host snapshot's part (failed units, generations) is the caller's.
@@ -112,7 +112,7 @@ pub(in crate::service::web) async fn host_vitals(time: Daily) -> Result<Value> {
     Ok(data)
 }
 
-/// System › Memory's metrics, as its tab fills them (views.ts
+/// Server › System › Memory's metrics, as its tab fills them (views.ts
 /// `memorySection`).
 pub(in crate::service::web) async fn memory_vitals(time: Daily) -> Result<Value> {
     let mut data = json!({

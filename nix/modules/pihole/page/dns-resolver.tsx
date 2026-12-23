@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -94,7 +95,7 @@ export function ResolverView({
           admin !== null && (
             <Button asChild size="sm" variant="outline">
               <a href={`${admin}/`} target="_blank" rel="noreferrer">
-                Open the admin ↗
+                Open the admin <OutIcon />
               </a>
             </Button>
           )
@@ -215,7 +216,7 @@ function Traffic({ d }: { d: Resolver }) {
         }))}
         empty="pi-hole returned no history"
       />
-      <p className={CAPTION}>The last day, busiest hour {num(busiest)}.</p>
+      <p className={CAPTION}>The last day. Peak {num(busiest)} an hour.</p>
       <p className={FOOT}>
         A house at rest still asks thousands of questions an hour, most of it background chatter
         from devices nobody is touching, which is why the cache share above is what it is.

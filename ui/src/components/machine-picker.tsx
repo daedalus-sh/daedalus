@@ -5,7 +5,7 @@ import { type Tone, toneStyle } from '../lib/tone'
 import { OS_MARK } from './machine-head'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from './tokens'
 
-// One control over several machines, for AI › Providers: each item says where it links, its mark, and
+// One control over several machines, for Server › AI: each item says where it links, its mark, and
 // a dot only where a machine differs from the rest.
 
 /** The box's own mark: it runs NixOS whatever the node OS table says. */

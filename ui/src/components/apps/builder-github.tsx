@@ -9,6 +9,7 @@ import { DASH } from '../../lib/format'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { Ago } from '../ago'
+import { OutIcon } from '../out-icon'
 import {
   CELL_MONO,
   CELL_QUIET,
@@ -156,7 +157,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        check run ↗
+                        check run <OutIcon />
                       </a>
                     )}
                   </span>
@@ -168,7 +169,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        deployment ↗
+                        deployment <OutIcon />
                       </a>
                     )}
                   </span>
@@ -190,7 +191,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        check run ↗
+                        check run <OutIcon />
                       </a>
                     )}
                     {b.deploymentId !== null && (
@@ -200,7 +201,7 @@ export function GithubSection({ g }: { g: Github }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        deployment ↗
+                        deployment <OutIcon />
                       </a>
                     )}
                     <span className={b.reported ? undefined : 'text-foreground'}>

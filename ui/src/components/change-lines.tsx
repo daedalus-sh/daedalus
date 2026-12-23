@@ -35,7 +35,11 @@ export function ChangeLines({ lines }: { lines: ChangeLine[] }) {
 function Line({ line: { of, field, from, to } }: { line: ChangeLine }) {
   return (
     <span className="[overflow-wrap:anywhere]">
-      <strong>{of}</strong> <span className="text-muted-foreground">{field}</span>
+      <strong>{of}</strong>{' '}
+      <span className="text-muted-foreground">
+        {field}
+        {to !== undefined && ':'}
+      </span>
       {to !== undefined && (
         <>
           {' '}

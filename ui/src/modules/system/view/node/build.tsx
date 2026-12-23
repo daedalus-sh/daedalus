@@ -15,7 +15,7 @@ import { FOOT, MONO, NOTE, NotReadable } from './shared'
  * processor, graphics, memory — comes from its firmware through the agent,
  * and the catalog (lib/hardware/catalog.ts) adds a photograph and a sentence
  * where it recognises the model. What nothing in a PC reports — the case,
- * the cooler, the supply — is CHOSEN on Settings › Machines, from the same
+ * the cooler, the supply — is CHOSEN on Devices › Add and manage, from the same
  * catalog, and drawn here with its photo and spec; unchosen, the board says
  * where to choose it rather than showing a stock picture of "a case".
  * A laptop is its own case, cooler and supply, so those boards give way to

@@ -67,8 +67,8 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
       <ChainBoard chain={data.chain} />
       {data.machines.length === 0 ? (
         <p className={CAPTION}>
-          No machine provides models yet. Approve one on Settings › Machines and offer its provider,
-          or switch the tv stack on for this box's own.
+          No machine provides models yet. Approve one on Devices › Add and manage and offer its
+          provider, or switch the tv stack on for this box's own.
         </p>
       ) : (
         <>

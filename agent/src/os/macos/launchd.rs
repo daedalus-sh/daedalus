@@ -389,7 +389,9 @@ pub fn uninstall_app() -> Result<()> {
     ) {
         Ok(_) => println!("logged out of the box"),
         Err(e) => {
-            println!("not logged out ({e}); the box can revoke this Mac in Settings › Machines")
+            println!(
+                "not logged out ({e}); the box can revoke this Mac in Devices › Add and manage"
+            )
         }
     }
     remove_jobs_and_record()?;

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
+import { OutIcon } from '../../../../components/out-icon'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../../components/table'
 import { TableSection } from '../../../../components/table-section'
@@ -294,7 +295,7 @@ function Panel({ f }: { f: BoardFacts }) {
                     rel="noreferrer"
                     className="text-muted-foreground no-underline hover:text-foreground"
                   >
-                    {bytes(rel.sizeBytes)} ↗
+                    {bytes(rel.sizeBytes)} <OutIcon />
                   </a>
                 )}
               </span>

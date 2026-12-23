@@ -1,5 +1,6 @@
 import { Until } from '../../../../components/ago'
 import { RosterBoard } from '../../../../components/claude/roster/board'
+import { OutIcon } from '../../../../components/out-icon'
 import { useNow } from '../../../../components/poll'
 import { ServiceHead } from '../../../../components/service-head'
 import { EMPTY } from '../../../../components/tokens'
@@ -91,7 +92,7 @@ export function NodeClaudeView({ d }: { d: NodeClaudeData }) {
             ? 'The tray is up but has not reported Claude Code yet; give it a few seconds.'
             : status.policy.claude_remote_control
               ? `The agent is up but its tray is not reporting, which means nobody is logged on to ${node.hostname}. The server runs in the desktop session because that is where the Claude login is; a machine that reboots unattended needs automatic sign-in for it to come back.`
-              : 'Claude remote control is off for this machine (Settings › Machines).'}
+              : 'Claude remote control is off for this machine (Devices › Add and manage).'}
         </p>
       ) : null}
 
@@ -183,7 +184,7 @@ function ClaudeHead({ f }: { f: ClaudeFacts }) {
               target="_blank"
               rel="noreferrer"
             >
-              ↗ Open a session
+              <OutIcon /> Open a session
             </a>
           </Button>
         )

@@ -23,7 +23,7 @@ import { ASIDE, CONTROL_H, Mono, Stack } from './shared'
 
 // The models a provider serves, as the operator curates them for the
 // gateway: an alias, a switch, a mode — each row saved on its own, into the
-// node's policy (Settings › Machines › the node) or, for this box's subgen,
+// node's policy (Devices › Add and manage › the node) or, for this box's subgen,
 // the box's own. The gateway sync reads the same policy; "Sync now" runs it
 // and the line under the table says what the last run did.
 

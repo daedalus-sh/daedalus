@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import {
@@ -63,7 +64,7 @@ export function WireguardView({ data }: { data: Inbound['wireguard'] }) {
           data.url === null ? undefined : (
             <Button asChild size="sm" variant="outline">
               <a href={data.url} target="_blank" rel="noreferrer">
-                Open wg-easy ↗
+                Open wg-easy <OutIcon />
               </a>
             </Button>
           )

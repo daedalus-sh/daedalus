@@ -138,7 +138,7 @@ in
       misePath = "/tmp/railpack/mise/mise-${miseVersion}";
     };
 
-    # The set, as one row on System › Updates. No button: it is an engine
+    # The set, as one row on Server › Updates. No button: it is an engine
     # commit (the header's "To move it"), then Engine › Update.
     fleet.manualPins.railpack = {
       image = config.fleet.builder.railpackFrontend;

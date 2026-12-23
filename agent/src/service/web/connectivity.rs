@@ -1,4 +1,4 @@
-//! Settings › Network, Inbound and Outbound (wave 6.6.5): the effective
+//! Server › Network › Addresses, Inbound and Outbound (wave 6.6.5): the effective
 //! record of each web app's reach and sign-in, each VPN exit and its
 //! tenants, and each direct client's approved forward proxies, read from the
 //! host's `connectivity` export (nix/stacks/daedalus/network-view.nix), with

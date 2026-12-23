@@ -291,7 +291,7 @@ rec {
   systemDir = "/run/daedalus-system";
 
   # The two repositories as the host sees them — remote, head, dirty state,
-  # drift from origin, the last Apply commit — for Settings › Site repository.
+  # drift from origin, the last Apply commit — for Settings › Site files repository.
   # The configuration repo is the flake a rebuild reads; the site repo is the
   # JSON one daedalus itself writes (fleet.site.path). See
   # host/repo-snapshot.sh for why both are snapshots and not mounts.

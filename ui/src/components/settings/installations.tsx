@@ -3,6 +3,7 @@ import type { InstallationStatus } from '../../core/settings/types'
 import { cn } from '../../lib/cn'
 import { useShown } from '../../lib/shown'
 import { trustAccountFn, trustInstallationFn, untrustAccountFn } from '../../server/settings'
+import { OutIcon } from '../out-icon'
 import { TableGroup } from '../table'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -132,7 +133,7 @@ function AccountRow({
             target="_blank"
             rel="noreferrer"
           >
-            Install on {i.account} ↗
+            Install on {i.account} <OutIcon />
           </a>
         )}
         {/* The usual answer — it builds, it reads — is quiet; only a row that

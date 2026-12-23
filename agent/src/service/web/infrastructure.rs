@@ -1,4 +1,4 @@
-//! Settings › Infrastructure and Settings › Accounts (wave 6.6.4): roles,
+//! Server › System › Who does what and Settings › Accounts (wave 6.6.4): roles,
 //! their providers and dependents, and the accounts the box holds
 //! credentials for, read from the host's `infrastructure` export
 //! (nix/lib/manifest/infrastructure.nix). Reads only: a switch goes to the

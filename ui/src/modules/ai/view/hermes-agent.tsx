@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { LogBoard } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { Changelog } from '../../../components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '../../../components/service-head'
 import { Button } from '../../../components/ui/button'
@@ -52,7 +53,7 @@ export function HermesAgentView({ data }: { data: HermesAgentData }) {
           data.url === null ? undefined : (
             <Button asChild size="sm" variant="outline">
               <a href={data.url} target="_blank" rel="noreferrer">
-                Open the dashboard ↗
+                Open the dashboard <OutIcon />
               </a>
             </Button>
           )
@@ -278,7 +279,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {data.url.replace(/^https:\/\//, '')} ↗
+                  {data.url.replace(/^https:\/\//, '')} <OutIcon />
                 </a>
               ),
           },
@@ -300,7 +301,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
                 DASH
               ) : pin.updatable ? (
                 <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-                  System › Updates ↗
+                  Server › Updates <OutIcon />
                 </Link>
               ) : (
                 'moved by hand'

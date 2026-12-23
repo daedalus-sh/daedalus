@@ -122,7 +122,7 @@ pub fn admit(
     match link_state {
         Some(LinkState::Pending) => {
             return Err(unavailable(
-                "the box has not approved this machine yet (Settings › Machines)",
+                "the box has not approved this machine yet (Devices › Add and manage)",
             ))
         }
         Some(LinkState::Revoked) => return Err(unavailable("the box revoked this machine")),
@@ -131,7 +131,7 @@ pub fn admit(
     if !policy.santree {
         return Err(ApiError::new(
             ErrorCode::SantreeOff,
-            "santree is off for this machine (Settings › Machines)",
+            "santree is off for this machine (Devices › Add and manage)",
         ));
     }
     let host = policy.session_host.as_ref().ok_or_else(|| {

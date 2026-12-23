@@ -12,7 +12,7 @@ import { Chip } from '../viz'
 import { OtherModules, otherModules } from './other-modules'
 import { Mono, NOTE, SECTIONS, Section } from './shared'
 
-// Settings › Infrastructure (wave 6.6.4): each role, its provider, its state
+// Server › System › Who does what (wave 6.6.4): each role, its provider, its state
 // and what depends on it. A role whose dependents block without it has no
 // switch. An optional one does, and the switch first says what it takes: the
 // provider's runs and units, the dependents that would refuse, the ones that

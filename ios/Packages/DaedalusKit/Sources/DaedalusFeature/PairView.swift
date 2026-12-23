@@ -26,7 +26,7 @@ struct PairView: View {
             VStack(spacing: 10) {
                 Text("Pair with your box")
                     .font(.largeTitle.bold())
-                Text("On the box, open Settings › Machines and add a device. Then scan the code it shows.")
+                Text("On the box, open Devices › Add and manage and add a device. Then scan the code it shows.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -95,11 +95,11 @@ struct PairView: View {
     @State private var pasteFailed = false
 }
 
-/// Scans the QR code Settings › Machines shows (a `daedalus://pair` link) and hands back the link.
+/// Scans the QR code Devices › Add and manage shows (a `daedalus://pair` link) and hands back the link.
 struct QRScannerView: View {
     let onFound: (PairLink) -> Void
     let onCancel: () -> Void
-    @State private var message = "Point the camera at the code in Settings › Machines."
+    @State private var message = "Point the camera at the code in Devices › Add and manage."
     /// Camera access, asked for on appear: the scanner reports itself unavailable until it is granted.
     @State private var cameraAllowed: Bool?
 
@@ -115,7 +115,7 @@ struct QRScannerView: View {
                     if let link = PairLink(string: payload) {
                         onFound(link)
                     } else {
-                        message = "That isn't a Daedalus pairing code. Add this device in Settings › Machines."
+                        message = "That isn't a Daedalus pairing code. Add this device in Devices › Add and manage."
                     }
                 }
                 .ignoresSafeArea()

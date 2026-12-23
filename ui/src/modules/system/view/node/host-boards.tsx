@@ -5,7 +5,7 @@ import { Ago } from '../../../../components/ago'
 import { PART, PART_DETAIL, PART_ID, PART_NAME, PartPhoto } from '../../../../components/part'
 import { Board, Chip, Facts } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
-import { DASH, duration, num, rate, text } from '../../../../lib/format'
+import { bytes, DASH, duration, num, rate, text } from '../../../../lib/format'
 import { linkWords } from '../../../../lib/node-link'
 import { PROVIDER_NAME, type ProviderKind } from '../../../../lib/providers/kinds'
 import type { HostFacts } from './host'
@@ -175,7 +175,7 @@ export function NetworkBoard({ f }: { f: HostFacts }) {
       <p className={CAPTION}>
         Bytes per second since the previous sample, on the interfaces that are up. Since boot:{' '}
         {t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0) > 0
-          ? `${num(Math.round(t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0) / 1e9))} GB in, ${num(Math.round(t.network.reduce((s, n) => s + (n.tx_bytes ?? 0), 0) / 1e9))} GB out`
+          ? `${bytes(t.network.reduce((s, n) => s + (n.rx_bytes ?? 0), 0))} in, ${bytes(t.network.reduce((s, n) => s + (n.tx_bytes ?? 0), 0))} out`
           : DASH}
         .
       </p>
@@ -288,7 +288,7 @@ export function AgentBoard({ f }: { f: HostFacts }) {
         are signed by its key, the agent verifies the signature and swaps its own binary within ten
         minutes, or now from the button. Every switch for this machine is on{' '}
         <Link to="/settings" search={{ tab: 'machines' }}>
-          Settings › Machines
+          Devices › Add and manage
         </Link>
         , and its Claude remote control on{' '}
         <Link

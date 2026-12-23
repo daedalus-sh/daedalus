@@ -35,7 +35,7 @@ final class Box: PageBox {
     private(set) var pairError: String?
     /// Shown here and on the box while the owner decides.
     private(set) var pairDigits: String?
-    /// The box answered 401: this node was revoked or forgotten in Settings › Machines.
+    /// The box answered 401: this node was revoked or forgotten in Devices › Add and manage.
     private(set) var removed = false
     /// The last transport failure, cleared by the next answer.
     private(set) var unreachable: String?
@@ -169,7 +169,7 @@ final class Box: PageBox {
             return
         }
         if confirm {
-            pairError = "This device was forgotten here, but the box did not confirm it. Revoke it in Settings › Machines."
+            pairError = "This device was forgotten here, but the box did not confirm it. Revoke it in Devices › Add and manage."
         }
         pairing = nil
         removed = false

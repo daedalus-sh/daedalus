@@ -1,4 +1,4 @@
-// The box's Claude tab (System › Claude, loaded by
+// The box's Claude tab (Apps › AI › Claude, loaded by
 // modules/system/data/claude.ts): Remote Control, the sessions on it, and the
 // CLI underneath. Its subject is not something the box serves to the house —
 // it is the thing that maintains the box.

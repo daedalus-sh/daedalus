@@ -15,6 +15,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import type { CommitGap, VersionGap } from '../lib/dashboard/github'
+import { OutIcon } from './out-icon'
 import { EMPTY, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Board, Chip } from './viz'
 
@@ -126,7 +127,7 @@ export function ReleaseNotes({
             <p className="mt-3 mb-0 text-note text-muted-foreground">
               {rel.truncated && 'Shortened. '}
               <a className="text-foreground" href={rel.url} target="_blank" rel="noreferrer">
-                Full notes ↗
+                Full notes <OutIcon />
               </a>
             </p>
           </div>

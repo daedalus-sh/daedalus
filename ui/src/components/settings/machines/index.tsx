@@ -13,7 +13,7 @@ import { Phones } from './phones'
 import { RotateKey, RotationState } from './rotate'
 import { SessionHost, SessionHostRestart } from './session-host'
 
-// Settings › Machines — the other computers that run the agent: what each
+// Devices › Add and manage — the other computers that run the agent: what each
 // one is, whether the box trusts it, and what the box asks of it. One card
 // per machine, and the whole story on it: the decision about a machine and
 // the policy sent to it are read together, so they sit together. Phones

@@ -19,7 +19,7 @@ nonisolated struct WireguardConfig: Codable, Hashable, Sendable {
     }
 }
 
-/// What the QR code in Settings › Machines says: `daedalus://pair?p=<base64url JSON>`. The Rust core reads
+/// What the QR code in Devices › Add and manage says: `daedalus://pair?p=<base64url JSON>`. The Rust core reads
 /// it; this only tells such a link from any other, and names the box before anything is sent to it.
 nonisolated struct PairLink: Hashable, Sendable {
     let text: String

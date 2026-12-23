@@ -90,7 +90,7 @@ pub(super) struct Selection {
 impl Selection {
     pub(super) fn new(inputs: &Inputs, msg: &Envelope) -> Option<Self> {
         let direct = direct::Target::select(inputs, msg);
-        // A direct operation whose reply is one tab (System › Registry's):
+        // A direct operation whose reply is one tab (Server › Builds's):
         // its inputs fill as a `tab.read`'s, on the reply itself.
         let direct_tab = inputs::direct_tab(&msg.id, &msg.input);
         if msg.id != TAB && direct.is_none() && direct_tab.is_none() {

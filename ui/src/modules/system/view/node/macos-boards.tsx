@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Ago } from '../../../../components/ago'
+import { OutIcon } from '../../../../components/out-icon'
 import { Board, Chip, Facts, Measures } from '../../../../components/viz'
 import type { MacRelease } from '../../../../lib/dashboard/macos-releases'
 import { bytes, DASH, num } from '../../../../lib/format'
@@ -342,12 +343,12 @@ export function ReleaseRow({
       <span className={`${ROW_SIDE} flex flex-col items-end gap-0.5`}>
         {r.notesUrl !== null && (
           <a href={r.notesUrl} target="_blank" rel="noreferrer">
-            release notes ↗
+            release notes <OutIcon />
           </a>
         )}
         {r.securityUrl !== null && (
           <a href={r.securityUrl} target="_blank" rel="noreferrer">
-            security content ↗
+            security content <OutIcon />
           </a>
         )}
       </span>

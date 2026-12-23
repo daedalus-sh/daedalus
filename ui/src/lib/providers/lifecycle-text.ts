@@ -1,6 +1,6 @@
 import type { ProviderInstall } from '../../host/controller/generated'
 
-// How AI › Providers words a machine's Lemonade install and process, from what
+// How Server › AI words a machine's Lemonade install and process, from what
 // its agent reported (modules/ai/view/providers/lifecycle.tsx). Pure, so the
 // cases that once contradicted the header are pinned by tests: an agent that
 // predates install and power reports those fields empty, and a server running

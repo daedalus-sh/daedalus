@@ -1,4 +1,4 @@
-//! Settings › Profile and the rail's account button (`server/profile.ts`,
+//! Settings › You and the rail's account button (`server/profile.ts`,
 //! `core/settings/profile.ts`): the signed-in person's Pocket ID account,
 //! read and edited through Pocket ID's admin API.
 //!

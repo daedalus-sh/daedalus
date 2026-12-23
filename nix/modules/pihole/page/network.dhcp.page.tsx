@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { LinkRow, ServiceHead } from '@daedalus/ui/components/service-head'
 import {
   CELL_MONO,
@@ -179,7 +180,7 @@ export default function DhcpView({ data }: { data: Dhcp }) {
           admin !== null && (
             <Button asChild size="sm" variant="outline">
               <a href={`${admin}/settings-dhcp`} target="_blank" rel="noreferrer">
-                DHCP settings ↗
+                DHCP settings <OutIcon />
               </a>
             </Button>
           )

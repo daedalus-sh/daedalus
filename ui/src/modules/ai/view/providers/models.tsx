@@ -152,8 +152,8 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {!m.offered && (
             <p className={CAPTION}>
               {m.machine === 'box'
-                ? 'Speech to text, served by the box itself rather than by a node. Offer it on Settings › Machines to publish it through the gateway.'
-                : 'Switch "offer to the gateway" on Settings › Machines to publish these.'}
+                ? 'Speech to text, served by the box itself rather than by a node. Offer it on Devices › Add and manage to publish it through the gateway.'
+                : 'Switch "offer to the gateway" on Devices › Add and manage to publish these.'}
             </p>
           )}
           {/* The build behind each runtime named on the models above — the
@@ -187,7 +187,7 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {m.offered && (
             <p className={FOOT}>
               The gateway sync writes a route per offered model and removes it when the model
-              leaves. Which models are offered, and under what name, is Settings › Machines.
+              leaves. Which models are offered, and under what name, is Devices › Add and manage.
             </p>
           )}
           {/* Only where there is something for it to explain. */}

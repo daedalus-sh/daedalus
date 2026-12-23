@@ -96,7 +96,7 @@ function ToolchainBoard({ d }: { d: Builder }) {
         Railpack, its frontend and mise move as one set, pinned in the engine; the checks run on
         their own node image. Release notes and the file each bump edits are on{' '}
         <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-          System › Updates
+          Server › Updates
         </Link>
         .
       </p>

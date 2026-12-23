@@ -1,4 +1,5 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
+import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { freshnessRow, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { Button } from '@daedalus/ui/components/ui/button'
@@ -62,7 +63,7 @@ export function OpenWebUiView({ data }: { data: Data['openWebui'] }) {
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={data.url} target="_blank" rel="noreferrer">
-              Open the chat ↗
+              Open the chat <OutIcon />
             </a>
           </Button>
         }

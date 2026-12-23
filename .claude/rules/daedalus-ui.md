@@ -54,11 +54,11 @@ checks). What a component looks like:
    primitive nothing uses is deleted, and added back from shadcn
    (new-york) the day a component needs it.
 3. **Every button is `Button`** (`ui/button.tsx`), whose variants carry
-   the house looks: `default` is the foreground fill (the primary
-   action is white on a dark page, not the brand colour), `outline` the
-   quiet bordered one, `ghost` muted text, `destructive` outlined in
-   the danger colour. A link styled as a button is `<Button asChild>`.
-   Never hand-roll a `BTN_*` constant beside it.
+   the looks: `default` is the one main action of a page, a panel or a
+   problem, `outline` (a plain grey fill) everything beside it, `ghost`
+   has no fill at rest, `destructive` is red words on the grey fill. A
+   link styled as a button is `<Button asChild>`; something that opens
+   elsewhere ends in `<OutIcon />`, never a typed arrow.
 4. **Use the shared behaviour, never a local copy**: `useAction`
    (`use-action.ts`) for a button that runs something, `usePoll` /
    `useLiveValue` (`poll.ts`) for a value that moves, `ArmedConfirm` /
@@ -73,37 +73,50 @@ checks). What a component looks like:
    components have many call sites; a props change turns a restyle into
    a refactor.
 7. A loading skeleton borrows the real component's box constant
-   (`BOARD`, `STAT_STRIP`, `APP_LIST`…) rather than approximating it,
+   (`BOARD`, `STAT_STRIP`, `TABLE`…) rather than approximating it,
    so nothing reflows when data lands.
 
-## The surface ladder (2026-10 restyle)
+## The look
 
-Linear / Notion, not glow: dark mode is a GREY ladder, never near-black.
+The design system is
+`docs/daedalus-1.0/phases/7-one-app/design-system.md` in the config repo;
+its last section, "Rules the review added", wins. In short:
 
-- **Canvas** — `--sidebar`: the body and the rail, which sits flush on it
-  (no border, no card).
-- **Panel** — `--background`: the content column, inset into the canvas
-  (`shell.tsx`: rounded, hairline, `my-2 mr-2` on desktop).
-- **Surface** — `--surface` (`bg-surface`): a board or card, a veil over
-  the panel. Its full look is `GLASS` (`viz/board.tsx`) — a hand-rolled
-  bordered panel is a bug; use `Board`, `Card`/`Section` or `GLASS`.
-- Edges are `border-hairline`; a lit top edge is
-  `shadow-[inset_0_1px_0_var(--hairline-hi)]`. Floating layers (menus, the
-  palette, the apply dock) are `bg-popover/80 backdrop-blur-2xl` +
-  `--float-shadow`. These are DERIVED in `theme.css` from the themeable
-  tokens, so no preset needs them.
-- One-of-N controls (tabs, filters, pickers) are the segmented control:
-  `SEGMENT_TRACK` / `SEGMENT_ITEM` / `SEGMENT_ITEM_ON` (`tokens.ts`).
-- Restraint: colour is for state. No glows, gradients or accent bars as
-  ornament. Type: Geist / Geist Mono; page title 1.75rem/640, board title
-  0.875rem/560, captions 0.75–0.78rem muted, figures 1.6rem tabular.
+- **Simple and neutral.** One sheet beside one bar. No boxes with borders:
+  a section is its title and its rows on the sheet, a thing that must stand
+  out is the plain fill (`rounded-2xl bg-raised px-4.5 py-3.5`, or `Alert`),
+  a list is rows with a hairline between them. A shadow is only for what
+  floats (`shadow-float` on `bg-popover`).
+- **Colour is a verdict.** Green, amber and red are dots, switches and the
+  text of an error. Ink does the rest: `text-foreground`, then
+  `text-muted-foreground`, then `text-faint` for marks nobody has to read.
+- **Titles.** A place has the big one; a page inside it the second size with
+  the way up over it. They come from the map, so a route draws `PlaceHead`
+  or `ThingHead` (`components/place-head.tsx`) and no `h1` of its own.
+- **Type** is the scale in `theme.css` (`text-axis note ui body state` and
+  the titles), Host Grotesk, and Geist Mono for names, commits and logs.
+  Nothing under 12.
+- **Phone** is under 45rem (`max-rail:`); 45 to 62.5rem folds the bar. What
+  a finger presses answers over 44.
+- **Tables** are `components/table.tsx`; one-of-N controls are `Segmented`
+  or `Picker`; the pages of an item are `TabBar`.
 - **Explanations live in a bubble.** `FOOT` (and settings `NOTE`) carry the
-  marker class `explain`; a panel hides every `.explain` inside it
-  (`EXPLAIN_FOLDED`) and its ⓘ shows that prose in a hover/focus/tap bubble
-  (`components/explain.tsx`), so opening one never moves the layout; CSS
-  `:has()` decides whether the ⓘ is drawn. A page lede passes `content`. A caption that carries a live fact or a
-  state is `CAPTION`, which never folds.
-- Rail groups come from the manifest's `section`.
+  marker class `explain`; a panel hides every `.explain` inside it and its ⓘ
+  shows the prose (`components/explain.tsx`). A caption with a live fact is
+  `CAPTION`, which never folds.
+- **Words.** What changed, Updates, Health; Server, computer, Daedalus.
+  Never box, node, machine or engine in a sentence a person reads. An action
+  says what happened, never "Done".
+
+## The frame
+
+`lib/places.ts` is the one map: four places, their items, the pages each
+item holds, and the words Search finds them by. The bar, the tabs, the
+titles, the phone and Search read it. A new tab of a module is filed there
+(one line); one that is not falls to its category's item, so nothing is ever
+unreachable. `components/shell/open.ts` says what is open at an address, and
+`components/shell/` draws it. Settings feed the one apply bar
+(`components/pending-apply-bar.tsx`).
 
 ## Tone is a variable, not a class
 
@@ -144,16 +157,8 @@ colour on a component that does NOT take a tone is fine as a utility.
 
 ## Icons
 
-`lucide-react` is available, **and must stay in `ssr.noExternal`** in
-`vite.config.ts`. It publishes no `exports` map, so left external the
-SSR runner loads its CommonJS build while the browser loads the ESM
-one: two React instances, and every page importing an icon dies on
-hydration with "Invalid hook call" — over server-rendered HTML that
-screenshots perfectly.
-
-The app's own inline-SVG sets (`nav-icon.tsx`, `glyph.tsx`) stay.
-They are drawn for 17–18px and for the rail's collapsed state, which
-a generic icon set does not survive.
+`lucide-react` is the set: 16 in a row or a button, 24 in the phone bar.
+There is no icon set of our own; an app's or a brand's mark is its `Brand`.
 
 ## Verifying a restyle
 

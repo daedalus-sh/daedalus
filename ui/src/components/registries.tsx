@@ -10,6 +10,7 @@ import { cn } from '../lib/cn'
 import { bytes, DASH, num } from '../lib/format'
 import { useSite } from '../lib/site-context'
 import { LogBoard, type LogNeighbour } from './logs'
+import { OutIcon } from './out-icon'
 import { Changelog } from './release-notes'
 import { compareOf, ServiceHead, verdictOf } from './service-head'
 import { EMPTY, FOOT, SUB } from './tokens'
@@ -70,7 +71,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
         actions={
           <Button asChild variant="outline" size="sm">
             <a href={d.url} target="_blank" rel="noreferrer">
-              ↗ Open
+              <OutIcon /> Open
             </a>
           </Button>
         }
@@ -227,7 +228,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
         actions={
           <Button asChild variant="outline" size="sm">
             <a href={d.url} target="_blank" rel="noreferrer">
-              ↗ Open
+              <OutIcon /> Open
             </a>
           </Button>
         }

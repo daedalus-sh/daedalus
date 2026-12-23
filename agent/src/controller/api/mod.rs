@@ -166,7 +166,7 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
 }
 
 /// `machines.unknown` (wave 6.3.4): the runs that may or may not have run,
-/// for Settings › Machines.
+/// for Devices › Add and manage.
 pub(crate) fn machines_unknown() -> Result<wire::MachinesUnknownRuns, ApiError> {
     use daedalus_store::{ownership::machines::FAMILY, Store};
     let Some(file) = std::env::var_os("DAEDALUS_CONTROLLER_STORE") else {

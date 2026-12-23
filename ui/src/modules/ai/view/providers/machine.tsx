@@ -2,6 +2,7 @@
 
 import { HeadStrip, OS_MARK } from '../../../../components/machine-head'
 import { BOX_MARK } from '../../../../components/machine-picker'
+import { OutIcon } from '../../../../components/out-icon'
 import { CAPTION, MONO } from '../../../../components/tokens'
 import { Button } from '../../../../components/ui/button'
 import { BoardGrid } from '../../../../components/viz'
@@ -44,7 +45,7 @@ function OpenProvider({ m }: { m: ProviderMachine }) {
   return (
     <Button asChild size="sm" variant="outline" className="mt-1.5 flex-none">
       <a href={open} target="_blank" rel="noreferrer">
-        Open {m.kindName} ↗
+        Open {m.kindName} <OutIcon />
       </a>
     </Button>
   )
@@ -58,7 +59,7 @@ function DocLinks({ m }: { m: ProviderMachine }) {
     <p className={DOCS}>
       {docs.map((l) => (
         <a key={l.href} className={DOC_LINK} href={l.href} target="_blank" rel="noreferrer">
-          {l.label} ↗
+          {l.label} <OutIcon />
         </a>
       ))}
     </p>
@@ -146,7 +147,7 @@ function MachineHead({ m }: { m: ProviderMachine }) {
           {m.offered ? 'offered to the gateway' : 'not offered to the gateway'}
           {m.error !== null && !absent && ` · ${m.error}`}
           {absent &&
-            ` · install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and offer it on Settings › Machines`}
+            ` · install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and offer it on Devices › Add and manage`}
         </>
       }
     />

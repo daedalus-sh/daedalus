@@ -19,7 +19,7 @@ import { useAction } from '../use-action'
 import { Board, Facts } from '../viz'
 import { type AppRecord } from './shared'
 
-// Apps › <name> › Settings › Builds. These save on their own server function,
+// Apps › <name> › Server › Builds. These save on their own server function,
 // not saveApp: the columns are engine-only, so a change here is live at once
 // and never waits for, or shows up in, an Apply.
 
