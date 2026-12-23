@@ -55,6 +55,8 @@ fn nonce() -> [u8; 16] {
     OsRng.fill_bytes(&mut bytes);
     bytes
 }
+/// Seconds: a month of every log takes the store about twenty.
+const COUNTING: u64 = daedalus_queries::loki::viewer::counts::LONGEST + 2;
 fn now() -> Option<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -78,7 +80,7 @@ impl Session {
     async fn answer(&self, q: &Query, end: u64, id: [u8; 16]) -> Option<Vec<u8>> {
         let frame = q.encode(&self.allowed, end, id)?;
         timeout(
-            Duration::from_secs(12),
+            Duration::from_secs(if q.count { COUNTING } else { 12 }),
             daily::read_fixed(self.socket.clone(), frame, OUTPUT),
         )
         .await

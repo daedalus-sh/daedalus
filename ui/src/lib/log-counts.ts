@@ -45,9 +45,13 @@ export const LOG_REQUEST = {
   headers: { 'content-type': 'application/json' },
 } as const
 
+/** In a browser, and the server said at sign-in that it has the reader. */
+export const canReadLogs = (): boolean =>
+  client.signOut !== null && document.documentElement.hasAttribute('data-log-viewer')
+
 /** Null where the log is not read: outside the browser, or a server without the reader. */
 export async function countLines(ask: LogAsk, signal?: AbortSignal): Promise<Counts | null> {
-  if (client.signOut === null) return null
+  if (!canReadLogs()) return null
   const res = await fetch('/api/log-viewer', {
     ...LOG_REQUEST,
     ...(signal === undefined ? {} : { signal }),

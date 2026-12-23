@@ -195,6 +195,8 @@ function LastLines({ source }: { source: LogSource }) {
   const { lines, state } = useLines({ source, window: '24h', filter: '' }, false)
   if (state === 'reading') return <div aria-hidden="true" className="h-[148px]" />
   if (state === 'failed') return <NoRows failed />
+  if (state === 'unlisted')
+    return <p className="m-0 py-2.5 text-muted-foreground">It cannot be read from here.</p>
   const rows = groupLogs(lines).slice(-5)
   if (rows.length === 0)
     return <p className="m-0 py-2.5 text-muted-foreground">Nothing in 24 hours.</p>

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { askBody, type Counts, countLines, LOG_REQUEST, type LogAsk } from '../../lib/log-counts'
+import {
+  askBody,
+  type Counts,
+  canReadLogs,
+  countLines,
+  LOG_REQUEST,
+  type LogAsk,
+} from '../../lib/log-counts'
 import { type Entry, LEVELS, type Line } from '../../lib/log-format'
 import { secondsOf } from '../../lib/log-lines'
 
@@ -64,6 +71,7 @@ function entryOf(e: Entry): Entry {
 }
 
 async function ask(a: LogAsk, live: boolean, signal: AbortSignal): Promise<Response | null> {
+  if (!canReadLogs()) return null
   const res = await fetch('/api/log-viewer', { ...LOG_REQUEST, signal, body: askBody(a, { live }) })
   if (res.status === 404) return null
   if (!res.ok || !res.body || !res.headers.get('content-type')?.startsWith('application/x-ndjson'))

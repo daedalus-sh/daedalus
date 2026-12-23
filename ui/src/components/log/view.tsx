@@ -1,7 +1,7 @@
 import { ListFilter } from 'lucide-react'
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { compact, num } from '../../lib/format'
-import { sum } from '../../lib/log-counts'
+import { canReadLogs, sum } from '../../lib/log-counts'
 import { groupLogs } from '../../lib/log-format'
 import {
   barsOf,
@@ -65,8 +65,7 @@ export function LogView(props: LogViewProps) {
         Logs open in the browser.
       </InBrowser>
     )
-  if (!document.documentElement.hasAttribute('data-log-viewer'))
-    return <p className={NOTICE}>This server does not have a log to read.</p>
+  if (!canReadLogs()) return <p className={NOTICE}>This server does not have a log to read.</p>
   return <Reader {...props} />
 }
 

@@ -20,6 +20,8 @@ fn registry() -> Option<BTreeSet<Source>> {
 fn registry() -> Option<BTreeSet<Source>> {
     Some(BTreeSet::from([Source::Container("demo".into())]))
 }
+/// A page of lines is there at once, or the store is in trouble.
+const PAGE: std::time::Duration = std::time::Duration::from_secs(10);
 pub(super) async fn read(
     host: &str,
     header: [u8; 16],
@@ -43,7 +45,8 @@ pub(super) async fn read(
     static SLOTS: Semaphore = Semaphore::const_new(2);
     let permit = SLOTS.try_acquire().ok()?;
     let q = req.plan(&allowed, end)?;
-    let bytes = fetch(host, Endpoint::Viewer(&q)).await?;
+    let page = fetch(host, Endpoint::Viewer(&q));
+    let bytes = tokio::time::timeout(PAGE, page).await.ok()??;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let page = req.plan(&allowed, end)?.project(&bytes)?;

@@ -17,8 +17,8 @@ const SERVICE: &str = "prometheus:9090";
 pub const SOCKET: &str = "/run/queries/metrics.sock";
 
 pub fn daemon() -> io::Result<()> {
-    // The longest frame's own budget (the error summary's) plus a second.
-    let longest = daedalus_queries::loki::diagnostics::BUDGET + 1;
+    // The longest frame's own budget (a count of the log viewer's) plus a second.
+    let longest = daedalus_queries::loki::viewer::counts::LONGEST + 1;
     super::listener::listen(SOCKET, 8, Duration::from_secs(longest), |client| {
         serve(client, SERVICE)
     })
@@ -34,6 +34,9 @@ async fn serve(mut client: UnixStream, address: &str) -> io::Result<()> {
     // Loki spends ~12 s on that read alone, so it gets the longer budget.
     let budget = if frame.starts_with(daedalus_queries::loki::diagnostics::MAGIC) {
         daedalus_queries::loki::diagnostics::BUDGET
+    } else if frame.starts_with(daedalus_queries::loki::viewer::wire::MAGIC) {
+        // For its counts; a page of lines keeps its own shorter time.
+        daedalus_queries::loki::viewer::counts::LONGEST
     } else if is_logs || daedalus_queries::loki::access::Query::matches(&frame) {
         11
     } else {

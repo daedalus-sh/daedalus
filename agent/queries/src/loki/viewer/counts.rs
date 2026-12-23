@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SOURCES: usize = 1024;
+/// The labels that say which log a line is from.
+const BY: &str = "container, unit, job, stack, level";
+/// Seconds a count may take. A month of every log takes about twenty.
+pub const LONGEST: u64 = 45;
 /// Bars of the chart, at most.
 const BARS: u64 = 60;
 
@@ -66,12 +70,25 @@ impl Read<'_> {
             self.end
         )
     }
+    /// What ran once under a name of its own (a trial container, a session) is
+    /// added up at the store: a month holds tens of thousands of such names,
+    /// and none of them is a log the viewer lists.
     pub fn by_source(&self) -> String {
         let query = format!(
-            "sum by (container, unit, job, stack, level) (count_over_time({} [{}s]))",
+            "sum by ({BY}) (count_over_time({} [{}s]))",
             self.lines(),
             self.span
         );
+        let query = [
+            ("container", "stack", "adhoc"),
+            ("unit", "stack", "adhoc"),
+            ("unit", "unit", "(run|session)-.+"),
+        ]
+        .iter()
+        .fold(query, |q, (label, of, once)| {
+            format!(r#"label_replace({q}, "{label}", "", "{of}", "{once}")"#)
+        });
+        let query = format!("sum by ({BY}) ({query})");
         format!(
             "/loki/api/v1/query?query={}&time={}000000000",
             crate::encode(&query),
@@ -152,6 +169,10 @@ mod tests {
         ]);
         let read = Read::history(&allowed, &Source::Home(true), "", Window::Hour, END).unwrap();
         assert_eq!(read.step(), 60);
+        // As the store is asked: a trial container's own name never leaves it.
+        let asked = read.by_source();
+        assert_eq!(asked.matches("label_replace").count(), 3);
+        assert!(asked.contains("adhoc"));
         let time = json!({"status":"success","data":{"resultType":"matrix","result":[
             {"metric":{"level":"error"},"values":[[END - 3540, "2"],[END, "3"]]},
             {"metric":{"level":"unknown"},"values":[[END + 60, "7"]]},
