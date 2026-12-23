@@ -14,7 +14,9 @@ import { errorText } from '../lib/redact'
 // caught failure without a full reload.
 
 import { Await, CatchBoundary, type ErrorComponentProps, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useReducer, useState } from 'react'
+import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react'
+import { isAway } from '../lib/client/error'
+import { useLink } from '../lib/client/link'
 import { PageHead } from './page'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
@@ -37,8 +39,26 @@ function useRetry(reset: () => void) {
   }
 }
 
+/** Try again by itself when the server is back. */
+function useReturn(error: unknown, retry: () => void) {
+  const { returns } = useLink()
+  const was = useRef(returns)
+  useEffect(() => {
+    if (was.current === returns) return
+    was.current = returns
+    if (isAway(error)) retry()
+  }, [returns, error, retry])
+}
+
 export function ErrorPanel({ error, reset }: ErrorComponentProps) {
   const retry = useRetry(reset)
+  useReturn(error, retry)
+  if (isAway(error))
+    return (
+      <PageHead title="Not kept on this device">
+        {message(error)} This page opens by itself when the connection is back.
+      </PageHead>
+    )
   return (
     <>
       <PageHead title="Something broke">
@@ -84,6 +104,13 @@ export function NotFoundPanel() {
 
 function AwaitError({ error, reset }: ErrorComponentProps) {
   const retry = useRetry(reset)
+  useReturn(error, retry)
+  if (isAway(error))
+    return (
+      <p className="m-0 rounded-2xl border border-hairline bg-surface px-4 py-3 text-muted-foreground text-sm">
+        This part is not kept on this device. It shows when the connection is back.
+      </p>
+    )
   return (
     <Alert
       variant="destructive"
@@ -180,7 +207,8 @@ function Settled<T>({
         rerender()
       },
       (error: unknown) => {
-        if (live) setFailure({ promise, error })
+        // Without the server the last answer stays: the frame says its age.
+        if (live && !isAway(error)) setFailure({ promise, error })
       },
     )
     return () => {

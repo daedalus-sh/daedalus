@@ -14,13 +14,38 @@ export type Question = {
   input: unknown
 }
 
-/** `body` is the JSON that came, undefined when it was something else. */
-export type Answer = { status: number; body: unknown }
+/**
+ * Why there is no answer: no network here; a network the way home does not
+ * work from; the way works and the server is silent; or this device was
+ * removed. An app's own side finds out which (ios/, Core/Trouble.swift).
+ */
+export type Trouble = 'offline' | 'tunnel' | 'server' | 'removed'
+
+/**
+ * `body` is the JSON that came, undefined when it was something else.
+ * `status` is 0 when nothing came: `trouble` is then why, and without it that
+ * says nothing (the app was out of sight).
+ */
+export type Answer = {
+  status: number
+  body: unknown
+  trouble?: Trouble
+  /** When a kept answer was given, in milliseconds. */
+  asOf?: number
+}
+
+/** What an app kept of the last answers. It asks nobody. */
+export type KeptAnswers = {
+  bootstrap(): Promise<Answer | null>
+  ask(question: Question): Promise<Answer | null>
+}
 
 export type Client = {
   /** Who asks, and what they may ask for. */
   bootstrap(signal: AbortSignal): Promise<Answer>
   ask(question: Question, signal: AbortSignal): Promise<Answer>
+  /** Null in a browser, which keeps nothing. */
+  kept: KeptAnswers | null
   /** Where a picture of the box's is read from, `app-icon/iris`. */
   picture(route: string): string
   /** A page of the box, in a browser that is signed in. */

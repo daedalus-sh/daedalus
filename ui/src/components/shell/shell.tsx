@@ -4,6 +4,7 @@ import type { Account } from '../../core/settings/types'
 import { cn } from '../../lib/cn'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import type { ThemeChoice } from '../../lib/theme'
+import { ConnectionNotice } from '../connection'
 import { ControllerBanner } from '../controller-banner'
 import { EngineOverrideBanner } from '../engine-override-banner'
 import { PendingApplyBar } from '../pending-apply-bar'
@@ -98,6 +99,7 @@ export function Shell({ children, theme, account, modules, engineOverride }: She
         {/* A measure for very wide windows: past it the boards would only
             grow emptier, so the column stops and centres. */}
         <div className="mx-auto w-full max-w-[112rem]">
+          <ConnectionNotice />
           <EngineOverrideBanner on={engineOverride} />
           <ControllerBanner />
           {children ?? <Outlet />}

@@ -74,7 +74,7 @@ export function useComputer(computer: Computer): {
   useEffect(() => {
     read().catch((e: unknown) => setSaid({ text: String(e), tone: 'bad' }))
   }, [read])
-  usePoll(() => read().catch(() => undefined), 1000, true)
+  usePoll(() => read().catch(() => undefined), 1000, true, { own: true })
   useEffect(() => {
     if (said === null) return
     const t = setTimeout(() => setSaid(null), SAID_MS)
@@ -125,6 +125,6 @@ export function useBox(letIn: boolean): Box {
     setBox('asking')
     if (letIn) void ask()
   }, [letIn, ask])
-  usePoll(ask, 5000, letIn)
+  usePoll(ask, 5000, letIn, { own: true })
   return box
 }

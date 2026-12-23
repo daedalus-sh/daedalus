@@ -49,6 +49,7 @@ export const browser: Client = {
     })
     return answer(response, 8 * 1024 * 1024)
   },
+  kept: null,
   picture: (route) => `/api/${route}`,
   openWeb: (path) => window.location.assign(path),
   reachable: async () => {

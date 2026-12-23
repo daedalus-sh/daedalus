@@ -5,9 +5,11 @@ import type {
   TunnelStatus,
 } from '../../host/controller/generated'
 import type { Playing, ThisComputer } from '../../lib/client/computer'
+import { TROUBLE } from '../../lib/client/error'
+import type { Link } from '../../lib/client/link'
 import type { ThisPhone } from '../../lib/client/phone'
+import { DASH, duration } from '../../lib/format'
 import type { Tone } from '../../lib/tone'
-import type { Box } from './use-computer'
 
 // What this computer's page says, as pure functions of what its service said.
 
@@ -136,16 +138,44 @@ export const plain = (s: string): string => {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-/** The one sentence about this phone and the box. */
-export function phoneWords(p: ThisPhone, box: Box): Said {
-  if (box === 'removed' || p.link === 'revoked')
+/** The one sentence about this phone and the server. */
+export function phoneWords(p: ThisPhone, { at, trouble }: Link): Said {
+  if (at === 'here' || at === 'updated')
+    return { tone: 'ok', title: 'Connected', sub: `Server at ${p.box}` }
+  if (at !== 'away') return { tone: 'warn', title: 'Connecting', sub: `Server at ${p.box}` }
+  if (trouble === 'removed')
     return {
       tone: 'bad',
-      title: 'Removed from the box',
-      sub: 'The box no longer accepts this device.',
+      title: 'Removed',
+      sub: 'The server no longer accepts this device. Pair it again with a new code.',
     }
-  if (box === 'here') return { tone: 'ok', title: 'Connected', sub: `Box at ${p.box}` }
-  if (box === 'asking')
-    return { tone: 'warn', title: 'Connecting to the box', sub: `Box at ${p.box}` }
-  return { tone: 'bad', title: 'Disconnected', sub: p.error ?? `Box at ${p.box}` }
+  return { tone: 'warn', title: 'Not connected', sub: TROUBLE[trouble ?? 'server'] }
+}
+
+const NODE_LINK: Record<string, string> = {
+  approved: 'Up',
+  connecting: 'Connecting',
+  pending: 'Waiting for approval',
+  revoked: 'Removed',
+  refused: 'Refused',
+  'key-changed': "The server's key changed",
+}
+
+/** How the phone's own tunnel and link stand, a row each. */
+export function wayHome(p: ThisPhone, { trouble }: Link): { k: string; v: string }[] {
+  const heard = p.handshake
+  const up = heard !== null && heard < STALE_SECS
+  return [
+    {
+      k: 'Tunnel',
+      v:
+        trouble === 'offline' ? 'No network' : up ? 'Up' : heard === null ? 'Not up yet' : 'Silent',
+    },
+    { k: 'Last heard from home', v: heard === null ? DASH : `${duration(heard)} ago` },
+    { k: 'Reports to the server', v: p.link === null ? DASH : (NODE_LINK[p.link] ?? p.link) },
+    { k: 'Server', v: p.box },
+    { k: 'Goes to', v: p.endpoint ?? DASH },
+    { k: 'Its address there', v: p.address ?? DASH },
+    ...(p.error === null ? [] : [{ k: 'Last error', v: p.error }]),
+  ]
 }

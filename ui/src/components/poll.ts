@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { linkNow } from '../lib/client/link'
 
 // The two client-side clocks this dashboard runs: one that ticks, and one that
 // asks.
@@ -45,9 +46,15 @@ export function useNow(active: boolean): number | null {
  *
  * A tab nobody can see asks nothing: ticks are skipped while the document is
  * hidden, and the first thing it does on coming back is ask once, so what
- * shows is current rather than up to a period old.
+ * shows is current rather than up to a period old. The same while the server is
+ * away, unless what is asked is not the server's (`own`).
  */
-export function usePoll(fn: () => Promise<void>, ms: number, active: boolean): void {
+export function usePoll(
+  fn: () => Promise<void>,
+  ms: number,
+  active: boolean,
+  { own = false }: { own?: boolean } = {},
+): void {
   const latest = useRef(fn)
   latest.current = fn
 
@@ -56,6 +63,7 @@ export function usePoll(fn: () => Promise<void>, ms: number, active: boolean): v
     let inFlight = false
     const tick = () => {
       if (inFlight || document.visibilityState === 'hidden') return
+      if (!own && linkNow().at === 'away') return
       inFlight = true
       void latest.current().finally(() => {
         inFlight = false
@@ -70,7 +78,7 @@ export function usePoll(fn: () => Promise<void>, ms: number, active: boolean): v
       clearInterval(t)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [active, ms])
+  }, [active, ms, own])
 }
 
 /**

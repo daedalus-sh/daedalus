@@ -1,8 +1,10 @@
 import { Switch as SwitchPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
+import { useWaits } from '../../lib/client/waits'
 import { cn } from '../../lib/cn'
 
 function Switch({ className, ...props }: ComponentProps<typeof SwitchPrimitive.Root>) {
+  const waits = useWaits(props.disabled ?? false)
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
@@ -16,6 +18,7 @@ function Switch({ className, ...props }: ComponentProps<typeof SwitchPrimitive.R
         className,
       )}
       {...props}
+      {...waits}
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"

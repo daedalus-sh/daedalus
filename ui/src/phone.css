@@ -1,0 +1,19 @@
+/* The page as an iPhone's or iPad's app (lib/client/phone.ts sets `data-app`).
+   What is pressed is a control: it has no text to select and no preview. What
+   is read, a log line or a value, keeps both. */
+html[data-app="phone"] {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-app="phone"]
+  :is(a, button, label, summary, nav, h1, [role="tab"], [role="button"], [role="menuitem"]) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The title takes VoiceOver's place after a navigation, not a keyboard's. */
+html[data-app="phone"] h1:focus {
+  outline: none;
+}

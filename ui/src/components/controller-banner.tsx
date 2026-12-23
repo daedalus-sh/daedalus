@@ -1,6 +1,7 @@
 import { UnplugIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ControllerLink } from '../host/controller/client'
+import { useLink } from '../lib/client/link'
 import { controllerSkew } from '../lib/controller-version'
 import { since } from '../lib/format'
 import { fetchControllerLinkFn } from '../server/shell'
@@ -39,6 +40,8 @@ export function ControllerBanner() {
   }, [])
   usePoll(() => read(setLink), POLL_MS, true)
   const now = useNow(link?.state === 'down')
+  // The connection notice says it already, and better.
+  if (useLink().at !== 'here') return null
 
   if (link?.state === 'connected') {
     const skew = controllerSkew(link.version)

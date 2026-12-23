@@ -64,6 +64,7 @@ export function RestartControl({
     },
     HEALTH_MS,
     phase === 'down' || phase === 'unconfirmed',
+    { own: true },
   )
 
   if (armed && phase !== 'dispatching' && phase !== 'down') {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkStatus } from '../../host/controller/generated'
 import type { ThisComputer } from '../../lib/client/computer'
+import type { Link } from '../../lib/client/link'
 import type { ThisPhone } from '../../lib/client/phone'
-import { isJoined, linkWords, phoneWords } from './words'
+import { isJoined, linkWords, phoneWords, wayHome } from './words'
 
 const link = (l: Partial<LinkStatus>) =>
   ({
@@ -35,14 +36,37 @@ describe('what this computer says about itself', () => {
 })
 
 describe('what this phone says about itself', () => {
-  const p = { box: 'box.example', link: 'approved', error: null } as unknown as ThisPhone
-  it('the box has the last word, and an error is said', () => {
-    expect(phoneWords(p, 'here').title).toBe('Connected')
-    expect(phoneWords(p, 'asking').title).toBe('Connecting to the box')
-    expect(phoneWords(p, 'removed').title).toBe('Removed from the box')
-    expect(phoneWords({ ...p, error: 'This device is offline.' }, 'away')).toMatchObject({
-      title: 'Disconnected',
-      sub: 'This device is offline.',
-    })
+  const p = {
+    box: 'box.example',
+    link: 'approved',
+    handshake: 20,
+    endpoint: '192.0.2.1:51820',
+    address: '10.0.0.7',
+    error: null,
+  } as unknown as ThisPhone
+  const at = (l: Partial<Link>): Link => ({
+    at: 'away',
+    trouble: null,
+    ready: true,
+    asOf: null,
+    returns: 0,
+    ...l,
+  })
+  it('the server has the last word, and every reason is its own', () => {
+    expect(phoneWords(p, at({ at: 'here' })).title).toBe('Connected')
+    expect(phoneWords(p, at({ at: 'opening' })).title).toBe('Connecting')
+    expect(phoneWords(p, at({ trouble: 'removed' })).title).toBe('Removed')
+    const why = (['offline', 'tunnel', 'server'] as const).map(
+      (t) => phoneWords(p, at({ trouble: t })).sub,
+    )
+    expect(new Set(why).size).toBe(3)
+  })
+  it('the way home, a row each', () => {
+    const tunnel = (q: Partial<ThisPhone>, l: Link = at({})) => wayHome({ ...p, ...q }, l)[0]?.v
+    expect(tunnel({})).toBe('Up')
+    expect(tunnel({ handshake: 400 })).toBe('Silent')
+    expect(tunnel({ handshake: null })).toBe('Not up yet')
+    expect(tunnel({}, at({ trouble: 'offline' }))).toBe('No network')
+    expect(wayHome({ ...p, error: 'x' }, at({})).at(-1)).toEqual({ k: 'Last error', v: 'x' })
   })
 })

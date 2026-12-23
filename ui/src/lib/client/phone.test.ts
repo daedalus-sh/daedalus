@@ -49,3 +49,27 @@ describe('the iPhone app as a client', () => {
     await expect(asked).rejects.toThrow('enough')
   })
 })
+
+describe('what the iPhone app kept', () => {
+  it('is asked for by name, sends nothing on, and comes with its time', async () => {
+    const post = vi.fn(
+      async (): Promise<unknown> => ({ status: 200, body: '{"value":1}', host: 'box', asOf: 5 }),
+    )
+    const { kept } = app(post)
+    expect(await kept?.ask(question)).toEqual({ status: 200, body: { value: 1 }, asOf: 5 })
+    expect(post.mock.calls[0]).toEqual([
+      '{"do":"act","question":{"id":"a.b","version":1,"requestId":"r","revision":"v"},"kept":true}',
+    ])
+    post.mockResolvedValue(null)
+    expect(await kept?.bootstrap()).toBeNull()
+    expect(post).toHaveBeenLastCalledWith('{"do":"bootstrap","kept":true}')
+  })
+  it('why there is no answer is what the app found', async () => {
+    const client = app(async () => ({ status: 0, body: null, host: 'box', trouble: 'tunnel' }))
+    expect(await client.ask(question, AbortSignal.timeout(1000))).toEqual({
+      status: 0,
+      body: undefined,
+      trouble: 'tunnel',
+    })
+  })
+})

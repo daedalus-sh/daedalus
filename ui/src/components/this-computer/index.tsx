@@ -5,7 +5,7 @@ import { Measure, PageHead } from '../page'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Button } from '../ui/button'
 import { AppSettings } from './app-settings'
-import { Frame, OutOfReach, useWayBack } from './frame'
+import { Frame, OutOfReach, useWayIn } from './frame'
 import { Join } from './join'
 import { LogTab } from './log'
 import { Machine } from './machine'
@@ -31,7 +31,7 @@ export function ThisComputerPage({ computer }: { computer: Computer }) {
   const { here, said } = useComputer(computer)
   const letIn = here !== null && here.c.device !== null
   const box = useBox(letIn)
-  useWayBack(box, here !== null && !letIn)
+  useWayIn(box, here !== null && !letIn)
   return (
     <Frame scheme={here?.c.prefs.theme ?? 'system'}>
       {here === null ? (

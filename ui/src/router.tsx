@@ -1,4 +1,7 @@
 import { createRouter as createTanStackRouter } from '@tanstack/react-router'
+import { ErrorPanel } from './components/error'
+import { client } from './lib/client'
+import { linkNow, newPage, onLink } from './lib/client/link'
 import { attachRouter } from './lib/known'
 import { routeTree } from './routeTree.gen'
 
@@ -18,6 +21,9 @@ export function getRouter() {
     // does not re-run a fan-out that cannot have changed yet.
     defaultStaleTime: 15_000,
 
+    // A page that failed is one page: the frame around it stays.
+    defaultErrorComponent: ErrorPanel,
+
     // No `defaultPendingComponent`: a pending component REPLACES the whole
     // route. The pages return their slow work as an unawaited promise and
     // render a skeleton shaped like the panel that is coming (components/
@@ -30,6 +36,34 @@ export function getRouter() {
   // the app itself asks for a reload.
   attachRouter(router)
   return router
+}
+
+type AppRouter = ReturnType<typeof getRouter>
+
+/**
+ * Keep the pages with the server: when it is back, everything on screen is read
+ * again, in place. `returns` is the count from before they were first read.
+ */
+export function follow(router: AppRouter, returns: number): void {
+  const again = () => {
+    if (linkNow().returns === returns) return
+    returns = linkNow().returns
+    void router.invalidate()
+  }
+  onLink(again)
+  again()
+  router.subscribe('onBeforeNavigate', ({ hrefChanged }) => {
+    if (hrefChanged) newPage()
+  })
+  // VoiceOver goes on from the new page's title, not from the link that led there.
+  if (client.phone !== null)
+    router.subscribe('onResolved', ({ pathChanged, fromLocation }) => {
+      if (!pathChanged || fromLocation === undefined) return
+      const title = document.querySelector<HTMLElement>('main h1')
+      if (title === null) return
+      title.tabIndex = -1
+      title.focus({ preventScroll: true })
+    })
 }
 
 declare module '@tanstack/react-router' {

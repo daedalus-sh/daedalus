@@ -1,5 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useState, useTransition } from 'react'
+import { client } from '../lib/client'
 import { isRecord } from '../lib/is-record'
 import { errorText } from '../lib/redact'
 
@@ -47,8 +48,10 @@ export function useAction() {
           const refused = refusal(out)
           if (refused !== null) {
             setError(refused)
+            client.phone?.tap('failed')
           } else {
             const value = out as Exclude<T, Refused>
+            if (opts.invalidate !== false) client.phone?.tap('done')
             await opts.onDone?.(value)
             if (opts.notice !== undefined) {
               setNotice(typeof opts.notice === 'string' ? opts.notice : opts.notice(value))
@@ -57,6 +60,7 @@ export function useAction() {
           if (opts.invalidate !== false) await router.invalidate()
         } catch (e) {
           setError(errorText(e))
+          client.phone?.tap('failed')
         }
       })
     },

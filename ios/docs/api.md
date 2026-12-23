@@ -1062,8 +1062,6 @@ type AppItem = {
 
 ## Changes
 
-- **2026-12-23** App 0.5.0: no native screens. The bootstrap says whose answers follow (`as`), so the app drops
-  what it kept for someone else.
 Append only. A breaking change is a new `/api/v2`, never an edit to v1.
 
 - **v1** (2026-11-12): pairing (`daedalus://pair` v1, `POST /api/node/pair`),
@@ -1089,3 +1087,5 @@ Append only. A breaking change is a new `/api/v2`, never an edit to v1.
   (`daedalus://pair` v2, `ask`, `claim` and `pickup` before the invitation).
   `POST /api/node/pair`, the typed invitation and local transport are gone.
   `/api/v1` is unchanged.
+- **2026-12-23** App 0.5.0: no native screens. The bootstrap says whose answers follow (`as`), so the app drops
+  what it kept for someone else.

@@ -1,3 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Daedalus</title><link rel="icon" href="/icon.svg"></head>
-<body><div id="controller"><main role="status">Connecting to Daedalus…</main></div><script type="module" src="/src/main.tsx"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Daedalus</title><link rel="icon" href="/icon.svg">
+<!-- The pages' own canvas (src/theme.css), before any of their files is read: nothing flashes. -->
+<style>:root:not([data-theme]){color-scheme:light dark;background:#fdfdfd}@media(prefers-color-scheme:dark){:root:not([data-theme]){background:#1c1c1e}}#controller>img{position:fixed;inset:0;margin:auto;width:3.5rem;height:3.5rem}</style></head>
+<body><div id="controller"></div><script type="module" src="/src/main.tsx"></script></body></html>
