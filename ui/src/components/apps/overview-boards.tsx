@@ -1,202 +1,87 @@
-// The overview's boards: the picture of the last deploy, what is deployed, and
-// the workspace clone. Split from overview.tsx so each stays one component per
-// board and the page file is only the layout.
-
 import { useRouter } from '@tanstack/react-router'
 import { RotateCwIcon } from 'lucide-react'
-import { client } from '../../lib/client'
-import { DASH, since } from '../../lib/format'
-import type { AppTabData } from '../../lib/operation-types'
+import { DASH } from '../../lib/format'
 import { triggerDeploy } from '../../server/registry'
 import { Ago } from '../ago'
-import { useNow } from '../poll'
 import { useRootAction } from '../root-action'
 import { EMPTY } from '../tokens'
 import { Button } from '../ui/button'
 import { Board, Facts } from '../viz'
 import { CloneButton } from '../workspace'
-import { DetectionLine } from './builds'
-import type { AppRecord, LoaderData } from './shared'
+import type { LoaderData } from './shared'
 
 type Frame = NonNullable<LoaderData>
 
 /** The quiet value face: what every healthy row reads as. */
 const QUIET = 'text-muted-foreground'
 
-/**
- * An image reference short enough to sit in a value column.
- *
- * The registry host is the same for every app here and the tag is `latest` for
- * almost all of them, so the middle is the only part that identifies anything.
- * The full string stays in the title.
- */
-function shortImage(ref: string): string {
-  const slash = ref.lastIndexOf('/')
-  return slash === -1 ? ref : ref.slice(slash + 1)
-}
-
-/**
- * What the app looked like moments after its last deploy — taken by
- * shot-deploy-<name> on the host, anonymous-visitor view. Not live: it ages
- * with the deploy, which is the point. The picture fills the board, so the
- * board is as tall as its neighbours and crops from the top.
- */
-export function PreviewBoard({
-  name,
-  shot,
-  lastDeploy,
-}: {
-  name: string
-  shot: NonNullable<Frame['deployShot']>
-  lastDeploy: Frame['lastDeploy']
-}) {
-  const now = useNow(false)
+/** Where what runs comes from, and how it gets here. */
+export function FromBoard({ frame }: { frame: Frame }) {
+  const { app, lastDeploy, pullBroken, deployShot } = frame
   return (
-    <Board
-      title="Last deploy"
-      span={4}
-      aside={
-        shot.at === null ? undefined : (
-          <span className="text-muted-foreground">
-            <Ago at={shot.at} />
-          </span>
-        )
-      }
-    >
-      {/* The capture's own 16:10 (shot-deploy passes --viewport 1280x800), so
-          the whole page is in frame: a frame stretched to the board's height
-          cropped its sides. */}
-      <a
-        className="relative block aspect-16/10 overflow-hidden rounded-lg bg-raised"
-        href={client.picture(`deploy-shot/${name}?v=${shot.v}`)}
-        target="_blank"
-        rel="noreferrer"
-        title={
-          (shot.ok
-            ? 'Taken right after the last deploy'
-            : 'The page ERRORED under the camera right after the last deploy') +
-          (shot.at === null || now === null ? '' : ` — ${since((now - shot.at) / 1000)}`)
-        }
-      >
-        <img
-          className="absolute inset-0 block size-full object-cover object-top"
-          src={client.picture(`deploy-shot/${name}?v=${shot.v}`)}
-          alt={`${name} right after its last deploy`}
-          loading="lazy"
-        />
-      </a>
-      <Facts list rows={[...lastDeployRows(lastDeploy), pageRow(shot.ok)]} />
-    </Board>
-  )
-}
-
-/** What the camera saw: the norm is quiet, an error is loud. */
-function pageRow(ok: boolean) {
-  return {
-    k: 'page',
-    v: ok ? (
-      <span className={QUIET}>rendered</span>
-    ) : (
-      <span className="text-danger-ink font-semibold">errored</span>
-    ),
-  }
-}
-
-/** The running digest and how the last deploy ended — on the picture's board
-    when there is one, on Deployment's otherwise. */
-function lastDeployRows(lastDeploy: Frame['lastDeploy']) {
-  return lastDeploy
-    ? [
-        {
-          k: 'running digest',
-          v: <code>{lastDeploy.digest.replace('sha256:', '').slice(0, 12)}</code>,
-        },
-        {
-          k: 'last deploy',
-          v:
-            lastDeploy.result === 'ok' ? (
-              <span className={QUIET}>ok</span>
-            ) : (
-              <span className="text-danger-ink font-semibold">{lastDeploy.result}</span>
-            ),
-        },
-      ]
-    : []
-}
-
-/** What is deployed and how it gets there. A failure is the only coloured value. */
-export function DeploymentBoard({
-  app,
-  lastDeploy,
-  pullBroken,
-  build,
-  span,
-  withLastDeploy,
-}: {
-  app: AppRecord
-  /** Off when the Last deploy board beside it carries these rows. */
-  withLastDeploy: boolean
-  lastDeploy: Frame['lastDeploy']
-  pullBroken: Frame['pullBroken']
-  build: Extract<AppTabData, { kind: 'overview' }>['build']
-  span: 4 | 6
-}) {
-  return (
-    <Board
-      title="Deployment"
-      span={span}
-      aside={app.sourceMode === 'local' ? null : <RedeployButton name={app.name} />}
-    >
+    <Board title="Where it comes from" span={6} aside={<RedeployButton name={app.name} />}>
       <Facts
         list
         rows={[
           {
-            k: 'source',
-            v: app.sourceMode === 'local' ? 'local (hot reload)' : 'registry',
+            k: 'Image',
+            v: <code title={app.effectiveImage}>{app.effectiveImage}</code>,
           },
+          { k: 'Container', v: <code>app-{app.name}</code> },
           {
-            k: 'image',
-            v: (
-              <code title={app.effectiveImage} className="[overflow-wrap:anywhere]">
-                {shortImage(app.effectiveImage)}
-              </code>
-            ),
+            k: 'New versions',
+            v: app.deployEnable ? 'By themselves, after each build' : 'Held back',
           },
-          {
-            // A push is the real trigger — the box build starts the deploy
-            // unit itself — so an app is live in seconds; the timer is the
-            // safety net. "Every 2 min" alone had the operator believing the
-            // poll was the mechanism.
-            k: 'auto-deploy',
-            v: (
-              <span className={QUIET}>
-                {app.sourceMode === 'local' ? 'n/a, source is live' : 'on push · 2-min fallback'}
-              </span>
-            ),
-          },
-          ...(withLastDeploy ? lastDeployRows(lastDeploy) : []),
+          ...(lastDeploy === null
+            ? []
+            : [
+                {
+                  k: 'Runs',
+                  v: (
+                    <code title={lastDeploy.digest}>
+                      {lastDeploy.digest.replace('sha256:', '').slice(0, 12)}
+                    </code>
+                  ),
+                },
+                {
+                  k: 'The last time it was put live',
+                  v:
+                    lastDeploy.result === 'ok' ? (
+                      <span className={QUIET}>Went well</span>
+                    ) : (
+                      <span className="font-semibold text-danger-ink">{lastDeploy.result}</span>
+                    ),
+                },
+              ]),
+          ...(deployShot === null
+            ? []
+            : [
+                {
+                  k: 'Its page after that',
+                  v: (
+                    <span className={deployShot.ok ? QUIET : 'font-semibold text-danger-ink'}>
+                      {deployShot.ok ? 'Opened well' : 'Showed an error'}
+                      {deployShot.at !== null && (
+                        <>
+                          , <Ago at={deployShot.at} />
+                        </>
+                      )}
+                    </span>
+                  ),
+                },
+              ]),
           ...(pullBroken
             ? [
                 {
-                  k: 'pulls',
+                  k: 'Fetching',
                   v: (
-                    <span className="text-danger-ink font-semibold">
-                      failing, check the registry
-                    </span>
+                    <span className="font-semibold text-danger-ink">Fails: look at the images</span>
                   ),
                 },
               ]
             : []),
-          { k: 'container', v: <code>app-{app.name}</code> },
         ]}
       />
-      {/* What the last box build found in the repo. Nothing at all for an
-          app that has never built here. */}
-      {build !== null && (
-        <div className="border-hairline border-t pt-3">
-          <DetectionLine app={app.name} build={build} />
-        </div>
-      )}
     </Board>
   )
 }
@@ -211,21 +96,15 @@ export function WorkspaceBoard({
   repo,
   workspace,
   workspaceRoot,
-  span,
-  loneOnTablet,
 }: {
   repo: Frame['repo']
   workspace: Frame['workspace']
   workspaceRoot: Frame['workspaceRoot']
-  span: 4 | 6
-  /** The odd third board: on a tablet it fills the row rather than sit beside a gap. */
-  loneOnTablet?: boolean
 }) {
   return (
     <Board
-      title="Workspace"
-      span={span}
-      spanMd={loneOnTablet === true ? 12 : undefined}
+      title="The copy on this server"
+      span={6}
       aside={<CloneButton repo={repo} cloned={workspace !== null} />}
     >
       {workspace ? (
@@ -233,7 +112,7 @@ export function WorkspaceBoard({
           list
           rows={[
             {
-              k: 'repo',
+              k: 'Code',
               v: (
                 <a
                   href={`https://github.com/${repo}`}
@@ -246,13 +125,13 @@ export function WorkspaceBoard({
               ),
             },
             {
-              k: 'path',
+              k: 'Folder',
               v: (
                 <code className="[overflow-wrap:anywhere]">{`${workspaceRoot}/${workspace.name}`}</code>
               ),
             },
             {
-              k: 'checked out',
+              k: 'At',
               v: (
                 <code className="[overflow-wrap:anywhere]">
                   {workspace.branch ?? DASH} @ {workspace.head ?? DASH}
@@ -260,20 +139,20 @@ export function WorkspaceBoard({
               ),
             },
             {
-              k: 'tree',
+              k: 'Changes not saved',
               v: workspace.dirty ? (
-                <span className="text-warning-ink font-semibold">uncommitted changes</span>
+                <span className="text-warning-ink font-semibold">Yes</span>
               ) : (
-                <span className={QUIET}>clean</span>
+                <span className={QUIET}>None</span>
               ),
             },
             {
-              k: 'vs origin',
+              k: 'Same as GitHub',
               v:
                 workspace.ahead === null || workspace.behind === null ? (
                   DASH
                 ) : workspace.ahead === 0 && workspace.behind === 0 ? (
-                  <span className={QUIET}>current</span>
+                  <span className={QUIET}>Yes</span>
                 ) : (
                   [
                     workspace.ahead > 0 ? `${String(workspace.ahead)} ahead` : null,
@@ -284,7 +163,7 @@ export function WorkspaceBoard({
                 ),
             },
             {
-              k: 'last sync',
+              k: 'Last looked',
               v: workspace.sync ? (
                 <span
                   className={
@@ -295,18 +174,18 @@ export function WorkspaceBoard({
                   {workspace.sync.result} · <Ago at={workspace.sync.at} />
                 </span>
               ) : (
-                'not yet'
+                'Not yet'
               ),
             },
           ]}
         />
       ) : (
         <p className={EMPTY}>
-          Not cloned on this box.{' '}
+          Not here yet.{' '}
           <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer">
             {repo}
           </a>{' '}
-          would land in <code>{workspaceRoot}</code> and stay current on its own.
+          would go to <code>{workspaceRoot}</code> and stay the same as GitHub by itself.
         </p>
       )}
     </Board>
@@ -314,10 +193,8 @@ export function WorkspaceBoard({
 }
 
 /**
- * Runs the app's deploy unit now rather than waiting for its 2-minute timer.
- * Same unit either way, so a redeploy that finds an unchanged digest is a
- * no-op — this is not a "restart" button. The host answers when the unit has
- * finished; a refusal (the timer's run is going) or a failure is shown here.
+ * Looks for a newer version now, not in two minutes. One that is already live stays as it is, so this
+ * is no restart.
  */
 function RedeployButton({ name }: { name: string }) {
   const router = useRouter()
@@ -331,7 +208,7 @@ function RedeployButton({ name }: { name: string }) {
     <span className="inline-flex items-center gap-2.5 text-note">
       {answer !== null && answer.outcome !== 'done' && (
         <span className="text-danger-ink" title={answer.detail || undefined}>
-          {answer.outcome === 'refused' ? answer.detail : 'the deploy failed'}
+          {answer.outcome === 'refused' ? answer.detail : 'It did not work'}
         </span>
       )}
       <Button
@@ -344,7 +221,7 @@ function RedeployButton({ name }: { name: string }) {
         }}
       >
         <RotateCwIcon aria-hidden="true" className={running ? 'animate-spin' : undefined} />
-        {running ? 'Deploying…' : 'Redeploy'}
+        {running ? 'Looking…' : 'Look for a new version'}
       </Button>
     </span>
   )

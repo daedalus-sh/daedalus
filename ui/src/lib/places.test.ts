@@ -34,7 +34,7 @@ describe('the map of the interface', () => {
       tabs: [{ id: 'music', label: 'Music' }, ...m.tabs],
     }))
     const labels = pagesOf(placeOf('media/music')[1], media).map((p) => p.label)
-    expect(labels[0]).toBe('Jellyfin')
+    expect(labels.slice(0, 2)).toEqual(['Media', 'Jellyfin'])
     expect(labels.at(-1)).toBe('Music')
   })
 

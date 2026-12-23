@@ -7,12 +7,24 @@ import { type BuildView, frameworkName, isOpenBuild } from '../../lib/build-disp
 import { cacheHitRatio } from '../../lib/build-facts'
 import { bytes, DASH, pct } from '../../lib/format'
 import { OutIcon } from '../out-icon'
+import { DetailRow } from '../service/detail'
 import { CAPTION, EMPTY } from '../tokens'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { BarList, Chip, Facts } from '../viz'
 import { docsUrl, LOG_TONE } from './boards'
 
-export function Detection({ build }: { build: BuildView }) {
+/** What the builder made of the repo: what it is, the tools it took, and its own remarks. */
+export function Found({ build }: { build: BuildView }) {
+  return (
+    <>
+      <Detection build={build} />
+      <Tools build={build} />
+      <RailpackSaid build={build} />
+    </>
+  )
+}
+
+function Detection({ build }: { build: BuildView }) {
   const d = build.detection
   if (d === null) {
     return (
@@ -36,29 +48,25 @@ export function Detection({ build }: { build: BuildView }) {
   const warnings = build.warnings
   return (
     <>
-      <Facts
-        rows={[
-          // Every provider, not only the one that won: a repo Railpack read as
-          // both a Node app and a static site is worth seeing as both.
-          { k: 'providers', v: d.providers.length === 0 ? DASH : d.providers.join(', ') },
-          { k: 'framework', v: d.framework === null ? DASH : frameworkName(d.framework) },
-          { k: 'Node', v: pin(d.node) },
-          { k: 'pnpm', v: pin(d.pnpm) },
-          { k: 'start', v: d.startCommand === null ? DASH : <code>{d.startCommand}</code> },
-          {
-            k: 'apt packages',
-            v: d.aptPackages.length === 0 ? 'none' : <code>{d.aptPackages.join(' ')}</code>,
-          },
-          {
-            // Names only. A value never leaves the host, and nothing on this
-            // page has ever held one.
-            k: 'build secrets',
-            v: d.secrets.length === 0 ? 'none' : <code>{d.secrets.join(' ')}</code>,
-          },
-          { k: 'Railpack', v: d.railpackVersion ?? DASH },
-          { k: 'served as', v: d.spa ? 'static single-page app' : 'server' },
-        ]}
-      />
+      {d.framework !== null && <DetailRow k="Framework">{frameworkName(d.framework)}</DetailRow>}
+      {/* Every kind it saw, not only the one that won. */}
+      <DetailRow k="Kind">
+        {d.providers.length === 0 ? DASH : d.providers.join(', ')}
+        {d.spa ? ', served as plain files' : ', served by its own server'}
+      </DetailRow>
+      <DetailRow k="Node">{pin(d.node)}</DetailRow>
+      <DetailRow k="Packages">{pin(d.pnpm)}</DetailRow>
+      <DetailRow k="Starts with">
+        {d.startCommand === null ? DASH : <code>{d.startCommand}</code>}
+      </DetailRow>
+      <DetailRow k="System packages">
+        {d.aptPackages.length === 0 ? 'None' : <code>{d.aptPackages.join(' ')}</code>}
+      </DetailRow>
+      {/* Names only. A value never leaves the host. */}
+      <DetailRow k="Secrets while building">
+        {d.secrets.length === 0 ? 'None' : <code>{d.secrets.join(' ')}</code>}
+      </DetailRow>
+      <DetailRow k="Railpack">{d.railpackVersion ?? DASH}</DetailRow>
       {/* Only when it failed: a successful prepare is what every other row on
           this card already says, and a green "succeeded" row would be noise. */}
       {!d.success && (
@@ -75,10 +83,7 @@ export function Detection({ build }: { build: BuildView }) {
         // Never "no warnings": this build was judged by nobody. Every row from
         // before the engine learned to compute them reads this way, and so
         // does one whose detection is not Railpack's at all.
-        <p className={CAPTION}>
-          No warnings were computed for this build — it predates the checks, so this is not a clean
-          bill of health.
-        </p>
+        <p className={CAPTION}>Nobody checked this build for warnings.</p>
       ) : warnings.length > 0 ? (
         <Alert variant="warning">
           <AlertTitle>
@@ -105,13 +110,13 @@ export function Detection({ build }: { build: BuildView }) {
  * look identical in a build log and mean entirely different things the next
  * time the image is rebuilt.
  */
-export function Tools({ build }: { build: BuildView }) {
+function Tools({ build }: { build: BuildView }) {
   const packages = build.detection?.packages ?? []
   if (packages.length === 0) {
-    return <p className={EMPTY}>Railpack resolved no tools for this build.</p>
+    return null
   }
   return (
-    <ul className="m-0 list-none p-0">
+    <ul className="m-0 list-none border-border border-t p-0" aria-label="Tools">
       {packages.map((p) => (
         <li
           key={p.name}
@@ -212,20 +217,14 @@ export function ImageBoard({ build }: { build: BuildView }) {
  * this is the transcript, warnings and errors and the standing config-format
  * notice included, while the warnings list is the judgement made of it.
  */
-export function RailpackSaid({ build }: { build: BuildView }) {
+function RailpackSaid({ build }: { build: BuildView }) {
   const d = build.detection
   const spoken = d === null ? [] : railpackSpoke(d)
   if (spoken.length === 0) {
-    return (
-      <p className={EMPTY}>
-        {d === null
-          ? 'Railpack did not look at this build.'
-          : 'Railpack logged nothing above info level.'}
-      </p>
-    )
+    return null
   }
   return (
-    <ul className="m-0 list-none p-0">
+    <ul className="m-0 list-none border-border border-t p-0" aria-label="What it said">
       {spoken.map((l) => (
         <li
           key={`${l.level}:${l.message}`}

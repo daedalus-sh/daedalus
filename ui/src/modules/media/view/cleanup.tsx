@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { LogBoard } from '../../../components/logs'
 import { Changelog } from '../../../components/release-notes'
 import {
@@ -11,35 +10,27 @@ import {
 } from '../../../components/service-head'
 import { Board, BoardGrid, Chip, Measures } from '../../../components/viz'
 import { num } from '../../../lib/format'
+import { withOptions } from '../../../lib/modules/tabs'
 import type { MediaData } from '../data'
-import { EMPTY, FOOT, MONO, NOTE, PROV, PROVS, ServiceBar, tone, VERSION_SNAPSHOT } from './shared'
+import { EMPTY, FOOT, MONO, NOTE, PROV, PROVS, VERSION_SNAPSHOT } from './shared'
 
 /* ── Cleanup: Cleanuparr, Janitorr ────────────────────────────────────── */
 
 type Cleanup = Extract<MediaData, { tab: 'cleanup' }>
 
-export function CleanupView({ d }: { d: Cleanup }) {
-  const [which, setWhich] = useState<'cleanuparr' | 'janitorr'>('cleanuparr')
-
-  return (
-    <>
-      <ServiceBar
-        value={which}
-        onChange={setWhich}
-        options={[
-          { value: 'cleanuparr', label: 'Cleanuparr', dot: tone(d.cleanuparr.removed !== null) },
-          // Whether it has SPOKEN in the last day, not whether we know its
-          // version: the version comes from the image label, which is there
-          // whether or not the container ever runs. Janitorr announces its
-          // schedules hourly, so silence for a day is the signal.
-          { value: 'janitorr', label: 'Janitorr', dot: tone(d.janitorr.schedules.length > 0) },
-        ]}
-      />
-
-      {which === 'cleanuparr' ? <CleanuparrPage d={d} /> : <JanitorrPage d={d} />}
-    </>
-  )
-}
+export const CleanupView = withOptions<Cleanup>(
+  ({ data: d, option }) =>
+    option === 'janitorr' ? <JanitorrPage d={d} /> : <CleanuparrPage d={d} />,
+  [
+    {
+      value: 'cleanuparr',
+      label: 'Cleanuparr',
+      dot: (d) => d.cleanuparr.removed !== null,
+    },
+    // Whether it has spoken in the last day: Janitorr announces its schedules every hour.
+    { value: 'janitorr', label: 'Janitorr', dot: (d) => d.janitorr.schedules.length > 0 },
+  ],
+)
 
 function CleanuparrPage({ d }: { d: Cleanup }) {
   const { cleanuparr } = d

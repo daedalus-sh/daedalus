@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { EXPLAIN_FOLDED, ExplainToggle } from '../explain'
+import { useIn } from '../service/parts'
 
 /** The page's sections side by side. Twelve columns of the page's own column (`@container/page`), not
     of the window: a folded bar gives the same page more room. */
@@ -53,6 +54,8 @@ export function Section({
   style,
   children,
 }: SectionProps) {
+  // On a service's page a section is its own content, unless it says otherwise.
+  if (!useIn('own')) return null
   return (
     <section
       id={id}

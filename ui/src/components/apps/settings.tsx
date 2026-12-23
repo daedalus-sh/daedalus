@@ -1,295 +1,308 @@
+import type { ReactNode } from 'react'
 import type { AppPatch } from '../../lib/apps/replies'
 import { hostnameError } from '../../lib/hostname'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
-import { stageExposed } from '../../lib/stage'
-import { Segmented } from '../controls'
+import { type AppStage, stageExposed } from '../../lib/stage'
+import { AppIcon, Segmented } from '../controls'
 import { Slider, Toggle } from '../slider'
-import { FOOT } from '../tokens'
-import { Board, BoardGrid, Facts } from '../viz'
+import { CAPTION } from '../tokens'
+import { Section } from '../viz'
 import { BuildSettings } from './build-settings'
-import { RemovePanel, TextField } from './remove-panel'
+import { RemovePanel } from './remove-panel'
+import { SettingRow, TextRow } from './setting-row'
 import type { AppRecord, LoaderData } from './shared'
 
+type Edit = { app: AppRecord; readOnly: boolean; patch: (p: AppPatch) => void }
+
+/** An app's settings. Each change is saved at once and waits in the bar until it is applied. */
 export function Settings({
   app,
   readOnly,
   patch,
   takenHostnames,
   reservedLabels,
-}: {
-  app: AppRecord
-  readOnly: boolean
-  patch: (p: AppPatch) => void
+}: Edit & {
   takenHostnames: NonNullable<LoaderData>['takenHostnames']
   reservedLabels: NonNullable<LoaderData>['reservedLabels']
 }) {
   const site = useSite()
+  const edit: Edit = { app, readOnly, patch }
   return (
-    <BoardGrid>
-      <Board title="Platform" span={6}>
-        <Toggle
-          checked={app.postgres}
-          disabled={readOnly}
-          onChange={(v) => {
-            patch({ postgres: v })
-          }}
-          label="Postgres"
-          hint="Role + database on the shared cluster. Turning it off leaves the database in place."
-        />
-        <Toggle
-          checked={app.objectStorage}
-          disabled={readOnly}
-          onChange={(v) => {
-            patch({ objectStorage: v })
-          }}
-          label="Object storage"
-          hint="A private S3 bucket on the box’s Garage store, with its own key, injected as S3_*. Turning it off leaves the bucket and its objects in place."
-        />
-        <Toggle
-          checked={app.litellm}
-          disabled={readOnly}
-          onChange={(v) => {
-            patch({ litellm: v })
-          }}
-          label="LiteLLM gateway"
-          hint="Injects LITELLM_BASE_URL. Does not hand over the master key."
-        />
-        <Toggle
-          checked={app.prometheus}
-          disabled={readOnly}
-          onChange={(v) => {
-            patch({ prometheus: v })
-          }}
-          label="Prometheus scrape"
-          hint="Only turn on once the app actually serves /metrics. Otherwise it is a permanently-down target."
-        />
-        <Toggle
-          checked={app.mail}
-          disabled={readOnly}
-          onChange={(v) => {
-            patch({ mail: v })
-          }}
-          label="Mail relay"
-          hint="Injects SMTP_HOST, SMTP_PORT, SMTP_USER and MAIL_TO; SMTP_PASSWORD arrives in a rendered env file."
-        />
-        <Facts
-          list
-          rows={[
-            {
-              k: 'operator secrets',
-              v: app.operatorSecrets ? (
-                <code>{app.name}-env.sops</code>
-              ) : (
-                <span className="text-subdued">none</span>
-              ),
-            },
-          ]}
-        />
-        <p className={FOOT}>
-          Secrets have no switch because the file is the switch: a tracked{' '}
-          <code>site/vault/apps/{app.name}-env.sops</code> is loaded into the container, and nothing
-          else decides it. The <b>Secrets</b> tab writes it, and the next rebuild injects it. A
-          value that is not secret belongs on <b>Variables</b>, where it can be read and edited.
-        </p>
-      </Board>
+    <div className="flex flex-col gap-11">
+      <Section title="Name and picture">
+        <div>
+          <TextRow
+            name="What it is"
+            help="One line, under its name"
+            value={app.description}
+            disabled={readOnly}
+            onSave={(v) => patch({ description: v })}
+          />
+          {/* The app publishes its own picture; a field here could only disagree with it. */}
+          <SettingRow name="Picture" help="The one the app itself shows in a browser tab">
+            <AppIcon name={app.name} hasIcon={app.hasIcon} size={40} />
+          </SettingRow>
+        </div>
+      </Section>
 
-      {/* Rows of matched height: the two long panels (switches, limits) side
-          by side, then the three short forms in thirds. */}
-      <Board title="Resource limits" span={6}>
+      <Section title="Reach">
+        <div>
+          <TextRow
+            name="Address"
+            help={
+              app.hostname === null
+                ? `One name under ${site.baseDomain}`
+                : `Now ${app.effectiveHostname}. Empty goes back to ${app.name}.${site.baseDomain}`
+            }
+            value={app.hostname ?? ''}
+            placeholder={`${app.name}.${site.baseDomain}`}
+            disabled={readOnly}
+            wrong={(v) => hostnameError(site, v, takenHostnames, reservedLabels)}
+            onSave={(v) => patch({ hostname: v.trim() === '' ? null : v.trim().toLowerCase() })}
+          />
+          <WhoOpens {...edit} />
+        </div>
+      </Section>
+
+      <SignIn {...edit} />
+      <Uses {...edit} />
+      <Limits {...edit} />
+      <Updates {...edit} />
+
+      {/* An app that runs from its folder here is not built. */}
+      {!readOnly && app.sourceMode !== 'local' && <BuildSettings app={app} />}
+      {!readOnly && (
+        <RemovePanel name={app.name} postgres={app.postgres} objectStorage={app.objectStorage} />
+      )}
+    </div>
+  )
+}
+
+const OPENS: Record<AppStage, string> = {
+  live: 'Anyone on the internet who has the address',
+  lab: 'Only on your own network, or on a computer connected to it',
+  off: 'It runs, but has no address',
+}
+
+function WhoOpens({ app, readOnly, patch }: Edit) {
+  // The sign-in in front of it is made with the address: without one there is nothing to stand before.
+  const held = app.authMode === 'proxy'
+  return (
+    <SettingRow
+      name="Who can open it"
+      help={
+        held
+          ? `${OPENS[app.stage]}. To close it, first change how people sign in`
+          : OPENS[app.stage]
+      }
+    >
+      <Segmented
+        value={app.stage}
+        label="Who can open it"
+        disabled={readOnly}
+        onChange={(v) => patch({ stage: v })}
+        options={[
+          { value: 'live', label: 'Anyone' },
+          { value: 'lab', label: 'At home only' },
+          {
+            value: 'off',
+            label: 'Nobody',
+            disabled: held,
+            reason: 'Pocket ID stands before its address.',
+          },
+        ]}
+      />
+    </SettingRow>
+  )
+}
+
+const SIGNS: Record<AppRecord['authMode'], string> = {
+  none: 'Nothing asks who is there, but the app itself, if it does',
+  proxy: 'Pocket ID asks before the app opens. The app does not know who it is',
+  native: 'The app asks, Pocket ID answers. Each person has their own things in it',
+}
+
+function SignIn({ app, readOnly, patch }: Edit) {
+  const closed = !stageExposed(app.stage)
+  const why = closed
+    ? 'It needs an address first: choose who can open it.'
+    : !app.authHealthPath
+      ? 'It needs a page to check first, below.'
+      : undefined
+  return (
+    <Section title="Who can enter">
+      <div>
+        <SettingRow name="Signs in with" help={SIGNS[app.authMode]}>
+          <Segmented
+            value={app.authMode}
+            disabled={readOnly}
+            label="Signs in with"
+            onChange={(v) => patch({ authMode: v })}
+            options={[
+              { value: 'none', label: 'Nothing' },
+              {
+                value: 'proxy',
+                label: 'Pocket ID, before it',
+                disabled: why !== undefined,
+                reason: why,
+              },
+              { value: 'native', label: 'Pocket ID, in the app' },
+            ]}
+          />
+          {why !== undefined && app.authMode !== 'proxy' && (
+            <p className="mt-1.5 mb-0 text-muted-foreground text-ui">
+              Pocket ID before it: {why.charAt(0).toLowerCase() + why.slice(1)}
+            </p>
+          )}
+        </SettingRow>
+        <TextRow
+          name="Page to check"
+          help="A page that opens without signing in. It is asked every minute to see that the app answers"
+          value={app.authHealthPath ?? ''}
+          placeholder="/api/healthz"
+          disabled={readOnly}
+          onSave={(v) => patch({ authHealthPath: v.trim() === '' ? null : v.trim() })}
+        />
+        {app.authMode === 'native' && (
+          <SettingRow
+            name="Known to Pocket ID as"
+            help="Made by itself, with its secret. The app comes back to this address after a sign-in"
+          >
+            <span className="flex flex-col items-end text-muted-foreground text-ui">
+              <code>{app.name}</code>
+              <code title={`https://${app.effectiveHostname}/api/auth/callback/pocket-id`}>
+                /api/auth/callback/pocket-id
+              </code>
+            </span>
+          </SettingRow>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function Uses({ app, readOnly, patch }: Edit) {
+  const row = (
+    key: 'postgres' | 'objectStorage' | 'litellm' | 'prometheus' | 'mail',
+    label: string,
+    hint: string,
+  ): ReactNode => (
+    <Toggle
+      checked={app[key]}
+      disabled={readOnly}
+      onChange={(v) => patch({ [key]: v })}
+      label={label}
+      hint={hint}
+    />
+  )
+  return (
+    <Section title="What it can use">
+      <div>
+        {row('postgres', 'Database', 'A database of its own. Off keeps what is in it')}
+        {row('objectStorage', 'Files', 'Room for uploads, as S3_*. Off keeps the files')}
+        {row(
+          'litellm',
+          'AI',
+          'The models of your home, at LITELLM_BASE_URL. The key is a secret you add',
+        )}
+        {row('mail', 'Mail', 'Sends mail to you, with SMTP_* and MAIL_TO')}
+        {row(
+          'prometheus',
+          'Its own numbers',
+          'Reads /metrics from it. Only when the app has that page',
+        )}
+        <SettingRow
+          name="Secrets"
+          help="Passwords and keys, on their own page. What is not secret is a variable"
+        >
+          <span className="text-muted-foreground">
+            {app.operatorSecrets ? <code>{app.name}-env.sops</code> : 'None'}
+          </span>
+        </SettingRow>
+        <SettingRow
+          name="Goes out through"
+          help="An app goes out through a VPN when it is written into the setup"
+        >
+          <span className="text-muted-foreground">
+            {app.egressContainer === null ? 'Your own connection' : app.egressContainer}
+          </span>
+        </SettingRow>
+      </div>
+    </Section>
+  )
+}
+
+function Limits({ app, readOnly, patch }: Edit) {
+  const small = (v: ReactNode, unit: string) => (
+    <>
+      {v} <small>{unit}</small>
+    </>
+  )
+  return (
+    <Section title="How much it may use">
+      <div>
         <Slider
-          label="CPU"
-          hint="cores the container may burn"
+          label="Processor"
+          hint="Slower past it, never stopped"
           value={app.limitCpus}
           min={0.25}
           max={8}
           step={0.25}
           disabled={readOnly}
-          format={(v) => (
-            <>
-              {v} <small>{v === 1 ? 'core' : 'cores'}</small>
-            </>
-          )}
-          onChange={(v) => {
-            patch({ limitCpus: v })
-          }}
+          format={(v) => small(v, v === 1 ? 'core' : 'cores')}
+          onChange={(v) => patch({ limitCpus: v })}
         />
         <Slider
           label="Memory"
-          hint="resident cap: pages spill to zram past it, OOM kill at twice it"
+          hint="Slower past it, stopped at twice it"
           value={app.limitMemoryMb}
           min={128}
           max={4096}
           step={128}
           disabled={readOnly}
-          format={(v) => (
-            <>
-              {v} <small>MB</small>
-            </>
-          )}
-          onChange={(v) => {
-            patch({ limitMemoryMb: v })
-          }}
+          format={(v) => small(v, 'MB')}
+          onChange={(v) => patch({ limitMemoryMb: v })}
         />
         <Slider
           label="Processes"
-          hint="max processes + threads (fork-bomb guard)"
+          hint="Programs and threads at once"
           value={app.limitPids}
           min={64}
           max={2048}
           step={64}
           disabled={readOnly}
           format={(v) => v}
-          onChange={(v) => {
-            patch({ limitPids: v })
-          }}
+          onChange={(v) => patch({ limitPids: v })}
         />
-        <p className={FOOT}>
-          Enforced by cgroup v2, and only because systemd delegates <code>cpu io memory pids</code>{' '}
-          down to <code>user@1000.service</code>. Without that, podman would accept the flags and
-          the kernel would ignore them. CPU throttles rather than kills. Memory is the resident cap:
-          pages past it spill to zram and the OOM kill lands at twice it, because podman writes{' '}
-          <code>--memory-swap</code> through verbatim instead of subtracting. Takes effect on the
-          next Apply, which restarts the container.
-        </p>
-      </Board>
+      </div>
+      <p className={CAPTION}>A new limit restarts the app when you apply it.</p>
+    </Section>
+  )
+}
 
-      <Board title="Routing" span={4}>
-        <TextField
-          label="Hostname"
-          value={app.hostname ?? ''}
-          placeholder={`${app.name}.${site.baseDomain}`}
-          disabled={readOnly}
-          validate={(v) => hostnameError(site, v, takenHostnames, reservedLabels)}
-          hint={
-            <>
-              Empty uses the default. Must be one level under <code>{site.baseDomain}</code>, the
-              only domain here with a wildcard certificate, a Cloudflare tunnel and DNS.
-            </>
-          }
-          onSave={(v) => {
-            patch({ hostname: v.trim() === '' ? null : v.trim().toLowerCase() })
-          }}
-        />
-        <Facts list rows={[{ k: 'published at', v: <code>{app.effectiveHostname}</code> }]} />
-        <p className={FOOT}>
-          Renaming moves the traefik router, the pi-hole record, the gatus probe, the Cloudflare
-          route and <code>AUTH_URL</code>. The container, the database, the sops file and the GitHub
-          repo stay keyed by <code>{app.name}</code>. An SSO app cannot complete a login for the
-          moment between the rebuild and Pocket ID picking up the new redirect URI.
-        </p>
-      </Board>
-
-      <Board title="Presentation" span={4}>
-        <TextField
-          label="Description"
-          value={app.description}
-          disabled={readOnly}
-          onSave={(v) => {
-            patch({ description: v })
-          }}
-        />
-        {/* No icon field: the app publishes one and daedalus reads it. See
-            host/app-icon.ts — a column here could only ever agree or
-            disagree with what the browser tab already shows. */}
-        <TextField
-          label="Image override"
-          value={app.image ?? ''}
-          placeholder={defaultImage(site, app.name)}
-          disabled={readOnly || app.sourceMode === 'local'}
-          onSave={(v) => {
-            patch({ image: v.trim() === '' ? null : v.trim() })
-          }}
-        />
-        {/* Beside the image override on purpose: the two are one workflow.
-            A freeze without a pin only stops FUTURE digests — the current
-            `:latest` re-resolves on any container recreate — so holding a
-            known-good build means both. */}
+function Updates({ app, readOnly, patch }: Edit) {
+  const site = useSite()
+  const local = app.sourceMode === 'local'
+  return (
+    <Section title="New builds">
+      <div>
         <Toggle
           checked={app.deployEnable}
-          disabled={readOnly || app.sourceMode === 'local'}
-          onChange={(v) => {
-            patch({ deployEnable: v })
-          }}
-          label="Auto-deploy"
-          hint="Poll the registry every 2 min and redeploy when the digest moves. Off freezes the app: the timer stops and the Redeploy button is refused host-side. Pair with a digest-pinned image override to hold a known-good build."
+          disabled={readOnly || local}
+          onChange={(v) => patch({ deployEnable: v })}
+          label="Go live by themselves"
+          hint="Off keeps the build that is live now. Name its image below too, or a restart takes the newest"
         />
-      </Board>
-
-      <Board title="Single sign-on" span={4}>
-        <Segmented
-          value={app.authMode}
-          disabled={readOnly}
-          label="Single sign-on mode"
-          onChange={(v) => {
-            patch({ authMode: v })
-          }}
-          options={[
-            { value: 'none', label: 'None' },
-            {
-              value: 'proxy',
-              label: 'Forward-auth',
-              // Both are nix assertions (the ingress one in
-              // nix/modules/apps/apps.nix, the health path in
-              // platform/publishing.nix). Greyed out with the reason rather
-              // than accepted and failed mid-Apply.
-              disabled: !stageExposed(app.stage) || !app.authHealthPath,
-              reason: !stageExposed(app.stage)
-                ? 'Nothing to gate: the middleware is generated from the ingress, and this app is not exposed.'
-                : !app.authHealthPath
-                  ? 'Set a health path first. It is the unauthenticated path the gate lets through, so the probe tests the app instead of the login redirect.'
-                  : undefined,
-            },
-            { value: 'native', label: 'App is the client' },
-          ]}
+        <TextRow
+          name="Image"
+          help="Empty is the newest build. A name with its sha256 holds one build"
+          value={app.image ?? ''}
+          placeholder={defaultImage(site, app.name)}
+          disabled={readOnly || local}
+          onSave={(v) => patch({ image: v.trim() === '' ? null : v.trim() })}
         />
-        <p className={FOOT}>
-          {app.authMode === 'none'
-            ? 'No SSO. Whatever login the app ships is the only one — for an app with its own accounts that means its own password form.'
-            : app.authMode === 'proxy'
-              ? 'traefik gates the router; the app never learns there is an IdP. For apps with no user model of their own.'
-              : 'The app is the OIDC client: it gets OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_REDIRECT_URI, OIDC_PROVIDER_ID, OIDC_PROVIDER_NAME and OIDC_SCOPES, plus OIDC_CLIENT_SECRET from a rendered file. For apps with accounts of their own, which is what keeps per-user data isolated.'}
-        </p>
-        <TextField
-          label="Health path"
-          value={app.authHealthPath ?? ''}
-          placeholder="/api/healthz"
-          disabled={readOnly}
-          hint="Unauthenticated path the app itself serves. Required for forward-auth; also what gatus probes."
-          onSave={(v) => {
-            patch({ authHealthPath: v.trim() === '' ? null : v.trim() })
-          }}
-        />
-        <Facts
-          list
-          rows={[
-            { k: 'client id', v: <code>{app.name}</code> },
-            {
-              k: 'redirect uri',
-              v: (
-                <code title={`https://${app.effectiveHostname}/api/auth/callback/pocket-id`}>
-                  /api/auth/callback/pocket-id
-                </code>
-              ),
-            },
-          ]}
-        />
-        <p className={FOOT}>
-          The client is declared, not clicked: this materializes{' '}
-          <code>fleet.ssoClients.{app.name}</code>, and a oneshot creates it at the IdP on the next
-          Apply. Its secret is generated on the box the first time the client is declared, so there
-          is nothing to author and nothing to paste back. Egress is not editable here at all:
-          routing an app through a VPN needs a gluetun instance to exist first, and that is a stack
-          of its own.
-        </p>
-      </Board>
-
-      {/* Local-source apps run their working tree: nothing is built. */}
-      {!readOnly && app.sourceMode !== 'local' && <BuildSettings app={app} />}
-
-      {!readOnly && (
-        <RemovePanel name={app.name} postgres={app.postgres} objectStorage={app.objectStorage} />
-      )}
-    </BoardGrid>
+      </div>
+    </Section>
   )
 }

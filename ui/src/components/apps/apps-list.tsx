@@ -12,7 +12,8 @@ import { type AppState, Segmented, StateDot } from '../controls'
 import { SECTION_NOTE, SECTION_TITLE, TABLE, TableGroup } from '../table'
 import { Input } from '../ui/input'
 import { Picker } from '../ui/picker'
-import { AppRow, AppTableHead, ExternalRow, PLATFORM_ICONS, SiteTableHead } from './app-card'
+import { AppRow, AppTableHead, ExternalRow, SiteTableHead } from './app-card'
+import { PLATFORM_ICONS } from './platform-icons'
 
 type ListData = Awaited<ReturnType<typeof fetchApps>>
 export type Row = ListData['apps'][number]

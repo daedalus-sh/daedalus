@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { LogNeighbour } from '../../../components/logs'
 import { OutIcon } from '../../../components/out-icon'
+import { usePart } from '../../../components/service/parts'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection as HouseTableSection } from '../../../components/table-section'
 import { EMPTY } from '../../../components/tokens'
@@ -131,9 +132,10 @@ export function HealthLine({
   checks: readonly unknown[]
   reachable: boolean
 }) {
-  if (reachable && checks.length > 0) return null
+  const part = usePart()
+  if ((reachable && checks.length > 0) || (part !== 'all' && part !== 'health')) return null
   return (
-    <p className={HEALTH_LINE}>
+    <p className={part === 'all' ? HEALTH_LINE : 'mt-3 mb-0 text-muted-foreground'}>
       {reachable
         ? 'Health checks: no warnings. Every check this service runs is passing.'
         : 'Health checks: could not ask.'}

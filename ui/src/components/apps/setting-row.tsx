@@ -1,0 +1,88 @@
+import { type ReactNode, useId, useState } from 'react'
+import { Input } from '../ui/input'
+
+export const SETTING_ROW =
+  'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-border border-b py-2.5 last:border-b-0 @max-[34rem]/board:grid-cols-1'
+
+/** One setting: its name and what it does at the left, its control at the right. */
+export function SettingRow({
+  name,
+  help,
+  children,
+  id,
+}: {
+  name: string
+  help?: ReactNode
+  children: ReactNode
+  /** The control the name is a label of. */
+  id?: string
+}) {
+  return (
+    <div className={SETTING_ROW}>
+      <div className="min-w-0">
+        {id === undefined ? (
+          <span className="font-semibold text-body">{name}</span>
+        ) : (
+          <label htmlFor={id} className="font-semibold text-body">
+            {name}
+          </label>
+        )}
+        {help !== undefined && (
+          <p className="m-0 max-w-[34rem] text-muted-foreground text-ui">{help}</p>
+        )}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+/** Words to type. Saved on Enter or when the field is left; Escape takes them back. */
+export function TextRow({
+  name,
+  help,
+  value,
+  placeholder,
+  disabled,
+  wrong,
+  onSave,
+}: {
+  name: string
+  help?: ReactNode
+  value: string
+  placeholder?: string
+  disabled?: boolean
+  /** Why what is typed cannot be saved. */
+  wrong?: (v: string) => string | null
+  onSave: (v: string) => void
+}) {
+  const id = useId()
+  const [draft, setDraft] = useState(value)
+  const no = wrong?.(draft) ?? null
+  return (
+    <SettingRow name={name} help={help} id={id}>
+      <Input
+        id={id}
+        className="w-[280px] @max-[34rem]/board:w-full"
+        value={draft}
+        placeholder={placeholder}
+        disabled={disabled}
+        spellCheck={false}
+        aria-invalid={no !== null}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          // What is wrong stays in the field, to be corrected.
+          if (no === null && draft !== value) onSave(draft)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setDraft(value)
+        }}
+      />
+      {no !== null && (
+        <p role="alert" className="mt-1.5 mb-0 max-w-[280px] text-danger-ink text-ui">
+          {no}
+        </p>
+      )}
+    </SettingRow>
+  )
+}

@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { cn } from '../lib/cn'
 import type { VersionGap } from '../lib/dashboard/github'
 import type { ImageFreshness, RunningVersion } from '../lib/dashboard/images'
 import { DASH } from '../lib/format'
@@ -7,8 +8,9 @@ import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
 import { InfoHint } from './hint'
 import { IconTile } from './icon-tile'
+import { In, InHero, usePart } from './service/parts'
 import { Button } from './ui/button'
-import { Chip } from './viz'
+import { Chip, Section } from './viz'
 
 // The header a page gets when its subject is one identifiable SERVICE.
 //
@@ -60,6 +62,28 @@ export function ServiceHead({
   lede: ReactNode
   actions?: ReactNode
 }) {
+  const part = usePart()
+  // On a service's page the hero names it; what is left of this head goes to the part it is about.
+  if (part === 'own') return actions === undefined ? null : <InHero>{actions}</InHero>
+  if (part === 'logs') return null
+  if (part === 'health')
+    return (
+      <In part="health">
+        <Section title="About" className="mt-11">
+          <p className="m-0 max-w-[44rem] text-muted-foreground">{lede}</p>
+        </Section>
+      </In>
+    )
+  if (part === 'changed')
+    return (
+      <p className="m-0 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-state">
+        <span className="tabular-nums [overflow-wrap:anywhere]">{version ?? DASH}</span>
+        {verdict !== undefined && <VersionCompare verdict={verdict} rows={compare ?? []} />}
+        {versionNote !== undefined && (
+          <span className="text-muted-foreground text-ui">{versionNote}</span>
+        )}
+      </p>
+    )
   return (
     <div className={SVC_HEAD}>
       <IconTile src={logo} size={48} />
@@ -276,6 +300,8 @@ export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
  */
 export function Open({ name, host }: { name: string; host: string }) {
   const site = useSite()
+  // The hero has it already.
+  if (usePart() !== 'all') return null
   return (
     // Outline, not the filled primary: leaving for another app is not a
     // mutation, and a page keeps its one filled button for the one that is.
@@ -290,10 +316,17 @@ export function Open({ name, host }: { name: string; host: string }) {
 
 /** A row of related links, for the ones worth one click but not a button. */
 export function LinkRow({ links }: { links: { label: string; href: string }[] }) {
+  const part = usePart()
+  if (part !== 'all' && part !== 'own') return null
   return (
     // Indented past the logo so the row hangs under the header's text column
     // rather than under its artwork.
-    <p className="-mt-8 mb-11 ml-16 flex flex-wrap gap-x-5 gap-y-1 text-ui max-[44rem]:ml-0">
+    <p
+      className={cn(
+        'mb-11 flex flex-wrap gap-x-5 gap-y-1 text-ui',
+        part === 'all' && '-mt-8 ml-16 max-[44rem]:ml-0',
+      )}
+    >
       {links.map((l) => (
         <a
           key={l.href}

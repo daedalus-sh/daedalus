@@ -32,15 +32,14 @@ export function CancelBuildButton({ app, id }: { app: string; id: string }) {
       <Button
         type="button"
         variant="outline"
-        size="sm"
         disabled={busy}
-        title="Stops the host builder. The build ends as cancelled; nothing is published."
+        title="The build ends here and nothing is published."
         onClick={() => {
           if (armed) run()
           else setArmed(true)
         }}
       >
-        {busy ? 'Stopping…' : armed ? 'Yes, cancel' : 'Cancel build'}
+        {busy ? 'Stopping…' : armed ? 'Yes, stop it' : 'Stop'}
       </Button>
     </span>
   )
@@ -57,7 +56,7 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
   return (
     <span className="mt-2 inline-flex flex-wrap items-center gap-2.5 text-note">
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={run}>
-        {busy ? 'Sending…' : 'Retry report'}
+        {busy ? 'Sending…' : 'Tell GitHub again'}
       </Button>
       {error !== null && <span className="text-danger-ink">{error}</span>}
     </span>

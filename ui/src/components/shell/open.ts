@@ -20,9 +20,16 @@ import {
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { accessoryOf } from '../../lib/agent/accessory'
-import { type AppTab, appItems } from '../../lib/app-items'
+import {
+  type AppTab,
+  appItems,
+  isServiceTab,
+  SERVICE_ITEMS,
+  type ServiceTab,
+} from '../../lib/app-items'
+import { markOf } from '../../lib/marks'
 import type { ModuleManifest } from '../../lib/modules/manifest'
-import { itemsOf, type Page, PLACES, type Place, placeOf } from '../../lib/places'
+import { itemsOf, type Page, PLACES, type Place, placeOf, servicesOf } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { nodeTabsFor } from '../../modules/system/view/node'
 
@@ -41,6 +48,7 @@ export type At =
       vpn: boolean
       build?: string
     }
+  | { kind: 'service'; id: string; tab: ServiceTab }
   | { kind: 'machine'; id: string; name: string; os: string; tab: string }
 
 export type Row = {
@@ -57,8 +65,8 @@ export type Open = {
   place: Place
   thing: {
     name: string
-    /** An app's own picture, or an icon. */
-    face: { app: string; icon: boolean } | { icon: LucideIcon }
+    /** An app's own picture, a service's mark, or an icon. */
+    face: { app: string; icon: boolean } | { mark: string } | { icon: LucideIcon }
     to: NavigateOptions
     /** A place's own items stand under its row already named: no name needed when folded. */
     place: boolean
@@ -107,6 +115,12 @@ export const appTo = (name: string, tab: AppTab = 'overview'): NavigateOptions =
   search: { tab },
 })
 
+export const serviceTo = (id: string, tab?: ServiceTab): NavigateOptions => ({
+  to: '/services/$id',
+  params: { id },
+  search: tab === undefined || tab === 'overview' ? {} : { tab },
+})
+
 export const machineItems = (os: string) =>
   nodeTabsFor(os).map((t) => ({
     id: t.id,
@@ -150,6 +164,42 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
       up,
       title: at.sub ?? (first ? place.label : item.label),
       root: at.key === root.key && at.sub === undefined,
+    }
+  }
+  if (at.kind === 'service') {
+    const s = servicesOf(modules).find((x) => x.id === at.id)
+    const name = s?.name ?? at.id
+    const [place, item] = placeOf(`service:${at.id}`)
+    const root = at.tab === 'overview'
+    const group = itemsOf(place, modules).find((x) => x.item === item)?.pages[0]
+    const up: Up[] = [{ label: place.label, to: rootOf(place, modules).to }]
+    if (group !== undefined) up.push({ label: item.label, to: group.to })
+    if (!root) up.push({ label: name, to: serviceTo(at.id) })
+    const mark = markOf(at.id)
+    const items = SERVICE_ITEMS.filter(
+      (t) => s?.off !== true || t.id === 'overview' || t.id === 'settings',
+    )
+    return {
+      place,
+      thing: {
+        name,
+        face: mark === null ? { icon: item.icon } : { mark },
+        to: serviceTo(at.id),
+        place: false,
+        rows: items.map(
+          (t): Row => ({
+            id: t.id,
+            label: t.label,
+            icon: t.icon,
+            to: serviceTo(at.id, t.id),
+            on: t.id === at.tab,
+            pages: [],
+          }),
+        ),
+      },
+      up,
+      title: root ? name : (SERVICE_ITEMS.find((t) => t.id === at.tab)?.label ?? name),
+      root,
     }
   }
   const app = at.kind === 'app'
@@ -211,6 +261,12 @@ export function atOf(matches: readonly Match[]): At {
       return { kind: 'page', key: m.routeId }
     case '/apps/':
       return { kind: 'page', key: `apps:${search.tab ?? 'apps'}` }
+    case '/services/$id':
+      return {
+        kind: 'service',
+        id: params.id ?? '',
+        tab: isServiceTab(search.tab) ? search.tab : 'overview',
+      }
     case '/apps/new':
       return { kind: 'page', key: 'apps:apps', sub: 'Add an app' }
     case '/apps/offbox/$id': {

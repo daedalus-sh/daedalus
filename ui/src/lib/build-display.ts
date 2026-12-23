@@ -87,12 +87,7 @@ export type BuildView = BuildSummary & {
   log: { available: boolean; text: string; truncated: boolean; sizeBytes: number | null }
 }
 
-export type BuildCommit = {
-  message: string
-  author: string | null
-  authoredAt: string | null
-  htmlUrl: string | null
-}
+export type { BuildCommit } from '../host/controller/generated'
 
 /** Still moving: the page keeps asking while this is true. */
 export const isOpenBuild = (state: BuildState): boolean =>

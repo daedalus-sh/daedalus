@@ -1,0 +1,281 @@
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
+import { ArrowUpRightIcon } from 'lucide-react'
+import { type ReactNode, useMemo } from 'react'
+import { BoardsPlaceholder } from '../components/category-nav'
+import { GuardedAwait } from '../components/error'
+import { useVerdict } from '../components/home/reads'
+import { Face } from '../components/home/rows'
+import { IconTile } from '../components/icon-tile'
+import { ServiceLogs } from '../components/logs'
+import { ModuleBoards, type ModulePayload } from '../components/modules/boards'
+import { Inside, ThingHead } from '../components/place-head'
+import { Past, Versions } from '../components/service/changed'
+import { Health, MadeOf, useCopies, useRuns } from '../components/service/health'
+import { Hero } from '../components/service/hero'
+import { Picture, useScene } from '../components/service/now-picture'
+import { type Part, PartOf } from '../components/service/parts'
+import { ServiceForm } from '../components/service/settings'
+import type { At } from '../components/shell/open'
+import { Button } from '../components/ui/button'
+import type { DotState } from '../components/viz'
+import type { Owner, Run } from '../host/controller/generated'
+import { isServiceTab, type ServiceTab } from '../lib/app-items'
+import { known } from '../lib/known'
+import { markOf } from '../lib/marks'
+import type { ModuleSwitch } from '../lib/module-switch'
+import { moduleById } from '../lib/modules/registry'
+import { servicesOf } from '../lib/places'
+import type { Service } from '../lib/services'
+import type { UpdatesData } from '../modules/system/data/updates'
+import { fetchModuleBoards, fetchModuleSwitchFn } from '../server/modules'
+
+// The page of one service: what it is about, what changed, its health, its lines and its settings.
+// Its module draws all it knows once (components/service/parts.tsx); each page here shows a part.
+
+type Search = { tab?: ServiceTab }
+
+export const Route = createFileRoute('/services/$id')({
+  validateSearch: (s: Record<string, unknown>): Search =>
+    isServiceTab(s.tab) && s.tab !== 'overview' ? { tab: s.tab } : {},
+  loaderDeps: ({ search }) => ({ tab: search.tab ?? 'overview' }),
+  loader: async ({ params, deps, parentMatchPromise }) => {
+    const { loaderData } = await parentMatchPromise
+    const service = servicesOf(loaderData?.modules ?? []).find((s) => s.id === params.id)
+    if (service === undefined) throw notFound()
+    const [category = '', tab = ''] = service.page.split('/')
+    const [sw = null] = await known(`switch/${service.module}`, () =>
+      fetchModuleSwitchFn({ data: { ids: [service.module] } }),
+    )
+    return {
+      service,
+      sw,
+      boards:
+        deps.tab === 'settings' ? null : fetchModuleBoards({ data: { module: category, tab } }),
+      updates:
+        deps.tab === 'changed'
+          ? fetchModuleBoards({ data: { module: 'system', tab: 'updates' } })
+          : null,
+    }
+  },
+  component: ServicePage,
+  notFoundComponent: () => (
+    <ThingHead at={{ kind: 'service', id: '', tab: 'overview' }} title="Not found">
+      Nothing by that name runs here.
+    </ThingHead>
+  ),
+})
+
+const PART: Record<Exclude<ServiceTab, 'settings'>, Part> = {
+  overview: 'own',
+  changed: 'changed',
+  health: 'health',
+  logs: 'logs',
+}
+
+function ServicePage() {
+  const { service: s, sw, boards, updates } = Route.useLoaderData()
+  const { tab = 'overview' } = Route.useSearch()
+  const at: At = { kind: 'service', id: s.id, tab }
+  const owner: Owner = { kind: 'module', id: s.module, name: s.name }
+  const runs = useRuns()
+  const copies = useCopies()
+  const mine = useMemo(() => runs.value?.runs.filter((r) => isOf(r, s)) ?? null, [runs.value, s])
+  const containers = s.runs ?? sw?.containers ?? []
+  const web = sw === null ? [] : webOf(s, sw)
+  const key = `${s.id}/${tab}`
+
+  const own = boards !== null && tab !== 'settings' && (
+    <GuardedAwait resetKey={key} slot="boards" promise={boards} fallback={<Waits page={s.page} />}>
+      {(payload: ModulePayload) => (
+        <PartOf value={PART[tab]}>
+          <ModuleBoards payload={payload} option={s.option} fallback={<Waits page={s.page} />} />
+        </PartOf>
+      )}
+    </GuardedAwait>
+  )
+  if (tab === 'overview')
+    return (
+      <ServiceHero s={s} at={at} owner={owner} sw={sw} runs={mine}>
+        <Inside at={at} />
+        {own}
+      </ServiceHero>
+    )
+  if (tab === 'settings')
+    return (
+      <>
+        <ThingHead at={at} />
+        <Settings s={s} sw={sw} />
+      </>
+    )
+  if (tab === 'health')
+    return (
+      <>
+        <ThingHead at={at} />
+        <Health
+          key={s.id}
+          asked={{ probe: web[0]?.name ?? null, containers }}
+          runs={mine}
+          copies={
+            copies.value?.services.find(
+              (c) => c.owner.kind === 'module' && c.owner.id === s.module,
+            ) ?? null
+          }
+        >
+          {own}
+        </Health>
+      </>
+    )
+  if (tab === 'changed')
+    return (
+      <>
+        <ThingHead at={at} />
+        <div className="flex flex-col gap-11">
+          {updates !== null && (
+            <GuardedAwait resetKey={key} slot="versions" promise={updates} fallback={null}>
+              {(p: ModulePayload) => (
+                <Versions d={p.data as unknown as UpdatesData} containers={containers} />
+              )}
+            </GuardedAwait>
+          )}
+          <div className="empty:hidden">{own}</div>
+          <Past owner={owner} containers={s.runs ?? null} />
+        </div>
+      </>
+    )
+  return (
+    <>
+      <ThingHead at={at} />
+      {s.logs !== undefined && <ServiceLogs source={s.logs} title={`${s.name} logs`} />}
+      {own}
+      <OtherLogs runs={mine} />
+    </>
+  )
+}
+
+const isOf = (r: Run, s: Service): boolean =>
+  r.owner?.kind === 'module' &&
+  r.owner.id === s.module &&
+  (s.runs === undefined || s.runs.some((c) => (r.container ?? r.id).includes(c)))
+
+/** The addresses that are this service's own. */
+const webOf = (s: Service, sw: ModuleSwitch) =>
+  s.runs === undefined
+    ? sw.web
+    : sw.web.filter((w) => w.name === (s.web ?? s.id) || s.runs?.includes(w.name))
+
+function Waits({ page }: { page: string }) {
+  const [category = '', tab = ''] = page.split('/')
+  const spec = moduleById(category)
+  return spec === undefined ? null : (
+    <PartOf value="all">
+      <BoardsPlaceholder
+        spec={{ ...spec, tabs: spec.tabs.map((t) => ({ ...t, head: false })) }}
+        tab={tab}
+      />
+    </PartOf>
+  )
+}
+
+/** The lines of what its own view does not show. */
+function OtherLogs({ runs }: { runs: readonly Run[] | null }) {
+  const jobs = (runs ?? []).filter((r) => r.logs !== null)
+  if (jobs.length < 2) return null
+  return (
+    <div className="mt-11">
+      <MadeOf runs={jobs} />
+    </div>
+  )
+}
+
+function useHow(s: Service, sw: ModuleSwitch | null, runs: readonly Run[] | null) {
+  const { value } = useVerdict()
+  if (sw !== null && !sw.running) return { dot: 'off' as DotState, says: 'Off' }
+  const said = value?.services.find((v) => v.owner.kind === 'module' && v.owner.id === s.module)
+  if (said === undefined) return null
+  // Its module holds others too: their trouble is not its own.
+  const wrong = runs?.find(
+    (r) => r.state === 'failed' || r.state === 'restarting' || r.state === 'off',
+  )
+  if (s.runs !== undefined && said.status !== 'fine' && wrong === undefined)
+    return { dot: 'ok' as DotState, says: 'Running' }
+  if (said.status === 'fine') return { dot: 'ok' as DotState, says: 'Running' }
+  return { dot: (said.status === 'down' ? 'bad' : 'warn') as DotState, says: said.says }
+}
+
+function ServiceHero({
+  s,
+  at,
+  owner,
+  sw,
+  runs,
+  children,
+}: {
+  s: Service
+  at: At
+  owner: Owner
+  sw: ModuleSwitch | null
+  runs: readonly Run[] | null
+  children: ReactNode
+}) {
+  const state = useHow(s, sw, runs)
+  const scene = useScene(s.runs === undefined || s.id === 'jellyfin' ? owner : null)
+  const web = sw === null ? [] : webOf(s, sw)
+  const first = web[0]
+  const mark = markOf(s.id, s.logo)
+  const where = first === undefined ? null : first.public ? 'From anywhere' : 'At home only'
+  return (
+    <Hero
+      at={at}
+      face={
+        mark === null ? (
+          <Face owner={null} icon={ArrowUpRightIcon} size={60} />
+        ) : (
+          <IconTile src={mark} size={60} />
+        )
+      }
+      name={s.name}
+      line={s.line}
+      state={
+        state === null ? null : { ...state, says: [state.says, where].filter(Boolean).join(' · ') }
+      }
+      actions={
+        first !== undefined &&
+        sw?.running === true && (
+          <Button asChild>
+            <a href={`https://${first.hostname}`} target="_blank" rel="noreferrer">
+              Open <ArrowUpRightIcon />
+            </a>
+          </Button>
+        )
+      }
+      {...(scene === null || scene.picture === null
+        ? {}
+        : {
+            picture: (
+              <Picture src={scene.picture} name={scene.name} says={scene.says} done={scene.done} />
+            ),
+          })}
+    >
+      {children}
+    </Hero>
+  )
+}
+
+function Settings({ s, sw }: { s: Service; sw: ModuleSwitch | null }) {
+  const router = useRouter()
+  if (sw === null)
+    return (
+      <p className="m-0 text-muted-foreground">
+        It comes with the server itself, so there is nothing to set here.
+      </p>
+    )
+  return (
+    <ServiceForm
+      m={sw}
+      name={s.name}
+      web={webOf(s, sw)}
+      alone={s.runs === undefined}
+      onMoved={() => void router.invalidate()}
+    />
+  )
+}

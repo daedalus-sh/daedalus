@@ -34,7 +34,7 @@ export const views = defineViews<typeof manifest, Tabs, 'jellyfin' | 'calibre'>(
       ({ data, option }) => <DownloadersView d={data} option={option} />,
       DOWNLOADER_OPTIONS,
     ),
-    cleanup: ({ data }) => <CleanupView d={data} />,
+    cleanup: CleanupView,
   },
   ['jellyfin', 'calibre'],
 )

@@ -3,6 +3,7 @@
 import { Children, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
+import { useIn } from '../service/parts'
 import { Spark } from './charts'
 
 /** `StatStrip`'s row. Cells wrap, and share one base line in a row. */
@@ -15,6 +16,7 @@ export const STAT =
 
 /** The live readings at the top of a page. */
 export function StatStrip({ children }: { children: ReactNode }) {
+  if (!useIn('own')) return null
   return (
     <div className={STAT_STRIP} data-n={Children.toArray(children).length}>
       {children}

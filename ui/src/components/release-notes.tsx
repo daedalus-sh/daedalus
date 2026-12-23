@@ -16,6 +16,7 @@ import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import type { CommitGap, VersionGap } from '../lib/dashboard/github'
 import { OutIcon } from './out-icon'
+import { In } from './service/parts'
 import { EMPTY, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Board, Chip } from './viz'
 
@@ -187,66 +188,68 @@ export function Changelog({
   const unit = gap !== null ? 'to apply' : 'commits since this build'
 
   return (
-    <Board
-      title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
-      span={span}
-      aside={aside ?? <span className={NOTE}>github</span>}
-    >
-      {gap !== null ? (
-        <>
-          {/* The chain only when it says something the rows below do not: a
+    <In part="changed">
+      <Board
+        title={title ?? (behind === 0 ? 'Release notes' : `${String(behind)} ${unit}`)}
+        span={span}
+        aside={aside ?? <span className={NOTE}>github</span>}
+      >
+        {gap !== null ? (
+          <>
+            {/* The chain only when it says something the rows below do not: a
               step with no release row of its own. When every step IS a row,
               a chip and a row would name the same version twice. */}
-          {gap.behind.some((v) => !gap.releases.some((r) => r.version === v)) && (
-            <UpgradeChain behind={gap.behind} />
-          )}
-          <ReleaseNotes
-            releases={gap.releases}
-            running={gap.installed}
-            empty={gap.note ?? 'no published notes for this version'}
-          />
-        </>
-      ) : build === null || build.behind.length === 0 ? (
-        <p className={EMPTY}>
-          {build?.note ?? 'Nothing new on the branch since this image was built.'}
-        </p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {build.behind.map((c) => (
-            <li key={c.sha} className={COMMIT}>
-              {/* A commit of the configuration has no page to open: nothing
+            {gap.behind.some((v) => !gap.releases.some((r) => r.version === v)) && (
+              <UpgradeChain behind={gap.behind} />
+            )}
+            <ReleaseNotes
+              releases={gap.releases}
+              running={gap.installed}
+              empty={gap.note ?? 'no published notes for this version'}
+            />
+          </>
+        ) : build === null || build.behind.length === 0 ? (
+          <p className={EMPTY}>
+            {build?.note ?? 'Nothing new on the branch since this image was built.'}
+          </p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col p-0">
+            {build.behind.map((c) => (
+              <li key={c.sha} className={COMMIT}>
+                {/* A commit of the configuration has no page to open: nothing
                   here knows where (or whether) that repository is published. */}
-              {c.url === '' ? (
-                <span className={cn(MONO, 'text-muted-foreground')}>{c.sha}</span>
-              ) : (
-                <a
-                  className={cn(MONO, 'text-muted-foreground no-underline hover:text-foreground')}
-                  href={c.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {c.sha}
-                </a>
-              )}
-              <span className="truncate text-foreground max-[40rem]:col-span-2 max-[40rem]:row-start-2 max-[40rem]:whitespace-normal!">
-                {c.subject}
-              </span>
-              <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
-                {c.date}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {foot ?? (
-        <p className={FOOT}>
-          {gap !== null
-            ? behind === 0
-              ? 'What the running version shipped. Parsed from the project’s own GitHub releases and shortened; open one for the detail.'
-              : 'Everything between the running version and the newest release, oldest at the top. Parsed from the project’s own GitHub releases and shortened; open one for the detail, and the link inside goes to the full text.'
-            : 'Commits rather than releases, because this image tracks a branch instead of a tag, so this is what a re-pull would actually bring.'}
-        </p>
-      )}
-    </Board>
+                {c.url === '' ? (
+                  <span className={cn(MONO, 'text-muted-foreground')}>{c.sha}</span>
+                ) : (
+                  <a
+                    className={cn(MONO, 'text-muted-foreground no-underline hover:text-foreground')}
+                    href={c.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {c.sha}
+                  </a>
+                )}
+                <span className="truncate text-foreground max-[40rem]:col-span-2 max-[40rem]:row-start-2 max-[40rem]:whitespace-normal!">
+                  {c.subject}
+                </span>
+                <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
+                  {c.date}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {foot ?? (
+          <p className={FOOT}>
+            {gap !== null
+              ? behind === 0
+                ? 'What the running version shipped. Parsed from the project’s own GitHub releases and shortened; open one for the detail.'
+                : 'Everything between the running version and the newest release, oldest at the top. Parsed from the project’s own GitHub releases and shortened; open one for the detail, and the link inside goes to the full text.'
+              : 'Commits rather than releases, because this image tracks a branch instead of a tag, so this is what a re-pull would actually bring.'}
+          </p>
+        )}
+      </Board>
+    </In>
   )
 }

@@ -1,24 +1,25 @@
-import { type BuildCommit, type BuildView, reportFailureText, sha7 } from '../../lib/build-display'
+import { type BuildView, isOpenBuild, reportFailureText, sha7 } from '../../lib/build-display'
 import { isActiveBuildState } from '../../lib/builds'
 import type { BuildPageApp } from '../../lib/operation-types'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
-import { BuildNowButton, BuildStateChip, requesterLabel } from '../apps/builds'
+import { Ago } from '../ago'
+import { askedBy, buildDot, buildSays } from '../apps/build-words'
+import { BuildNowButton } from '../apps/builds'
+import { useCommit } from '../apps/commit-title'
 import { OutIcon } from '../out-icon'
 import { ThingHead } from '../place-head'
+import { Detail, Details } from '../service/detail'
 import type { At } from '../shell/open'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
-import { Board, BoardGrid } from '../viz'
+import { Dot } from '../viz'
 import { CancelBuildButton, RetryReportButton } from './actions'
-import { at, Checks, CommitBoard, LogBoard, PhasesBoard, ResultBoard } from './boards'
-import { Detection, ImageBoard, RailpackSaid, Tools } from './detection'
+import { BuildFacts, BuildLog, ImageRows, tookOf } from './boards'
+import { CommitSays } from './commit'
+import { Found, ImageBoard } from './detection'
+import { Steps } from './steps'
 import { useLiveBuild } from './use-live-build'
-
-// One build, as the build page draws it: the crumbs and head, the row of links
-// and buttons, the two alerts (the build failed; GitHub was not told), and the
-// boards. The route (routes/apps_.$name.builds.$id.tsx) loads the data and
-// mounts this keyed by the build's id.
 
 /** A build stands under its app's What changed. */
 export const buildAt = (name: string): At => ({
@@ -31,170 +32,132 @@ export const buildAt = (name: string): At => ({
   build: 'Build',
 })
 
-/** Two boards in one half-width column of the board grid. */
-const STACK =
-  'flex min-w-0 flex-col gap-11 [grid-column:span_6] @max-[47.5rem]/page:[grid-column:span_12]'
-
+/** One build: what it was of, how it went, what it made and what it wrote. */
 export function BuildDetail({
   name,
   app,
   initial,
-  commit,
 }: {
   name: string
   app: BuildPageApp | null
   initial: BuildView
-  commit: Promise<BuildCommit | null> | null
 }) {
   const site = useSite()
   const { build, open, now } = useLiveBuild(name, initial)
-  const repo = appRepo(site, name)
-  const commitUrl = `https://github.com/${repo}/commit/${build.sha}`
+  const commit = useCommit(name, build.sha)
+  const url = `https://github.com/${appRepo(site, name)}/commit/${build.sha}`
 
   return (
     <>
-      <BuildHead name={name} build={build} open={open} />
-      <BuildActions name={name} app={app} build={build} repo={repo} commitUrl={commitUrl} />
-      <BuildAlerts name={name} build={build} open={open} />
-
-      <BoardGrid>
-        <CommitBoard build={build} commit={commit} commitUrl={commitUrl} open={open} now={now} />
-        {/* The short boards stack beside the tall ones, the last taking the
-            slack, so each row has one bottom edge and no empty half. */}
-        <div className={STACK}>
-          <ResultBoard name={name} app={app} build={build} open={open} />
-          <PhasesBoard build={build} open={open} />
-        </div>
-
-        <Board title="Detection" span={12}>
-          <Detection build={build} />
-        </Board>
-
-        <Board title="Image" span={6}>
-          <ImageBoard build={build} />
-        </Board>
-
-        <div className={STACK}>
-          <Board title="Checks" span={12}>
-            <Checks build={build} />
-          </Board>
-          <Board title="Resolved tools" span={12}>
-            <Tools build={build} />
-          </Board>
-          <Board title="Railpack said" span={12}>
-            <RailpackSaid build={build} />
-          </Board>
-        </div>
-
-        <LogBoard build={build} open={open} />
-      </BoardGrid>
+      <ThingHead
+        at={buildAt(name)}
+        title={commit?.message.split('\n')[0] ?? `Commit ${sha7(build.sha)}`}
+        aside={<Actions name={name} app={app} build={build} />}
+      >
+        <State build={build} />
+      </ThingHead>
+      <div className="flex flex-col gap-11">
+        <Problems name={name} build={build} open={open} />
+        {commit != null && <CommitSays commit={commit} compare={url} />}
+        <Details>
+          <Detail title="Steps">
+            <Steps build={build} open={open} />
+          </Detail>
+          <Detail title="Facts">
+            <BuildFacts
+              name={name}
+              build={build}
+              commit={commit}
+              commitUrl={url}
+              took={tookOf(build, open, now)}
+            />
+          </Detail>
+          {build.digest !== null && (
+            <Detail title="What it made">
+              <ImageRows name={name} build={build} />
+              <ImageBoard build={build} />
+            </Detail>
+          )}
+          <Detail title="What the builder found">
+            <Found build={build} />
+          </Detail>
+        </Details>
+        <BuildLog build={build} open={open} />
+      </div>
     </>
   )
 }
 
-function BuildHead({ name, build, open }: { name: string; build: BuildView; open: boolean }) {
+function State({ build }: { build: BuildView }) {
+  const { deploy, state } = build
+  const says =
+    state === 'failed'
+      ? 'Failed, nothing changed for visitors'
+      : deploy.kind === 'deployed' && deploy.result === 'ok'
+        ? 'Built and put live'
+        : deploy.kind === 'waiting'
+          ? 'Built, going live'
+          : isOpenBuild(state) || state !== 'succeeded'
+            ? buildSays(state)
+            : 'Built, not put live'
   return (
-    <ThingHead
-      at={buildAt(name)}
-      title={
-        <>
-          Build <code className="font-mono">{sha7(build.sha)}</code>
-        </>
-      }
-      aside={
-        <span className="inline-flex items-baseline gap-2">
-          <BuildStateChip state={build.state} />
-          {open && build.phase !== '' && (
-            <span className="text-muted-foreground text-sm">{build.phase}</span>
-          )}
-        </span>
-      }
-    >
-      Asked for by {requesterLabel(build)} at {at(build.createdAt)}.
-      {build.publish === 'candidate' && ' A candidate: pushed, never deployed.'}
-    </ThingHead>
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Dot state={buildDot(state)} />
+      {says}
+      <span aria-hidden="true">·</span>
+      {askedBy(build)}, <Ago at={build.createdAt} />
+    </span>
   )
 }
 
-/** The links out to GitHub on the left; stop and build again on the right. */
-function BuildActions({
+function Actions({
   name,
   app,
   build,
-  repo,
-  commitUrl,
 }: {
   name: string
   app: BuildPageApp | null
   build: BuildView
-  repo: string
-  commitUrl: string
 }) {
-  const running = isActiveBuildState(build.state)
   const refusal =
     app === null
       ? 'No app by that name.'
       : !app.buildOnBox
-        ? 'Box builds are off for this app.'
+        ? 'Building here is off for this app.'
         : undefined
-
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-2">
-      <Button asChild variant="outline" size="sm">
-        <a href={commitUrl} target="_blank" rel="noreferrer">
-          Commit <OutIcon />
-        </a>
-      </Button>
-      {build.checkRunId !== null && (
-        <Button asChild variant="outline" size="sm">
-          <a
-            href={`https://github.com/${repo}/runs/${String(build.checkRunId)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Check run <OutIcon />
+    <>
+      {/* Only while something runs: a build in line has nothing to stop yet. */}
+      {isActiveBuildState(build.state) && <CancelBuildButton app={name} id={build.id} />}
+      <BuildNowButton
+        app={name}
+        label="Build it again"
+        disabled={refusal !== undefined}
+        reason={refusal ?? 'Builds the newest code, even if it was built before.'}
+      />
+      {app !== null && build.deploy.kind === 'deployed' && app.stage !== 'off' && (
+        <Button asChild variant="outline">
+          <a href={`https://${app.effectiveHostname}`} target="_blank" rel="noreferrer">
+            Open the app <OutIcon />
           </a>
         </Button>
       )}
-      {build.deploymentId !== null && (
-        <Button asChild variant="outline" size="sm">
-          <a href={`https://github.com/${repo}/deployments`} target="_blank" rel="noreferrer">
-            Deployment <OutIcon />
-          </a>
-        </Button>
-      )}
-      <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-2">
-        {/* Only while the host actually has it: a queued build has nothing
-            running to stop, and a finished one has nothing to stop at all. */}
-        {running && <CancelBuildButton app={name} id={build.id} />}
-        <BuildNowButton
-          app={name}
-          label="Build again"
-          disabled={refusal !== undefined}
-          reason={refusal ?? 'Builds the default branch’s tip, even if it has built before.'}
-        />
-      </span>
-    </div>
+    </>
   )
 }
 
-/** Why the build did not succeed, and whether GitHub has heard about it. */
-function BuildAlerts({ name, build, open }: { name: string; build: BuildView; open: boolean }) {
+/** Why it did not work, and whether GitHub has heard. */
+function Problems({ name, build, open }: { name: string; build: BuildView; open: boolean }) {
+  if (build.error === null && build.reportFailure === null) return null
   return (
-    <>
+    <div className="flex flex-col gap-3">
       {build.error !== null && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertTitle>
-            {build.state === 'failed' ? 'The build failed' : `The build is ${build.state}`}
-          </AlertTitle>
-          <AlertDescription>
-            <p className="m-0 font-mono text-ui [overflow-wrap:anywhere]">{build.error}</p>
-          </AlertDescription>
-        </Alert>
+        <pre className="m-0 max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-raised p-4 font-mono text-danger-ink text-ui [overflow-wrap:anywhere]">
+          {build.error}
+        </pre>
       )}
-
       {build.reportFailure !== null && (
-        <Alert variant="warning" className="mb-4">
+        <Alert variant="warning">
           <AlertTitle>
             {open ? 'GitHub has not heard about this build' : 'GitHub has not heard how it ended'}
           </AlertTitle>
@@ -204,6 +167,6 @@ function BuildAlerts({ name, build, open }: { name: string; build: BuildView; op
           </AlertDescription>
         </Alert>
       )}
-    </>
+    </div>
   )
 }

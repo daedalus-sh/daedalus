@@ -11,19 +11,17 @@ import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { setBuildSettingsFn } from '../../server/builds'
 import { Segmented } from '../controls'
+import { OutIcon } from '../out-icon'
 import { Toggle } from '../slider'
-import { FOOT, INPUT_MONO } from '../tokens'
+import { CAPTION, INPUT_MONO } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
-import { Board, Facts } from '../viz'
+import { Section } from '../viz'
+import { SettingRow } from './setting-row'
 import type { AppRecord } from './shared'
 
-// Apps › <name> › Server › Builds. These save on their own server function,
-// not saveApp: the columns are engine-only, so a change here is live at once
-// and never waits for, or shows up in, an Apply.
-
-const FIELD_LABEL = 'text-note text-muted-foreground'
+// Saved on their own: they count at once and wait for no Apply.
 
 export function BuildSettings({ app }: { app: AppRecord }) {
   const repo = appRepo(useSite(), app.name)
@@ -36,107 +34,85 @@ export function BuildSettings({ app }: { app: AppRecord }) {
   }
 
   return (
-    <Board title="Builds" span={12}>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-4 max-[50rem]:grid-cols-[minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Toggle
-            checked={app.buildOnBox}
-            disabled={saving || nameRefusal !== null}
-            onChange={(v) => {
-              save({ buildOnBox: v })
-            }}
-            label="Build on this box"
-            hint={
-              nameRefusal ??
-              'Pushes to the repo’s default branch build here, and Build now works. Nothing in the repo needs a workflow file: the box takes the push webhook itself.'
-            }
-          />
-          <div className="flex flex-col gap-1.5">
-            <span className={FIELD_LABEL}>Strategy</span>
-            <Segmented<BuildStrategy>
-              value={app.buildStrategy as BuildStrategy}
-              disabled={saving}
-              label="Build strategy"
-              onChange={(v) => {
-                save({ buildStrategy: v })
-              }}
-              options={[
-                { value: 'auto', label: 'Auto' },
-                { value: 'railpack', label: 'Railpack' },
-                { value: 'dockerfile', label: 'Dockerfile' },
-              ]}
-            />
-            <p className={FOOT}>
-              Auto uses Railpack when the repo has a railpack.json, else its Dockerfile when it has
-              one, else Railpack.
-            </p>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className={FIELD_LABEL}>Publish</span>
-            <Segmented<BuildPublish>
-              value={app.buildPublish as BuildPublish}
-              disabled={saving}
-              label="Publish mode"
-              onChange={(v) => {
-                save({ buildPublish: v })
-              }}
-              options={[
-                { value: 'live', label: 'Live' },
-                { value: 'candidate', label: 'Candidate' },
-              ]}
-            />
-            <p className={FOOT}>
-              {app.buildPublish === 'candidate'
-                ? 'Pushed as candidate-<sha> and never deployed. For comparing a box build with the image the app runs today.'
-                : 'Pushed as sha-<sha> and latest, and deployed like any other push to the registry.'}
-            </p>
-          </div>
-          <Facts
-            list
-            rows={[
-              {
-                k: 'repository',
-                v:
-                  app.githubRepoId === null ? (
-                    <span className="text-subdued">not linked yet</span>
-                  ) : (
-                    <span>
-                      <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer">
-                        {repo}
-                      </a>{' '}
-                      <span className="font-mono text-note text-muted-foreground">
-                        #{app.githubRepoId}
-                      </span>
-                    </span>
-                  ),
-              },
+    <Section title="How it is built">
+      <div>
+        <Toggle
+          checked={app.buildOnBox}
+          disabled={saving || nameRefusal !== null}
+          onChange={(v) => save({ buildOnBox: v })}
+          label="Built here"
+          hint={nameRefusal ?? 'Every push to its main branch is built on this server'}
+        />
+        <SettingRow
+          name="With"
+          help="By itself: a railpack.json, else its Dockerfile, else Railpack finds out"
+        >
+          <Segmented<BuildStrategy>
+            value={app.buildStrategy as BuildStrategy}
+            disabled={saving}
+            label="Built with"
+            onChange={(v) => save({ buildStrategy: v })}
+            options={[
+              { value: 'auto', label: 'By itself' },
+              { value: 'railpack', label: 'Railpack' },
+              { value: 'dockerfile', label: 'Dockerfile' },
             ]}
           />
-          {app.githubRepoId === null && (
-            <p className={FOOT}>
-              An app is linked to the repository of the same name the installed App can see. Build
-              now or the next push links it; the hourly sweep tries too.
-            </p>
-          )}
-          {error !== null && (
-            <p role="alert" className="m-0 text-note text-danger-ink">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <EnvMapEditor
-            title="Railpack switches"
-            value={app.railpackEnv}
-            keyPlaceholder="RAILPACK_PRUNE_DEPS"
-            help={`The Railpack switches this box passes on: ${RAILPACK_KNOB_NAMES.join(', ')}. Start, build and install commands are not switches here: they belong in the repo’s railpack.json, where they are reviewed with the code. Ignored when the build uses the Dockerfile.`}
-            busy={saving}
-            onSave={(v) => save({ railpackEnv: v })}
+        </SettingRow>
+        <SettingRow
+          name="Then"
+          help={
+            app.buildPublish === 'candidate'
+              ? 'Published as candidate-<sha>, never put live'
+              : 'Published as sha-<sha> and latest, and put live'
+          }
+        >
+          <Segmented<BuildPublish>
+            value={app.buildPublish as BuildPublish}
+            disabled={saving}
+            label="Then"
+            onChange={(v) => save({ buildPublish: v })}
+            options={[
+              { value: 'live', label: 'Goes live' },
+              { value: 'candidate', label: 'Try-out only' },
+            ]}
           />
-        </div>
+        </SettingRow>
+        <SettingRow
+          name="Code"
+          {...(app.githubRepoId === null
+            ? { help: 'Linked at the next push or build, to the repository of the same name' }
+            : {})}
+        >
+          {app.githubRepoId === null ? (
+            <span className="text-muted-foreground">Not linked yet</span>
+          ) : (
+            <a
+              href={`https://github.com/${repo}`}
+              target="_blank"
+              rel="noreferrer"
+              title={`GitHub's number for it: ${app.githubRepoId}`}
+            >
+              {repo} <OutIcon />
+            </a>
+          )}
+        </SettingRow>
       </div>
-    </Board>
+      {error !== null && (
+        <p role="alert" className="m-0 text-danger-ink text-ui">
+          {error}
+        </p>
+      )}
+      <EnvMapEditor
+        title="Railpack switches"
+        value={app.railpackEnv}
+        keyPlaceholder="RAILPACK_PRUNE_DEPS"
+        help={`One of ${RAILPACK_KNOB_NAMES.join(', ')}. Commands belong in the railpack.json of the code. Not used with a Dockerfile.`}
+        busy={saving}
+        onSave={(v) => save({ railpackEnv: v })}
+      />
+      <p className={CAPTION}>These count from the next build. There is nothing to apply.</p>
+    </Section>
   )
 }
 
@@ -186,10 +162,10 @@ function EnvMapEditor({
 
   return (
     <section aria-labelledby={headId} className="flex flex-col gap-2">
-      <h4 id={headId} className="m-0 text-ui font-semibold">
+      <h3 id={headId} className="m-0 text-body font-semibold">
         {title}
-      </h4>
-      <p className={FOOT}>{help}</p>
+      </h3>
+      <p className={CAPTION}>{help}</p>
       {rows.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {rows.map((r) => {

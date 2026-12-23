@@ -12,6 +12,7 @@ import { useSite } from '../lib/site-context'
 import { Segmented } from './controls'
 import { LogViewer } from './log-viewer'
 import { OutIcon } from './out-icon'
+import { In } from './service/parts'
 import { FOOT } from './tokens'
 import { Button } from './ui/button'
 import { Board } from './viz'
@@ -169,18 +170,20 @@ export function LogBoard({
   neighbours?: readonly LogNeighbour[]
 }) {
   return (
-    <Board title="Logs" span={12}>
-      <ServiceLogs source={source} title={title} foot={foot} />
-      {neighbours.map((n) => (
-        <LogDetails
-          key={sourceKey(n.source)}
-          summary={`${n.label} — ${n.role}`}
-          source={n.source}
-          title={n.title ?? `${n.label} logs`}
-          foot={<p className={FOOT}>{n.note}</p>}
-        />
-      ))}
-    </Board>
+    <In part="logs">
+      <Board title="Logs" span={12}>
+        <ServiceLogs source={source} title={title} foot={foot} />
+        {neighbours.map((n) => (
+          <LogDetails
+            key={sourceKey(n.source)}
+            summary={`${n.label} — ${n.role}`}
+            source={n.source}
+            title={n.title ?? `${n.label} logs`}
+            foot={<p className={FOOT}>{n.note}</p>}
+          />
+        ))}
+      </Board>
+    </In>
   )
 }
 
