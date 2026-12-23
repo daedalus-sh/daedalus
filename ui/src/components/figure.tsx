@@ -3,7 +3,7 @@ import { cn } from '../lib/cn'
 import { num } from '../lib/format'
 import { dayOf, timeOf } from '../lib/home'
 import { useNow } from './poll'
-import { Trend } from './viz'
+import { Columns, Trend } from './viz'
 
 /** A chart with its words: what it counts, its one figure, and the first and last moment under it. */
 export function Figure({
@@ -105,3 +105,49 @@ export const TWO = 'grid grid-cols-2 gap-x-12 gap-y-9 @max-[52rem]/page:grid-col
 /** Three small figures. */
 export const THREE =
   'grid grid-cols-3 gap-x-10 gap-y-9 @max-[60rem]/page:grid-cols-2 @max-[40rem]/page:grid-cols-1'
+
+/** A count for each day up to today, as bars. */
+export function Daily({
+  title,
+  days,
+  show = (v) => num(v),
+  value,
+  height = 120,
+  empty,
+}: {
+  title: string
+  days: { date: string; value: number | null; failed?: number; display?: string }[]
+  /** A value in words, with its unit. */
+  show?: (v: number) => string
+  /** In the head, instead of the peak. */
+  value?: ReactNode
+  height?: number
+  empty?: string
+}) {
+  const now = useNow(true)
+  const day = (d: string | undefined) =>
+    d === undefined || now === null ? d : dayOf(Date.parse(`${d}T12:00`) / 1000, now)
+  const most = Math.max(0, ...days.map((d) => d.value ?? 0))
+  return (
+    <Figure
+      title={title}
+      value={value ?? (most === 0 ? undefined : `Peak ${show(most)}`)}
+      from={day(days[0]?.date)}
+      to={day(days.at(-1)?.date)}
+    >
+      {/* Two weeks of bars reach from edge to edge, over their first and last day. */}
+      <div className="[&>div>div]:max-w-none">
+        <Columns
+          points={days.map((d) => ({
+            label: day(d.date) ?? d.date,
+            value: d.value ?? 0,
+            display: d.display ?? (d.value === null ? 'Not measured' : show(d.value)),
+            ...(d.failed === undefined ? {} : { failed: d.failed }),
+          }))}
+          height={height}
+          empty={empty}
+        />
+      </div>
+    </Figure>
+  )
+}

@@ -41,7 +41,7 @@ describe('Search', () => {
   })
 
   it('answers to everyday words', () => {
-    expect(names('ads')).toContain('Network › DNS')
+    expect(names('ads')).toContain('Network › Names')
     expect(names('dark')[0]).toBe('Use the dark theme')
     expect(names('temperature')).toContain('Server')
   })

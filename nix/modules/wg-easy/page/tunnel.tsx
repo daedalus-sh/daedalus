@@ -1,78 +1,37 @@
+import { Find, useCut } from '@daedalus/ui/components/cut'
+import { Daily, TWO } from '@daedalus/ui/components/figure'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Button } from '@daedalus/ui/components/ui/button'
-import { Board, BoardGrid, Columns, Measures, Pulse } from '@daedalus/ui/components/viz'
-import { cn } from '@daedalus/ui/lib/cn'
-import { ms, num, since } from '@daedalus/ui/lib/format'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
+import { compareOf, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
+import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { ms, num, until } from '@daedalus/ui/lib/format'
 import { stripBaseDomain } from '@daedalus/ui/lib/site'
 import { useSite } from '@daedalus/ui/lib/site-context'
-import {
-  AXIS,
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIVE,
-  MAIN,
-  MONO,
-  NOTE,
-  ROW,
-  ROWS,
-  SIDE,
-} from '@daedalus/ui/modules/network/view/shared'
+import { Globe } from 'lucide-react'
+import { useState } from 'react'
 import type { Inbound } from './network.wireguard.page'
 
-/**
- * The Cloudflare tunnel, from both ends.
- *
- * Cloudflare knows what the edge sees; cloudflared knows what this box sent.
- * The panel that matters is the second one: `published` is every hostname the
- * tunnel will answer for, which is the literal answer to "what of this house
- * is reachable from the internet" — a question no other page here asks, and
- * one whose wrong answer is a service exposed by accident.
- */
-export function CfTunnelView({ t }: { t: Inbound['tunnel'] }) {
-  const site = useSite()
-  const f = cfTunnelFacts({ t }, site)
+// The way in for everyone: Cloudflare, over a connection that the server itself opens.
 
+type Tunnel = Inbound['tunnel']
+
+export function CfTunnelView({ t }: { t: Tunnel }) {
   return (
     <>
       <ServiceHead
         logo="/icon-cloudflare.svg"
         name="Cloudflare tunnel"
         version={t.version}
-        versionNote="cloudflared, as the edge reports it"
+        versionNote="from Cloudflare, which sees what is connected"
         verdict={verdictOf(t.gap)}
-        compare={[
-          {
-            k: 'Latest',
-            v: t.gap.latest,
-            note:
-              t.gap.latest === null
-                ? 'GitHub did not answer'
-                : t.gap.behind.length === 0
-                  ? 'this is what is running'
-                  : `${String(t.gap.behind.length)} release${t.gap.behind.length === 1 ? '' : 's'} between them`,
-          },
-          { k: 'Pinned by', v: null, note: 'a digest in stacks/cloudflared' },
-        ]}
-        lede={
-          <>
-            An <b>outbound</b> connection cloudflared holds open, so the edge reaches this box with
-            no forwarded port. It carries HTTP only, into traefik’s <code>cfweb</code> entrypoint.
-          </>
-        }
-        actions={
-          <Button asChild size="sm" variant="outline">
-            <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noreferrer">
-              Cloudflare dashboard <OutIcon />
-            </a>
-          </Button>
-        }
+        compare={compareOf(t.gap, 'Cloudflare')}
+        lede="Brings visitors from the internet"
       />
       <LinkRow
         links={[
+          { label: 'Cloudflare dashboard', href: 'https://one.dash.cloudflare.com/' },
           { label: 'cloudflared', href: 'https://github.com/cloudflare/cloudflared' },
           {
             label: 'Docs',
@@ -80,132 +39,134 @@ export function CfTunnelView({ t }: { t: Inbound['tunnel'] }) {
           },
         ]}
       />
-
-      <BoardGrid>
-        <HoldingTheTunnelBoard f={f} />
-
-        <PublishedToTheWorldBoard f={f} />
-
-        <Changelog gap={t.gap} />
-
-        <CloudflaredLogsBoard />
-      </BoardGrid>
+      <div className="flex flex-col gap-11">
+        <div className={TWO}>
+          <Section title="Visits from the internet">
+            <Daily
+              title="Requests a day"
+              days={t.daily.map((d) => ({ date: d.date, value: d.requests }))}
+              empty="Nothing was measured yet"
+            />
+          </Section>
+          <Connection t={t} />
+        </div>
+        <Published t={t} />
+      </div>
+      <Changelog gap={t.gap} />
+      <LogBoard
+        source={{ container: 'cloudflared' }}
+        title="What holds the connection wrote"
+        neighbours={[
+          {
+            source: { unit: 'cloudflared-route-sync.service' },
+            label: 'Public names',
+            role: 'Tells Cloudflare which addresses are public',
+            note: 'Writes one name for each public address into the domain. A name that was never written does not open, even while the connection is well: this is where that is told.',
+          },
+        ]}
+      />
     </>
   )
 }
 
-/** What the page's boards read. */
-function cfTunnelFacts({ t }: { t: Inbound['tunnel'] }, site: ReturnType<typeof useSite>) {
-  const healthy = t.status === 'healthy'
-  return { t, healthy, site }
-}
-
-type CfTunnelFacts = NonNullable<ReturnType<typeof cfTunnelFacts>>
-
-function HoldingTheTunnelBoard({ f }: { f: CfTunnelFacts }) {
-  const { t, healthy } = f
+function Connection({ t }: { t: Tunnel }) {
+  const well = t.status === 'healthy'
   return (
-    <Board
-      title="Holding the tunnel"
-      span={8}
-      aside={
-        <span className={LIVE}>
-          <Pulse on={healthy} tone={healthy ? 'ok' : 'bad'} />
-          {t.cfError !== null ? 'not readable' : (t.status ?? 'unknown')}
-        </span>
-      }
-    >
-      <Measures
-        items={[
-          { k: 'connections', v: num(t.connections) },
-          { k: 'edge round trip', v: ms(t.rttMs) },
-          { k: 'held for', v: since(t.heldForSeconds).replace(' ago', '') },
+    <Section title="The connection">
+      <Facts
+        list
+        rows={[
           {
-            k: 'errors',
-            v: num(t.errors),
-            tone: t.errors !== null && t.errors > 0 ? 'bad' : undefined,
+            k: 'Now',
+            v: (
+              <span className="inline-flex items-center gap-2">
+                <Dot state={t.status === null ? 'off' : well ? 'ok' : 'bad'} />
+                {t.status === null ? 'Not known' : well ? 'Connected' : t.status}
+              </span>
+            ),
+          },
+          { k: 'Without a break for', v: until(t.heldForSeconds) },
+          { k: 'Lines', v: num(t.connections) },
+          {
+            k: 'They end in',
+            v:
+              t.edges.length === 0
+                ? 'Not known'
+                : t.edges.map((e) => `${e.colo} ×${String(e.count)}`).join(', '),
+          },
+          { k: 'There and back', v: ms(t.rttMs) },
+          { k: 'Requests an hour', v: num(t.requestsPerHour) },
+          { k: 'Being answered now', v: num(t.inFlight) },
+          {
+            k: 'Errors',
+            v:
+              t.errors !== null && t.errors > 0 ? (
+                <span className="text-danger-ink">{num(t.errors)}</span>
+              ) : (
+                num(t.errors)
+              ),
           },
         ]}
       />
-      {t.cfError !== null && <p className={EMPTY}>{t.cfError}</p>}
-
-      <Columns
-        points={t.daily.map((d) => ({
-          label: d.date.slice(5),
-          value: d.requests,
-          display: `${num(d.requests)} request${d.requests === 1 ? '' : 's'}`,
-        }))}
-        height={112}
-        empty="no history yet"
-      />
-      {t.daily.length > 0 && (
-        <p className={AXIS}>
-          <span>{t.daily[0]?.date.slice(5)}</span>
-          <span>requests from outside, per day</span>
-          <span>{t.daily[t.daily.length - 1]?.date.slice(5)}</span>
+      {t.cfError !== null && (
+        <p className="m-0 mt-3 text-muted-foreground text-ui">
+          {`Cloudflare did not say everything: ${t.cfError}`}
         </p>
       )}
-
-      <p className={CAPTION}>
-        Four connections into{' '}
-        {t.edges.length === 0
-          ? 'the edge.'
-          : `${t.edges.map((e) => `${e.colo}×${String(e.count)}`).join(' · ')}.`}
+      <p className="explain">
+        The server opens the lines, so the router lets nobody in. They end in two places: when one
+        of them fails, the other carries on.
       </p>
-      <p className={FOOT}>
-        Two datacentres, so losing one is a reconnect rather than an outage. The counts are small on
-        purpose: almost everything here is reached over the LAN, and the tunnel only carries what is
-        genuinely away from home. <b>Held for</b> is the oldest connection, not the newest, since
-        the newest may have rotated seconds ago and says nothing.
-      </p>
-    </Board>
+    </Section>
   )
 }
 
-function PublishedToTheWorldBoard({ f }: { f: CfTunnelFacts }) {
-  const { t, site } = f
+function Published({ t }: { t: Tunnel }) {
+  const site = useSite()
+  const who = useAddress()
+  const [q, setQ] = useState('')
+  const rows = t.published
+    .filter((p) => p.hostname.includes(q.trim().toLowerCase()))
+    .sort((a, b) => a.hostname.localeCompare(b.hostname))
+  const { shown, more } = useCut(rows, 10, q !== '')
+  // Nearly all go to one door. Only another one is worth a word.
+  const door = t.published[0]?.service
   return (
-    <Board
-      title="Published to the world"
-      span={4}
-      aside={<span className={NOTE}>{t.published.length} hostnames</span>}
+    <Section
+      title="Open to the internet"
+      aside={
+        t.published.length > 10 ? (
+          <Find value={q} onChange={setQ} label="Find an address" />
+        ) : undefined
+      }
     >
       {t.published.length === 0 ? (
-        <p className={EMPTY}>{t.cfError ?? 'could not read the tunnel’s ingress rules'}</p>
+        <p className="m-0 text-muted-foreground text-ui">
+          {t.cfError === null
+            ? 'Cloudflare did not say which addresses it serves.'
+            : 'The list could not be read now.'}
+        </p>
       ) : (
-        <ul className={ROWS}>
-          {t.published.map((p) => (
-            <li key={p.hostname} className={ROW}>
-              <span className={MAIN}>{stripBaseDomain(site, p.hostname)}</span>
-              <span className={cn(MONO, SIDE)}>{p.service.replace(/^https?:\/\//, '')}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <Rows label="Open to the internet">
+            {shown.map((p) => (
+              <Row
+                key={p.hostname}
+                face={<Face owner={who(p.hostname).owner} icon={Globe} />}
+                name={stripBaseDomain(site, p.hostname)}
+                what={p.hostname}
+                value={p.service === door ? undefined : p.service.replace(/^https?:\/\//, '')}
+              />
+            ))}
+          </Rows>
+          {more}
+        </>
       )}
-      <p className={FOOT}>
-        Read back from the tunnel’s own ingress rules, which is the only list that decides anything.
-        A hostname here is reachable from the internet; one that is not here is not, whatever DNS
-        says. Every entry is generated by a <code>webApps.exposeRemotely</code>, so this is that
-        decision as Cloudflare received it. They all point at the same place: traefik’s plain-HTTP{' '}
-        <code>cfweb</code> entrypoint.
+      <p className="explain">
+        Cloudflare's own list, which is the only one that decides. What is not in it does not open
+        from the internet.
+        {door !== undefined && ` They go to ${door.replace(/^https?:\/\//, '')}, the web door.`}
       </p>
-    </Board>
-  )
-}
-
-function CloudflaredLogsBoard() {
-  return (
-    <LogBoard
-      source={{ container: 'cloudflared' }}
-      title="cloudflared logs"
-      neighbours={[
-        {
-          source: { unit: 'cloudflared-route-sync.service' },
-          label: 'Route sync',
-          role: 'what puts the public names in the zone',
-          note: 'A oneshot that upserts one CNAME per fleet.cloudflareRoutes entry into the Cloudflare zone. The tunnel coming up proves nothing about whether a hostname resolves to it. A route declared in nix whose CNAME was never written is this unit having failed, and that is invisible from the tunnel’s own log.',
-        },
-      ]}
-    />
+    </Section>
   )
 }

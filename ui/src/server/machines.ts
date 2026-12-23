@@ -2,6 +2,7 @@
 import { operation } from '../lib/operation'
 import type {
   AccessorySystemData,
+  BoxHead,
   NodeRow,
   NodeSystemData,
 } from '../lib/operation-types'
@@ -15,6 +16,11 @@ export const fetchAccessorySystemFn = operation<
   { id: string; releases?: boolean },
   AccessorySystemData | null
 >('machines.accessory_system', 'R')
+
+export const fetchBoxHeadFn = operation<
+  undefined,
+  BoxHead
+>('machines.box_head', 'R')
 
 export const fetchMachineNodesFn = operation<
   undefined,

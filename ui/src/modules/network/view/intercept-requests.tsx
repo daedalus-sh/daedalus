@@ -1,156 +1,118 @@
-// Network › Intercept's request table: the last requests the proxy saw, newest
-// first, as the house table. Metadata only — the full request and response are
-// mitmweb's, one click away.
-
 import { useState } from 'react'
 import { Ago } from '../../../components/ago'
 import { Segmented } from '../../../components/controls'
+import { Find, useCut } from '../../../components/cut'
 import {
-  CELL_MONO,
+  CELL_NAME,
   CELL_QUIET,
+  CELL_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
-  TableMore,
+  TABLE_ROW,
 } from '../../../components/table'
-import { TableSection } from '../../../components/table-section'
-import { Chip, type Tone } from '../../../components/viz'
+import { Chip, Section, type Tone } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { bytes, DASH, ms } from '../../../lib/format'
 import type { InterceptFlow } from '../data/intercept'
-import { FOOT } from './shared'
 
-/** When · tenant · request · status · time · size. Size and tenant step away first. */
-const GRID =
-  'grid items-center gap-x-5 grid-cols-[4.5rem_minmax(4rem,0.6fr)_minmax(12rem,3fr)_4.5rem_4rem_4.5rem] @max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3 @max-[44rem]/table:[&>.when]:hidden @max-[44rem]/table:[&>.tenant]:hidden @max-[44rem]/table:[&>.dur]:hidden @max-[44rem]/table:[&>.size]:hidden'
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1fr)_7rem_5rem_5rem_6rem]',
+  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[44rem]/table:gap-x-3',
+)
+const WIDE = '@max-[44rem]/table:hidden'
 
-/** Rows before the tail folds. */
-const FIRST = 25
-
-type Filter = 'all' | 'problems'
-
-/** What a request's outcome looks like: only what departs from passthrough gets ink. */
-function statusChip(f: InterceptFlow): { label: string; tone: Tone } | null {
-  if (f.outcome === 'mocked') return { label: 'mock', tone: 'info' }
-  if (f.outcome === 'tls-failed') return { label: 'TLS', tone: 'bad' }
-  if (f.outcome === 'refused') return { label: 'refused', tone: 'warn' }
-  if (f.outcome === 'error') return { label: 'error', tone: 'bad' }
-  if (f.status === null) return null
-  if (f.status >= 500) return { label: String(f.status), tone: 'bad' }
-  if (f.status >= 400) return { label: String(f.status), tone: 'warn' }
+/** How it ended, where that is not simply an answer. */
+function ended(f: InterceptFlow): { label: string; tone: Tone } | null {
+  if (f.outcome === 'mocked') return { label: 'Answered here', tone: 'info' }
+  if (f.outcome === 'tls-failed') return { label: 'Not trusted', tone: 'bad' }
+  if (f.outcome === 'refused') return { label: 'Refused', tone: 'warn' }
+  if (f.outcome === 'error') return { label: 'Failed', tone: 'bad' }
+  if (f.status !== null && f.status >= 400)
+    return { label: String(f.status), tone: f.status >= 500 ? 'bad' : 'warn' }
   return null
 }
+const wrong = (f: InterceptFlow) => f.outcome !== 'mocked' && ended(f) !== null
 
-const isProblem = (f: InterceptFlow) => f.outcome !== 'mocked' && statusChip(f) !== null
-
-export function RequestTable({
-  recent,
-  multiTenant,
-}: {
-  recent: InterceptFlow[]
-  multiTenant: boolean
-}) {
-  const [filter, setFilter] = useState<Filter>('all')
-  const [open, setOpen] = useState(false)
-  const problems = recent.filter(isProblem).length
-  const rows = filter === 'all' ? recent : recent.filter(isProblem)
-  const shown = open ? rows : rows.slice(0, FIRST)
-
+/** The last requests. What was in them is in mitmweb and not here. */
+export function Requests({ recent, many }: { recent: InterceptFlow[]; many: boolean }) {
+  const [show, setShow] = useState<'all' | 'wrong'>('all')
+  const [q, setQ] = useState('')
+  const word = q.trim().toLowerCase()
+  const rows = recent
+    .filter((f) => show === 'all' || wrong(f))
+    .filter((f) => `${f.tenant} ${f.method} ${f.host}${f.path}`.toLowerCase().includes(word))
+  const { shown, more } = useCut(rows, 10, word !== '')
   return (
-    <TableSection
-      title="Recent requests"
-      aside={`the last ${String(recent.length)} the proxy holds · newest first`}
+    <Section
+      title="Last requests"
+      aside={<Find value={q} onChange={setQ} label="Find a request" />}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          value={filter}
-          onChange={setFilter}
-          label="Filter requests"
-          className="h-8.5 max-[40rem]:min-h-10"
-          options={[
-            { value: 'all' as const, label: 'All', count: recent.length },
-            { value: 'problems' as const, label: 'Problems', count: problems },
-          ]}
-        />
-      </div>
-
-      <ul className={TABLE} aria-label="Recent requests through the proxy">
+      <Segmented
+        value={show}
+        onChange={setShow}
+        label="Which requests"
+        className="mb-3.5 self-start"
+        options={[
+          { value: 'all', label: 'All', count: recent.length },
+          { value: 'wrong', label: 'Went wrong', count: recent.filter(wrong).length },
+        ]}
+      />
+      <ul className={TABLE} aria-label="Last requests">
         <li className={cn(GRID, TABLE_HEAD)}>
-          <span className="when">When</span>
-          <span className="tenant">Tenant</span>
-          <span>Request</span>
-          <span className="text-right">Status</span>
-          <span className="dur text-right">Time</span>
-          <span className="size text-right">Size</span>
+          <span>To</span>
+          <span className={WIDE}>When</span>
+          <span className={cn(WIDE, 'text-right')}>Took</span>
+          <span className={cn(WIDE, 'text-right')}>Size</span>
+          <span className="text-right">Answer</span>
         </li>
         {rows.length === 0 && (
           <li className={TABLE_EMPTY}>
-            {recent.length === 0
-              ? 'Nothing yet. Requests appear here as the tenants make them.'
-              : 'No request matches that filter.'}
+            {recent.length === 0 ? 'Nothing since it started' : 'No request like that'}
           </li>
         )}
         {shown.map((f, i) => (
-          <Row key={`${String(f.t)}-${String(i)}`} f={f} multiTenant={multiTenant} />
+          <Line key={`${String(f.t)}-${String(i)}`} f={f} many={many} />
         ))}
-        {rows.length > FIRST && (
-          <TableMore
-            open={open}
-            onToggle={() => setOpen((o) => !o)}
-            more={`${String(rows.length - FIRST)} older`}
-            less="Show fewer"
-          />
-        )}
       </ul>
-      <p className={FOOT}>
-        What the proxy holds in memory, so a restart empties it; each request is also one line in
-        its log, below, which keeps the history. Method, host and path only: query values whose
-        names look secret are redacted, and no header or body leaves the proxy this way. The full
-        request and response, headers and bodies, are in mitmweb. A <b>mock</b> row was answered or
-        changed by a rule (hover it for which). A <b>TLS</b> row is a tenant that refused the
-        certificate the proxy made for that host: it does not trust the intercept CA, or it pins.
+      {more}
+      <p className="explain">
+        Kept until it starts again; its log has a line for each one and keeps them longer. What
+        looks like a secret in an address is hidden, and what was sent is only in mitmweb. "Not
+        trusted" is a service that does not accept the certificate below.
       </p>
-    </TableSection>
+    </Section>
   )
 }
 
-function Row({ f, multiTenant }: { f: InterceptFlow; multiTenant: boolean }) {
-  const chip = statusChip(f)
-  const target = `${f.host}${f.path}`
+function Line({ f, many }: { f: InterceptFlow; many: boolean }) {
+  const end = ended(f)
   return (
-    <li className={cn(GRID, TABLE_ROW_DENSE)}>
-      <span className={cn(CELL_QUIET, 'when')}>
+    <li className={cn(GRID, TABLE_ROW)}>
+      <span
+        className="flex min-w-0 flex-col"
+        title={f.rule ? `Answered by the rule ${f.rule}` : `${f.scheme}://${f.host}${f.path}`}
+      >
+        <span className={CELL_NAME}>{f.host}</span>
+        <span className={CELL_SUB}>
+          {[...(many ? [f.tenant] : []), `${f.method} ${f.path}`].join(' · ')}
+        </span>
+        {f.error !== null && <span className={CELL_SUB}>{f.error}</span>}
+      </span>
+      <span className={cn(CELL_QUIET, WIDE)}>
         <Ago at={f.t * 1000} />
       </span>
-      <span className={cn(CELL_MONO, 'tenant', !multiTenant && 'text-muted-foreground')}>
-        {f.tenant}
-      </span>
-      <span className="flex min-w-0 flex-col justify-center py-0.5">
-        <span
-          className="flex min-w-0 items-baseline gap-2"
-          title={f.error ?? (f.rule ? `${target} · answered by rules/${f.rule}.py` : target)}
-        >
-          <span className="shrink-0 font-mono text-axis text-muted-foreground">{f.method}</span>
-          <span className="min-w-0 truncate font-mono text-note text-foreground">
-            {f.host}
-            <span className="text-muted-foreground">{f.path}</span>
-          </span>
-        </span>
-        {f.error !== null && (
-          <span className="truncate text-note text-muted-foreground">{f.error}</span>
-        )}
+      <span className={cn(CELL_QUIET, WIDE, 'text-right')}>{f.ms === null ? DASH : ms(f.ms)}</span>
+      <span className={cn(CELL_QUIET, WIDE, 'text-right')}>
+        {f.respBytes > 0 ? bytes(f.respBytes) : DASH}
       </span>
       <span className="text-right">
-        {chip === null ? (
+        {end === null ? (
           <span className={CELL_QUIET}>{f.status ?? DASH}</span>
         ) : (
-          <Chip tone={chip.tone}>{chip.label}</Chip>
+          <Chip tone={end.tone}>{end.label}</Chip>
         )}
-      </span>
-      <span className={cn(CELL_QUIET, 'dur text-right')}>{f.ms === null ? DASH : ms(f.ms)}</span>
-      <span className={cn(CELL_QUIET, 'size text-right')}>
-        {f.respBytes > 0 ? bytes(f.respBytes) : DASH}
       </span>
     </li>
   )

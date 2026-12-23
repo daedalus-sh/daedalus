@@ -11,12 +11,12 @@ import { Level, THREE, TWO } from '../../../components/figure'
 import { Face, Row, Rows } from '../../../components/home/rows'
 import { LogBoard, type LogNeighbour } from '../../../components/logs'
 import { PageState } from '../../../components/parts'
+import { MONO } from '../../../components/tokens'
 import { Dot, Facts, Section } from '../../../components/viz'
 import { bytes, compact, DASH, num } from '../../../lib/format'
 import type { NetworkData } from '../data'
 import { AskedNames, Movers } from './general-tables'
 import { House, useProxy, useVpn } from './house'
-import { MONO } from './shared'
 
 export type General = Extract<NetworkData, { tab: 'general' }>
 

@@ -1,189 +1,124 @@
-// Network › Proxy's routing table: every published hostname, grouped by what
-// protects it, as the house table.
-
 import { Segmented } from '@daedalus/ui/components/controls'
+import { Find, useCut } from '@daedalus/ui/components/cut'
+import { Face } from '@daedalus/ui/components/home/rows'
+import { useAddress } from '@daedalus/ui/components/server/addresses'
 import {
   CELL_MONO,
+  CELL_NAME,
   CELL_QUIET,
+  CELL_SUB,
   TABLE,
   TABLE_EMPTY,
   TABLE_HEAD,
-  TABLE_ROW_DENSE,
-  TableGroup,
+  TABLE_ROW,
 } from '@daedalus/ui/components/table'
-import { TableSection } from '@daedalus/ui/components/table-section'
-import { Chip } from '@daedalus/ui/components/viz'
+import { Chip, Section } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
-import { compact, DASH, num } from '@daedalus/ui/lib/format'
-import type { Site } from '@daedalus/ui/lib/site'
+import { DASH, num } from '@daedalus/ui/lib/format'
 import { stripBaseDomain } from '@daedalus/ui/lib/site'
-import { CAPTION, FOOT } from '@daedalus/ui/modules/network/view/shared'
-import { GlobeIcon } from 'lucide-react'
+import { useSite } from '@daedalus/ui/lib/site-context'
+import { Globe } from 'lucide-react'
 import { useState } from 'react'
 import type { ProxyData } from './network.proxy.page'
 
-type Protection = ProxyData['routes'][number]['protection']
+type Route = ProxyData['routes'][number]
 
-/** How each protection class reads, and in what order the table groups them. */
-const PROTECTION: Record<Protection, { title: string; note: string }> = {
-  app: {
-    title: 'The app decides',
-    note: 'traefik routes these straight through. Whatever login they have is their own, and this page cannot see it. Several of them do have one.',
-  },
-  gate: {
-    title: 'Behind the gate',
-    note: 'A forward-auth middleware. The request goes to Pocket ID first and only reaches the app once it has come back authenticated, so the app never sees an anonymous request at all.',
-  },
-  client: {
-    title: 'Signs in against Pocket ID itself',
-    note: 'No middleware. The app is a registered OIDC client and runs the login itself, which means it also decides what an unauthenticated request gets.',
-  },
+const SIGN_IN: Record<Route['protection'], string> = {
+  gate: 'Pocket ID, before it',
+  client: 'Pocket ID, in it',
+  app: 'Its own, or none',
 }
 
-/** Hostname · reach · middleware · requests. The middleware steps away first. */
-const GRID =
-  'grid items-center gap-x-6 grid-cols-[minmax(10rem,1.6fr)_minmax(6rem,0.8fr)_minmax(8rem,1.4fr)_minmax(3.5rem,0.5fr)] @max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[40rem]/table:gap-x-3 @max-[40rem]/table:[&>.reach]:hidden @max-[40rem]/table:[&>.via]:hidden'
+const GRID = cn(
+  'grid items-center gap-x-6',
+  'grid-cols-[minmax(0,1.5fr)_6rem_minmax(0,1.1fr)_minmax(0,1.1fr)_5.5rem]',
+  '@max-[48rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[48rem]/table:gap-x-3',
+)
+const WIDE = '@max-[48rem]/table:hidden'
 
-type Filter = 'all' | 'remote' | 'disabled'
+type Show = 'all' | 'web' | 'home' | 'off'
 
-export function PublishedTable({
-  d,
-  site,
-  counts,
-  groups,
-  remote,
-}: {
-  d: ProxyData
-  site: Site
-  counts: ProxyData['counts']
-  groups: { p: Protection; rows: ProxyData['routes'] }[]
-  remote: number
-}) {
-  const [filter, setFilter] = useState<Filter>('all')
-  const disabled = d.routes.filter((r) => r.disabled).length
-  const keep = (r: ProxyData['routes'][number]) =>
-    filter === 'all' || (filter === 'remote' ? r.remote : r.disabled)
-  const shown = groups
-    .map((g) => ({ ...g, rows: g.rows.filter(keep) }))
-    .filter((g) => g.rows.length > 0)
-
+/** Every address: who can open it, where one signs in, and how much it is asked. */
+export function Addresses({ d }: { d: ProxyData }) {
+  const site = useSite()
+  const who = useAddress()
+  const [q, setQ] = useState('')
+  const [show, setShow] = useState<Show>('all')
+  const by: Record<Show, Route[]> = {
+    all: d.routes,
+    web: d.routes.filter((r) => r.remote),
+    home: d.routes.filter((r) => !r.remote),
+    off: d.routes.filter((r) => r.disabled),
+  }
+  const word = q.trim().toLowerCase()
+  const rows = (word === '' ? by[show] : d.routes)
+    .filter((r) => r.host.includes(word))
+    .sort(
+      (a, b) => Number(b.disabled) - Number(a.disabled) || (b.requests ?? -1) - (a.requests ?? -1),
+    )
+  const { shown, more } = useCut(rows, 12, word !== '')
   return (
-    <TableSection
-      title="What is published, and what protects it"
-      aside={`${String(d.routes.length)} hostnames · ${String(remote)} also on the internet · requests over ${String(d.windowDays)} days`}
+    <Section
+      title="Every address"
+      aside={<Find value={q} onChange={setQ} label="Find an address" />}
     >
-      {/* The filter IS the tally: "how many can the internet ask" and "show
-          me those" are one control. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          value={filter}
-          onChange={setFilter}
-          label="Filter hostnames"
-          className="h-8.5 max-[40rem]:min-h-10"
-          options={[
-            { value: 'all' as const, label: 'All', count: d.routes.length },
-            { value: 'remote' as const, label: 'Internet', count: remote },
-            ...(disabled > 0 || filter === 'disabled'
-              ? [{ value: 'disabled' as const, label: 'Disabled', count: disabled }]
-              : []),
-          ]}
-        />
-      </div>
-
-      <ul className={TABLE} aria-label="Published hostnames">
+      <Segmented
+        value={show}
+        onChange={setShow}
+        label="Who can open it"
+        className="mb-3.5 self-start"
+        options={[
+          { value: 'all', label: 'All', count: by.all.length },
+          { value: 'web', label: 'Anyone', count: by.web.length },
+          { value: 'home', label: 'At home', count: by.home.length },
+          ...(by.off.length > 0 || show === 'off'
+            ? [{ value: 'off' as const, label: 'Turned off', count: by.off.length }]
+            : []),
+        ]}
+      />
+      <ul className={TABLE} aria-label="Every address">
         <li className={cn(GRID, TABLE_HEAD)}>
-          <span>Hostname</span>
-          <span className="reach">Reach</span>
-          <span className="via">Middleware</span>
-          <span className="text-right">Requests</span>
+          <span>Address</span>
+          <span className={WIDE}>Opens for</span>
+          <span className={WIDE}>Sign-in</span>
+          <span className={WIDE}>Steps before it</span>
+          <span className="text-right">{`${num(d.windowDays)} days`}</span>
         </li>
-        {shown.length === 0 && <li className={TABLE_EMPTY}>No hostname matches that filter.</li>}
-        {shown.map((g) => (
-          <Group key={g.p} title={PROTECTION[g.p].title} rows={g.rows} site={site} />
+        {rows.length === 0 && <li className={TABLE_EMPTY}>No address like that</li>}
+        {shown.map((r) => (
+          <li key={r.host} className={cn(GRID, TABLE_ROW)}>
+            <span className="flex min-w-0 items-center gap-3">
+              <Face owner={who(r.host).owner} icon={Globe} size={28} />
+              <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className={CELL_NAME} title={r.host}>
+                    {stripBaseDomain(site, r.host)}
+                  </span>
+                  {r.disabled && <Chip tone="bad">Turned off</Chip>}
+                </span>
+                <span className={cn(CELL_SUB, 'hidden @max-[48rem]/table:block')}>
+                  {[r.remote ? 'Anyone' : 'At home', SIGN_IN[r.protection]].join(' · ')}
+                </span>
+              </span>
+            </span>
+            <span className={cn(CELL_QUIET, WIDE)}>{r.remote ? 'Anyone' : 'At home'}</span>
+            <span className={cn(CELL_QUIET, WIDE)}>{SIGN_IN[r.protection]}</span>
+            <span className={cn(CELL_MONO, WIDE, 'truncate')} title={r.via ?? undefined}>
+              {r.via ?? DASH}
+            </span>
+            {/* Not counted is not 0. */}
+            <span className="text-right tabular-nums">
+              {r.requests === null ? DASH : num(r.requests)}
+            </span>
+          </li>
         ))}
       </ul>
-
-      {/* What each group means: prose, so it folds behind the ⓘ. */}
-      <dl className="explain m-0 grid gap-x-6 gap-y-2 text-note text-muted-foreground md:grid-cols-3">
-        {groups.map((g) => (
-          <div key={g.p}>
-            <dt className="text-subdued font-semibold">{PROTECTION[g.p].title}</dt>
-            <dd className="m-0">{PROTECTION[g.p].note}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className={FOOT}>
-        One row per hostname rather than per router, because a name published both on the LAN and
-        through the tunnel is two routers for one thing. Read from the configuration traefik built,
-        not from what the flake asked for, which is the point of looking. The count on the right is
-        requests over {d.windowDays} days.
+      {more}
+      <p className="explain">
+        "Pocket ID, before it": nobody reaches the app without having signed in. "Pocket ID, in it":
+        the app sends you there itself. "Its own, or none": the app decides. This is what the web
+        door has set up, not what was asked of it.
       </p>
-      {counts.errors > 0 && (
-        <p className={cn(CAPTION, 'text-warning-ink')}>
-          <b>
-            {num(counts.errors)} piece{counts.errors === 1 ? '' : 's'} of configuration failed to
-            build.
-          </b>{' '}
-          A router that does not exist answers nothing, quietly.
-        </p>
-      )}
-    </TableSection>
-  )
-}
-
-function Group({ title, rows, site }: { title: string; rows: ProxyData['routes']; site: Site }) {
-  return (
-    <>
-      <TableGroup title={title} note={String(rows.length)} />
-      {rows.map((r) => (
-        <li key={r.host} className={cn(GRID, TABLE_ROW_DENSE)}>
-          <span className="flex min-w-0 flex-col justify-center py-0.5">
-            <span className="flex min-w-0 items-center gap-2">
-              {/* The label is what differs between rows; the shared domain recedes,
-                as on the Apps list. */}
-              <span className="min-w-0 truncate font-mono text-note text-foreground [overflow-wrap:anywhere] @max-[40rem]/table:whitespace-normal @max-[40rem]/table:break-all">
-                {stripBaseDomain(site, r.host)}
-                {r.host !== stripBaseDomain(site, r.host) && (
-                  <span className="text-muted-foreground">
-                    {r.host.slice(stripBaseDomain(site, r.host).length)}
-                  </span>
-                )}
-              </span>
-              {r.disabled && <Chip tone="bad">disabled</Chip>}
-            </span>
-            {/* On a phone the other columns are this second line: reach, then
-              the middleware — nothing is dropped, it is moved. */}
-            <span className="hidden flex-wrap items-center gap-x-2 text-note text-muted-foreground @max-[40rem]/table:flex">
-              <span>{r.remote ? 'Internet' : 'LAN only'}</span>
-              {r.via !== null && <span className="font-mono">· {r.via}</span>}
-            </span>
-          </span>
-          {/* Deliberate configuration, not a fault: neutral text and a mark,
-              like the Apps list's exposure. LAN-only is the quiet norm. */}
-          <span className="reach">
-            {r.remote ? (
-              <span
-                className="inline-flex items-center gap-1.5 text-note text-subdued [&>svg]:size-3.5 [&>svg]:opacity-70"
-                title="Also published through the tunnel: the internet can ask"
-              >
-                <GlobeIcon aria-hidden="true" />
-                Internet
-              </span>
-            ) : (
-              <span className={CELL_QUIET}>LAN only</span>
-            )}
-          </span>
-          <span className={cn(CELL_MONO, 'via')} title={r.via ?? undefined}>
-            {r.via ?? <span className="font-sans text-muted-foreground">{DASH}</span>}
-          </span>
-          {/* An em dash is not zero: traefik labels no request counters for
-              its own dashboard's router, and a 0 there would read as "nobody
-              has opened it". */}
-          <span className="text-right text-foreground tabular-nums">
-            {r.requests === null ? DASH : compact(r.requests)}
-          </span>
-        </li>
-      ))}
-    </>
+    </Section>
   )
 }

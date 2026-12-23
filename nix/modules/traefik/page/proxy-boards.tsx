@@ -1,290 +1,177 @@
-// Network › Proxy's boards beyond the routes: traffic, certificates, entrypoints.
-
-import {
-  BarList,
-  Board,
-  Columns,
-  Facts,
-  Measures,
-  Progress,
-  Pulse,
-} from '@daedalus/ui/components/viz'
-import { cn } from '@daedalus/ui/lib/cn'
-import { compact, ms, num, since } from '@daedalus/ui/lib/format'
-import {
-  AXIS,
-  CAPTION,
-  EMPTY,
-  FOOT,
-  LIVE,
-  MONO,
-  NOTE,
-  SUB,
-} from '@daedalus/ui/modules/network/view/shared'
+import { Face, Row, Rows } from '@daedalus/ui/components/home/rows'
+import { BarList, Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { compact, ms, num, pct, since, until } from '@daedalus/ui/lib/format'
+import { Lock } from 'lucide-react'
+import { useState } from 'react'
 import type { ProxyData } from './network.proxy.page'
 
-function codeTone(code: string): 'ok' | 'info' | 'warn' | 'bad' {
-  if (code.startsWith('2')) return 'ok'
-  if (code.startsWith('3')) return 'info'
-  if (code.startsWith('4')) return 'warn'
-  return 'bad'
+type D = { d: ProxyData }
+
+const CLASS = [
+  { c: '2', label: 'Answered' },
+  { c: '3', label: 'Sent on to another page' },
+  { c: '4', label: 'Refused or not found' },
+  { c: '5', label: 'Failed' },
+  // The visitor left before there was an answer: nobody's fault.
+  { c: '0', label: 'Left before the answer' },
+] as const
+
+const MEANS: Record<string, string> = {
+  '0': 'No answer',
+  '200': 'Fine',
+  '201': 'Made',
+  '202': 'Accepted',
+  '204': 'Fine, nothing to say',
+  '206': 'A part',
+  '301': 'Moved for good',
+  '302': 'Sent on',
+  '303': 'Sent on',
+  '304': 'Not changed',
+  '307': 'Sent on',
+  '308': 'Moved for good',
+  '400': 'Not understood',
+  '401': 'Not signed in',
+  '403': 'Not allowed',
+  '404': 'Not found',
+  '405': 'Not possible',
+  '409': 'In conflict',
+  '429': 'Too many',
+  '499': 'Left early',
+  '500': 'Broke',
+  '502': 'App not there',
+  '503': 'Not ready',
+  '504': 'Too slow',
 }
 
-/**
- * The digest's per-class ink, spelled out one literal string per class.
- *
- * Never composed at runtime (`code-${c}xx`): Tailwind's scanner cannot see a
- * built name, and the utility has to appear in the source for the rule to be
- * emitted at all. Only the tiny class label carries the colour; the numbers beside it
- * keep the text tokens, so this stays inside the rule that colour never IS the
- * information.
- */
-const CODE_INK: Record<string, string> = {
-  '2': 'text-foreground',
-  '3': 'text-foreground',
-  '4': 'text-warning-ink',
-  '5': 'text-danger-ink',
-}
-
-/* What KIND of call, above the caption. Four short pairs on one line: it is a
-   breakdown of the chart directly above, not a ranking anyone needs bars for,
-   and at four classes a legend would be longer than the data. */
-const ENDPOINTS =
-  'mb-[0.4rem] flex flex-wrap gap-x-4 gap-y-[0.1rem] [&_b]:font-semibold [&_b]:text-subdued [&_b]:tabular-nums'
-
-// ── The proxy ──────────────────────────────────────────────────────────────
-
-export function TrafficBoard({
-  d,
-  traffic,
-  counts,
-  busy,
-}: {
-  d: ProxyData
-  traffic: ProxyData['traffic']
-  counts: ProxyData['counts']
-  busy: boolean
-}) {
+/** How requests ended in a day: the kinds, and each code on request. */
+export function Answers({ d }: D) {
+  const [each, setEach] = useState(false)
+  const codes = d.traffic.byCode
+  const kinds = CLASS.map((k) => ({
+    ...k,
+    value: codes.filter((x) => x.label.startsWith(k.c)).reduce((n, x) => n + x.value, 0),
+  })).filter((k) => k.value > 0)
   return (
-    <Board
-      title="Traffic"
-      span={8}
+    <Section
+      title="How they ended"
       aside={
-        <span className={LIVE}>
-          <Pulse on={busy} tone="accent" />
-          {busy ? `${num(traffic.rpm)}/min` : 'idle'}
-        </span>
+        codes.length === 0 ? undefined : (
+          <button
+            type="button"
+            aria-pressed={each}
+            className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
+            onClick={() => setEach(!each)}
+          >
+            {each ? 'In short' : 'Every code'}
+          </button>
+        )
       }
     >
-      <Measures
-        items={[
-          { k: 'open connections', v: num(traffic.open) },
-          // p95 of the SERVICE duration, which is the app answering. Named
-          // for what it measures so nobody reads it as proxy overhead.
-          { k: 'backends, p95', v: ms(traffic.p95Ms) },
-          { k: 'routers', v: num(counts.routers) },
-          { k: 'config read', v: since(d.config.reloadedAgo) },
-        ]}
-      />
-
-      <Columns
-        points={traffic.daily.map((p) => ({
-          label: p.date.slice(5),
-          value: p.requests ?? 0,
-          display: p.requests === null ? 'no sample' : `${num(p.requests)} requests`,
-        }))}
-        height={112}
-        empty={
-          traffic.dailyState === 'disabled'
-            ? 'monitoring is off'
-            : traffic.dailyState === 'unavailable'
-              ? 'daily requests unavailable'
-              : 'nothing scraped yet'
-        }
-      />
-      {traffic.daily.length > 0 && (
-        <p className={AXIS}>
-          <span>{traffic.daily[0]?.date.slice(5)}</span>
-          <span>requests per day</span>
-          <span>{traffic.daily[traffic.daily.length - 1]?.date.slice(5)}</span>
-        </p>
-      )}
-
-      {traffic.byEntrypoint.length > 0 && (
-        <>
-          <p className={CAPTION}>
-            <span className={ENDPOINTS}>
-              {traffic.byEntrypoint.map((e) => (
-                <span key={e.label}>
-                  {e.label === 'websecure' ? 'LAN' : e.label === 'cfweb' ? 'tunnel' : e.label}{' '}
-                  <b>{compact(e.value)}</b>
-                </span>
-              ))}
-            </span>
-            Split by entrypoint over {d.windowDays} days.
-          </p>
-          <p className={FOOT}>
-            The gap is the shape of this box: almost everything is asked from inside the house, and
-            what the tunnel carries is the handful of services deliberately published to the
-            internet.
-          </p>
-        </>
-      )}
-    </Board>
-  )
-}
-
-export function CertificatesBoard({ d }: { d: ProxyData }) {
-  return (
-    <Board
-      title="Certificates"
-      span={4}
-      spanMd={12}
-      aside={<span className={NOTE}>the store</span>}
-    >
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {d.certs.map((c) => (
-          <li
-            key={c.cn}
-            className="grid min-w-0 grid-cols-[minmax(0,12rem)_minmax(4rem,1fr)_auto] items-center gap-3 text-ui"
-            title={c.sans.join(', ')}
-          >
-            <span className={cn(MONO, 'truncate text-muted-foreground')}>{c.cn}</span>
-            {/* 90 days is Let's Encrypt's full lifetime, so the bar reads
-                as how much of this certificate is left. */}
-            <Progress
-              pct={Math.min(100, (c.days / 90) * 100)}
-              tone={c.days < 14 ? 'bad' : c.days < 30 ? 'warn' : 'ok'}
-            />
-            <span className="whitespace-nowrap tabular-nums">{c.days.toFixed(0)}d</span>
-          </li>
-        ))}
-      </ul>
-      {d.certs.length === 0 && <p className={EMPTY}>no certificate in the store</p>}
-
-      {/* The certificate ↔ route join — see `TraefikData.certs`. */}
-      <p className={CAPTION}>
-        {d.certs.map((c) => (
-          <span key={c.cn} className={ENDPOINTS}>
-            <span>
-              <b>{c.cn}</b>{' '}
-              {c.covers === 0
-                ? 'answers for nothing published here'
-                : `covers ${String(c.covers)} of the ${String(d.routes.length)} published names`}
-            </span>
-          </span>
-        ))}
-      </p>
-
-      {d.tls.length > 0 && (
-        <Facts
-          rows={d.tls.map((t) => ({
-            k: `TLS ${t.version}`,
-            v: `${t.share.toFixed(t.share > 99 ? 0 : 1)}% of requests`,
-          }))}
-        />
-      )}
-
-      {/* A quarter-width board, so this keeps only the facts that change
-          how the list is read. */}
-      <p className={FOOT}>
-        The store, not a probe. <b>Every</b> certificate this box serves HTTPS with is here, and one
-        wildcard is why that is a short list. Issued over DNS-01 against Cloudflare, so a renewal
-        needs nothing reachable from the internet.{' '}
-        {d.certs.some((c) => c.covers === 0) && (
-          <>
-            One covering nothing is a leftover: traefik renews what it holds rather than what is
-            declared, so an old certificate stays in <code>acme.json</code> until it is taken out.
-          </>
-        )}
-      </p>
-    </Board>
-  )
-}
-
-export function EntrypointsBoard({ traffic }: { traffic: ProxyData['traffic'] }) {
-  return (
-    <Board
-      title="Where it goes"
-      span={4}
-      spanMd={12}
-      aside={<span className={NOTE}>req/min, 1h</span>}
-    >
       <BarList
-        items={traffic.byService.map((s) => ({
+        items={
+          each
+            ? codes.map((x) => ({
+                label: x.label === '0' ? 'No answer' : `${x.label} ${MEANS[x.label] ?? ''}`.trim(),
+                value: x.value,
+                display: num(x.value),
+                ...(x.label.startsWith('5') ? { tone: 'bad' as const } : {}),
+              }))
+            : kinds.map((k) => ({
+                label: k.label,
+                value: k.value,
+                display: num(k.value),
+                ...(k.c === '5' ? { tone: 'bad' as const } : {}),
+              }))
+        }
+        empty="Nothing in a day"
+      />
+      <p className="explain">
+        In the last day. "Refused" is most often the sign-in doing its work: a request came without
+        one.
+      </p>
+    </Section>
+  )
+}
+
+export function Busiest({ d }: D) {
+  return (
+    <Section title="Busiest now">
+      <BarList
+        items={d.traffic.byService.map((s) => ({
           label: s.label,
           value: s.value,
-          display: s.value.toFixed(1),
+          display: `${num(s.value, 1)} a minute`,
         }))}
-        empty="no traffic"
+        empty="Nothing in the last hour"
       />
-      <CodeBreakdown codes={traffic.byCode} />
-    </Board>
+    </Section>
   )
 }
 
-/**
- * Response codes: one line by default, a bar per code on request.
- *
- * A proxy in front of forty services sees well over a dozen distinct codes a
- * day, and as an always-open bar list that is several times the height of the
- * panel beside it.
- *
- * The summary is not a teaser for the list, it is the answer: the question
- * anybody brings to a status-code panel is "is anything broken", and that is
- * the class totals. The individual codes matter once the answer is yes, and
- * that is what opening it is for.
- */
-function CodeBreakdown({ codes }: { codes: { label: string; value: number }[] }) {
-  if (codes.length === 0) return <p className={EMPTY}>no traffic</p>
+const DOOR: Record<string, string> = { websecure: 'From home', cfweb: 'From the internet' }
 
-  const classes = (['2', '3', '4', '5'] as const).map((c) => ({
-    c,
-    total: codes.filter((x) => x.label.startsWith(c)).reduce((n, x) => n + x.value, 0),
-  }))
-  // Code 0 is traefik's "the client hung up before an answer was written",
-  // which is neither a success nor a server fault and belongs in neither bucket.
-  const dropped = codes.filter((x) => x.label === '0').reduce((n, x) => n + x.value, 0)
-
+export function Door({ d }: D) {
+  const { traffic, counts } = d
   return (
-    <details className="[&>summary]:-mx-2 [&>summary]:flex [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:flex-col [&>summary]:gap-1 [&>summary]:rounded-lg [&>summary]:px-2 [&>summary]:py-1.5 [&>summary]:transition-colors [&>summary::-webkit-details-marker]:hidden [&>summary]:hover:bg-raised [&[open]>summary]:bg-raised">
-      <summary>
-        <span className={cn(SUB, 'm-0 block')}>Response codes, 24h</span>
-        {/* The digest wraps rather than scrolls: four short pairs, and at a
-            quarter of the grid it lands on two lines, which is fine. */}
-        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-note text-muted-foreground tabular-nums [&_b]:text-foreground [&_b]:font-semibold">
-          {classes
-            .filter((x) => x.total > 0)
-            .map((x) => (
-              <span key={x.c} className={CODE_INK[x.c]}>
-                {x.c}xx <b>{compact(x.total)}</b>
-              </span>
-            ))}
-          {dropped > 0 && (
-            <span
-              className="text-muted-foreground"
-              title="Client hung up before an answer was written"
-            >
-              no reply <b>{compact(dropped)}</b>
-            </span>
-          )}
-        </span>
-      </summary>
-      <BarList
-        items={codes.map((c) => ({
-          label: c.label === '0' ? 'no reply' : c.label,
-          value: c.value,
-          display: compact(c.value),
-          tone: codeTone(c.label),
-        }))}
-        empty="no traffic"
+    <Section title="The web door">
+      <Facts
+        list
+        rows={[
+          ...traffic.byEntrypoint.map((e) => ({
+            k: `${DOOR[e.label] ?? e.label}, ${num(d.windowDays)} days`,
+            v: compact(e.value),
+          })),
+          { k: 'Connections open now', v: num(traffic.open) },
+          { k: 'Nearly every answer within', v: ms(traffic.p95Ms) },
+          { k: 'Running for', v: until(d.upSeconds) },
+          { k: 'Its settings were read', v: since(d.config.reloadedAgo) },
+          { k: 'Read again since it started', v: num(d.config.reloads) },
+          {
+            k: 'Ways through, services, steps',
+            v: `${num(counts.routers)}, ${num(counts.services)}, ${num(counts.middlewares)}`,
+          },
+          ...d.tls.map((t) => ({
+            k: `Encrypted with TLS ${t.version}`,
+            v: pct(t.share, t.share > 99 ? 0 : 1),
+          })),
+        ]}
       />
-      <p className={FOOT}>
-        {/* 401 is the gate working, not a fault, and on a box where half the
-            routers forward-auth it is one of the commonest codes. */}
-        A 401 is usually the gate doing its job, a request arriving without a session on its way to
-        the login.
+      <p className="explain">95 of 100 answers are faster. It is the app that takes the time.</p>
+    </Section>
+  )
+}
+
+export function Certificates({ d }: D) {
+  return (
+    <Section title="Certificates">
+      {d.certs.length === 0 ? (
+        <p className="m-0 text-muted-foreground text-ui">There is none.</p>
+      ) : (
+        <Rows label="Certificates">
+          {d.certs.map((c) => (
+            <Row
+              key={c.cn}
+              face={<Face icon={Lock} />}
+              name={c.cn}
+              what={
+                c.covers === 0
+                  ? 'Not used by any address'
+                  : `For ${num(c.covers)} of ${num(d.routes.length)} addresses: ${c.sans.join(', ')}`
+              }
+              value={
+                <>
+                  {c.days < 28 && <Dot state={c.days < 14 ? 'bad' : 'warn'} />}
+                  {`${num(Math.floor(c.days))} days left`}
+                </>
+              }
+            />
+          ))}
+        </Rows>
+      )}
+      <p className="explain">
+        It renews by itself 30 days before it ends, without anything open to the internet. One that
+        is not used is an old one: it stays until it is taken out by hand.
       </p>
-    </details>
+    </Section>
   )
 }

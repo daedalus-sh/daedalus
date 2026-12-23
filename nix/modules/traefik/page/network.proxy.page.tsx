@@ -1,110 +1,97 @@
+import { Daily, TWO } from '@daedalus/ui/components/figure'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { OutIcon } from '@daedalus/ui/components/out-icon'
+import { PageState } from '@daedalus/ui/components/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { Button } from '@daedalus/ui/components/ui/button'
-import { BoardGrid } from '@daedalus/ui/components/viz'
-import { useSite } from '@daedalus/ui/lib/site-context'
+import { compareOf, LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
+import { Dot, Section } from '@daedalus/ui/components/viz'
+import { num } from '@daedalus/ui/lib/format'
 import type { NetworkData } from '@daedalus/ui/modules/network/data'
-import { FOOT } from '@daedalus/ui/modules/network/view/shared'
-import { CertificatesBoard, EntrypointsBoard, TrafficBoard } from './proxy-boards'
-import { PublishedTable } from './proxy-routes'
+import { Answers, Busiest, Certificates, Door } from './proxy-boards'
+import { Addresses } from './proxy-routes'
 
-// One page, one subject. The protection column is drawn from Pocket ID's
-// client list (see `loadProxy`), but a join is a reason for a column, not for
-// a second service's header.
+// Server › Network › Traffic: the one door that every address goes through, what came through it, and
+// what stands in front of each address.
+
 export type ProxyData = Extract<NetworkData, { tab: 'proxy' }>
 
-/**
- * traefik: what is published, and what it did with it.
- *
- * The routing table leads because it is the one thing here that exists
- * nowhere else — nix declares the intent, and this is what traefik actually
- * built out of it, including the routers it refused.
- */
 export default function TraefikView({ data: d }: { data: ProxyData }) {
-  const site = useSite()
   const { traffic, counts } = d
-  const busy = traffic.rpm !== null && traffic.rpm > 0
-  const groups = (['app', 'gate', 'client'] as const)
-    .map((p) => ({ p, rows: d.routes.filter((r) => r.protection === p) }))
-    .filter((g) => g.rows.length > 0)
-  const remote = d.routes.filter((r) => r.remote).length
-
+  const off = d.routes.filter((r) => r.disabled).length
+  const ending = d.certs.some((c) => c.days < 14 && c.covers > 0)
+  const bad = counts.errors > 0 || off > 0
   return (
     <>
+      <PageState>
+        <span className="inline-flex items-center gap-2">
+          <Dot
+            state={
+              bad || ending ? 'bad' : traffic.rpm === null && d.version === null ? 'off' : 'ok'
+            }
+          />
+          {counts.errors > 0
+            ? `${num(counts.errors)} ${counts.errors === 1 ? 'address' : 'addresses'} could not be set up`
+            : off > 0
+              ? `${num(off)} ${off === 1 ? 'address is' : 'addresses are'} turned off by a fault`
+              : ending
+                ? 'The certificate ends soon'
+                : traffic.rpm === null
+                  ? 'How busy it is could not be read now'
+                  : `${num(traffic.rpm)} requests a minute`}
+        </span>
+      </PageState>
       <ServiceHead
         logo="/icon-traefik.svg"
         name="Traefik"
         version={d.version}
-        versionNote={d.codename === null ? 'from its own API' : `“${d.codename}”, from its own API`}
+        versionNote={
+          d.codename === null ? 'it says so itself' : `“${d.codename}”, it says so itself`
+        }
         verdict={verdictOf(d.gap)}
-        compare={[
-          {
-            k: 'Latest',
-            v: d.gap.latest,
-            note:
-              d.gap.latest === null
-                ? 'GitHub did not answer'
-                : d.gap.behind.length === 0
-                  ? 'this is what is running'
-                  : `${String(d.gap.behind.length)} release${d.gap.behind.length === 1 ? '' : 's'} between them`,
-          },
-          {
-            k: 'Read from',
-            v: null,
-            // Worth stating: most versions on this dashboard are the tag the
-            // flake pinned, which is what was ASKED for.
-            note: 'the running process, not the tag in the flake',
-          },
-        ]}
-        lede={
-          <>
-            Every hostname on this box resolves to this one process. It terminates TLS, picks a
-            container by name and, for about half of them, asks Pocket ID first.
-          </>
-        }
-        actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={d.dashboardUrl} target="_blank" rel="noreferrer">
-              Open the dashboard <OutIcon />
-            </a>
-          </Button>
-        }
+        compare={compareOf(d.gap, 'Traefik itself, as it runs')}
+        lede="The web door: every address goes through it"
       />
       <LinkRow
         links={[
+          { label: 'Traefik', href: d.dashboardUrl },
           { label: 'Docs', href: 'https://doc.traefik.io/traefik/' },
           { label: 'GitHub', href: 'https://github.com/traefik/traefik' },
         ]}
       />
-
-      <BoardGrid>
-        <PublishedTable d={d} site={site} counts={counts} groups={groups} remote={remote} />
-
-        <TrafficBoard d={d} traffic={traffic} counts={counts} busy={busy} />
-
-        <EntrypointsBoard traffic={traffic} />
-
-        <CertificatesBoard d={d} />
-
-        <Changelog gap={d.gap} span={8} />
-
-        {/* No neighbours. cloudflared dials the cfweb entrypoint and is the
-            obvious candidate, but it has its own page one tab over — and a
-            second copy of a log stream is not a second source. */}
-        <LogBoard
-          source={{ container: 'traefik' }}
-          title="Traefik logs"
-          foot={
-            <p className={FOOT}>
-              The service log, not the access log: startup, certificate renewals, configuration
-              reloads and the errors behind a router that refused to build. Per-request lines go to
-              the access log, which is not shipped here; the metrics above are what that answers.
-            </p>
-          }
-        />
-      </BoardGrid>
+      <div className="flex flex-col gap-11">
+        <div className={TWO}>
+          <Section title="Requests">
+            <Daily
+              title="A day"
+              days={traffic.daily.map((p) => ({ date: p.date, value: p.requests }))}
+              empty={
+                traffic.dailyState === 'disabled'
+                  ? 'Measuring is turned off'
+                  : traffic.dailyState === 'unavailable'
+                    ? 'This could not be read now'
+                    : 'Nothing was measured yet'
+              }
+            />
+          </Section>
+          <Answers d={d} />
+        </div>
+        <Addresses d={d} />
+        <div className={TWO}>
+          <Busiest d={d} />
+          <Door d={d} />
+        </div>
+        <Certificates d={d} />
+      </div>
+      <Changelog gap={d.gap} />
+      <LogBoard
+        source={{ container: 'traefik' }}
+        title="The web door wrote"
+        foot={
+          <p className="explain">
+            Its starts, its certificates, and the addresses that it could not set up. Single
+            requests are not here.
+          </p>
+        }
+      />
     </>
   )
 }

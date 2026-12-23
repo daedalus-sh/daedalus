@@ -1,6 +1,7 @@
 import { FilePenLine, LinkIcon, ScrollText } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { VersionGap } from '../../lib/dashboard/github'
+import { dated } from '../../lib/home'
 import { type LogSource, logSearch } from '../../lib/log-source'
 import { Face, Row } from '../home/rows'
 import { IconTile } from '../icon-tile'
@@ -146,7 +147,7 @@ export function ChangesPart({
       face={<Face icon={FilePenLine} />}
       name={title ?? 'What changed'}
       what={what}
-      value={newest?.date}
+      value={newest === undefined ? undefined : dated(newest.date)}
       state={what}
     >
       {children}

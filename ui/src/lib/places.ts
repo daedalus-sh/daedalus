@@ -337,6 +337,11 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 /** The names of pages whose module calls them something else. */
 const LABELS: Record<string, string> = {
   'network/general': 'Overview',
+  'network/proxy': 'Traffic',
+  'network/dns': 'Names',
+  'network/dhcp': 'At home',
+  'network/intercept': 'Inspect',
+  'network/speed': 'Speed',
   'monitoring/logs': 'Log store',
   'communications/relay': 'Mail',
   'monitoring/probes': 'Is it up',
