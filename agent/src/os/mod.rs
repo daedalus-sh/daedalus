@@ -103,6 +103,12 @@ pub use imp::{operator_allowed, operator_uid};
 #[cfg(feature = "controller")]
 #[cfg_attr(windows, path = "no_neighbours.rs")]
 pub mod neighbours;
+// what the system runs, for the controller's own machine
+#[cfg(feature = "controller")]
+pub mod unit;
+#[cfg(feature = "controller")]
+#[cfg_attr(not(target_os = "linux"), path = "no_units.rs")]
+pub mod units;
 // Claude Code
 pub use imp::{claude_holder, claude_keychain_login, process_stats, CLAUDE_CLI_NAMES};
 

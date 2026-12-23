@@ -30,6 +30,7 @@ export type {
   Command,
   CommandOk,
   Methods,
+  RunList,
   SessionAction,
 } from '../host/controller/generated'
 export type { SyncSummary } from '../host/gateway-sync'

@@ -52,8 +52,26 @@ impl Source {
                 .is_some_and(u8::is_ascii_alphanumeric)
             && value
                 .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"._-@:".contains(&c)))
+                .all(|c| c.is_ascii_alphanumeric() || b"._-@:\\".contains(&c)))
         .then_some((key, value.as_str()))
+    }
+    /// In the registry, or one of many the registry names: an instance of a
+    /// listed template (`job@monday.service` of `job@.service`), or a unit of a
+    /// listed family.
+    pub fn permitted(&self, allowed: &BTreeSet<Self>) -> bool {
+        if allowed.contains(self) {
+            return true;
+        }
+        let Self::Unit(name) = self else {
+            return false;
+        };
+        let template = name
+            .split_once('@')
+            .and_then(|(of, rest)| rest.ends_with(".service").then(|| format!("{of}@.service")));
+        template.is_some_and(|t| allowed.contains(&Self::Unit(t)))
+            || allowed
+                .iter()
+                .any(|s| matches!(s, Self::Units(_)) && s.matches(name))
     }
     fn matches(&self, value: &str) -> bool {
         match self {
@@ -156,13 +174,15 @@ pub struct Page {
 impl<'a> Read<'a> {
     /// The caller supplies only the current actor's permitted sources.
     pub fn history(
-        allowed: &'a BTreeSet<Source>,
-        source: &Source,
+        allowed: &BTreeSet<Source>,
+        source: &'a Source,
         filter: &'a str,
         window: Window,
         end: u64,
     ) -> Option<Self> {
-        let source = allowed.get(source)?;
+        if !source.permitted(allowed) {
+            return None;
+        }
         source.selector()?;
         if filter.contains('\0') || filter.encode_utf16().count() > 200 {
             return None;
@@ -179,8 +199,8 @@ impl<'a> Read<'a> {
     }
     /// Tail boundaries use whole Unix seconds, like the fixed query reader.
     pub fn interval(
-        allowed: &'a BTreeSet<Source>,
-        source: &Source,
+        allowed: &BTreeSet<Source>,
+        source: &'a Source,
         filter: &'a str,
         start: u64,
         end: u64,

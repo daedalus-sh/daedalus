@@ -162,7 +162,7 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
         return Ok(refuse(StatusCode::FORBIDDEN));
     };
     session.owner = owner;
-    if !session.allowed.contains(&session.input.source) {
+    if !session.input.source.permitted(&session.allowed) {
         return Ok(refuse(StatusCode::NOT_FOUND));
     }
     let Ok(slot) = SLOTS.try_acquire() else {

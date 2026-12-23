@@ -110,6 +110,7 @@ nonisolated enum PageAction {
         "registry.save_app",
         "registry.set_app_secret",
         "roles.list",
+        "runs.list",
         "settings.box_settings",
         "settings.discard_github_pending_apply",
         "settings.github_app_status",

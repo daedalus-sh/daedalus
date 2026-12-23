@@ -22,6 +22,7 @@ mod phone;
 mod reports;
 mod routes;
 pub(crate) mod runners;
+pub(crate) mod runs;
 mod site;
 mod sole;
 mod tabs;

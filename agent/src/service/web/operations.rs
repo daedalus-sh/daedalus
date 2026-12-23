@@ -118,6 +118,8 @@ fn absolute(name: &str) -> Option<PathBuf> {
 
 /// Every handler, by operation id (a test holds the catalog to it).
 const HANDLERS: &[(&str, Handler)] = &[
+    // What the machine runs, and how it is (card 7.7).
+    ("runs.list", super::runs::list_entry),
     // The deploy platform (card 6.8).
     ("apply.discard", super::deploy::writes::discard_entry),
     // The site and the Apply bar (card 6.5, wave 6.5.6): the controller

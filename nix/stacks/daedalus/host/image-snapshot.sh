@@ -54,7 +54,8 @@ podman_() {
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-podman_ ps --format json >"$work/ps.json"
+podman_ ps -a --format json >"$work/all.json"
+"$JQ" '[.[] | select(.State == "running")]' "$work/all.json" >"$work/ps.json"
 mapfile -t ids < <("$JQ" -r '[.[].ImageID] | unique[]' "$work/ps.json")
 printf '[]' >"$work/images.json"
 if [ "${#ids[@]}" -gt 0 ]; then
@@ -107,6 +108,12 @@ fi
 # link). Still temp-beside-target and a rename: daedalus reads this on render
 # and would otherwise be able to see a partial file.
 write_json_atomic "$OUT_DIR/labels.json" <"$tmp"
+
+# Every container there is, running or not: "Everything that runs" shows the
+# ones no unit starts, which nothing else on the machine names.
+"$JQ" '[.[] | {name: .Names[0], image: (.Image | sub("@sha256:.*"; "")), state: .State,
+    startedAt: (.StartedAt | if . == null or . <= 0 then null else . end)}]' "$work/all.json" |
+  write_json_atomic "$OUT_DIR/containers.json"
 
 # Say what happened, every run, and not only on failure.
 #

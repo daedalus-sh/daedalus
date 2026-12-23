@@ -40,6 +40,7 @@ mod modules;
 mod people;
 mod players;
 mod providers;
+mod runs;
 mod site;
 mod updates;
 // The integrations' own, each in its folder of the catalog.
@@ -58,6 +59,7 @@ const DOMAINS: &[&[Action]] = &[
     people::ACTIONS,
     players::ACTIONS,
     providers::ACTIONS,
+    runs::ACTIONS,
     site::ACTIONS,
     updates::ACTIONS,
     aoe::ACTIONS,

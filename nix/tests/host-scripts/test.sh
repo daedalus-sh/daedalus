@@ -949,10 +949,11 @@ stub podman <<'EOF'
 echo "$1" >>"$PODMAN_CALLS"
 case "$1" in
 ps)
-  echo '[{"Names":["web"],"Image":"ghcr.io/x/web:latest@sha256:ab","ImageID":"i1"},
-    {"Names":["job"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
-    {"Names":["twin"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
-    {"Names":["gone"],"Image":"docker.io/y/gone:1","ImageID":"i3"}]'
+  echo '[{"State":"running","StartedAt":9,"Names":["web"],"Image":"ghcr.io/x/web:latest@sha256:ab","ImageID":"i1"},
+    {"State":"running","Names":["job"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
+    {"State":"running","Names":["twin"],"Image":"localhost:5000/python:3.13-alpine","ImageID":"i2"},
+    {"State":"running","Names":["gone"],"Image":"docker.io/y/gone:1","ImageID":"i3"},
+    {"State":"exited","StartedAt":-5,"Names":["old"],"Image":"docker.io/y/old:1@sha256:ab","ImageID":"i4"}]'
   ;;
 image)
   echo '[{"Id":"i1","Labels":{"org.opencontainers.image.version":"1.2","org.opencontainers.image.source":"s"},"Config":{"Env":["PATH=/bin"]}},
@@ -969,6 +970,9 @@ check "every container's image is published, one gone from the store as unknown"
   'jq -e ".web == {version: \"1.2\", revision: null, source: \"s\", created: null, configVersion: null}
     and .job.configVersion == \"3.13.11\" and .twin == .job and .job.version == null
     and (.gone | length == 5 and all(.[]; . == null)) and length == 4" "$T/images/labels.json" >/dev/null'
+check "a container that does not run is listed beside them, without a label" \
+  'jq -e "length == 5 and .[4] == {name: \"old\", image: \"docker.io/y/old:1\", state: \"exited\", startedAt: null}
+    and .[0].startedAt == 9" "$T/images/containers.json" >/dev/null'
 check "podman is asked twice" '[ "$(cat "$T/podman.calls")" = "$(printf "ps\nimage")" ]'
 
 if [ "$fails" -ne 0 ]; then

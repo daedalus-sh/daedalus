@@ -60,6 +60,8 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ApplyPreviewed::export_all(cfg)?;
     ApplyRan::export_all(cfg)?;
     crate::ipc::rpc::ApiError::export_all(cfg)?;
+    // What a page is answered (service/web/).
+    crate::service::web::runs::RunList::export_all(cfg)?;
     // The parameters.
     ClaudeSession::export_all(cfg)?;
     NodeId::export_all(cfg)?;

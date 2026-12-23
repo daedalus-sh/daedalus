@@ -157,6 +157,11 @@ in
     schemaVersion = 1;
     inherit (catalog) data;
   };
+  # Whose is each unit and container (ownership.nix).
+  config.fleet.export.domains.ownership = {
+    schemaVersion = 1;
+    data = import ./ownership.nix { inherit lib; } { inherit config options definitions; };
+  };
   # How System › Updates groups and draws each module's pins: the module's
   # name and mark unless its `updates` says otherwise, and the module whose
   # updates are decided with its own (`with`). Every module defines its own

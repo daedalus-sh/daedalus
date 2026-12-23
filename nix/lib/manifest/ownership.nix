@@ -1,0 +1,204 @@
+# Whose is every unit and container of this machine: the module or own app
+# that declares it, the control plane, or the operating system. "Everything
+# that runs" joins this with what the init system says now.
+#
+# The owner is the file that writes a unit (inventory.nix's rule), never a
+# guess from its name. A few generators write one unit for each entry of a
+# registry (a database's bootstrap, a sign-in client's key): those belong to
+# the module that wrote the entry, so `families` names the registry. A unit
+# this configuration writes outside any module has no owner here, and is
+# shown without one.
+{ lib }:
+{
+  config,
+  options,
+  definitions,
+}:
+let
+  # nixpkgs keeps its services under `nixos/modules/services/…`: asked first,
+  # so `services` is never read as a module of ours.
+  ownerOf =
+    file:
+    let
+      f = toString file;
+      dir = builtins.match ".*/(modules|stacks)/([^/]+)/.*" f;
+      id = if dir == null then null else builtins.elemAt dir 1;
+    in
+    if lib.hasInfix "/nixos/modules/" f || lib.hasInfix "/nixos/lib/" f then
+      "os"
+    else if id == "daedalus" || lib.hasInfix "/nix/platform/" f || lib.hasInfix "/nix/lib/" f then
+      "daedalus"
+    else if id != null && definitions ? ${id} then
+      "module:${id}"
+    else
+      "host";
+  # What a definition says once its conditions are unwrapped.
+  bodies =
+    v:
+    let
+      t = v._type or null;
+    in
+    if t == "if" || t == "override" || t == "order" then
+      bodies v.content
+    else if t == "merge" then
+      lib.concatMap bodies v.contents
+    else
+      [ v ];
+  # Entry name -> its owner. A file that says what the entry runs (`main`)
+  # owns it before one that only adds to it: a module that hands the
+  # controller an address does not own the controller. A service the
+  # operating system writes and one module alone sets up is that module's.
+  owners =
+    main: option:
+    let
+      rows = lib.concatMap (
+        d:
+        lib.mapAttrsToList (name: v: {
+          inherit name;
+          owner = ownerOf d.file;
+          main = lib.any main (bodies v);
+        }) d.value
+      ) (option.definitionsWithLocations or [ ]);
+      pick =
+        of:
+        let
+          names = l: lib.unique (map (r: r.owner) l);
+          mains = names (lib.filter (r: r.main) of);
+          all = names of;
+          first = if mains == [ ] then all else mains;
+          modules = lib.filter (lib.hasPrefix "module:") all;
+        in
+        if first == [ "os" ] && lib.length modules == 1 then
+          lib.head modules
+        else if lib.length first == 1 then
+          lib.head first
+        else if lib.elem "daedalus" first then
+          "daedalus"
+        else
+          "host";
+    in
+    lib.filterAttrs (_: o: o != "host") (lib.mapAttrs (_: pick) (lib.groupBy (r: r.name) rows));
+
+  apps = lib.attrNames (config.fleet.apps or { });
+  appOf = name: if name != null && lib.elem name apps then "app:${name}" else null;
+  first = lib.findFirst (o: o != null) null;
+
+  declared = owners (c: c ? image) options.virtualisation.oci-containers.containers;
+  containers = lib.mapAttrs (
+    name: _:
+    first [
+      (appOf (between "app-" "" name))
+      (declared.${name} or null)
+    ]
+  ) config.virtualisation.oci-containers.containers;
+
+  entries = option: owners (_: true) option;
+  families = [
+    {
+      before = "app-db-";
+      after = "-bootstrap";
+      from = entries (options.fleet.appDatabases or { });
+    }
+    {
+      before = "sso-";
+      after = "-env-render";
+      from = entries (options.fleet.ssoClients or { });
+    }
+    {
+      before = "litellm-key-";
+      after = "-render";
+      from = entries (options.fleet.services.gatewayClients or { });
+    }
+  ];
+  between =
+    before: after: name:
+    if
+      lib.hasPrefix before name
+      && lib.hasSuffix after name
+      && lib.stringLength name > lib.stringLength before + lib.stringLength after
+    then
+      lib.removeSuffix after (lib.removePrefix before name)
+    else
+      null;
+  ofFamily =
+    name:
+    first (
+      map (
+        f:
+        let
+          entry = between f.before f.after name;
+        in
+        if entry == null then
+          null
+        else
+          first [
+            (appOf entry)
+            (f.from.${entry} or null)
+          ]
+      ) families
+    );
+  # What runs because an own app was deployed.
+  deployed = lib.concatMap (app: [
+    "app-${app}-deploy"
+    "shot-check-${app}"
+    "shot-deploy-${app}"
+  ]) apps;
+  # An own app's glue: its deploy, its scheduled tasks, its secrets, its
+  # bucket and its checks.
+  ofApp =
+    name:
+    let
+      mine =
+        app:
+        lib.hasPrefix "app-${app}-" name
+        || lib.elem name [
+          "garage-${app}-bootstrap"
+          "shot-check-${app}"
+          "shot-deploy-${app}"
+        ];
+      # `notes-api` before `notes`.
+      hits = lib.sort (a: b: lib.stringLength a > lib.stringLength b) (lib.filter mine apps);
+    in
+    if hits == [ ] then null else "app:${lib.head hits}";
+  # The container's own unit, named by the runtime.
+  ofContainer =
+    name:
+    let
+      container = between "podman-" "" name;
+    in
+    if container == null then null else containers.${container} or null;
+  written = owners (
+    s:
+    s ? script
+    || (s ? serviceConfig && lib.any (c: lib.isAttrs c && c ? ExecStart) (bodies s.serviceConfig))
+  ) options.systemd.services;
+  # An operating-system service one module switches on is that module's.
+  switchedOn =
+    name:
+    let
+      by = lib.unique (
+        map (d: ownerOf d.file) (options.services.${name}.enable.definitionsWithLocations or [ ])
+      );
+    in
+    if lib.length by == 1 && lib.hasPrefix "module:" (lib.head by) then lib.head by else null;
+  units = lib.mapAttrs (
+    name: _:
+    first [
+      (ofContainer name)
+      (ofFamily name)
+      (ofApp name)
+      (if (written.${name} or null) == "os" then switchedOn name else null)
+      (written.${name} or null)
+    ]
+  ) config.systemd.services;
+  known = lib.filterAttrs (_: o: o != null);
+in
+{
+  # Service name without its suffix -> owner; a template keeps its `@`.
+  units = known units;
+  containers = known containers;
+  # What runs because an own app was deployed.
+  afterDeploy = lib.filter (name: units ? ${name}) deployed;
+  # Names as a person knows them.
+  names = lib.mapAttrs (_: def: def.name) (lib.filterAttrs (_: def: def ? name) definitions);
+}
