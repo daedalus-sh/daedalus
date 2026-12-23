@@ -1,6 +1,6 @@
 [package]
 name = "daedalus-agent"
-version = "0.43.0"
+version = "0.44.0"
 edition = "2021"
 # The rustc of the nixpkgs the box builds it with (26.05); rust-toolchain.toml
 # pins the same release for every other build.
@@ -60,7 +60,7 @@ daedalus-updates = { path = "updates", optional = true }
 # The game pictures the MCP tools cut (service/web/frames/picture.rs).
 jpeg-decoder = { version = "0.3", default-features = false, optional = true }
 jpeg-encoder = { version = "0.6", optional = true }
-# PKCE's verifier and challenge (enroll.rs); the League pictures' parts (node/league/screen/).
+# PKCE's verifier and challenge (enroll.rs); the pictures' parts (integrations/screen/).
 base64 = "0.22"
 # The key, the link, the tunnel, the envelope: core/src/lib.rs.
 daedalus-core = { path = "core" }
@@ -156,7 +156,7 @@ windows = { version = "0.61", features = [
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The game window to take a picture of (node/league/screen/capture_mac.rs):
+# The game window to take a picture of (integrations/screen/capture_mac.rs):
 # CGWindowListCopyWindowInfo.
 core-graphics = "0.25"
 core-foundation = "0.10"
