@@ -11,14 +11,14 @@ struct CoreKeptTests {
     @Test func onlyWhatIsDeclaredHasAName() throws {
         #expect(Keeper.name("apps.list", input: nil) == "apps.list")
         #expect(Keeper.name("apps.list", input: NSNull()) == "apps.list")
-        let one = try #require(Keeper.name("apps.get", input: ["name": "iris"]))
-        #expect(one.hasPrefix("apps.get~") && one != Keeper.name("apps.get", input: ["name": "plutus"]))
+        let one = try #require(Keeper.name("offbox.get", input: ["name": "iris"]))
+        #expect(one.hasPrefix("offbox.get~") && one != Keeper.name("offbox.get", input: ["name": "plutus"]))
         // The same question, whatever order its words came in, and nothing a path could be made of.
-        #expect(!Keeper.name("apps.get", input: ["name": "../../x"])!.contains("/"))
-        for no in ["health.snapshot", "claude.sessions", "apps.save", "nodes.command", "../apps.list"] {
+        #expect(!Keeper.name("offbox.get", input: ["name": "../../x"])!.contains("/"))
+        for no in ["apps.get", "health.snapshot", "claude.sessions", "apps.save", "nodes.command", "../apps.list"] {
             #expect(Keeper.name(no, input: nil) == nil, "\(no)")
         }
-        #expect(Keeper.name("apps.get", input: ["name": String(repeating: "x", count: 200)]) == nil, "too long to be a file")
+        #expect(Keeper.name("offbox.get", input: ["name": String(repeating: "x", count: 200)]) == nil, "too long to be a file")
     }
 
     @Test func onlyTheDeclaredInputs() {

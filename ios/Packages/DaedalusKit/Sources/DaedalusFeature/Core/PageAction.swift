@@ -162,7 +162,6 @@ nonisolated enum PageAction {
     static let kept: [String: Kept] = [
         "aoe.history": Kept(by: [], only: []),
         "aoe.match": Kept(by: [], only: []),
-        "apps.get": Kept(by: [], only: []),
         "apps.list": Kept(by: [], only: []),
         "builds.build_app": Kept(by: [], only: []),
         "builds.builder_tab": Kept(by: [], only: []),
