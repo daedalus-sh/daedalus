@@ -26,7 +26,10 @@ struct PageShellTests {
     @Test func theScreensDrawWithoutTheBox() async throws {
         let box = StandIn()
         let shell = PageShell(door: box)
+        defer { withExtendedLifetime(shell) {} }
         let web = shell.makeWebView()
+        // WebKit counts no text as shown in a page without a size, and `innerText` is what is shown.
+        web.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         try await until(web, "location.pathname === '/this-computer' && document.body.innerText.includes('Test iPhone')")
         #expect(box.asked.first?.url?.absoluteString == "https://box.invalid/operations/bootstrap")
         #expect(try await run(web, "return window.isSecureContext && typeof crypto.randomUUID === 'function'") as? Bool == true)
@@ -117,7 +120,7 @@ struct PageShellTests {
             if (try? await run(web, "return \(what)")) as? Bool == true { return }
             try await Task.sleep(for: .milliseconds(200))
         }
-        let seen = try? await run(web, "return location.href + ' ' + document.body.innerText")
+        let seen = try? await run(web, "return location.href + ' ' + document.body.innerHTML")
         Issue.record("never: \(what). It showed \(String(describing: seen))")
     }
 }
