@@ -1,116 +1,139 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { AppIcon } from '../components/controls'
 import { GuardedAwait } from '../components/error'
-import { OutIcon } from '../components/out-icon'
+import { Computers } from '../components/home/computers'
+import { LatelyRows } from '../components/home/lately'
+import { Maze, mazeOf } from '../components/home/maze'
+import { Now } from '../components/home/now'
+import { ProblemBox } from '../components/home/problems'
+import { useActivity, useVerdict, useWaiting } from '../components/home/reads'
+import { AllLink, NoRows } from '../components/home/rows'
+import { WaitingRows } from '../components/home/waiting'
+import { YourApps } from '../components/home/your-apps'
 import { PlaceHead } from '../components/place-head'
-import { problemsOf } from '../components/shell/dots'
-import { rootOf } from '../components/shell/open'
-import { useBadges } from '../components/shell/use-badges'
-import { useModules } from '../components/tab-status'
-import { Board, Dot } from '../components/viz'
-import { pagesOf } from '../lib/places'
+import { useNow } from '../components/poll'
+import { EMPTY } from '../components/tokens'
+import { Section } from '../components/viz'
+import { useLink } from '../lib/client/link'
+import { told, whenOf } from '../lib/home'
+import { fetchModuleSwitches } from '../server/modules'
 import { fetchApps } from '../server/registry'
 
-// Home: whether anything needs a look, and the way into each app.
+// Home: whether everything is fine, what is on, the way into each app, what waits for the owner and
+// what happened.
 
 export const Route = createFileRoute('/')({
-  loader: () => ({ list: fetchApps() }),
+  loader: () => ({ apps: Promise.all([fetchApps(), fetchModuleSwitches()]) }),
   component: Home,
 })
 
-const TILES =
-  'm-0 grid list-none grid-cols-4 gap-3 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2'
-const TILE =
-  'flex h-[68px] min-w-0 items-center gap-3 rounded-2xl bg-raised px-4 text-body font-semibold text-foreground no-underline hover:bg-lifted hover:no-underline'
+const FEW_ROWS = 5
 
 function Home() {
-  const { list } = Route.useLoaderData()
-  const modules = useModules()
-  const badges = useBadges()
-  const problems = problemsOf(badges)
-  const n = problems.length
+  const { apps } = Route.useLoaderData()
+  const { at } = useLink()
+  const { value: verdict, failed } = useVerdict()
+  const away = at === 'away'
   return (
     <>
-      <PlaceHead page="/">
-        {badges === null
-          ? 'Looking…'
-          : n === 0
-            ? 'Everything is fine.'
-            : `${String(n)} ${n === 1 ? 'thing needs' : 'things need'} a look.`}
+      <PlaceHead
+        page="/"
+        mark={
+          (verdict !== null || away) && (
+            <Maze
+              key={away ? 'away' : verdict?.home.status}
+              state={away || verdict === null ? 'away' : mazeOf(verdict.home.status)}
+            />
+          )
+        }
+      >
+        {verdict === null ? (
+          failed ? (
+            'How everything is could not be read now.'
+          ) : (
+            'Looking…'
+          )
+        ) : (
+          <Link
+            to="/problems"
+            data-verdict={verdict.home.status}
+            className="relative text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-2.5 hover:text-foreground hover:no-underline"
+          >
+            {away && 'Last known: '}
+            {verdict.home.says}
+            <ChevronRight
+              aria-hidden="true"
+              className="ml-1 inline size-4 align-[-0.15em] text-faint"
+            />
+          </Link>
+        )}
       </PlaceHead>
       <div className="flex flex-col gap-11">
-        {n > 0 && (
-          <ul className="m-0 list-none rounded-2xl bg-raised px-4.5 py-0.5">
-            {problems.map((p) => {
-              const page = pagesOf(p.item, modules).find((x) => x.key.startsWith(p.id))
-              return (
-                <li key={p.id} className="border-input border-t first:border-t-0">
-                  <Link
-                    {...(page ?? rootOf(p.place, modules)).to}
-                    data-row=""
-                    className="flex min-h-14 items-center gap-3 py-3 text-foreground no-underline hover:no-underline"
-                  >
-                    <Dot state={p.tone} />
-                    <span className="min-w-0 flex-1">
-                      <b className="block text-state font-bold">{p.item.label}</b>
-                      <span className="text-ui text-muted-foreground">{p.label}</span>
-                    </span>
-                    <ChevronRight className="size-4 flex-none text-faint" />
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+        {verdict !== null && verdict.home.concerns.length > 0 && (
+          <div className="-mt-4" data-place="home#How everything is">
+            <ProblemBox verdict={verdict} />
+          </div>
         )}
-        <Board title="Your apps">
-          <GuardedAwait
-            resetKey="home"
-            slot="apps"
-            promise={list}
-            fallback={<div className="h-[68px]" />}
-          >
-            {(d) => (
-              <ul className={TILES}>
-                {d.apps
-                  .filter((a) => !a.managedInNix)
-                  .map((a) => {
-                    const face = (
-                      <>
-                        <AppIcon name={a.name} hasIcon={a.hasIcon} size={32} />
-                        <span className="min-w-0 truncate">{a.name}</span>
-                      </>
-                    )
-                    return (
-                      <li key={a.name}>
-                        {a.stage === 'off' || a.isNew ? (
-                          <Link
-                            to="/apps/$name"
-                            params={{ name: a.name }}
-                            search={{ tab: 'overview' }}
-                            className={TILE}
-                          >
-                            {face}
-                          </Link>
-                        ) : (
-                          <a
-                            href={`https://${a.hostname}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={TILE}
-                          >
-                            {face}
-                            <OutIcon className="ml-auto" />
-                          </a>
-                        )}
-                      </li>
-                    )
-                  })}
-              </ul>
-            )}
-          </GuardedAwait>
-        </Board>
+        {!away && <Now />}
+        <GuardedAwait
+          resetKey="home"
+          slot="apps"
+          promise={apps}
+          fallback={<div className="h-[174px]" />}
+        >
+          {([list, switches]) => <YourApps list={list} switches={switches} />}
+        </GuardedAwait>
+        <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[56rem]/page:grid-cols-1">
+          <WaitingPart />
+          <LatelyPart />
+        </div>
+        {verdict !== null && <Computers computers={verdict.computers} />}
       </div>
     </>
+  )
+}
+
+function WaitingPart() {
+  const { value, failed } = useWaiting()
+  const things = value?.things ?? []
+  return (
+    <Section
+      title="Waiting for you"
+      place="home#Waiting for you"
+      aside={
+        <AllLink to={{ to: '/waiting' }}>
+          {things.length > 0 ? `All ${String(things.length)}` : 'Show all'}
+        </AllLink>
+      }
+    >
+      {value === null ? (
+        <NoRows failed={failed} />
+      ) : things.length === 0 ? (
+        <p className={EMPTY}>Nothing waits for you.</p>
+      ) : (
+        <WaitingRows things={things.slice(0, FEW_ROWS)} />
+      )}
+    </Section>
+  )
+}
+
+function LatelyPart() {
+  const { value, failed } = useActivity()
+  const now = useNow(false) ?? Date.now()
+  const events = told(value?.events ?? [])
+  return (
+    <Section
+      title="Lately"
+      place="home#Lately"
+      aside={<AllLink to={{ to: '/lately' }}>Show all</AllLink>}
+    >
+      {value === null ? (
+        <NoRows failed={failed} />
+      ) : events.length === 0 ? (
+        <p className={EMPTY}>Nothing has happened yet.</p>
+      ) : (
+        <LatelyRows events={events.slice(0, FEW_ROWS)} when={(t) => whenOf(t, now)} />
+      )}
+    </Section>
   )
 }

@@ -170,7 +170,11 @@ pub fn app_tab(
                 ),
             ]
         }
-        "variables" => vec![kind("variables"), ("secrets", host.app_secrets(name))],
+        "variables" => vec![
+            kind("variables"),
+            ("vars", super::apps::variables(&r)),
+            ("secrets", host.app_secrets(name)),
+        ],
         "secrets" => {
             let declared: Vec<(String, Option<String>)> = r
                 .env_vars

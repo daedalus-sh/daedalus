@@ -61,6 +61,7 @@ reads! {
     "media.library.jellyfin.v1" Web "/System/Info" [] ["version","serverName","pendingRestart"];
     "media.library.jellyfin.v1" Web "/Items/Counts" [] ["counts"];
     "media.library.jellyfin.v1" Web "/Sessions" [] ["playing"];
+    "media.library.jellyfin.v1" Web "/Items/{id}/Images/{kind}?maxWidth=720&quality=80" ["id","kind"] ["picture"];
     "media.library.jellyfin.v1" Web "/Users" [] ["people"];
     "books.library.calibre.v1" Web "/opds/stats" [] ["books","authors","series","categories"];
     "media.indexer.prowlarr.v1" Service "/api/v1/system/status" [] ["version"];

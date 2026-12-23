@@ -238,10 +238,10 @@ struct Job {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Computer {
-    id: String,
-    name: String,
-    state: String,
+pub(super) struct Computer {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) state: String,
     /// A phone: it comes and goes, and nothing waits for it.
     light: bool,
     connected: Option<bool>,
@@ -250,7 +250,7 @@ struct Computer {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ComputerPolicy {
+pub(super) struct ComputerPolicy {
     /// Off for one that sleeps or leaves the house.
     alert_link_down: Option<bool>,
 }
@@ -263,7 +263,7 @@ fn module(own: &Ownership, id: &str) -> Option<Owner> {
     }
 }
 
-fn seconds(at: &str) -> Option<i64> {
+pub(super) fn seconds(at: &str) -> Option<i64> {
     Some(chrono::DateTime::parse_from_rfc3339(at).ok()?.timestamp())
 }
 fn sentence(s: &str) -> String {
@@ -831,11 +831,16 @@ async fn probes() -> Option<Vec<(String, bool)>> {
     // No series at all: the watcher itself is silent.
     (!rows.is_empty()).then_some(rows)
 }
-async fn computers(ctx: &Context) -> Option<Vec<Computer>> {
+pub(super) async fn computers(ctx: &Context) -> Option<Vec<Computer>> {
     let rows = nodes::listed(ctx).await.ok()?;
     serde_json::from_str(&stringify(Some(&J::Arr(rows))))
         .inspect_err(|e| tracing::warn!(error = %e, "the computers were not understood"))
         .ok()
+}
+/// What each computer is called, by its id.
+pub(super) async fn names(ctx: &Context) -> BTreeMap<String, String> {
+    let all = computers(ctx).await.unwrap_or_default();
+    all.into_iter().map(|c| (c.id, c.name)).collect()
 }
 async fn export<T: DeserializeOwned>(ctx: &Context, file: &str, at: &str) -> Option<T> {
     feeds::snapshot(&ctx.export.as_ref()?.join(file), Some(&[1.0]), |v| {

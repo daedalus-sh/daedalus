@@ -5,8 +5,10 @@ import type {
   ActivityAsk,
   CopyList,
   EndingList,
+  Playing,
   RunList,
   Verdict,
+  WaitingList,
 } from '../lib/operation-types'
 
 export const fetchActivity = operation<
@@ -29,7 +31,17 @@ export const fetchRuns = operation<
   RunList
 >('runs.list', 'R')
 
+export const fetchPlaying = operation<
+  undefined,
+  Playing
+>('runs.now', 'R')
+
 export const fetchVerdict = operation<
   undefined,
   Verdict
 >('runs.verdict', 'R')
+
+export const fetchWaiting = operation<
+  undefined,
+  WaitingList
+>('runs.waiting', 'R')

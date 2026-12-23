@@ -219,6 +219,8 @@ pub enum Read {
     Files,
     /// Media › Jellyfin (`media/data/jellyfin.ts`).
     Jellyfin,
+    /// Home › Now: what Jellyfin plays, then a picture of each.
+    Playing,
     /// Media › Calibre: Calibre-Web's OPDS stats (`media/data/calibre.ts`).
     Calibre,
     /// AI › Open WebUI (`ai/data/open-webui.ts`).
@@ -266,7 +268,7 @@ pub enum Read {
     Subgen,
 }
 
-pub const READS: [Read; 25] = [
+pub const READS: [Read; 26] = [
     Read::Pantry,
     Read::Tools,
     Read::Metube,
@@ -274,6 +276,7 @@ pub const READS: [Read; 25] = [
     Read::Photos,
     Read::Files,
     Read::Jellyfin,
+    Read::Playing,
     Read::Calibre,
     Read::OpenWebui,
     Read::Bazarr,
@@ -330,6 +333,7 @@ const JELLYFIN: [Get; 4] = [
     get(Service::Jellyfin, JELLYFIN_OP, "/Sessions"),
     get(Service::Jellyfin, JELLYFIN_OP, "/Users"),
 ];
+const PLAYING: [Get; 1] = [get(Service::Jellyfin, JELLYFIN_OP, "/Sessions")];
 const CALIBRE: [Get; 1] = [get(
     Service::CalibreWeb,
     "books.library.calibre.v1",
@@ -551,6 +555,7 @@ impl Read {
             Self::Photos => &PHOTOS,
             Self::Files => &FILES,
             Self::Jellyfin => &JELLYFIN,
+            Self::Playing => &PLAYING,
             Self::Calibre => &CALIBRE,
             Self::OpenWebui => &OPEN_WEBUI,
             Self::Bazarr => &BAZARR,
@@ -670,6 +675,17 @@ impl Read {
                     path: format!("/api/v1/{kind}/{id}"),
                 })
                 .collect(),
+            Self::Playing if replies.len() == PLAYING.len() => replies[0]
+                .map(library::pictures)
+                .unwrap_or_default()
+                .into_iter()
+                .flatten()
+                .map(|(id, kind)| Call {
+                    service: Service::Jellyfin,
+                    operation: JELLYFIN_OP,
+                    path: format!("/Items/{id}/Images/{kind}?maxWidth=720&quality=80"),
+                })
+                .collect(),
             Self::N8n => {
                 let pages = &replies[N8N.len() - 1..];
                 let cursor = (pages.len() < ai::N8N_PAGES)
@@ -706,6 +722,7 @@ impl Read {
             Self::Photos => home::immich(r(0), r(1)),
             Self::Files => home::nextcloud(r(0)),
             Self::Jellyfin => library::jellyfin(request.now, std::array::from_fn(r)),
+            Self::Playing => library::films(r(0), replies.get(PLAYING.len()..).unwrap_or_default()),
             Self::Calibre => library::calibre(r(0)),
             Self::OpenWebui => open_webui::project(std::array::from_fn(r)),
             Self::Bazarr => seerr::bazarr(std::array::from_fn(r)),

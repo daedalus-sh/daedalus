@@ -49,15 +49,16 @@ const ROW_SPAN = 'col-start-2 col-end-4 min-w-0 py-1 @max-[44rem]/table:col-star
 
 export function Variables({
   app,
+  vars,
   readOnly,
   secrets,
 }: {
   app: AppRecord
+  vars: EnvVar[]
   readOnly: boolean
   /** The KEYS of the sops file. A variable may not take one of these names. */
   secrets: AppSecretKey[]
 }) {
-  const vars = app.envVars
   const secretKeys = secrets.map((s) => s.key)
 
   // One editor open at a time: '' is the Add form, a key is that row, null is

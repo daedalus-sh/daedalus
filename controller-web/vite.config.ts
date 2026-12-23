@@ -1,9 +1,13 @@
+import { readdirSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 export default defineConfig({
   // @daedalus/ui/*, the name a module page imports the shell by (tsconfig.json).
   resolve: { tsconfigPaths: true },
+  define: {
+    __MARKS__: JSON.stringify(readdirSync('public').filter((f) => f.startsWith('icon-'))),
+  },
   plugins: [
     tailwindcss(),
     react(),

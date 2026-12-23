@@ -124,6 +124,8 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("runs.activity", super::activity::list_entry),
     ("runs.dates", super::ends::list_entry),
     ("runs.verdict", super::verdict::verdict_entry),
+    ("runs.now", super::playing::list_entry),
+    ("runs.waiting", super::waiting::list_entry),
     // The deploy platform (card 6.8).
     ("apply.discard", super::deploy::writes::discard_entry),
     // The site and the Apply bar (card 6.5, wave 6.5.6): the controller

@@ -1,10 +1,23 @@
 import { ArrowRightIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ChangeLine } from '../lib/apply-words'
+
+const SHOW = 'daedalus:show-changes'
+
+/** Unfold the bar with what waits to be applied, and go to it. */
+export function showChanges(): void {
+  window.dispatchEvent(new Event(SHOW))
+  document.getElementById('apply-bar')?.querySelector('button')?.focus()
+}
 
 /** What an Apply would change: one line, or the count with the lines behind it. */
 export function ChangeLines({ lines }: { lines: ChangeLine[] }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener(SHOW, show)
+    return () => window.removeEventListener(SHOW, show)
+  }, [])
   const [first] = lines
   if (first === undefined) return <strong>Nothing to apply</strong>
   if (lines.length === 1) return <Line line={first} />

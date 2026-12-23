@@ -124,7 +124,12 @@ export const APP_TAB_VIEWS: { [K in Kind]: K extends Inlined ? Inline : Streamed
   variables: {
     fallback: <BlockSkeleton h={300} />,
     render: (td, { frame }) => (
-      <Variables app={frame.app} readOnly={frame.app.managedInNix} secrets={td.secrets} />
+      <Variables
+        app={frame.app}
+        vars={td.vars}
+        readOnly={frame.app.managedInNix}
+        secrets={td.secrets}
+      />
     ),
   },
   secrets: {

@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { MODULES } from '../../lib/modules/registry'
-import type { RailBadges } from '../../lib/rail-badge'
-import { placeDots, problemsOf } from './dots'
 import { type At, atOf, openOf } from './open'
 
 const open = (at: At) => openOf(at, MODULES)
@@ -23,6 +21,12 @@ describe('what is open', () => {
     expect(open(page('network/dns')).title).toBe('Network')
     expect(up(page('network/dns'))).toEqual(['Server'])
     expect(open(page('network/dns')).thing?.rows.find((r) => r.on)?.label).toBe('Network')
+  })
+
+  it('lists nothing under Home, whose other pages its parts lead to', () => {
+    expect(open(page('/'))).toMatchObject({ title: 'Home', root: true, thing: null })
+    expect(open(page('/waiting'))).toMatchObject({ title: 'Waiting for you', thing: null })
+    expect(up(page('/problems'))).toEqual(['Home'])
   })
 
   it('puts a page under another below it', () => {
@@ -73,24 +77,6 @@ describe('the open page, as the router says it', () => {
     expect(at('/apps_/$name/builds/$id', { params, loaderData: { app: {} } })).toMatchObject({
       icon: false,
       tab: 'deployments',
-    })
-  })
-})
-
-describe('what needs a look', () => {
-  const badges: RailBadges = {
-    media: { tone: 'warn', label: 'slow' },
-    network: { tone: 'bad', label: 'down' },
-    system: { tone: 'ok', label: 'fine' },
-  }
-  it('is filed where it is looked at, the failed first', () => {
-    expect(problemsOf(badges).map((p) => [p.place.id, p.item.id])).toEqual([
-      ['server', 'network'],
-      ['apps', 'media'],
-    ])
-    expect(placeDots(badges)).toEqual({
-      server: { tone: 'bad', label: 'down' },
-      apps: { tone: 'warn', label: 'slow' },
     })
   })
 })

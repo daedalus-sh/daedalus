@@ -29,7 +29,17 @@ try {
     'profile.operator': { user: 'tester', group: 'users' },
     'profile.profile': { ok: false, reason: 'Profile unavailable' },
     'shell.palette': { apps: [], machines: [], logs: [] },
-    'shell.rail_badges': {},
+    'modules.module_switches': [],
+    'machines.machine_nodes': [],
+    'runs.verdict': {
+      checkedAt: 0,
+      home: { status: 'fine', says: 'Everything is fine.', since: null, concerns: [], muted: [], unread: [] },
+      services: [],
+      computers: [],
+    },
+    'runs.now': { checkedAt: 0, now: [] },
+    'runs.waiting': { checkedAt: 0, things: [], unread: [] },
+    'runs.activity': { checkedAt: 0, events: [], next: null, unread: [] },
     'settings.save_theme': theme,
   }
   const writes = []

@@ -143,7 +143,8 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
     return {
       place,
       thing:
-        rows.length < 2
+        // Home's other pages are reached from its parts.
+        rows.length < 2 || place.id === 'home'
           ? null
           : { name: place.label, face: { icon: place.icon }, to: root.to, place: true, rows },
       up,
@@ -200,6 +201,9 @@ export function atOf(matches: readonly Match[]): At {
   const search = (m?.search ?? {}) as { tab?: string }
   const params = (m?.params ?? {}) as { name?: string; category?: string; id?: string }
   switch (m?.routeId) {
+    case '/problems':
+    case '/waiting':
+    case '/lately':
     case '/devices':
     case '/catalog':
     case '/profile':

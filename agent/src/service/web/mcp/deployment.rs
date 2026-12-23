@@ -2,6 +2,7 @@
 //! the MCP build and deployment tools return the underlying rows.
 use super::super::{
     daily, deploy,
+    machines::s16,
     operations::{Context, OpError},
     reports::{self, J},
 };
@@ -144,11 +145,25 @@ pub(super) fn apps_get<'a>(ctx: &'a Context, args: J, _: bool) -> Run<'a> {
 }
 
 async fn apps(ctx: &Context, id: &str, input: Value) -> Result<Outcome, OpError> {
-    let data = value(ctx, id, input.clone()).await?;
+    let mut data = value(ctx, id, input.clone()).await?;
     if data == J::Null {
         return Ok(Outcome::refuse(missing(
             input["name"].as_str().ok_or(OpError::Failed)?,
         )));
+    }
+    if id == "apps.get" {
+        // The page asks for the variables by themselves; a tool answers at once.
+        let ask = json!({"name": input["name"], "tab": "variables", "accessWindow": "7d"});
+        let tab = value(ctx, "registry.app_tab", ask).await?;
+        let vars = get(&tab, "vars").cloned().ok_or(OpError::Failed)?;
+        let J::Obj(fields) = &mut data else {
+            return Err(OpError::Failed);
+        };
+        let app = fields.iter_mut().find(|(k, _)| *k == s16("app"));
+        let Some((_, J::Obj(app))) = app else {
+            return Err(OpError::Failed);
+        };
+        app.push((s16("envVars"), vars));
     }
     if get(&data, "metricsState").is_none() {
         return Ok(Outcome::value(&data));

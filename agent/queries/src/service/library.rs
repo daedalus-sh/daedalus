@@ -1,6 +1,7 @@
 //! Jellyfin and Calibre-Web service fields only. Metrics, image identity
 //! and release feeds are separate reads with their own failure states.
 use super::projection::{rows, text, Projection};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
 fn days(stamp: &Value, now: i64) -> Option<i64> {
@@ -36,6 +37,88 @@ fn playing(row: &Value) -> Option<Value> {
         "paused":state["IsPaused"]==true,
         "device":text(&row["DeviceName"]), "method":text(&state["PlayMethod"])
     }))
+}
+
+/// How many films show a picture, and how large one may be: three fit the
+/// reply (`Projection::finish`).
+const PICTURED: usize = 3;
+const PICTURE: usize = 60 * 1024;
+
+/// What is on, in the order Jellyfin gives it.
+fn on(sessions: &[u8]) -> Vec<Value> {
+    let all: Value = serde_json::from_slice(sessions).unwrap_or_default();
+    let all = rows(&all).unwrap_or_default().iter();
+    all.filter(|s| s["NowPlayingItem"].is_object())
+        .take(8)
+        .cloned()
+        .collect()
+}
+/// Where the picture of each film is, one per film: its own wide one, its
+/// series', or its cover.
+pub fn pictures(sessions: &[u8]) -> Vec<Option<(String, &'static str)>> {
+    let of = |item: &Value, id: &str, tags: &str, kind| {
+        let some = item[tags].as_array().is_some_and(|t| !t.is_empty())
+            || item[tags]["Primary"].is_string();
+        let id = item[id].as_str().filter(|_| some)?;
+        let sound = id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        sound.then(|| (id.to_owned(), kind))
+    };
+    on(sessions)
+        .iter()
+        .take(PICTURED)
+        .map(|s| {
+            let i = &s["NowPlayingItem"];
+            of(i, "Id", "BackdropImageTags", "Backdrop")
+                .or_else(|| {
+                    of(
+                        i,
+                        "ParentBackdropItemId",
+                        "ParentBackdropImageTags",
+                        "Backdrop",
+                    )
+                })
+                .or_else(|| of(i, "Id", "ImageTags", "Primary"))
+        })
+        .collect()
+}
+fn picture(bytes: &[u8]) -> Option<String> {
+    let kind = match bytes {
+        [0xff, 0xd8, 0xff, ..] => "jpeg",
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+        _ => return None,
+    };
+    let data = (bytes.len() <= PICTURE).then(|| STANDARD.encode(bytes))?;
+    Some(format!("data:image/{kind};base64,{data}"))
+}
+/// What is on, for Home: who watches stays on Jellyfin's own page. The
+/// pictures came back for the films that have one, in order.
+pub fn films(sessions: Option<&[u8]>, answered: &[Option<&[u8]>]) -> Option<Value> {
+    let mut p = Projection::default();
+    let shown = p.read("sessions", sessions, |v| rows(v).map(|_| ()));
+    let bytes = sessions.filter(|_| shown.is_some()).unwrap_or_default();
+    let mut answered = answered.iter().copied();
+    let mut pictures: Vec<Option<String>> = pictures(bytes)
+        .into_iter()
+        .map(|at| at.and_then(|_| answered.next().flatten()).and_then(picture))
+        .collect();
+    let films: Vec<Value> = on(bytes)
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            let mut film = playing(s)?;
+            let runtime = s["NowPlayingItem"]["RunTimeTicks"].as_u64().unwrap_or(0);
+            let position = s["PlayState"]["PositionTicks"].as_u64().unwrap_or(0);
+            Some(json!({
+                "title": film["title"].take(), "part": film["sub"].take(),
+                "device": film["device"].take(), "paused": film["paused"].take(),
+                "done": film["pct"].as_f64().map(|n| (n / 100.).min(1.)),
+                "left": (runtime > 0).then(|| runtime.saturating_sub(position) / 10_000_000),
+                "picture": pictures.get_mut(i).and_then(Option::take),
+            }))
+        })
+        .collect();
+    p.finish(json!(films))
 }
 
 /// The four fixed GET results in System/Info, Items/Counts, Sessions, Users order.
@@ -117,6 +200,41 @@ pub fn calibre(stats: Option<&[u8]>) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_film_on_home_has_its_picture_and_names_nobody() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let sessions = json!([
+            {"UserName":"private","DeviceName":"idle"},
+            {"UserName":"private","DeviceName":"Living room",
+             "PlayState":{"PositionTicks":600_000_000,"IsPaused":false},
+             "NowPlayingItem":{"Id":"../x","Name":"One","SeriesName":"A show","RunTimeTicks":1_200_000_000,
+               "BackdropImageTags":[],"ParentBackdropItemId":id,"ParentBackdropImageTags":["t"]}},
+            {"NowPlayingItem":{"Id":"../x","Name":"Two","BackdropImageTags":["t"]}}
+        ])
+        .to_string();
+        assert_eq!(
+            pictures(sessions.as_bytes()),
+            [Some((id.to_owned(), "Backdrop")), None]
+        );
+        let v = films(
+            Some(sessions.as_bytes()),
+            &[Some(&[0xff, 0xd8, 0xff, 0xe0])],
+        )
+        .unwrap();
+        assert!(!v.to_string().contains("private"));
+        let one = &v["data"][0];
+        assert_eq!(
+            (&one["title"], &one["part"], &one["left"], &one["done"]),
+            (&json!("A show"), &json!("One"), &json!(60), &json!(0.5))
+        );
+        assert_eq!(one["picture"], "data:image/jpeg;base64,/9j/4A==");
+        assert_eq!(v["data"][1]["picture"], Value::Null);
+        assert_eq!(
+            films(None, &[]).unwrap()["unavailable"],
+            json!(["sessions"])
+        );
+        assert_eq!(picture(b"<html>"), None);
+    }
     #[test]
     fn no_raw_sessions_or_login_details() {
         let v = jellyfin(0, [
