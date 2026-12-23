@@ -18,6 +18,7 @@ pub(super) const ACTIONS: &[Action] = &[
     read("machine.list", Owner)
         .answers("MachinesData")
         .browser("nodes", "fetchMachinesFn")
+        .keep()
         .phone("GET", "/machines"),
     // A change to a policy, recorded under who made it (the card's "Last changed by").
     write("machine.policy", Owner)
@@ -27,24 +28,29 @@ pub(super) const ACTIONS: &[Action] = &[
     read("machine.report", Owner)
         .takes("{ id: string; board?: boolean; browsers?: boolean; macos?: boolean; ios?: boolean }")
         .answers("NodeSystemData | null")
-        .browser("machines", "fetchNodeSystemFn"),
+        .browser("machines", "fetchNodeSystemFn")
+        .keep_only(&["browsers"], &["false"]),
     // A phone's watch as the System page draws it.
     read("machines.accessory_system", Owner)
         .takes("{ id: string; releases?: boolean }")
         .answers("AccessorySystemData | null")
-        .browser("machines", "fetchAccessorySystemFn"),
+        .browser("machines", "fetchAccessorySystemFn")
+        .keep(),
     // The strip above the box's own System tabs: its release, kernel and board.
     read("machines.box_head", Owner)
         .answers("BoxHead")
-        .browser("machines", "fetchBoxHeadFn"),
+        .browser("machines", "fetchBoxHeadFn")
+        .keep(),
     // Every approved node: what the pickers on System and Claude offer beside this box.
     read("machines.machine_nodes", Owner)
         .answers("NodeRow[]")
-        .browser("machines", "fetchMachineNodesFn"),
+        .browser("machines", "fetchMachineNodesFn")
+        .keep(),
     // This box's own provider policy (subgen): offered or not, and its alias.
     read("nodes.box_providers", Owner)
         .answers("{ present: boolean; policy: BoxProviderPolicy }")
-        .browser("nodes", "fetchBoxProvidersFn"),
+        .browser("nodes", "fetchBoxProvidersFn")
+        .keep(),
     write("nodes.forget_node", Owner)
         .takes("{ id: string }")
         .answers("{ ok: boolean }")
@@ -101,5 +107,6 @@ pub(super) const ACTIONS: &[Action] = &[
     // The session host's line, afresh: what the restart's confirm counts.
     read("nodes.session_host", Owner)
         .answers("SessionHostLine | null")
-        .browser("nodes", "fetchSessionHostFn"),
+        .browser("nodes", "fetchSessionHostFn")
+        .keep(),
 ];

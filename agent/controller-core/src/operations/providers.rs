@@ -16,7 +16,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("placement", "assignPlacementFn"),
     read("placement.get", Owner)
         .answers("Placement | null")
-        .browser("placement", "fetchPlacement"),
+        .browser("placement", "fetchPlacement")
+        .keep(),
     // Stop serving `alias` from every machine that offers it.
     write("placement.withdraw", Owner)
         .takes("{ alias: string; revision: number }")
@@ -84,5 +85,6 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("providers", "unloadProviderModelFn"),
     read("roles.list", Owner)
         .answers("Roles | null")
-        .browser("infrastructure", "fetchRoles"),
+        .browser("infrastructure", "fetchRoles")
+        .keep(),
 ];

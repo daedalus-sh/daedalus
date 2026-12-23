@@ -10,7 +10,8 @@ pub(super) const ACTIONS: &[Action] = &[
     // The rail's account button, on every page.
     read("profile.account", OwnProfile)
         .answers("Account | null")
-        .browser("profile", "fetchAccount"),
+        .browser("profile", "fetchAccount")
+        .keep(),
     // The Linux account the box runs as, for the Profile page's one card about this
     // machine.
     read("profile.operator", Owner)
@@ -18,7 +19,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("profile", "fetchOperator"),
     read("profile.profile", OwnProfile)
         .answers("ProfileRead")
-        .browser("profile", "fetchProfile"),
+        .browser("profile", "fetchProfile")
+        .keep(),
     write("profile.reset_profile_picture", Owner)
         .answers("{ ok: true }")
         .browser("profile", "resetProfilePictureFn"),
@@ -41,12 +43,15 @@ pub(super) const ACTIONS: &[Action] = &[
     // What the ⌘K palette can jump to beyond the pages the rail already knows.
     read("shell.palette", Owner)
         .answers("{ apps: string[]; machines: { id: string; name: string }[] }")
-        .browser("shell", "fetchPaletteFn"),
+        .browser("shell", "fetchPaletteFn")
+        .keep(),
     // The rail's dots, by module id.
     read("shell.rail_badges", Owner)
         .answers("RailBadges")
-        .browser("shell", "fetchRailBadgesFn"),
+        .browser("shell", "fetchRailBadgesFn")
+        .keep(),
     read("shell.shell", Owner)
         .answers("{ theme: ThemeChoice; modules: ModuleManifest[]; site: Site; engineOverride: boolean }")
-        .browser("shell", "fetchShell"),
+        .browser("shell", "fetchShell")
+        .keep(),
 ];

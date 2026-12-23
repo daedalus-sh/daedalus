@@ -41,7 +41,8 @@ pub(super) const ACTIONS: &[Action] = &[
     read("builds.build_app", Owner)
         .takes("{ app: string }")
         .answers("BuildPageApp | null")
-        .browser("builds", "fetchBuildApp"),
+        .browser("builds", "fetchBuildApp")
+        .keep(),
     // The author and message of a build's commit, asked of GitHub.
     read("builds.build_commit", Owner)
         .takes("{ app: string; sha: string }")
@@ -55,7 +56,8 @@ pub(super) const ACTIONS: &[Action] = &[
     // Apps › Builder, the whole tab: fetched only while it is the open one.
     read("builds.builder_tab", Owner)
         .answers("BuilderData")
-        .browser("builds", "fetchBuilderTab"),
+        .browser("builds", "fetchBuilderTab")
+        .keep(),
     // One build as its page shows it: the row, its detection decoded, the cached warnings,
     // the log's last 64 KB, what became of the image, and a failed GitHub report while
     // there is one.
@@ -73,6 +75,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ app: string; limit?: number }")
         .answers("BuildSummary[] | null")
         .browser("builds", "fetchBuilds")
+        .keep()
         .ai(
             4,
             "Recent builds of one app, newest first.",

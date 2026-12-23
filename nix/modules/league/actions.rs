@@ -19,6 +19,7 @@ pub(super) const ACTIONS: &[Action] = &[
     read("league.history", Owner)
         .answers("GameList")
         .browser("league", "fetchLeagueGamesFn")
+        .keep()
         .game(
             "/mcp/league",
             3,
@@ -34,6 +35,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ gameId: number }")
         .answers("GameDetail | null")
         .browser("league", "fetchLeagueGameFn")
+        .keep()
         .game(
             "/mcp/league",
             4,

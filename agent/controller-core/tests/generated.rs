@@ -114,14 +114,27 @@ fn phone() -> String {
     text + "}\n"
 }
 
-/// What the pages ask for, held by the app around them: it sends no other name.
+/// What the pages ask for, held by the app around them: it sends no other name,
+/// and keeps no answer but those named.
 fn phone_page() -> String {
-    let mut text =
-        format!("{HEADER}nonisolated enum PageAction {{\n    static let names: Set<String> = [\n");
+    let list = |words: &[&str]| {
+        let each: Vec<_> = words.iter().map(|w| format!("\"{w}\"")).collect();
+        format!("[{}]", each.join(", "))
+    };
+    let mut names = String::new();
+    let mut kept = String::new();
     for action in all().filter(|a| a.browser.is_some()) {
-        text += &format!("        \"{}\",\n", action.id);
+        names += &format!("        \"{}\",\n", action.id);
+        if let Some(k) = action.kept {
+            let (by, only) = (list(k.by), list(k.only));
+            kept += &format!("        \"{}\": Kept(by: {by}, only: {only}),\n", action.id);
+        }
     }
-    text + "    ]\n}\n"
+    format!(
+        "{HEADER}nonisolated enum PageAction {{\n    static let names: Set<String> = [\n{names}    ]\n    \
+         /// The answers the app may keep, by the inputs that decide it.\n    \
+         static let kept: [String: Kept] = [\n{kept}    ]\n}}\n"
+    )
 }
 
 #[test]

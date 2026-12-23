@@ -31,13 +31,13 @@ pub(super) async fn bootstrap(
         return Ok(refuse(StatusCode::FORBIDDEN));
     }
     let device = match web.device(headers).await {
-        Ok(device) => device.map(|d| d.caller),
+        Ok(device) => device,
         Err(status) => return Ok(refuse(status)),
     };
     let caller = if by_reader {
         Caller::Reader
-    } else if let Some(device) = device {
-        device
+    } else if let Some(device) = &device {
+        device.caller
     } else {
         let person = gate.person(headers).await?;
         person.map_or(Caller::Stranger, |(_, role)| Caller::Person(role))
@@ -53,8 +53,10 @@ pub(super) async fn bootstrap(
         "revision": web.revision,
         "allowed": ids(&|a| admits(a, caller)),
     });
-    if device.is_some() {
+    if let Some(device) = &device {
         value["offers"] = ids(&|_| true).into();
+        // Whose answers these are: an app drops what it kept when this changes.
+        value["as"] = format!("{} {:?}", device.person, device.caller).into();
     }
     if !by_reader {
         value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();

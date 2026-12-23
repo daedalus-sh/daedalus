@@ -69,7 +69,8 @@ pub(super) const ACTIONS: &[Action] = &[
     // Where the NixOS release stands — the live half of the NixOS card.
     read("updates.nixos_release", Owner)
         .answers("NixosRelease")
-        .browser("updates", "fetchNixosRelease"),
+        .browser("updates", "fetchNixosRelease")
+        .keep(),
     read("updates.pending", Owner)
         .phone("GET", "/updates")
         .ai(

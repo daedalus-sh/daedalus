@@ -23,6 +23,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ name: string }")
         .answers("AppDetailData | null")
         .browser("registry", "fetchApp")
+        .keep()
         .ai(
             2,
             "One app: its record, drift from nix, and live signals.",
@@ -31,6 +32,7 @@ pub(super) const ACTIONS: &[Action] = &[
     read("apps.list", Owner)
         .answers("AppListData")
         .browser("registry", "fetchApps")
+        .keep()
         .phone("GET", "/apps")
         .ai(
             1,
@@ -66,6 +68,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ id: string }")
         .answers("OffboxDetail | null")
         .browser("registry", "fetchOffboxDetail")
+        .keep()
         .ai(
             3,
             "One site hosted off the box (GitHub Pages or Vercel), by the id apps.list gives it: publishes, domains, and for Vercel its traffic and firewall.",
@@ -78,7 +81,8 @@ pub(super) const ACTIONS: &[Action] = &[
     read("registry.app_tab", Owner)
         .takes("{ tab: string; accessWindow: '7d' | '30d' | '24h'; name: string }")
         .answers("AppTabData")
-        .browser("registry", "fetchAppTab"),
+        .browser("registry", "fetchAppTab")
+        .keep_only(&["tab"], &["overview", "deployments", "database", "tasks"]),
     write("registry.clone_workspace", Owner)
         .takes("{ repo: string }")
         .answers("RootAnswer")
@@ -95,7 +99,8 @@ pub(super) const ACTIONS: &[Action] = &[
     // upstream answers.
     read("registry.images_tab", Owner)
         .answers("ImagesData")
-        .browser("registry", "fetchImagesTab"),
+        .browser("registry", "fetchImagesTab")
+        .keep(),
     read("registry.new_app_options", Owner)
         .answers("NewAppOptions")
         .browser("registry", "fetchNewAppOptions"),
@@ -103,11 +108,13 @@ pub(super) const ACTIONS: &[Action] = &[
     read("registry.offbox_site", Owner)
         .takes("{ id: string }")
         .answers("(ExternalApp & { hasIcon: boolean }) | null")
-        .browser("registry", "fetchOffboxSite"),
+        .browser("registry", "fetchOffboxSite")
+        .keep(),
     // The npm registry tab.
     read("registry.packages_tab", Owner)
         .answers("PackagesData")
-        .browser("registry", "fetchPackagesTab"),
+        .browser("registry", "fetchPackagesTab")
+        .keep(),
     write("registry.remove_app_secret", Owner)
         .takes("{ key: string; name: string }")
         .answers("RootAnswer")

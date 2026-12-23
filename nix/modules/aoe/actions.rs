@@ -19,6 +19,7 @@ pub(super) const ACTIONS: &[Action] = &[
     read("aoe.history", Owner)
         .answers("AoeList")
         .browser("aoe", "fetchAoeGamesFn")
+        .keep()
         .game(
             "/mcp/aoe",
             3,
@@ -30,6 +31,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ key: string }")
         .answers("AoeGame | null")
         .browser("aoe", "fetchAoeGameFn")
+        .keep()
         .game(
             "/mcp/aoe",
             4,

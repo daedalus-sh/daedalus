@@ -63,3 +63,62 @@ fn each_tool_list_is_whole_and_in_order() {
         assert_eq!(json.as_array().unwrap().len(), places.len());
     }
 }
+
+#[test]
+fn what_an_app_may_keep_is_a_read_that_says_so() {
+    let kept: Vec<_> = all().filter(|a| a.kept.is_some()).collect();
+    for a in &kept {
+        assert!(a.mode == Mode::Read && !a.secret, "{}", a.id);
+        assert!(a.browser.is_some(), "{}: no screen shows it", a.id);
+        let k = a.kept.unwrap();
+        assert_eq!(k.by.is_empty(), k.only.is_empty(), "{}", a.id);
+        for value in k.only {
+            assert_eq!(value.split('/').count(), k.by.len(), "{}: {value}", a.id);
+        }
+    }
+    // Messages, sessions, logs, screens, tokens, and what is good once.
+    for id in all().map(|a| a.id) {
+        let never = [
+            "claude",
+            "communications",
+            "integrations",
+            "network",
+            "settings",
+        ];
+        let word = [
+            "log", "reveal", "token", "request", "action", "status", "screen",
+        ];
+        let part = id.split_once('.').map_or("", |p| p.1);
+        if (never.contains(&id.split('.').next().unwrap()) && id != "settings.theme")
+            || word.iter().any(|w| part.split('_').any(|p| p == *w))
+        {
+            let named = id == "tab_status.tab_status";
+            assert!(named || find(id).unwrap().kept.is_none(), "{id}");
+        }
+    }
+    assert_eq!(kept.len(), 40);
+}
+
+#[test]
+fn an_answer_is_kept_for_the_inputs_named_alone() {
+    let covers = |id: &str, input| find(id).unwrap().kept.unwrap().covers(&input);
+    use serde_json::json;
+    assert!(covers("apps.list", json!(null)));
+    let tab = |module, tab| covers("tab.read", json!({ "module": module, "tab": tab }));
+    assert!(tab("system", "host"));
+    for (m, t) in [
+        ("communications", "proton"),
+        ("system", "claude"),
+        ("monitoring", "logs"),
+        ("network", "intercept"),
+        ("health", "record"),
+        ("system/host", ""),
+    ] {
+        assert!(!tab(m, t), "{m}/{t}");
+    }
+    assert!(!covers("tab.read", json!({ "module": "system" })));
+    let app = |t| covers("registry.app_tab", json!({ "name": "iris", "tab": t }));
+    assert!(app("overview") && !app("variables") && !app("secrets") && !app("logs"));
+    let report = |b| covers("machine.report", json!({ "id": "x", "browsers": b }));
+    assert!(report(false) && !report(true));
+}

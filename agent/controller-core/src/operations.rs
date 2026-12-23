@@ -16,6 +16,7 @@
 //! `.game`), the command line (`.command`).
 //!
 //! What follows from the declaration and is written nowhere else:
+//! - what an app may keep on its device (`.keep`): nothing it does not say;
 //! - who is let in: `admits` in `agent/src/controller/admission.rs`, the one
 //!   answer for a person, a device and a token;
 //! - the tool lists an AI reads ([`tools`]);
@@ -109,6 +110,33 @@ pub struct Action {
     pub ai: Option<Tool>,
     /// The command's words. No action has a command yet.
     pub command: Option<&'static str>,
+    /// Whether an app may keep the last answer on its device, to show it when
+    /// the server cannot be reached. Never, unless the action says so.
+    pub kept: Option<Kept>,
+}
+/// What an app may keep of an action's answers. Not a secret's, nor logs,
+/// messages, sessions, or anything that is good once.
+#[derive(Clone, Copy, Debug)]
+pub struct Kept {
+    /// The inputs that decide it, joined by `/`; none when every answer may be.
+    pub by: &'static [&'static str],
+    /// The values it may be kept for.
+    pub only: &'static [&'static str],
+}
+impl Kept {
+    /// Whether the answer to this input may be kept.
+    pub fn covers(&self, input: &serde_json::Value) -> bool {
+        if self.by.is_empty() {
+            return true;
+        }
+        let word = |name: &&str| match input.get(*name) {
+            Some(serde_json::Value::String(s)) => Some(s.clone()),
+            Some(serde_json::Value::Bool(b)) => Some(b.to_string()),
+            _ => None,
+        };
+        let said: Option<Vec<String>> = self.by.iter().map(word).collect();
+        said.is_some_and(|s| self.only.contains(&s.join("/").as_str()))
+    }
 }
 /// An action as an AI is offered it.
 #[derive(Debug)]
@@ -150,7 +178,7 @@ pub struct Arg {
 /// use daedalus_controller_core::operations::{Access, Action, Mode};
 /// let action = Action {
 ///     id: "apps.list", who: Access::Owner, mode: Mode::Read, secret: false, takes: "",
-///     answers: "", browser: None, phone: None, ai: None, command: None,
+///     answers: "", browser: None, phone: None, ai: None, command: None, kept: None,
 /// };
 /// ```
 pub const fn read(id: &'static str, who: Access) -> Action {
@@ -165,6 +193,7 @@ pub const fn read(id: &'static str, who: Access) -> Action {
         phone: None,
         ai: None,
         command: None,
+        kept: None,
     }
 }
 /// An action that changes something.
@@ -197,6 +226,19 @@ impl Action {
     }
     pub const fn command(mut self, words: &'static str) -> Self {
         self.command = Some(words);
+        self
+    }
+    /// An app may keep every answer.
+    pub const fn keep(self) -> Self {
+        self.keep_only(&[], &[])
+    }
+    /// An app may keep the answers whose inputs `by` are one of `only`.
+    pub const fn keep_only(
+        mut self,
+        by: &'static [&'static str],
+        only: &'static [&'static str],
+    ) -> Self {
+        self.kept = Some(Kept { by, only });
         self
     }
     /// A tool of `/mcp`.

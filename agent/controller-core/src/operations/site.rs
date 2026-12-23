@@ -119,7 +119,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("settings", "testOidcIssuerFn"),
     read("settings.theme", Owner)
         .answers("ThemeChoice")
-        .browser("settings", "fetchTheme"),
+        .browser("settings", "fetchTheme")
+        .keep(),
     // The zone names this system's tzdata carries: the timezone picker's list.
     read("settings.timezones", Owner)
         .answers("string[]")
@@ -144,11 +145,13 @@ pub(super) const ACTIONS: &[Action] = &[
     // Whether the engine override is on in the COMMITTED site.json.
     read("site.engine_override", Owner)
         .answers("boolean")
-        .browser("site", "fetchEngineOverride"),
+        .browser("site", "fetchEngineOverride")
+        .keep(),
     // The box's identity, for the browser.
     read("site.get", Owner)
         .answers("Site")
         .browser("site", "fetchSite")
+        .keep()
         .ai(
             10,
             "The site document and the state of the files an Apply writes.",

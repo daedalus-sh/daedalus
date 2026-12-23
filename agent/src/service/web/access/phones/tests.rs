@@ -392,6 +392,8 @@ async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
         assert!(allowed.contains(&json!(pages)));
         assert_eq!(allowed.contains(&json!(secret)), writes);
         assert!(said["offers"].as_array().unwrap().contains(&json!(write)));
+        // Another level is another reader of what the app kept.
+        assert_eq!(said["as"].as_str().unwrap().contains("Act"), writes);
     }
 
     let list = f.list().await?;

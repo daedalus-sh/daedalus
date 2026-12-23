@@ -1,9 +1,41 @@
 use super::{read, write, Access::Owner, Action};
 
+/// The pages a device may keep: how the server and its services are. Not the ones
+/// with log lines, events, requests, sessions, mail, chats, health or a person's own files.
+const KEPT_TABS: &[&str] = &[
+    "ai/gateway",
+    "database/garage",
+    "database/postgres",
+    "home/house",
+    "media/cleanup",
+    "media/downloaders",
+    "media/indexer",
+    "media/jellyfin",
+    "monitoring/alerts",
+    "monitoring/jobs",
+    "monitoring/metrics",
+    "monitoring/probes",
+    "network/dhcp",
+    "network/dns",
+    "network/general",
+    "network/outbound",
+    "network/proxy",
+    "network/wireguard",
+    "system/backups",
+    "system/board",
+    "system/build",
+    "system/disks",
+    "system/host",
+    "system/memory",
+    "system/pools",
+    "system/updates",
+];
+
 pub(super) const ACTIONS: &[Action] = &[
     read("catalog.list", Owner)
         .answers("Catalog | null")
-        .browser("catalog", "fetchCatalog"),
+        .browser("catalog", "fetchCatalog")
+        .keep(),
     read("communications.bridge_report", Owner)
         .answers("BridgeReport")
         .browser("communications", "fetchBridgeReportFn"),
@@ -35,7 +67,8 @@ pub(super) const ACTIONS: &[Action] = &[
     // The modules the rail should offer, with the tabs each one still has.
     read("modules.active_modules", Owner)
         .answers("ModuleManifest[]")
-        .browser("modules", "fetchActiveModules"),
+        .browser("modules", "fetchActiveModules")
+        .keep(),
     // The switches a page's tab fronts, by nix module id.
     read("modules.module_switch", Owner)
         .takes("{ ids: string[] }")
@@ -44,16 +77,19 @@ pub(super) const ACTIONS: &[Action] = &[
     // Every switch the box declares, with what a move would take.
     read("modules.module_switches", Owner)
         .answers("ModuleSwitch[]")
-        .browser("modules", "fetchModuleSwitches"),
+        .browser("modules", "fetchModuleSwitches")
+        .keep(),
     // A generic page's subject, from the modules' manifests (module_page.rs).
     read("modules.page", Owner)
         .takes("{ category: string; page: string }")
         .answers("ModulePage | null")
-        .browser("modules", "fetchModulePage"),
+        .browser("modules", "fetchModulePage")
+        .keep(),
     read("modules.probe_health", Owner)
         .takes("{ probes: string[] }")
         .answers("Record<string, boolean | null>")
-        .browser("modules", "fetchProbeHealth"),
+        .browser("modules", "fetchProbeHealth")
+        .keep(),
     write("modules.set_module_enabled", Owner)
         .takes("{ id: string; enabled: boolean }")
         .answers("{ ok: true } | { ok: false; reason: string }")
@@ -64,7 +100,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("modules", "setModuleWebFn"),
     read("modules.tabs", Owner)
         .answers("ModuleTabs")
-        .browser("modules", "fetchModuleTabs"),
+        .browser("modules", "fetchModuleTabs")
+        .keep(),
     read("setup.steps", Owner)
         .takes("{ module: string }")
         .answers("SetupSteps | null")
@@ -85,9 +122,11 @@ pub(super) const ACTIONS: &[Action] = &[
     read("tab.read", Owner)
         .takes("{ module: string; tab: string }")
         .answers("ModulePayload")
-        .browser("modules", "fetchModuleBoards"),
+        .browser("modules", "fetchModuleBoards")
+        .keep_only(&["module", "tab"], KEPT_TABS),
     read("tab_status.tab_status", Owner)
         .takes("{ module: string }")
         .answers("TabStatus")
-        .browser("tab-status", "fetchTabStatus"),
+        .browser("tab-status", "fetchTabStatus")
+        .keep(),
 ];
