@@ -83,7 +83,13 @@ export function Level({
             ? `${show(on)} at ${when(at)}`
             : `Peak ${show(Math.max(...values))}`
       }
-      from={last < 1 || now === null ? undefined : hours <= 24 ? when(0) : when(0).split(',')[0]}
+      from={
+        last < 1 || now === null
+          ? undefined
+          : hours <= 24
+            ? `${String(hours)} hours ago`
+            : when(0).split(',')[0]
+      }
       to={last < 1 ? undefined : 'Now'}
     >
       <div
