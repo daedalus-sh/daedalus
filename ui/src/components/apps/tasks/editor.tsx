@@ -12,6 +12,7 @@ import { BOX, INPUT_FORM } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '../../ui/field'
 import { Input } from '../../ui/input'
+import { leaveOnEscape, startHere } from '../../use-armed'
 import { ScheduleField, type ScheduleMode, scheduleModeOf, scheduleOf } from './schedule'
 import type { TaskDraft } from './types'
 
@@ -49,6 +50,7 @@ export function TaskEditor({
   taken,
   initial,
   busy,
+  error,
   onSubmit,
   onCancel,
 }: {
@@ -57,6 +59,7 @@ export function TaskEditor({
   taken: string[]
   initial?: TaskDraft
   busy: boolean
+  error: string | null
   onSubmit: (task: TaskDraft) => void
   onCancel: () => void
 }) {
@@ -98,165 +101,179 @@ export function TaskEditor({
 
   return (
     <li className={cn(BOX, 'px-4 py-4')}>
-      <div className="grid grid-cols-2 gap-x-5 gap-y-1 max-[46rem]:grid-cols-1">
-        <Field className="gap-1.5 py-2">
-          <FieldLabel htmlFor={idField} className="text-note font-normal text-muted-foreground">
-            Id
-          </FieldLabel>
-          <Input
-            id={idField}
-            type="text"
-            className={INPUT_FORM}
-            value={id}
-            placeholder="digest"
-            // An existing task's id is the unit name the box already knows, and
-            // renaming it is a delete plus a create rather than an edit — so it
-            // is set once, at creation, and read-only afterwards.
-            disabled={initial !== undefined}
-            aria-invalid={idErr !== null && id !== ''}
-            onChange={(e) => {
-              setId(e.target.value)
-            }}
-          />
-          {idErr !== null && id !== '' ? (
-            <FieldError className="text-note">{idErr}</FieldError>
-          ) : (
-            <FieldDescription className="text-note">
-              {initial === undefined ? (
-                <>
-                  Becomes{' '}
-                  <code>
-                    app-{app}-task-{id || '<id>'}
-                  </code>
-                  , and cannot be changed afterwards.
-                </>
-              ) : (
-                <>
-                  Fixed: this is the unit name{' '}
-                  <code>
-                    app-{app}-task-{id}
-                  </code>
-                  . Remove and re-add to rename.
-                </>
-              )}
-            </FieldDescription>
-          )}
-        </Field>
+      <form
+        onKeyDown={leaveOnEscape(onCancel)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ok && !busy) onSubmit({ id: id.trim().toLowerCase(), schedule, command, timeoutSec })
+        }}
+      >
+        <div className="grid grid-cols-2 gap-x-5 gap-y-1 max-[46rem]:grid-cols-1">
+          <Field className="gap-1.5 py-2">
+            <FieldLabel htmlFor={idField} className="text-note font-normal text-muted-foreground">
+              Id
+            </FieldLabel>
+            <Input
+              ref={initial === undefined ? startHere : undefined}
+              id={idField}
+              type="text"
+              className={INPUT_FORM}
+              value={id}
+              placeholder="digest"
+              // An existing task's id is the unit name the box already knows, and
+              // renaming it is a delete plus a create rather than an edit — so it
+              // is set once, at creation, and read-only afterwards.
+              disabled={initial !== undefined}
+              aria-invalid={idErr !== null && id !== ''}
+              onChange={(e) => {
+                setId(e.target.value)
+              }}
+            />
+            {idErr !== null && id !== '' ? (
+              <FieldError className="text-note">{idErr}</FieldError>
+            ) : (
+              <FieldDescription className="text-note">
+                {initial === undefined ? (
+                  <>
+                    Becomes{' '}
+                    <code>
+                      app-{app}-task-{id || '<id>'}
+                    </code>
+                    , and cannot be changed afterwards.
+                  </>
+                ) : (
+                  <>
+                    Fixed: this is the unit name{' '}
+                    <code>
+                      app-{app}-task-{id}
+                    </code>
+                    . Remove and re-add to rename.
+                  </>
+                )}
+              </FieldDescription>
+            )}
+          </Field>
 
-        <Field className="gap-1.5 py-2">
-          <FieldLabel
-            htmlFor={timeoutField}
-            className="text-note font-normal text-muted-foreground"
-          >
-            Timeout
-          </FieldLabel>
-          <Input
-            id={timeoutField}
-            type="number"
-            min={1}
-            step={1}
-            className={INPUT_FORM}
-            value={timeoutText}
-            aria-invalid={timeoutErr !== null}
-            onChange={(e) => {
-              setTimeoutText(e.target.value)
-            }}
-          />
-          {timeoutErr !== null ? (
-            <FieldError className="text-note">{timeoutErr}</FieldError>
-          ) : (
-            <FieldDescription className="text-note">
-              Seconds. <code>TimeoutStartSec</code> on the generated unit: a run still going at{' '}
-              {timeoutText}s is killed and mailed as a failure.
-            </FieldDescription>
-          )}
-        </Field>
-      </div>
-
-      <ScheduleField app={app} mode={mode} onMode={setMode} custom={custom} onCustom={setCustom} />
-
-      <Field className="gap-1.5 py-2">
-        <FieldLabel className="text-note font-normal text-muted-foreground">
-          Command (argv)
-        </FieldLabel>
-        <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
-          {args.map((a, i) => (
-            <li key={a.key} className="flex items-center gap-2">
-              <span className="w-[1.1rem] shrink-0 text-right text-note text-muted-foreground">
-                {i + 1}
-              </span>
-              <Input
-                type="text"
-                aria-label={`argument ${String(i + 1)}`}
-                className={cn(INPUT_FORM, 'font-mono')}
-                value={a.value}
-                placeholder={i === 0 ? 'node' : 'scripts/digest.mjs'}
-                onChange={(e) => {
-                  const { value } = e.target
-                  setArgs((prev) => prev.map((p) => (p.key === a.key ? { ...p, value } : p)))
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                aria-label={`remove argument ${String(i + 1)}`}
-                disabled={args.length === 1}
-                onClick={() => {
-                  setArgs((prev) => prev.filter((p) => p.key !== a.key))
-                }}
-              >
-                ✕
-              </Button>
-            </li>
-          ))}
-        </ol>
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-0.5"
-            onClick={() => {
-              setArgs((prev) => [...prev, { key: nextKey, value: '' }])
-              setNextKey((k) => k + 1)
-            }}
-          >
-            + Argument
-          </Button>
+          <Field className="gap-1.5 py-2">
+            <FieldLabel
+              htmlFor={timeoutField}
+              className="text-note font-normal text-muted-foreground"
+            >
+              Timeout
+            </FieldLabel>
+            <Input
+              ref={initial === undefined ? undefined : startHere}
+              id={timeoutField}
+              type="number"
+              min={1}
+              step={1}
+              className={INPUT_FORM}
+              value={timeoutText}
+              aria-invalid={timeoutErr !== null}
+              onChange={(e) => {
+                setTimeoutText(e.target.value)
+              }}
+            />
+            {timeoutErr !== null ? (
+              <FieldError className="text-note">{timeoutErr}</FieldError>
+            ) : (
+              <FieldDescription className="text-note">
+                Seconds. <code>TimeoutStartSec</code> on the generated unit: a run still going at{' '}
+                {timeoutText}s is killed and mailed as a failure.
+              </FieldDescription>
+            )}
+          </Field>
         </div>
-        {commandErr !== null && commandTouched ? (
-          <FieldError className="text-note">{commandErr}</FieldError>
-        ) : (
-          <FieldDescription className="text-note">
-            One argument per box, passed through exactly as typed — no shell, so nothing is split on
-            spaces and nothing in an argument is interpreted. Runs as:{' '}
-            <code className="[overflow-wrap:anywhere]">
-              podman exec app-{app} {command.map((c) => (/\s/.test(c) ? `"${c}"` : c)).join(' ')}
-            </code>
-          </FieldDescription>
-        )}
-      </Field>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <Button
-          type="button"
-          size="sm"
-          disabled={!ok || busy}
-          onClick={() => {
-            onSubmit({ id: id.trim().toLowerCase(), schedule, command, timeoutSec })
-          }}
-        >
-          {busy ? 'Saving…' : initial === undefined ? 'Add task' : 'Save task'}
-        </Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        <span className="text-note text-muted-foreground">
-          Saved to the registry; the unit appears on the next Apply.
-        </span>
-      </div>
+        <ScheduleField
+          app={app}
+          mode={mode}
+          onMode={setMode}
+          custom={custom}
+          onCustom={setCustom}
+        />
+
+        <Field className="gap-1.5 py-2">
+          <FieldLabel className="text-note font-normal text-muted-foreground">
+            Command (argv)
+          </FieldLabel>
+          <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {args.map((a, i) => (
+              <li key={a.key} className="flex items-center gap-2">
+                <span className="w-[1.1rem] shrink-0 text-right text-note text-muted-foreground">
+                  {i + 1}
+                </span>
+                <Input
+                  type="text"
+                  aria-label={`argument ${String(i + 1)}`}
+                  className={cn(INPUT_FORM, 'font-mono')}
+                  value={a.value}
+                  placeholder={i === 0 ? 'node' : 'scripts/digest.mjs'}
+                  onChange={(e) => {
+                    const { value } = e.target
+                    setArgs((prev) => prev.map((p) => (p.key === a.key ? { ...p, value } : p)))
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  aria-label={`remove argument ${String(i + 1)}`}
+                  disabled={args.length === 1}
+                  onClick={() => {
+                    setArgs((prev) => prev.filter((p) => p.key !== a.key))
+                  }}
+                >
+                  ✕
+                </Button>
+              </li>
+            ))}
+          </ol>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-0.5"
+              onClick={() => {
+                setArgs((prev) => [...prev, { key: nextKey, value: '' }])
+                setNextKey((k) => k + 1)
+              }}
+            >
+              + Argument
+            </Button>
+          </div>
+          {commandErr !== null && commandTouched ? (
+            <FieldError className="text-note">{commandErr}</FieldError>
+          ) : (
+            <FieldDescription className="text-note">
+              One argument per box, passed through exactly as typed — no shell, so nothing is split
+              on spaces and nothing in an argument is interpreted. Runs as:{' '}
+              <code className="[overflow-wrap:anywhere]">
+                podman exec app-{app} {command.map((c) => (/\s/.test(c) ? `"${c}"` : c)).join(' ')}
+              </code>
+            </FieldDescription>
+          )}
+        </Field>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <Button type="submit" size="sm" disabled={!ok || busy}>
+            {busy ? 'Saving…' : initial === undefined ? 'Add' : 'Save'}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+          <span className="text-note text-muted-foreground">
+            Saved here now. It runs from the next Apply.
+          </span>
+          {error !== null && (
+            <span role="alert" className="basis-full text-danger-ink text-ui">
+              Not saved. {error}
+            </span>
+          )}
+        </div>
+      </form>
     </li>
   )
 }

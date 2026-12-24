@@ -12,7 +12,7 @@ import { RebootRequired } from './reboot-required'
 import { usePolledStatus } from './status'
 import { Button } from './ui/button'
 import { useAction } from './use-action'
-import { useArmed, useOpener } from './use-armed'
+import { startHere, useArmed, useOpener } from './use-armed'
 
 // The commit bar. Appears when the database no longer describes what Nix
 // built, and stays until an apply reconciles them.
@@ -69,9 +69,6 @@ export function leftUnwell(
     now - Date.parse(s.finishedAt) < UNWELL_MS
   )
 }
-
-/** The keyboard goes on from the question it opened. */
-const focus = (el: HTMLButtonElement | null) => el?.focus()
 
 export function ApplyBar({
   plan: { changed, digest },
@@ -237,7 +234,7 @@ export function ApplyBar({
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-rail:ml-0 max-rail:w-full max-rail:[&>button]:flex-1">
           {waiting && armed && (
             <>
-              <Button ref={focus} type="button" variant="ghost" onClick={disarm}>
+              <Button ref={startHere} type="button" variant="ghost" onClick={disarm}>
                 Cancel
               </Button>
               <Button

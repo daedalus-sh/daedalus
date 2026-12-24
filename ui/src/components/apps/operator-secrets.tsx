@@ -7,11 +7,13 @@ import { whoSaid } from '../../lib/home'
 import { removeAppSecretFn, setAppSecretFn } from '../../server/registry'
 import { When } from '../ago'
 import { useRootAction } from '../root-action'
+import { SureButton } from '../sure-button'
 import { CELL_QUIET, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../table'
 import { INPUT_ROW } from '../tokens'
 import { Alert, AlertDescription } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { leaveOnEscape, startHere, useOpener } from '../use-armed'
 import { SECTION_EXPLAIN, TabSection } from './section'
 
 /* ── the operator-secrets editor ──────────────────────────────────────────
@@ -25,9 +27,8 @@ import { SECTION_EXPLAIN, TabSection } from './section'
      · Replace is Add with the name fixed. One host verb serves both.
      · "Convert back to a plain variable" does not exist — nothing can read the
        value to move it. Remove it and type it again as a variable.
-     · A value field is never populated from server data and is cleared on
-       submit, so a password manager, a screenshot and view-source all see the
-       same nothing. */
+     · A value field is never populated from server data, and goes with its
+       form once the value is saved. */
 
 const FIELD = INPUT_ROW
 const SMALL_BTN = 'h-auto flex-none rounded-md px-2 py-1 text-note leading-none'
@@ -41,7 +42,9 @@ const SECRET_GRID = cn(
 export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey[] }) {
   const router = useRouter()
   const { running, answer, start } = useRootAction({
-    onSettle: () => {
+    onSettle: (a) => {
+      // Refused, the form stays with what was typed: a key pasted once may be nowhere else.
+      if (a.outcome === 'done') setForm(null)
       // The listing is loader data read off the file the host just rewrote.
       void router.invalidate()
     },
@@ -50,12 +53,24 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
   // Replace that key, null means neither. One piece of state rather than two
   // booleans, so "adding while replacing" is not representable.
   const [form, setForm] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<string | null>(null)
+  // The row last pressed: '' is Add. What was refused is said there, and the keyboard goes back there.
+  const [at, setAt] = useState('')
+  // An answer is of the press before it: a form opened since does not show it.
+  const [read, setRead] = useState(answer)
 
   const busy = running
+  const opener = useOpener(form !== null, !busy)
+  const now = answer === read ? null : answer
+  const error =
+    now === null || now.outcome === 'done' ? null : now.detail || 'The server did not do it.'
+  const open = (row: string) => {
+    setRead(answer)
+    setAt(row)
+    setForm(row)
+  }
   const close = () => {
+    setRead(answer)
     setForm(null)
-    setConfirming(null)
   }
 
   return (
@@ -64,16 +79,13 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
       note={<>Written once and sealed: nothing here can show a value again.</>}
       aside={
         <>
-          {busy && <span>Working</span>}
           <Button
             type="button"
             size="sm"
             className="h-8"
+            ref={at === '' ? opener : undefined}
             disabled={busy || form === ''}
-            onClick={() => {
-              setConfirming(null)
-              setForm('')
-            }}
+            onClick={() => open('')}
           >
             Add a secret
           </Button>
@@ -90,16 +102,9 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
         rebuilds and restarts it.
       </p>
 
-      {answer !== null && answer.outcome !== 'done' && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>
-            {answer.detail === '' ? `the write ${answer.outcome}` : answer.detail}
-          </AlertDescription>
-        </Alert>
-      )}
-      {answer !== null && answer.outcome === 'done' && answer.detail !== '' && (
+      {now !== null && now.outcome === 'done' && now.detail !== '' && (
         <Alert className="mb-4">
-          <AlertDescription>{answer.detail}</AlertDescription>
+          <AlertDescription>{now.detail}</AlertDescription>
         </Alert>
       )}
 
@@ -123,11 +128,9 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
                   app={app}
                   fixedKey={k.key}
                   busy={busy}
+                  error={error}
                   onCancel={close}
-                  onSubmit={(submit) => {
-                    close()
-                    start(submit)
-                  }}
+                  onSubmit={start}
                 />
               </div>
             ) : (
@@ -144,52 +147,40 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
                 <span
                   className={cn(
                     'flex items-center justify-end gap-1.5 whitespace-nowrap opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
-                    confirming === k.key && 'opacity-100',
+                    busy && at === k.key && 'opacity-100',
                   )}
                 >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
+                  <SureButton
+                    label="Remove"
+                    working="Removing…"
                     className={SMALL_BTN}
+                    busy={busy && at === k.key}
                     disabled={busy}
-                    onClick={() => {
-                      setConfirming(null)
-                      setForm(k.key)
+                    onSure={() => {
+                      setRead(answer)
+                      setAt(k.key)
+                      setForm(null)
+                      start(() => removeAppSecretFn({ data: { name: app, key: k.key } }))
                     }}
                   >
-                    Replace
-                  </Button>
-                  {confirming === k.key ? (
                     <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      className={SMALL_BTN}
-                      disabled={busy}
-                      onClick={() => {
-                        close()
-                        start(() => removeAppSecretFn({ data: { name: app, key: k.key } }))
-                      }}
-                    >
-                      Confirm remove
-                    </Button>
-                  ) : (
-                    <Button
+                      ref={at === k.key ? opener : undefined}
                       type="button"
                       variant="ghost"
                       size="sm"
                       className={SMALL_BTN}
                       disabled={busy}
-                      onClick={() => {
-                        setForm(null)
-                        setConfirming(k.key)
-                      }}
+                      onClick={() => open(k.key)}
                     >
-                      Remove
+                      Replace
                     </Button>
-                  )}
+                  </SureButton>
                 </span>
+                {error !== null && form === null && at === k.key && (
+                  <span role="alert" className="col-span-full text-danger-ink text-ui">
+                    Not removed. {error}
+                  </span>
+                )}
               </>
             )}
           </li>
@@ -200,11 +191,9 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
               app={app}
               fixedKey={null}
               busy={busy}
+              error={error}
               onCancel={close}
-              onSubmit={(submit) => {
-                close()
-                start(submit)
-              }}
+              onSubmit={start}
             />
           </li>
         )}
@@ -218,19 +207,22 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
  *
  * The name is validated as you type with the same function the server function
  * uses (lib/apps/secret-keys.ts, which also names the host agent's third
- * check), so the form cannot accept a name the server refuses. The value is a password field that starts empty, is never given a
- * value from the server, and goes out of scope with the form.
+ * check), so the form cannot accept a name the server refuses. The value is a password field that
+ * starts empty, is never given a value from the server, and goes with the form: once it is saved,
+ * or on Cancel.
  */
 function SecretForm({
   app,
   fixedKey,
   busy,
+  error,
   onCancel,
   onSubmit,
 }: {
   app: string
   fixedKey: string | null
   busy: boolean
+  error: string | null
   onCancel: () => void
   onSubmit: (submit: () => Promise<RootAnswer>) => void
 }) {
@@ -242,18 +234,17 @@ function SecretForm({
   return (
     <form
       className="flex flex-wrap items-center gap-2"
+      onKeyDown={leaveOnEscape(onCancel)}
       onSubmit={(e) => {
         e.preventDefault()
         if (!ready) return
         const data = { name: app, key: fixedKey ?? key, value }
-        // Cleared before the request is even made: nothing keeps the plaintext
-        // alive in component state past the click.
-        setValue('')
         onSubmit(() => setAppSecretFn({ data }))
       }}
     >
       {fixedKey === null && (
         <Input
+          ref={startHere}
           className={cn(FIELD, 'w-[14rem] font-mono')}
           placeholder="VARIABLE_NAME"
           aria-label="Variable name"
@@ -266,6 +257,7 @@ function SecretForm({
         />
       )}
       <Input
+        ref={fixedKey === null ? undefined : startHere}
         className={cn(FIELD, 'w-[18rem]')}
         type="password"
         placeholder={fixedKey === null ? 'Value' : `New value for ${fixedKey}`}
@@ -277,7 +269,7 @@ function SecretForm({
         }}
       />
       <Button type="submit" variant="outline" size="sm" className={SMALL_BTN} disabled={!ready}>
-        {fixedKey === null ? 'Add' : 'Replace'}
+        {busy ? 'Saving…' : fixedKey === null ? 'Add' : 'Replace'}
       </Button>
       <Button
         type="button"
@@ -290,6 +282,11 @@ function SecretForm({
         Cancel
       </Button>
       {keyBad !== null && <span className="text-note text-danger-ink">{keyBad}</span>}
+      {error !== null && (
+        <span role="alert" className="basis-full text-danger-ink text-ui">
+          Not saved. {error}
+        </span>
+      )}
     </form>
   )
 }

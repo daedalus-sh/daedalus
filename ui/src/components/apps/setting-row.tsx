@@ -1,5 +1,39 @@
 import { type ReactNode, useId, useState } from 'react'
+import type { AppPatch } from '../../lib/apps/replies'
+import { useShown } from '../../lib/shown'
+import { saveApp } from '../../server/registry'
 import { Input } from '../ui/input'
+import { useAction } from '../use-action'
+
+/** One setting of an app, saved by itself: it shows what was chosen at once, and why it was refused. */
+export function Saved<T>({
+  app,
+  value,
+  patch,
+  children,
+}: {
+  app: string
+  value: T
+  patch: (v: T) => AppPatch
+  children: (shown: T, save: (v: T) => void) => ReactNode
+}) {
+  const { run, busy, error } = useAction()
+  const [shown, show] = useShown(value, busy, error !== null)
+  return (
+    <>
+      {children(shown, (v) => {
+        if (busy) return
+        show(v)
+        run(() => saveApp({ data: { name: app, patch: patch(v) } }))
+      })}
+      {error !== null && (
+        <p role="alert" className="mt-1 mb-2.5 text-right text-danger-ink text-ui">
+          Not saved. {error}
+        </p>
+      )}
+    </>
+  )
+}
 
 export const SETTING_ROW =
   'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-border border-b py-2.5 last:border-b-0 @max-[34rem]/board:grid-cols-1'
@@ -60,6 +94,12 @@ export function TextRow({
 }) {
   const id = useId()
   const [draft, setDraft] = useState(value)
+  // Saved, discarded or changed elsewhere: the field shows what is so now.
+  const [over, setOver] = useState(value)
+  if (over !== value) {
+    setOver(value)
+    setDraft(value)
+  }
   const no = wrong?.(draft) ?? null
   return (
     <SettingRow name={name} help={help} id={id}>

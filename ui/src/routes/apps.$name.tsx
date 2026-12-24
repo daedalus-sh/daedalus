@@ -7,17 +7,15 @@ import { later } from '../components/later'
 import { Inside, PlaceHead, ThingHead } from '../components/place-head'
 import type { At } from '../components/shell/open'
 import { Together } from '../components/together'
-import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
-import { useAction } from '../components/use-action'
+import { Alert, AlertDescription } from '../components/ui/alert'
 // lib/access-window, NOT host/access. The window table is a value the picker
 // and validateSearch both need in the browser; host/access talks to Loki and
 // must never follow it there.
 import { type AccessWindow, DEFAULT_WINDOW, isAccessWindow } from '../lib/access-window'
 import { type AppTab, isAppTab } from '../lib/app-items'
-import type { AppPatch } from '../lib/apps/replies'
 import { isAppName } from '../lib/hostname'
 import { known } from '../lib/known'
-import { fetchApp, fetchAppTab, saveApp } from '../server/registry'
+import { fetchApp, fetchAppTab } from '../server/registry'
 
 const TabBody = later(() => import('../components/apps/tab-views'), 'TabBody')
 
@@ -86,7 +84,7 @@ export const Route = createFileRoute('/apps/$name')({
   component: AppDetail,
   notFoundComponent: () => (
     <PlaceHead page="apps:apps" sub="Not found">
-      No app by that name is in the registry.
+      There is no app by that name.
     </PlaceHead>
   ),
 })
@@ -113,23 +111,8 @@ function AppDetail() {
   // access window is itself a retry.
   const sectionKey = `${tab}:${range ?? ''}`
 
-  // Edits go straight to Postgres — the database IS the working copy, and the
-  // drift banner is what marks it as not-yet-applied. There is no separate
-  // client-side draft to lose on a refresh. A refused edit (a validation
-  // error, a lost session) shows above the sections rather than vanishing.
-  const save = useAction()
-  const patch = (p: AppPatch) => {
-    save.run(() => saveApp({ data: { name: app.name, patch: p } }))
-  }
-
   const notices = (
     <>
-      {save.error !== null && (
-        <Alert variant="destructive" className="mb-5">
-          <AlertTitle>The change was not saved</AlertTitle>
-          <AlertDescription>{save.error}</AlertDescription>
-        </Alert>
-      )}
       {readOnly && tab === 'settings' && (
         <Alert className="mb-5 text-subdued">
           <AlertDescription>
@@ -151,7 +134,7 @@ function AppDetail() {
         tab={tab}
         tabData={tabData}
         resetKey={sectionKey}
-        ctx={{ frame: loaded, range: range ?? DEFAULT_WINDOW, patch }}
+        ctx={{ frame: loaded, range: range ?? DEFAULT_WINDOW }}
       />
     )
 

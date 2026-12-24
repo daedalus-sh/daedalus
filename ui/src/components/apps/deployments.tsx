@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { rollUp } from '../../lib/activity-lines'
-import type { AppPatch } from '../../lib/apps/replies'
 import type { AppTabData } from '../../lib/operation-types'
 import { EMPTY } from '../tokens'
 import { BoardGrid, Section } from '../viz'
@@ -13,15 +12,7 @@ import type { LoaderData } from './shared'
 type Data = Extract<AppTabData, { kind: 'deployments' }>
 
 /** What changed in an app: its builds, what went live, the copy of its code here, and the log of it all. */
-export function Deployments({
-  frame,
-  td,
-  patch,
-}: {
-  frame: NonNullable<LoaderData>
-  td: Data
-  patch: (p: AppPatch) => void
-}) {
+export function Deployments({ frame, td }: { frame: NonNullable<LoaderData>; td: Data }) {
   const { app } = frame
   const read = useBuilds(app.name).value
   const builds = read !== null && read.length >= td.builds.length ? read : td.builds
@@ -55,7 +46,7 @@ export function Deployments({
           live={liveBuild(builds, current?.revision ?? null)}
         />
       </div>
-      <PutLive app={app} deploys={td.deployments} patch={patch} />
+      <PutLive app={app} deploys={td.deployments} />
       <BoardGrid>
         <FromBoard frame={frame} />
         <WorkspaceBoard

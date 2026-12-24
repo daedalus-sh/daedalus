@@ -185,7 +185,7 @@ export function BuildNowButton({
         title={reason}
         onClick={run}
       >
-        {busy ? 'Asking GitHub…' : label}
+        {busy ? 'Starting…' : label}
       </Button>
     </span>
   )

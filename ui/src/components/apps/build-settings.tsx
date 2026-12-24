@@ -252,7 +252,7 @@ function EnvMapEditor({
                 setRows(toRows(value))
               }}
             >
-              Discard
+              Undo
             </Button>
           </>
         )}

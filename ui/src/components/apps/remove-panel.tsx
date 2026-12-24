@@ -42,10 +42,17 @@ export function RemovePanel({
             . An app made again with the same name finds them.
           </p>
         </div>
-        <div className="flex flex-col items-stretch gap-2.5">
+        <form
+          className="flex flex-col items-stretch gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (confirm === name && !busy) remove()
+          }}
+        >
           <TypedConfirm
             name={name}
             value={confirm}
+            disabled={busy}
             onChange={setConfirm}
             className="flex-col items-stretch gap-1"
             inputClassName="w-full"
@@ -55,16 +62,10 @@ export function RemovePanel({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={confirm !== name || busy}
-            onClick={remove}
-          >
+          <Button type="submit" variant="destructive" size="sm" disabled={confirm !== name || busy}>
             {busy ? 'Removing…' : 'Remove'}
           </Button>
-        </div>
+        </form>
       </div>
     </Section>
   )

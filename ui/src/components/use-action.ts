@@ -1,6 +1,7 @@
 import { type NavigateOptions, useRouter } from '@tanstack/react-router'
 import { useCallback, useState, useTransition } from 'react'
 import { client } from '../lib/client'
+import { leaveBehind } from '../lib/gone'
 import { isRecord } from '../lib/is-record'
 import { goFresh } from '../lib/known'
 import { errorText } from '../lib/redact'
@@ -60,8 +61,10 @@ export function useAction() {
             if (opts.invalidate !== false) client.phone?.tap('done')
             await opts.onDone?.(value)
             const { leaveTo } = opts
-            if (leaveTo !== undefined)
+            if (leaveTo !== undefined) {
+              leaveBehind(router.state.location.pathname, leaveTo)
               return await goFresh(() => router.navigate({ ...leaveTo, replace: true }))
+            }
             if (opts.notice !== undefined) {
               setNotice(typeof opts.notice === 'string' ? opts.notice : opts.notice(value))
             }

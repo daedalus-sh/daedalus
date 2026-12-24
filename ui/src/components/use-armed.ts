@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent as KeyPress, useCallback, useEffect, useRef, useState } from 'react'
 
 // The first half of every two-step button: armed, and disarmed again on its
 // own after `ms` if nobody confirms. A press that costs something shows its
@@ -64,3 +64,13 @@ export function useOpener(armed: boolean, ready = true) {
   }, [armed, ready])
   return ref
 }
+
+/** A form's keys: Escape leaves it, as Cancel does. */
+export const leaveOnEscape = (leave: () => void) => (e: KeyPress) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  e.preventDefault()
+  leave()
+}
+
+/** The one a form or a question starts on. */
+export const startHere = (el: HTMLElement | null) => el?.focus({ preventScroll: true })

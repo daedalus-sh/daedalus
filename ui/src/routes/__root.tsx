@@ -9,6 +9,7 @@ import { ownNow } from '../components/this-computer/own'
 import { isAccessPage } from '../lib/browser-sign-in'
 import { client } from '../lib/client'
 import { hasOwnPage } from '../lib/client/device'
+import { insteadOf } from '../lib/gone'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
@@ -44,6 +45,8 @@ const bare = (filled: Promise<boolean>) => ({
 export const Route = createRootRoute({
   // An app the server did not let in has its own page and no other.
   beforeLoad: ({ location }) => {
+    const instead = insteadOf(location.pathname)
+    if (instead !== undefined) throw redirect({ ...instead, replace: true })
     if (client.computer === null || ownNow()?.letIn !== false) return
     if (location.pathname !== THIS_COMPUTER) throw redirect({ to: THIS_COMPUTER })
   },

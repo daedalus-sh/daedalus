@@ -1,7 +1,6 @@
 // A setting's two controls that carry a label of their own: a capped slider and a switch row.
 
-import type { ReactNode } from 'react'
-import { useId } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
 import { Switch } from './ui/switch'
 
@@ -31,6 +30,23 @@ export function Slider({
 }) {
   // Below `min`, so "no limit" is a place the thumb can reach.
   const OFF = min - step
+  // The thumb follows the hand; what it is let go at is the choice, once.
+  const input = useRef<HTMLInputElement>(null)
+  const [held, hold] = useState<number | null | undefined>(undefined)
+  const latest = useRef({ value, onChange })
+  latest.current = { value, onChange }
+  useEffect(() => {
+    const el = input.current
+    if (el === null) return
+    const letGo = () => {
+      const v = Number(el.value) <= OFF ? null : Number(el.value)
+      hold(undefined)
+      if (v !== latest.current.value) latest.current.onChange(v)
+    }
+    el.addEventListener('change', letGo)
+    return () => el.removeEventListener('change', letGo)
+  }, [OFF])
+  const shown = held === undefined ? value : held
   return (
     <div
       className={cn(
@@ -48,6 +64,7 @@ export function Slider({
         )}
       </div>
       <input
+        ref={input}
         type="range"
         className={cn(
           'col-span-full w-full cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed max-rail:h-11',
@@ -58,23 +75,23 @@ export function Slider({
           '[&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full',
           '[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0',
           // With no limit the thumb is a ring: nothing is set.
-          value === null
+          shown === null
             ? '[&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-[inset_0_0_0_1.5px_var(--muted-foreground)] [&::-moz-range-thumb]:bg-card [&::-moz-range-thumb]:shadow-[inset_0_0_0_1.5px_var(--muted-foreground)]'
             : '[&::-webkit-slider-thumb]:bg-primary [&::-moz-range-thumb]:bg-primary',
         )}
         min={OFF}
         max={max}
         step={step}
-        value={value ?? OFF}
+        value={shown ?? OFF}
         disabled={disabled}
         aria-label={label}
         onChange={(e) => {
           const v = Number(e.target.value)
-          onChange(v <= OFF ? null : v)
+          hold(v <= OFF ? null : v)
         }}
       />
       <div className="min-w-[5.5rem] text-right text-ui whitespace-nowrap tabular-nums max-[34rem]:col-start-2 max-[34rem]:row-start-1 [&_small]:ml-1 [&_small]:text-ui [&_small]:text-muted-foreground">
-        {value === null ? <span className="text-muted-foreground">No limit</span> : format(value)}
+        {shown === null ? <span className="text-muted-foreground">No limit</span> : format(shown)}
       </div>
     </div>
   )

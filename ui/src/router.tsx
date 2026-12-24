@@ -2,6 +2,7 @@ import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { ErrorPanel, NotFoundPanel } from './components/error'
 import { client } from './lib/client'
 import { linkNow, newPage, onLink } from './lib/client/link'
+import { followMoves } from './lib/gone'
 import { attachRouter } from './lib/known'
 import { routeTree } from './routeTree.gen'
 
@@ -37,6 +38,7 @@ export function getRouter() {
   // remembered answer turns out to have changed, and reads fresh whenever
   // the app itself asks for a reload.
   attachRouter(router)
+  followMoves(router.history)
   return router
 }
 
