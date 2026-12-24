@@ -75,7 +75,7 @@ function Went({ e }: { e: Happened }) {
 }
 function Change({ a }: { a: About | null }) {
   const [from, to] = [version(a?.from), version(a?.to)]
-  if (to === null) return null
+  if (to === null) return <span className="text-muted-foreground max-rail:hidden">Not said</span>
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums [overflow-wrap:anywhere]">
       {from !== null && from !== to && (

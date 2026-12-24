@@ -119,6 +119,7 @@ function System({
       <Section title="NixOS" place="server/updates/all#NixOS">
         <Rows label="NixOS">
           <Row
+            tight
             onClick={toggle('nixos')}
             face={<Face icon={Snowflake} />}
             name="System"
@@ -134,6 +135,7 @@ function System({
             onClick={toggle('nixos')}
             face={<Face icon={Boxes} />}
             name="Linux"
+            tight
             what={waits ? `${runs} to ${d.nixos.kernel}` : d.nixos.kernel}
             value={
               !waits

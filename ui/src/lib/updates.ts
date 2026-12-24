@@ -4,6 +4,7 @@ import type { ReleaseNote, VersionGap } from './dashboard/github'
 import { rowKey } from './dashboard/service-groups'
 import type { UpdateRow } from './dashboard/update-rows'
 import { ceremonyFor } from './image-ceremony'
+import { markOf } from './marks'
 
 // The versions of what runs, in words: what each is called, what is newer, what to read first.
 
@@ -45,7 +46,7 @@ function pinOf(row: UpdateRow, name: string, of: string | null, icon: string | n
     row,
     name,
     of,
-    icon,
+    icon: markOf(row.container) ?? icon,
     // `19.0-alpine` is version 19.0: what follows the number is how it was built.
     from: short ? numberOf(from) : from.replace(/^(\d[\d.]*)-.*$/, '$1'),
     to: same
