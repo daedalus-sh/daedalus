@@ -4,9 +4,7 @@
 //! `allow` must name (node/link.rs `Asked::needs`). A new one does not compile
 //! until both have an answer.
 
-use serde::Serialize;
-
-use super::wire::{self, name};
+use super::wire::name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Asked {
@@ -54,9 +52,10 @@ impl Asked {
         Asked::ALL.into_iter().find(|a| a.name() == m)
     }
 
-    /// The request as a line of the link.
-    pub(crate) fn line(self, id: u64, params: &impl Serialize) -> String {
-        wire::request(id, self.name(), params)
+    /// The request as a line of the link. A machine alone sends none.
+    #[cfg(feature = "controller")]
+    pub(crate) fn line(self, id: u64, params: &impl serde::Serialize) -> String {
+        super::wire::request(id, self.name(), params)
     }
 }
 
