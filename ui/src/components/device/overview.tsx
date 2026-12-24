@@ -6,9 +6,10 @@ import type { DevicePart, DeviceTab } from '../../lib/devices'
 import { bytes, duration, num, pct, rate, release } from '../../lib/format'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
 import { Ago } from '../ago'
+import { Level as OverTime } from '../figure'
 import { deviceTo } from '../shell/open'
 import { gameWords, linkWords, tunnelWords } from '../this-computer/words'
-import { Dot, type DotState, Section, Trend } from '../viz'
+import { Dot, type DotState, Section } from '../viz'
 import { Code, Face, type LineRow, Lines, Nothing, OpenRow } from './kit'
 import { Level, LevelList } from './level'
 import { isLive } from './runs'
@@ -286,12 +287,14 @@ function Traffic({ v }: { v: View }) {
       place="device/overview#To and from the server"
       aside={now === undefined ? undefined : rate((now.sent + now.received) / per)}
     >
-      <Trend values={both} height={72} empty="Nothing moves until this computer is connected." />
-      <p className="m-0 flex flex-wrap justify-between gap-x-6 text-ui text-muted-foreground tabular-nums">
-        <span>Peak {rate(Math.max(0, ...both))}</span>
-        <span>
-          {bytes(t.sent.bytes)} sent and {bytes(t.received.bytes)} received since it started
-        </span>
+      <OverTime
+        title="The last 10 minutes"
+        values={both}
+        hours={(both.length * per) / 3600}
+        show={rate}
+      />
+      <p className="m-0 text-ui text-muted-foreground tabular-nums">
+        {bytes(t.sent.bytes)} sent and {bytes(t.received.bytes)} received since it started
       </p>
     </Section>
   )

@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { type DevicePart, deviceParts } from '../../lib/devices'
 import { bytes, cpuName, DASH, num, pct, rate, temp } from '../../lib/format'
 import { Ago } from '../ago'
+import { Level } from '../figure'
 import { later } from '../later'
 import { deviceTo } from '../shell/open'
 import { TabBar } from '../tabs'
-import { BarList, Trend } from '../viz'
+import { BarList } from '../viz'
 import { Code, Details, Lines, Nothing, Wrong } from './kit'
 import type { View } from './view'
 
@@ -154,11 +155,10 @@ function Health({ v: { d } }: { v: View }) {
         title="Processor"
         place="device/machine#Processor"
         note={cpuName(cpu.model ?? s.cpu)}
-        aside={d.cpuSpark.length > 0 ? 'The last 6 hours' : undefined}
       >
         {d.cpuSpark.length > 0 && (
           <div data-tall="">
-            <Trend values={d.cpuSpark} height={88} empty="Its history has not begun yet." />
+            <Level title="The last 6 hours" values={d.cpuSpark} hours={6} show={pct} height={88} />
           </div>
         )}
         <Lines
