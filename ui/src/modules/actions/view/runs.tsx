@@ -110,6 +110,6 @@ export function RunsView({ d }: { d: Runs }) {
 }
 
 const PAIR = cn(
-  'grid grid-cols-2 gap-x-12',
-  '@max-[52rem]/page:grid-cols-1 @max-[52rem]/page:[&>*+*]:border-border @max-[52rem]/page:[&>*+*]:border-t',
+  'grid grid-cols-2 gap-x-12 gap-y-4',
+  '@max-[52rem]/page:grid-cols-1 @max-[52rem]/page:[&>:first-child>:last-child]:border-b',
 )
