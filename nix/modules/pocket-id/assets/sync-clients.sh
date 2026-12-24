@@ -73,6 +73,19 @@ api() {
 # an unknown name would otherwise silently drop the restriction.
 api GET '/api/admin/user-groups?pagination%5Blimit%5D=100'
 [ "$API_CODE" = "200" ] || { echo "listing user groups failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
+
+# A Pocket ID that has no group at all is a new one: make the groups the
+# clients name, with nobody in them. Later an unknown name is a mistake, and
+# stays one.
+if jq -e '.data == []' < "$RESP" >/dev/null; then
+  while read -r group; do
+    api POST /api/admin/user-groups "$(jq -cn --arg n "$group" '{name: $n, friendlyName: $n}')"
+    [ "$API_CODE" = "201" ] || { echo "creating group $group failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
+    echo "created group '$group'"
+  done <<< "$(jq -r '[.[].groups[]] | unique[]' "$MANIFEST")"
+  api GET '/api/admin/user-groups?pagination%5Blimit%5D=100'
+  [ "$API_CODE" = "200" ] || { echo "listing user groups failed (HTTP $API_CODE): $(cat "$RESP")" >&2; exit 1; }
+fi
 groups_json=$(cat "$RESP")
 
 jq -c '.[]' "$MANIFEST" | while read -r client; do
