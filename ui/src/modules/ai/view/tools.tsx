@@ -50,10 +50,10 @@ export function Tools({ data }: { data: LitellmData }) {
             <li key={`${t.server}/${t.tool}`} className={cn(GRID, TABLE_ROW)}>
               <div className="min-w-0">
                 <p className={cn(CELL_NAME, 'm-0')}>{toolsOf(t.server)}</p>
-                <p className={PHONE_SUB}>{t.tool.replace(/[_-]/g, ' ')}</p>
+                <p className={PHONE_SUB}>{t.tool.replace(/[._-]/g, ' ')}</p>
               </div>
               <span className={cn(CELL_QUIET, 'truncate', MID)} title={t.tool}>
-                {t.tool.replace(/[_-]/g, ' ')}
+                {t.tool.replace(/[._-]/g, ' ')}
               </span>
               <span className={cn(CELL_QUIET, MID, 'text-right')}>
                 {timed && t.latencyMs !== null && ms(t.latencyMs)}

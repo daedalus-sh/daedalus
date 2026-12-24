@@ -231,7 +231,7 @@ export function House() {
         )}
         <Door
           who="You, away"
-          sub="and who you let in"
+          sub="and your guests"
           through="WireGuard"
           rate={on === null ? undefined : on === 0 ? 'Nobody now' : `${num(on)} connected`}
         >

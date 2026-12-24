@@ -30,13 +30,20 @@ export type Who = { name: string; owner: Owner | null }
 
 /** The picture of one program: its own mark before that of the module that holds it. */
 export function ownerOf(name: string, owner: Owner | null): Owner | null {
+  if (owner?.kind === 'app') return owner
   const id = name.replace(/\.service$/, '').replace(/^podman-/, '')
-  if (id === 'daedalus' || owner?.kind === 'daedalus')
-    return { kind: 'app', id: 'daedalus', name: 'Daedalus' }
-  const own = id === 'claude-code' ? 'claude' : id
-  return owner?.kind !== 'app' && markOf(own) !== null
-    ? { kind: 'module', id: own, name: own }
-    : owner
+  // "getbased-kb" and "nextcloud-ffmpeg" are parts of what their first words name.
+  const words = id.split('-')
+  for (let n = words.length; n > 0; n--) {
+    if (n < words.length && owner !== null) break
+    const own = words.slice(0, n).join('-')
+    if (own !== 'daedalus' && markOf(own) !== null) return { kind: 'module', id: own, name: own }
+  }
+  return id === 'claude-code'
+    ? { kind: 'module', id: 'claude', name: 'Claude' }
+    : id === 'daedalus' || owner?.kind === 'daedalus'
+      ? { kind: 'app', id: 'daedalus', name: 'Daedalus' }
+      : owner
 }
 
 /** What answers at an address, or runs in a container: whose it is, and what it is called. */

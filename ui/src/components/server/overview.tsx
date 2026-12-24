@@ -273,7 +273,9 @@ function HowItIs() {
           what={
             waiting === null
               ? unread(noWaiting)
-              : (updates?.says ?? 'Everything is on its newest version')
+              : // How many is said at the right.
+                (updates?.says.replace(/ and \d+ more$/, ' and more') ??
+                'Everything is on its newest version')
           }
           value={
             updates?.count != null ? (

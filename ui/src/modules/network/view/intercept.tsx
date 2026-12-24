@@ -220,7 +220,12 @@ function Certificate({ d }: D) {
           { k: 'Ends', v: d.caExpires === null ? 'Not known' : dated(d.caExpires.slice(0, 10)) },
           {
             k: 'Fingerprint',
-            v: <span className="font-mono text-note">{d.ca?.fingerprint ?? 'Not known'}</span>,
+            v: (
+              // Breaks after a colon, never inside a pair.
+              <span className="font-mono text-note">
+                {d.ca?.fingerprint.replace(/:/g, ':\u200b') ?? 'Not known'}
+              </span>
+            ),
           },
         ]}
       />

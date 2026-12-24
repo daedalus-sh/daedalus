@@ -166,7 +166,7 @@ function Exit({ t }: { t: Tunnel }) {
                 return (
                   <li key={c.name} className="inline-flex items-center gap-2 text-ui">
                     <Face owner={owner} icon={Container} size={24} />
-                    {called(name)}
+                    {owner?.kind === 'app' ? name : called(name)}
                     {c.up !== true && (
                       <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                         <Dot state={c.up === null ? 'off' : 'bad'} />

@@ -22,7 +22,7 @@ const SAID: Record<string, string> = {
   garage: 'Garage',
   'garage-ui': 'Garage console',
   gluetun: 'Gluetun',
-  'gluetun-argus': 'Gluetun of argus',
+  'gluetun-argus': 'Gluetun for argus',
   'immich-machine-learning': 'Immich, finding faces',
   getbased: 'Getbased',
   immich: 'Immich',

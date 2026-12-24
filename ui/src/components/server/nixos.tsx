@@ -130,7 +130,7 @@ function States({
               <span className={cn(CELL_QUIET, 'text-right')}>
                 {Number.isFinite(at) ? `${dayOf(at, now)}, ${timeOf(at)}` : g.date}
               </span>
-              <span className="inline-flex items-center justify-end gap-2 text-ui">
+              <span className="inline-flex items-center justify-end gap-2 text-ui max-rail:order-2 max-rail:justify-start">
                 {g.current && (
                   <>
                     <Dot state="ok" />

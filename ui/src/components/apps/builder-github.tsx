@@ -54,7 +54,7 @@ export function GithubSection({ g }: { g: Github }) {
               ),
           },
           {
-            k: 'Calls with a wrong signature today',
+            k: 'Wrong signatures today',
             v:
               g.rejected24h === null ? (
                 DASH
@@ -66,7 +66,7 @@ export function GithubSection({ g }: { g: Github }) {
               ),
           },
           {
-            k: 'Questions we may still ask this hour',
+            k: 'Questions left this hour',
             v:
               g.rateLimit === null
                 ? DASH

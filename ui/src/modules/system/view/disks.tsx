@@ -43,17 +43,14 @@ export function DisksView({ d }: { d: Disks }) {
             rows={[
               { k: 'Short test', v: 'Every Saturday at 02:00' },
               { k: 'Long test', v: 'The 1st of each month at 03:00' },
-              {
-                k: 'What runs them',
-                v:
-                  d.smartdActive === false ? (
-                    <Chip tone="bad">Not running</Chip>
-                  ) : d.smartdActive === null ? (
-                    'Not known'
-                  ) : (
-                    'Running'
-                  ),
-              },
+              ...(d.smartdActive === null
+                ? []
+                : [
+                    {
+                      k: 'What runs them',
+                      v: d.smartdActive ? 'Running' : <Chip tone="bad">Not running</Chip>,
+                    },
+                  ]),
             ]}
           />
           <p className="explain">

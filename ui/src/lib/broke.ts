@@ -32,4 +32,5 @@ export const howLong = (t: BrokeTime, now: number): string =>
 export const badly = (t: BrokeTime, now: number): boolean => (t.to ?? now / 1000) - t.from >= 1800
 
 /** By its own name: one module can hold several services. */
-export const nameOf = (t: { name: string }): string => called(t.name)
+export const nameOf = (t: { name: string; owner: BrokeTime['owner'] }): string =>
+  t.owner?.kind === 'app' ? t.owner.name : called(t.name)

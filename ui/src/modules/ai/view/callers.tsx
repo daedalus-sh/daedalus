@@ -52,7 +52,7 @@ function askedFor(c: Caller): { short: string; all: string } {
     else if (!m.startsWith('MCP:')) models.push(m.split('/').pop() ?? m)
   }
   const some = (of: string[]) =>
-    of.length <= 3 ? of.join(', ') : `${of.slice(0, 2).join(', ')} and ${num(of.length - 2)} more`
+    of.length <= 3 ? of.join(', ') : `${of[0] ?? ''} and ${num(of.length - 1)} more`
   const names = [...tools].map(toolsOf)
   return {
     short: [
@@ -99,7 +99,7 @@ export function WhoAsks({
       </ul>
       {more}
       {r.keys > 0 && (
-        <p className="m-0 mt-3 text-muted-foreground text-ui">
+        <p className="m-0 mt-3 text-pretty text-muted-foreground text-ui">
           {`${num(r.requests)} more ${r.requests === 1 ? 'request was' : 'requests were'} refused, from ${
             r.keys === 1 ? 'a key' : `${num(r.keys)} keys`
           } that never got an answer. The last one came ${ago(r.last, today).toLowerCase()}. `}

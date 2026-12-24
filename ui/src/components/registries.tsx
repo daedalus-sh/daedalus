@@ -215,7 +215,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
         versionNote="from the version its image was built on"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the version its image was built on')}
-        lede="A copy of npm at home. Every build takes its packages from here"
+        lede="A copy of npm at home, for every build"
         actions={<Open url={d.url} name="Verdaccio" module="verdaccio" />}
       />
       <StatStrip>

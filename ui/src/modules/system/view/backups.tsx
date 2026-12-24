@@ -20,7 +20,7 @@ import { bytes, DASH, num } from '../../../lib/format'
 import { whenOf } from '../../../lib/home'
 import type { SystemData } from '../data'
 import { SYSTEM_SNAPSHOT } from './shared'
-import { agoOf, holds, LATE } from './storage'
+import { agoOf, copyOf, holds, LATE } from './storage'
 
 // Server › Storage › Backups: what is copied and when, what is not, and how far back each place goes.
 
@@ -146,7 +146,7 @@ export function BackupsView({ d }: { d: Backups }) {
             <li key={c.name} className={cn(COVER, TABLE_ROW)}>
               <span className="min-w-0">
                 <span className={cn(CELL_NAME, 'block')}>
-                  {c.name.split('/').length > 2 ? `Copy of ${holds(c.name)}` : holds(c.name)}
+                  {c.name.split('/').length > 2 ? copyOf(c.name) : holds(c.name)}
                 </span>
                 <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
                   {c.kept ? `${num(c.snapshots)} moments` : 'None, on purpose'}
