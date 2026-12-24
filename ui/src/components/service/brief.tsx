@@ -104,7 +104,7 @@ function Changed({
               <b className="truncate font-semibold tabular-nums">
                 {onBase
                   ? `Built on ${base} ${numberOf(r.tag ?? '')}`
-                  : plain(r.running.version ?? r.tag ?? 'No number')}
+                  : said(r.running.version ?? r.tag ?? 'No number')}
               </b>
               {!onBase && (
                 <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
@@ -117,7 +117,7 @@ function Changed({
               {newer
                 ? next == null
                   ? 'A newer one is ready'
-                  : `${plain(next)} is ready`
+                  : `${said(next)} is ready`
                 : r.verdict === 'current'
                   ? 'The newest'
                   : ''}
@@ -133,6 +133,9 @@ function Changed({
     </Detail>
   )
 }
+
+/** A version by its number alone: `2026.12.1-java25` is 2026.12.1. A commit stays whole. */
+const said = (v: string) => (/^v?\d+\.\d/.test(v) ? numberOf(v) : plain(v))
 
 function How({
   s,
