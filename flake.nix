@@ -281,6 +281,11 @@
           all = mkTestHost ./nix/tests/all-modules;
         };
 
+        container-names = import ./nix/tests/container-names.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
+
         page-shadows = import ./nix/tests/page-shadows.nix {
           inherit pkgs;
           example = mkTestHost ./nix/tests/example-host;
