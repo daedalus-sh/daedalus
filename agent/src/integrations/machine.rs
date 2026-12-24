@@ -1,11 +1,11 @@
 //! An integration's reader on this machine: one thread each, its queue to
 //! the link, and what it says of itself in the machine's window.
 //!
-//! **When one runs.** The thread is started only where config.toml's `allow`
-//! names the id, the machine reports something at all (`telemetry`) and the
-//! manifest names its system. It then waits, reading nothing, until the
-//! box's policy asks for it (`Policy::integrations`), and is let go of when
-//! the policy stops asking.
+//! **When one runs.** The thread is started where the machine reports something
+//! at all (`telemetry`) and the manifest names its system. It waits, reading
+//! nothing, until config.toml's `allow` names the id and the server's policy
+//! asks for it (`Policy::integrations`, masked), and is let go of when either
+//! stops.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -172,10 +172,9 @@ pub fn wanted(shared: &Shared, id: &str) -> bool {
 }
 
 /// The integrations whose reader this machine may start (module doc).
-pub fn startable(allow: &crate::core::allow::Allow) -> Vec<&'static Integration> {
+pub fn startable() -> Vec<&'static Integration> {
     ALL.iter()
         .copied()
-        .filter(|i| allow.permits(crate::core::allow::Entry::Integration(i.id)))
         .filter(|i| {
             let systems = &i.declared().agent.systems;
             systems.iter().any(|s| s == std::env::consts::OS)
@@ -263,12 +262,11 @@ mod tests {
             "screenshots".to_string(),
             "remote_control".to_string(),
         ]));
-        assert!(startable(&refuses).is_empty());
         let s = shared(refuses, &[sample::ID, "other", "nothing_here"]);
         assert!(s.settings.policy().integrations.is_empty());
         assert_eq!(
             s.settings.allow_view().policy_refused,
-            [sample::ID, "other", "nothing_here"]
+            ["awake", sample::ID, "other", "nothing_here"]
         );
         // Even a thread started by mistake reads nothing.
         let stop = Shutdown::new();

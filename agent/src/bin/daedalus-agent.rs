@@ -71,6 +71,7 @@ fn main() {
         // A root verb's unit stating how its run ended (root/outcome.rs):
         // host/lib.sh `outcome` runs it, never a person.
         "outcome" => outcome(rest),
+        "allow" => allow_cmd(rest),
         "containers" => containers_cmd(rest),
         "claude" => claude_cmd(rest),
         // A resumed Claude session's terminal on Windows (os/windows/holder.rs):
@@ -112,6 +113,7 @@ fn print_help() {
          status               print the running agent's status page\n  \
          update [--apply]     check the release feed now; --apply installs the release the server asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
+         allow [on NAME | off NAME]\n                       what the server may use this computer for: nothing until it is\n                       switched on here; without words, the list (Windows: as an administrator)\n  \
          containers on|off|status\n                       (Linux) whether this machine runs apps for the box, and which run\n  \
          containers check FILE | apply FILE | undo\n                       (Linux, root) a machine's plan: could it run, run it, go back\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
@@ -329,7 +331,21 @@ fn install_os(args: &[String]) -> Result<()> {
     } else if !daedalus_agent::node::pair::paired_at(&daedalus_agent::core::paths::config_path())? {
         println!("\n{}", daedalus_agent::node::pair::unpaired_hint());
     }
+    say_allowed();
     Ok(())
+}
+
+/// What a computer that has just joined is told: nothing is allowed until its
+/// owner says so (core/allow.rs).
+fn say_allowed() {
+    let path = daedalus_agent::core::paths::config_path();
+    let none = config::load_at(&path).is_ok_and(|c| c.allow.is_some_and(|l| l.is_empty()));
+    if none {
+        println!(
+            "\nThe server may use this computer for nothing yet. Switch on what it may in the \
+             Daedalus app under Settings, or with `daedalus-agent allow`."
+        );
+    }
 }
 
 /// macOS's own words of `install`, taken out of `args`: `--installer-uid UID`
@@ -545,6 +561,52 @@ fn update_cmd(args: &[String]) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// `allow`: what the server may have of this machine, switched by its owner
+/// (node/permit.rs). On Windows the file is written here, by an administrator.
+fn allow_cmd(args: &[String]) -> Result<()> {
+    use daedalus_agent::core::allow::{Entry, View};
+    use daedalus_agent::core::status::StatusDocument;
+    use daedalus_agent::ipc::local::{call, AllowParams};
+    config::load_for_user()?;
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (entry, on) = match words[..] {
+        [] | ["status"] => {
+            let View { switches, .. } = call::<StatusDocument>(&LocalRequest::Status)?.allow;
+            for s in switches {
+                let on = if s.on { "on" } else { "off" };
+                println!("{on:<4} {:<16} {}", s.entry, s.label);
+            }
+            return Ok(());
+        }
+        [on @ ("on" | "off"), name] => {
+            let names = || Entry::all().map(Entry::name).collect::<Vec<_>>().join(", ");
+            let entry = Entry::parse(name)
+                .with_context(|| format!("no {name:?} to switch; there is: {}", names()))?;
+            (entry, on == "on")
+        }
+        _ => bail!("usage: daedalus-agent allow [on NAME | off NAME]"),
+    };
+    if cfg!(windows) && on {
+        if !role().link {
+            bail!("this computer is the server itself");
+        }
+        if !entry.offered() {
+            bail!("this computer has no \"{}\" to switch on", entry.label());
+        }
+        daedalus_agent::node::permit::set_at(
+            &daedalus_agent::core::paths::config_path(),
+            entry,
+            on,
+        )
+        .context("switching it (as an administrator?)")?;
+        call::<String>(&LocalRequest::LinkReload)?;
+    } else {
+        call::<serde_json::Value>(&LocalRequest::AllowSet(AllowParams { entry, on }))?;
+    }
+    println!("{}: {}", if on { "on" } else { "off" }, entry.label());
     Ok(())
 }
 

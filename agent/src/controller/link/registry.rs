@@ -23,6 +23,7 @@ use crate::core::state::now_rfc3339;
 use crate::core::status::StatusDocument;
 use crate::identity::{fingerprint, node_id_of};
 use crate::ipc::rpc::{ApiError, ErrorCode, Events};
+use crate::link::asked::Asked;
 use crate::link::wire::PolicyRequest;
 use crate::link::wire::{
     self, name, ClaudeSessionParams, Command, CommandParams, ControllerId, Hello, NodeState,
@@ -176,6 +177,31 @@ impl Entry {
     fn close(&self) {
         if let Some(c) = &self.conn {
             let _ = c.tx.send(Out::Close);
+        }
+    }
+
+    /// What the machine no longer allows (core/allow.rs) is not shown from
+    /// what it said before. An older agent still sends what it refuses, and
+    /// is shown as it was.
+    fn hold_to(&mut self, allow: &crate::core::allow::View) {
+        use crate::core::allow::Entry as E;
+        if !allow.complete {
+            return;
+        }
+        if !allow.permits(E::State) {
+            self.telemetry = None;
+        }
+        if !allow.permits(E::ClaudeSessions) {
+            self.roster = None;
+            if !allow.permits(E::RemoteControl) {
+                self.claude = None;
+            }
+        }
+        if !allow.permits(E::Providers) {
+            self.providers = None;
+        }
+        if !allow.permits(E::Runners) {
+            self.runners = None;
         }
     }
 
@@ -1116,7 +1142,10 @@ impl Registry {
         };
         match e {
             name::STATUS => match serde_json::from_value::<StatusDocument>(p) {
-                Ok(s) => entry.status = Some((s, at)),
+                Ok(s) => {
+                    entry.hold_to(&s.allow);
+                    entry.status = Some((s, at));
+                }
                 Err(err) => bad("status document", err),
             },
             name::TELEMETRY => match serde_json::from_value::<Telemetry>(p) {
@@ -1383,11 +1412,7 @@ impl Registry {
                         entry.send(wire::event(name::STATE, &StateEvent { state: now }));
                         entry.send(wire::event(name::POLICY, &policy));
                         for (c, rid) in queued.iter().zip(request_ids) {
-                            entry.send(wire::request(
-                                rid,
-                                name::COMMAND,
-                                &CommandParams { command: *c },
-                            ));
+                            entry.send(Asked::Command.line(rid, &CommandParams { command: *c }));
                         }
                         ok.approved.push(id.clone());
                     }
@@ -1464,7 +1489,7 @@ impl Registry {
             Some(conn) => {
                 let (tx, rx) = mpsc::sync_channel(1);
                 conn.acks.insert(req, tx);
-                let line = wire::request(req, name::COMMAND, &CommandParams { command });
+                let line = Asked::Command.line(req, &CommandParams { command });
                 let _ = conn.tx.send(Out::Line(line));
                 Some(rx)
             }
@@ -1616,7 +1641,7 @@ impl Registry {
             Capability::ClaudeSessions,
             "a session verb",
             "Claude is not run there",
-            name::CLAUDE_SESSION,
+            Asked::ClaudeSession,
             &ClaudeSessionParams {
                 action,
                 id: session.to_string(),
@@ -1644,7 +1669,7 @@ impl Registry {
             Capability::ProvidersResidency,
             "a residency verb",
             "it reads no providers",
-            name::PROVIDER_MODEL,
+            Asked::ProviderModel,
             &params,
         )?;
         Ok(ProviderModelSent {
@@ -1669,7 +1694,7 @@ impl Registry {
             Capability::ProvidersLifecycle,
             "an install",
             "it manages no providers",
-            name::PROVIDER_INSTALL,
+            Asked::ProviderInstall,
             &params,
         )?;
         Ok(ProviderInstallSent {
@@ -1690,7 +1715,7 @@ impl Registry {
             Capability::ProvidersLifecycle,
             "a power verb",
             "it manages no providers",
-            name::PROVIDER_POWER,
+            Asked::ProviderPower,
             &params,
         )?;
         Ok(ProviderPowerSent {
@@ -1728,7 +1753,7 @@ impl Registry {
             Capability::Runners,
             "a runner",
             "its agent runs no GitHub runners on its OS",
-            name::RUNNER_START,
+            Asked::RunnerStart,
             &params,
         )?;
         Ok(RunnerSent {
@@ -1748,13 +1773,32 @@ impl Registry {
             Capability::Runners,
             "a runner's stop",
             "its agent runs no GitHub runners on its OS",
-            name::RUNNER_STOP,
+            Asked::RunnerStop,
             &params,
         )?;
         Ok(RunnerSent {
             delivered: true,
             name: params.name,
         })
+    }
+
+    /// Any request, whatever the machine offers: a server that asks what it
+    /// should not (tests.rs).
+    #[cfg(test)]
+    pub(super) fn ask_anyway(&self, id: &str, m: Asked, p: &Value) -> Result<(), ErrorCode> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        {
+            let mut reg = self.lock();
+            let conn = reg.nodes.get_mut(id).and_then(|e| e.conn.as_mut());
+            let conn = conn.ok_or(ErrorCode::NotFound)?;
+            let req = self.next_request.fetch_add(1, Ordering::Relaxed);
+            conn.acks.insert(req, tx);
+            let _ = conn.tx.send(Out::Line(m.line(req, p)));
+        }
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(r) => r.map_err(|e| e.code),
+            Err(_) => Err(ErrorCode::Unavailable),
+        }
     }
 
     /// Send request `m` to a connected, approved machine that offers
@@ -1767,7 +1811,7 @@ impl Registry {
         capability: Capability,
         what: &str,
         without: &str,
-        m: &str,
+        m: Asked,
         params: &P,
     ) -> Result<(), ApiError> {
         let mut reg = self.lock();
@@ -1810,7 +1854,7 @@ impl Registry {
         let req = self.next_request.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::sync_channel(1);
         conn.acks.insert(req, tx);
-        let _ = conn.tx.send(Out::Line(wire::request(req, m, params)));
+        let _ = conn.tx.send(Out::Line(m.line(req, params)));
         drop(reg);
         match rx.recv_timeout(self.limits.ack_timeout) {
             Ok(Ok(())) => Ok(()),

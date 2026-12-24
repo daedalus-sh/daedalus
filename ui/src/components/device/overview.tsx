@@ -11,6 +11,7 @@ import { Level as OverTime } from '../figure'
 import { deviceTo } from '../shell/open'
 import { gameWords, linkWords, tunnelWords } from '../this-computer/words'
 import { Dot, type DotState, Section } from '../viz'
+import { NothingYet } from './allowed'
 import { Code, Face, type LineRow, Lines, Nothing, OpenRow } from './kit'
 import { Level, LevelList } from './level'
 import { isLive, stepSaid } from './runs'
@@ -22,6 +23,7 @@ export function Overview({ v }: { v: View }) {
     deviceTo(v.here === null ? v.d.node.id : null, tab, part)
   return (
     <div className="flex flex-col gap-11">
+      <NothingYet v={v} />
       <WorkingNow v={v} to={to} />
       <div
         className={cn(

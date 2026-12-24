@@ -629,8 +629,8 @@ box's own NixOS is built from) out in rootless podman, on a Linux machine
 with no Nix. Its header is the reference; Debian 12 and 13 and Fedora are
 what it was tried on.
 
-- **Off until said at the machine**: its own page's *Run apps*, or `sudo
-  daedalus-agent containers on`. Nothing on the link can turn it on, and
+- **Off until said at the machine**: *Run apps* in its app, or
+  `daedalus-agent allow on apps` (`containers on` is the same switch). Nothing on the link can turn it on, and
   another controller, a log-out or a revocation turns it off. Off removes
   everything it made but the apps' folders and secrets.
 - **Podman is not installed for you.** `problem` in the status document's
@@ -672,6 +672,8 @@ daedalus-agent serve                the same in the foreground, in a terminal
 daedalus-agent session              the Claude session without the app: the Linux user unit
 daedalus-agent status               the running agent's status document, through the local socket
 daedalus-agent update [--apply]     check the release feed now; --apply installs, with the service stopped
+daedalus-agent allow [on NAME | off NAME]
+                                    what the server may use this machine for; without words, the list
 daedalus-agent containers on|off|status
                                     (Linux) whether this machine runs apps for the box, and which run
 daedalus-agent containers check FILE | apply FILE | undo
@@ -764,7 +766,8 @@ updates = "self"          # self | report: install a newer release, or only say 
 # controller_address = "…" # host:port; absent: DNS
 # controller_pin = "…"     # the controller key's fingerprint; absent: unpaired
 # app_url = "…"            # the app of the box it is linked to, as the box says
-# allow = […]              # what the box may ask of this machine; absent: everything
+allow = []                # what the server may use this machine for: nothing until its owner says so
+allow_version = 2         # which names `allow` knew when it was written
 ```
 
 `minimal` telemetry is the machine and how it is doing — never the drives,
@@ -773,37 +776,45 @@ The providers are read at every level.
 
 ### What the machine accepts
 
-`allow` is the machine's bound on the box: the features it names are the
-only ones the box may turn on here or drive. Absent, everything is
-allowed, as before it existed; `allow = []` refuses all of them. It is
-read when the service starts (restart it after an edit) and nothing on
-the link writes it. `src/core/allow.rs` is the reference.
+**Joining gives nothing.** `allow` names what the server may use this machine
+for, and `install` writes it empty. Its owner switches each thing on at the
+machine: in the app under Settings, or
 
-```toml
-allow = ["claude_sessions", "remote_control", "runners", "providers",
-         "santree", "<integration id>", "screenshots"]
+```
+daedalus-agent allow                 # the list, on or off
+daedalus-agent allow on providers    # Windows: as an administrator
 ```
 
-| entry             | what the box may do here |
-|-------------------|--------------------------|
-| `claude_sessions` | the verbs on Claude sessions, and update Claude Code |
+The change is taken at once (the link starts over) and nothing on the link can
+write it. `src/core/allow.rs` is the reference.
+
+| entry             | what the server gets |
+|-------------------|----------------------|
+| `state`           | how the machine is: telemetry, processor, memory, uptime |
+| `apps`            | apps in containers (Linux) |
+| `providers`       | model hosting: the providers' policy, their residency, install and power verbs; not read at all without it |
+| `claude_sessions` | the verbs on Claude sessions, their list, and update Claude Code |
 | `remote_control`  | turn Claude remote control on, and restart it |
-| `runners`         | turn GitHub Actions runners on, and start one |
-| `providers`       | model hosting: the providers' policy, their residency, install and power verbs; the providers are not read at all without it |
+| `runners`         | turn GitHub Actions runners on, start and stop one |
 | `santree`         | turn santree on |
+| `awake`           | keep the machine awake |
+| `updates`         | say which version runs here, and ask for an update check |
 | an integration's ID | run that reader; an ID this agent has no reader for is refused |
 | `screenshots`     | take and send pictures of a game's window |
 
-Running apps is not an entry: it has a switch of its own, off by default
-(Apps in containers). Keeping awake, telemetry (its own key), the update check and a controller
-key rotation are not entries. A policy is masked before anything reads it,
-so a refused feature reads as off; a command is answered with the error
-code `refused`, which the controller hands on to the app as it is. The
-status document's `allow` carries the list, the names the agent did not
-know (a typo refuses what it meant, and stops nothing), what the box's
-policy asks that was refused, and each refused command with its time and
-count — the box's copy of it is what its page reads. An entry a later
-release adds is refused where the list does not name it.
+Without `state` the machine still says its name, system, version and this list.
+It installs releases of the signed feed by itself whatever the list says. A
+controller key rotation is no entry: the key in force signs it.
+
+**Another server, a log-out and a revocation empty the list.** A rotated key
+keeps it. A machine joined before the list was needed (0.46 and earlier) keeps
+what it did: its first start writes every name down (`src/node/permit.rs`).
+
+A policy is masked before anything reads it, so a refused feature reads as off;
+a command is answered with the error code `refused` and words that say who can
+switch it on and where. The status document's `allow` carries the switches with
+their words, the names the agent did not know, what the policy asks that was
+refused, and each refused command with its time and count.
 
 ## How an update happens
 

@@ -9,6 +9,7 @@ import type { Here } from '../this-computer/use-computer'
 import { plain } from '../this-computer/words'
 import { Picker } from '../ui/picker'
 import { Switch } from '../ui/switch'
+import { Allowed, denied, deniedWords } from './allowed'
 import { Field, Group, PLACE, Setting } from './kit'
 import { type PolicyEditor, usePolicyEditor } from './policy'
 import { SantreeGrant } from './santree-grant'
@@ -47,9 +48,9 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
         </p>
       )}
       {ed !== null && <Names ed={ed} n={n} />}
+      <Allowed v={v} />
       <Group title="What it does" place={PLACE('What it does')}>
-        {here === null ? ed !== null && <FromAfar ed={ed} /> : <Local here={here} />}
-        <Apps v={v} />
+        {here === null ? ed !== null && <FromAfar ed={ed} v={v} /> : <Local here={here} />}
         {ed !== null && (
           <>
             <Setting
@@ -81,12 +82,14 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
                 onDone={ed.saveWorkdir}
               />
             </Setting>
-            {n.os === 'macos' && <Runners ed={ed} n={n} />}
+            {n.os === 'macos' && <Runners ed={ed} v={v} />}
             {here === null && <Santree ed={ed} v={v} />}
           </>
         )}
       </Group>
-      {ed !== null && <Models ed={ed} n={n} />}
+      {ed !== null && (
+        <Models ed={ed} n={n} off={denied(d.status, 'providers')} here={here !== null} />
+      )}
       <Updates v={v} ed={ed} />
       {here !== null && <OnlyHere here={here} />}
       <Link v={v} />
@@ -193,21 +196,32 @@ const SANTREE = {
 }
 
 /** Asked of the server, which tells the computer. */
-function FromAfar({ ed }: { ed: PolicyEditor }) {
+function FromAfar({ ed, v }: { ed: PolicyEditor; v: View }) {
+  const s = v.d.status
+  const awake = denied(s, 'awake')
+  const claude = denied(s, 'remote_control')
   return (
     <>
-      <Setting {...AWAKE} wrong={ed.wrong('awakeHold')}>
+      <Setting
+        {...AWAKE}
+        {...(awake === null ? {} : { what: deniedWords(awake, false) })}
+        wrong={ed.wrong('awakeHold')}
+      >
         <Switch
-          checked={ed.awake}
-          disabled={ed.busy}
+          checked={ed.awake && awake === null}
+          disabled={ed.busy || awake !== null}
           onCheckedChange={ed.setAwake}
           aria-label={AWAKE.name}
         />
       </Setting>
-      <Setting {...CLAUDE} wrong={ed.wrong('claudeRemoteControl')}>
+      <Setting
+        {...CLAUDE}
+        {...(claude === null ? {} : { what: deniedWords(claude, false) })}
+        wrong={ed.wrong('claudeRemoteControl')}
+      >
         <Switch
-          checked={ed.claude}
-          disabled={ed.busy}
+          checked={ed.claude && claude === null}
+          disabled={ed.busy || claude !== null}
           onCheckedChange={ed.setClaude}
           aria-label={CLAUDE.name}
         />
@@ -222,14 +236,15 @@ function Local({ here }: { here: Here }) {
   const s = c.dashboard?.status
   if (s === undefined) return null
   const { settings } = s
-  const rows: { key: SettingKey; name: string; what: string }[] = [
-    { key: 'awake_hold', ...AWAKE },
-    { key: 'claude_remote_control', ...CLAUDE },
-    ...(s.santree === null ? [] : [{ key: 'santree' as const, ...SANTREE }]),
+  const rows: { key: SettingKey; entry: string; name: string; what: string }[] = [
+    { key: 'awake_hold', entry: 'awake', ...AWAKE },
+    { key: 'claude_remote_control', entry: 'remote_control', ...CLAUDE },
+    ...(s.santree === null ? [] : [{ key: 'santree' as const, entry: 'santree', ...SANTREE }]),
   ]
   return (
     <>
       {rows.map((r) => {
+        const off = denied(s, r.entry)
         const waits = settings.pending.find((p) => p.key === r.key)
         const failed = settings.failed.find((f) => f.key === r.key)
         const wrong =
@@ -243,18 +258,20 @@ function Local({ here }: { here: Here }) {
             key={r.key}
             name={r.name}
             what={
-              waits === undefined
-                ? r.what
-                : waits.via === 'box'
-                  ? 'Waiting for the server to agree.'
-                  : 'Being changed.'
+              off !== null
+                ? deniedWords(off, true)
+                : waits === undefined
+                  ? r.what
+                  : waits.via === 'box'
+                    ? 'Waiting for the server to agree.'
+                    : 'Being changed.'
             }
             {...(wrong === null ? {} : { wrong })}
           >
             <Switch
               aria-label={r.name}
-              checked={waits?.want ?? settings[r.key]}
-              disabled={!c.mayChange || here.busy || waits !== undefined}
+              checked={off === null && (waits?.want ?? settings[r.key])}
+              disabled={off !== null || !c.mayChange || here.busy || waits !== undefined}
               onCheckedChange={(value) => here.ask({ do: 'set', key: r.key, value })}
             />
           </Setting>
@@ -271,49 +288,21 @@ function Local({ here }: { here: Here }) {
   )
 }
 
-/** Apps in containers here: said at the computer, never by the server. */
-function Apps({ v: { d, here } }: { v: View }) {
-  const r = d.status?.containers
-  if (r == null) return null
-  // An app whose folder's disk is away says so itself.
-  const waits = r.apps.flatMap((a) => (a.waiting === null ? [] : [`${a.name}: ${a.waiting}`]))
-  const wrong = r.problem ?? (waits.length === 0 ? null : waits.join(' '))
-  return (
-    <Setting
-      name="Run apps"
-      what={
-        r.doing !== null
-          ? `${r.doing}.`
-          : here === null
-            ? 'Changed on the computer itself.'
-            : 'Apps from your server run here, in containers. Off removes them and keeps their folders.'
-      }
-      {...(wrong === null ? {} : { wrong })}
-    >
-      {here === null ? (
-        <span className="text-body text-muted-foreground">{r.on ? 'On' : 'Off'}</span>
-      ) : (
-        <Switch
-          aria-label="Run apps"
-          checked={r.on}
-          disabled={here.busy || !here.c.mayChange}
-          onCheckedChange={(on) => here.ask({ do: 'run_apps', on })}
-        />
-      )}
-    </Setting>
-  )
-}
-
-function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
-  const release = n.policy.runnersPin?.version ?? null
+function Runners({ ed, v }: { ed: PolicyEditor; v: View }) {
+  const off = denied(v.d.status, 'runners')
+  const release = v.d.node.policy.runnersPin?.version ?? null
   return (
     <Setting
       name="Jobs from GitHub"
-      what={`Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release.replace(/^v/, '')}.` : ''}`}
+      what={
+        off === null
+          ? `Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release.replace(/^v/, '')}.` : ''}`
+          : deniedWords(off, v.here !== null)
+      }
       wrong={ed.wrong('runners') ?? ed.wrong('runnersParallel')}
       wide
     >
-      {ed.runners && (
+      {ed.runners && off === null && (
         <Picker
           value={String(ed.runnersParallel)}
           disabled={ed.busy}
@@ -328,8 +317,8 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
       )}
       <Switch
         className="ml-auto"
-        checked={ed.runners}
-        disabled={ed.busy}
+        checked={ed.runners && off === null}
+        disabled={ed.busy || off !== null}
         onCheckedChange={ed.setRunners}
         aria-label="Jobs from GitHub"
       />
@@ -339,10 +328,11 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
 
 function Santree({ ed, v: { d } }: { ed: PolicyEditor; v: View }) {
   const s = d.status
+  const off = denied(s, 'santree')
   return (
     <Setting
       name={SANTREE.name}
-      what={SANTREE.what}
+      what={off === null ? SANTREE.what : deniedWords(off, false)}
       wrong={ed.wrong('santree')}
       below={
         ed.askingSantree &&
@@ -357,8 +347,8 @@ function Santree({ ed, v: { d } }: { ed: PolicyEditor; v: View }) {
       }
     >
       <Switch
-        checked={ed.santree || ed.askingSantree}
-        disabled={ed.busy}
+        checked={off === null && (ed.santree || ed.askingSantree)}
+        disabled={ed.busy || off !== null}
         onCheckedChange={(on) => (on || !ed.askingSantree ? ed.setSantree(on) : ed.closeSantree())}
         aria-label={SANTREE.name}
       />

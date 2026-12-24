@@ -19,6 +19,7 @@ use crate::core::state::State;
 use crate::identity::{digest, Identity};
 use crate::ipc::rpc::Events;
 use crate::ipc::rpc::{ErrorCode, Response};
+use crate::link::asked::Asked;
 use crate::link::tls as ltls;
 use crate::link::wire::{self, name, Command, ControllerId, Hello, NodeState, Welcome, PROTO};
 use crate::link::{PREAUTH_PER_IP, UNKNOWN_ADDRESSES};
@@ -2624,7 +2625,7 @@ fn a_light_node_is_sent_no_policy_and_only_its_telemetry_is_kept() {
 /// beyond the list reads as off on the machine, a command it needs is
 /// answered `refused` (and the controller keeps that code for the app),
 /// and both reach the box in the machine's status document. What `allow`
-/// names, and what is no entry (the update check), still goes through.
+/// names (here the update check) still goes through.
 #[test]
 fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
     use crate::core::allow::{Allow, Entry};
@@ -2678,7 +2679,7 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
         )
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Refused, "{}", e.msg);
-    // No entry at all: through.
+    // Named: through.
     assert!(ctl
         .registry
         .command(&nid.node_id(), Command::CheckUpdate)
@@ -2701,6 +2702,109 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
         .collect();
     assert_eq!(what, ["claude_restart", "claude_session"]);
     assert!(!doc.policy.claude_remote_control);
+    node.stop();
+}
+
+/// Every request the server can send, each with parameters that name
+/// something the agent has: from the list itself (link/asked.rs), so a new
+/// one is asked too.
+fn every_request() -> Vec<(Asked, serde_json::Value)> {
+    // A new command does not compile here until it follows another.
+    let after = |c: Option<Command>| match c {
+        None => Some(Command::CheckUpdate),
+        Some(Command::CheckUpdate) => Some(Command::ClaudeUpdate),
+        Some(Command::ClaudeUpdate) => Some(Command::ClaudeRestart),
+        Some(Command::ClaudeRestart) => None,
+    };
+    let mut out = vec![];
+    for a in Asked::ALL {
+        match a {
+            Asked::Command => {
+                let mut c = after(None);
+                while let Some(command) = c {
+                    out.push((a, serde_json::json!({ "command": command })));
+                    c = after(c);
+                }
+            }
+            Asked::Integration => out.extend(crate::integrations::ALL.iter().map(|i| {
+                (
+                    a,
+                    serde_json::json!({"integration": i.id, "version": 1, "body": {}}),
+                )
+            })),
+            _ => out.push((a, serde_json::json!({}))),
+        }
+    }
+    out
+}
+
+/// The card's proof (9.8): a machine that has just joined refuses every
+/// action, whatever the server asks, and says no more of itself than joining
+/// needs. Only the server's key may hand over to the next, signed by itself.
+#[test]
+fn a_freshly_joined_machine_refuses_every_action() {
+    use crate::core::allow::{Allow, Entry};
+    let ctl = controller(fast());
+    let nid = id(42);
+    let policy = crate::link::wire::Policy {
+        runners: crate::link::wire::RunnersPolicy {
+            enabled: true,
+            ..Default::default()
+        },
+        awake_hold: true,
+        santree: true,
+        integrations: crate::integrations::ALL
+            .iter()
+            .map(|i| i.id.to_string())
+            .collect(),
+        agent_pin: Some("9.9.9".into()),
+        ..claude_policy()
+    };
+    approve(&ctl.registry, &nid, policy.clone());
+    let shared = node_shared();
+    shared.settings.set_allow(Allow::of(Some(&[])));
+    let node = spawn_node(
+        target(&ctl, pin_of(&ctl.id)),
+        nid.clone(),
+        Arc::clone(&shared),
+        "fresh",
+    );
+    wait_for("the policy", 5, || shared.settings.raw_policy().santree);
+    let taken = shared.settings.policy();
+    assert!(!taken.awake_hold && !taken.santree && !taken.runners.enabled);
+    assert!(!taken.claude_remote_control && taken.agent_pin.is_none());
+    assert!(taken.integrations.is_empty() && taken.providers.is_empty());
+
+    let asked = every_request();
+    assert!(asked.len() > Asked::ALL.len());
+    for (a, p) in &asked {
+        let want = match a {
+            Asked::Rotate => ErrorCode::BadRequest,
+            _ => ErrorCode::Refused,
+        };
+        assert_eq!(
+            ctl.registry.ask_anyway(&nid.node_id(), *a, p),
+            Err(want),
+            "{a:?} {p}"
+        );
+    }
+    assert!(!shared.claude.instruction_waiting() && !shared.update.take_check_request());
+
+    wait_for("the refusals on the server", 5, || {
+        summary(&ctl, &nid)
+            .and_then(|s| s.status)
+            .is_some_and(|d| d.allow.commands_refused.len() == asked.len() - 1)
+    });
+    let d = ctl.registry.get(&nid.node_id(), true).unwrap();
+    assert!(d.telemetry.is_none() && d.providers.is_none());
+    let h = d.hello.unwrap();
+    assert!(h.facts.cpu.is_empty() && h.facts.memory_bytes.is_none());
+    let doc = d.node.status.unwrap();
+    assert!(doc.allow.complete);
+    assert_eq!(doc.allow.entries, Some(vec![]));
+    assert!(Entry::all().all(|e| !doc.allow.permits(e)));
+    assert!(doc.facts.cpu.is_empty() && doc.uptime_secs == 0 && doc.booted_at.is_none());
+    assert!(doc.containers.is_none() && doc.runners.is_none() && doc.claude.is_none());
     node.stop();
 }
 

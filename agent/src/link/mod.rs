@@ -5,6 +5,7 @@
 
 pub use daedalus_core::link::*;
 
+pub(crate) mod asked;
 pub mod wire;
 
 /// config.toml's two link keys as the service holds them (shared/link.rs

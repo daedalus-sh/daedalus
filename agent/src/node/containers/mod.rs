@@ -3,8 +3,8 @@
 //! rootless podman. Linux only (`os::containers`).
 //!
 //! **Off until someone at this machine turns it on**, on its own page or with
-//! `sudo daedalus-agent containers on`. The switch is a file only root writes
-//! (`<data>/containers/on`), and no word of the Controller's reaches it. It
+//! `daedalus-agent containers on`: `apps` in the machine's `allow`
+//! (node/permit.rs), which the file `<data>/containers/on` follows, and no word of the Controller's reaches it. It
 //! is said to one Controller: pairing with another, a log-out and a
 //! revocation all remove it. Off stops and removes everything that was made;
 //! the folders, what they hold and the secrets stay.

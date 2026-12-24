@@ -443,3 +443,50 @@ fn a_dripping_client_is_cut_off_at_the_whole_deadline() {
     drop(served);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What the server may have of the machine is the operator's to switch: kept
+/// in config.toml, taken at once, never by another user, nor for a name that
+/// is none.
+#[cfg(unix)]
+#[test]
+fn what_the_server_may_have_is_switched_by_the_operator() {
+    use crate::core::allow::{Allow, Entry};
+    let dir = std::env::temp_dir().join(format!("daedalus-local-allow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("config.toml");
+    crate::core::config::write_link_config_at(&config, &Default::default()).unwrap();
+    let s = shared(Mode::Node);
+    s.settings.set_allow(Allow::of(Some(&[])));
+    let (root, user) = (Peer::Uid(0), Peer::Uid(4242));
+    let set = |peer, entry, on| {
+        super::server::allow_set(&s, peer, AllowParams { entry, on }, &config).map_err(|e| e.code)
+    };
+    for peer in [None, Some(&user)] {
+        for on in [true, false] {
+            assert_eq!(set(peer, Entry::Runners, on), Err(ErrorCode::Forbidden));
+        }
+    }
+    assert!(!s.settings.allow().permits(Entry::Providers));
+    set(Some(&root), Entry::Providers, true).unwrap();
+    assert_eq!(s.settings.allow().entries(), Some(vec![Entry::Providers]));
+    let kept = crate::core::config::load_at(&config).unwrap();
+    assert_eq!(kept.allow.unwrap(), ["providers"]);
+    set(Some(&root), Entry::Providers, false).unwrap();
+    assert_eq!(s.settings.allow().entries(), Some(vec![]));
+    // Through the socket's own reading, a name that is none is no request.
+    let p = serde_json::json!({"entry": "everything", "on": true});
+    assert!(ask(&s, Some(&root), "allow.set", p).is_err());
+    let c = shared(Mode::Controller);
+    let e = super::server::allow_set(
+        &c,
+        Some(&root),
+        AllowParams {
+            entry: Entry::State,
+            on: true,
+        },
+        &config,
+    );
+    assert_eq!(e.unwrap_err().code, ErrorCode::Unsupported);
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -106,6 +106,13 @@ impl LinkHub {
         moved
     }
 
+    /// Start the link over under the same keys: what this machine allows
+    /// changed, and a new connection begins from that alone (node/permit.rs).
+    pub fn again(&self) {
+        self.keys.lock_ok().1 += 1;
+        self.stop.nudge();
+    }
+
     /// How this machine reaches the box now (net.rs).
     pub fn dialer(&self) -> Dialer {
         self.dialer.lock_ok().clone()

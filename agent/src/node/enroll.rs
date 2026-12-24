@@ -19,7 +19,7 @@
 //!
 //! **Leaving** (`leave`): the link tells the controller (answered within
 //! `LEAVE_WAIT`), then `forget_box`: the pin and the controller's address
-//! out of config.toml, the tunnel stopped, `tunnel.toml` and the kept policy
+//! out of config.toml and its `allow` emptied, the tunnel stopped, `tunnel.toml` and the kept policy
 //! deleted. No answer in time is no reason to stay (the box may be gone),
 //! but a refusal is: the box answered that nobody heard it, so the machine
 //! stays for another try. A tunnelled machine the box revokes forgets it the

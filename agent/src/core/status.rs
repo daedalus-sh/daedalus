@@ -11,6 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::allow::{Allow, Entry};
 use crate::core::facts::Facts;
 use crate::core::shared::Shared;
 use crate::core::state::State;
@@ -141,6 +142,54 @@ pub fn document(shared: &Shared) -> StatusDocument {
         allow: shared.settings.allow_view(),
         controller: shared.link.status(),
         state: shared.state.get(),
+    }
+}
+
+/// The document as the server gets it: without `state` in `allow`
+/// (core/allow.rs), who the machine is, what it runs of the agent, and the
+/// list itself. Every field is named here, so a new one is decided too.
+pub fn for_box(shared: &Shared, allow: &Allow) -> StatusDocument {
+    let all = document(shared);
+    if allow.permits(Entry::State) {
+        return all;
+    }
+    let updates = allow.permits(Entry::Updates);
+    StatusDocument {
+        agent: all.agent,
+        version: all.version,
+        hostname: all.hostname,
+        facts: Facts {
+            cpu: String::new(),
+            memory_bytes: None,
+            ..all.facts
+        },
+        uptime_secs: 0,
+        os_uptime_secs: None,
+        booted_at: None,
+        awake_hold: false,
+        hold_error: None,
+        power_requests: None,
+        update_available: all.update_available.filter(|_| updates),
+        update_ready: all.update_ready.filter(|_| updates),
+        restart_pending: false,
+        policy: all.policy,
+        claude: all.claude.filter(|_| {
+            allow.permits(Entry::ClaudeSessions) || allow.permits(Entry::RemoteControl)
+        }),
+        tray: Tray::default(),
+        claude_update_requested: false,
+        claude_restart_requested: false,
+        settings: crate::node::settings::View {
+            operator_uid: None,
+            operator: None,
+            ..all.settings
+        },
+        santree: all.santree.filter(|_| allow.permits(Entry::Santree)),
+        runners: all.runners.filter(|_| allow.permits(Entry::Runners)),
+        containers: all.containers.filter(|_| allow.permits(Entry::Apps)),
+        allow: all.allow,
+        controller: None,
+        state: State::default(),
     }
 }
 

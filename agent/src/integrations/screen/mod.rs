@@ -159,9 +159,14 @@ pub fn parts_of(
 /// answer could take no picture either.
 #[cfg(any(windows, target_os = "macos"))]
 fn policy() -> Option<crate::link::wire::Policy> {
-    crate::ipc::local::call::<serde_json::Value>(&crate::ipc::local::LocalRequest::Status)
-        .ok()
-        .and_then(|mut s| serde_json::from_value(s["policy"].take()).ok())
+    let mut s =
+        crate::ipc::local::call::<serde_json::Value>(&crate::ipc::local::LocalRequest::Status)
+            .ok()?;
+    let allow: crate::core::allow::View = serde_json::from_value(s["allow"].take()).ok()?;
+    allow
+        .permits(crate::core::allow::Entry::Screenshots)
+        .then(|| serde_json::from_value(s["policy"].take()).ok())
+        .flatten()
 }
 
 /// The tray's taker (module doc), for the life of the tray.

@@ -75,6 +75,11 @@ impl ProvidersHub {
         self.0.lock_ok().reports = Some(list);
     }
 
+    /// Nothing is known of them: `allow` no longer names them.
+    pub fn clear(&self) {
+        self.0.lock_ok().reports = None;
+    }
+
     /// The last read; None before the first.
     pub fn get(&self) -> Option<Vec<ProviderReport>> {
         self.0.lock_ok().reports.clone()

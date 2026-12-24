@@ -41,7 +41,6 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use crate::core::allow::Entry;
 use crate::core::{config, facts, logging, paths, state};
 use crate::ipc::local;
 use crate::node::update;
@@ -134,10 +133,19 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
         cfg.initial_policy(),
         stop.clone(),
     );
-    // What this machine accepts from the box (core/allow.rs): the policy is
-    // taken under it from the first read.
-    base.settings.set_allow(cfg.allow());
-    let allow = cfg.allow();
+    // What this machine lets the server have (core/allow.rs): the policy is
+    // taken under it from the first read. A file from before the list is
+    // written out here (node/permit.rs).
+    let allow = crate::node::permit::settle(
+        &cfg,
+        &paths::config_path(),
+        cfg.controller_pin.is_some() && paths::last_policy().is_some(),
+        crate::node::containers::switched_on(),
+    );
+    if role.link {
+        crate::node::permit::apps_follow(&allow);
+    }
+    base.settings.set_allow(allow.clone());
     if let Some(entries) = allow.entries() {
         tracing::info!(?entries, unknown = ?allow.unknown(), "allow: config.toml bounds what the box may ask of this machine");
     }
@@ -224,9 +232,8 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     }
     // The providers' reader (providers/), wherever there is a link to push
     // what it finds up: on every node, whatever the telemetry level.
-    // Not where `allow` refuses model hosting: then the providers are not
-    // read, and the box is told of none (core/allow.rs).
-    if role.link && allow.permits(Entry::Providers) {
+    // It reads nothing while `allow` refuses model hosting (core/allow.rs).
+    if role.link {
         workers
             .spawn("providers", crate::node::providers::run_loop)
             .context("spawning the providers' reader")?;
@@ -246,9 +253,10 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .context("spawning the containers' loop")?;
     }
     // The integrations (integrations/), on a node with a link, unless the
-    // machine reports nothing at all, each unless `allow` refuses it.
+    // machine reports nothing at all; each reads once `allow` names it and the
+    // policy asks.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {
-        for i in crate::integrations::machine::startable(&allow) {
+        for i in crate::integrations::machine::startable() {
             workers
                 .spawn(i.id, move |shared, stop| {
                     crate::integrations::machine::run_loop(i, shared, stop)

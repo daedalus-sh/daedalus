@@ -53,7 +53,7 @@ impl Held {
 /// The `allow` entry a setting the machine's user asks for turns on.
 fn entry_of(key: Key) -> Option<Entry> {
     match key {
-        Key::AwakeHold => None,
+        Key::AwakeHold => Some(Entry::Awake),
         Key::ClaudeRemoteControl => Some(Entry::RemoteControl),
         Key::Santree => Some(Entry::Santree),
     }
@@ -72,13 +72,13 @@ impl SettingsBook {
 
     /// config.toml's `allow`, as the service read it: the policy held is
     /// taken again under it.
+    /// Both under the policy's lock, as `set_policy` reads it: a policy that
+    /// arrives meanwhile is masked by the new list or not kept before it.
     pub fn set_allow(&self, allow: Allow) {
-        {
-            let mut held = self.policy.lock_ok();
-            *held = Held::of(held.raw.clone(), &allow);
-            if !held.refused.is_empty() {
-                tracing::warn!(refused = ?held.refused, "allow: the box's policy asks for what this machine refuses");
-            }
+        let mut held = self.policy.lock_ok();
+        *held = Held::of(held.raw.clone(), &allow);
+        if !held.refused.is_empty() {
+            tracing::warn!(refused = ?held.refused, "allow: the server's policy asks for what this machine refuses");
         }
         *self.allow.lock_ok() = allow;
     }
@@ -100,9 +100,9 @@ impl SettingsBook {
     /// The box's decision, from the controller. Returns whether it changed
     /// as the box sent it, so a change `allow` hides is still kept.
     pub fn set_policy(&self, p: Policy) -> bool {
-        let allow = self.allow();
         let (changed, taken) = {
             let mut held = self.policy.lock_ok();
+            let allow = self.allow();
             let changed = held.raw != p;
             *held = Held::of(p, &allow);
             if changed && !held.refused.is_empty() {
@@ -137,6 +137,8 @@ impl SettingsBook {
         let allow = self.allow();
         View {
             entries: allow.entries(),
+            complete: true,
+            switches: allow.switches(),
             unknown: allow.unknown().to_vec(),
             policy_refused: self.policy.lock_ok().refused.clone(),
             commands_refused: self.refused.lock_ok().clone(),
@@ -197,7 +199,9 @@ fn refused_error(entry: Entry, what: &str) -> ApiError {
     ApiError::new(
         ErrorCode::Refused,
         format!(
-            "{what}: refused by this machine (its config.toml's `allow` does not name {entry})"
+            "{what}: not allowed on this computer. Its owner can switch on \"{}\" there: in the \
+             Daedalus app under This computer, or with `daedalus-agent allow on {entry}`",
+            entry.label()
         ),
     )
 }
@@ -226,7 +230,10 @@ mod tests {
         b.set_allow(Allow::of(Some(&["league".to_string()])));
         assert!(!b.policy().runners.enabled && !b.policy().claude_remote_control);
         assert!(b.raw_policy().runners.enabled && b.raw_policy().claude_remote_control);
-        assert_eq!(b.allow_view().policy_refused, ["remote_control", "runners"]);
+        assert_eq!(
+            b.allow_view().policy_refused,
+            ["awake", "remote_control", "runners"]
+        );
         // A change only the box sees is still a change: it is kept on disk.
         let mut p = b.raw_policy();
         p.runners.parallel = 3;
@@ -259,7 +266,8 @@ mod tests {
         let e = b.ask(Key::ClaudeRemoteControl, true, true).unwrap_err();
         assert_eq!(e.code, ErrorCode::Refused);
         assert!(b.ask(Key::Santree, true, true).is_err());
-        // Off is never refused; keeping awake is not an entry.
+        assert!(b.ask(Key::AwakeHold, true, true).is_err());
+        // Off is never refused.
         assert!(b.ask(Key::ClaudeRemoteControl, false, true).is_ok());
         assert!(b.ask(Key::AwakeHold, false, true).is_ok());
     }

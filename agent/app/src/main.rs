@@ -246,8 +246,8 @@ fn ring(app: AppHandle) {
 fn screens(cfg: &Config) {
     #[cfg(any(windows, target_os = "macos"))]
     {
-        use daedalus_agent::core::{allow::Entry, config::TelemetryLevel};
-        if cfg.telemetry != TelemetryLevel::Off && cfg.allow().permits(Entry::Screenshots) {
+        use daedalus_agent::core::config::TelemetryLevel;
+        if cfg.telemetry != TelemetryLevel::Off {
             let _ = std::thread::Builder::new()
                 .name("game-screen".into())
                 .spawn(daedalus_agent::integrations::screen::run_taker);

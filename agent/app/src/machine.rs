@@ -1,9 +1,10 @@
 //! This computer, for its page: one read of the service's own document, and
 //! the fixed list of what the page may ask here.
+use daedalus_agent::core::allow::Entry;
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
 use daedalus_agent::ipc::local::{
-    call, call_within, ApplyParams, LocalRequest, SwitchParams, DEADLINE,
+    call, call_within, AllowParams, ApplyParams, LocalRequest, SwitchParams, DEADLINE,
 };
 use daedalus_agent::node::settings::{Key, View};
 use daedalus_agent::VERSION;
@@ -81,8 +82,9 @@ pub enum Asked {
     AutoUpdate {
         on: bool,
     },
-    /// "Run apps here", this machine's own word.
-    RunApps {
+    /// What the server may have here: one switch of `allow`.
+    Allow {
+        entry: Entry,
         on: bool,
     },
     UpdateClaude,
@@ -137,8 +139,14 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
             )
         }
         Asked::AutoUpdate { on } => return switch(&LocalRequest::UpdateAuto(SwitchParams { on })),
-        Asked::RunApps { on } => {
-            return switch(&LocalRequest::ContainersSwitch(SwitchParams { on }))
+        Asked::Allow { entry, on } => {
+            // The service of a PC talks to every signed-in user, so there an
+            // administrator switches it on (ipc/local/mod.rs).
+            #[cfg(windows)]
+            if on {
+                return crate::elevate::allow_on(entry).map(|()| None);
+            }
+            return switch(&LocalRequest::AllowSet(AllowParams { entry, on }));
         }
         Asked::UpdateClaude => app.ask(Ask::UpdateClaude),
         Asked::RestartClaude => app.ask(Ask::RestartClaude),
@@ -244,10 +252,14 @@ mod tests {
             Ok(Asked::Prefs { .. })
         ));
         assert!(matches!(
-            read(r#"{"do":"run_apps","on":true}"#),
-            Ok(Asked::RunApps { on: true })
+            read(r#"{"do":"allow","entry":"runners","on":true}"#),
+            Ok(Asked::Allow {
+                entry: Entry::Runners,
+                on: true
+            })
         ));
         assert!(matches!(read(r#"{"do":"log_out"}"#), Ok(Asked::LogOut)));
+        assert!(read(r#"{"do":"allow","entry":"everything","on":true}"#).is_err());
         assert!(read(r#"{"do":"run","path":"/bin/sh"}"#).is_err());
         assert!(read(r#"{"do":"open_box","path":"/","url":"x"}"#).is_err());
     }

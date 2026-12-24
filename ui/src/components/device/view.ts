@@ -113,6 +113,8 @@ export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
   if (s.restart_pending) return { dot: 'run', words: 'Daedalus is updating here' }
   if (t?.updates?.reboot_pending === true)
     return { dot: 'warn', words: 'A restart is needed to finish its updates' }
+  if (here === null && s.allow?.switches?.some((x) => x.entry === 'state' && !x.on))
+    return { dot: 'ok', words: 'It is connected', sub: 'It does not show how it is doing.' }
   return { dot: 'ok', words: `${it} is fine` }
 }
 

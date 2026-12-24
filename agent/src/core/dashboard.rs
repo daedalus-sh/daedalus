@@ -140,6 +140,10 @@ pub fn sample() -> Dashboard {
     };
     status.update_ready = Some("99.0.0".into());
     status.facts.os = std::env::consts::OS.into();
+    let allow = crate::core::allow::Allow::of(Some(&["state".into(), "claude_sessions".into()]));
+    status.allow.entries = allow.entries();
+    status.allow.complete = true;
+    status.allow.switches = allow.switches();
     let telemetry = Telemetry {
         sampled_at: at.clone(),
         disks: vec![Disk {

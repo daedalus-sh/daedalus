@@ -10,7 +10,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    ApplyParams, LocalRequest, PlanParams, SetAnswer, SetParams, DEADLINE, MAX_CONNECTIONS,
+    AllowParams, ApplyParams, LocalRequest, PlanParams, SetAnswer, SetParams, DEADLINE,
+    MAX_CONNECTIONS,
 };
 use crate::core::shared::Shared;
 use crate::ipc::door::{Conn, Peer, Policy, MAX_LINE};
@@ -108,16 +109,14 @@ pub(super) fn handle(
             }
             Ok(Value::Null)
         }
+        R::AllowSet(p) => allow_set(shared, peer, p, &crate::core::paths::config_path()),
         R::ContainersSwitch(p) => {
             containers_here(shared)?;
-            changes(peer)?;
-            crate::node::containers::switch(p.on)
-                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not kept: {e}")))?;
-            if p.on {
-                shared.containers.switched();
-            }
-            tracing::info!(on = p.on, "containers: switched at this machine");
-            Ok(Value::Null)
+            let p = AllowParams {
+                entry: crate::core::allow::Entry::Apps,
+                on: p.on,
+            };
+            allow_set(shared, peer, p, &crate::core::paths::config_path())
         }
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
@@ -147,6 +146,34 @@ pub(super) fn handle(
         }
         R::LinkTunnel | R::LinkLeave => enroll(shared, peer, req),
     }
+}
+
+/// `allow.set` in the config.toml at `config` (module doc).
+pub(super) fn allow_set(
+    shared: &Shared,
+    peer: Option<&Peer>,
+    p: AllowParams,
+    config: &Path,
+) -> Result<Value, ApiError> {
+    if !shared.role.link {
+        return Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "this computer is the server itself",
+        ));
+    }
+    changes(peer)?;
+    if cfg!(windows) && p.on {
+        return Err(ApiError::new(
+            ErrorCode::Forbidden,
+            format!(
+                "an administrator switches it on: `daedalus-agent allow on {}`",
+                p.entry
+            ),
+        ));
+    }
+    crate::node::permit::switch(shared, config, p.entry, p.on)
+        .map_err(|e| ApiError::new(ErrorCode::Refused, format!("{e:#}")))?;
+    Ok(Value::Null)
 }
 
 /// `link.reload` against the config.toml at `config` (module doc).

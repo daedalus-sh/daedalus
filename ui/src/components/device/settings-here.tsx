@@ -87,10 +87,14 @@ export function Link({ v: { d, here } }: { v: View }) {
   const now = here !== null || n.connected === true
   const t = l?.tunnel ?? null
   const words = here === null ? null : linkWords(here.c)
-  const refused = [
-    ...(s?.allow.policy_refused ?? []),
-    ...(s?.allow.commands_refused ?? []).map((c) => c.what),
-  ]
+  // What a computer refuses has a group of its own, where it says so itself.
+  const refused =
+    (s?.allow.switches ?? []).length > 0
+      ? []
+      : [
+          ...(s?.allow.policy_refused ?? []),
+          ...(s?.allow.commands_refused ?? []).map((c) => c.what),
+        ]
   const rows: LineRow[] = [
     ...(words === null
       ? []

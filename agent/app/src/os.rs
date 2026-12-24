@@ -13,6 +13,8 @@ mod imp;
 #[path = "os/windows.rs"]
 mod imp;
 
+#[cfg(windows)]
+pub use imp::run_elevated;
 #[cfg(target_os = "macos")]
 pub use imp::unseen;
 pub use imp::{

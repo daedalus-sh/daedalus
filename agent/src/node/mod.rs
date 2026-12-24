@@ -12,6 +12,8 @@ pub mod containers;
 pub mod enroll;
 pub mod link;
 pub mod pair;
+/// What this machine allows, switched at the machine.
+pub mod permit;
 // What each game reader looks at now, for the window (playing.rs).
 pub mod playing;
 pub mod power;

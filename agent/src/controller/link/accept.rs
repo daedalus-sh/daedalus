@@ -14,6 +14,7 @@ use crate::controller::rotation::{ConnResolver, Keys, Served};
 use crate::identity::{node_id_of, Identity};
 use crate::ipc::door::MAX_LINE;
 use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
+use crate::link::asked::Asked;
 use crate::link::tls::{Recv, Tls};
 use crate::link::wire::{
     self, name, Command, CommandParams, Hello, Incoming, MAX_HELLO_LINE, PROTO,
@@ -370,11 +371,7 @@ fn converse(
         }
         let rid = registry.next_request.fetch_add(1, Ordering::Relaxed);
         if tls
-            .send(&wire::request(
-                rid,
-                name::COMMAND,
-                &CommandParams { command: c },
-            ))
+            .send(&Asked::Command.line(rid, &CommandParams { command: c }))
             .is_err()
         {
             return "a write failed";
@@ -428,7 +425,7 @@ fn converse(
             if !current() {
                 return EXPIRED;
             }
-            if tls.send(&wire::request(rid, name::ROTATE, &st)).is_err() {
+            if tls.send(&Asked::Rotate.line(rid, &st)).is_err() {
                 return "a write failed";
             }
             tracing::info!(node = id, "link: sent the controller key rotation");

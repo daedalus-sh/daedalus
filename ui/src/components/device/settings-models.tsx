@@ -7,18 +7,34 @@ import {
 import type { NodeRow } from '../../lib/repo/nodes'
 import { useShown } from '../../lib/shown'
 import { Switch } from '../ui/switch'
+import { deniedWords } from './allowed'
 import { Field, Group, PLACE, Setting } from './kit'
 import { ProviderModels } from './models'
 import type { PolicyEditor } from './policy'
 
 // Which of its models answer.
 
-export function Models({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
+export function Models({
+  ed,
+  n,
+  off,
+  here,
+}: {
+  ed: PolicyEditor
+  n: NodeRow
+  /** The switch on the computer that stands in the way. */
+  off: string | null
+  here: boolean
+}) {
   return (
     <Group
       title="Models"
       place={PLACE('Models')}
-      note="What it offers to your apps and to the chat, after the next apply."
+      note={
+        off === null
+          ? 'What it offers to your apps and to the chat, after the next apply.'
+          : deniedWords(off, here)
+      }
     >
       {NODE_PROVIDER_KINDS.map((kind) => (
         <Provider key={kind} kind={kind} ed={ed} n={n} />

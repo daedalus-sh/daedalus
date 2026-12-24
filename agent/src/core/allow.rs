@@ -1,48 +1,49 @@
-//! `allow`: what this machine accepts from the box, in its own config.toml.
+//! `allow`: what this machine lets Daedalus do with it, in its own config.toml.
 //!
-//! The box decides a machine's policy and sends it commands (node/link.rs).
-//! `allow` is the machine's bound on that: the features named in it are the
-//! only ones the box may turn on here or drive. It is read at start, like
-//! every key of config.toml, and nothing on the link can write it, so a box
-//! that goes wrong — a bug in its backend, a stolen key — reaches no
-//! further than this list.
+//! **Joining gives nothing.** `install` writes `allow = []`, and the
+//! machine's owner names what may be used, on the machine: in the app under
+//! This computer, or with `daedalus-agent allow on NAME`. The server decides a
+//! machine's policy and sends it commands (node/link.rs); this list bounds
+//! both, and nothing on the link can write it, so a server that goes wrong
+//! reaches no further than the list.
 //!
 //! ```toml
-//! # every entry; leave one out to refuse it
-//! allow = ["claude_sessions", "remote_control", "runners", "providers",
-//!          "santree", "screenshots", "<integration>"]
+//! allow = ["state", "claude_sessions"]
+//! allow_version = 2
 //! ```
 //!
-//! | entry             | what the box may do here                                          |
-//! |-------------------|-------------------------------------------------------------------|
-//! | `claude_sessions` | the verbs on Claude sessions (`claude_session`) and `claude_update` |
+//! | entry             | what it lets the server have here                                  |
+//! |-------------------|--------------------------------------------------------------------|
+//! | `state`           | how the machine is: its status document, telemetry, processor and memory |
+//! | `apps`            | apps in containers (node/containers/; its switch follows the list)  |
+//! | `providers`       | models: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
+//! | `claude_sessions` | the verbs on Claude sessions (`claude_session`), `claude_update`, the list of sessions |
 //! | `remote_control`  | turn Claude remote control on (policy) and `claude_restart` it      |
-//! | `runners`         | turn GitHub Actions runners on (policy) and `runner_start` one       |
-//! | `providers`       | model hosting: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
-//! | `santree`         | turn santree on: this machine's projects opened on the box          |
+//! | `runners`         | builds: GitHub Actions runners (policy), `runner_start`, `runner_stop` |
+//! | `santree`         | this machine's projects opened on the server                       |
 //! | `screenshots`     | pictures of a game's window are taken and sent                     |
-//! | an integration's id | its reader runs (crate::integrations); an id this agent does not have is refused |
+//! | `awake`           | keep the machine awake (policy)                                    |
+//! | `updates`         | say which release of the agent runs here (`agent_pin`), and `check_update` |
+//! | an integration's id | its reader runs and answers (crate::integrations)                |
 //!
-//! **No key, every feature** — the behaviour before `allow` existed, so a
-//! release that brings it changes nothing by itself. `allow = []` refuses
-//! every one of them. Keeping the machine awake, the telemetry (its own
-//! knob, `telemetry`), the update check and the controller's key rotation
-//! are not entries: they are the agent's own jobs.
+//! Without `state` the machine still says its name, system, addresses, the
+//! agent's version and this list: what joining and showing it need
+//! (core/status.rs `for_box`). Its own updates from the signed feed do not
+//! depend on `updates`.
 //!
 //! **A list is a list of what is allowed**: an entry a later release adds is
-//! refused on a machine whose list does not name it. A name this agent does
-//! not know is not an error — a typo then refuses the feature it meant, the
-//! safe way round, and an older agent started on a newer list still starts
-//! — but it is shown on the status page (`unknown`).
+//! refused where the list does not name it. `allow_version` says which names
+//! the list knew when it was written, so a release that adds one to what a
+//! joined machine already did can write it down (node/permit.rs). A name this
+//! agent does not know refuses nothing it knows and is shown on the status
+//! page (`unknown`). No key at all is a file from before the list: a joined
+//! machine keeps what it had, written out at the first start (permit.rs).
 //!
 //! **What a refusal looks like.** A policy is masked before anything reads
-//! it (shared/settings.rs): the refused features read as off, and the
-//! entries the box's policy asked for are on the status page as
-//! `policy_refused`. A command is answered with the `refused` error code
-//! and kept on the status page under `commands_refused`, its entry and when.
-//! A reader that is not allowed is never started, and a picture the tray
-//! offers is refused. The status page reaches the box as the link's
-//! `status` document, so the box's page can say "refused by the machine".
+//! it (shared/settings.rs): the refused features read as off, and what the
+//! server asked for is on the status page as `policy_refused`. A command is
+//! answered with the `refused` error code and kept under `commands_refused`.
+//! The list itself is always in the link's `status` document.
 
 use std::collections::BTreeSet;
 
@@ -55,6 +56,10 @@ use crate::link::wire::Policy;
 #[cfg_attr(test, ts(rename = "AllowEntry", type = "string"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Entry {
+    State,
+    Apps,
+    Awake,
+    Updates,
     ClaudeSessions,
     RemoteControl,
     Runners,
@@ -67,7 +72,11 @@ pub enum Entry {
 
 impl Entry {
     /// Those that are not an integration's.
-    const OWN: [Entry; 6] = [
+    const OWN: [Entry; 10] = [
+        Entry::State,
+        Entry::Apps,
+        Entry::Awake,
+        Entry::Updates,
         Entry::ClaudeSessions,
         Entry::RemoteControl,
         Entry::Runners,
@@ -75,6 +84,10 @@ impl Entry {
         Entry::Santree,
         Entry::Screenshots,
     ];
+
+    /// Those of `allow_version` 2. An agent before it did them without asking,
+    /// so its list says nothing of them.
+    pub const NEW: [Entry; 4] = [Entry::State, Entry::Apps, Entry::Awake, Entry::Updates];
 
     pub fn all() -> impl Iterator<Item = Entry> {
         let theirs = crate::integrations::ALL;
@@ -86,6 +99,10 @@ impl Entry {
     /// Its name in config.toml.
     pub fn name(self) -> &'static str {
         match self {
+            Entry::State => "state",
+            Entry::Apps => "apps",
+            Entry::Awake => "awake",
+            Entry::Updates => "updates",
             Entry::ClaudeSessions => "claude_sessions",
             Entry::RemoteControl => "remote_control",
             Entry::Runners => "runners",
@@ -93,6 +110,65 @@ impl Entry {
             Entry::Santree => "santree",
             Entry::Screenshots => "screenshots",
             Entry::Integration(id) => id,
+        }
+    }
+
+    /// Its words on a screen, as the app's switch has them.
+    pub fn label(self) -> String {
+        match self {
+            Entry::State => "Show how it is doing".into(),
+            Entry::Apps => "Run apps".into(),
+            Entry::Awake => "Keep it awake".into(),
+            Entry::Updates => "Choose its Daedalus version".into(),
+            Entry::ClaudeSessions => "Claude sessions".into(),
+            Entry::RemoteControl => "Claude Remote Control".into(),
+            Entry::Runners => "Run builds".into(),
+            Entry::Providers => "Run models".into(),
+            Entry::Santree => "Open its projects".into(),
+            Entry::Screenshots => "Pictures of a game".into(),
+            Entry::Integration(id) => crate::integrations::find(id)
+                .map_or_else(|| id.into(), |i| i.declared().name.clone()),
+        }
+    }
+
+    /// What it gives, in a sentence, under the switch.
+    pub fn what(self) -> String {
+        match self {
+            Entry::State => "Its processor, memory, disks and how long it has run.".into(),
+            Entry::Apps => "Apps from your server run here, in containers. Off removes them and \
+                            keeps their folders."
+                .into(),
+            Entry::Awake => "The server may keep it from going to sleep.".into(),
+            Entry::Updates => "The server may say which version it runs. Off, it still updates \
+                               itself."
+                .into(),
+            Entry::ClaudeSessions => "See, resume and end the Claude sessions here, and update \
+                                      Claude Code."
+                .into(),
+            Entry::RemoteControl => "Claude runs here, driven from claude.ai or a phone.".into(),
+            Entry::Runners => "Builds of your repositories run here.".into(),
+            Entry::Providers => "Models here answer your other devices.".into(),
+            Entry::Santree => "Terminals and projects, between here and the server.".into(),
+            Entry::Screenshots => "The window of a game it reads, while you play.".into(),
+            Entry::Integration(_) => "What the game says of itself, while you play.".into(),
+        }
+    }
+
+    /// Whether this computer has it to give at all.
+    pub fn offered(self) -> bool {
+        let games = crate::integrations::machine::startable;
+        match self {
+            Entry::State
+            | Entry::Awake
+            | Entry::Updates
+            | Entry::ClaudeSessions
+            | Entry::RemoteControl
+            | Entry::Providers => true,
+            Entry::Apps => crate::os::containers::SUPPORTED,
+            Entry::Runners => crate::os::runner::SUPPORTED,
+            Entry::Santree => cfg!(unix),
+            Entry::Screenshots => !games().is_empty(),
+            Entry::Integration(id) => games().iter().any(|i| i.id == id),
         }
     }
 
@@ -161,6 +237,23 @@ impl Allow {
         self.list.as_ref().is_none_or(|l| l.contains(&e))
     }
 
+    /// What this computer has to give, each on or off.
+    /// None where there is no list: the server itself.
+    pub fn switches(&self) -> Vec<Switch> {
+        if self.list.is_none() {
+            return vec![];
+        }
+        Entry::all()
+            .filter(|e| e.offered())
+            .map(|e| Switch {
+                entry: e.name().into(),
+                label: e.label(),
+                what: e.what(),
+                on: self.permits(e),
+            })
+            .collect()
+    }
+
     /// The entries named, or None for no key.
     pub fn entries(&self) -> Option<Vec<Entry>> {
         self.list.as_ref().map(|l| l.iter().copied().collect())
@@ -177,6 +270,14 @@ impl Allow {
     pub fn mask(&self, p: &Policy) -> (Policy, Vec<String>) {
         let mut out = p.clone();
         let mut refused: Vec<String> = Vec::new();
+        if !self.permits(Entry::Awake) && out.awake_hold {
+            out.awake_hold = false;
+            refused.push(Entry::Awake.name().into());
+        }
+        if !self.permits(Entry::Updates) && out.agent_pin.is_some() {
+            out.agent_pin = None;
+            refused.push(Entry::Updates.name().into());
+        }
         if !self.permits(Entry::RemoteControl) && out.claude_remote_control {
             out.claude_remote_control = false;
             refused.push(Entry::RemoteControl.name().into());
@@ -219,6 +320,18 @@ pub struct Refused {
     pub count: u64,
 }
 
+/// One switch of the list, as a screen shows it: the words are the agent's, so
+/// a server or an app of another release shows one it has never heard of.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "AllowSwitch"))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Switch {
+    pub entry: String,
+    pub label: String,
+    pub what: String,
+    pub on: bool,
+}
+
 /// The most refused commands kept, one per entry and method.
 pub const MAX_REFUSED: usize = 16;
 
@@ -229,14 +342,45 @@ pub const MAX_REFUSED: usize = 16;
 #[serde(default)]
 pub struct View {
     /// The entries config.toml names; null when it has no `allow` key, and
-    /// everything is allowed.
+    /// everything is allowed. A name only the other side knows is left out.
+    #[serde(deserialize_with = "known")]
     pub entries: Option<Vec<Entry>>,
+    /// The list was written knowing `state`, `apps`, `awake` and `updates`.
+    /// False from an agent before them, which does all four unasked.
+    pub complete: bool,
+    /// What this computer has to give, with its switch. Empty from an agent
+    /// before it.
+    pub switches: Vec<Switch>,
     /// Names in it this agent does not know (each refuses nothing it knows).
     pub unknown: Vec<String>,
     /// What the box's current policy asks for that this machine refused.
     pub policy_refused: Vec<String>,
     /// Commands refused since the agent started, the latest last.
+    #[serde(deserialize_with = "known_refused")]
     pub commands_refused: Vec<Refused>,
+}
+
+impl View {
+    /// Whether the machine that sent this lets the server have `e`.
+    pub fn permits(&self, e: Entry) -> bool {
+        match &self.entries {
+            None => true,
+            Some(l) => l.contains(&e) || (!self.complete && Entry::NEW.contains(&e)),
+        }
+    }
+}
+
+fn known<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<Entry>>, D::Error> {
+    let names = Option::<Vec<String>>::deserialize(d)?;
+    Ok(names.map(|l| l.iter().filter_map(|n| Entry::parse(n)).collect()))
+}
+
+fn known_refused<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Refused>, D::Error> {
+    let rows = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| serde_json::from_value(r).ok())
+        .collect())
 }
 
 /// Note a refused command in `list`: one row per entry and method, the
@@ -319,21 +463,26 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_list_refuses_everything_and_keeps_the_rest_of_the_policy() {
+    fn an_empty_list_refuses_everything() {
         let a = Allow::of(Some(&[]));
         for e in Entry::all() {
             assert!(!a.permits(e), "{e}");
         }
         let (p, refused) = a.mask(&asks_everything());
-        let mut want = names(&["remote_control", "runners", "providers", "santree"]);
+        let mut want = names(&[
+            "awake",
+            "updates",
+            "remote_control",
+            "runners",
+            "providers",
+            "santree",
+        ]);
         want.extend(asks_everything().integrations);
         assert_eq!(refused, want);
         assert!(p.integrations.is_empty());
         assert!(!p.claude_remote_control && !p.santree);
         assert!(p.runners.is_off() && p.providers.is_empty() && p.session_host.is_none());
-        // Not entries: the box's own say.
-        assert!(p.awake_hold);
-        assert_eq!(p.agent_pin.as_deref(), Some("0.39.0"));
+        assert!(!p.awake_hold && p.agent_pin.is_none());
     }
 
     /// The card's proof: each entry removed in turn refuses that one
@@ -361,13 +510,17 @@ mod tests {
                     want.session_host = None;
                 }
                 // Not carried by the policy: a command, a reader.
-                Entry::ClaudeSessions | Entry::Screenshots => {}
+                Entry::ClaudeSessions | Entry::Screenshots | Entry::State | Entry::Apps => {}
+                Entry::Awake => want.awake_hold = false,
+                Entry::Updates => want.agent_pin = None,
                 Entry::Integration(id) => want.integrations.retain(|w| w != id),
             }
             assert_eq!(p, want, "{gone} removed");
             let policy_entry = matches!(
                 gone,
                 Entry::RemoteControl
+                    | Entry::Awake
+                    | Entry::Updates
                     | Entry::Runners
                     | Entry::Providers
                     | Entry::Santree
@@ -389,6 +542,7 @@ mod tests {
         let a = Allow::of(Some(&[]));
         let off = Policy {
             claude_remote_control: false,
+            awake_hold: false,
             ..Policy::default()
         };
         assert_eq!(a.mask(&off), (off, vec![]));
@@ -408,6 +562,20 @@ mod tests {
             Some(vec![Entry::Runners, Entry::Integration("league")])
         );
         assert!(!a.permits(Entry::Screenshots));
+    }
+
+    /// An agent of 0.46 sends no `complete`: what it did unasked it still does.
+    #[test]
+    fn an_older_agents_view_keeps_what_it_did() {
+        let view = |s: &str| serde_json::from_str::<View>(s).unwrap();
+        let none =
+            view(r#"{"entries":null,"unknown":[],"policy_refused":[],"commands_refused":[]}"#);
+        assert!(Entry::all().all(|e| none.permits(e)));
+        let some = view(r#"{"entries":["runners","from_the_future"]}"#);
+        assert!(some.permits(Entry::Runners) && some.permits(Entry::State));
+        assert!(!some.permits(Entry::Providers));
+        let new = view(r#"{"entries":["runners"],"complete":true}"#);
+        assert!(!new.permits(Entry::State) && new.permits(Entry::Runners));
     }
 
     #[test]

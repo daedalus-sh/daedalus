@@ -94,6 +94,21 @@ pub fn pair_elevated(
     args: &[String],
     p: &daedalus_agent::node::pair::Pairing,
 ) -> Result<String, String> {
+    let by_hand = format!(
+        "In an administrator PowerShell:\n  {}",
+        daedalus_agent::node::pair::command_line(&p.pin, p.controller.as_deref())
+    );
+    run_elevated(exe, args, &by_hand)?;
+    Ok(format!(
+        "paired: this machine trusts {} and connects now",
+        p.pin
+    ))
+}
+
+/// One verb of the agent's binary as an administrator (above); `by_hand` says
+/// how to run it without this window.
+pub fn run_elevated(exe: &std::path::Path, args: &[String], by_hand: &str) -> Result<(), String> {
+    let verb = args.first().map_or("", String::as_str);
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
     use windows::Win32::System::Com::{
@@ -104,12 +119,6 @@ pub fn pair_elevated(
         ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
-    let by_hand = || {
-        format!(
-            "In an administrator PowerShell:\n  {}",
-            daedalus_agent::node::pair::command_line(&p.pin, p.controller.as_deref())
-        )
-    };
     let file = HSTRING::from(exe.as_os_str());
     let params = HSTRING::from(crate::elevate::windows_parameters(args));
     let mut info = SHELLEXECUTEINFOW {
@@ -134,14 +143,12 @@ pub fn pair_elevated(
             return Err("cancelled at the administrator prompt".into());
         }
         return Err(format!(
-            "could not run `pair` as an administrator: {e}\n{}",
-            by_hand()
+            "could not run `{verb}` as an administrator: {e}\n{by_hand}"
         ));
     }
     if info.hProcess.is_invalid() {
         return Err(format!(
-            "`pair` started without a process to wait for\n{}",
-            by_hand()
+            "`{verb}` started without a process to wait for\n{by_hand}"
         ));
     }
     let mut code = 1u32;
@@ -152,11 +159,8 @@ pub fn pair_elevated(
         let _ = CloseHandle(info.hProcess);
     }
     if code == 0 {
-        Ok(format!(
-            "paired: this machine trusts {} and connects now",
-            p.pin
-        ))
+        Ok(())
     } else {
-        Err(format!("`pair` exited with {code}\n{}", by_hand()))
+        Err(format!("`{verb}` exited with {code}\n{by_hand}"))
     }
 }

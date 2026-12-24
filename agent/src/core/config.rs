@@ -113,6 +113,10 @@ use serde::{Deserialize, Serialize};
 /// into this binary (update.rs), so another feed would need another build.
 pub const DEFAULT_REPO: &str = "daedalus-sh/daedalus";
 
+/// `allow_version` as this agent writes it: 2 since `state`, `apps`, `awake`
+/// and `updates` are names of the list.
+pub const ALLOW_VERSION: u32 = 2;
+
 /// What the box decides — holding the machine awake, Claude remote control
 /// and its directory, provider ports — is not here: it is the box's policy
 /// (link/wire.rs `Policy`), with Remote Control off on an unpaired Mac.
@@ -154,10 +158,15 @@ pub struct Config {
     /// environment's `DAEDALUS_AGENT_DATA_DIR` wins over it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
-    /// What this machine accepts from the box (allow.rs), as written: the
-    /// entries' names. Absent means everything; read with `Config::allow`.
+    /// What this machine lets the server have (allow.rs), as written: the
+    /// entries' names. Read with `Config::allow`; a node's service reads it
+    /// through node/permit.rs, which writes down what a file without it meant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow: Option<Vec<String>>,
+    /// Which names `allow` knew when it was written (`ALLOW_VERSION`); 0 for a
+    /// list, or none, from an agent of 0.46 or before.
+    #[serde(skip_serializing_if = "is_default")]
+    pub allow_version: u32,
     /// The controller's own policy and its local API; ignored on a node.
     #[serde(skip_serializing_if = "is_default")]
     pub controller: ControllerConfig,
@@ -391,6 +400,7 @@ impl Default for Config {
             telemetry: TelemetryLevel::default(),
             updates: UpdateMode::default(),
             allow: None,
+            allow_version: 0,
             data_dir: None,
             controller: ControllerConfig::default(),
         }
@@ -627,9 +637,15 @@ pub fn write_link_config_at(path: &Path, cfg: &Config) -> Result<()> {
     }
     std::fs::create_dir_all(dir).context("creating the data directory")?;
     if !path.exists() {
+        // Joining gives nothing: the owner names what may be used (allow.rs).
+        let cfg = Config {
+            allow: Some(cfg.allow.clone().unwrap_or_default()),
+            allow_version: ALLOW_VERSION,
+            ..cfg.clone()
+        };
         let text = format!(
             "# daedalus-agent — written by `install`; edit and restart the service.\n\n{}",
-            toml::to_string_pretty(cfg)?
+            toml::to_string_pretty(&cfg)?
         );
         crate::util::write_atomic(path, text.as_bytes(), crate::os::CONFIG_ACCESS)
             .with_context(|| format!("writing {}", path.display()))?;
@@ -646,14 +662,50 @@ pub fn write_link_config_at(path: &Path, cfg: &Config) -> Result<()> {
     if !keys.is_empty() {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let edited = set_top_level_keys(&text, &keys)
+        let mut edited = set_top_level_keys(&text, &keys)
             .with_context(|| format!("editing {}", path.display()))?;
+        if let Some(pin) = cfg.controller_pin.as_deref() {
+            if gives_nothing_yet(&text, pin) {
+                edited = with_allow(&edited, &[])?;
+            }
+        }
         toml::from_str::<Config>(&edited)
             .with_context(|| format!("{} would not parse with the new keys", path.display()))?;
         crate::util::write_atomic(path, edited.as_bytes(), crate::os::CONFIG_ACCESS)
             .with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(())
+}
+
+/// Whether trusting `pin` starts the machine's list over: another
+/// controller than the one held was given none of it, and a file from before
+/// the list, paired only now, never gave anything.
+fn gives_nothing_yet(text: &str, pin: &str) -> bool {
+    let held: Config = toml::from_str(text).unwrap_or_default();
+    let key = |p: &str| crate::identity::parse_fingerprint(p.trim()).ok();
+    match held.controller_pin.as_deref() {
+        Some(p) => key(p) != key(pin),
+        None => held.allow_version < ALLOW_VERSION,
+    }
+}
+
+/// `text` with `allow` as `list`, every other line as it was.
+fn with_allow(text: &str, list: &[String]) -> Result<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().context("the file is not TOML")?;
+    doc["allow"] = toml_edit::value(list.iter().collect::<toml_edit::Array>());
+    doc["allow_version"] = toml_edit::value(i64::from(ALLOW_VERSION));
+    Ok(doc.to_string())
+}
+
+/// Write `allow` in the config.toml at `path` (node/permit.rs).
+pub fn set_allow_at(path: &Path, list: &[String]) -> Result<()> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let edited = with_allow(&text, list)?;
+    toml::from_str::<Config>(&edited)
+        .with_context(|| format!("{} would not parse with the new list", path.display()))?;
+    crate::util::write_atomic(path, edited.as_bytes(), crate::os::CONFIG_ACCESS)
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 /// Set `controller_pin` in the config.toml at `path` to `fingerprint`,
@@ -675,7 +727,7 @@ pub fn set_controller_pin_at(path: &Path, fingerprint: &str) -> Result<()> {
 }
 
 /// Take `controller_pin` and `controller_address` out of the config.toml at
-/// `path`, every other line as it was: a log-out (enroll.rs), after which
+/// `path`, and empty its `allow`, every other line as it was: a log-out (enroll.rs), after which
 /// the machine trusts no controller and dials nobody. Nothing to do when
 /// there is no file, or neither key is in it.
 pub fn clear_link_keys_at(path: &Path) -> Result<()> {
@@ -690,7 +742,8 @@ pub fn clear_link_keys_at(path: &Path) -> Result<()> {
     if !had_pin && !had_address {
         return Ok(());
     }
-    let edited = doc.to_string();
+    // What the machine allowed, it allowed that controller.
+    let edited = with_allow(&doc.to_string(), &[])?;
     toml::from_str::<Config>(&edited)
         .with_context(|| format!("{} would not parse without its link keys", path.display()))?;
     crate::util::write_atomic(path, edited.as_bytes(), crate::os::CONFIG_ACCESS)
@@ -719,7 +772,7 @@ mod tests {
     const WRITTEN_BY_INSTALL: &str =
         "update_check_secs = 600\nlog_level = \"info\"\nsearch_domains = []\nupdates = \"self\"\n";
 
-    /// `allow`: absent is everything (and `install` never writes it), a list
+    /// `allow`: absent is a file from before it (node/permit.rs), a list
     /// is that list, and a name this agent does not know stops nothing.
     #[test]
     fn allow_is_absent_by_default_and_read_as_a_list() {

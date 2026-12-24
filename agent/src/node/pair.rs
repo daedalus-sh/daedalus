@@ -142,6 +142,7 @@ pub fn paired_at(path: &Path) -> Result<bool> {
 
 /// Forget what only the last box gave this machine — its santree grant and
 /// its tunnel — and that it may run apps here. For a pin that `moves_pin`.
+/// The rest of what the machine allowed went with the pin (config.rs).
 pub fn forget_last_box() {
     crate::core::paths::forget_santree();
     crate::node::containers::forget();
@@ -160,9 +161,11 @@ pub fn moves_pin(path: &Path, pin: &str) -> bool {
     held.is_none() || held != key(pin)
 }
 
-/// Read the link's keys in the config.toml at `path` again and hand them to the running link;
-/// true when they moved (and the link starts over under them).
+/// Read the link's keys in the config.toml at `path` again and hand them to the running link,
+/// with what the machine allows (permit.rs); true when the keys moved (and the
+/// link starts over under them).
 pub fn reload(shared: &Shared, path: &Path) -> Result<bool> {
+    crate::node::permit::reload(shared, path)?;
     Ok(shared.link.set_keys(LinkKeys::load(path)?))
 }
 
@@ -322,7 +325,8 @@ mod tests {
         assert_eq!(cfg.controller_address.as_deref(), Some("box.lan:7788"));
         assert!(paired_at(&path).unwrap());
         let (keys, moved) = shared.link.keys();
-        assert_eq!((keys.pin.as_deref(), moved), (Some(fp(1).as_str()), 1));
+        assert_eq!(keys.pin.as_deref(), Some(fp(1).as_str()));
+        assert_ne!(moved, 0);
         // Written whole, and the service's: no stray temp file, and on unix
         // not writable by group or others.
         let names: Vec<_> = std::fs::read_dir(&dir)
@@ -342,11 +346,12 @@ mod tests {
         let other = Pairing::new(&fp(2), None).unwrap();
         other.write_at(&path).unwrap();
         assert!(reload(&shared, &path).unwrap());
+        let moved = shared.link.keys().1;
         assert!(!reload(&shared, &path).unwrap());
-        let (keys, moved) = shared.link.keys();
+        let (keys, after) = shared.link.keys();
         assert_eq!(keys.pin.as_deref(), Some(fp(2).as_str()));
         assert_eq!(keys.address.as_deref(), Some("box.lan:7788"));
-        assert_eq!(moved, 2);
+        assert_eq!(moved, after);
 
         // A machine never installed gets the whole default file.
         let fresh = scratch("fresh").join("config.toml");

@@ -40,7 +40,8 @@
 //! | `claude.restart` | —                | a sentence; the session restarts the server    |
 //! | `claude.update`  | —                | a sentence; refused where nix pins Claude      |
 //! | `update.check`   | —                | a sentence; the updater looks now              |
-//! | `containers.switch` | `{on}`       | null; apps run here or not (node/containers/, the operator) |
+//! | `allow.set`      | `{entry, on}`    | null; one switch of what the server may have here (node/permit.rs, the operator; on Windows only off) |
+//! | `containers.switch` | `{on}`       | null; `allow.set` of `apps`                  |
 //! | `containers.plan` | `{plan, apply}` | its ID in the report's `last`; the plan checked, or run (root) |
 //! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
 //! | `containers.place` | `{app, folder, at}` | its ID; where an app's folder is kept (root) |
@@ -69,6 +70,11 @@
 //! the users the socket admits, for the two settings there. Changing one
 //! asks the box; santree ON sends nothing and answers the page where an
 //! admin confirms it, which the caller opens.
+//!
+//! What the server may have of a machine (`allow.set`) is the operator's to
+//! switch the same way. On Windows, where the socket admits every signed-in
+//! user, it only switches off: on is `daedalus-agent allow on NAME` as an
+//! administrator, which writes config.toml itself and asks `link.reload`.
 
 mod client;
 mod server;
@@ -107,6 +113,7 @@ methods! {
         "update.check" => UpdateCheck,
         "update.apply" => UpdateApply(ApplyParams),
         "update.auto" => UpdateAuto(SwitchParams),
+        "allow.set" => AllowSet(AllowParams),
         "containers.switch" => ContainersSwitch(SwitchParams),
         "containers.plan" => ContainersPlan(Box<PlanParams>),
         "containers.undo" => ContainersUndo,
@@ -142,6 +149,14 @@ pub struct ApplyParams {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwitchParams {
+    pub on: bool,
+}
+
+/// `allow.set`'s parameters: one entry of `allow` (core/allow.rs).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowParams {
+    pub entry: crate::core::allow::Entry,
     pub on: bool,
 }
 

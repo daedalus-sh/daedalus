@@ -32,7 +32,8 @@ export type Ask =
   | { do: 'open_box'; path: string }
   | { do: 'update'; version: string }
   | { do: 'auto_update'; on: boolean }
-  | { do: 'run_apps'; on: boolean }
+  /** One switch of what the server may use here, by the name its service gave it. */
+  | { do: 'allow'; entry: string; on: boolean }
   | { do: 'open_url'; url: string }
   /** The server's page that lets this app in, in the browser, which sends its link back. */
   | { do: 'let_in'; tunnel: boolean }

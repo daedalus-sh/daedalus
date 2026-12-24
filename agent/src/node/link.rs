@@ -79,6 +79,7 @@ use crate::core::shared::Shared;
 use crate::core::state::now_rfc3339;
 use crate::identity::{digest, format_fingerprint, parse_fingerprint, Identity};
 use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
+use crate::link::asked::Asked;
 use crate::link::tls::{self, Recv, Tls};
 use crate::link::wire::{
     self, name, Accepted, ClaudeSessionParams, Command, CommandParams, Hello, HelloFacts, Incoming,
@@ -178,6 +179,21 @@ pub fn hello_of(cfg: &Config, id: &Identity, facts: &crate::core::facts::Facts) 
         telemetry: cfg.telemetry,
         kind: None,
     }
+}
+
+/// `hello` as this machine lets it be: without `state` (core/allow.rs) it is
+/// what joining needs, and no more.
+fn told(mut h: Hello, shared: &Shared) -> Hello {
+    if !shared.settings.allow().permits(Entry::State) {
+        h.facts.cpu.clear();
+        h.facts.memory_bytes = None;
+        h.telemetry = crate::core::config::TelemetryLevel::Off;
+        h.capabilities.retain(|c| {
+            use crate::api::wire::Capability as C;
+            !matches!(c, C::TelemetryFull | C::TelemetryMinimal)
+        });
+    }
+    h
 }
 
 /// The service's link thread (module doc).
@@ -328,7 +344,7 @@ pub fn run_loop_at(
             l.controller_fingerprint = Some(format_fingerprint(&target.pin));
             l.state = Some(LinkState::Connecting);
         });
-        let hello = hello_of(&cfg, &id, &facts);
+        let hello = told(hello_of(&cfg, &id, &facts), &shared);
         let ended = connect_once(
             &target,
             &client,
@@ -414,6 +430,9 @@ pub fn run_loop_at(
             Ended::Revoked => {
                 tracing::warn!("link: the box revoked this machine");
                 drop_santree(&shared);
+                // What was allowed was allowed to a server that no longer
+                // has this machine (node/permit.rs).
+                crate::node::permit::forget(&shared, config_path);
                 // The app deletes its tunnel's wg-easy client with the
                 // revocation: the pairing is over, and the machine says so
                 // (enroll.rs).
@@ -631,10 +650,12 @@ impl Pushed {
         self.checked = Some(Instant::now());
         let due = |at: &Instant| at.elapsed() >= cadence.push_every;
 
-        // The OS's power requests as the service last read them (a command,
-        // run on its own thread every minute: `PowerHub::refresh_requests`).
+        // Each document goes only while `allow` names what it tells of
+        // (core/allow.rs). A change of the list starts the link over, and the
+        // controller drops what the last connection said.
+        let allow = shared.settings.allow();
         let status =
-            serde_json::to_value(crate::core::status::document(shared)).unwrap_or_default();
+            serde_json::to_value(crate::core::status::for_box(shared, &allow)).unwrap_or_default();
         let d = status_digest(&status);
         if self
             .status
@@ -645,7 +666,11 @@ impl Pushed {
             self.status = Some((d, Instant::now()));
         }
 
-        if let Some((t, tier)) = shared.telemetry.with_tier() {
+        if let Some((t, tier)) = shared
+            .telemetry
+            .with_tier()
+            .filter(|_| allow.permits(Entry::State))
+        {
             let moved = self
                 .telemetry
                 .as_ref()
@@ -668,7 +693,11 @@ impl Pushed {
 
         // The providers, on the same rule, their clocks aside
         // (`providers::digest`); read whatever the telemetry level.
-        if let Some(list) = shared.providers.get() {
+        if let Some(list) = shared
+            .providers
+            .get()
+            .filter(|_| allow.permits(Entry::Providers))
+        {
             let d = crate::node::providers::digest(&list);
             if self
                 .providers
@@ -681,7 +710,11 @@ impl Pushed {
         }
 
         // The runners, when the document changes and on the clock.
-        if let Some(report) = shared.runners.get() {
+        if let Some(report) = shared
+            .runners
+            .get()
+            .filter(|_| allow.permits(Entry::Runners))
+        {
             let d = crate::node::runners::digest(&report);
             if self
                 .runners
@@ -693,6 +726,10 @@ impl Pushed {
             }
         }
 
+        let claude = allow.permits(Entry::ClaudeSessions);
+        if !claude && !allow.permits(Entry::RemoteControl) {
+            return Ok(());
+        }
         // The report when it says something new (its generation, which its
         // clock does not move), or stops being fresh: copied only then.
         let g = shared.claude.report_generation();
@@ -705,6 +742,9 @@ impl Pushed {
             self.claude = Some((g, Instant::now()));
         }
 
+        if !claude {
+            return Ok(());
+        }
         // The roster, on the same rule: its generation moves when it says
         // something new, its clock and the costs that tick by themselves
         // aside (`Roster::moved`). Shared, not copied; the session keeps it
@@ -1003,35 +1043,62 @@ fn take_provider_power(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiEr
     Ok(Accepted { accepted: true })
 }
 
-/// The `allow` entry a request from the box needs (core/allow.rs), and the
-/// name its refusal is noted under: a link method, or `command`'s
-/// instruction. None for what needs none — the update check, a runner's
-/// stop (it only ends one), anything else.
-pub(crate) fn entry_for(m: &str, p: &Value) -> Option<(Entry, String)> {
-    let entry = match m {
-        name::CLAUDE_SESSION => Entry::ClaudeSessions,
-        name::PROVIDER_MODEL | name::PROVIDER_INSTALL | name::PROVIDER_POWER => Entry::Providers,
-        name::RUNNER_START => Entry::Runners,
-        name::COMMAND => {
-            let c = serde_json::from_value::<CommandParams>(p.clone())
-                .ok()?
-                .command;
-            return match c {
-                Command::CheckUpdate => None,
-                Command::ClaudeUpdate => Some((Entry::ClaudeSessions, "claude_update".into())),
-                Command::ClaudeRestart => Some((Entry::RemoteControl, "claude_restart".into())),
-            };
-        }
-        _ => return None,
-    };
-    Some((entry, m.to_string()))
+/// What a request needs of the machine's `allow` (core/allow.rs).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// The entry, and the name a refusal is noted under: the method, or
+    /// `command`'s instruction.
+    Entry(Entry, String),
+    /// Nothing: it uses nothing here. The key the machine trusts hands over
+    /// to the next, signed by itself.
+    Nothing,
+    /// It names nothing this agent has: refused, whatever `allow` says.
+    Unknown(String),
 }
 
-/// The refusal to answer a request from the box with, when this machine's
+impl Asked {
+    pub(crate) fn needs(self, p: &Value) -> Needs {
+        let entry = match self {
+            Asked::Rotate => return Needs::Nothing,
+            Asked::ClaudeSession => Entry::ClaudeSessions,
+            Asked::ProviderModel | Asked::ProviderInstall | Asked::ProviderPower => {
+                Entry::Providers
+            }
+            Asked::RunnerStart | Asked::RunnerStop => Entry::Runners,
+            Asked::Command => {
+                let c = match serde_json::from_value::<CommandParams>(p.clone()) {
+                    Ok(p) => p.command,
+                    Err(e) => return Needs::Unknown(format!("command: {e}")),
+                };
+                let (entry, what) = match c {
+                    Command::CheckUpdate => (Entry::Updates, "check_update"),
+                    Command::ClaudeUpdate => (Entry::ClaudeSessions, "claude_update"),
+                    Command::ClaudeRestart => (Entry::RemoteControl, "claude_restart"),
+                };
+                return Needs::Entry(entry, what.into());
+            }
+            Asked::Integration => {
+                let id = p["integration"].as_str().unwrap_or_default();
+                match crate::integrations::find(id) {
+                    Some(i) => Entry::Integration(i.id),
+                    None => {
+                        return Needs::Unknown("an integration this agent does not know".into())
+                    }
+                }
+            }
+        };
+        Needs::Entry(entry, self.name().into())
+    }
+}
+
+/// The refusal to answer a request from the server with, when this machine's
 /// `allow` does not name what it needs; noted for the status page.
-fn refused_here(shared: &Shared, m: &str, p: &Value) -> Option<ApiError> {
-    let (entry, what) = entry_for(m, p)?;
-    shared.settings.check_allowed(entry, &what).err()
+fn refused_here(shared: &Shared, asked: Asked, p: &Value) -> Option<ApiError> {
+    match asked.needs(p) {
+        Needs::Nothing => None,
+        Needs::Unknown(why) => Some(ApiError::new(ErrorCode::BadRequest, why)),
+        Needs::Entry(entry, what) => shared.settings.check_allowed(entry, &what).err(),
+    }
 }
 
 /// A request for one integration's reader (integrations/machine.rs).
@@ -1141,7 +1208,7 @@ fn converse(
         }
         if shared.link.keys().1 != keys_at {
             return Ended::Dropped(
-                "config.toml names another controller or key now; connecting under it".into(),
+                "what this machine trusts or allows changed; connecting again".into(),
             );
         }
         if state == NodeState::Approved {
@@ -1150,7 +1217,11 @@ fn converse(
             }
             // Each integration's messages (integrations/) as they come; the
             // whole picture again the first time on each connection.
+            let allow = shared.settings.allow();
             for hub in shared.integrations.iter() {
+                if !allow.permits(Entry::Integration(hub.id)) {
+                    continue;
+                }
                 if !integrations_synced {
                     hub.request_resync();
                 }
@@ -1164,6 +1235,9 @@ fn converse(
             integrations_synced = true;
             // The newest picture of a window, its parts together (integrations/screen/).
             for part in shared.screen.take().unwrap_or_default() {
+                if !allow.permits(Entry::Screenshots) {
+                    continue;
+                }
                 let Some(hub) = shared.integrations.get(&part.window) else {
                     continue;
                 };
@@ -1228,16 +1302,27 @@ fn converse(
             },
             Ok(Incoming::Request(Request { id, m, p })) => {
                 let mut rotated = None;
-                let answer = if let Some(e) = (state == NodeState::Approved)
-                    .then(|| refused_here(shared, &m, &p))
-                    .flatten()
-                {
-                    Response::err(Some(id), e)
-                } else {
-                    match m.as_str() {
-                        // Whatever the machine's standing: the key it trusts
-                        // hands over to another (module doc).
-                        name::ROTATE => match take_rotate(&peer.0, p).and_then(|new| {
+                let said_by = |r: Result<Accepted, ApiError>| match r {
+                    Ok(a) => Response::ok(id, &a),
+                    Err(e) => Response::err(Some(id), e),
+                };
+                let asked = Asked::parse(&m);
+                let refused = asked
+                    .filter(|_| state == NodeState::Approved)
+                    .and_then(|a| refused_here(shared, a, &p));
+                let answer = match (asked, refused) {
+                    (None, _) => Response::err(
+                        Some(id),
+                        ApiError::new(
+                            ErrorCode::UnknownMethod,
+                            format!("no method `{m}` on a machine"),
+                        ),
+                    ),
+                    (_, Some(e)) => Response::err(Some(id), e),
+                    // Whatever the machine's standing: the key it trusts
+                    // hands over to another (module doc).
+                    (Some(Asked::Rotate), _) => {
+                        match take_rotate(&peer.0, p).and_then(|new| {
                             (peer.1)(&new).map(|()| new).map_err(|e| {
                                 ApiError::new(ErrorCode::Internal, format!("re-pinning: {e}"))
                             })
@@ -1250,74 +1335,23 @@ fn converse(
                                 tracing::warn!(error = %e.msg, "link: refused a controller key rotation");
                                 Response::err(Some(id), e)
                             }
-                        },
-                        name::COMMAND if state == NodeState::Approved => {
-                            match take_command(shared, p, claude_update) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
                         }
-                        name::CLAUDE_SESSION if state == NodeState::Approved => {
-                            match take_claude_session(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::PROVIDER_MODEL if state == NodeState::Approved => {
-                            match take_provider_model(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::PROVIDER_INSTALL if state == NodeState::Approved => {
-                            match take_provider_install(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::PROVIDER_POWER if state == NodeState::Approved => {
-                            match take_provider_power(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::RUNNER_START if state == NodeState::Approved => {
-                            match take_runner_start(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::INTEGRATION if state == NodeState::Approved => {
-                            match take_integration(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::RUNNER_STOP if state == NodeState::Approved => {
-                            match take_runner_stop(shared, p) {
-                                Ok(a) => Response::ok(id, &a),
-                                Err(e) => Response::err(Some(id), e),
-                            }
-                        }
-                        name::COMMAND
-                        | name::CLAUDE_SESSION
-                        | name::PROVIDER_MODEL
-                        | name::PROVIDER_INSTALL
-                        | name::PROVIDER_POWER
-                        | name::RUNNER_START
-                        | name::INTEGRATION
-                        | name::RUNNER_STOP => Response::err(
-                            Some(id),
-                            ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
-                        ),
-                        _ => Response::err(
-                            Some(id),
-                            ApiError::new(
-                                ErrorCode::UnknownMethod,
-                                format!("no method `{m}` on a machine"),
-                            ),
-                        ),
                     }
+                    _ if state != NodeState::Approved => Response::err(
+                        Some(id),
+                        ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
+                    ),
+                    (Some(Asked::Command), _) => said_by(take_command(shared, p, claude_update)),
+                    (Some(Asked::ClaudeSession), _) => said_by(take_claude_session(shared, p)),
+                    (Some(Asked::ProviderModel), _) => said_by(take_provider_model(shared, p)),
+                    (Some(Asked::ProviderInstall), _) => said_by(take_provider_install(shared, p)),
+                    (Some(Asked::ProviderPower), _) => said_by(take_provider_power(shared, p)),
+                    (Some(Asked::RunnerStart), _) => said_by(take_runner_start(shared, p)),
+                    (Some(Asked::RunnerStop), _) => said_by(take_runner_stop(shared, p)),
+                    (Some(Asked::Integration), _) => match take_integration(shared, p) {
+                        Ok(a) => Response::ok(id, &a),
+                        Err(e) => Response::err(Some(id), e),
+                    },
                 };
                 let line = serde_json::to_string(&answer).unwrap_or_default();
                 if let Err(e) = tls.send(&line) {
@@ -1403,7 +1437,7 @@ pub fn drop_santree(shared: &Shared) {
 fn apply_policy(shared: &Shared, p: Policy) {
     let pin_moved = shared.settings.raw_policy().agent_pin != p.agent_pin;
     let changed = shared.settings.set_policy(p.clone());
-    if pin_moved {
+    if pin_moved && shared.settings.allow().permits(Entry::Updates) {
         tracing::info!(
             pin = p.agent_pin.as_deref().unwrap_or("none"),
             "the box's agent pin moved; checking the release feed"
