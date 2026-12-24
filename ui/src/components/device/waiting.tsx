@@ -25,7 +25,7 @@ const Rows = ({ of, tall = false }: { of: number; tall?: boolean }) => (
   </div>
 )
 
-const Subjects = ({ of }: { of: number[] }) => (
+export const Subjects = ({ of }: { of: number[] }) => (
   <div aria-busy="true">
     {of.map((n) => (
       <section
@@ -65,6 +65,16 @@ export const ManageWaiting = () => (
   </div>
 )
 
+/** The parts of Machine. It stands from the first moment, whatever is still on its way. */
+export const Parts = ({ id, os, part }: { id: string | null; os: string; part: DevicePart }) =>
+  deviceParts(os).length > 0 && (
+    <TabBar
+      tabs={deviceParts(os)}
+      active={part}
+      linkTo={(p) => ({ ...deviceTo(id, 'machine', p), replace: true })}
+    />
+  )
+
 export function Waiting({
   id,
   os,
@@ -78,13 +88,7 @@ export function Waiting({
 }) {
   return (
     <>
-      {tab === 'machine' && deviceParts(os).length > 0 && (
-        <TabBar
-          tabs={deviceParts(os)}
-          active={part}
-          linkTo={(p) => ({ ...deviceTo(id, 'machine', p), replace: true })}
-        />
-      )}
+      {tab === 'machine' && <Parts id={id} os={os} part={part} />}
       {tab === 'overview' ? (
         <div aria-busy="true" className="grid gap-x-14 gap-y-11 @min-[48rem]/page:grid-cols-2">
           <Titled of={4} />

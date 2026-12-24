@@ -28,9 +28,10 @@ import { DevicePhoto } from './photo'
 import { Settings } from './settings'
 import { Leave, OnlyHere, WhenWrong } from './settings-here'
 import { liveData, type Standing, specs, standing, type View } from './view'
+import { Parts, Subjects } from './waiting'
 
-const Work = later(() => import('./work'), 'Work')
-const Machine = later(() => import('./machine'), 'Machine')
+const Work = later(() => import('./work'), 'Work', <Subjects of={[4, 5]} />)
+const Machine = later(() => import('./machine'), 'Machine', <Subjects of={[4, 5]} />)
 
 // One device's page. The same parts whether the server says how it is or, on the device itself, its
 // own service does: then it is read live, stands without the server, and has what only it can do.
@@ -165,7 +166,12 @@ function Body({ v, tab, part, askSantree }: Shown & { v: View }) {
     case 'work':
       return <Work v={v} />
     case 'machine':
-      return <Machine v={v} part={part} />
+      return (
+        <>
+          <Parts id={v.here === null ? v.d.node.id : null} os={v.d.node.os} part={part} />
+          <Machine v={v} part={part} />
+        </>
+      )
     case 'settings':
       return <Settings key={v.d.node.id} v={v} askSantree={askSantree} />
     case 'log':
@@ -238,8 +244,8 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
           </div>
         ) : (
           <Nothing>
-            Daedalus’s service on this computer tells this page everything. The log and the settings
-            still work.
+            This page waits for Daedalus’s service on this computer. The log and the settings still
+            work.
           </Nothing>
         )}
       </Frame>

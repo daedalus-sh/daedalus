@@ -1,4 +1,5 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { Nothing } from '../components/device/kit'
 import { WatchPage } from '../components/device/light'
 import { Frame, FromServer } from '../components/device/page'
@@ -71,11 +72,16 @@ function DevicePage() {
       <Waiting id={id} os={os} tab={tab} part={part} />
     </Frame>
   )
+  const failed = (failure: ReactNode) => (
+    <Frame at={at} state={{ dot: 'off', words: 'Not known right now' }}>
+      {failure}
+    </Frame>
+  )
   // What each page of it asks for differs, so each is remembered on its own.
   const key = `${id}/${tab}/${tab === 'machine' ? part : ''}`
   if (watch !== null)
     return (
-      <GuardedAwait resetKey={key} slot="watch" promise={watch} fallback={wait}>
+      <GuardedAwait resetKey={key} slot="watch" promise={watch} fallback={wait} failed={failed}>
         {(d) =>
           d === null ? (
             <Gone />
@@ -93,7 +99,7 @@ function DevicePage() {
     )
   if (device === null) return null
   return (
-    <GuardedAwait resetKey={key} slot="device" promise={device} fallback={wait}>
+    <GuardedAwait resetKey={key} slot="device" promise={device} fallback={wait} failed={failed}>
       {([d, claude]) =>
         d === null ? (
           <Gone />

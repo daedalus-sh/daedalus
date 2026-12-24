@@ -1,39 +1,39 @@
 import type { ReactNode } from 'react'
-import { type DevicePart, deviceParts } from '../../lib/devices'
+import type { DevicePart } from '../../lib/devices'
 import { bytes, cpuName, DASH, num, pct, rate, temp } from '../../lib/format'
 import { Ago } from '../ago'
 import { Level } from '../figure'
 import { later } from '../later'
-import { deviceTo } from '../shell/open'
-import { TabBar } from '../tabs'
+
 import { BarList } from '../viz'
 import { Code, Details, Lines, Nothing, Wrong } from './kit'
 import type { View } from './view'
+import { Subjects } from './waiting'
+
+const wait = <Subjects of={[4, 5]} />
 
 const node = {
-  Memory: later(() => import('../../modules/system/view/node/memory'), 'NodeMemoryView'),
-  Disks: later(() => import('../../modules/system/view/node/disks'), 'NodeDisksView'),
-  Build: later(() => import('../../modules/system/view/node/build'), 'NodeBuildView'),
+  Memory: later(() => import('../../modules/system/view/node/memory'), 'NodeMemoryView', wait),
+  Disks: later(() => import('../../modules/system/view/node/disks'), 'NodeDisksView', wait),
+  Build: later(() => import('../../modules/system/view/node/build'), 'NodeBuildView', wait),
   Firmware: later(() => import('../../modules/system/view/node/firmware'), 'NodeFirmwareView'),
   Chosen: later(() => import('../../modules/system/view/node/build'), 'ChosenParts'),
-  Graphics: later(() => import('../../modules/system/view/node/graphics'), 'NodeGraphicsView'),
+  Graphics: later(
+    () => import('../../modules/system/view/node/graphics'),
+    'NodeGraphicsView',
+    wait,
+  ),
   Software: later(() => import('../../modules/system/view/node/software'), 'NodeSoftwareView'),
-  Updates: later(() => import('../../modules/system/view/node/updates'), 'NodeUpdatesView'),
-  Macos: later(() => import('../../modules/system/view/node/macos'), 'NodeMacosView'),
+  Updates: later(() => import('../../modules/system/view/node/updates'), 'NodeUpdatesView', wait),
+  Macos: later(() => import('../../modules/system/view/node/macos'), 'NodeMacosView', wait),
   Browsers: later(() => import('../../modules/system/view/node/browsers'), 'NodeBrowsersView'),
 }
 
 /** The machine itself: how it runs, what is in it, what is installed on it. */
 export function Machine({ v, part }: { v: View; part: DevicePart }) {
-  const { d, here } = v
-  const { os, id } = d.node
+  const { d } = v
   return (
     <>
-      <TabBar
-        tabs={deviceParts(os)}
-        active={part}
-        linkTo={(p) => ({ ...deviceTo(here === null ? id : null, 'machine', p), replace: true })}
-      />
       {d.status === null || d.telemetry === null ? (
         <>
           <Unread v={v} />
