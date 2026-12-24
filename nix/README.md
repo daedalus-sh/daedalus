@@ -223,8 +223,18 @@ of rebooting; a host check (someone is playing) puts it off a night.
 
 ### Moving the engine
 
-**System › Updates › Engine** fast-forwards the local engine clone when
-needed and updates the host's pinned input. The Rust driver in
+`fleet.daedalus.follow` says which engine a host moves to. `releases`, the
+default: the newest published release, its signature checked by the agent,
+never an older one; the `daedalus` input is `github:<owner>/<repo>`, and the
+lock holds it at the release's tag. `main`: the newest commit of the branch
+the input names, for a host that builds from its own clone. A host that
+follows releases refuses a clone as its input.
+
+Both are looked for once a day (`daedalus-image-freshness`), and with
+**Check now** on the Updates page.
+
+**System › Updates › Daedalus** moves the host's pinned input; where it is a
+local clone, that is fast-forwarded first. The Rust driver in
 [agent/updates](../agent/updates/src/engine.rs) decides every step. It
 waits for the readiness receipt the new controller writes. Keep the host repository clean and disable any
 engine override. A local engine branch ahead of the remote, or uncommitted
@@ -251,7 +261,7 @@ For a manual pin change when the site files already meet the target
 engine's requirements, run the following in the host repository.
 
 ```
-nix flake update daedalus      # re-pin to the newest commit
+nix flake update daedalus      # re-pin to the newest commit (follow = "main")
 git add flake.lock
 sudo nixos-rebuild test        # then: switch, commit, push
 ```

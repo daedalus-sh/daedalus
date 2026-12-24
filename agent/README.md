@@ -749,7 +749,7 @@ get names of their own.
 
 ### config.toml
 
-`install` writes the first four keys (and `controller_address` and
+`install` writes the first three keys (and `controller_address` and
 `controller_pin` when `--controller` and `--pin` name them); every key is
 optional, and a top-level key the agent does not know is ignored, so an
 older install's file still starts the service. The header of
@@ -817,7 +817,7 @@ refused, and each refused command with its time and count.
 
 ## How an update happens
 
-Every ten minutes, and when the app or the box asks, the agent lists the
+Once a day, and when the app or the box asks, the agent lists the
 repository's `agent-v<semver>` releases newer than its own, neither drafts
 nor prereleases, and reads each one's `release.json`, newest first, until
 one holds (`src/node/update/`): signed by a key in `RELEASE_PUBLIC_KEYS`
@@ -832,6 +832,12 @@ rolled back and refused. A swap that fails leaves no probation behind. The
 service then exits 3, and its recovery action (`Restart=always`, launchd's
 KeepAlive, the SCM's) starts the new binary, whose first start restarts the
 app or the session on it too. Claude keeps running in its jobs.
+
+A feed that does not answer is asked again after an hour; the status
+document's `last_update_check` is the last time it did answer.
+[`e2e-update.sh`](e2e-update.sh) is the proof: the released 0.46.0, built
+from its tag, updates itself to this tree and stays, and comes back by
+itself from one that keeps dying.
 
 **On a Mac the release is the app.** Its one asset is unpacked into
 `.update/stage`, made root's and fenced there — Apple's signature with the
@@ -875,6 +881,14 @@ back is probation's rollback, not an older pin.
 
 ## Versions
 
+Two numbers. People see the **release** (`0.6`): `release` in
+[`names/names.json`](names/names.json), where every name and address of
+Daedalus itself is too. Updates compare the **build** (`0.47.0`): the
+crate's version and the tag. A release carries both in `about.json`, an
+asset its signed manifest names, so a machine can call a build it does not
+run yet by its name; where nothing says the name, the build is shown. The
+agents from before 0.47.0 leave that asset alone and show builds.
+
 The version an agent reports names the build exactly. A release is the
 crate's version alone (`0.25.0`), built by CI from the tag. Every other
 build carries its source as semver build metadata: nix builds the
@@ -886,7 +900,8 @@ with every change under `agent/src` meant to ship.
 
 ## Releasing
 
-Bump `version` in `Cargo.toml` and `app/Cargo.toml`, run `agent/gate.sh gen` (the app's
+Bump `version` in `Cargo.toml` and `app/Cargo.toml`, give the release a name
+no release had (`release` in `names/names.json`), run `agent/gate.sh gen` (the app's
 generated `constants.ts` carries the version) and `agent/gate.sh`, which also
 moves `session-host/interop/Cargo.lock` to it; commit them all, tag
 `agent-v<version>` on a commit on `main`, push the tag.
@@ -894,7 +909,7 @@ moves `session-host/interop/Cargo.lock` to it; commit them all, tag
 Windows binaries, Daedalus Agent.app (universal; zipped for the updater,
 and the disk image), the static Linux service for x86_64 and aarch64 (musl,
 rustls, no controller) and the x86_64 Linux app, every build `--locked`;
-writes `release.json`, signs it once with `AGENT_SIGNING_KEY` (the
+writes `about.json` and `release.json` ([`release.sh`](release.sh)), signs the latter once with `AGENT_SIGNING_KEY` (the
 `release` environment, open to `agent-v*` tags only; nobody has to approve
 it, so the tag is the release), checks the signature against the compiled-in key, and publishes the release. The tag
 and `Cargo.toml` must agree, and the commit must be on `main`.

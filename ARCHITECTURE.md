@@ -209,7 +209,7 @@ command, name a path, or choose a unit to start.
 | `nodes-file` + payload | `daedalus-nodes-file@<run>` | asked only by the controller's `nodes.write_file` (refused to `root.run`): commit the site/nodes.json the controller rendered from the nodes table, under the rebuild lock, if HEAD's file is still the base the rows were read after; that one path, nothing else; no rebuild |
 | `image-update` + payload, detached | `daedalus-image-update@<run>` | move image pins: one commit, one rebuild, verify, revert on failure |
 | `version-update` + payload, detached | `daedalus-version-update@<run>` | move a stack's version strings, snapshot its dataset, switch, verify, roll both back on failure |
-| `engine-update` + payload, detached | `daedalus-engine-update@<run>` | fast-forward the engine clone, move the lock onto it, build, switch, verify the control plane answers, revert if not, push |
+| `engine-update` + payload, detached | `daedalus-engine-update@<run>` | move the lock to the newest release, or, following `main`, fast-forward the engine clone and move it there; build, switch, verify the control plane answers, revert if not, push |
 | `claude-code-update` + payload, detached | `daedalus-engine-update@<run>` | pin upstream's latest Claude Code in the engine and push, then the engine update in the same run: one unit, so one lock and one busy check cover both verbs |
 
 Every detached verb reports in `<verb>-status.json` under its run's id,

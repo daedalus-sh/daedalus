@@ -268,6 +268,19 @@ jobs:
         run: |
           case "$TMPDIR" in /private/tmp/dci.*) rm -rf "$TMPDIR" ;; esac
 
+  # An agent people have, released as 0.46.0, takes this tree as its next
+  # release, and comes back by itself where it does not last.
+  update:
+    name: A released agent updates to this, and back
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash agent/e2e-update.sh
+
   # The tag names the version; Cargo.toml must agree, or an agent would
   # install a release that reports a different version than its tag. And
   # the tagged commit must be on main: a tag on a stray branch ships to
@@ -276,7 +289,7 @@ jobs:
   guard:
     name: Tag matches Cargo.toml, commit on main
     if: startsWith(github.ref, 'refs/tags/agent-v')
-    needs: check
+    needs: [check, update]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,6 +305,22 @@ jobs:
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_SHA is not on main; refusing to release it"; exit 1; }
+      # Two releases under one name are one release to whoever reads it.
+      - name: A name no release had
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="$(jq -r .release agent/names/names.json)"
+          files="$(gh release view --json assets --jq '.assets[].name')"
+          # Releases before 0.47.0 carry no name.
+          if ! grep -qx about.json <<<"$files"; then exit 0; fi
+          last="$(gh release download --pattern about.json --output - | jq -r .release)"
+          newest="$(printf '%s\n' "$last" "$name" | sort -V | tail -1)"
+          if [ "$name" = "$last" ] || [ "$newest" != "$name" ]; then
+            echo "::error::the last release is called $last; agent/names/names.json says $name"
+            exit 1
+          fi
       # session-host/interop builds this crate by path, --locked, and its
       # Cargo.lock names the crate's version: a bump that left that lock
       # behind (agent/gate.sh moves it) would ship an agent the session host's
@@ -631,30 +660,14 @@ jobs:
           pattern: agent-dist-*
           path: dist
           merge-multiple: true
-      # What the release is, as the updater reads it (agent/src/node/update/
-      # feed.rs): each asset's target, role, name, SHA-256 and size.
+      # What the release is, as the updater reads it (agent/release.sh): the
+      # name people see, and each asset's target, role, name, SHA-256 and size.
       - name: Manifest
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          entry() { # target role name
-            jq -n --arg target "$1" --arg role "$2" --arg name "$3" \
-              --arg sha256 "$(sha256sum "dist/$3" | cut -d' ' -f1)" \
-              --argjson size "$(stat -c %s "dist/$3")" \
-              '{target: $target, role: $role, name: $name, sha256: $sha256, size: $size}'
-          }
-          {
-            entry x86_64-pc-windows-msvc service "$ASSET"
-            entry x86_64-pc-windows-msvc tray "$TRAY_ASSET"
-            entry universal-apple-darwin bundle "$MAC_BUNDLE_ASSET"
-            entry universal-apple-darwin installer "$MAC_DMG_ASSET"
-            entry x86_64-unknown-linux-musl service "$LINUX_X64_ASSET"
-            entry aarch64-unknown-linux-musl service "$LINUX_ARM_ASSET"
-            entry x86_64-unknown-linux-gnu tray "$LINUX_TRAY_ASSET"
-          } | jq -s --arg version "${REF_NAME#agent-v}" --arg tag "$REF_NAME" \
-            '{product: "daedalus-agent", version: $version, tag: $tag, assets: .}' > dist/release.json
-          cat dist/release.json
+          bash agent/release.sh manifest dist "$REF_NAME"
+          cat dist/about.json dist/release.json
       - name: Sign
         env:
           AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
@@ -662,12 +675,9 @@ jobs:
           set -euo pipefail
           umask 077
           printf '%s\n' "$AGENT_SIGNING_KEY" > key.pem
-          # The manifest, under its own context (agent/src/node/update/signature.rs).
-          { printf 'daedalus-agent release manifest v1\000'; cat dist/release.json; } > signed.bin
-          openssl pkeyutl -sign -inkey key.pem -rawin -in signed.bin -out dist/release.json.sig
-          [ "$(stat -c %s dist/release.json.sig)" = 64 ] || { echo "the manifest signature is not 64 bytes"; exit 1; }
+          bash agent/release.sh sign dist key.pem
           rm -f key.pem
-          (cd dist && sha256sum release.json release.json.sig "$ASSET" "$TRAY_ASSET" \
+          (cd dist && sha256sum release.json release.json.sig about.json "$ASSET" "$TRAY_ASSET" \
             "$MAC_BUNDLE_ASSET" "$MAC_DMG_ASSET" "$LINUX_X64_ASSET" "$LINUX_ARM_ASSET" \
             "$LINUX_TRAY_ASSET" install.ps1 install.sh > SHA256SUMS)
           cat dist/SHA256SUMS
@@ -689,6 +699,7 @@ jobs:
           subject-path: |
             dist/daedalus-agent-*
             dist/release.json
+            dist/about.json
             dist/install.ps1
             dist/install.sh
       # Published as a draft when this version's Cargo.toml says so
@@ -709,9 +720,9 @@ jobs:
           if [ "$draft" = 1 ]; then how="--draft"; else how="--latest"; fi
           echo "publishing $REF_NAME with $how"
           gh release create "$REF_NAME" "$how" \
-            --title "daedalus-agent ${REF_NAME#agent-v}" \
-            --notes "Windows x86_64: the service and the tray. macOS 13 or newer (universal): Daedalus Agent.app — the disk image to download and open, and the app bundle installed agents update to. Linux (systemd distributions): the static service for x86_64 and aarch64, and the tray for x86_64 desktops. Installed agents fetch, verify and keep this release on their next check; an agent at 0.40.0 or later installs it only when the box applies it (Settings › Machines), and an older one installs it by itself. New machines — a Mac: open \`$MAC_DMG_ASSET\`, drag the app into Applications and open it (headless: \`curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh\`), then Log in… from the menu bar; Windows, from an administrator PowerShell: \`irm https://daedalus.toscanini.me/install.ps1 | iex\`; Linux: \`curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh\` (with the controller's address and key fingerprint; see the Machines page)." \
-            dist/release.json dist/release.json.sig \
+            --title "Daedalus $(jq -r .release dist/about.json) (build ${REF_NAME#agent-v})" \
+            --notes "Windows x86_64: the service and the tray. macOS 13 or newer (universal): Daedalus Agent.app — the disk image to download and open, and the app bundle installed agents update to. Linux (systemd distributions): the static service for x86_64 and aarch64, and the tray for x86_64 desktops. Installed agents look once a day, or when asked, and update by themselves unless that is turned off. New machines — a Mac: open \`$MAC_DMG_ASSET\`, drag the app into Applications and open it (headless: \`curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh\`), then Log in… from the menu bar; Windows, from an administrator PowerShell: \`irm https://daedalus.toscanini.me/install.ps1 | iex\`; Linux: \`curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh\` (with the controller's address and key fingerprint; see the Machines page)." \
+            dist/release.json dist/release.json.sig dist/about.json \
             "dist/$ASSET" "dist/$TRAY_ASSET" "dist/$MAC_BUNDLE_ASSET" "dist/$MAC_DMG_ASSET" \
             "dist/$LINUX_X64_ASSET" "dist/$LINUX_ARM_ASSET" "dist/$LINUX_TRAY_ASSET" \
             dist/install.ps1 dist/install.sh dist/SHA256SUMS
