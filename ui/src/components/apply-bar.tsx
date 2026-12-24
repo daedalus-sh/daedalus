@@ -22,16 +22,16 @@ import { useArmed } from './use-armed'
 // it names what changed, it needs a click, and it reports the phase the host
 // agent is actually in rather than a spinner.
 
-const PHASES: readonly string[] = [
-  'waiting',
-  'validating',
-  'writing',
-  'committing',
-  'building',
-  'switching',
-  'checking',
-  'pushing',
-]
+const PHASES = new Map([
+  ['waiting', 'Waiting for its turn'],
+  ['validating', 'Looking over the change'],
+  ['writing', 'Writing the files'],
+  ['committing', 'Saving them'],
+  ['building', 'Building'],
+  ['switching', 'Starting what changed'],
+  ['checking', 'Looking if all is well'],
+  ['pushing', 'Sending a copy to GitHub'],
+])
 
 /** How long the bar keeps saying that the last Apply left something not well. */
 const UNWELL_MS = 60 * 60_000
@@ -62,6 +62,9 @@ export function leftUnwell(
     now - Date.parse(s.finishedAt) < UNWELL_MS
   )
 }
+
+/** The keyboard goes on from the question it opened. */
+const focus = (el: HTMLButtonElement | null) => el?.focus()
 
 export function ApplyBar({
   plan: { changed, digest },
@@ -117,17 +120,11 @@ export function ApplyBar({
   if (changed.length === 0 && !running && status.state !== 'failed' && !rebootPending && !unwell)
     return null
 
-  // The phase vocabulary is the runner's (apply_run.rs); a phase this list has not
-  // heard of must still render as progress, not blank the tracker.
-  //
-  // Under an engine override (site.json `developer.engineOverride`) the agent
-  // activates with `nixos-rebuild test` and reports `testing` in the slot
-  // where `switching` would be. Same step, different verb — so it takes that
-  // slot rather than appearing as an unknown phase after it.
-  const phases =
-    status.phase === 'testing' ? PHASES.map((p) => (p === 'switching' ? 'testing' : p)) : PHASES
+  // Built from the copy, the runner says `testing` where it would say `switching`. A phase this list
+  // does not know is shown as it comes.
+  const phase = status.phase === 'testing' ? 'switching' : status.phase
   const lines = changeLines(changed)
-  const activeIndex = phases.indexOf(status.phase)
+  const at = [...PHASES.keys()].indexOf(phase)
 
   return (
     <>
@@ -142,27 +139,27 @@ export function ApplyBar({
         <div className="min-w-0 flex-[1_1_18rem] text-ui [&_strong]:font-bold">
           {running ? (
             <>
-              <strong aria-live="polite">
-                {status.state === 'running' && status.phase === 'waiting'
-                  ? 'Queued for the server. Apply will start automatically when the configuration is free.'
-                  : 'Applying…'}
-              </strong>
-              <ol className="ml-3.5 inline-flex max-w-full list-none flex-wrap gap-x-3.5 gap-y-1 p-0 text-muted-foreground text-note max-rail:mt-1 max-rail:ml-0 max-rail:flex">
-                {phases.map((p, i) => (
-                  <li
-                    key={p}
-                    className={cn(
-                      p === status.phase && 'text-foreground',
-                      i < activeIndex && 'text-faint',
-                    )}
-                  >
-                    {p}
-                  </li>
-                ))}
-                {activeIndex === -1 && status.phase !== '' && (
-                  <li className="text-foreground">{status.phase}</li>
-                )}
-              </ol>
+              <strong aria-live="polite">{PHASES.get(phase) ?? (phase || 'Starting')}</strong>
+              {at !== -1 && (
+                <>
+                  <span className="ml-2.5 text-muted-foreground">
+                    Step {at + 1} of {PHASES.size}
+                  </span>
+                  <span aria-hidden="true" className="mt-2 mb-0.5 flex gap-1">
+                    {[...PHASES.keys()].map((p, i) => (
+                      <span
+                        key={p}
+                        className={cn(
+                          'h-1 flex-1 rounded-full transition-colors duration-150',
+                          i < at && 'bg-foreground',
+                          i === at && 'animate-pulse bg-foreground motion-reduce:animate-none',
+                          i > at && 'bg-lifted',
+                        )}
+                      />
+                    ))}
+                  </span>
+                </>
+              )}
             </>
           ) : status.state === 'failed' ? (
             <>
@@ -201,14 +198,19 @@ export function ApplyBar({
               )}
             </>
           )}
+          {armed && (
+            <p className="fade-in m-0 mt-1 animate-in text-muted-foreground duration-150">
+              Discarding loses {lines.length === 1 ? 'it' : 'all of them'}.
+            </p>
+          )}
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-rail:ml-0 max-rail:w-full max-rail:[&>button]:flex-1">
           {!running && changed.length > 0 && armed && (
             <>
-              <span className="text-muted-foreground text-note max-rail:w-full">
-                Every change above is lost.
-              </span>
+              <Button ref={focus} type="button" variant="ghost" onClick={disarm}>
+                Cancel
+              </Button>
               <Button
                 type="button"
                 variant="destructive"
@@ -225,9 +227,6 @@ export function ApplyBar({
               >
                 Discard
               </Button>
-              <Button type="button" variant="ghost" onClick={disarm}>
-                Cancel
-              </Button>
             </>
           )}
           {!running && changed.length > 0 && !armed && (
@@ -235,20 +234,22 @@ export function ApplyBar({
               {discard.busy ? 'Discarding…' : 'Discard'}
             </Button>
           )}
-          <Button
-            type="button"
-            disabled={running || changed.length === 0 || armed || discard.busy}
-            onClick={() => {
-              start(async () => {
-                const r = await applyRegistry({ data: { digest } })
-                if (r.ok) return { ok: true, value: r.value.id }
-                if (r.pending !== undefined) onMoved(r.pending)
-                return r
-              })
-            }}
-          >
-            {running ? 'Applying…' : 'Apply'}
-          </Button>
+          {!armed && !running && (
+            <Button
+              type="button"
+              disabled={changed.length === 0 || discard.busy}
+              onClick={() => {
+                start(async () => {
+                  const r = await applyRegistry({ data: { digest } })
+                  if (r.ok) return { ok: true, value: r.value.id }
+                  if (r.pending !== undefined) onMoved(r.pending)
+                  return r
+                })
+              }}
+            >
+              Apply
+            </Button>
+          )}
         </div>
       </div>
     </>

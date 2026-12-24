@@ -1,4 +1,5 @@
 import type { ApplyPlan } from '../host/pending-apply'
+import { zoneName } from './timezones'
 
 // The apply bar's words. The planner names what moved by its key in the record (`mail.alertTo`,
 // `limitCpus`); a person reads "Mail alert to" and "CPU limit", with the old and the new value.
@@ -24,7 +25,7 @@ const FIELD: Record<string, string> = {
   'cloudflare.zoneId': 'Cloudflare zone',
   'commits.author': 'Commit author',
   deployEnable: 'Deploy on push',
-  'developer.engineOverride': 'Engine from the clone',
+  'developer.engineOverride': 'Daedalus built from its copy',
   env: 'Variables',
   'github.trustedAccounts': 'Trusted GitHub accounts',
   'identity.baseDomain': 'Domain',
@@ -77,7 +78,14 @@ export function changeLines(changed: Changed): ChangeLine[] {
   return changed.flatMap((c) =>
     c.fields.map((key) => {
       const move = c.moves.find((m) => m.field === key)
-      return { of: OF[c.name] ?? c.name, field: fieldLabel(key), from: move?.from, to: move?.to }
+      const said = (v: string | undefined) =>
+        v !== undefined && key === 'identity.timezone' ? zoneName(v) : v
+      return {
+        of: OF[c.name] ?? c.name,
+        field: fieldLabel(key),
+        from: said(move?.from),
+        to: said(move?.to),
+      }
     }),
   )
 }

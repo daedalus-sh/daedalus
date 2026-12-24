@@ -15,8 +15,16 @@ export function useArmedKey<K>(ms: number): [K | null, (key: K) => void, () => v
     const t = setTimeout(() => {
       setArmed(null)
     }, ms)
+    // Esc takes the press back, and nothing else: no dialog closes, no page goes up.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
+      setArmed(null)
+    }
+    window.addEventListener('keydown', esc, true)
     return () => {
       clearTimeout(t)
+      window.removeEventListener('keydown', esc, true)
     }
   }, [armed, ms])
 
