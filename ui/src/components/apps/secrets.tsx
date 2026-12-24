@@ -12,6 +12,7 @@ import { Ago } from '../ago'
 import { CELL_SUB, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW, TableGroup } from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { Count } from '../viz/stats'
 import { ENV_LEGEND, ENV_ROW, ENV_TABLE, OperatorSecrets } from './operator-secrets'
 import { TabSection } from './section'
 
@@ -100,13 +101,13 @@ export function Secrets({
           {groups.map(({ g, vars }) => (
             <EnvGroupRows
               key={g}
-              title={GROUP_LABELS[g].title}
-              note={
+              title={
                 <>
-                  <span className="mr-2.5 tabular-nums">{vars.length}</span>
-                  {GROUP_LABELS[g].hint}
+                  {GROUP_LABELS[g].title}
+                  <Count n={vars.length} />
                 </>
               }
+              note={GROUP_LABELS[g].hint}
               vars={vars}
               app={app}
             />
@@ -167,7 +168,7 @@ function EnvGroupRows({
   vars,
   app,
 }: {
-  title: string
+  title: ReactNode
   note: ReactNode
   vars: EnvRowData[]
   app: string

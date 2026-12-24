@@ -99,7 +99,7 @@ function Activity({ td }: { td: Data }) {
               className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3.5 py-1"
             >
               <time className="whitespace-nowrap text-muted-foreground" dateTime={l.ts}>
-                {l.at}
+                {l.at.replace(/\.\d+$/, '')}
               </time>
               <span className="min-w-0 [overflow-wrap:anywhere]" title={l.line}>
                 {short(l.line)}

@@ -28,7 +28,7 @@ export function SettingRow({
           </label>
         )}
         {help !== undefined && (
-          <p className="m-0 max-w-[34rem] text-muted-foreground text-ui">{help}</p>
+          <p className="m-0 max-w-[34rem] text-balance text-muted-foreground text-ui">{help}</p>
         )}
       </div>
       <div className="min-w-0">{children}</div>
@@ -67,7 +67,7 @@ export function TextRow({
         id={id}
         className={
           wide
-            ? 'w-[420px] @max-[52rem]/page:w-[280px] max-rail:w-full'
+            ? 'w-[420px] @max-[52rem]/page:w-[280px] @max-[34rem]/board:w-full'
             : 'w-[280px] @max-[34rem]/board:w-full'
         }
         value={draft}

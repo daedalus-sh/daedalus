@@ -137,7 +137,9 @@ function How({
       )}
       {last !== undefined && (
         <DetailRow k="Answers in">
-          <Reading line={answers}>{ms(last)}</Reading>
+          <Reading wide line={answers}>
+            {ms(last)}
+          </Reading>
         </DetailRow>
       )}
       <Link
