@@ -1,4 +1,5 @@
 import { type KeyboardEvent as Pressed, useEffect, useRef } from 'react'
+import { leaveField } from './focus-back'
 
 /**
  * Esc for what a page has open or chosen. The frame's own Esc goes a page up, so this one takes the
@@ -32,7 +33,9 @@ export const escOut = (act: () => void) => (e: Pressed) => {
 /** A field saved on leaving it: Enter leaves it, and Esc puts back what is kept, so nothing is saved. */
 export const keepOrBack =
   (value: string, saved: string, set: (v: string) => void) => (e: Pressed<HTMLInputElement>) => {
-    if (e.key === 'Enter') e.currentTarget.blur()
+    // What cannot be saved is not left either.
+    if (e.key === 'Enter' && e.currentTarget.getAttribute('aria-invalid') !== 'true')
+      leaveField(e.currentTarget)
     if (e.key !== 'Escape' || value === saved) return
     e.preventDefault()
     e.stopPropagation()

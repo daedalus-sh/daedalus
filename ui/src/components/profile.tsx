@@ -14,6 +14,7 @@ import { SignIn, useSession } from './access/frame'
 import { OwnPassword } from './access/own-password'
 import { RecoveryRows } from './access/recovery'
 import { SessionNote } from './access/session-note'
+import { leaveField } from './focus-back'
 import { HAS_SESSION } from './in-browser'
 import { AskFirst } from './settings/ask-first'
 import { Letter, SettingRow, TextField } from './settings/parts'
@@ -373,7 +374,7 @@ function SavedInner({ field, value, validate, hint, ...rest }: SavedProps) {
       }
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Enter' && local === null) leaveField(e.currentTarget)
         if (e.key === 'Escape' && draft !== value) {
           e.preventDefault()
           setDraft(value)
