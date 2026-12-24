@@ -87,6 +87,18 @@ export const PartRows = ({ of, children }: { of: PartGroup; children: ReactNode 
 export const PageState = ({ children }: { children: ReactNode }) => (
   <Into slot="state">{children}</Into>
 )
+/** Before it is known: a grey bar as high as the line, so the tabs under it stay where they are. */
+export const PageStateSoon = () => (
+  <PageState>
+    <span className="inline-flex h-[1lh] items-center">
+      <span
+        role="img"
+        aria-label="Not read yet"
+        className="h-2.5 w-[180px] rounded-full bg-raised"
+      />
+    </span>
+  </PageState>
+)
 export const PageAction = ({ children }: { children: ReactNode }) => (
   <Into slot="action">{children}</Into>
 )

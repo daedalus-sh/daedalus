@@ -22,9 +22,14 @@ export function useEdges(ref: RefObject<HTMLElement | null>, pick: string) {
   useEffect(() => {
     const el = ref.current
     if (el === null) return
-    const on = el.querySelector<HTMLElement>(pick)
-    if (on !== null) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
-    measure()
+    const centre = () => {
+      const on = el.querySelector<HTMLElement>(pick)
+      if (on !== null) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+      measure()
+    }
+    centre()
+    // The letters come after the first picture, and are wider or narrower than what stood in.
+    void document.fonts.ready.then(centre)
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
