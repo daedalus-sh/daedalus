@@ -18,8 +18,9 @@ export function EngineOverrideBanner({ on }: { on: boolean }) {
     <Alert variant="warning" className={cn('mb-8', UNDER_TOP)}>
       <AlertDescription className="[&_strong]:text-foreground [&_strong]:font-semibold">
         <p className="m-0">
-          <strong>Runs from the engine clone.</strong> Changes are tried, not kept: the next restart
-          brings back the last version that was. Updates wait until this is cleared in{' '}
+          <strong>Runs from your own copy of Daedalus.</strong> Changes are tried, not kept: the
+          next restart brings back the last version that was. Updates wait until this is turned off
+          in{' '}
           <Link to="/settings" search={{ tab: 'developer' }}>
             Settings › Developer
           </Link>

@@ -173,10 +173,14 @@ function Moved({ edit }: { edit: SiteEdit }) {
             run(() => saveSiteEditFn({ data: { 'identity.controlPlanePrevious': null } }))
           }
         >
-          Confirm this address
+          {busy ? 'Confirming…' : 'Confirm this address'}
         </Button>
       </span>
-      {error !== null && <span className="block text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="block text-danger-ink">
+          {error}
+        </span>
+      )}
     </Said>
   )
 }

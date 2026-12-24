@@ -9,7 +9,7 @@ import { AskDialog, DialogCancel, DialogFoot } from './side-panel'
 
 /**
  * A new private key for the App this home already has. The one place where three secrets are typed at
- * once, so it has a file of its own: they are sent once, cleared on the way out, and nothing comes back.
+ * once, so it has a file of its own: they stay while they are refused, are cleared once taken in, and nothing comes back.
  */
 export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
   const pemId = useId()
@@ -55,7 +55,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
         >
           {notice !== null ? (
             <DialogFoot>
-              <Button onClick={close}>Done</Button>
+              <Button onClick={close}>Close</Button>
             </DialogFoot>
           ) : (
             <form
@@ -63,9 +63,8 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!ready) return
-                const data = { pem, webhookSecret, clientSecret }
-                forget()
-                run(() => pasteAppKeyFn({ data }), {
+                run(() => pasteAppKeyFn({ data: { pem, webhookSecret, clientSecret } }), {
+                  onDone: forget,
                   notice:
                     'It is sealed and being applied. Until GitHub has the same webhook secret, no build starts by itself.',
                 })
@@ -108,7 +107,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
               <DialogFoot>
                 <DialogCancel />
                 <Button type="submit" disabled={!ready}>
-                  {busy ? 'Sealing it' : 'Seal and apply'}
+                  {busy ? 'Sealing it…' : 'Seal and apply'}
                 </Button>
               </DialogFoot>
             </form>

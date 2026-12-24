@@ -49,7 +49,12 @@ export function VersionProgress({
   phases?: Record<string, string>
 }) {
   const phase = (p: string) => phases?.[p] ?? PHASE[p] ?? p
-  if (refusal !== null) return <p className={cn(NOTE, 'm-0 text-danger-ink')}>{refusal}</p>
+  if (refusal !== null)
+    return (
+      <p role="alert" className={cn(NOTE, 'm-0 text-danger-ink')}>
+        {refusal}
+      </p>
+    )
   if (s.id === null || s.target !== target) return null
   // A pin is a version and its checksums; the version is what anyone reads, the rest is folded.
   const [short, long] = [true, false].map((want) =>

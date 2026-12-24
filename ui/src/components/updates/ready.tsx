@@ -96,20 +96,32 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   const isTicked = (x: Pin) => queue.some((q) => q.container === x.row.container)
   // It is shown at once; when the server says no, it is as it was, and the reason is told.
   const [refused, setRefused] = useState<string | null>(null)
-  const ask = (next: QueueItem[], answer: Promise<unknown>) => {
-    setQueue(next)
+  const ask = (
+    change: (q: QueueItem[]) => QueueItem[],
+    back: (q: QueueItem[]) => QueueItem[],
+    answer: Promise<unknown>,
+  ) => {
+    setQueue(change)
     setRefused(null)
     answer.catch((e: unknown) => {
-      setQueue(queue)
+      setQueue(back)
       setRefused(errorText(e))
     })
   }
-  const put = (q: QueueItem) => ask(withItem(queue, q), queueUpdateFn({ data: q }))
+  /** One as it stood, whatever was ticked since. */
+  const asWas = (container: string) => {
+    const was = queue.find((q) => q.container === container)
+    return (q: QueueItem[]) => (was === undefined ? withoutItem(q, container) : withItem(q, was))
+  }
+  const put = (it: QueueItem) =>
+    ask((q) => withItem(q, it), asWas(it.container), queueUpdateFn({ data: it }))
   const tick = (x: Pin) => {
+    const { container } = x.row
     if (!isTicked(x)) return put(item(x))
     ask(
-      withoutItem(queue, x.row.container),
-      unqueueUpdateFn({ data: { container: x.row.container } }),
+      (q) => withoutItem(q, container),
+      asWas(container),
+      unqueueUpdateFn({ data: { container } }),
     )
   }
   const choose = (x: Pin, tag: string) => {
@@ -240,7 +252,13 @@ export function ReadyView({ d }: { d: UpdatesData }) {
           queue={queue}
           nameOf={nameOf}
           busy={poll.running}
-          onClear={() => ask([], clearUpdateQueueFn({ data: { completed: queue } }))}
+          onClear={() =>
+            ask(
+              () => [],
+              () => queue,
+              clearUpdateQueueFn({ data: { completed: queue } }),
+            )
+          }
           onRun={run}
         />
       )}

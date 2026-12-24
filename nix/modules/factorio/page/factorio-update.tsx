@@ -55,12 +55,14 @@ export function FactorioVersionBoard({
       span={12}
       aside={
         <span className={NOTE}>
-          running <span className={MONO}>{installed ?? '?'}</span>
+          Runs <span className={MONO}>{installed ?? 'not known'}</span>
         </span>
       }
     >
       {options.length === 0 ? (
-        <p className={EMPTY}>nothing newer to move to: this server is on Wube's stable release</p>
+        <p className={EMPTY}>
+          Nothing newer to move to: this server is on the newest stable version.
+        </p>
       ) : (
         <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
           <legend className="sr-only">Version to move to</legend>
@@ -131,10 +133,10 @@ export function FactorioVersionBoard({
             </Button>
             <span className={NOTE}>
               {gameRunning === true
-                ? 'a game is running: the restart stops it after a final save'
+                ? 'A game is running. The restart stops it, after saving once more.'
                 : gameRunning === false
-                  ? 'no game is running'
-                  : 'whether a game is running is unknown'}
+                  ? 'No game is running.'
+                  : 'Whether a game is running is not known.'}
             </span>
           </div>
         </div>
@@ -143,8 +145,8 @@ export function FactorioVersionBoard({
       <VersionProgress target="factorio" status={status} running={running} refusal={refusal} />
 
       <p className={FOOT}>
-        An update rewrites the version in the configuration, commits, rebuilds, and passes only when
-        the server binary the container downloaded reports the new version and the manager answers.
+        An update counts as done only when the game says it is the new version and its manager
+        answers.
       </p>
     </Board>
   )

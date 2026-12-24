@@ -281,7 +281,7 @@ function ServiceHero({
   const scene = useScene(s.runs === undefined || s.id === 'jellyfin' ? owner : null)
   const web = sw === null ? [] : webOf(s, sw)
   const first = web[0]
-  const where = first === undefined ? null : first.public ? 'From anywhere' : 'At home only'
+  const where = first === undefined ? null : first.public ? 'Anyone' : 'At home only'
   return (
     <Hero
       at={at}

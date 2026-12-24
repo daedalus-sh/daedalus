@@ -30,7 +30,7 @@ export function tokenEnd(configured: boolean, check: TokenCheck | undefined) {
 
 /**
  * A key pasted in, tried by the server and sealed in the vault. The value lives here only while it is
- * typed, is cleared the moment it is sent, and never comes back: the server answers with what it
+ * typed: a refused one stays, to be corrected, and one that is taken in is cleared. It never comes back: the server answers with what it
  * checked, not with what it was given.
  */
 export function TokenButton<V>({
@@ -78,17 +78,18 @@ export function TokenButton<V>({
         >
           {notice !== null ? (
             <DialogFoot>
-              <Button onClick={close}>Done</Button>
+              <Button onClick={close}>Close</Button>
             </DialogFoot>
           ) : (
             <form
               className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (token === '' || local !== null) return
-                const value = token
-                setToken('')
-                run(() => apply(value), { notice: (r) => said(r.value) })
+                if (busy || token === '' || local !== null) return
+                run(() => apply(token), {
+                  onDone: () => setToken(''),
+                  notice: (r) => said(r.value),
+                })
               }}
             >
               <TextField
@@ -97,7 +98,10 @@ export function TokenButton<V>({
                 autoComplete="off"
                 autoFocus
                 value={token}
-                onValue={setToken}
+                onValue={(v) => {
+                  setToken(v)
+                  clear()
+                }}
                 aria-invalid={local !== null}
               />
               {wrong !== null && (
@@ -108,7 +112,7 @@ export function TokenButton<V>({
               <DialogFoot>
                 <DialogCancel />
                 <Button type="submit" disabled={busy || token === '' || local !== null}>
-                  {busy ? 'Trying it' : 'Try and apply'}
+                  {busy ? 'Trying it…' : 'Try and apply'}
                 </Button>
               </DialogFoot>
             </form>

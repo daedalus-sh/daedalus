@@ -6,7 +6,6 @@ import {
   RESTART_STATE,
 } from '../../../components/armed-confirm'
 import { usePoll } from '../../../components/poll'
-import { MONO } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { useArmed } from '../../../components/use-armed'
 import { client } from '../../../lib/client'
@@ -82,7 +81,7 @@ export function RestartControl({
             start again, and {duration(uptimeSeconds)} of uptime goes back to zero.
           </>
         }
-        confirm="Confirm restart"
+        confirm="Restart the server"
         onConfirm={() => {
           disarm()
           setRefusal('')
@@ -123,12 +122,12 @@ export function RestartControl({
             : sawDown
               ? 'Connection lost. Waiting for the server to answer again…'
               : phase === 'unconfirmed'
-                ? 'The restart reply was lost. Don’t restart again. Waiting for the server to answer…'
+                ? 'The answer was lost on the way. Do not press it again. Waiting for the server to answer…'
                 : 'Restarting. This page will stop responding shortly.'}
         </p>
         <p className={RESTART_NOTE}>
-          Checking <span className={MONO}>/api/healthz</span> for a disconnect and recovery. If you
-          left this page during the restart, reload it and look at “On for”.
+          This page asks every few seconds and says when it is back. If you left it, open it again
+          and look at “On for”.
         </p>
       </div>
     )

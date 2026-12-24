@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
+import { useBackTo } from '../use-armed'
 
 /** On its way out for this long, however it was closed. */
 const OUT_MS = 120
@@ -74,6 +75,7 @@ export function SidePanel({
   children?: ReactNode
 }) {
   const { veil, box } = useLeaving()
+  const backTo = useBackTo()
   useEffect(() => {
     if (onStep === undefined) return
     const key = (e: KeyboardEvent) => {
@@ -112,6 +114,7 @@ export function SidePanel({
           // A press on another row moves the panel; it does not close it.
           onInteractOutside={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={backTo}
           className={cn(
             'fixed top-2.5 right-2.5 z-[71] flex max-h-[calc(100dvh-20px)] min-h-[min(420px,calc(100dvh-20px))] w-[440px] flex-col overflow-hidden rounded-[14px] bg-popover text-foreground shadow-float outline-none max-[62.5rem]:w-[400px]',
             'slide-in-from-right-4 fade-in animate-in duration-[180ms] ease-(--glide)',

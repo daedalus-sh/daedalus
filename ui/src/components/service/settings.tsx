@@ -17,6 +17,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
+import { startHere, useArmed, useOpener } from '../use-armed'
 
 /** One setting: its name and what it does at the left, its control at the right. */
 export function Setting({
@@ -84,6 +85,9 @@ export function ServiceForm({
   )
 }
 
+/** Long enough to read what stops. */
+const QUESTION_MS = 30_000
+
 function OnOff({
   m,
   name,
@@ -95,11 +99,12 @@ function OnOff({
   alone: boolean
   onMoved: () => void
 }) {
-  const [asking, setAsking] = useState(false)
+  const [asking, ask, keep] = useArmed(QUESTION_MS)
   const { run, busy, error } = useAction()
   const [on, show] = useShown(m.desired, busy, error !== null)
+  const opener = useOpener(asking, !busy)
   const move = (enabled: boolean) => {
-    setAsking(false)
+    keep()
     show(enabled)
     run(async () => {
       const r = await setModuleEnabledFn({ data: { id: m.id, enabled } })
@@ -119,13 +124,13 @@ function OnOff({
                 {m.hostnames.length > 0
                   ? `${m.hostnames.join(', ')} will stop answering. `
                   : 'It will stop. '}
-                Its data stays, and you can switch it on again.
+                Its data stays, and you can turn it on again.
               </p>
               <div className="mt-3.5 flex gap-2">
                 <Button type="button" onClick={() => move(false)}>
-                  Switch off
+                  Turn off
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+                <Button ref={startHere} type="button" variant="outline" onClick={keep}>
                   Keep it on
                 </Button>
               </div>
@@ -145,10 +150,11 @@ function OnOff({
       }
     >
       <Switch
+        ref={opener}
         aria-label={`${name} on`}
         checked={on}
         disabled={busy || m.structural}
-        onCheckedChange={(v) => (v ? move(true) : setAsking(true))}
+        onCheckedChange={(v) => (v ? move(true) : ask())}
       />
     </Setting>
   )
@@ -156,7 +162,7 @@ function OnOff({
 
 const OPEN = [
   { value: 'home', label: 'At home only' },
-  { value: 'all', label: 'From anywhere' },
+  { value: 'all', label: 'Anyone' },
 ] as const
 
 function Web({
@@ -173,6 +179,7 @@ function Web({
   const site = useSite()
   const after = webLabelAfter(w)
   const [text, setText] = useState(after)
+  const address = useAction()
   const { run, busy, error } = useAction()
   const [open, showOpen] = useShown<'home' | 'all'>(
     webPublicAfter(w) ? 'all' : 'home',
@@ -185,14 +192,17 @@ function Web({
   const typed = text.trim().toLowerCase()
   const wrong =
     typed === '' || typed === after ? null : hostnameError(site, `${typed}.${site.baseDomain}`, [])
-  const write = (patch: { label?: string | null; public?: boolean | null }) =>
-    run(async () => {
+  const write = (by: typeof run, patch: { label?: string | null; public?: boolean | null }) =>
+    by(async () => {
       const r = await setModuleWebFn({ data: { id, name: w.name, ...patch } })
       onMoved()
       return r
     })
   const save = () => {
-    if (typed !== after && wrong === null) write({ label: typed === '' ? null : typed })
+    if (typed === after || wrong !== null || address.busy) return
+    // Emptied, it is the name it came with, which it may have already.
+    if (typed === '' && w.desired.label === null) return setText(after)
+    write(address.run, { label: typed === '' ? null : typed })
   }
   const of = only ? '' : ` of ${w.name}`
   const moved = w.desired.label !== null || w.desired.public !== null
@@ -200,7 +210,7 @@ function Web({
     <>
       <Setting
         name={<label htmlFor={input}>{`Address${of}`}</label>}
-        below={<Refused says={wrong} />}
+        below={<Refused says={wrong ?? address.error} />}
         help={
           after !== w.label
             ? `Now ${w.hostname}. It moves when you apply.`
@@ -214,16 +224,24 @@ function Web({
             id={input}
             className="w-[13rem] min-w-0"
             value={text}
-            disabled={busy}
+            readOnly={address.busy}
+            aria-invalid={wrong !== null || address.error !== null}
             spellCheck={false}
             autoCapitalize="off"
             onChange={(e) => setText(e.target.value)}
             onBlur={save}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Enter') save()
+              if (e.key === 'Escape' && typed !== after) {
+                e.preventDefault()
+                setText(after)
+                address.clear()
+              }
             }}
           />
-          <span className="min-w-0 truncate text-muted-foreground">.{site.baseDomain}</span>
+          <span className="min-w-0 truncate text-muted-foreground">
+            {address.busy ? 'Saving…' : `.${site.baseDomain}`}
+          </span>
         </span>
       </Setting>
       <Setting
@@ -235,8 +253,8 @@ function Web({
                 type="button"
                 variant="link"
                 className="mt-1 font-normal"
-                disabled={busy}
-                onClick={() => write({ label: null, public: null })}
+                disabled={busy || address.busy}
+                onClick={() => write(run, { label: null, public: null })}
               >
                 Back to how it came
               </Button>
@@ -257,7 +275,7 @@ function Web({
           options={[...OPEN]}
           onChange={(v) => {
             showOpen(v)
-            write({ public: v === 'all' })
+            write(run, { public: v === 'all' })
           }}
         />
       </Setting>

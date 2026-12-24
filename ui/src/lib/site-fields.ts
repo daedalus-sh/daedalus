@@ -20,10 +20,10 @@ const OCTET = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 /** A dotted quad. */
 export function ipv4Error(value: string): string | null {
   const v = value.trim()
-  if (v === '') return 'an address is required.'
+  if (v === '') return 'Put an address here.'
   const parts = v.split('.')
   if (parts.length !== 4 || !parts.every((p) => OCTET.test(p))) {
-    return 'not an IPv4 address — four numbers 0–255, dotted.'
+    return 'That is not an address: four numbers from 0 to 255, with dots between.'
   }
   return null
 }
@@ -34,10 +34,10 @@ const LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i
 /** Hostname-shaped: labels joined by dots, 253 characters at most. */
 export function hostnameShapeError(value: string): string | null {
   const v = value.trim()
-  if (v === '') return 'a hostname is required.'
-  if (v.length > 253) return 'too long for a hostname.'
+  if (v === '') return 'Put a name here.'
+  if (v.length > 253) return 'That is too long.'
   if (!v.split('.').every((l) => l.length > 0 && l.length <= 63 && LABEL.test(l))) {
-    return 'not hostname-shaped — labels of letters, digits and inner hyphens, joined by dots.'
+    return 'Only letters, digits and hyphens, with dots between the parts.'
   }
   return null
 }
@@ -54,10 +54,10 @@ export function controlPlaneLabelError(
   reserved: ReservedLabels = {},
 ): string | null {
   const v = value.trim()
-  if (v === '') return 'a name is required.'
-  if (v.length > 63) return '63 characters at most.'
+  if (v === '') return 'Put a name here.'
+  if (v.length > 63) return '63 letters at most.'
   if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(v)) {
-    return 'lower-case letters, digits and inner hyphens — it is one part of a hostname.'
+    return 'Only lowercase letters, digits and hyphens between them.'
   }
   const why = Object.hasOwn(reserved, v) ? reserved[v] : undefined
   if (why) return `${v} ${why} Pick another name.`
@@ -67,9 +67,9 @@ export function controlPlaneLabelError(
 /** dnsmasq's lease syntax: a number with an optional unit, or `infinite`. */
 export function leaseTimeError(value: string): string | null {
   const v = value.trim()
-  if (v === '') return 'a lease time is required.'
+  if (v === '') return 'Put a time here.'
   if (!/^\d+[smhdw]?$/.test(v) && v !== 'infinite') {
-    return 'dnsmasq wants a number with an optional s/m/h/d/w unit, or `infinite`.'
+    return 'A number and s, m, h, d or w after it, as in 24h. Or infinite.'
   }
   return null
 }
@@ -78,28 +78,30 @@ export function leaseTimeError(value: string): string | null {
 export function interfaceError(value: string): string | null {
   const v = value.trim()
   if (v === '') return null // null in the document: "let the kernel pick"
-  if (v.length > 15 || /[\s/]/.test(v)) return 'not an interface name — 15 characters at most.'
+  if (v.length > 15 || /[\s/]/.test(v))
+    return 'That is not the name of a network card: 15 letters at most, no spaces.'
   return null
 }
 
 /** An address, loosely: something@something. */
 export function mailAddressError(value: string): string | null {
   const v = value.trim()
-  if (v === '') return 'an address is required.'
+  if (v === '') return 'Put an address here.'
   const at = v.indexOf('@')
-  if (at < 1 || at === v.length - 1 || /\s/.test(v)) return 'not a mail address.'
+  if (at < 1 || at === v.length - 1 || /\s/.test(v)) return 'That is not a mail address.'
   return null
 }
 
 /** Pi-hole upstreams: an IPv4 or IPv6 address, each optionally `#port`. */
 export function upstreamsError(list: readonly string[]): string | null {
-  if (list.length === 0) return 'at least one upstream, or the box cannot resolve anything.'
+  if (list.length === 0) return 'Keep at least one, or no name can be looked up.'
   for (const raw of list) {
     const [addr, port, ...rest] = raw.split('#')
-    if (rest.length > 0 || addr === undefined || addr === '') return `"${raw}" is not an upstream.`
-    if (port !== undefined && !/^\d{1,5}$/.test(port)) return `"${raw}": the port is not a number.`
+    if (rest.length > 0 || addr === undefined || addr === '') return `${raw} is not an address.`
+    if (port !== undefined && !/^\d{1,5}$/.test(port))
+      return `${raw}: what is after # has to be a number.`
     const v6 = addr.includes(':') && /^[0-9a-f:.]+$/i.test(addr)
-    if (!v6 && ipv4Error(addr) !== null) return `"${raw}" is not an IPv4 or IPv6 address.`
+    if (!v6 && ipv4Error(addr) !== null) return `${raw} is not an address.`
   }
   return null
 }

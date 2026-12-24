@@ -8,6 +8,7 @@ import {
   stateOf,
 } from '../../lib/modules/catalog'
 import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../lib/operation-types'
+import { errorText } from '../../lib/redact'
 import { fetchSetupSteps } from '../../server/catalog'
 import { setModuleEnabledFn } from '../../server/modules'
 import { OutIcon } from '../out-icon'
@@ -82,16 +83,25 @@ function Entry({
   const needs = steps?.needs ?? entry.needs
   const setup = steps?.setup ?? entry.setup
 
-  const turn = () =>
+  const [turning, setTurning] = useState('')
+  const turn = () => {
+    setTurning(pending ? 'Leaving it…' : next ? 'Adding…' : 'Removing…')
     run(async () => {
       if (!pkg) return setModuleEnabledFn({ data: { id, enabled: next } })
       const d = packageDiff(id, catalog, switches, next)
-      for (const [m, on] of Object.entries(d?.changes ?? {})) {
-        const answer = await setModuleEnabledFn({ data: { id: m, enabled: on } })
-        if (!answer.ok) return answer
+      const all = Object.entries(d?.changes ?? {})
+      for (const [i, [m, on]] of all.entries()) {
+        const answer = await setModuleEnabledFn({ data: { id: m, enabled: on } }).catch(
+          (e: unknown) => ({ ok: false as const, reason: errorText(e) }),
+        )
+        if (!answer.ok) {
+          const first = i === 0 ? '' : `Only ${String(i)} of ${String(all.length)} went through. `
+          return { ok: false as const, reason: first + answer.reason }
+        }
       }
       return { ok: true as const }
     })
+  }
 
   return (
     <SidePanel
@@ -122,7 +132,7 @@ function Entry({
               disabled={refused || busy}
               onClick={turn}
             >
-              {pending ? 'Leave it as it is' : next ? 'Add it' : 'Remove it'}
+              {busy ? turning : pending ? 'Leave it as it is' : next ? 'Add it' : 'Remove it'}
             </Button>
             <span className="min-w-0 flex-1 text-muted-foreground text-ui">
               {error !== null ? (

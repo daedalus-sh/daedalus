@@ -53,8 +53,8 @@ describe('appNameError', () => {
   })
 
   it('rejects empty input with the picker prompt', () => {
-    expect(appNameError('')).toBe('pick a repository first.')
-    expect(appNameError('   ')).toBe('pick a repository first.')
+    expect(appNameError('')).toBe('Pick a repository first.')
+    expect(appNameError('   ')).toBe('Pick a repository first.')
   })
 
   it('rejects a taken name, case-insensitively', () => {
@@ -62,10 +62,10 @@ describe('appNameError', () => {
   })
 
   it('rejects anything that is not a DNS label', () => {
-    expect(appNameError('a_b')).toContain('lowercase letters, digits and inner hyphens')
-    expect(appNameError('-a')).toContain('lowercase letters, digits and inner hyphens')
-    expect(appNameError('a-')).toContain('lowercase letters, digits and inner hyphens')
-    expect(appNameError('a.b')).toContain('lowercase letters, digits and inner hyphens')
+    expect(appNameError('a_b')).toContain('lowercase letters, digits and hyphens')
+    expect(appNameError('-a')).toContain('lowercase letters, digits and hyphens')
+    expect(appNameError('a-')).toContain('lowercase letters, digits and hyphens')
+    expect(appNameError('a.b')).toContain('lowercase letters, digits and hyphens')
   })
 
   it('caps the length so app-<name> fits a 63-char DNS label', () => {
@@ -86,7 +86,7 @@ describe('hostnameError', () => {
 
   it('rejects a taken hostname', () => {
     const h = `films.${BASE_DOMAIN}`
-    expect(hostnameError(SITE, h, [h])).toContain('already published')
+    expect(hostnameError(SITE, h, [h])).toContain('already used')
   })
 
   it('rejects foreign domains', () => {
@@ -101,8 +101,8 @@ describe('hostnameError', () => {
     expect(hostnameError(SITE, `.${BASE_DOMAIN}`)).toContain('needs a name in front')
   })
 
-  it('rejects a second level — the wildcard cert matches one label', () => {
-    expect(hostnameError(SITE, `a.b.${BASE_DOMAIN}`)).toContain('only one level')
+  it('rejects a second level: the certificate covers one name', () => {
+    expect(hostnameError(SITE, `a.b.${BASE_DOMAIN}`)).toContain('Only one name in front')
   })
 
   it('rejects bad label characters', () => {

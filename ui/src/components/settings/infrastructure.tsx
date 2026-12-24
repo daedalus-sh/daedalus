@@ -14,6 +14,7 @@ import { ServiceSettingsButton } from '../service-settings'
 import { EMPTY } from '../tokens'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { startHere, useArmedKey, useOpener } from '../use-armed'
 import { Dot, Facts, Section } from '../viz'
 import { CannotStop, nameOf, Others, otherModules } from './other-modules'
 
@@ -180,14 +181,18 @@ function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
   )
 }
 
+/** Long enough to read what stops with it. */
+const QUESTION_MS = 60_000
+
 function JobPanel({
   onClose,
   onStep,
   ...of
 }: Of & { onClose: () => void; onStep: (by: 1 | -1) => void }) {
   const j = useJob(of)
-  const [asked, setAsked] = useState<boolean | null>(null)
-  const { run, busy, error } = useAction()
+  const [asked, ask, leave] = useArmedKey<boolean>(QUESTION_MS)
+  const opener = useOpener(asked !== null, true)
+  const { run, busy, error, clear } = useAction()
   const [name, does] = jobOf(of.job)
   const { found } = j
   const p = found === null || asked === null ? null : switchPreview(found.provider, asked)
@@ -206,7 +211,9 @@ function JobPanel({
         />
       }
       state={
-        found === null ? 'Nobody does it' : `${found.provider.name}, ${j.running ? 'on' : 'off'}`
+        found === null
+          ? 'Nobody does it'
+          : `${found.provider.name}, ${j.running ? 'on' : 'off'}${j.desired === j.running ? '' : j.desired ? ', on after Apply' : ', off after Apply'}`
       }
       onClose={onClose}
       onStep={onStep}
@@ -217,22 +224,39 @@ function JobPanel({
               disabled={p.refused || busy}
               onClick={() =>
                 run(async () => {
-                  await setModuleEnabledFn({ data: { id: found.id, enabled: asked === true } })
-                  setAsked(null)
+                  const r = await setModuleEnabledFn({
+                    data: { id: found.id, enabled: asked === true },
+                  })
+                  if (r.ok) leave()
+                  return r
                 })
               }
             >
-              {asked === true ? 'Turn on with the next Apply' : 'Turn off with the next Apply'}
+              {asked === true
+                ? busy
+                  ? 'Turning on…'
+                  : 'Turn on'
+                : busy
+                  ? 'Turning off…'
+                  : 'Turn off'}
             </Button>
-            <Button variant="outline" disabled={busy} onClick={() => setAsked(null)}>
+            <Button
+              ref={startHere}
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                clear()
+                leave()
+              }}
+            >
               Cancel
             </Button>
           </>
         ) : (
           <>
             {j.may && (
-              <Button variant="outline" onClick={() => setAsked(!j.desired)}>
-                {j.desired ? 'Turn off…' : 'Turn on…'}
+              <Button ref={opener} variant="outline" onClick={() => ask(!j.desired)}>
+                {j.desired ? 'Turn off' : 'Turn on'}
               </Button>
             )}
             <ServiceSettingsButton ids={[found.id]} label="Its settings" />
@@ -271,7 +295,11 @@ function JobPanel({
           )}
         </>
       )}
-      {error !== null && <p className="m-0 text-danger-ink text-ui">{error}</p>}
+      {error !== null && (
+        <p role="alert" className="m-0 text-danger-ink text-ui">
+          {error}
+        </p>
+      )}
     </SidePanel>
   )
 }

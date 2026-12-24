@@ -49,10 +49,14 @@ function Days({ first }: { first: Activity }) {
   }
   const earlier = () => {
     if (next === null) return
-    run(async () => {
-      const more = await fetchActivity({ data: { limit: MANY, before: next } })
-      set({ events: [...events, ...more.events], next: more.next })
-    })
+    run(
+      async () => {
+        const more = await fetchActivity({ data: { limit: MANY, before: next } })
+        set({ events: [...events, ...more.events], next: more.next })
+        // Nothing changed: reading the page again would fold the older ones away.
+      },
+      { invalidate: false },
+    )
   }
   return (
     <div className="flex flex-col gap-11">

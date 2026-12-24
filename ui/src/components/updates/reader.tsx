@@ -234,7 +234,11 @@ export function PinReader({
           </div>
         </section>
       )}
-      {refusal !== null && <p className="m-0 text-body text-danger-ink">{refusal}</p>}
+      {refusal !== null && (
+        <p role="alert" className="m-0 text-body text-danger-ink">
+          {refusal}
+        </p>
+      )}
 
       <PinNotes p={p} of={{ notes, error, again }} to={same ? null : to} />
       <Exact p={p} />

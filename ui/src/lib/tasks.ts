@@ -27,10 +27,10 @@ const TASK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 /** An operator-facing reason the id is unusable, or null. */
 export function taskIdError(id: string, taken: readonly string[] = []): string | null {
   const t = id.trim().toLowerCase()
-  if (t === '') return 'pick an id first.'
-  if (taken.includes(t)) return `${t} is already a task on this app.`
+  if (t === '') return 'Give it a name first.'
+  if (taken.includes(t)) return `${t} is already a task of this app.`
   if (!TASK_ID.test(t)) {
-    return 'may use lowercase letters, digits and inner hyphens only, up to 40 characters. It becomes part of a systemd unit name that root starts on a timer, which is why the charset is this narrow.'
+    return 'Only lowercase letters, digits and hyphens, 40 at most.'
   }
   return null
 }
@@ -69,10 +69,10 @@ function isShorthandSchedule(v: string): boolean {
 export function taskScheduleError(schedule: string): string | null {
   const s = schedule.trim()
   if (s === '') {
-    return 'pick a schedule first: a concrete systemd OnCalendar, e.g. “*-*-* 04:23:00”.'
+    return 'Say when first, as in “*-*-* 04:23:00”.'
   }
   if (isShorthandSchedule(s)) {
-    return `“${s}” is a systemd shorthand, which fires exactly on the hour — the minute myspeed’s speedtest takes house-wide DNS down for a couple of minutes, where a starved run can still report success. Write a concrete OnCalendar whose minute is not :00, or use a preset.`
+    return `“${s}” runs exactly on the hour, when much else does too. Write a time with other minutes, as in “*-*-* 04:23:00”, or pick a ready one.`
   }
   return null
 }
@@ -86,11 +86,11 @@ export function taskScheduleError(schedule: string): string | null {
  */
 export function taskCommandError(command: readonly string[]): string | null {
   if (command.length === 0) {
-    return 'give it something to run: the argv, one argument per box, e.g. node · scripts/digest.mjs.'
+    return 'Say what to run, one word in each box, as in node and scripts/digest.mjs.'
   }
   const blank = command.findIndex((a) => a.trim() === '')
   if (blank !== -1) {
-    return `argument ${String(blank + 1)} is empty — every argument is passed through verbatim, so an empty one is an empty string the program receives, not a space.`
+    return `Box ${String(blank + 1)} is empty. Fill it in or take it away.`
   }
   return null
 }
@@ -98,7 +98,7 @@ export function taskCommandError(command: readonly string[]): string | null {
 /** An operator-facing reason the timeout is unusable, or null. */
 export function taskTimeoutError(seconds: number): string | null {
   if (!Number.isInteger(seconds) || seconds <= 0) {
-    return 'must be a whole number of seconds above zero. It becomes TimeoutStartSec on the generated unit, where 0 means no timeout at all and a hung run would hold the unit active forever.'
+    return 'A whole number of seconds above zero.'
   }
   return null
 }

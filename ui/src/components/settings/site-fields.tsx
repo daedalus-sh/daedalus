@@ -75,7 +75,7 @@ function Control({
     <Field invalid={error !== null} className="w-full min-w-0 max-w-full items-start gap-1">
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         {children}
-        {saving && <span className={ASIDE}>Saving</span>}
+        {saving && <span className={ASIDE}>Saving…</span>}
       </div>
       <Provenance edit={edit} field={field} say={say} />
       {error !== null && <FieldError className="max-w-[24rem] text-note">{error}</FieldError>}
@@ -128,7 +128,7 @@ function TextInner({
   const commit = () => {
     // A rejected value stays in the box rather than being saved or silently
     // reverted — the operator can see what they typed and fix it.
-    if (local !== null) return
+    if (local !== null || saving) return
     const v = draft.trim()
     if (v === value) return
     save({ [field]: nullable === true && v === '' ? null : v })
@@ -143,7 +143,7 @@ function TextInner({
     onChange: (e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
     onBlur: commit,
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') e.currentTarget.blur()
+      if (e.key === 'Enter') commit()
       if (e.key === 'Escape' && draft !== value) {
         e.preventDefault()
         setDraft(value)

@@ -4,7 +4,7 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { Repo } from '../../lib/apps/replies'
-import { appNameError, hostnameError } from '../../lib/hostname'
+import { appNameError, fullHostname, hostnameError } from '../../lib/hostname'
 import { goFresh } from '../../lib/known'
 import { readiness } from '../../lib/readiness'
 import { defaultImage } from '../../lib/site'
@@ -91,8 +91,8 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
   const [unlinked, setUnlinked] = useState<string | null>(null)
 
   const nameErr = appNameError(name, options.taken, options.reservedLabels)
-  const hostErr = hostnameError(site, hostname)
-  const host = hostname.trim() || `${name}.${site.baseDomain}`
+  const hostErr = hostnameError(site, fullHostname(site, hostname))
+  const host = fullHostname(site, hostname) || `${name}.${site.baseDomain}`
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks once more.
   useEffect(() => {
@@ -127,7 +127,7 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
               litellm,
               prometheus,
               image: image.trim() || null,
-              hostname: hostname.trim() || null,
+              hostname: fullHostname(site, hostname) || null,
             },
           },
         }),

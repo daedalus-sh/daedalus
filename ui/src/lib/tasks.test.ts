@@ -103,9 +103,9 @@ describe('describeSchedule', () => {
 describe('taskId', () => {
   it('taskIdError names the problem instead of just refusing', () => {
     expect(taskIdError('digest')).toBeNull()
-    expect(taskIdError('')).toContain('pick an id')
+    expect(taskIdError('')).toContain('Give it a name')
     expect(taskIdError('digest', ['digest'])).toContain('already a task')
-    expect(taskIdError('With Space')).toContain('systemd unit name')
+    expect(taskIdError('With Space')).toContain('lowercase letters')
   })
 })
 
@@ -124,15 +124,15 @@ describe('taskScheduleError', () => {
       'yearly',
       'annually',
     ]) {
-      expect(taskScheduleError(s), s).toContain('fires exactly on the hour')
+      expect(taskScheduleError(s), s).toContain('exactly on the hour')
       // Case and padding are systemd's to ignore, so they cannot be a way in.
-      expect(taskScheduleError(` ${s.toUpperCase()} `), s).toContain('fires exactly on the hour')
+      expect(taskScheduleError(` ${s.toUpperCase()} `), s).toContain('exactly on the hour')
     }
   })
 
   it('asks for a schedule rather than accepting an empty one', () => {
-    expect(taskScheduleError('')).toContain('pick a schedule first')
-    expect(taskScheduleError('   ')).toContain('pick a schedule first')
+    expect(taskScheduleError('')).toContain('Say when first')
+    expect(taskScheduleError('   ')).toContain('Say when first')
   })
 
   it('accepts a concrete calendar, including one written by hand', () => {
@@ -157,15 +157,15 @@ describe('taskScheduleError', () => {
 
 describe('taskCommandError', () => {
   it('refuses an empty argv — a unit that execs nothing fails on every tick', () => {
-    expect(taskCommandError([])).toContain('give it something to run')
+    expect(taskCommandError([])).toContain('Say what to run')
   })
 
   // An empty box is an empty ARGUMENT, not whitespace that disappears: there
   // is no shell between the unit and the program.
   it('names the empty argument by position', () => {
-    expect(taskCommandError(['node', ''])).toContain('argument 2 is empty')
-    expect(taskCommandError(['', 'x'])).toContain('argument 1 is empty')
-    expect(taskCommandError(['node', '   '])).toContain('argument 2 is empty')
+    expect(taskCommandError(['node', ''])).toContain('Box 2 is empty')
+    expect(taskCommandError(['', 'x'])).toContain('Box 1 is empty')
+    expect(taskCommandError(['node', '   '])).toContain('Box 2 is empty')
   })
 
   it('accepts an argument that contains spaces — that is the point of argv', () => {

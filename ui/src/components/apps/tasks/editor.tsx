@@ -89,7 +89,7 @@ export function TaskEditor({
   const scheduleErr = taskScheduleError(schedule)
   const commandErr = taskCommandError(command)
   const timeoutErr = Number.isNaN(timeoutSec)
-    ? 'must be a number of seconds.'
+    ? 'A whole number of seconds above zero.'
     : taskTimeoutError(timeoutSec)
   const ok = idErr === null && scheduleErr === null && commandErr === null && timeoutErr === null
 
@@ -111,7 +111,7 @@ export function TaskEditor({
         <div className="grid grid-cols-2 gap-x-5 gap-y-1 max-[46rem]:grid-cols-1">
           <Field className="gap-1.5 py-2">
             <FieldLabel htmlFor={idField} className="text-note font-normal text-muted-foreground">
-              Id
+              Name
             </FieldLabel>
             <Input
               ref={initial === undefined ? startHere : undefined}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { hostnameError } from '../../lib/hostname'
+import { fullHostname, hostnameError } from '../../lib/hostname'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { type AppStage, stageExposed } from '../../lib/stage'
@@ -54,7 +54,7 @@ export function Settings({
           <Saved
             app={app.name}
             value={app.hostname ?? ''}
-            patch={(v) => ({ hostname: v.trim() === '' ? null : v.trim().toLowerCase() })}
+            patch={(v) => ({ hostname: fullHostname(site, v) || null })}
           >
             {(_, save) => (
               <TextRow
@@ -67,7 +67,9 @@ export function Settings({
                 value={app.hostname ?? ''}
                 placeholder={`${app.name}.${site.baseDomain}`}
                 disabled={readOnly}
-                wrong={(v) => hostnameError(site, v, takenHostnames, reservedLabels)}
+                wrong={(v) =>
+                  hostnameError(site, fullHostname(site, v), takenHostnames, reservedLabels)
+                }
                 onSave={save}
               />
             )}

@@ -75,3 +75,15 @@ export const leaveOnEscape = (leave: () => void) => (e: KeyPress) => {
 
 /** The one a form or a question starts on. */
 export const startHere = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+
+/** For what opens over the page without a button of its own: closed, the keyboard is where it was. */
+export function useBackTo() {
+  const [from] = useState(() => (typeof document === 'undefined' ? null : document.activeElement))
+  return (e: Event) => {
+    e.preventDefault()
+    const held = document.activeElement
+    // Another place has the keyboard already: it stays there.
+    if (held !== null && held !== document.body && held.isConnected) return
+    if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+  }
+}

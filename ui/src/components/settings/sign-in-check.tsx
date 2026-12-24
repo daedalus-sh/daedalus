@@ -31,7 +31,7 @@ export function SignInCheck({ issuer }: { issuer: string }) {
       }
     >
       <Button variant="outline" disabled={busy} onClick={ask}>
-        {busy ? 'Asking' : 'Try it'}
+        {busy ? 'Asking…' : 'Try it'}
       </Button>
     </SettingRow>
   )

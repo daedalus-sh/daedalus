@@ -171,20 +171,23 @@ export function Updated() {
               className="mt-5"
               disabled={busy}
               onClick={() =>
-                run(async () => {
-                  // Most of what happened is no update: on until one turns up.
-                  let events: Happened[] = []
-                  let from: number | null = next
-                  while (from !== null && linesOf(events).length === 0) {
-                    const more = await fetchActivity({ data: { limit: 200, before: from } })
-                    events = [...events, ...more.events]
-                    from = more.next
-                  }
-                  setOlder((o) => ({ events: [...(o?.events ?? []), ...events], next: from }))
-                })
+                run(
+                  async () => {
+                    // Most of what happened is no update: on until one turns up.
+                    let events: Happened[] = []
+                    let from: number | null = next
+                    while (from !== null && linesOf(events).length === 0) {
+                      const more = await fetchActivity({ data: { limit: 200, before: from } })
+                      events = [...events, ...more.events]
+                      from = more.next
+                    }
+                    setOlder((o) => ({ events: [...(o?.events ?? []), ...events], next: from }))
+                  },
+                  { invalidate: false },
+                )
               }
             >
-              Show earlier
+              {busy ? 'Reading…' : 'Show earlier'}
             </Button>
           )}
           {error !== null && <p className="m-0 mt-3 text-danger-ink text-ui">{error}</p>}

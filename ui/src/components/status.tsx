@@ -104,7 +104,8 @@ export function usePolledStatus<S extends HostStatus>(opts: {
               ...s,
               id: claim.id,
               state: 'failed',
-              error: 'the host started this run but it never reported: the unit journal says why.',
+              error:
+                'It was started, and nothing was heard of it since. The logs of the server say why.',
             } as S
             setClaim(null)
             setSubmitting(false)

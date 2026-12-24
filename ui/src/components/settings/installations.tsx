@@ -42,7 +42,11 @@ export function Installations({
       </ul>
       <AddAccount action={action} />
       <div aria-live="polite" className="mt-2">
-        {action.error !== null && <p className={ERROR_NOTE}>{action.error}</p>}
+        {action.error !== null && (
+          <p role="alert" className={ERROR_NOTE}>
+            {action.error}
+          </p>
+        )}
         {action.notice !== null && <p className={NOTE_SHOWN}>{action.notice}</p>}
       </div>
       {list.some((i) => i.missing.length > 0) && (
@@ -141,6 +145,7 @@ function AccountRow({
 
 /** An account to read before it has the App, by its name on GitHub. */
 function AddAccount({ action }: { action: Action }) {
+  const [adding, setAdding] = useState(false)
   const [login, setLogin] = useState('')
   const value = login.trim()
   return (
@@ -148,7 +153,8 @@ function AddAccount({ action }: { action: Action }) {
       className="mt-2 flex items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (value === '') return
+        if (action.busy || value === '') return
+        setAdding(true)
         action.run(() => trustAccountFn({ data: { login: value } }), {
           onDone: () => setLogin(''),
           notice: `${value} is read after Apply. Then install the App on it from its row.`,
@@ -164,7 +170,7 @@ function AddAccount({ action }: { action: Action }) {
         className="min-w-0 flex-1"
       />
       <Button type="submit" variant="outline" disabled={action.busy || value === ''}>
-        Read it too
+        {action.busy && adding ? 'Looking…' : 'Read it too'}
       </Button>
     </form>
   )
