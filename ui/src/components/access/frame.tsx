@@ -35,7 +35,7 @@ export function Gate({
       <img src="/icon.svg" alt="" width={72} height={72} className="mx-auto size-18" />
       <h1 className="m-0 mt-6 text-sub">{title}</h1>
       {lede !== undefined && (
-        <p className="m-0 mt-1.5 text-state text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="m-0 mt-1.5 text-balance text-state text-muted-foreground [overflow-wrap:anywhere]">
           {lede}
         </p>
       )}

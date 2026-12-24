@@ -44,56 +44,58 @@ export function General({
       <div data-place="settings/general#Identity">
         {/* A phone lists the other pages above this one. */}
         <h2 className="m-0 mb-1 hidden text-section max-rail:block">General</h2>
-        <SettingRow
-          name="Name of the server"
-          note="What your devices call it. Set when it was installed."
-        >
-          <span className="text-body">{g.hostname}</span>
-        </SettingRow>
-        <SettingRow
-          wide
-          name="Address"
-          note={
-            <>
-              Every app is one name under it. Another address moves all of them: their pages, their
-              certificate and every sign-in.
-              {zones !== null && !zones.ok && <Said>{zones.reason}</Said>}
-            </>
-          }
-        >
-          <DomainPicker edit={edit} zones={zones} />
-        </SettingRow>
-        <SettingRow
-          wide
-          name="Daedalus"
-          note={
-            <>
-              Where this page is. After a move the old address keeps working until you confirm from
-              the new one.
-              <Moved edit={edit} />
-            </>
-          }
-        >
-          <SiteText
-            edit={edit}
-            field="identity.controlPlane"
-            label="Address of Daedalus"
-            validate={(v) => controlPlaneLabelError(v, g.reservedLabels as ReservedLabels)}
-            suffix={`.${edit.desired.identity.baseDomain}`}
-          />
-        </SettingRow>
-        <SettingRow wide name="Time zone" note="A new one starts every app again.">
-          <SiteSelect
-            edit={edit}
-            field="identity.timezone"
-            label="Time zone"
-            groups={tzGroups}
-            disabled={timezones.length === 0}
-          />
-        </SettingRow>
-        <SettingRow wide name="Report a problem" note={REPORT_IS}>
-          <SaveReport end />
-        </SettingRow>
+        <div>
+          <SettingRow
+            name="Name of the server"
+            note="What your devices call it. Set when it was installed."
+          >
+            <span className="text-body">{g.hostname}</span>
+          </SettingRow>
+          <SettingRow
+            wide
+            name="Address"
+            note={
+              <>
+                Every app is one name under it. Another address moves all of them: their pages,
+                their certificate and every sign-in.
+                {zones !== null && !zones.ok && <Said>{zones.reason}</Said>}
+              </>
+            }
+          >
+            <DomainPicker edit={edit} zones={zones} />
+          </SettingRow>
+          <SettingRow
+            wide
+            name="Daedalus"
+            note={
+              <>
+                Where this page is. After a move the old address keeps working until you confirm
+                from the new one.
+                <Moved edit={edit} />
+              </>
+            }
+          >
+            <SiteText
+              edit={edit}
+              field="identity.controlPlane"
+              label="Address of Daedalus"
+              validate={(v) => controlPlaneLabelError(v, g.reservedLabels as ReservedLabels)}
+              suffix={`.${edit.desired.identity.baseDomain}`}
+            />
+          </SettingRow>
+          <SettingRow wide name="Time zone" note="A new one starts every app again.">
+            <SiteSelect
+              edit={edit}
+              field="identity.timezone"
+              label="Time zone"
+              groups={tzGroups}
+              disabled={timezones.length === 0}
+            />
+          </SettingRow>
+          <SettingRow wide name="Report a problem" note={REPORT_IS}>
+            <SaveReport end />
+          </SettingRow>
+        </div>
       </div>
       <SourceNote
         meta={settings.sources.site}

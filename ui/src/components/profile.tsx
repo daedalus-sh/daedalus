@@ -197,7 +197,7 @@ function Person({ profile: p, role }: { profile: Profile; role: keyof typeof ROL
             />
           </div>
         </div>
-        <p className="m-0 mt-4 text-ui text-muted-foreground">
+        <p className="m-0 mt-4 text-pretty text-ui text-muted-foreground">
           {locked
             ? 'This account comes from LDAP. Change it there.'
             : `${standing(p, role)} Saved when you leave a field.`}

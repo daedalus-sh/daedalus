@@ -18,14 +18,14 @@ export const MONO = 'font-mono text-ui [overflow-wrap:anywhere]'
 export const SECTIONS = 'flex flex-col gap-11'
 
 /** The sentence under a section: what the rows above it mean, or what to do. Folds behind the ⓘ. */
-export const NOTE = 'explain m-0 max-w-[72ch] text-ui text-subdued'
+export const NOTE = 'explain m-0 max-w-[72ch] text-pretty text-ui text-subdued'
 
 /**
  * NOTE's look without the `explain` marker: a state or an instruction, always
  * visible. Prose that explains folds; a result ("Saved."), a failure, a
  * warning or the one instruction a form needs does not.
  */
-export const NOTE_SHOWN = 'm-0 max-w-[72ch] text-ui text-subdued'
+export const NOTE_SHOWN = 'm-0 max-w-[72ch] text-pretty text-ui text-subdued'
 
 /** The quieter line under a value: when it was read, what it was, what it needs. */
 export const ASIDE = 'text-note text-muted-foreground'
@@ -180,7 +180,7 @@ export function ExtLink({ href, children }: { href: string; children?: ReactNode
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="text-foreground no-underline decoration-foreground/30 underline-offset-[3px] hover:text-foreground hover:underline"
+      className="relative text-foreground no-underline decoration-foreground/30 after:absolute after:-inset-x-1 after:-inset-y-3 underline-offset-[3px] hover:text-foreground hover:underline"
     >
       {children ?? href.replace(/^https?:\/\//, '')}
     </a>

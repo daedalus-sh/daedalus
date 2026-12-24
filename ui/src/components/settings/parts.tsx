@@ -103,7 +103,7 @@ export function OpenRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-semibold text-foreground">{name}</span>
         {detail !== undefined && (
-          <span className="block text-ui text-muted-foreground [overflow-wrap:anywhere]">
+          <span className="block text-pretty text-ui text-muted-foreground [overflow-wrap:anywhere]">
             {detail}
           </span>
         )}
@@ -119,7 +119,7 @@ export function Letter({ name, size = 32 }: { name: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="grid flex-none place-items-center rounded-full bg-lifted font-semibold text-foreground"
+      className="grid flex-none place-items-center rounded-full bg-foreground/10 font-semibold text-foreground"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
     >
       {name.slice(0, 1).toUpperCase()}

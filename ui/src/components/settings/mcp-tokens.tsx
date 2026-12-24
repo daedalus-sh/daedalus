@@ -41,9 +41,9 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
       title="Tokens for assistants"
       place="settings/developer#Tokens for assistants"
       aside={
-        <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+        <Button variant="outline" size="sm" aria-label="New token" onClick={() => setMaking(true)}>
           <PlusIcon />
-          New token
+          New
         </Button>
       }
     >

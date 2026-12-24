@@ -35,7 +35,7 @@ export function Developer({
         <div>
           <SettingRow
             name="Build from the copy on the server"
-            note="Every Apply uses the code of Daedalus as it lies there, saved or not, until you turn this off."
+            note="Every Apply uses the code of Daedalus as it lies there, saved or not."
           >
             <SiteSwitch
               edit={edit}
@@ -63,7 +63,7 @@ export function Developer({
 
       <McpTokens tokens={tokens} />
 
-      <div className="border-border border-t pt-2" data-place="settings/developer#Paths">
+      <div data-place="settings/developer#Paths">
         <More title="Where things are on the server">
           <Facts
             list

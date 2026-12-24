@@ -27,7 +27,7 @@ const JOBS: Record<string, [job: string, does: string]> = {
   heartbeats: ['Timed jobs', 'Notices when one did not run'],
   ingress: ['The web door', 'Leads each address to its app'],
   logs: ['Logs', 'Keeps every line that was written'],
-  monitoring: ['Measuring', 'Keeps every figure of the server'],
+  monitoring: ['Measuring', 'Keeps every figure'],
   'object-storage': ['Files of apps', 'Keeps what they are given'],
   'package-mirror': ['Packages', 'A copy of npm at home'],
   probes: ['Health', 'Asks every address if it answers'],

@@ -155,7 +155,7 @@ export function PanelPart({
   return (
     <section data-place={place} className="mt-6 first:mt-0">
       {title !== undefined && <h3 className="m-0 mb-1.5 text-body font-semibold">{title}</h3>}
-      {children}
+      <div>{children}</div>
     </section>
   )
 }
