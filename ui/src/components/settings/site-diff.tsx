@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from 'lucide-react'
 import type { SiteEdit } from '../../core/site'
 import { cn } from '../../lib/cn'
 import {
@@ -7,14 +8,6 @@ import {
   type FoldedLine,
   foldUnchanged,
 } from '../../lib/text-diff'
-import { Mono } from './shared'
-
-const SUMMARY = cn(
-  'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5',
-  'text-ui transition-colors hover:bg-raised [&::-webkit-details-marker]:hidden',
-  "before:text-note before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
-  'group-open:before:rotate-90',
-)
 
 /** Stable keys for a diff's lines: a line's text and kind, disambiguated by
     how many identical ones came before it. */
@@ -31,11 +24,8 @@ function keyed(diff: readonly FoldedLine[]): { key: string; line: FoldedLine }[]
 const SIGN: Record<DiffLine['kind'], string> = { same: ' ', add: '+', del: '−' }
 
 /**
- * What an Apply would write to site.json, as a line diff against the file as
- * committed. Collapsed by default: the changed FIELDS are in the summary and
- * on the Apply bar; the bytes are for the reader who wants to see exactly
- * what the commit will contain. Unchanged runs are folded to three lines of
- * context so the change is in view when the box opens, not below it.
+ * What an Apply would write to site.json, line by line. Folded: the Apply bar says it in words, this
+ * is for who wants to see the file.
  */
 export function SiteDiff({ edit }: { edit: SiteEdit }) {
   if (edit.changes.length === 0) return null
@@ -43,19 +33,18 @@ export function SiteDiff({ edit }: { edit: SiteEdit }) {
   const { added, removed } = diffCounts(full)
   const diff = foldUnchanged(full, 3)
   return (
-    <details className="group overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--rim)]">
-      <summary className={SUMMARY}>
-        <span className="font-semibold">Show what will be written</span>
-        <span className="text-note text-muted-foreground">
-          <Mono className="text-note">site/site.json</Mono> · {edit.changes.join(', ')} ·{' '}
-          <span className="text-foreground">+{added}</span>{' '}
-          <span className="text-danger-ink">−{removed}</span>
+    <details className="group overflow-hidden rounded-xl bg-raised">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-4 text-ui transition-colors duration-[120ms] hover:bg-lifted [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold">What Apply will write</span>
+        <span className="text-muted-foreground tabular-nums">
+          {added} {added === 1 ? 'line' : 'lines'} in, {removed} out
         </span>
-        <span className="ml-auto text-note text-muted-foreground">
-          Nothing changes on the server until you Apply
-        </span>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="ml-auto size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+        />
       </summary>
-      <pre className="m-0 max-h-80 overflow-auto border-input border-t px-4 py-2.5 font-mono text-note">
+      <pre className="fade-in m-0 max-h-80 animate-in overflow-auto border-border border-t px-4 py-2.5 font-mono text-note duration-150">
         {keyed(diff).map(({ key, line }) =>
           line.kind === 'fold' ? (
             <div key={key} className="-mx-1 flex gap-2 px-1 text-muted-foreground italic">
