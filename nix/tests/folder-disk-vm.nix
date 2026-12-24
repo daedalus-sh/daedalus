@@ -20,17 +20,22 @@ let
   inherit (pkgs) lib;
   disk = "0b1c2d3e-0000-4000-8000-000000000001";
   other = "0b1c2d3e-0000-4000-8000-000000000002";
-  inherit ((host.extendModules {
-      modules = [
-        {
-          fleet.places.metube.downloads = {
-            owner = "person:alice";
-            at = "/mnt/films/seen";
-            inherit disk;
-          };
-        }
-      ];
-    })) config;
+  inherit
+    (
+      (host.extendModules {
+        modules = [
+          {
+            fleet.places.metube.downloads = {
+              owner = "person:alice";
+              at = "/mnt/films/seen";
+              inherit disk;
+            };
+          }
+        ];
+      })
+    )
+    config
+    ;
   real = config.systemd.services.podman-metube;
   # `mkBefore` puts it first; the rest is podman's, for the real image.
   check = lib.head (lib.splitString "\n" real.preStart);
