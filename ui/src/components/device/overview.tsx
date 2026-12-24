@@ -4,6 +4,7 @@ import type { Disk, Session } from '../../host/controller/generated'
 import { cn } from '../../lib/cn'
 import type { DevicePart, DeviceTab } from '../../lib/devices'
 import { bytes, duration, num, pct, rate, release } from '../../lib/format'
+import { markOf } from '../../lib/marks'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
 import { Ago } from '../ago'
 import { Level as OverTime } from '../figure'
@@ -152,8 +153,7 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
   )
 }
 
-export const gameIcon = (id: string): string =>
-  id === 'league' ? '/icon-league-of-legends.svg' : '/icon-age-of-empires.svg'
+export const gameIcon = (id: string): string => markOf(id) ?? '/icon.svg'
 
 /** What is not free: on a Mac the used figure is of one part of the disk alone. */
 const fullness = (d: Disk): number | null =>

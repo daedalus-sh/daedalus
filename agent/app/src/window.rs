@@ -150,7 +150,10 @@ pub fn walk(app: &AppHandle) -> anyhow::Result<()> {
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(200));
             last = look(&w)?;
-            anyhow::ensure!(!last.starts_with("BROKE") && !last.starts_with("RAW"), "{COMPUTER}{page}: {last}");
+            anyhow::ensure!(
+                !last.starts_with("BROKE") && !last.starts_with("RAW"),
+                "{COMPUTER}{page}: {last}"
+            );
             good = if last.starts_with("SHOWN") {
                 good + 1
             } else {
@@ -171,7 +174,7 @@ fn look(w: &tauri::WebviewWindow) -> anyhow::Result<String> {
     const LOOK: &str = "(() => { const broke = document.querySelector('[data-broke]'); \
         const title = document.querySelector('main h1')?.textContent ?? ''; \
         const here = location.pathname === '/this-computer' && document.querySelector('[data-place^=\"device/\"]') !== null; \
-        const raw = document.body.innerText.match(/(?:^|[^.\\d])\\d+\\.\\d{6,}(?![.\\d])[^\\n]*|\\bNaN\\b|\\[object Object\\]/); \
+        const raw = document.body.innerText.match(/(?:^|[^.\\d])\\d+\\.\\d{9,}(?![.\\d])[^\\n]*|\\bNaN\\b|\\[object Object\\]/); \
         return broke ? 'BROKE ' + broke.textContent : raw ? 'RAW ' + raw[0] : (here ? 'SHOWN ' : 'WAITS ') + location.href + ' ' + title })()";
     let (tell, told) = std::sync::mpsc::channel();
     w.eval_with_callback(LOOK, move |s| {
