@@ -264,9 +264,6 @@ two paths alive. Node's removal is 1.0.
 - **`main` can always land.** It holds only finished work.
 - **Machines one at a time.** An agent release reaches one machine first.
 - **Specs first.** No phase starts before the specs it needs are approved.
-- **New features wait for Rust.** Nothing new is added to the Node
-  backend. A fix lands; a feature is written under "Held" below and built
-  once, on Rust. `.claude/rules/feature-hold.md` is the rule for agents.
 - **No exception without a name.** A change that cannot use the shared
   record or a role's interface is listed as a declared variant.
 

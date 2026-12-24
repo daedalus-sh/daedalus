@@ -79,7 +79,7 @@ checks). What a component looks like:
 ## The look
 
 The design system is
-`docs/daedalus-1.0/phases/7-one-app/design-system.md` in the config repo;
+`docs/daedalus-1.0/design-system.md` in the config repo;
 its last section, "Rules the review added", wins. In short:
 
 - **Simple and neutral.** One sheet beside one bar. No boxes with borders:

@@ -364,19 +364,32 @@ in
     # 0751 rather than 0755 on purpose. The `x` bit is all a bind mount of a
     # KNOWN path needs; without `r` nothing can enumerate the directory to
     # discover what else is in it. What that exposes is exactly the two files
-    # already world-readable — FTL.log and webserver.log, both 0644 from FTL
-    # itself. `pihole.log` is the per-query log, 0640, often gigabytes, and stays
+    # made world-readable below — FTL.log and webserver.log. `pihole.log` is the per-query log, 0640, often gigabytes, and stays
     # unreadable to everything but pihole: it is the most revealing file on the
     # machine and emphatically not something to put in Loki.
     #
     # A separate tmpfiles file rather than another `rules` line: the upstream
     # module's `d /var/log/pihole 0700` lands in 00-nixos.conf, and systemd
     # applies files in lexical order, so this one has to sort after it to win.
-    systemd.tmpfiles.settings."10-pihole-log-dir"."/var/log/pihole".z = {
-      mode = "0751";
-      user = "pihole";
-      group = "pihole";
+    systemd.tmpfiles.settings."10-pihole-log-dir" = {
+      "/var/log/pihole".z = {
+        mode = "0751";
+        user = "pihole";
+        group = "pihole";
+      };
+      # The two files themselves. logrotate makes each new one below; this
+      # opens the one that is there now.
+      "/var/log/pihole/FTL.log".z = {
+        mode = "0644";
+        user = "pihole";
+        group = "pihole";
+      };
     };
+
+    # The upstream module makes the next FTL.log 0640 after each weekly
+    # rotation, and the log then stops reaching Loki without a word.
+    # `pihole.log` has its own entry upstream and keeps 0640.
+    services.logrotate.settings.pihole-ftl.create = lib.mkForce "644 pihole pihole";
 
     # And ship it (fleet.logFiles, rendered by the logging stack). An exact
     # path, NOT a glob: `pihole.log` sits beside it, and a `*.log` match would

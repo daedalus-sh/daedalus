@@ -4,7 +4,7 @@
 //!
 //! What it decides is what Node decides (server/providers.ts and
 //! host/providers/lifecycle.ts), in the same order and in the same words:
-//! the write turns (docs/daedalus-1.0/phases/6-rust/check-write-turns.sh)
+//! the write turns (docs/daedalus-1.0/history/6-rust/check-write-turns.sh)
 //! hold the two to that. What the registry checks at delivery (a
 //! connection, a capability for residency) stays the registry's.
 use super::decisions::{keep_lifecycle, Step};

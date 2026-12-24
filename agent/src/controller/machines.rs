@@ -7,7 +7,7 @@
 //! core/nodes.ts `sendNodeCommand`) and no more: whether the machine is
 //! approved, connected and speaks the verb is the registry's to refuse at
 //! delivery (link/registry.rs), as it is under Node. The write turns
-//! (docs/daedalus-1.0/phases/6-rust/check-write-turns.sh) hold the two to
+//! (docs/daedalus-1.0/history/6-rust/check-write-turns.sh) hold the two to
 //! the same requests.
 use super::decisions::Step;
 use crate::{

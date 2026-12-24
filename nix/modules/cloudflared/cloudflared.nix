@@ -219,6 +219,8 @@ in
         ExecStart = "${routeSyncScript}/bin/cloudflared-route-sync";
         Restart = "on-failure";
         RestartSec = "2s";
+        # A name somebody else made (route-sync.sh). Trying again cannot help.
+        RestartPreventExitStatus = 3;
       };
     };
   };

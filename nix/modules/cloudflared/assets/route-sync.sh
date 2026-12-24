@@ -45,6 +45,11 @@ api() {
   printf '%s' "$body"
 }
 
+# A name that points somewhere else and does not carry our mark was made by
+# a person, or by another service (GitHub Pages, Vercel). It is left alone
+# and the run fails at the end, so the clash is seen and nothing is lost.
+CLASHES=0
+
 # 1. Upsert declared hostnames
 while IFS= read -r HOST; do
   [ -z "$HOST" ] && continue
@@ -66,6 +71,9 @@ while IFS= read -r HOST; do
     if [ "$CONTENT" = "$TARGET" ] && [ "$PROXIED" = "true" ] \
        && [ "$COMMENT" = "$MANAGED_COMMENT" ]; then
       echo "[ok]     $HOST -> $TARGET"
+    elif [ "$CONTENT" != "$TARGET" ] && [ "$COMMENT" != "$MANAGED_COMMENT" ]; then
+      echo "[clash]  $HOST already points to $CONTENT, and this server did not make that record. Remove it in Cloudflare, or give the app another name." >&2
+      CLASHES=$((CLASHES + 1))
     else
       echo "[patch]  $HOST  $CONTENT (proxied=$PROXIED, comment=\"$COMMENT\") -> $TARGET (proxied=true, marked)"
       api PATCH "/zones/$ZONE_ID/dns_records/$RID" \
@@ -76,9 +84,16 @@ while IFS= read -r HOST; do
   fi
 done <<<"$HOSTS"
 
-# 2. Sweep orphan managed records (default page size 100 is fine for
-# a personal zone; add pagination if it ever exceeds that).
-ALL=$(api GET "/zones/$ZONE_ID/dns_records?type=CNAME&per_page=100")
+# 2. Sweep orphan managed records, over every page of the zone. All pages are
+# read before anything is deleted, because a deletion moves the later ones.
+ALL='[]'
+PAGE=1
+while :; do
+  BODY=$(api GET "/zones/$ZONE_ID/dns_records?type=CNAME&per_page=100&page=$PAGE")
+  ALL=$(jq -c --argjson all "$ALL" '$all + [.result[] | {id, name, content}]' <<<"$BODY")
+  [ "$PAGE" -ge "$(jq '.result_info.total_pages // 1' <<<"$BODY")" ] && break
+  PAGE=$((PAGE + 1))
+done
 
 # Ownership signal = the record points at OUR tunnel; the comment is
 # cosmetic (a comment-string rename must not strand orphans).
@@ -89,4 +104,7 @@ while IFS=$'\t' read -r RID NAME; do
     api DELETE "/zones/$ZONE_ID/dns_records/$RID" >/dev/null
   fi
 done < <(echo "$ALL" | jq -r --arg t "$TARGET" \
-  '.result | map(select(.content == $t)) | .[] | .id + "\t" + .name')
+  'map(select(.content == $t)) | .[] | .id + "\t" + .name')
+
+# 3 is the one exit the unit does not try again: a person has to act.
+[ "$CLASHES" -eq 0 ] || exit 3

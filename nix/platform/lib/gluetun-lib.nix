@@ -182,6 +182,11 @@ rec {
         owner = config.fleet.operator.user;
       };
 
+      # The exporter is a Go program that handles no signal, and it is process
+      # 1 in its container: an ordinary stop ends it with 2.
+      systemd.services."podman-${exporterName}".serviceConfig.SuccessExitStatus =
+        lib.mkForce "1 2 137 143";
+
       # Key expiry kills the tunnel silently (gluetun is fail-closed:
       # egress stops, nothing leaks).
       systemd.services."${reminderPrefix}-wg-expiry-reminder" = {

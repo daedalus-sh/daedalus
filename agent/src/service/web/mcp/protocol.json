@@ -13,7 +13,7 @@
    "headers": {
     "content-type": "application/json"
    },
-   "body": "{\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":1}"
+   "body": "{\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":1}"
   }
  },
  {
@@ -30,7 +30,7 @@
    "headers": {
     "content-type": "application/json"
    },
-   "body": "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":\"one\"}"
+   "body": "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":\"one\"}"
   }
  },
  {
@@ -47,7 +47,7 @@
    "headers": {
     "content-type": "application/json"
    },
-   "body": "{\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":0}"
+   "body": "{\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":0}"
   }
  },
  {
@@ -64,7 +64,7 @@
    "headers": {
     "content-type": "application/json"
    },
-   "body": "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":9}"
+   "body": "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":false},\"resources\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"daedalus\",\"version\":\"1\"},\"instructions\":\"The control plane for this NixOS box: its app registry, builds, deploys, image pins and the site document a rebuild reads. Read the `daedalus://docs/architecture` resource before using a write tool. Write tools go through the same root verbs and the same guards as the buttons in the web UI, so they can do nothing the UI cannot.\"},\"jsonrpc\":\"2.0\",\"id\":9}"
   }
  },
  {
