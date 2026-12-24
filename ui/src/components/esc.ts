@@ -1,0 +1,22 @@
+import { useEffect, useRef } from 'react'
+
+/**
+ * Esc for what a page has open or chosen. The frame's own Esc goes a page up, so this one takes the
+ * key first; a panel, a menu or a field that is open is before both.
+ */
+export function useEsc(on: boolean, act: () => void) {
+  const now = useRef(act)
+  now.current = act
+  useEffect(() => {
+    if (!on) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.target instanceof Element && e.target.closest('input,textarea,[role=dialog]')) return
+      if (document.querySelector('[role=dialog],[role=menu],[role=listbox]')) return
+      e.preventDefault()
+      now.current()
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [on])
+}
