@@ -323,7 +323,10 @@ in
     # Static rules that don't fit the Host->port shape. Each stack reads
     # its own asset and contributes here (e.g. app-db's TCP/SNI route
     # lives in modules/app-db/).
-    fleet.traefikRawRules."tls-opts.yml" = builtins.readFile ./assets/tls-opts.yml;
+    # With no certificate for its names, a strict proxy would refuse every one.
+    fleet.traefikRawRules."tls-opts.yml" =
+      lib.replaceStrings [ "sniStrict: true" ] [ "sniStrict: ${lib.boolToString acme}" ]
+        (builtins.readFile ./assets/tls-opts.yml);
 
     # The API on :8080, for the readers named in apiReaders only. It used to
     # be `--api.insecure`, which served it to every member of every bridge

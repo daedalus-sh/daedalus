@@ -75,7 +75,7 @@ pub fn run(flags: &Flags) -> Done {
     let owner = format!("{}:users", begun.answers.owner);
     run_quiet(Command::new("chown").args(["-R", &owner, nixos::FOLDER]))?;
     step("Starting Daedalus");
-    wait_for_the_page()?;
+    wait_for_the_page(begun.answers.address)?;
     hand_over(&begun, &recovery)
 }
 
@@ -393,7 +393,7 @@ fn nix(program: &str) -> Command {
     let mut nix = Command::new(program);
     nix.env(
         "NIX_CONFIG",
-        "extra-experimental-features = nix-command flakes",
+        "extra-experimental-features = nix-command flakes\nwarn-dirty = false",
     );
     nix
 }
@@ -404,7 +404,7 @@ fn commit() -> Done {
         run_quiet(git().args(["init", "--quiet", "--initial-branch=main"]))?;
     }
     run_quiet(git().args(["add", "--all"]))?;
-    run_shown(nix("nix").args(["flake", "lock", nixos::FOLDER]))?;
+    run_quiet(nix("nix").args(["flake", "lock", nixos::FOLDER]))?;
     run_quiet(git().args(["add", "--all"]))?;
     if run_quiet(git().args(["status", "--porcelain"]))?.is_empty() {
         return Ok(());
@@ -421,10 +421,14 @@ fn build(name: &str) -> Done<PathBuf> {
     fs::canonicalize(Path::new(STATE).join("result")).map_err(|e| format!("The build: {e}"))
 }
 
+fn is_running(system: &Path) -> bool {
+    fs::canonicalize("/run/current-system").is_ok_and(|now| now == system)
+}
+
 /// Whether the new system runs now. What cannot change under a running system
 /// (its kernel, say) waits for a restart; the system itself says which.
 fn activate(system: &Path, name: &str) -> Done<bool> {
-    if fs::canonicalize("/run/current-system").ok().as_deref() == Some(system) {
+    if is_running(system) {
         return Ok(true);
     }
     let guard = Command::new(system.join("sw/bin/fleet-switch-guard"))
@@ -442,24 +446,29 @@ fn activate(system: &Path, name: &str) -> Done<bool> {
     } else {
         "Putting it in place"
     });
-    run_shown(nix("nixos-rebuild").args([
+    let done = run_shown(nix("nixos-rebuild").args([
         if now { "switch" } else { "boot" },
         "--flake",
         &format!("{}#{name}", nixos::FOLDER),
-    ]))?;
-    Ok(now)
+    ]));
+    // A switch also fails for one service that did not start. The new system
+    // runs all the same, and the next step waits for what matters.
+    if now && is_running(system) {
+        return Ok(true);
+    }
+    done.map(|()| now)
 }
 
-fn wait_for_the_page() -> Done {
+fn wait_for_the_page(address: Ipv4Addr) -> Done {
     let since = Instant::now();
+    let host = format!("{}.{}", daedalus_init::PAGE, daedalus_init::HOME);
+    let page = format!("https://{host}/access/setup");
+    let here = format!("{host}:443:{address}");
     loop {
-        let up = Command::new("systemctl")
-            .args([
-                "is-active",
-                "--quiet",
-                "daedalus-controller",
-                "podman-traefik",
-            ])
+        // Its certificate is the machine's own until it has a domain.
+        let up = Command::new("curl")
+            .args(["--silent", "--fail", "--insecure", "--max-time", "5"])
+            .args(["--output", "/dev/null", "--resolve", &here, &page])
             .status()
             .is_ok_and(|s| s.success());
         if up {

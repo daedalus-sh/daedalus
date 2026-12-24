@@ -6,6 +6,7 @@
   rustPlatform,
   makeWrapper,
   age,
+  curl,
   git,
   iproute2,
   sops,
@@ -40,6 +41,7 @@ rustPlatform.buildRustPackage {
     wrapProgram $out/bin/daedalus-init --prefix PATH : ${
       lib.makeBinPath [
         age
+        curl
         git
         iproute2
         sops

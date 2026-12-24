@@ -21,6 +21,9 @@ pub type Files = BTreeMap<String, String>;
 /// the site's domain goes until the owner has one.
 pub const HOME: &str = "home.arpa";
 
+/// Where the control plane answers, in front of the domain.
+pub const PAGE: &str = "daedalus-app";
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Answers {
@@ -105,6 +108,7 @@ pub fn site(answers: &Answers, modules: &[&str]) -> Result<Files, String> {
         "identity": {
             "hostname": answers.name,
             "baseDomain": HOME,
+            "controlPlane": PAGE,
             "timezone": answers.timezone,
             "owner": "",
             "operator": {"user": answers.owner, "group": "users"},

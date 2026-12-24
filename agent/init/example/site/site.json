@@ -1,7 +1,6 @@
 {
   "identity": {
     "baseDomain": "example.org",
-    "controlPlane": "daedalus-app",
     "controlPlanePrevious": null,
     "owner": "alice"
   },
