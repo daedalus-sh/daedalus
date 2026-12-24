@@ -35,7 +35,7 @@
 //! and closes the quiet window, as it does for a run that was killed.
 use super::nixos_runner::{Mode, Nixos};
 use anyhow::{bail, Context, Result};
-use daedalus_core::plan::{Observed, Probe, Runner};
+use daedalus_plan::document::{Observed, Probe, Runner};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::File;

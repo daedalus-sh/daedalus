@@ -15,8 +15,8 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "app", "core", "queries", "controller-core", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy"]
-default-members = [".", "core", "queries", "controller-core", "edge-protocol", "updates"]
+members = [".", "app", "core", "plan", "queries", "controller-core", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy"]
+default-members = [".", "core", "plan", "queries", "controller-core", "edge-protocol", "updates"]
 
 [lib]
 name = "daedalus_agent"
@@ -64,6 +64,8 @@ jpeg-encoder = { version = "0.6", optional = true }
 base64 = "0.22"
 # The key, the link, the tunnel, the envelope: core/src/lib.rs.
 daedalus-core = { path = "core" }
+# A machine's plan, the resolver that writes it and what carries it out.
+daedalus-plan = { path = "plan" }
 anyhow = "1"
 ed25519-dalek = { version = "2", features = ["std", "rand_core"] }
 rand_core = { version = "0.6", features = ["getrandom"] }

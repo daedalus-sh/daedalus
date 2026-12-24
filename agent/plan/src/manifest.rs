@@ -1,7 +1,43 @@
-//! Independent portable reader of the versioned field and setting vocabulary.
-//! Deliberately no Nix evaluation or access to host configuration.
-use anyhow::{bail, ensure, Result};
+//! The reader of `module.json`: its fields and their meaning are the
+//! schema's (nix/lib/manifest/schema.json), and every refusal names the module
+//! and the field. Nix has its own reader, because NixOS needs a module's
+//! options before there is a site to resolve; one list of cases
+//! (nix/tests/manifest-refusals.json) holds the two to the same refusals.
 use serde_json::{json, Value};
+
+type Result<T> = std::result::Result<T, String>;
+
+macro_rules! bail {
+    ($($at:tt)+) => {
+        return Err(refusal(&format!($($at)+), "is not valid"))
+    };
+}
+macro_rules! ensure {
+    ($ok:expr, $($at:tt)+) => {
+        if !$ok {
+            bail!($($at)+);
+        }
+    };
+}
+
+fn refusal(path: &str, why: &str) -> String {
+    match path.strip_prefix("root.") {
+        Some(field) => format!("{field} {why}"),
+        None => format!("module.json {why}"),
+    }
+}
+
+/// A module's manifest from its file's text, with every default filled in.
+pub fn parse(folder: &str, source: &str) -> Result<Value> {
+    let invalid = |e: serde_json::Error| format!("{folder}: module.json is not valid: {e}");
+    serde_json::from_str::<Unique>(source).map_err(invalid)?;
+    read(folder, serde_json::from_str(source).map_err(invalid)?)
+}
+
+/// The same, already JSON.
+pub fn read(folder: &str, m: Value) -> Result<Value> {
+    check(folder, m).map_err(|why| format!("{folder}: {why}"))
+}
 
 fn schema() -> Value {
     serde_json::from_str(include_str!("../../../nix/lib/manifest/schema.json")).unwrap()
@@ -19,7 +55,7 @@ fn subnet(x: &str) -> bool {
         .is_some_and(|x| x.split('.').count() == 2 && x.split('.').all(|p| p.parse::<u8>().is_ok()))
 }
 
-fn accepts(spec: &Value, x: &Value) -> bool {
+pub(crate) fn accepts(spec: &Value, x: &Value) -> bool {
     match spec["type"].as_str().unwrap_or("") {
         "boolean" => x.is_boolean(),
         "integer" | "duration" => x.as_i64().is_some_and(|i| {
@@ -78,11 +114,13 @@ fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
                 };
                 for key in s["required"][kind].as_array().into_iter().flatten() {
                     let key = key.as_str().unwrap();
-                    ensure!(map.contains_key(key), "{path}.{key}");
+                    if !map.contains_key(key) {
+                        return Err(refusal(&format!("{path}.{key}"), "is missing"));
+                    }
                 }
                 for (k, x) in map {
                     let Some(ty) = fields[k].as_str() else {
-                        bail!("{path}.{k}")
+                        return Err(refusal(&format!("{path}.{k}"), "is not a field"));
                     };
                     validate(s, ty, &format!("{path}.{k}"), x)?;
                 }
@@ -94,7 +132,7 @@ fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
     Ok(())
 }
 
-fn read(folder: &str, mut m: Value) -> Result<Value> {
+fn check(folder: &str, mut m: Value) -> Result<Value> {
     let s = schema();
     validate(&s, "manifest", "root", &m)?;
     ensure!(m["version"] == s["version"], "root.version");
@@ -319,6 +357,9 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
         ensure!(
             (if scrape.get("port").is_some() {
                 runs.contains_key(scrape["run"].as_str().unwrap_or(""))
+                    && scrape["port"]
+                        .as_i64()
+                        .is_some_and(|p| (1..=65535).contains(&p))
             } else {
                 scrape.get("run").is_none() && m["services"]["web"].is_object()
             }) && scrape.get("path").is_none_or(path)
@@ -576,187 +617,6 @@ fn read(folder: &str, mut m: Value) -> Result<Value> {
     Ok(m)
 }
 
-#[test]
-fn setup_steps_are_ordered_records_with_a_completion_check() {
-    let speed: Value =
-        serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json")).unwrap();
-    let facts = read("myspeed", speed.clone()).unwrap();
-    assert_eq!(facts["setup"][0]["id"], "schedule");
-    for (step, bad) in [
-        (json!({"id": "a"}), "root.setup.0.text"),
-        (json!({"id": "a", "text": "x"}), "root.setup.0.verify"),
-        (
-            json!({"id": "a", "text": "<b>x</b>", "verify": "v"}),
-            "root.setup.0.text",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "url": "http://x"}),
-            "root.setup.0.url",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "url": "https://x", "service": "web"}),
-            "root.setup.0.url",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "service": "nope"}),
-            "root.setup.0.service",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "path": "/a"}),
-            "root.setup.0.path",
-        ),
-        (
-            json!({"id": "a", "text": "x", "slot": "../env.sops"}),
-            "root.setup.0.slot",
-        ),
-        (
-            json!({"id": "a", "text": "x", "slot": "env"}),
-            "root.setup.0.slot",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "values": {"k": 1}}),
-            "root.setup.0.values.k",
-        ),
-        (
-            json!({"id": "a", "text": "x", "verify": "v", "secret": "s"}),
-            "root.setup.0.secret",
-        ),
-    ] {
-        let mut input = speed.clone();
-        input["setup"] = json!([step]);
-        assert_eq!(
-            read("myspeed", input).unwrap_err().to_string(),
-            bad,
-            "{step}"
-        );
-    }
-    let mut twice = speed.clone();
-    twice["setup"] = json!([
-        {"id": "a", "text": "x", "verify": "v"},
-        {"id": "a", "text": "y", "verify": "v"}
-    ]);
-    assert_eq!(
-        read("myspeed", twice).unwrap_err().to_string(),
-        "root.setup.0.id"
-    );
-    let mut good = speed;
-    good["setup"] = json!([
-        {"id": "a", "text": "x", "service": "web", "path": "/settings", "verify": "v"},
-        {"id": "b", "text": "y", "url": "https://example.com/k", "values": {"name": "box"}, "slot": "env.sops"}
-    ]);
-    assert!(read("myspeed", good).is_ok());
-}
-
-#[test]
-fn shared_forms_and_setting_bounds() {
-    let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../../../nix/lib/manifest/cases.json")).unwrap();
-    for spec in cases {
-        for field in ["valid", "invalid"] {
-            for x in spec[field].as_array().unwrap() {
-                assert_eq!(accepts(&spec, x), field == "valid", "{spec}: {x}");
-            }
-        }
-    }
-}
-
-/// Each word refused where it makes no sense: the list nix/tests/manifest.nix
-/// reads too, so both readers refuse the same.
-#[test]
-fn every_word_is_refused_where_it_makes_no_sense() -> Result<()> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nix");
-    let cases: Vec<(String, Vec<String>, Value)> =
-        serde_json::from_str(include_str!("../../../nix/tests/manifest-refusals.json"))?;
-    for (folder, path, value) in cases {
-        let file = root.join("modules").join(&folder).join("module.json");
-        let mut m: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
-        let (last, parents) = path.split_last().unwrap();
-        let parent = parents.iter().fold(&mut m, |v, key| &mut v[key.as_str()]);
-        parent[last.as_str()] = value.clone();
-        assert!(
-            read(&folder, m).is_err(),
-            "accepted: {folder} {path:?} {value}"
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn an_integration_says_what_it_keeps() {
-    let sample = || -> Value {
-        serde_json::from_str(include_str!("../../src/integrations/sample.json")).unwrap()
-    };
-    assert!(read("sample", sample()).is_ok());
-    for (path, value, bad) in [
-        (
-            "/keeps/sample_rows/key",
-            json!([]),
-            "root.keeps.sample_rows.key",
-        ),
-        (
-            "/keeps/sample_detail/days",
-            json!(0),
-            "root.keeps.sample_detail.days",
-        ),
-        (
-            "/keeps/sample_detail/detailOf",
-            json!("nothing"),
-            "root.keeps.sample_detail.detailOf",
-        ),
-        (
-            "/keeps/sample_rows",
-            json!({"key": ["key"], "days": 7}),
-            "root.keeps.sample_rows",
-        ),
-        (
-            "/keeps/sample_rows",
-            json!({"key": ["key"], "count": "rows"}),
-            "root.keeps.sample_rows.count",
-        ),
-    ] {
-        let mut m = sample();
-        *m.pointer_mut(path).unwrap() = value;
-        assert_eq!(read("sample", m).unwrap_err().to_string(), bad);
-    }
-    let mut m = sample();
-    m.as_object_mut().unwrap().remove("agent");
-    assert_eq!(read("sample", m).unwrap_err().to_string(), "root.tools");
-}
-
-#[test]
-fn normalized_manifest_and_diagnostics() {
-    let pdf: Value = serde_json::from_str(include_str!(
-        "../../../nix/modules/stirling-pdf/module.json"
-    ))
-    .unwrap();
-    let facts = read("stirling-pdf", pdf.clone()).unwrap();
-    assert_eq!(
-        facts["settings"]["authGroups"]["default"],
-        json!(["admins"])
-    );
-    assert_eq!(facts["resources"]["training-data"]["uid"], 0);
-    assert_eq!(facts["multiple"], false);
-    for (path, bad) in [
-        ("/version", json!(2)),
-        ("/services/web/port", json!(0)),
-        ("/settings/authGroups/default", json!(false)),
-        ("/runs/stirling-pdf/mounts", json!(["missing"])),
-    ] {
-        let mut input = pdf.clone();
-        *input.pointer_mut(path).unwrap() = bad;
-        assert_eq!(
-            read("stirling-pdf", input).unwrap_err().to_string(),
-            format!("root{}", path.replace('/', "."))
-        );
-    }
-    let mut unknown = pdf;
-    unknown["unknown"] = json!(true);
-    assert_eq!(
-        read("stirling-pdf", unknown).unwrap_err().to_string(),
-        "root.unknown"
-    );
-}
-
 // Check object keys before Value collapses duplicates. Decoding the key also
 // catches spellings which differ only by JSON escapes.
 struct Unique;
@@ -809,74 +669,245 @@ impl<'de> serde::de::Visitor<'de> for Unique {
         Ok(self)
     }
 }
-fn parse(folder: &str, source: &str) -> Result<Value> {
-    serde_json::from_str::<Unique>(source)?;
-    read(folder, serde_json::from_str(source)?)
-}
 
-#[test]
-fn catalog_and_core_match_the_portable_reader() -> Result<()> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nix");
-    for group in ["modules", "stacks"] {
-        for dir in std::fs::read_dir(root.join(group))? {
-            let dir = dir?;
-            if dir.file_type()?.is_dir() {
-                let file = dir.path().join("module.json");
-                parse(
-                    &dir.file_name().to_string_lossy(),
-                    &std::fs::read_to_string(file)?,
-                )?;
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    /// Refused, with the module and the field in the reason.
+    fn names(folder: &str, m: Value, field: &str) {
+        let why = read(folder, m).unwrap_err();
+        assert!(why.starts_with(&format!("{folder}: {field} is ")), "{why}");
+    }
+
+    #[test]
+    fn setup_steps_are_ordered_records_with_a_completion_check() {
+        let speed: Value =
+            serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json")).unwrap();
+        let facts = read("myspeed", speed.clone()).unwrap();
+        assert_eq!(facts["setup"][0]["id"], "schedule");
+        for (step, bad) in [
+            (json!({"id": "a"}), "setup.0.text"),
+            (json!({"id": "a", "text": "x"}), "setup.0.verify"),
+            (
+                json!({"id": "a", "text": "<b>x</b>", "verify": "v"}),
+                "setup.0.text",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "url": "http://x"}),
+                "setup.0.url",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "url": "https://x", "service": "web"}),
+                "setup.0.url",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "service": "nope"}),
+                "setup.0.service",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "path": "/a"}),
+                "setup.0.path",
+            ),
+            (
+                json!({"id": "a", "text": "x", "slot": "../env.sops"}),
+                "setup.0.slot",
+            ),
+            (
+                json!({"id": "a", "text": "x", "slot": "env"}),
+                "setup.0.slot",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "values": {"k": 1}}),
+                "setup.0.values.k",
+            ),
+            (
+                json!({"id": "a", "text": "x", "verify": "v", "secret": "s"}),
+                "setup.0.secret",
+            ),
+        ] {
+            let mut input = speed.clone();
+            input["setup"] = json!([step]);
+            names("myspeed", input, bad);
         }
+        let mut twice = speed.clone();
+        twice["setup"] = json!([
+            {"id": "a", "text": "x", "verify": "v"},
+            {"id": "a", "text": "y", "verify": "v"}
+        ]);
+        names("myspeed", twice, "setup.0.id");
+        let mut good = speed;
+        good["setup"] = json!([
+            {"id": "a", "text": "x", "service": "web", "path": "/settings", "verify": "v"},
+            {"id": "b", "text": "y", "url": "https://example.com/k", "values": {"name": "box"}, "slot": "env.sops"}
+        ]);
+        assert!(read("myspeed", good).is_ok());
     }
-    let duplicate = r#"{"needs":[{"name":1,"\u006eame":2}]}"#;
-    assert!(parse("test", duplicate)
-        .unwrap_err()
-        .to_string()
-        .contains("duplicate key name"));
-    Ok(())
-}
 
-#[test]
-fn app_coverage_and_platform_limits() -> Result<()> {
-    let header = json!({"version":1,"id":"myspeed","kind":"app","name":"MySpeed","icon":"icon-chromium.svg"});
-    assert!(read("myspeed", header).is_err());
-    let speed: Value =
-        serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json"))?;
-    for path in [
-        "/services/web/healthPath",
-        "/runs/myspeed",
-        "/resources/data",
-    ] {
-        let mut m = speed.clone();
-        let (parent, key) = path.rsplit_once('/').unwrap();
-        m.pointer_mut(parent)
-            .unwrap()
-            .as_object_mut()
-            .unwrap()
-            .remove(key);
-        assert!(read("myspeed", m).is_err());
-    }
-    let mut exposed = speed;
-    exposed["services"]["web"]["reach"] = json!("public");
-    assert!(read("myspeed", exposed).is_err());
-    let mut game: Value =
-        serde_json::from_str(include_str!("../../../nix/modules/factorio/module.json"))?;
-    game["native"]["requires"]["unknown"] = json!("not supported");
-    assert!(read("factorio", game).is_err());
-    if let Some(root) = std::env::var_os("PRIVATE_MODULES") {
-        for dir in std::fs::read_dir(root)? {
-            let dir = dir?;
-            if dir.file_type()?.is_dir() {
-                let m = parse(
-                    &dir.file_name().to_string_lossy(),
-                    &std::fs::read_to_string(dir.path().join("module.json"))?,
-                )?;
-                if let Some(n) = m.get("native") {
-                    assert!(!n["requires"].as_object().unwrap().is_empty());
+    #[test]
+    fn shared_forms_and_setting_bounds() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../nix/lib/manifest/cases.json")).unwrap();
+        for spec in cases {
+            for field in ["valid", "invalid"] {
+                for x in spec[field].as_array().unwrap() {
+                    assert_eq!(accepts(&spec, x), field == "valid", "{spec}: {x}");
                 }
             }
         }
     }
-    Ok(())
+
+    /// Each word refused where it makes no sense: the list nix/tests/manifest.nix
+    /// reads too, so both readers refuse the same.
+    #[test]
+    fn every_word_is_refused_where_it_makes_no_sense() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix");
+        let cases: Vec<(String, Vec<String>, Value)> =
+            serde_json::from_str(include_str!("../../../nix/tests/manifest-refusals.json"))?;
+        for (folder, path, value) in cases {
+            let file = root.join("modules").join(&folder).join("module.json");
+            let mut m: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
+            let (last, parents) = path.split_last().unwrap();
+            let parent = parents.iter().fold(&mut m, |v, key| &mut v[key.as_str()]);
+            parent[last.as_str()] = value.clone();
+            assert!(
+                read(&folder, m).is_err(),
+                "accepted: {folder} {path:?} {value}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_integration_says_what_it_keeps() {
+        let sample = || -> Value {
+            serde_json::from_str(include_str!("../../src/integrations/sample.json")).unwrap()
+        };
+        assert!(read("sample", sample()).is_ok());
+        for (path, value, bad) in [
+            ("/keeps/sample_rows/key", json!([]), "keeps.sample_rows.key"),
+            (
+                "/keeps/sample_detail/days",
+                json!(0),
+                "keeps.sample_detail.days",
+            ),
+            (
+                "/keeps/sample_detail/detailOf",
+                json!("nothing"),
+                "keeps.sample_detail.detailOf",
+            ),
+            (
+                "/keeps/sample_rows",
+                json!({"key": ["key"], "days": 7}),
+                "keeps.sample_rows",
+            ),
+            (
+                "/keeps/sample_rows",
+                json!({"key": ["key"], "count": "rows"}),
+                "keeps.sample_rows.count",
+            ),
+        ] {
+            let mut m = sample();
+            *m.pointer_mut(path).unwrap() = value;
+            names("sample", m, bad);
+        }
+        let mut m = sample();
+        m.as_object_mut().unwrap().remove("agent");
+        names("sample", m, "tools");
+    }
+
+    #[test]
+    fn normalized_manifest_and_diagnostics() {
+        let pdf: Value = serde_json::from_str(include_str!(
+            "../../../nix/modules/stirling-pdf/module.json"
+        ))
+        .unwrap();
+        let facts = read("stirling-pdf", pdf.clone()).unwrap();
+        assert_eq!(
+            facts["settings"]["authGroups"]["default"],
+            json!(["admins"])
+        );
+        assert_eq!(facts["resources"]["training-data"]["uid"], 0);
+        assert_eq!(facts["multiple"], false);
+        for (path, bad) in [
+            ("/version", json!(2)),
+            ("/services/web/port", json!(0)),
+            ("/settings/authGroups/default", json!(false)),
+            ("/runs/stirling-pdf/mounts", json!(["missing"])),
+        ] {
+            let mut input = pdf.clone();
+            *input.pointer_mut(path).unwrap() = bad;
+            names("stirling-pdf", input, &path[1..].replace('/', "."));
+        }
+        let mut unknown = pdf;
+        unknown["unknown"] = json!(true);
+        names("stirling-pdf", unknown, "unknown");
+    }
+
+    #[test]
+    fn catalog_and_core_match_the_portable_reader() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix");
+        for group in ["modules", "stacks"] {
+            for dir in std::fs::read_dir(root.join(group))? {
+                let dir = dir?;
+                if dir.file_type()?.is_dir() {
+                    let file = dir.path().join("module.json");
+                    parse(
+                        &dir.file_name().to_string_lossy(),
+                        &std::fs::read_to_string(file)?,
+                    )?;
+                }
+            }
+        }
+        let duplicate = r#"{"needs":[{"name":1,"\u006eame":2}]}"#;
+        assert!(parse("test", duplicate)
+            .unwrap_err()
+            .contains("duplicate key name"));
+        Ok(())
+    }
+
+    #[test]
+    fn app_coverage_and_platform_limits() -> Result<()> {
+        let header = json!({"version":1,"id":"myspeed","kind":"app","name":"MySpeed","icon":"icon-chromium.svg"});
+        assert!(read("myspeed", header).is_err());
+        let speed: Value =
+            serde_json::from_str(include_str!("../../../nix/modules/myspeed/module.json"))?;
+        for path in [
+            "/services/web/healthPath",
+            "/runs/myspeed",
+            "/resources/data",
+        ] {
+            let mut m = speed.clone();
+            let (parent, key) = path.rsplit_once('/').unwrap();
+            m.pointer_mut(parent)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            assert!(read("myspeed", m).is_err());
+        }
+        let mut exposed = speed;
+        exposed["services"]["web"]["reach"] = json!("public");
+        assert!(read("myspeed", exposed).is_err());
+        let mut game: Value =
+            serde_json::from_str(include_str!("../../../nix/modules/factorio/module.json"))?;
+        game["native"]["requires"]["unknown"] = json!("not supported");
+        assert!(read("factorio", game).is_err());
+        if let Some(root) = std::env::var_os("PRIVATE_MODULES") {
+            for dir in std::fs::read_dir(root)? {
+                let dir = dir?;
+                if dir.file_type()?.is_dir() {
+                    let m = parse(
+                        &dir.file_name().to_string_lossy(),
+                        &std::fs::read_to_string(dir.path().join("module.json"))?,
+                    )?;
+                    if let Some(n) = m.get("native") {
+                        assert!(!n["requires"].as_object().unwrap().is_empty());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }

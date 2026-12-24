@@ -1,8 +1,8 @@
 //! A machine's plan and what carries it out (Daedalus 1.0 wave 8.5).
 //!
 //! The plan is one document per machine: what to run there, in full, and no
-//! word of how. Nix writes it (nix/lib/plan/resolve.nix, `fleet.plans`) and
-//! this reads it. Secrets are in it by name, never by value.
+//! word of how. The resolver writes it (resolve.rs). Secrets are in it by name,
+//! never by value.
 //!
 //! A runner carries a plan out on its own kind of machine. NixOS's is the
 //! agent's `controller::nixos_runner`; the container runner of phase 9.1 is
@@ -12,12 +12,13 @@
 //! something. What no runner knows fails the parse; what this runner cannot
 //! do is refused in `Runner::check`, before it has started anything.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::ops::Not;
 
 pub const VERSION: u32 = 1;
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
     pub version: u32,
@@ -25,65 +26,70 @@ pub struct Plan {
     pub apps: BTreeMap<String, App>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct App {
     pub name: String,
     pub icon: String,
     pub folders: BTreeMap<String, Folder>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, File>,
     /// By name. How a value reaches the machine is the machine's.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub secrets: BTreeMap<String, Secret>,
     pub runs: BTreeMap<String, Run>,
     pub addresses: BTreeMap<String, Address>,
     /// The box's gate in front of it. Absent: the app signs people in.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<SignIn>,
     /// Its own clients at the box's sign-in, by client ID.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub clients: BTreeMap<String, Client>,
     /// Drawings of its metrics, by name.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dashboards: BTreeMap<String, Dashboard>,
     /// Absent: it has no page.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<Route>,
     /// Effects from a module written for one kind of machine, with why.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub native: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Folder {
     pub path: String,
     /// The IDs inside the container; the machine maps them.
-    #[serde(default)]
-    pub owner: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
     /// Somebody else's folder: never created or changed.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub given: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Run {
     pub image: String,
     pub environment: BTreeMap<String, String>,
     pub mounts: Vec<Mount>,
     /// Of the app's secrets, in order: a later one wins.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<Limits>,
     /// Another app's service that must answer before this one starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<Wait>,
     /// So must the box's sign-in.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub waits_for_sign_in: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wait {
     pub run: String,
@@ -92,34 +98,41 @@ pub struct Wait {
 }
 
 /// A file of the app's own, read-only in the container.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct File {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// A file of the app's catalog entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
     /// Services the machine links it to: `@name@` in the file is the URL.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub peers: Vec<String>,
     /// Or one file, `path`, of a public repository at a commit.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rev: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Secret {
     pub source: Source,
     /// The name its value goes by, where the machine writes the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub variable: Option<String>,
     /// A new value restarts what reads it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub restarts: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     /// A person entered it, sealed with the site.
@@ -132,7 +145,7 @@ pub enum Source {
     Mail,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dashboard {
     pub folder: String,
@@ -140,132 +153,153 @@ pub struct Dashboard {
 }
 
 /// A folder or a file, never both.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Mount {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     pub target: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub read_only: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Limits {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mb: Option<u64>,
     /// Memory and swap together.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub swap_mb: Option<u64>,
-    pub cpus: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pids: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Address {
     pub run: String,
     pub port: u16,
     /// A GET; any answer under 500 is alive.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
     /// What the GET carries: the prober holds the variable's value.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub health_key: Option<HealthKey>,
     /// Only the proxy may reach it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub isolated: bool,
     /// The private network asked for, when the machine has none for it yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subnet: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Metrics>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct HealthKey {
     pub header: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scheme: Option<String>,
     pub variable: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
     pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interval: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SignIn {
     pub address: String,
     pub description: String,
     pub groups: Vec<String>,
     /// One path anyone may GET.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub open_get: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub open: Option<Open>,
-    #[serde(rename = "as")]
+    #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
     pub signed_in_as: Option<SignedInAs>,
 }
 
 /// What passes the gate without a sign-in; the app checks it itself.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Open {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prefixes: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<String>,
 }
 
 /// The header that tells the app who passed the gate.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedInAs {
     pub header: String,
     /// One account for everybody.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
     /// Or what the sign-in says of the person: `email`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub claim: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Client {
     pub name: String,
     pub description: String,
     /// Where its tile opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub launch: Option<String>,
     pub callbacks: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub logout: Vec<String>,
     /// Who may use it; absent, everybody with an account.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<String>>,
     /// The run that holds its secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub credentials: Option<Credentials>,
     /// The app sends no code challenge, so none is asked for.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub without_pkce: bool,
 }
 
 /// The variables a run reads a client's ID and secret from.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Credentials {
     pub run: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub secret: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Route {
     pub address: String,
     /// The first label of its hostname; absent, the app's ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub may_be_public: bool,
     /// Reachable from outside the house.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Not::not")]
     pub remote: bool,
 }
 
@@ -478,7 +512,7 @@ pub struct Checked {
 }
 
 /// Where a runner looks for an answer.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Probe {
     pub name: String,
     pub host: String,
@@ -544,7 +578,7 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
 
-    /// What nix/tests/plan.nix asserts the resolver writes.
+    /// What the resolver writes for the catalog (its own test).
     fn document() -> Value {
         serde_json::from_str(include_str!("../../../nix/tests/plan.json")).unwrap()
     }
@@ -580,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn what_nix_resolves_is_read_whole() {
+    fn what_the_resolver_writes_is_read_whole() {
         let plan = Plan::read(&document()).unwrap();
         let metube = &plan.apps["metube"];
         assert!(metube.folders["downloads"].given);

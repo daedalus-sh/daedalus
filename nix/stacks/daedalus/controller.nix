@@ -497,6 +497,7 @@ let
         # The desktop app is a member of the workspace: its manifest alone.
         ../../../agent/app/Cargo.toml
         ../../../agent/core/Cargo.toml
+        ../../../agent/plan/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
         ../../../agent/store/Cargo.toml
         ../../../agent/people/Cargo.toml

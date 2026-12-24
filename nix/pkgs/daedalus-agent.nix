@@ -42,6 +42,9 @@ let
         (crate + "/app/Cargo.toml")
         (crate + "/core/Cargo.toml")
         (crate + "/core/src")
+        (crate + "/plan/Cargo.toml")
+        (crate + "/plan/src")
+        ../lib/manifest/schema.json
         (crate + "/controller-core")
         (crate + "/queries")
         (crate + "/redact")

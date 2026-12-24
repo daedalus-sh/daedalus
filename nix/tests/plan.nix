@@ -1,5 +1,5 @@
 # The plan (nix/lib/plan): the resolver's document is the one the Rust reader
-# is tested on (plan.json, agent/core/src/plan.rs), what a runner does not
+# is tested on (plan.json, agent/plan/src/document.rs), what a runner does not
 # support is refused by path, and a built host follows its plan alone.
 { pkgs, host }:
 let

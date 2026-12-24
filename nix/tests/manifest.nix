@@ -73,7 +73,7 @@ assert import ./copies.nix { inherit lib; };
 assert lib.all check (lib.importJSON ../lib/manifest/cases.json);
 assert pdf.settings.authGroups.default == [ "admins" ] && pdf.resources.training-data.uid == 0;
 # Each word refused where it makes no sense: one list, read by the agent's
-# reader too (agent/tests/site/manifest.rs).
+# reader too (agent/plan/src/manifest.rs).
 assert lib.all (
   c:
   let

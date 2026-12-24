@@ -1,14 +1,14 @@
-//! The NixOS runner (core/src/plan.rs): this machine's plan carried out by
+//! The NixOS runner (plan/src/document.rs): this machine's plan carried out by
 //! building and activating a NixOS generation. Each verb is one step of
 //! host/apply-run.sh, which runs `fleet-runner` (nix/platform/runner/nixos.sh),
 //! the only thing that calls `nixos-rebuild`.
 //!
 //! It is given a plan to refuse or not, and builds from the checkout that
-//! plan was read from: nix resolves the document and builds from it in one
+//! plan was read from: nix has the document resolved and builds from it in one
 //! evaluation, and refuses it by the same rule (nix/lib/plan/check.nix).
 use super::apply_run::{ask, Reply, Steps};
 use daedalus_controller_core::Unsupported;
-use daedalus_core::plan::{Checked, Need, Observed, Plan, Probe, Runner};
+use daedalus_plan::document::{Checked, Need, Observed, Plan, Probe, Runner};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

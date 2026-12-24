@@ -43,6 +43,7 @@
   ["janitorr", ["resources", "logs"], {"gid": 1001, "target": "/logs", "data": "tv"}],
   ["janitorr", ["resources", "data", "mode"], "exec"],
   ["recyclarr", ["scrape"], {"port": 7983}],
+  ["recyclarr", ["scrape", "port"], 70000],
   ["recyclarr", ["scrape"], {"run": "missing", "port": 7983}],
   ["recyclarr", ["dashboards", "recyclarr", "file"], "/etc/x.json"],
   ["recyclarr", ["resources", "settings", "peers"], ["not a name"]]

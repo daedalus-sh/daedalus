@@ -1,0 +1,18 @@
+[package]
+name = "daedalus-plan"
+version = "0.1.0"
+edition = "2021"
+# The agent's (../Cargo.toml): one rustc for everything built from here.
+rust-version = "1.95"
+description = "What each machine runs: a site's modules and settings resolved into one plan, on any system."
+repository = "https://github.com/daedalus-sh/daedalus"
+license = "MIT"
+publish = false
+
+[lib]
+name = "daedalus_plan"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

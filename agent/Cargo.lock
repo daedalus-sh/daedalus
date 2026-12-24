@@ -746,6 +746,7 @@ dependencies = [
  "daedalus-deploy",
  "daedalus-edge-protocol",
  "daedalus-people",
+ "daedalus-plan",
  "daedalus-queries",
  "daedalus-redact",
  "daedalus-store",
@@ -898,6 +899,14 @@ dependencies = [
  "daedalus-store",
  "rand_core 0.6.4",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "daedalus-plan"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

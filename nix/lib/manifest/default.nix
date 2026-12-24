@@ -274,7 +274,12 @@ let
       !(m ? scrape)
       || (
         # On the web service, or on a port of its own that nothing else reaches.
-        (if m.scrape ? port then m.runs ? ${m.scrape.run or ""} else !(m.scrape ? run) && m.services ? web)
+        (
+          if m.scrape ? port then
+            m.runs ? ${m.scrape.run or ""} && m.scrape.port > 0 && m.scrape.port <= 65535
+          else
+            !(m.scrape ? run) && m.services ? web
+        )
         && pathOK (m.scrape.path or "/")
         && builtins.match "[1-9][0-9]*s" (m.scrape.interval or "1s") != null
       )
