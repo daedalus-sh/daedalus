@@ -271,6 +271,10 @@ in
     # The rules dir copies <route>.yml then raw-rule files into one
     # namespace — a raw rule named after a route would silently win.
     assertions = [
+      {
+        assertion = acme || cfg.cloudflare.zoneId == "";
+        message = "site.json names a Cloudflare zone, and site/vault/cloudflare-api-token.sops is missing: no certificate could be renewed.";
+      }
       (
         let
           clashes = lib.intersectLists (map (n: "${n}.yml") (lib.attrNames config.fleet.traefikRoutes)) (

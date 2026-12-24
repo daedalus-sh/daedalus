@@ -1,4 +1,4 @@
-//! Structural checks aailable before ealuating the candidate flake.
+//! Structural checks available before evaluating the candidate flake.
 //! Delegate the existing documents to the same readers as Apply.
 use super::*;
 use daedalus_controller_core::render;
