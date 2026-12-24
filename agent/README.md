@@ -173,6 +173,7 @@ src/
   ipc/               doors that know their callers (door.rs), the local socket (local/)
   node/              a machine's side: the link (link.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
                      pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
+                     apps in containers (containers/),
                      santree's door (santree.rs), self-update (update/)
   controller/        the box's side, feature `controller`: api/, the machines' links (link/),
                      key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
@@ -446,7 +447,8 @@ writes the service's unit (root, `Restart=always`), the session's user
 unit — enabled for the user who ran `sudo`, with lingering on, so Claude
 runs with nobody logged in — and the app's XDG autostart entry.
 `uninstall` removes them, stops the Claude server and turns lingering off
-again if `install` turned it on; binaries, config and identity stay.
+again if `install` turned it on; binaries, config and identity stay. The
+apps it ran go, their folders stay.
 
 Re-running either script replaces the binaries and keeps the config,
 except the two keys `--controller` and `--pin` (`-Controller`, `-Pin`)
@@ -617,6 +619,31 @@ the `runners` capability). Nothing of the runner ships in the agent.
   processor and memory) and the last one that ended. It reads the status
   document's `runners`.
 
+## Apps in containers
+
+`src/node/containers/` carries a machine's plan (`core/src/plan.rs`, what the
+box's own NixOS is built from) out in rootless podman, on a Linux machine
+with no Nix. Its header is the reference; Debian 12 and 13 and Fedora are
+what it was tried on.
+
+- **Off until said at the machine**: its own page's *Run apps*, or `sudo
+  daedalus-agent containers on`. Nothing on the link can turn it on, and
+  another controller, a log-out or a revocation turns it off. Off removes
+  everything it made but the apps' folders and secrets.
+- **Podman is not installed for you.** `problem` in the status document's
+  `containers` says what is missing, with the command that installs it.
+- **Refused before anything is pulled**, by field: what a plan asks that this
+  cannot do (a header that says who signed in, an isolated address, a
+  database, mail, another app to wait for), a folder outside
+  `/var/lib/daedalus-apps/data`, an image with no digest. A plan has no field
+  for a privilege, a device or the host's network.
+- **An apply is a difference**: a run whose revision is the same is not
+  touched. One that does not start puts back what ran, as does an agent
+  killed on the way, at its next start. `undo` goes back one plan.
+- **Ports open on 127.0.0.1 alone**, from 20000.
+- The link does not carry a plan yet: root gives one with `containers check`
+  and `containers apply`.
+
 ## Verbs
 
 ```
@@ -633,6 +660,10 @@ daedalus-agent serve                the same in the foreground, in a terminal
 daedalus-agent session              the Claude session without the app: the Linux user unit
 daedalus-agent status               the running agent's status document, through the local socket
 daedalus-agent update [--apply]     check the release feed now; --apply installs, with the service stopped
+daedalus-agent containers on|off|status
+                                    (Linux) whether this machine runs apps for the box, and which run
+daedalus-agent containers check FILE | apply FILE | undo
+                                    (Linux, root) a machine's plan: could it run, run it, go back
 daedalus-agent claude restart       ask the session to restart `claude remote-control`
 daedalus-agent claude-holder "…"    (Windows) a resumed session's pseudo-console; the app starts it
 daedalus-agent root-helper --table FILE
@@ -684,6 +715,8 @@ Linux:
 /opt/daedalus-agent/bin/daedalus-agent{,-tray}        the service (.old / .new / .bad as above) and, on x86_64, the app
 /var/lib/daedalus-agent/{config.toml,state.json,identity.key,policy.json,session.json,agent.lock,logs/}
 /var/lib/daedalus-agent/run/{agent,santree}.sock
+/var/lib/daedalus-agent/containers/                   apps in containers: the switch (on), state.json, secrets/
+/var/lib/daedalus-apps/{data,files,home}/             the apps' folders, the plan's files, podman's store; the user daedalus-apps
 /etc/systemd/system/daedalus-agent.service            the service
 /etc/systemd/user/daedalus-agent-session.service      the session, enabled for one user, lingering
 /etc/xdg/autostart/daedalus-agent-tray.desktop        the app, at every graphical login
@@ -746,7 +779,8 @@ allow = ["claude_sessions", "remote_control", "runners", "providers",
 | an integration's ID | run that reader; an ID this agent has no reader for is refused |
 | `screenshots`     | take and send pictures of a game's window |
 
-Keeping awake, telemetry (its own key), the update check and a controller
+Running apps is not an entry: it has a switch of its own, off by default
+(Apps in containers). Keeping awake, telemetry (its own key), the update check and a controller
 key rotation are not entries. A policy is masked before anything reads it,
 so a refused feature reads as off; a command is answered with the error
 code `refused`, which the controller hands on to the app as it is. The

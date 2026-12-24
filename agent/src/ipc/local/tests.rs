@@ -197,6 +197,37 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Apps in containers: the switch is the operator's, a plan is root's, and
+/// neither is a controller's. Off, a plan goes nowhere.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
+    let s = shared(Mode::Node);
+    let (root, user) = (Peer::Uid(0), Peer::Uid(4242));
+    let on = serde_json::json!({ "on": true });
+    let plan = serde_json::json!({
+        "plan": {"version": 1, "machine": "desk", "apps": {}}, "apply": true,
+    });
+    for (peer, method, params) in [
+        (None, "containers.switch", &on),
+        (Some(&user), "containers.switch", &on),
+        (None, "containers.plan", &plan),
+        (Some(&user), "containers.plan", &plan),
+        (Some(&user), "containers.undo", &Value::Null),
+    ] {
+        let e = ask(&s, peer, method, params.clone()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Forbidden, "{method}");
+    }
+    let e = ask(&s, Some(&root), "containers.plan", plan.clone()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Refused);
+    assert!(e.msg.contains("sudo daedalus-agent containers on"));
+    let c = shared(Mode::Controller);
+    for (method, params) in [("containers.switch", on), ("containers.plan", plan)] {
+        let e = ask(&c, Some(&root), method, params).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Unsupported, "{method}");
+    }
+}
+
 /// `settings.set`: the operator's alone; nothing sent for a value the box
 /// holds; santree ON sends nothing and names the page, or says where to
 /// turn it on when this machine knows no app.
