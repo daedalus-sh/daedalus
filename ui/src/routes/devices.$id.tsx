@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Nothing } from '../components/device/kit'
 import { WatchPage } from '../components/device/light'
 import { Frame, FromServer } from '../components/device/page'
-import { Waiting } from '../components/device/waiting'
+import { Parts, Waiting } from '../components/device/waiting'
 import { GuardedAwait } from '../components/error'
 import { useLiveValue } from '../components/poll'
 import { deviceOf } from '../components/shell/open'
@@ -74,6 +74,7 @@ function DevicePage() {
   )
   const failed = (failure: ReactNode) => (
     <Frame at={at} state={{ dot: 'off', words: 'Not known right now' }}>
+      {tab === 'machine' && <Parts id={id} os={os} part={part} />}
       {failure}
     </Frame>
   )
