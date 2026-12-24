@@ -1,0 +1,69 @@
+{
+  "images": {
+    "alloy": {
+      "repository": "docker.io/grafana/alloy",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "app-db-exporter": {
+      "repository": "quay.io/prometheuscommunity/postgres-exporter",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "cloudflared": {
+      "repository": "docker.io/cloudflare/cloudflared",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "gatus": {
+      "repository": "docker.io/twinproduction/gatus",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "grafana": {
+      "repository": "docker.io/grafana/grafana",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "healthchecks": {
+      "repository": "docker.io/healthchecks/healthchecks",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "loki": {
+      "repository": "docker.io/grafana/loki",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "node-exporter": {
+      "repository": "docker.io/prom/node-exporter",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "pocket-id": {
+      "repository": "ghcr.io/pocket-id/pocket-id",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "prometheus": {
+      "repository": "docker.io/prom/prometheus",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "stirling-pdf": {
+      "repository": "docker.io/stirlingtools/stirling-pdf",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "traefik": {
+      "repository": "docker.io/library/traefik",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "zot": {
+      "repository": "ghcr.io/project-zot/zot",
+      "tag": "0.0.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}

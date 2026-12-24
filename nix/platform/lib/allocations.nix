@@ -218,7 +218,16 @@ let
           "overrides"
         ];
       };
-      rows = validate (doc.object "allocations" (doc.field "allocations"));
+      ledger = doc.object "allocations" (doc.field "allocations");
+      rows = validate ledger;
+      # An ID nobody reserved takes the catalog's own value, if that is free
+      # beside the reservations: a new site reserves nothing.
+      catalog =
+        id: why: row: field:
+        if rows ? ${id} || row.${field} == null then
+          fail id why
+        else
+          (propose ledger id [ row ]).${id}.${field};
       date =
         value:
         let
@@ -306,15 +315,24 @@ let
               fail id "this gateway requires an IPv4 /24";
           tcp = id: hostPort id "tcp" null;
           hostPort =
-            id: protocol: _default:
+            id: protocol: default:
             let
-              binding = bindings.${id} or (fail id "missing active host port");
+              binding =
+                bindings.${id} or {
+                  inherit protocol;
+                  address = "0.0.0.0";
+                  port = catalog id "missing active host port" {
+                    inherit protocol;
+                    port = default;
+                  } "port";
+                };
             in
             if binding.protocol != protocol || binding.address != "0.0.0.0" then
               fail id "wrong listener or protocol"
             else
               binding.port;
-          subnet = id: _default: subnets.${id} or (fail id "missing active subnet");
+          subnet =
+            id: default: subnets.${id} or (catalog id "missing active subnet" { subnet = default; } "subnet");
           bindings =
             lib.mapAttrs
               (_: r: {

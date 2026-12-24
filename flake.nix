@@ -180,6 +180,8 @@
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
+        # `nix run github:daedalus-sh/daedalus#init`, on a fresh NixOS.
+        init = pkgs.callPackage ./nix/pkgs/daedalus-init.nix { };
       };
 
       checks.${system} = {
@@ -191,7 +193,11 @@
               site = ./example-host/site;
               modules = ./nix/tests/mk-host/modules;
               custom = ./nix/tests/mk-host/custom;
-              extraModules = [ ./example-host/configuration.nix ];
+              extraModules = [
+                ./example-host/configuration.nix
+                ./example-host/custom/accounts.nix
+                ./example-host/custom/host.nix
+              ];
             };
           in
           assert host.config.environment.variables.HOST_FIXTURE == "loaded";
@@ -295,9 +301,9 @@
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
           );
 
-        # The example host with the catalog off but for what the control plane
-        # needs (nix/tests/daedalus-minimal): the control plane and the
-        # platform evaluate without the rest of the spine.
+        # The host `init` writes with its default answers
+        # (nix/tests/daedalus-minimal): the control plane and the platform
+        # evaluate without the rest of the spine.
         daedalus-minimal =
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;

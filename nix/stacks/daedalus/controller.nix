@@ -498,6 +498,7 @@ let
         ../../../agent/app/Cargo.toml
         ../../../agent/core/Cargo.toml
         ../../../agent/plan/Cargo.toml
+        ../../../agent/init/Cargo.toml
         ../../../agent/controller-core/Cargo.toml
         ../../../agent/store/Cargo.toml
         ../../../agent/people/Cargo.toml

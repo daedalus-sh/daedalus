@@ -6,8 +6,8 @@
 # DATA is this: large, cold, on the big pool, snapshotted slowly or not at
 # all — a media library, a photo archive, a game's backup tarballs.
 #
-# DECLARED here with NO defaults, DEFINED by the host (this box:
-# host/storage.nix). A stack reads `config.fleet.data.<name>` and builds its
+# DECLARED here with NO defaults, DEFINED by the host
+# (site/storage.json). A stack reads `config.fleet.data.<name>` and builds its
 # sub-paths from it; it never spells a mountpoint. A stack that reads a name
 # the host did not define fails evaluation on the missing attribute, which
 # is the right failure — there is no sensible default for where a terabyte

@@ -56,13 +56,15 @@ target() {
   readlink -f -- "$1/$2" 2>/dev/null || echo none
 }
 
-# "zfs-user-2.3.7" → "2.3"; "none" without ZFS.
+# "zfs-user-2.3.7" → "2.3"; "none" without ZFS (readlink -f follows a path
+# whose last part is missing, so ask first).
 zfs_mm() {
   local p
-  p="$(readlink -f -- "$1/sw/bin/zfs" 2>/dev/null)" || {
+  [ -e "$1/sw/bin/zfs" ] || {
     echo none
     return
   }
+  p="$(readlink -f -- "$1/sw/bin/zfs")"
   p="${p%/bin/zfs}"
   p="${p##*/}"
   p="${p#*-zfs-user-}"

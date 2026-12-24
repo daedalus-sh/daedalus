@@ -8,23 +8,5 @@
 #
 # Adding a module to the catalog means adding it to leaves.nix with its
 # placeholder inputs (nix-engine.md §7); the example host stays the spine.
-{
-  nixpkgs,
-  nixpkgs-unstable,
-  sops-nix,
-  engine,
-  system ? "x86_64-linux",
-}:
-nixpkgs.lib.nixosSystem {
-  inherit system;
-  specialArgs = {
-    inherit nixpkgs-unstable;
-    enginePath = "${engine}/nix";
-  };
-  modules = [
-    sops-nix.nixosModules.sops
-    engine.nixosModules.default
-    ../../../example-host/configuration.nix
-    ./leaves.nix
-  ];
-}
+{ engine, ... }:
+(import ../example-host { inherit engine; }).extendModules { modules = [ ./leaves.nix ]; }

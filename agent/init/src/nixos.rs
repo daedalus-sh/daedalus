@@ -1,0 +1,167 @@
+//! What a NixOS machine needs beside `site/`: the flake that builds it, the
+//! owner's folders and who can open its secrets.
+use crate::{Answers, Files};
+
+/// Where the engine is published.
+pub const ENGINE: &str = "github:daedalus-sh/daedalus";
+
+/// Where the configuration lives.
+pub const FOLDER: &str = "/etc/nixos";
+
+/// Where the machine keeps the key that opens its secrets.
+pub const KEY: &str = "/var/lib/sops-nix/key.txt";
+
+/// What the control plane does not start without on NixOS
+/// (nix/stacks/daedalus/daedalus.nix asserts it).
+pub const MODULES: [&str; 6] = [
+    "app-db",
+    "apps",
+    "daedalus",
+    "pocket-id",
+    "registry",
+    "traefik",
+];
+
+/// The passwords those modules keep between themselves: made on the machine,
+/// asked of nobody. The file under `site/vault/modules/`, and what it holds.
+pub const SECRETS: [(&str, &[&str]); 3] = [
+    ("pocket-id/env.sops", &["ENCRYPTION_KEY", "STATIC_API_KEY"]),
+    ("registry/env.sops", &["REGISTRY_PROM_PASSWORD"]),
+    ("traefik/env.sops", &["POCKET_OIDC_COOKIE_SECRET"]),
+];
+
+/// What the machine itself settles.
+pub struct Machine {
+    /// The owner's account number.
+    pub uid: u32,
+    /// The engine, as a flake input.
+    pub engine: String,
+    /// The public halves of the machine's key and of the recovery key.
+    pub machine_key: String,
+    pub recovery_key: String,
+}
+
+impl Machine {
+    fn check(&self) -> Result<(), String> {
+        // Each lands inside quotes in a file Nix or SOPS reads.
+        let plain = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_graphic() && !b"\"'\\$`{}".contains(&b))
+        };
+        if !plain(&self.engine) {
+            return Err("That is not an address Nix can fetch Daedalus from.".into());
+        }
+        for key in [&self.machine_key, &self.recovery_key] {
+            if !key.starts_with("age1") || !key.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                return Err("A key could not be read.".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The whole configuration but the secrets and the hardware: `site/` and what
+/// is beside it.
+pub fn files(answers: &Answers, machine: &Machine) -> Result<Files, String> {
+    machine.check()?;
+    if answers.interface.is_none() {
+        return Err("The network interface is not known.".into());
+    }
+    let mut files = crate::site(answers, &MODULES)?;
+    let mut add = |path: &str, text: String| files.insert(path.into(), text);
+    let keys = |rule: &str| {
+        format!(
+            r#"# Who can open the secrets: this machine, and the recovery key. Public halves
+# only. Daedalus reads this file and never writes it.
+keys:
+  - &machine {}
+  - &recovery {}
+creation_rules:
+  - {rule}key_groups:
+      - age: [*machine, *recovery]
+"#,
+            machine.machine_key, machine.recovery_key
+        )
+    };
+    add(".sops.yaml", keys(""));
+    add(
+        "site/.sops.yaml",
+        keys("path_regex: ^vault/(apps/)?[a-z0-9-]+\\.sops$\n    "),
+    );
+    add(
+        "flake.nix",
+        format!(
+            r#"# This machine, run by Daedalus. `flake.lock` holds the exact version of
+# everything it is built from.
+{{
+  inputs.daedalus.url = "{engine}";
+
+  outputs =
+    {{ self, daedalus }}:
+    {{
+      nixosConfigurations."{name}" = daedalus.lib.mkHost {{
+        # What Daedalus writes, from its pages.
+        site = ./site;
+        # Yours. Daedalus never writes in these.
+        modules = ./modules;
+        custom = ./custom;
+        # What NixOS wrote when it was installed.
+        hardware = ./hardware-configuration.nix;
+        extraModules = [ ./configuration.nix ];
+        hostName = "{name}";
+        revision = self.rev or self.dirtyRev or null;
+      }};
+    }};
+}}
+"#,
+            engine = machine.engine,
+            name = answers.name
+        ),
+    );
+    add(
+        "custom/host.nix",
+        format!(
+            r#"# Who owns this machine, and where its configuration and its key are. Written
+# once by `daedalus-init`; from here on it is yours.
+{{
+  fleet = {{
+    operator = {{
+      user = "{owner}";
+      uid = {uid};
+    }};
+    config.repo = "{FOLDER}";
+    # Daedalus is updated from its own pages, when you say so.
+    autoupgrade.enable = false;
+  }};
+
+  users.users.{owner} = {{
+    isNormalUser = true;
+    uid = {uid};
+    extraGroups = [ "wheel" ];
+    # What runs here keeps running when nobody is signed in.
+    linger = true;
+  }};
+
+  # The key that opens the secrets in site/vault. It never leaves this machine.
+  sops.age = {{
+    keyFile = "{KEY}";
+    sshKeyPaths = [ ];
+  }};
+
+  nix.settings.experimental-features = [
+    "nix-command"
+    "flakes"
+  ];
+}}
+"#,
+            owner = answers.owner,
+            uid = machine.uid,
+        ),
+    );
+    add(
+        "modules/README.md",
+        "# modules/\n\nYour own modules, one folder each: `<name>/module.json` says what it is and\n`<name>/module.nix` what it runs. Daedalus never writes here.\n".into(),
+    );
+    Ok(files)
+}

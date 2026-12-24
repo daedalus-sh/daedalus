@@ -66,6 +66,8 @@ let
     if builtins.pathExists nodesFile then builtins.fromJSON (builtins.readFile nodesFile) else null;
   nodesRead = import ./lib/nodes-lib.nix { inherit lib; } nodesDoc;
 
+  haveCloudflareToken = builtins.pathExists "${cfg.site.source}/vault/cloudflare-api-token.sops";
+
   imageLock = "${cfg.site.source}/images.lock.json";
 
   storageFile = "${cfg.site.source}/storage.json";
@@ -207,7 +209,7 @@ in
     # platform daedalus IS an app on, and daedalus itself. A host appends
     # what its own stacks make structural (a netns owner with tenants, a
     # gateway whose sidecars write into another stack's bridge) in
-    # host/modules.nix; the module-system rule in the reference host's
+    # custom/; the module-system rule in the reference host's
     # repository is the reasoning per stack. The spine is a DEFINITION below,
     # not the option's default: list definitions concatenate, a default is
     # replaced by the first one.
@@ -541,7 +543,8 @@ in
         inherit (siteDoc.network) lanIp;
         inherit (siteDoc.network) wanHost;
         lanInterface = siteDoc.network.interface;
-        inherit (siteDoc.network) gateway;
+        # Null until the owner states them.
+        gateway = if siteDoc.network.gateway == null then "" else siteDoc.network.gateway;
         inherit (siteDoc.network) dnsUpstreams;
         dhcp = {
           inherit (siteDoc.network.dhcp)
@@ -557,7 +560,8 @@ in
         };
         cloudflare = {
           inherit (siteDoc.cloudflare) zoneId accountId tunnelId;
-          tokenEnvFile = config.sops.templates."cloudflare-api-token.env".path;
+          tokenEnvFile =
+            if haveCloudflareToken then config.sops.templates."cloudflare-api-token.env".path else null;
         };
         # `or`: a site.json written before these fields existed still builds,
         # and keeps the address stacks/daedalus declares. "" reads as unset.
@@ -602,11 +606,12 @@ in
       # restart the false-success trap otherwise demands.
       # Scopes it needs: Zone:Read + DNS:Edit (all zones) and Account "Cloudflare
       # One Connector: cloudflared" Read (daedalus's tunnel panels).
-      sops.secrets."cloudflare-api-token" = {
+      # A site with no Cloudflare account has no such file and nothing to render.
+      sops.secrets."cloudflare-api-token" = lib.mkIf haveCloudflareToken {
         sopsFile = "${cfg.site.runtimeSource}/vault/cloudflare-api-token.sops";
         format = "binary";
       };
-      sops.templates."cloudflare-api-token.env" = {
+      sops.templates."cloudflare-api-token.env" = lib.mkIf haveCloudflareToken {
         content = ''
           CF_DNS_API_TOKEN=${config.sops.placeholder."cloudflare-api-token"}
         '';
@@ -616,7 +621,8 @@ in
       # Every container gets it as TZ (platform/podman.nix), so a change here
       # restarts the fleet on the next switch. That is what changing a timezone
       # means on this box, not a side effect of how it is sourced.
-      time.timeZone = siteDoc.identity.timezone;
+      # Over the one an installer wrote in configuration.nix.
+      time.timeZone = lib.mkOverride 90 siteDoc.identity.timezone;
 
       # The document's refusals (ids and hostnames this host lacks, a
       # structural module switched off), then belt and braces for what is NOT sourced: those must agree exactly, and

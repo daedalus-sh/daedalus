@@ -989,6 +989,21 @@ sed -n '/^datasets_json() {/,/^}/p' "$HOST/system-snapshot.sh" >"$T/datasets.sh"
 check "each dataset says how many snapshots it has and when the newest was taken" \
   'jq -e "map([.name, .snapshots, .latestAt]) == [[\"tank/state\", 2, 1700000900], [\"tank/none\", 0, null]]" "$T/datasets.json" >/dev/null'
 
+# ── 18. two generations of a machine without ZFS switch live ──────────────
+echo "# switch-guard"
+for g in one two; do
+  mkdir -p "$T/gen/$g" "$T/gen/$g-path/bin"
+  touch "$T/gen/$g/nixos-version"
+  ln -s "$T/gen/$g-path" "$T/gen/$g/sw"
+  for part in kernel initrd kernel-modules; do ln -s "$T/$part" "$T/gen/$g/$part"; done
+  ln -s /nix/store/x-systemd-262.2 "$T/gen/$g/systemd"
+done
+guard() { bash "$NIX/platform/upgrade-guard/switch-guard.sh" "$T/gen/two" "$T/gen/one"; }
+check "other packages alone need no restart" "guard >/dev/null"
+ln -s "$T/x-zfs-user-2.3.7/bin/zfs" "$T/gen/two-path/bin/zfs"
+mkdir -p "$T/x-zfs-user-2.3.7/bin" && touch "$T/x-zfs-user-2.3.7/bin/zfs"
+check "ZFS that was not there does" "! guard >/dev/null"
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/images.out"
   cat "$T/register.out" 2>/dev/null || true

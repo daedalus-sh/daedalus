@@ -11,15 +11,16 @@ drives.
 | `platform/lib/` | Plain libraries imported **by path**, never as modules: `gluetun-lib.nix` (`mkGluetunInstance`), `fleet-lib.nix`, `registry-lib.nix`, `operator-secrets-lib.nix`, `hardening-lib.nix` (the shared systemd sandbox), and the bodies of `mkLocalImage` and `mkSecretRender` (`local-image-lib.nix`, `secret-render-lib.nix`), which `podman.nix` binds. |
 | `stacks/daedalus/` | The control plane's own module behind `fleet.modules.daedalus.enable`: `daedalus.nix` (the switch and the published address), `service-keys.nix`, the controller (`controller.nix`, `root-helper.nix`, `claude-logs.nix`), who may join (`enrollment.nix`; `enrollment-vpn.nix` beside wg-easy, `enrollment-discovery.nix` where the box is the LAN's DNS and DHCP server), the image builder (`builder.nix`, `build-agent.nix`, `railpack.nix`), the engine's own updater (`engine-update.nix`), the mover for versions a stack pins as plain strings (`version-update.nix`, fed by `fleet.versionPins`), `self.json`, and the root verbs' scripts (`host/*.sh` — among them apply, build, the image, engine and version updates, secret writes, the nodes' DHCP lines, snapshots, workspaces, power). |
 | `modules/<id>/` | The catalog: stacks that have migrated here, each behind `fleet.modules.<id>.enable`, **off by default**. A module brings the mechanism; the host brings the image pin (`fleet.images.<container>`), the secrets (`site/vault/modules/<id>/`) and the policy (who may log in, under what name, reachable off-LAN or not). |
-| `tests/` | `example-host/` evaluates the example host (below) as a whole system; `all-modules/` the same host with every leaf switched on; `daedalus-minimal/` with the catalog off but for what the control plane needs. All run in `nix flake check`; nothing is built — `tests/README.md` has the table. |
+| `tests/` | `example-host/` evaluates the example host (below) as a whole system; `all-modules/` the same host with every leaf switched on; `daedalus-minimal/` the host `init` writes with its default answers. All run in `nix flake check`; nothing is built — `tests/README.md` has the table. |
 
 The root `flake.nix` exports:
 
 - `nixosModules.default` — the whole engine: platform, control plane and
   catalog (every catalog module off). One module, not three: the control
   plane defines options only catalog modules declare;
-- `templates.config` — the example host under `../example-host/`, to start from (`nix flake init -t
-  github:daedalus-sh/daedalus#config`), which is also the host the
+- `lib.mkHost` — a whole machine from its files (below);
+- `packages.x86_64-linux.init` — sets a fresh NixOS up (`agent/init`);
+- `templates.config` — the example host under `../example-host/`, the one the
   checks evaluate;
 - `lib.path` — this directory as a path, for a host that keeps stacks of
   its own and needs the libraries;
@@ -102,59 +103,55 @@ in to. `nix/tests/all-modules` switches on the other leaves.
 
 ## Importing it
 
-`nix flake init -t github:daedalus-sh/daedalus#config` writes the
-host below into an empty directory; replace every documentation value in
-it (each file says which), replace `hardware-configuration.nix` with
-`nixos-generate-config`'s, create the secrets (`site/vault/modules/README.md`),
-resolve the image pins, and switch. What it is, in short:
+On a fresh NixOS, `sudo nix --extra-experimental-features "nix-command flakes"
+run github:daedalus-sh/daedalus#init` asks for the machine's name, its address
+and the owner's name, writes the configuration, makes its keys, builds it and
+switches to it (`agent/init`). [`example-host/`](../example-host/README.md) is
+what it writes, with more switched on.
+
+`lib.mkHost` builds the machine from the files:
 
 ```nix
-# flake.nix — the engine is one input, pinned by rev, followed on all four
-# of its own inputs so importing it adds nothing to your lock
-daedalus = {
-  url = "github:daedalus-sh/daedalus";
-  inputs.nixpkgs.follows = "nixpkgs";
-  inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
-  inputs.sops-nix.follows = "sops-nix";
-  inputs.treefmt-nix.follows = "treefmt-nix";
-};
-# …
-nixosConfigurations.box = nixpkgs.lib.nixosSystem {
-  specialArgs = {
-    inherit nixpkgs-unstable;          # two engine modules pick a package from it
-    enginePath = "${daedalus}/nix";    # for stacks of your own that import a library
-  };
-  modules = [ sops-nix.nixosModules.sops daedalus.nixosModules.default ./configuration.nix ];
+nixosConfigurations.box = daedalus.lib.mkHost {
+  site = ./site;          # what Daedalus writes, from its pages
+  modules = ./modules;    # your own modules, one folder each
+  custom = ./custom;      # your own NixOS settings
+  hardware = ./hardware-configuration.nix;
+  extraModules = [ ./configuration.nix ];
+  hostName = "box";
+  revision = self.rev or self.dirtyRev or null;
 };
 ```
 
 ```
-configuration.nix           hardware, the operator's account, fleet.site.source = ./site
-host/identity.nix           fleet.operator.*, fleet.config.repo, fleet.github.*, fleet.mail.smtpHost
-host/modules.nix            fleet.modules.<id>.enable + each module's policy
-host/images.nix             fleet.images.<container>, one file, full literals
-site/vault/modules/        encrypted module and platform inputs
-host/storage.nix            fleet.data (+ fleet.zfs.datasets, fleet.backup.replications)
-site/                       site.json, apps.json, nodes.json, vault/ — what the control plane writes
+site/site.json              name, domain, addresses, mail, accounts
+site/modules.json           which modules are on, and their settings
+site/images.lock.json       the exact image of every container
+site/network.json           addresses inside the machine that must not move
+site/storage.json           where large data lives, and the ZFS table if any
+site/infrastructure.json    who provides what (DNS, mail, …)
+site/apps.json, nodes.json  the owner's apps and other machines
+site/vault/                 every secret, encrypted
+custom/host.nix             the owner's account, the checkout, the key
 ```
 
 ### What the host must define
 
-Options declared here without a default. Forgetting one is an evaluation
-error naming it. The template defines every one.
+`init` writes the first three. The rest is optional until something that is
+switched on needs it, and then a missing one fails evaluation naming itself.
 
 | Option | What it is |
 |---|---|
 | `fleet.operator.user`, `.uid` | The one non-root admin: owns the rootless containers, the state tree and the checkout. Container uid 0 maps to it. |
-| `fleet.operator.email` | The e-mail your identity provider asserts for that person. |
-| `fleet.operator.gitName`, `.gitEmail` | Author of the weekly lock bump, and of every commit daedalus makes (Apply, secrets, updates) while Settings › Site says to commit as the operator. |
+| `fleet.operator.email` | Optional: the e-mail your identity provider asserts for that person. |
+| `fleet.operator.gitName`, `.gitEmail` | Optional. Author of the weekly lock bump, and of every commit daedalus makes (Apply, secrets, updates) while Settings › Site says to commit as the operator. |
 | `fleet.config.repo` | Where your configuration checkout lives on disk. |
-| `fleet.github.owner` | The account your app repositories live under. |
-| `fleet.github.expectedOwnerId` | That account's numeric id — the one copy the control plane cannot rewrite. |
+| `fleet.github.owner` | Optional: the account your app repositories live under. |
+| `fleet.github.expectedOwnerId` | Optional. That account's numeric id — the one copy the control plane cannot rewrite. |
 | `fleet.site.source` | `./site`. No default. |
 | `fleet.data` | Name → path of each bulk-data root. `{ }` is a valid answer. |
-| `fleet.mail.smtpHost`, `site/vault/modules/mail/smtp-app-password.sops` | The SMTP relay and its encrypted password. |
-| `site/vault/modules/git/github-key.sops` | Encrypted SSH key the box pushes to its forge with. |
+| `fleet.mail.smtpHost`, `site/vault/modules/mail/smtp-app-password.sops` | Optional; nothing is mailed without it. The SMTP relay and its encrypted password. |
+| `site/vault/modules/git/github-key.sops` | Optional. Encrypted SSH key the box pushes to its forge with. |
 | `fleet.gluetun.image`, `.exporterImage` | Only if you build a VPN tunnel with `mkGluetunInstance`: the digest-pinned images. |
 | `fleet.images.<container>` | For every catalog module you switch on: the digest-pinned image of each of its containers. Forgetting one fails evaluation naming the key and the upstream repository. |
 | `site/vault/modules/<id>/`, `fleet.modules.gatus.allowedSubjects` | A module's own required inputs, read only while it is on (the catalog table). |

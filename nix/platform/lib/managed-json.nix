@@ -37,4 +37,5 @@ in
 {
   inherit fail keys object;
   field = key: data.${key} or (fail key "missing field");
+  optional = key: data.${key} or null;
 }

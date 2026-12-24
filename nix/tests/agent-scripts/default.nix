@@ -11,36 +11,21 @@
 # are symlinks into example-host/site/, resolved inside the flake's source)
 # plus a placeholder github-app.sops; the scratch dataset the builder mounts is
 # declared here as a host's storage table would.
-{
-  nixpkgs,
-  nixpkgs-unstable,
-  sops-nix,
-  engine,
-  system ? "x86_64-linux",
-}:
-(import ../example-host {
-  inherit
-    nixpkgs
-    nixpkgs-unstable
-    sops-nix
-    engine
-    system
-    ;
-}).extendModules
-  {
-    modules = [
-      (
-        { config, lib, ... }:
-        {
-          # A string into the flake's source rather than a path: a path would
-          # be copied on its own, and the symlinks would dangle.
-          fleet.site.source = lib.mkForce "${engine}/nix/tests/agent-scripts/site";
-          fleet.daedalus.claudeCheckOnly = true;
-          fileSystems.${config.fleet.builder.root} = {
-            device = "rpool/daedalus-builds";
-            fsType = "zfs";
-          };
-        }
-      )
-    ];
-  }
+{ engine, ... }:
+(import ../example-host { inherit engine; }).extendModules {
+  modules = [
+    (
+      { config, lib, ... }:
+      {
+        # A string into the flake's source rather than a path: a path would
+        # be copied on its own, and the symlinks would dangle.
+        fleet.site.source = lib.mkForce "${engine}/nix/tests/agent-scripts/site";
+        fleet.daedalus.claudeCheckOnly = true;
+        fileSystems.${config.fleet.builder.root} = {
+          device = "rpool/daedalus-builds";
+          fsType = "zfs";
+        };
+      }
+    )
+  ];
+}

@@ -31,6 +31,10 @@
 let
   cfg = config.fleet;
 
+  # Certificates come from the domain's DNS host. A site with no such account
+  # yet is served with Traefik's own certificate, which a browser warns about.
+  acme = builtins.pathExists "${cfg.site.source}/vault/cloudflare-api-token.sops";
+
   # Activates the postgres :5432 entrypoint + LAN firewall port when
   # the app-db cluster has at least one app database. The actual TCP
   # route YAML is contributed by modules/app-db via traefikRawRules
@@ -291,7 +295,9 @@ in
 
     # lego reads the token from its env at container start, so a rotation
     # restarts traefik (the template is declared in platform/site.nix).
-    sops.templates."cloudflare-api-token.env".restartUnits = [ "podman-traefik.service" ];
+    sops.templates."cloudflare-api-token.env" = lib.mkIf acme {
+      restartUnits = [ "podman-traefik.service" ];
+    };
 
     # traefik-net is the shared ingress bridge; app-db appends pg-wire
     # membership to this list when the postgres TCP route is active.
@@ -317,7 +323,10 @@ in
     # Static rules that don't fit the Host->port shape. Each stack reads
     # its own asset and contributes here (e.g. app-db's TCP/SNI route
     # lives in modules/app-db/).
-    fleet.traefikRawRules."tls-opts.yml" = builtins.readFile ./assets/tls-opts.yml;
+    # With no certificate for its names, a strict proxy would refuse every one.
+    fleet.traefikRawRules."tls-opts.yml" =
+      lib.replaceStrings [ "sniStrict: true" ] [ "sniStrict: ${lib.boolToString acme}" ]
+        (builtins.readFile ./assets/tls-opts.yml);
 
     # The API on :8080, for the readers named in apiReaders only. It used to
     # be `--api.insecure`, which served it to every member of every bridge
@@ -595,10 +604,10 @@ in
 
         environmentFiles = [
           config.sops.secrets."traefik-env".path
-          # CF_DNS_API_TOKEN for lego's DNS-01: the box's one Cloudflare API
-          # token, rendered from site/vault by the platform (site.nix).
-          cfg.cloudflare.tokenEnvFile
         ]
+        # CF_DNS_API_TOKEN for lego's DNS-01: the box's one Cloudflare API
+        # token, rendered from site/vault by the platform (site.nix).
+        ++ lib.optional acme cfg.cloudflare.tokenEnvFile
         # Declarative clients (fleet.ssoClients, modules/pocket-id/clients.nix)
         # render their POCKET_OIDC_<NAME>_CLIENT_{ID,SECRET} pair here instead
         # of living in env.sops. Hand-created clients keep theirs in env.sops;
@@ -703,7 +712,8 @@ in
           # File provider — shallow watch, top-level *.yml only.
           "--providers.file.directory=/rules"
           "--providers.file.watch=true"
-
+        ]
+        ++ lib.optionals acme [
           # ACME — Cloudflare DNS challenge. One apex+wildcard pair covers
           # every published hostname (all one level under the apex).
           "--entrypoints.websecure.http.tls.certresolver=dns-cloudflare"

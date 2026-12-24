@@ -1,0 +1,28 @@
+[package]
+name = "daedalus-init"
+version = "0.1.0"
+edition = "2021"
+# The agent's (../Cargo.toml): one rustc for everything built from here.
+rust-version = "1.95"
+description = "Writes a first site from a few answers, and sets a fresh NixOS up with it."
+repository = "https://github.com/daedalus-sh/daedalus"
+license = "MIT"
+publish = false
+
+[lib]
+name = "daedalus_init"
+path = "src/lib.rs"
+
+[[bin]]
+name = "daedalus-init"
+path = "src/main.rs"
+
+# A fresh machine compiles this before it asks its first question
+# (nix/pkgs/daedalus-init.nix): every dependency added here is waited for.
+[dependencies]
+daedalus-controller-core = { path = "../controller-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+daedalus-plan = { path = "../plan" }

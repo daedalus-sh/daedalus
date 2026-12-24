@@ -889,6 +889,16 @@ name = "daedalus-edge-protocol"
 version = "0.1.0"
 
 [[package]]
+name = "daedalus-init"
+version = "0.1.0"
+dependencies = [
+ "daedalus-controller-core",
+ "daedalus-plan",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daedalus-people"
 version = "0.1.0"
 dependencies = [

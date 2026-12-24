@@ -1,0 +1,8 @@
+# Who can open the secrets: this machine, and the recovery key. Public halves
+# only. Daedalus reads this file and never writes it.
+keys:
+  - &machine age1mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  - &recovery age1rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+creation_rules:
+  - key_groups:
+      - age: [*machine, *recovery]

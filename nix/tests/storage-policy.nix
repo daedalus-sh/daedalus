@@ -29,9 +29,18 @@ assert
     zfs = { inherit (doc) datasets arcMaxBytes; };
     backup = { inherit (doc) replications; };
   };
+assert
+  (read {
+    managedBy = "daedalus";
+    version = 1;
+    roots = { };
+    datasets = { };
+    replications = { };
+  }).zfs.arcMaxBytes == null;
 assert lib.all bad [
   { roots.demo = "relative"; }
   { arcMaxBytes = 0; }
+  { arcMaxBytes = null; }
   { unknown = 1; }
   {
     datasets.demo.properties._type = "override";

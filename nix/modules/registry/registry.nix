@@ -134,9 +134,12 @@ let
       }
       + ",";
 
-  configTemplate = builtins.replaceStrings [ "@RETIRE_POLICY@" ] [ retirePolicy ] (
-    builtins.readFile ./assets/config.json
-  );
+  # The registry's admin is whoever signs in with the operator's e-mail. With
+  # none stated there is no admin, rather than one with an empty name.
+  noAdmin = config.fleet.operator.email == "";
+  configTemplate = builtins.replaceStrings (
+    [ "@RETIRE_POLICY@" ] ++ lib.optional noAdmin "\"\${OPERATOR_EMAIL}\""
+  ) ([ retirePolicy ] ++ lib.optional noAdmin "") (builtins.readFile ./assets/config.json);
 in
 {
   options.fleet.modules.registry = {

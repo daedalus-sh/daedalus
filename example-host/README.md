@@ -1,19 +1,23 @@
-# A host run by daedalus
+# A machine run by Daedalus
 
-A complete config repo for one box running daedalus — the generic twin of a real
-host's `/etc/nixos`: the engine as a flake input, plus every definition a host brings.
+A complete configuration: what `/etc/nixos` holds on a machine Daedalus runs.
+Nobody writes it by hand. On a fresh NixOS,
 
-**Copied here by `nix flake init -t github:daedalus-sh/daedalus#config`?**
-This is now your repo. Every value is a documentation value (example.org, alice,
-RFC 5737 addresses, all-zero pins, placeholder `*.sops`): replace each one — the
-files say which — create the secrets (`site/vault/modules/README.md`), swap in your own
-`hardware-configuration.nix`, and switch.
+    sudo nix --extra-experimental-features "nix-command flakes" run github:daedalus-sh/daedalus#init
 
-In the engine repo it is the test host, never read by a running box: `nix flake
-check` (locally, and in CI on every push) evaluates it as `checks.example-host`,
-and with every catalog module on as `checks.all-modules`. Its `site/` is also the
-one sample of each `site/` file that both the app's test
-(`app/src/host/contract/site-files.test.ts`) and `nix flake check` read — the
-app↔nix file-format contract. When a format's `schemaVersion` changes and old
-files must stay readable, add a folder holding the OLD version's sample then —
-not before.
+asks three questions and writes it. This one is that command's output for a
+machine called `box` owned by `alice`, plus what an owner adds later:
+
+- `custom/accounts.nix`: an e-mail, a GitHub account, a mail relay;
+- in `site/`: a domain and its accounts, more modules and their images, one
+  app, two other machines (`agent/init/example/site/` holds just those parts);
+- `site/vault/`: placeholders where the locked secrets go
+  (`site/vault/modules/README.md`).
+
+Every value is a documentation value. `site/` is written by Daedalus from its
+pages; `custom/` and `modules/` are the owner's.
+
+`cargo test -p daedalus-init` fails when this folder is not what the command
+writes; `DAEDALUS_WRITE_EXAMPLE=1` before it writes the files again. `nix flake
+check` evaluates it as a whole machine, and `site/` is the one sample of each
+file that both Nix and the app read.
