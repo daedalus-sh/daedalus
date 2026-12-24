@@ -24,7 +24,7 @@ import {
 const GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.3fr)_minmax(0,1.7fr)_5rem_4rem_6rem_5rem_6rem]',
-  '@max-[60rem]/table:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_5rem_4rem_5rem]',
+  '@max-[60rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_5rem_4rem_5rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
 const WIDE = '@max-[60rem]/table:hidden'
