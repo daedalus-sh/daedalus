@@ -465,7 +465,7 @@ async fn box_providers(f: &Facts) -> Result<Vec<Provider>, OpError> {
         .map_err(|_| OpError::Failed)?;
     Ok(vec![Provider {
         machine: "box".into(),
-        name: s("this box"),
+        name: s("the server"),
         os: s("linux"),
         kind: "subgen",
         base,

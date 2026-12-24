@@ -26,8 +26,8 @@ use serde_json::Value;
 /// core/site/network-file.ts `MEMBER`.
 const MEMBER: &str = "networkFile";
 const HEADER: &str = "{\"managedBy\":\"daedalus\",\"version\":1,";
-const UNREADABLE: &str = "Cannot read network.json. Check file access before applying.";
-const INVALID: &str = "Invalid network.json, or a network edit that does not decode. Check the file, or discard the draft, before applying.";
+const UNREADABLE: &str = "The network's settings file cannot be read, so nothing can be saved to it.";
+const INVALID: &str = "One of the network's settings cannot be read. Check the address, the key and the ranges you typed, or discard the change.";
 /// A save applies its edit again to a draft another edit moved, this many times.
 const SAVE_ATTEMPTS: usize = 3;
 /// The names `in` finds on every object (`Object.prototype`'s own).

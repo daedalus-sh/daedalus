@@ -255,7 +255,7 @@ impl World for Live<'_> {
         match refreshed {
             Ok((_, failed)) => failed,
             Err(e) => vec![(
-                "the box".into(),
+                "the server".into(),
                 format!("the release was not moved: {e:#}"),
             )],
         }

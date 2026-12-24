@@ -197,7 +197,7 @@ async fn check_candidate(
             if let Some(shape) = candidate::shape_error(token) {
                 Err(shape.to_owned())
             } else if binding.token.as_deref() == Some(token) {
-                Err("That is the token the box already uses.".to_owned())
+                Err("That is the token already in use.".to_owned())
             } else {
                 let token = token.to_owned();
                 tokio::task::spawn_blocking(move || {
@@ -379,7 +379,7 @@ mod tests {
         let reply = candidate_exchange(binding(), &own, "http://127.0.0.1:9".into()).await;
         assert_eq!(
             reply,
-            json!({"ok": false, "reason": "That is the token the box already uses."})
+            json!({"ok": false, "reason": "That is the token already in use."})
         );
         let reply = candidate_exchange(binding(), "short", "http://127.0.0.1:9".into()).await;
         assert_eq!(

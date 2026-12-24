@@ -33,17 +33,17 @@ impl Publishing<'_> {
             return None;
         }
         if Some(h.as_str()) != own && self.taken_hostnames.contains(&h) {
-            return Some(format!("{h} is already published by something else on this box. Two traefik routers on one host is a build failure, not a race."));
+            return Some(format!("{h} is already used by something else here."));
         }
         let domain = self.base_domain;
         let Some(label) = h.strip_suffix(&format!(".{domain}")) else {
-            return Some(format!("must end in .{domain}, the only domain with a wildcard cert, a tunnel and DNS on this box."));
+            return Some(format!("It must end in .{domain}, the only domain this server answers at."));
         };
         if label.is_empty() {
-            return Some(format!("needs a name in front of .{domain}."));
+            return Some(format!("It needs a name in front of .{domain}."));
         }
         if label.contains('.') {
-            return Some(format!("only one level under {domain}. The wildcard cert matches a single label, so \"{h}\" would serve the wrong certificate."));
+            return Some(format!("Only one name in front of .{domain}, without a dot in it."));
         }
         if label.starts_with('-')
             || label.ends_with('-')
@@ -51,7 +51,7 @@ impl Publishing<'_> {
                 .bytes()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
         {
-            return Some("may use lowercase letters, digits and inner hyphens only.".into());
+            return Some("Only lowercase letters, digits and hyphens between them.".into());
         }
         self.reserved_labels
             .get(label)
@@ -392,7 +392,7 @@ impl Ledger {
             .clone()
             .unwrap_or_else(|| format!("{name}.{}", facts.base_domain));
         if let Some(why) = facts.hostname_error(None, &host) {
-            anyhow::bail!("hostname {why}");
+            anyhow::bail!("{why}");
         }
         let at = timestamp(now)?;
         let row = json!({

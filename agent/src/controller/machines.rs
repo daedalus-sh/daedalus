@@ -88,7 +88,7 @@ impl Operation {
             Self::Command(c) => {
                 let t = target.filter(|t| t.id == c.id).ok_or("No such machine.")?;
                 if t.light {
-                    return Err("A phone or tablet takes no commands from the box.".into());
+                    return Err("A phone or tablet takes no commands from the server.".into());
                 }
                 ApiRequest::NodesCommand(c)
             }

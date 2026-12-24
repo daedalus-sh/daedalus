@@ -522,7 +522,7 @@ impl Reader {
             Ask::VercelCandidate { token } => {
                 let token = token.0.trim();
                 let outcome = if self.vercel.as_deref() == Some(token) {
-                    Err("That is the token the box already uses.".to_owned())
+                    Err("That is the token already in use.".to_owned())
                 } else {
                     vercel_candidate::check(&mut VercelCalls {
                         base: &b.vercel,

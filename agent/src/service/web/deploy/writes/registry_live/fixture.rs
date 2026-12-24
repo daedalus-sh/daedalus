@@ -401,7 +401,7 @@ async fn mcp_writes(ledger: &Ledger) -> Result<()> {
         ("field",patch(json!({"actor":true})),"actor is not an editable field"),
         ("off",patch(json!({"stage":"off","prometheus":true})),"Prometheus cannot reach an app that is off: turn its metrics off, or expose it"),
         ("empty",json!({"app":"missing","patch":{}}),"no app named missing"),
-        ("collision",patch(json!({"hostname":"taken.example.test"})),"hostname taken.example.test is already published by something else on this box. Two traefik routers on one host is a build failure, not a race."),
+        ("collision",patch(json!({"hostname":"taken.example.test"})),"taken.example.test is already used by something else here."),
     ]{
         assert_eq!(write("app.update",args,key).await?,reason);
     }

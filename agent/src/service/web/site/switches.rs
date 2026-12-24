@@ -430,7 +430,7 @@ pub(in crate::service::web) fn set_module_enabled_entry(ctx: &Context, input: Va
         let r = read(ctx).await?;
         let all = r.all();
         let Some(m) = all.iter().find(|m| m.id == id) else {
-            return raw_j(&not_ok(&format!("this box declares no module named {id}")));
+            return raw_j(&not_ok(&format!("There is no service named {id} here.")));
         };
         if m.structural && !enabled {
             let why = m.why.as_deref().unwrap_or(STRUCTURAL);
@@ -490,23 +490,23 @@ fn hostname_error(
         return None;
     }
     if taken.iter().any(|t| t == h) {
-        return Some(format!("{h} is already published by something else on this box. Two traefik routers on one host is a build failure, not a race."));
+        return Some(format!("{h} is already used by something else here."));
     }
     let Some(label) = h.strip_suffix(&format!(".{domain}")) else {
         return Some(format!(
-            "must end in .{domain}, the only domain with a wildcard cert, a tunnel and DNS on this box."
+            "It must end in .{domain}, the only domain this server answers at."
         ));
     };
     if label.is_empty() {
-        return Some(format!("needs a name in front of .{domain}."));
+        return Some(format!("It needs a name in front of .{domain}."));
     }
     if label.contains('.') {
-        return Some(format!("only one level under {domain}. The wildcard cert matches a single label, so \"{h}\" would serve the wrong certificate."));
+        return Some(format!("Only one name in front of .{domain}, without a dot in it."));
     }
     let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
     let bytes = label.as_bytes();
     if !ok(bytes[0]) || !ok(bytes[bytes.len() - 1]) || !bytes.iter().all(|&b| ok(b) || b == b'-') {
-        return Some("may use lowercase letters, digits and inner hyphens only.".into());
+        return Some("Only lowercase letters, digits and hyphens between them.".into());
     }
     reserved
         .get(label)
@@ -529,7 +529,7 @@ pub(in crate::service::web) fn set_module_web_entry(ctx: &Context, input: Value)
         let r = read(ctx).await?;
         let all = r.all();
         let Some(m) = all.iter().find(|m| m.id == id) else {
-            return raw_j(&not_ok(&format!("this box declares no module named {id}")));
+            return raw_j(&not_ok(&format!("There is no service named {id} here.")));
         };
         let Some(w) = m.web.iter().find(|w| w.name == name) else {
             return raw_j(&not_ok(&format!("{id} publishes no hostname named {name}")));
@@ -661,11 +661,11 @@ mod tests {
             .starts_with("photos.example.test is already"));
         assert_eq!(
             e("-x.example.test").unwrap(),
-            "may use lowercase letters, digits and inner hyphens only."
+            "Only lowercase letters, digits and hyphens between them."
         );
         assert_eq!(
-            e("a.b.example.test").unwrap().split('.').next(),
-            Some("only one level under example")
+            e("a.b.example.test").unwrap(),
+            "Only one name in front of .example.test, without a dot in it."
         );
         assert_eq!(
             e("hooks.example.test").unwrap(),

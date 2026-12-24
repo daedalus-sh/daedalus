@@ -279,13 +279,13 @@ fn js_trim(s: &str) -> &str {
 pub fn task_id_error(id: &str, taken: &[String]) -> Option<String> {
     let t = js_trim(id).to_lowercase();
     if t.is_empty() {
-        return Some("pick an id first.".into());
+        return Some("Give it a name first.".into());
     }
     if taken.contains(&t) {
-        return Some(format!("{t} is already a task on this app."));
+        return Some(format!("{t} is already a task of this app."));
     }
     if !is_task_id(&t) {
-        return Some("may use lowercase letters, digits and inner hyphens only, up to 40 characters. It becomes part of a systemd unit name that root starts on a timer, which is why the charset is this narrow.".into());
+        return Some("Only lowercase letters, digits and hyphens, 40 at most.".into());
     }
     None
 }
@@ -294,11 +294,11 @@ pub fn task_schedule_error(schedule: &str) -> Option<String> {
     let s = js_trim(schedule);
     if s.is_empty() {
         return Some(
-            "pick a schedule first: a concrete systemd OnCalendar, e.g. “*-*-* 04:23:00”.".into(),
+            "Say when first, as in “*-*-* 04:23:00”.".into(),
         );
     }
     if SHORTHANDS.contains(&s.to_lowercase().as_str()) {
-        return Some(format!("“{s}” is a systemd shorthand, which fires exactly on the hour — the minute myspeed’s speedtest takes house-wide DNS down for a couple of minutes, where a starved run can still report success. Write a concrete OnCalendar whose minute is not :00, or use a preset."));
+        return Some(format!("“{s}” runs exactly on the hour, when much else does too. Write a time with other minutes, as in “*-*-* 04:23:00”, or pick a ready one."));
     }
     None
 }
@@ -320,7 +320,7 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
         };
         let id = js_trim(raw_id).to_lowercase();
         if let Some(e) = task_id_error(&id, &seen) {
-            return throw(format!("task id “{raw_id}” {e}"));
+            return throw(format!("Task “{raw_id}”: {e}"));
         }
         seen.push(id.clone());
         let Some(Value::String(schedule)) = t.get("schedule") else {
@@ -328,7 +328,7 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
         };
         let schedule = js_trim(schedule).to_owned();
         if let Some(e) = task_schedule_error(&schedule) {
-            return throw(format!("task “{id}”: schedule {e}"));
+            return throw(format!("Task “{id}”: {e}"));
         }
         let command: Vec<String> = match t.get("command") {
             Some(Value::Array(a)) if a.iter().all(Value::is_string) => a
@@ -342,10 +342,10 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
             }
         };
         if command.is_empty() {
-            return throw(format!("task “{id}”: command give it something to run: the argv, one argument per box, e.g. node · scripts/digest.mjs."));
+            return throw(format!("Task “{id}”: Say what to run, one word in each box, as in node and scripts/digest.mjs."));
         }
         if let Some(blank) = command.iter().position(|a| js_trim(a).is_empty()) {
-            return throw(format!("task “{id}”: command argument {} is empty — every argument is passed through verbatim, so an empty one is an empty string the program receives, not a space.", blank + 1));
+            return throw(format!("Task “{id}”: Box {} is empty. Fill it in or take it away.", blank + 1));
         }
         let Some(secs) = t.get("timeoutSec").and_then(Value::as_f64) else {
             return throw(format!(
@@ -353,7 +353,7 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
             ));
         };
         if secs.fract() != 0.0 || secs <= 0.0 || !secs.is_finite() {
-            return throw(format!("task “{id}”: timeoutSec must be a whole number of seconds above zero. It becomes TimeoutStartSec on the generated unit, where 0 means no timeout at all and a hung run would hold the unit active forever."));
+            return throw(format!("Task “{id}”: The longest it may run is a whole number of seconds above zero."));
         }
         out.push(Task {
             id,
@@ -582,7 +582,7 @@ pub fn save_app(registry: &mut dyn Registry, name: &str, raw: &Ordered) -> Resul
     }
     if let Some(Value::String(h)) = patch.columns.get("hostname").cloned() {
         if let Some(e) = registry.hostname_error(&record, &h) {
-            return throw(format!("hostname {e}"));
+            return throw(e);
         }
         let h = js_trim(&h).to_lowercase();
         patch.columns.insert(
