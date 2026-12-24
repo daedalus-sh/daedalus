@@ -6,7 +6,7 @@
 import { CircleAlertIcon } from 'lucide-react'
 import { Ago } from '../../../../components/ago'
 import { TWO } from '../../../../components/figure'
-import { MONO, MONO_FACE } from '../../../../components/tokens'
+import { FOLD_MARK, MONO, MONO_FACE } from '../../../../components/tokens'
 import { Alert, AlertDescription } from '../../../../components/ui/alert'
 import { Chip, Dot, type DotState, Facts, Section, type Tone } from '../../../../components/viz'
 import type { LifecyclePhase } from '../../../../host/controller/generated'
@@ -172,8 +172,10 @@ function Notices({ m }: { m: ProviderMachine }) {
 }
 
 /* The installer's log: a disclosure, like a release entry. */
-const LOG_SUMMARY =
-  "cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']"
+const LOG_SUMMARY = cn(
+  'cursor-pointer list-none text-note text-muted-foreground hover:text-foreground',
+  FOLD_MARK,
+)
 const LOG =
   'mt-2 max-h-[18rem] overflow-auto rounded-lg bg-raised p-3 text-note text-subdued whitespace-pre-wrap'
 

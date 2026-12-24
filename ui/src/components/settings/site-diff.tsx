@@ -7,13 +7,13 @@ import {
   type FoldedLine,
   foldUnchanged,
 } from '../../lib/text-diff'
+import { FOLD_MARK } from '../tokens'
 import { Mono } from './shared'
 
 const SUMMARY = cn(
   'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5',
-  'text-ui transition-colors hover:bg-raised [&::-webkit-details-marker]:hidden',
-  "before:text-note before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
-  'group-open:before:rotate-90',
+  'text-ui transition-colors hover:bg-raised',
+  FOLD_MARK,
 )
 
 /** Stable keys for a diff's lines: a line's text and kind, disambiguated by

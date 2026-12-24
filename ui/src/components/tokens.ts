@@ -57,7 +57,7 @@ export const INPUT_ROW = 'h-8 px-2.5 max-rail:h-10'
 export const SEGMENT_TRACK =
   'inline-flex max-w-full items-center rounded-[16px] border-0 bg-raised p-0.5 max-rail:rounded-[20px]'
 export const SEGMENT_ITEM =
-  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 max-rail:rounded-[18px] [&>svg]:size-4'
+  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline focus-visible:-outline-offset-2 max-rail:h-9 max-rail:rounded-[18px] [&>svg]:size-4'
 export const SEGMENT_ITEM_ON =
   'bg-lifted-chip font-semibold text-foreground shadow-[0_0_0_0.5px_var(--rim),0_1px_2px_color-mix(in_srgb,var(--overlay)_8%,transparent)]'
 
@@ -69,3 +69,7 @@ export const DIALOG_OVERLAY =
   'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 export const DIALOG_PANEL =
   'fixed top-1/2 left-1/2 z-[71] max-h-[88vh] w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-popover p-5 text-foreground shadow-float outline-none max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(20px+env(safe-area-inset-bottom))]'
+
+/** The arrow of a summary that folds (its details is `group`): right when closed, down when open. */
+export const FOLD_MARK =
+  "[&::-webkit-details-marker]:hidden before:mr-2 before:inline-block before:size-[6px] before:flex-none before:-translate-y-px before:-rotate-45 before:border-current before:border-r-[1.5px] before:border-b-[1.5px] before:opacity-70 before:transition-transform before:duration-[120ms] before:content-[''] motion-reduce:before:transition-none group-open:before:rotate-45"

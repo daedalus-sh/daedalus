@@ -15,36 +15,28 @@
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import type { CommitGap, VersionGap } from '../lib/dashboard/github'
+import { dated } from '../lib/home'
 import { OutIcon } from './out-icon'
 import { ChangesPart, useFolds } from './parts'
 import { In } from './service/parts'
-import { EMPTY, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
+import { EMPTY, FOLD_MARK, FOOT, MONO, MONO_FACE, NOTE } from './tokens'
 import { Board, Chip } from './viz'
 
 /* A release is a disclosure, and the Updates page's container rows borrow this
-   exact idiom — same triangle, same hover, same open rotation — so that opening
+   exact idiom — same arrow, same hover, same open rotation — so that opening
    a container there and opening a release inside it read as one gesture a
    level apart. */
 // Hairline-separated rows, not a bordered box per release: these sit inside
 // a card, and a box in a card is one frame too many.
 const REL = 'group border-hairline border-t first:border-t-0'
 const REL_SUMMARY = cn(
-  'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-1 px-0.5 py-2.5',
-  'hover:bg-raised [&::-webkit-details-marker]:hidden',
-  "before:text-axis before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
-  'group-open:before:rotate-90',
+  'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-1 py-2.5',
+  'relative isolate before:self-center hover:after:bg-raised after:absolute after:-inset-x-3 after:inset-y-0 after:-z-10 after:rounded-lg max-rail:min-h-11',
+  FOLD_MARK,
 )
-const REL_BODY = 'px-0.5 pt-0 pb-3 pl-5'
+const REL_BODY = 'px-0.5 pt-0 pb-3 pl-6'
 const REL_H5 = 'mt-3 mb-1 text-note text-foreground font-semibold'
-const REL_ITEM = 'max-w-[90ch] text-note text-muted-foreground'
-
-/* Each step in the chain points at the next; the last is where you end up, so
-   it carries the reading colour and the warning-tinted edge instead of an
-   arrow. */
-const CHAIN_STEP =
-  "flex items-center gap-1 rounded-md bg-raised px-2 py-0.5 text-note text-muted-foreground after:ml-0.5 after:text-muted-foreground after:content-['→']"
-const CHAIN_LAST =
-  'border-[color-mix(in_oklch,var(--warning)_45%,transparent)] text-foreground after:content-none'
+const REL_ITEM = 'max-w-[90ch] text-note text-muted-foreground [overflow-wrap:anywhere]'
 
 const COMMIT =
   'grid min-w-0 grid-cols-[4.5rem_1fr_auto] items-baseline gap-2.5 max-[40rem]:grid-cols-[1fr_auto] border-hairline border-t px-0.5 py-2 text-ui first:border-t-0'
@@ -100,10 +92,10 @@ export function ReleaseNotes({
                 installed version upward reads as "all of this is pending". */}
             {rel.version === running && <Chip tone="ok">Running</Chip>}
             <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
-              {rel.date}
+              {dated(rel.date)}
             </span>
-            <span className="ml-auto truncate text-note text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-4">
-              {rel.sections.map((s) => s.name).join(' · ')}
+            <span className="basis-full pl-6 text-note text-muted-foreground">
+              {rel.sections.map((s) => s.name).join(', ')}
             </span>
           </summary>
           <div className={REL_BODY}>
@@ -140,7 +132,7 @@ export function ReleaseNotes({
 }
 
 /**
- * The versions between what is running and what is current, as a chain.
+ * The versions between what is running and what is current, in one line.
  *
  * Rendered above the notes when there are any, and not at all when there are
  * none — an empty box next to a full one is where a ragged column comes from.
@@ -149,13 +141,7 @@ export function UpgradeChain({ behind }: { behind: string[] }) {
   if (behind.length === 0) return null
 
   return (
-    <ol className="m-0 mb-2.5 flex list-none flex-wrap items-center gap-1.5 p-0">
-      {behind.map((v, i) => (
-        <li key={v} className={cn(CHAIN_STEP, i === behind.length - 1 && CHAIN_LAST)}>
-          <span className={MONO}>{v}</span>
-        </li>
-      ))}
-    </ol>
+    <p className={cn(NOTE, 'm-0 mb-2.5 tabular-nums')}>{`Between them: ${behind.join(', ')}`}</p>
   )
 }
 
@@ -232,7 +218,7 @@ export function Changelog({
                 {c.subject}
               </span>
               <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
-                {c.date}
+                {dated(c.date)}
               </span>
             </li>
           ))}
@@ -243,7 +229,7 @@ export function Changelog({
           {gap !== null
             ? behind === 0
               ? 'What the running version shipped. Parsed from the project’s own GitHub releases and shortened; open one for the detail.'
-              : 'Everything between the running version and the newest release, oldest at the top. Parsed from the project’s own GitHub releases and shortened; open one for the detail, and the link inside goes to the full text.'
+              : 'Everything between the running version and the newest release, newest at the top. Parsed from the project’s own GitHub releases and shortened; open one for the detail, and the link inside goes to the full text.'
             : 'Commits rather than releases, because this image tracks a branch instead of a tag, so this is what a re-pull would actually bring.'}
         </p>
       )}
