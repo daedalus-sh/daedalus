@@ -156,8 +156,8 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
   return (
     <span className="inline-flex items-center gap-2.5 text-note">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-danger-ink" title={answer.detail || undefined}>
-          {answer.outcome === 'refused' ? answer.detail : 'The run failed'}
+        <span role="alert" className="text-danger-ink">
+          {answer.detail || 'The run failed'}
         </span>
       )}
       <Button

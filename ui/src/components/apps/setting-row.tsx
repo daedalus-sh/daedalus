@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import type { AppPatch } from '../../lib/apps/replies'
 import { useShown } from '../../lib/shown'
 import { saveApp } from '../../server/registry'
@@ -101,6 +101,13 @@ export function TextRow({
     setDraft(value)
   }
   const no = wrong?.(draft) ?? null
+  const sent = useRef<string | null>(null)
+  const save = () => {
+    // What is wrong stays in the field, to be corrected.
+    if (no !== null || draft === value) return
+    sent.current = draft
+    onSave(draft)
+  }
   return (
     <SettingRow name={name} help={help} id={id}>
       <Input
@@ -117,11 +124,11 @@ export function TextRow({
         aria-invalid={no !== null}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
-          // What is wrong stays in the field, to be corrected.
-          if (no === null && draft !== value) onSave(draft)
+          // What was refused stays in the field, and is not sent again for only leaving it.
+          if (draft !== sent.current) save()
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Enter') save()
           if (e.key === 'Escape') setDraft(value)
         }}
       />

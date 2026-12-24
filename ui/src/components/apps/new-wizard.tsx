@@ -5,6 +5,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { Repo } from '../../lib/apps/replies'
 import { appNameError, hostnameError } from '../../lib/hostname'
+import { goFresh } from '../../lib/known'
 import { readiness } from '../../lib/readiness'
 import { defaultImage } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
@@ -134,13 +135,26 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
         invalidate: false,
         onDone: (r) =>
           r.link.ok
-            ? router.navigate({ to: '/apps/$name', params: { name }, search: { tab: 'overview' } })
+            ? goFresh(() =>
+                router.navigate({
+                  to: '/apps/$name',
+                  params: { name },
+                  search: { tab: 'overview' },
+                }),
+              )
             : setUnlinked(r.link.reason),
       },
     )
 
+  const ready = nameErr === null && hostErr === null && !busy && !asking && unlinked === null
   return (
-    <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] items-start gap-x-14 gap-y-11 pb-24 @max-[52rem]/page:grid-cols-1">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ready) add()
+      }}
+      className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] items-start gap-x-14 gap-y-11 pb-24 @max-[52rem]/page:grid-cols-1"
+    >
       <div className="flex min-w-0 flex-col gap-11">
         <Section title="Name">
           <div>
@@ -248,12 +262,8 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
             .
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              disabled={nameErr !== null || hostErr !== null || busy || asking || unlinked !== null}
-              onClick={add}
-            >
-              {busy ? 'Adding' : 'Add and build'}
+            <Button type="submit" disabled={!ready}>
+              {busy ? 'Adding…' : 'Add and build'}
             </Button>
             <Button type="button" variant="ghost" onClick={onOther} disabled={busy}>
               Another repository
@@ -275,6 +285,6 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
           )}
         </section>
       </div>
-    </div>
+    </form>
   )
 }

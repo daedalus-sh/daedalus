@@ -31,12 +31,12 @@ export function Settings({
       <Section title="Name and picture">
         <div>
           <Saved app={app.name} value={app.description} patch={(v) => ({ description: v })}>
-            {(shown, save) => (
+            {(_, save) => (
               <TextRow
                 name="What it is"
                 wide
                 help="One line, under its name"
-                value={shown}
+                value={app.description}
                 disabled={readOnly}
                 onSave={save}
               />
@@ -56,7 +56,7 @@ export function Settings({
             value={app.hostname ?? ''}
             patch={(v) => ({ hostname: v.trim() === '' ? null : v.trim().toLowerCase() })}
           >
-            {(shown, save) => (
+            {(_, save) => (
               <TextRow
                 name="Address"
                 help={
@@ -64,7 +64,7 @@ export function Settings({
                     ? `One name under ${site.baseDomain}`
                     : `Now ${app.effectiveHostname}. Empty goes back to ${app.name}.${site.baseDomain}`
                 }
-                value={shown}
+                value={app.hostname ?? ''}
                 placeholder={`${app.name}.${site.baseDomain}`}
                 disabled={readOnly}
                 wrong={(v) => hostnameError(site, v, takenHostnames, reservedLabels)}
@@ -178,11 +178,11 @@ function SignIn({ app, readOnly }: Edit) {
           value={app.authHealthPath ?? ''}
           patch={(v) => ({ authHealthPath: v.trim() === '' ? null : v.trim() })}
         >
-          {(shown, save) => (
+          {(_, save) => (
             <TextRow
               name="Page to check"
               help="A page that opens without signing in. It is asked every minute to see that the app answers"
-              value={shown}
+              value={app.authHealthPath ?? ''}
               placeholder="/api/healthz"
               disabled={readOnly}
               onSave={save}
@@ -338,11 +338,11 @@ function Updates({ app, readOnly }: Edit) {
           value={app.image ?? ''}
           patch={(v) => ({ image: v.trim() === '' ? null : v.trim() })}
         >
-          {(shown, save) => (
+          {(_, save) => (
             <TextRow
               name="Image"
               help="Empty is the newest build. A name with its sha256 holds one build"
-              value={shown}
+              value={app.image ?? ''}
               placeholder={defaultImage(site, app.name)}
               disabled={readOnly || local}
               onSave={save}

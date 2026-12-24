@@ -58,10 +58,11 @@ export function useOpener(armed: boolean, ready = true) {
       owed.current = true
       return
     }
-    if (!owed.current || !ready) return
+    // It may come back only with the page's next answer.
+    if (!owed.current || !ready || ref.current === null) return
     owed.current = false
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
-  }, [armed, ready])
+    if (document.activeElement === document.body) ref.current.focus({ preventScroll: true })
+  })
   return ref
 }
 
