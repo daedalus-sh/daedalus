@@ -87,28 +87,31 @@ function System({
   )?.nextAt
   const support = supportSays(answer)
   const waits = runs !== null && runs !== d.nixos.kernel
+  const toggle = (k: string) => () => setOpen(open === k ? null : k)
   return (
     <div className="grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
       <Section title="Daedalus" place="server/updates/all#Daedalus">
         <Rows label="Daedalus">
           <Row
-            onClick={() => setOpen('daedalus')}
+            onClick={toggle('daedalus')}
             face={<IconTile src="/icon.svg" size={32} full />}
             name="What runs"
             what={
-              <>
+              d.engine.pinned?.lastModified == null ? (
                 <span className={MONO}>{short(d.engine.pinned?.rev)}</span>
-                {d.engine.pinned?.lastModified != null &&
-                  ` of ${dateOf(d.engine.pinned.lastModified)}`}
-              </>
+              ) : (
+                <span title={short(d.engine.pinned.rev)}>
+                  {`Of ${dateOf(d.engine.pinned.lastModified)}`}
+                </span>
+              )
             }
             value={d.engine.verdict === 'current' ? 'The newest' : 'Newer one ready'}
           />
           <Row
-            onClick={() => setOpen('daedalus')}
+            onClick={toggle('daedalus')}
             face={<Face icon={Code} />}
             name="Built from"
-            what={d.engine.clone === null ? 'No copy here' : 'Your copy on this server'}
+            what={d.engine.clone === null ? 'No copy here' : 'The copy here'}
             value={d.engine.clone?.branch ?? ''}
           />
         </Rows>
@@ -116,10 +119,10 @@ function System({
       <Section title="NixOS" place="server/updates/all#NixOS">
         <Rows label="NixOS">
           <Row
-            onClick={() => setOpen('nixos')}
+            onClick={toggle('nixos')}
             face={<Face icon={Snowflake} />}
             name="System"
-            what={`${d.nixos.release} ${d.nixos.codeName}`.trim()}
+            what={d.nixos.release}
             value={
               <>
                 {support.late && <Dot state="warn" />}
@@ -128,7 +131,7 @@ function System({
             }
           />
           <Row
-            onClick={() => setOpen('nixos')}
+            onClick={toggle('nixos')}
             face={<Face icon={Boxes} />}
             name="Linux"
             what={waits ? `${runs} to ${d.nixos.kernel}` : d.nixos.kernel}
@@ -161,14 +164,14 @@ const kindOf = (p: Pin): string => {
     p.row.kind === 'container'
       ? null
       : p.row.image === null
-        ? 'A source'
+        ? ''
         : `Built on ${p.row.image.split(/[:@]/)[0]?.split('/').at(-1) ?? 'a base'}`
   const image =
     p.row.image
       ?.split('@')[0]
       ?.replace(/:[^/]*$/, '')
       .replace(/^(docker|ghcr)\.io\/(library\/)?/, '') ?? ''
-  if (what !== null) return p.of === null ? what : `${p.of}. ${what}`
+  if (what !== null) return [p.of, what].filter((x) => x !== null && x !== '').join('. ')
   return p.of ?? image
 }
 
@@ -203,14 +206,10 @@ function Table({
   const i = list.findIndex((p) => p.key === open)
   const at = list[i]
   return (
-    <Section
-      title="Everything with a version"
-      aside={num(pins.length)}
-      place="server/updates/all#Everything with a version"
-    >
+    <Section title="Everything with a version" place="server/updates/all#Everything with a version">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-body text-muted-foreground">
-          {newer === 0 ? 'None has a newer one' : `${num(newer)} have a newer one`}
+          {`${newer === 0 ? 'None' : num(newer)} of ${num(pins.length)} ${newer < 2 ? 'has' : 'have'} a newer one`}
         </p>
         <Find value={q} onChange={setQ} />
       </div>

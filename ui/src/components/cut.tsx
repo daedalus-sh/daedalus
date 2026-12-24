@@ -2,6 +2,7 @@ import { Search } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
 import { num } from '../lib/format'
+import { useEsc } from './esc'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -61,6 +62,7 @@ export function useCut<T>(
   whole = false,
 ): { shown: readonly T[]; more: ReactNode } {
   const [all, setAll] = useState(false)
+  useEsc(all && !whole, () => setAll(false))
   // One or two more than fit are simply shown.
   if (whole || list.length <= n + 2) return { shown: list, more: null }
   const shown = all ? list : list.slice(0, n)
