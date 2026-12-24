@@ -51,6 +51,8 @@ pub use state::{ContainersLast, State};
 const POLL: Duration = Duration::from_secs(1);
 /// How often what should run is looked at, and what does not is started.
 const KEEP: Duration = Duration::from_secs(60);
+/// The same while something is not well.
+const AGAIN: Duration = Duration::from_secs(5);
 
 fn dir() -> PathBuf {
     crate::core::paths::data_dir().join("containers")
@@ -242,8 +244,26 @@ impl ContainersHub {
         }
     }
 
+    /// What it turns to, before anything is known of how it went.
+    fn begin(&self, on: bool, doing: &str) {
+        self.publish(ContainersReport {
+            on,
+            doing: Some(doing.into()),
+            ..Default::default()
+        });
+    }
+
     fn publish(&self, report: ContainersReport) {
         self.0.lock_ok().report = Some(report);
+    }
+}
+
+impl ContainersReport {
+    fn well(&self) -> bool {
+        let up = |a: &ContainerApp| {
+            a.runs.iter().all(|r| r.running) && a.addresses.iter().all(|x| x.answers)
+        };
+        self.problem.is_none() && self.apps.iter().all(up)
     }
 }
 
@@ -326,17 +346,18 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             due = Instant::now() + KEEP;
             if on {
                 if was_on != Some(since) {
-                    hub.publish(ContainersReport {
-                        on,
-                        doing: Some("Getting ready".into()),
-                        ..Default::default()
-                    });
+                    hub.begin(on, "Getting ready");
                 }
                 problem = up(&mut r).err();
                 was_on = Some(since);
-                hub.publish(report(&mut r, problem.clone()));
+                let now = report(&mut r, problem.clone());
+                if !now.well() {
+                    due = Instant::now() + AGAIN;
+                }
+                hub.publish(now);
             } else if was_on != Some(None) {
-                problem = r.off().and_then(|()| r.m.rest()).err();
+                hub.begin(on, "Removing the apps");
+                problem = leave(&mut r).err();
                 // Not all gone: tried again.
                 if problem.is_none() {
                     was_on = Some(None);
@@ -391,6 +412,13 @@ fn able(r: &mut Containers<os::Podman>) -> Result<(), String> {
     Ok(())
 }
 
+/// Everything that was made here gone, but folders and secrets.
+fn leave(r: &mut Containers<os::Podman>) -> Result<(), String> {
+    r.m.leave();
+    r.off()?;
+    r.m.rest()
+}
+
 fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
     r.state.last = Some(last);
     if let Err(e) = r.m.save(&r.state) {
@@ -405,6 +433,16 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
         Ask::Undo => ("Going back", "What ran before runs again."),
     };
     hub.doing(Some(doing));
+    // What is found of it when it does not get to the end.
+    let cut = "It was interrupted before it was done.".into();
+    remember(
+        r,
+        ContainersLast {
+            id,
+            ok: false,
+            said: cut,
+        },
+    );
     let did = able(r).and_then(|()| match ask {
         Ask::Check(p) => r.check(&p).map(|_| ()),
         Ask::Apply(p) => r.check(&p).and_then(|_| r.apply()),
@@ -427,7 +465,7 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
 pub fn uninstall() -> Result<(), String> {
     switch(false).map_err(|e| e.to_string())?;
     let mut r = Containers::new(os::Podman::new(Shutdown::new()), load(&dir())?);
-    r.off().and_then(|()| r.m.rest())
+    leave(&mut r)
 }
 
 #[cfg(test)]

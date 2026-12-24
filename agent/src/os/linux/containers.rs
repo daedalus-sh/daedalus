@@ -29,6 +29,10 @@ const HOME: &str = "/var/lib/daedalus-apps/home";
 /// Where a run's secrets wait for podman to read them: memory, not a disk.
 const HANDOVER: &str = "/run/daedalus-agent-containers";
 
+/// Podman 4 mounts over this where the apps' networks are, or over the first
+/// directory above it that is there: `/var/lib`, and its own store with it.
+const CNI: &str = "/var/lib/cni";
+
 /// The IDs a container can hold, the same count as podman's own default.
 const IDS: u32 = 65536;
 /// The oldest podman whose answers this reads (Debian 12's).
@@ -44,6 +48,8 @@ struct Account {
 pub struct Podman {
     stop: Shutdown,
     account: Option<Account>,
+    /// Taking everything away, which the switch being off does not stop.
+    leaving: bool,
 }
 
 fn tool(name: &str, args: &[&str]) -> Result<String, String> {
@@ -135,8 +141,6 @@ struct Info {
 #[serde(rename_all = "camelCase")]
 struct Host {
     arch: String,
-    #[serde(default)]
-    cgroup_controllers: Option<Vec<String>>,
     cgroup_version: String,
     #[serde(default)]
     network_backend: String,
@@ -152,7 +156,9 @@ struct Version {
     version: String,
 }
 
-fn judge(info: &str) -> Result<Ready, String> {
+/// `podman info`, with what the apps' user may limit: podman itself says
+/// what the unit it is asked from may.
+fn judge(info: &str, controllers: &str) -> Result<Ready, String> {
     let i: Info = serde_json::from_str(info).map_err(|e| format!("podman info answered: {e}"))?;
     let mut parts = i.version.version.split('.').map(|p| p.parse().unwrap_or(0));
     let version = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
@@ -173,7 +179,7 @@ fn judge(info: &str) -> Result<Ready, String> {
     }
     Ok(Ready {
         architecture: i.host.arch,
-        controllers: i.host.cgroup_controllers.unwrap_or_default(),
+        controllers: controllers.split_whitespace().map(String::from).collect(),
     })
 }
 
@@ -196,11 +202,13 @@ impl Podman {
         Self {
             stop,
             account: account(),
+            leaving: false,
         }
     }
 
     /// The user, its directories and its manager, each made when absent.
     pub fn setup(&mut self) -> Result<(), String> {
+        self.leaving = false;
         if super::own_uid() != Some(0) {
             return Err(
                 "running apps needs the installed service (sudo daedalus-agent install)".into(),
@@ -247,6 +255,19 @@ impl Podman {
         directory(DATA, (a.uid, a.gid), 0o700)?;
         directory(FILES, (0, a.gid), 0o750)?;
         directory(HANDOVER, (0, a.gid), 0o750)?;
+        // Left to choose, podman may take the store that copies every layer.
+        let store = Path::new(HOME).join(".config/containers/storage.conf");
+        if !store.exists() {
+            std::fs::create_dir_all(store.parent().unwrap_or(&store))
+                .and_then(|()| {
+                    let lines = b"[storage]\ndriver = \"overlay\"\n";
+                    write_atomic(&store, lines, Access::Mode(0o644))
+                })
+                .map_err(|e| format!("{}: {e}", store.display()))?;
+        }
+        if !Path::new(CNI).exists() {
+            directory(CNI, (0, 0), 0o755)?;
+        }
 
         if !Path::new("/var/lib/systemd/linger").join(USER).exists() {
             tool("loginctl", &["enable-linger", USER])?;
@@ -264,11 +285,35 @@ impl Podman {
         Ok(())
     }
 
-    /// Nothing of the apps' user runs any more. It stays, for its folders.
+    /// Everything made here is about to go.
+    pub fn leave(&mut self) {
+        self.leaving = true;
+    }
+
+    /// With nothing left to run, the apps' user stops and podman's store
+    /// goes. The user stays, for its folders.
     pub fn rest(&mut self) -> Result<(), String> {
-        if self.account.is_some() && Path::new("/var/lib/systemd/linger").join(USER).exists() {
+        let Some(a) = self.account else {
+            return Ok(());
+        };
+        if Path::new("/var/lib/systemd/linger").join(USER).exists() {
             tool("loginctl", &["disable-linger", USER])?;
         }
+        let runtime = PathBuf::from(format!("/run/user/{}", a.uid));
+        let until = Instant::now() + Duration::from_secs(20);
+        while runtime.exists() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        for dir in [HOME, FILES, HANDOVER] {
+            match std::fs::remove_dir_all(dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("{dir}: {e}"))
+                }
+                _ => {}
+            }
+        }
+        // Only when nobody keeps anything in it.
+        let _ = std::fs::remove_dir(CNI);
         Ok(())
     }
 
@@ -378,7 +423,10 @@ impl Machine for Podman {
         let info = self
             .podman(&["info".into(), "--format=json".into()], None, TOOL)
             .map_err(|e| fix(&format!("podman does not run rootless here ({e})")))?;
-        judge(&info)
+        let id = self.account.ok_or("the apps' user is not there")?.uid;
+        let manager = format!("/sys/fs/cgroup/user.slice/user-{id}.slice/user@{id}.service");
+        let controllers = std::fs::read_to_string(format!("{manager}/cgroup.controllers"));
+        judge(&info, &controllers.unwrap_or_default())
     }
 
     fn podman(
@@ -508,7 +556,7 @@ impl Machine for Podman {
     }
 
     fn stopping(&self) -> bool {
-        self.stop.is_stopped() || !switched_on()
+        self.stop.is_stopped() || (!self.leaving && !switched_on())
     }
 }
 
@@ -547,22 +595,22 @@ mod tests {
     fn a_podman_that_cannot_is_told_why() {
         let info = |version: &str, rootless: bool, cgroup: &str| {
             format!(
-                r#"{{"host":{{"arch":"amd64","cgroupControllers":["cpu","memory","pids"],
+                r#"{{"host":{{"arch":"amd64",
                 "cgroupVersion":"{cgroup}","networkBackend":"netavark",
                 "security":{{"rootless":{rootless}}},"other":1}},
                 "version":{{"Version":"{version}"}}}}"#
             )
         };
-        let ready = judge(&info("4.3.1", true, "v2")).unwrap();
+        let ready = judge(&info("4.3.1", true, "v2"), "cpu memory pids\n").unwrap();
         assert_eq!(ready.architecture, "amd64");
         assert_eq!(ready.controllers, ["cpu", "memory", "pids"]);
-        assert!(judge(&info("3.4.4", true, "v2"))
+        assert!(judge(&info("3.4.4", true, "v2"), "")
             .unwrap_err()
             .contains("too old"));
-        assert!(judge(&info("5.4.2", false, "v2"))
+        assert!(judge(&info("5.4.2", false, "v2"), "")
             .unwrap_err()
             .contains("rootless"));
-        assert!(judge(&info("5.4.2", true, "v1"))
+        assert!(judge(&info("5.4.2", true, "v1"), "")
             .unwrap_err()
             .contains("cgroups v1"));
     }

@@ -20,6 +20,7 @@ impl Podman {
     pub fn setup(&mut self) -> Result<(), String> {
         Err(WHY.into())
     }
+    pub fn leave(&mut self) {}
     pub fn rest(&mut self) -> Result<(), String> {
         Ok(())
     }
