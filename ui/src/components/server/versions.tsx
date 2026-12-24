@@ -218,7 +218,7 @@ function Table({
       <ul className={TABLE} aria-label="Everything with a version">
         <li className={cn(TABLE_HEAD, GRID, 'max-rail:hidden')}>
           <span>Name</span>
-          <span>What it is</span>
+          <span>Where it comes from</span>
           <span>You run</span>
           <span>Newest</span>
         </li>
