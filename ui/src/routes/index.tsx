@@ -60,11 +60,15 @@ function Home() {
             className="relative text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-2.5 hover:text-foreground hover:no-underline"
           >
             {away && 'Last known: '}
-            {verdict.home.says}
-            <ChevronRight
-              aria-hidden="true"
-              className="ml-1 inline size-4 align-[-0.15em] text-faint"
-            />
+            {verdict.home.says.slice(0, verdict.home.says.lastIndexOf(' ') + 1)}
+            {/* The mark stays with the last word. */}
+            <span className="whitespace-nowrap">
+              {verdict.home.says.slice(verdict.home.says.lastIndexOf(' ') + 1)}
+              <ChevronRight
+                aria-hidden="true"
+                className="ml-1 inline size-4 align-[-0.15em] text-faint"
+              />
+            </span>
           </Link>
         )}
       </PlaceHead>
