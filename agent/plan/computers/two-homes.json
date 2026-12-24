@@ -1,0 +1,46 @@
+{
+  "about": "Two homes, a Linux computer in each, two domains and two doors. Ryot runs in the flat and is shown through the cabin. Calibre-Web moved to the cabin once, so its number is 2.",
+  "computers": {
+    "flat": {"system": "linux", "chip": "x86_64", "timezone": "Europe/Paris", "folder": "/var/lib/daedalus"},
+    "cabin": {"system": "linux", "chip": "arm64", "timezone": "Europe/Oslo", "folder": "/mnt/disk/daedalus"}
+  },
+  "mail": {"host": "smtp.example.com", "port": 587, "sender": "home@example.com"},
+  "domains": {"example.com": "cloudflare", "example.net": "cloudflare"},
+  "addresses": {
+    "id.example.com": {"app": "sign-in", "door": "flat"},
+    "pdf.example.com": {"app": "stirling-pdf", "door": "flat"},
+    "watched.example.net": {"app": "ryot", "door": "cabin"},
+    "books.example.net": {"app": "calibre-web", "door": "cabin"}
+  },
+  "homes": {
+    "settings": {"home": "flat", "number": 1},
+    "sign-in": {"home": "flat", "number": 1},
+    "builds": {"home": "flat", "number": 1},
+    "database/flat": {"home": "flat", "number": 1},
+    "door/flat": {"home": "flat", "number": 1},
+    "door/cabin": {"home": "cabin", "number": 1},
+    "stirling-pdf": {"home": "flat", "number": 1},
+    "ryot": {"home": "flat", "number": 1},
+    "calibre-web": {"home": "cabin", "number": 2}
+  },
+  "apps": {
+    "stirling-pdf": {
+      "needs": [],
+      "folders": {
+        "training-data": {"kind": "state", "owner": "stirling-pdf"},
+        "extra-configs": {"kind": "state", "owner": "stirling-pdf"},
+        "custom-files": {"kind": "state", "owner": "stirling-pdf"},
+        "logs": {"kind": "cache", "owner": "stirling-pdf"}
+      }
+    },
+    "ryot": {"needs": ["postgres", "mail"], "folders": {}},
+    "calibre-web": {
+      "needs": [],
+      "folders": {
+        "config": {"kind": "state", "owner": "calibre-web"},
+        "calibre-library": {"kind": "state", "owner": "calibre-web"},
+        "cwa-book-ingest": {"kind": "library", "owner": "calibre-web"}
+      }
+    }
+  }
+}

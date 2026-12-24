@@ -1,0 +1,44 @@
+{
+  "about": "This server. NixOS, one domain, a mail relay, every job on the one computer. Its folders were there before the plan, so each says where it is, and none moves.",
+  "computers": {
+    "server": {"system": "nixos", "chip": "x86_64", "timezone": "Europe/Madrid", "folder": "/srv"}
+  },
+  "mail": {"host": "smtp.example.org", "port": 587, "sender": "server@example.org"},
+  "domains": {"example.org": "cloudflare"},
+  "addresses": {
+    "id.example.org": {"app": "sign-in", "door": "server"},
+    "pdf.example.org": {"app": "stirling-pdf", "door": "server"},
+    "ryot.example.org": {"app": "ryot", "door": "server"},
+    "calibre.example.org": {"app": "calibre-web", "door": "server"}
+  },
+  "homes": {
+    "settings": {"home": "server", "number": 1},
+    "sign-in": {"home": "server", "number": 1},
+    "builds": {"home": "server", "number": 1},
+    "database/server": {"home": "server", "number": 1},
+    "door/server": {"home": "server", "number": 1},
+    "stirling-pdf": {"home": "server", "number": 1},
+    "ryot": {"home": "server", "number": 1},
+    "calibre-web": {"home": "server", "number": 1}
+  },
+  "apps": {
+    "stirling-pdf": {
+      "needs": [],
+      "folders": {
+        "training-data": {"kind": "state", "owner": "stirling-pdf", "at": "/srv/stirling-pdf/training-data"},
+        "extra-configs": {"kind": "state", "owner": "stirling-pdf", "at": "/srv/stirling-pdf/extra-configs"},
+        "custom-files": {"kind": "state", "owner": "stirling-pdf", "at": "/srv/stirling-pdf/custom-files"},
+        "logs": {"kind": "cache", "owner": "stirling-pdf", "at": "/srv/stirling-pdf/logs"}
+      }
+    },
+    "ryot": {"needs": ["postgres", "mail"], "folders": {}},
+    "calibre-web": {
+      "needs": [],
+      "folders": {
+        "config": {"kind": "state", "owner": "calibre-web", "at": "/srv/books/calibre-web"},
+        "calibre-library": {"kind": "state", "owner": "calibre-web", "at": "/data/books/library"},
+        "cwa-book-ingest": {"kind": "library", "owner": "calibre-web", "at": "/data/books/ingest"}
+      }
+    }
+  }
+}

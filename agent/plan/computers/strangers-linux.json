@@ -1,0 +1,37 @@
+{
+  "about": "A stranger's Linux. No domain, no router to change, no mail relay: so no door and no address. Its apps open on the computer itself.",
+  "computers": {
+    "box": {"system": "linux", "chip": "x86_64", "timezone": "Asia/Tokyo", "folder": "/var/lib/daedalus"}
+  },
+  "domains": {},
+  "addresses": {},
+  "homes": {
+    "settings": {"home": "box", "number": 1},
+    "sign-in": {"home": "box", "number": 1},
+    "builds": {"home": "box", "number": 1},
+    "database/box": {"home": "box", "number": 1},
+    "stirling-pdf": {"home": "box", "number": 1},
+    "ryot": {"home": "box", "number": 1},
+    "calibre-web": {"home": "box", "number": 1}
+  },
+  "apps": {
+    "stirling-pdf": {
+      "needs": [],
+      "folders": {
+        "training-data": {"kind": "state", "owner": "stirling-pdf"},
+        "extra-configs": {"kind": "state", "owner": "stirling-pdf"},
+        "custom-files": {"kind": "state", "owner": "stirling-pdf"},
+        "logs": {"kind": "cache", "owner": "stirling-pdf"}
+      }
+    },
+    "ryot": {"needs": ["postgres", "mail"], "folders": {}},
+    "calibre-web": {
+      "needs": [],
+      "folders": {
+        "config": {"kind": "state", "owner": "calibre-web"},
+        "calibre-library": {"kind": "state", "owner": "calibre-web"},
+        "cwa-book-ingest": {"kind": "library", "owner": "calibre-web"}
+      }
+    }
+  }
+}
