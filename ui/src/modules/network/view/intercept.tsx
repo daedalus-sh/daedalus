@@ -39,7 +39,7 @@ export function InterceptView({ data: d }: { data: Intercept }) {
         </span>
       </PageState>
       <ServiceHead
-        logo="/icon-mitmproxy.png"
+        logo="/icon-mitmproxy.webp"
         name="mitmproxy"
         version={d.version}
         versionNote="from its image"

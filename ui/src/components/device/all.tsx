@@ -99,7 +99,11 @@ export function Devices({
                   className={watch === null ? 'h-full min-w-0 flex-1' : 'h-full w-auto'}
                 />
                 {watch !== null && (
-                  <DevicePhoto os="watchos" model={watch.facts.model} className="h-1/2 self-end" />
+                  <DevicePhoto
+                    os="watchos"
+                    model={watch.facts.model}
+                    className="h-1/2 w-auto self-end"
+                  />
                 )}
               </>
             )}

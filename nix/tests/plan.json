@@ -106,7 +106,7 @@
           "path": "/srv/cleanuparr/config"
         }
       },
-      "icon": "icon-cleanuparr.png",
+      "icon": "icon-cleanuparr.webp",
       "name": "Cleanuparr",
       "route": {
         "address": "web"
@@ -322,7 +322,7 @@
           "path": "/srv/janitorr/logs"
         }
       },
-      "icon": "icon-janitorr.png",
+      "icon": "icon-janitorr.webp",
       "name": "Janitorr",
       "runs": {
         "janitorr": {
@@ -502,7 +502,7 @@
           "path": "/srv/n8n/home-node-n8n"
         }
       },
-      "icon": "icon-n8n.png",
+      "icon": "icon-n8n.svg",
       "name": "n8n",
       "route": {
         "address": "web"
@@ -668,7 +668,7 @@
         }
       },
       "folders": {},
-      "icon": "icon-ryot.png",
+      "icon": "icon-ryot.svg",
       "name": "Ryot",
       "route": {
         "address": "web"

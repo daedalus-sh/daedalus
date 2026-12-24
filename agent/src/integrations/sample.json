@@ -3,7 +3,7 @@
   "id": "sample",
   "kind": "feature",
   "name": "Sample",
-  "icon": "icon-nixos.webp",
+  "icon": "icon-nixos.svg",
   "agent": {"capability": "sample", "protocol": 1, "systems": ["windows", "macos", "linux"], "scope": "machine"},
   "settings": {
     "machines": {"type": "boolean", "scope": "machine", "default": true, "label": "Read on this machine"}

@@ -505,7 +505,7 @@ async fn the_kept_games_are_listed_as_they_were() {
         vendor: Box::new(|_| panic!()),
         store: file.clone(),
     };
-    let reply = FAKE.scope(fake, history::listed()).await.unwrap();
+    let reply = FAKE.scope(fake, history::listed(vec![])).await.unwrap();
     let before = f["reply"].as_str().unwrap();
     let request = serde_json::from_str::<Value>(before).unwrap();
     let now = envelope(request["requestId"].as_str().unwrap(), &reply).unwrap();

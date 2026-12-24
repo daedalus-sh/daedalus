@@ -3,7 +3,7 @@
   "id": "intercept",
   "kind": "infrastructure",
   "name": "Private proxy",
-  "icon": "icon-mitmproxy.png",
+  "icon": "icon-mitmproxy.webp",
   "faces": {"pages": {
     "intercept": {"category": "network", "order": 70}
   }}

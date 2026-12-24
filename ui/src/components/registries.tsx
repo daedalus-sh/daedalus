@@ -76,7 +76,7 @@ export function ImagesView({ d }: { d: ImagesData }) {
         {`Answers, ${bytes(d.storageBytes)} in ${num(d.repositories.length + d.cachedRepos.length)} images`}
       </Answers>
       <ServiceHead
-        logo="/icon-zot.png"
+        logo="/icon-zot.svg"
         name="Zot"
         version={d.version?.replace(/^v/, '') ?? null}
         versionNote="from what it says of itself"
@@ -209,7 +209,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
         {d.cached === null ? 'Answers' : `Answers, ${num(d.cached)} packages kept`}
       </Answers>
       <ServiceHead
-        logo="/icon-verdaccio.png"
+        logo="/icon-verdaccio.svg"
         name="Verdaccio"
         version={d.running.version}
         versionNote="from the version its image was built on"

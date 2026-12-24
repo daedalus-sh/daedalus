@@ -3,7 +3,7 @@
   "id": "minecraft",
   "kind": "app",
   "name": "Minecraft",
-  "icon": "icon-minecraft.svg",
+  "icon": "icon-minecraft.webp",
   "components": {"minecraft": {"pin": "minecraft"}, "minecraft-monitor": {"pin": "minecraft-monitor"}},
   "runs": {
     "minecraft": {

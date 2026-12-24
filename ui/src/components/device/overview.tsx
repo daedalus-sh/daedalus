@@ -71,7 +71,7 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
         <OpenRow
           key={`${p.kind}${m.id}`}
           to={to('work')}
-          face={<Face src={`/icon-${p.kind}.png`} />}
+          face={<Face src={markOf(p.kind) ?? '/icon.svg'} />}
           name={m.id}
           sub={`${p.kind === 'unknown' ? 'A model server' : PROVIDER_NAME[p.kind]} has it ready`}
         />,

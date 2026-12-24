@@ -118,7 +118,7 @@ fn updates_verdicts_and_groups_follow_node() {
     ]);
     assert_eq!(
         text_of(&u::groups(&stacks, &rows, &facts)),
-        r#"[{"id":"tv","label":"TV & *arrs","icon":"/icon-jellyfin.svg","members":["c:seerr"]},{"id":"other","label":"Other","icon":"/icon-sonarr.svg","members":["c:sonarr"]},{"id":"minecraft","label":"Minecraft","icon":"/icon-minecraft.svg","members":["c:minecraft-monitor","c:x-exporter"]},{"id":"daedalus","label":"Daedalus","icon":"/icon.svg","members":["m:node-image"]},{"id":"buildkit","label":"Buildkit","icon":null,"members":["m:railpack"]},{"id":"unknown-thing","label":"Unknown Thing","icon":null,"members":["c:unknown-thing"]}]"#
+        r#"[{"id":"tv","label":"TV & *arrs","icon":"/icon-jellyfin.svg","members":["c:seerr"]},{"id":"other","label":"Other","icon":"/icon-sonarr.svg","members":["c:sonarr"]},{"id":"minecraft","label":"Minecraft","icon":"/icon-minecraft.webp","members":["c:minecraft-monitor","c:x-exporter"]},{"id":"daedalus","label":"Daedalus","icon":"/icon.svg","members":["m:node-image"]},{"id":"buildkit","label":"Buildkit","icon":null,"members":["m:railpack"]},{"id":"unknown-thing","label":"Unknown Thing","icon":null,"members":["c:unknown-thing"]}]"#
     );
 }
 

@@ -25,7 +25,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-litellm.png"
+        logo="/icon-litellm.webp"
         name="LiteLLM"
         version={data.version}
         versionNote="which model answers"

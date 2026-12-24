@@ -3,7 +3,7 @@
   "id": "n8n",
   "kind": "app",
   "name": "n8n",
-  "icon": "icon-n8n.png",
+  "icon": "icon-n8n.svg",
   "components": {
     "n8n": {"project": "n8n-io/n8n", "pin": "n8n", "repository": "docker.io/n8nio/n8n"}
   },

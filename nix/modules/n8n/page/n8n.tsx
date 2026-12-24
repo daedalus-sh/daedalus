@@ -57,7 +57,7 @@ export function N8nView({ data }: { data: Data['n8n'] }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-n8n.png"
+        logo="/icon-n8n.svg"
         name="n8n"
         version={data.version}
         versionNote="the version set here"

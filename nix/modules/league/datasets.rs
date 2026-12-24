@@ -1,7 +1,8 @@
-//! The game's public item list: Riot's Data Dragon, read for a client patch
+//! The game's public item list, and its champions' names: Riot's Data Dragon, read for a client patch
 //! in a language, and handed over as the few facts the reads use, never
-//! whole: `{version, totals, items}`, each purchasable Summoner's Rift
-//! item's full cost and what its recipe is made of.
+//! whole: `{version, totals, items, champions}`, each purchasable Summoner's Rift
+//! item's full cost and what its recipe is made of, and `[[id, name], …]`
+//! for every champion (the client lists only the ones the player owns).
 //! Compiled into the edge by its line in agent/edge/src/feed/datasets.rs.
 use super::{Ask, Datasets, Get, Read, RETRY};
 use serde_json::{json, Map, Value};
@@ -33,8 +34,13 @@ fn read(ask: &Ask, get: Get) -> Option<Read> {
         return None;
     }
     let tables = list(patch, locale, get);
+    let whole = |t: &Value| t["champions"].as_array().is_some_and(|c| !c.is_empty());
     Some(Read {
-        keep: if tables.is_some() { KEEP } else { RETRY },
+        keep: if tables.as_ref().is_some_and(whole) {
+            KEEP
+        } else {
+            RETRY
+        },
         tables,
     })
 }
@@ -44,7 +50,24 @@ fn list(patch: Option<&str>, locale: &str, get: Get) -> Option<Value> {
     let version = version_of(&versions, patch)?;
     let items = get(&format!("{DDRAGON}/cdn/{version}/data/{locale}/item.json"))?;
     let (totals, items) = catalogue(&items)?;
-    Some(json!({"version": version, "totals": totals, "items": items}))
+    let named = get(&format!(
+        "{DDRAGON}/cdn/{version}/data/{locale}/champion.json"
+    ));
+    let champions = named.map_or_else(|| json!([]), |b| champions(&b));
+    Some(json!({"version": version, "totals": totals, "items": items, "champions": champions}))
+}
+
+/// Every champion's number and name; none when the answer is not the list.
+fn champions(bytes: &[u8]) -> Value {
+    let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let all = v.get("data").and_then(Value::as_object);
+    all.into_iter()
+        .flat_map(Map::values)
+        .filter_map(|c| {
+            let id: u32 = c.get("key")?.as_str()?.parse().ok()?;
+            Some(json!([id, c.get("name")?.as_str()?]))
+        })
+        .collect()
 }
 
 /// Data Dragon's versions, its strings only.
@@ -254,24 +277,41 @@ mod tests {
         let mut asked = vec![];
         let mut get = |url: &str| {
             asked.push(url.to_owned());
-            Some(match url.ends_with("versions.json") {
-                true => br#"["16.24.1","16.23.1"]"#.to_vec(),
-                false => items.to_vec(),
+            Some(match url.rsplit('/').next() {
+                Some("versions.json") => br#"["16.24.1","16.23.1"]"#.to_vec(),
+                Some("champion.json") => {
+                    br#"{"data":{"Annie":{"key":"1","name":"Annie"},"X":{"key":"x","name":"X"}}}"#
+                        .to_vec()
+                }
+                _ => items.to_vec(),
             })
         };
         let got = read(&ask(Some("16.23"), "en_US"), &mut get).unwrap();
         assert_eq!(got.keep, KEEP);
-        assert_eq!(got.tables.unwrap()["version"], "16.23.1");
+        let tables = got.tables.unwrap();
+        assert_eq!(tables["version"], "16.23.1");
+        assert_eq!(tables["champions"], json!([[1, "Annie"]]));
         assert!(read(&ask(None, "../x"), &mut get).is_none());
         assert!(read(&ask(Some("a/b"), "en_US"), &mut get).is_none());
         assert_eq!(
             asked,
             [
                 format!("{DDRAGON}/api/versions.json"),
-                format!("{DDRAGON}/cdn/16.23.1/data/en_US/item.json")
+                format!("{DDRAGON}/cdn/16.23.1/data/en_US/item.json"),
+                format!("{DDRAGON}/cdn/16.23.1/data/en_US/champion.json")
             ]
         );
         let none = read(&ask(None, "en_US"), &mut |_| None).unwrap();
         assert!(none.tables.is_none() && none.keep == RETRY);
+        // Without the names the prices still stand, and it is asked again soon.
+        let some = read(&ask(None, "en_US"), &mut |url| {
+            Some(match url.rsplit('/').next() {
+                Some("versions.json") => br#"["16.24.1"]"#.to_vec(),
+                Some("champion.json") => return None,
+                _ => items.to_vec(),
+            })
+        })
+        .unwrap();
+        assert!(some.tables.is_some() && some.keep == RETRY);
     }
 }

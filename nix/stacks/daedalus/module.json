@@ -3,7 +3,7 @@
   "id": "daedalus",
   "kind": "core",
   "name": "Daedalus",
-  "icon": "icon-nixos.webp",
+  "icon": "icon-nixos.svg",
   "faces": {"pages": {
     "providers": {"category": "ai", "order": 10, "probes": ["lemonade"]},
     "general": {"category": "network", "order": 10},

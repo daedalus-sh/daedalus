@@ -83,7 +83,7 @@ function Head({ m, game }: { m: AoeMachine | null; game: AoeGame | null }) {
             : { label: 'not playing', tone: 'ok' }
   return (
     <ServiceHead
-      logo="/icon-age-of-empires.svg"
+      logo="/icon-age-of-empires.webp"
       name="Age of Empires II"
       version={game === null ? null : `build ${String(game.lobby.build)}`}
       versionNote={m === null ? undefined : `on ${m.name}`}

@@ -33,7 +33,7 @@ export function HermesAgentView({ data }: { data: HermesAgentData }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-hermes-agent.png"
+        logo="/icon-hermes-agent.webp"
         name="Hermes Agent"
         version={data.version}
         versionNote="the version set here"

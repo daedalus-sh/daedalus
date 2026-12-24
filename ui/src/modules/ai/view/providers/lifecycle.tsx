@@ -74,7 +74,7 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
     <Section
       title={
         <span className="inline-flex items-center gap-2.5">
-          <img src="/icon-lemonade.png" alt="" width={22} height={22} className="size-[22px]" />
+          <img src="/icon-lemonade.webp" alt="" width={22} height={22} className="size-[22px]" />
           {m.kindName}
         </span>
       }

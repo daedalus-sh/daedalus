@@ -3,7 +3,7 @@
   "id": "aoe",
   "kind": "feature",
   "name": "Age of Empires II",
-  "icon": "icon-age-of-empires.svg",
+  "icon": "icon-age-of-empires.webp",
   "agent": {
     "capability": "aoe",
     "protocol": 1,

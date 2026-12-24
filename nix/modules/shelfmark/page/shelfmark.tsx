@@ -28,7 +28,7 @@ export function ShelfmarkPage({ d }: { d: Data }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-shelfmark.png"
+        logo="/icon-shelfmark.webp"
         name="Shelfmark"
         version={shelfmark.running.version}
         versionNote={SOURCE_NOTE[shelfmark.running.source]}

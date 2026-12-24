@@ -33,7 +33,7 @@ export default function FactorioView({ data }: { data: Extract<GamingData, { tab
   return (
     <>
       <ServiceHead
-        logo="/icon-factorio.png"
+        logo="/icon-factorio.webp"
         name="Factorio"
         version={factorio.installed}
         versionNote="running, re-downloaded on every start"

@@ -3,7 +3,7 @@
   "id": "ryot",
   "kind": "app",
   "name": "Ryot",
-  "icon": "icon-ryot.png",
+  "icon": "icon-ryot.svg",
   "settings": {
     "authGroups": {
       "type": "stringList",

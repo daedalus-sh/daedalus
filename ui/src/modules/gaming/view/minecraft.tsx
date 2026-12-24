@@ -29,7 +29,7 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
   return (
     <>
       <ServiceHead
-        logo="/icon-minecraft.svg"
+        logo="/icon-minecraft.webp"
         name="Minecraft"
         version={mc.version}
         versionNote={mc.build === null ? undefined : `Paper build ${mc.build}`}

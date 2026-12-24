@@ -9,7 +9,7 @@ import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from './tokens'
 // a dot only where a machine differs from the rest.
 
 /** The box's own mark: it runs NixOS whatever the node OS table says. */
-export const BOX_MARK = { src: '/icon-nixos.webp', invert: false }
+export const BOX_MARK = { src: '/icon-nixos.svg', invert: false }
 
 /** Where an item goes. Every picker today lives on a category page. */
 export type MachineLink = {

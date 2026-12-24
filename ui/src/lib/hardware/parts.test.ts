@@ -47,7 +47,7 @@ describe('a finished machine', () => {
   })
   it('is the colour chosen for it, and the first until one is', () => {
     expect(none.matching('machine', 'Mac17,6')?.finish?.id).toBe('space-black')
-    expect(none.matching('machine', 'Mac17,6', 'silver')?.photo).toBeNull()
+    expect(none.matching('machine', 'Mac17,6', 'silver')?.photo?.src).toBe('/device-macbook.svg')
     expect(none.matching('machine', 'Mac17,6', 'gold')?.finish?.id).toBe('space-black')
     expect(none.colours('Mac17,6').map((p) => p.finish?.name)).toEqual(['Space Black', 'Silver'])
     expect(none.colours('Mac14,2')).toEqual([])
@@ -78,7 +78,7 @@ describe('what the person said', () => {
   it('puts their picture on a part of ours and leaves its words', () => {
     const p = kept({ pictures: { 'mac17-6-silver': { v: '1', width: 9, height: 9 } } })
     expect(p.matching('machine', 'Mac17,6', 'silver')?.photo?.width).toBe(9)
-    expect(p.matching('machine', 'Mac17,6')?.photo?.width).toBe(900)
+    expect(p.matching('machine', 'Mac17,6')?.photo?.width).toBe(910)
     expect(p.own('mac17-6-silver')).toEqual({ said: false, picture: true })
   })
   it('of two of their own takes the one that knows more of the name', () => {

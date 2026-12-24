@@ -192,7 +192,7 @@ function TheRouter({ data }: { data: General }) {
         <div className="flex items-start gap-5">
           <img
             className="h-20 w-[130px] flex-none object-cover"
-            src="/router-axe75.png"
+            src="/router-axe75.webp"
             alt=""
             width={150}
             height={150}

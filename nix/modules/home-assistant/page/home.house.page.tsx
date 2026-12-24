@@ -33,7 +33,7 @@ export default function HouseView({ data: d }: { data: House }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-home-assistant.png"
+        logo="/icon-home-assistant.svg"
         name="Home Assistant"
         version={d.version}
         versionNote="reported by the running process"

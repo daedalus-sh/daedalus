@@ -358,7 +358,7 @@ mod tests {
         let bytes = export(json!({
             "zot": {"kind": "infrastructure", "enabled": true, "pages": {"zot": {
                 "category": "system", "order": 110, "view": "generic", "probes": ["registry"],
-                "subject": {"name": "Zot", "icon": "icon-zot.png", "runs": ["zot"]}}},
+                "subject": {"name": "Zot", "icon": "icon-zot.svg", "runs": ["zot"]}}},
                 "actions": {"restart": {"label": "Restart", "verb": "zot-restart",
                     "confirm": "Ends pulls.", "unit": "zot-restart.service", "timeoutSec": 60}}},
             "a": {"kind": "app", "enabled": true, "pages": {"a": page("system", 10)}}
@@ -366,7 +366,7 @@ mod tests {
         let text = serde_json::to_string(&resolve(&bytes).unwrap()).unwrap();
         assert_eq!(
             text,
-            r#"{"categories":{"system":[{"id":"a","state":"on","owners":["a"],"probes":[]},{"id":"zot","state":"on","owners":["zot"],"probes":["registry"],"view":"generic","label":"Zot","logo":"icon-zot.png"}]}}"#
+            r#"{"categories":{"system":[{"id":"a","state":"on","owners":["a"],"probes":[]},{"id":"zot","state":"on","owners":["zot"],"probes":["registry"],"view":"generic","label":"Zot","logo":"icon-zot.svg"}]}}"#
         );
     }
 

@@ -67,16 +67,16 @@ describe('composeModules over the legacy answer', () => {
     const draw = (extra: object) =>
       composeModules({ categories: { system: [{ ...page, ...extra }] } }, MODULES)
     expect(draw({ state: 'off' }).modules).toEqual([])
-    const tab = draw({ logo: 'icon-zot.png' }).modules[0]?.tabs[0]
+    const tab = draw({ logo: 'icon-zot.svg' }).modules[0]?.tabs[0]
     expect(tab).toEqual({
       id: 'zot',
       label: 'Zot',
-      logo: '/icon-zot.png',
+      logo: '/icon-zot.svg',
       probes: ['registry'],
       nix: ['registry'],
     })
     // A mark that is not a file the UI ships is dropped, never fetched.
-    for (const logo of ['https://x/y.svg', '../icon-zot.png', 'icon-zot.png?x', 'zot.svg'])
+    for (const logo of ['https://x/y.svg', '../icon-zot.svg', 'icon-zot.svg?x', 'zot.svg'])
       expect(draw({ logo }).modules[0]?.tabs[0]?.logo).toBeUndefined()
     // A view this build does not ship is a missing binding.
     const unknown = draw({ view: 'custom' })

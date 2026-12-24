@@ -3,7 +3,7 @@
   "id": "janitorr",
   "kind": "app",
   "name": "Janitorr",
-  "icon": "icon-janitorr.png",
+  "icon": "icon-janitorr.webp",
   "needs": {
     "tv": {
       "module": "tv",

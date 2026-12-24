@@ -3,7 +3,7 @@
   "id": "home-assistant",
   "kind": "app",
   "name": "Home Assistant",
-  "icon": "icon-home-assistant.png",
+  "icon": "icon-home-assistant.svg",
   "components": {"home-assistant-llm": {"build": "home-assistant-llm"}},
   "runs": {
     "home-assistant": {

@@ -19,6 +19,8 @@ export type Piece = {
   turns?: boolean
   os?: string
   folds?: boolean
+  /** Memory or storage that is a chip on the board: a phone's, a Mac's. */
+  soldered?: boolean
   /** Of several to be told apart by a person: a case nothing reports, or the colour of a Mac. */
   choose?: {
     /** What the list is of: "Which case". */

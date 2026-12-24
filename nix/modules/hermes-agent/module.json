@@ -3,7 +3,7 @@
   "id": "hermes-agent",
   "kind": "app",
   "name": "Hermes Agent",
-  "icon": "icon-hermes-agent.png",
+  "icon": "icon-hermes-agent.webp",
   "components": {"hermes-agent": {"pin": "hermes-agent"}},
   "runs": {
     "hermes-agent": {

@@ -39,7 +39,7 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-cleanuparr.png"
+        logo="/icon-cleanuparr.webp"
         name="Cleanuparr"
         version={cleanuparr.version}
         versionNote="the version set here"
@@ -99,7 +99,7 @@ function JanitorrPage({ d }: { d: Cleanup }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-janitorr.png"
+        logo="/icon-janitorr.webp"
         name="Janitorr"
         version={janitorr.running.version}
         versionNote={SOURCE_NOTE[janitorr.running.source]}

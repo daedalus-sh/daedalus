@@ -36,6 +36,7 @@ export function PartImage({ p, className }: { p: Piece; className?: string }) {
       {...(p.turns === undefined ? {} : { turns: p.turns })}
       {...(p.os === undefined ? {} : { os: p.os })}
       {...(p.folds === undefined ? {} : { folds: p.folds })}
+      {...(p.soldered === undefined ? {} : { soldered: p.soldered })}
       className={cn('h-full max-h-24 w-full max-w-44', className)}
     />
   ) : (

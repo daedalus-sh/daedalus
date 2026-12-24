@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import { looksLike } from '../../lib/hardware/apple'
 import type { PartKind } from '../../lib/hardware/catalog'
 
-// A part nobody has a picture of: the outline of its kind, all in one line and one weight. A phone, a
-// tablet and a watch have one shape each, so theirs are drawn as they are.
+// A part nobody has a picture of: the outline of its kind, all in one line and one weight.
 
 export type Shape = {
   /** A disk with a plate that turns, or a stick. */
@@ -12,6 +12,8 @@ export type Shape = {
   os?: string
   /** A whole machine that folds, or a box. */
   folds?: boolean
+  /** Memory or storage that is a chip on the board, not a stick. */
+  soldered?: boolean
 }
 
 const BLADES = [0, 1, 2, 3, 4, 5, 6].map((n) => (n * 360) / 7)
@@ -166,7 +168,28 @@ const DESKTOP = (
   </>
 )
 
+/** A chip on a board, from above: memory is two dies side by side, storage is one with its dot. */
+const chip = (two: boolean) => (
+  <>
+    <rect x="1" y="1" width="118" height="82" rx="9" className={BODY} />
+    {two ? (
+      <>
+        <rect x="13" y="13" width="43" height="58" rx="4" />
+        <rect x="64" y="13" width="43" height="58" rx="4" />
+      </>
+    ) : (
+      <>
+        <rect x="13" y="13" width="94" height="58" rx="4" />
+        <circle cx="24" cy="60" r="3" />
+        <path d="M24 26h34M24 35h20" strokeLinecap="round" />
+      </>
+    )}
+  </>
+)
+
 function outlineOf(kind: PartKind, s: Shape): { box: string; draw: ReactNode } {
+  if (s.soldered === true && (kind === 'memory' || kind === 'disk'))
+    return { box: '0 0 120 84', draw: chip(kind === 'memory') }
   if (kind === 'disk')
     return s.turns === true
       ? { box: '0 0 70 100', draw: PLATE }
@@ -178,17 +201,32 @@ function outlineOf(kind: PartKind, s: Shape): { box: string; draw: ReactNode } {
   return OUTLINES[kind]
 }
 
+const HELD: Record<string, string> = {
+  ios: 'iPhone',
+  ipados: 'iPad',
+  watchos: 'Watch',
+  macos: 'MacBook',
+}
+
 export function PartDrawing({
   kind,
   className,
   ...shape
 }: { kind: PartKind; className?: string | undefined } & Shape) {
-  const held = kind === 'machine' ? HELD[shape.os ?? ''] : undefined
-  if (held !== undefined)
+  // Apple's have one shape each, whatever the model is.
+  const held =
+    kind === 'machine' && (shape.os !== 'macos' || shape.folds !== false)
+      ? looksLike(HELD[shape.os ?? ''] ?? '')
+      : null
+  if (held !== null)
     return (
-      <svg viewBox={held.box} aria-hidden="true" className={cn('flex-none', className)}>
-        {held.draw}
-      </svg>
+      <img
+        src={held.src}
+        alt=""
+        width={held.width}
+        height={held.height}
+        className={cn('object-contain', className)}
+      />
     )
   const { box, draw } = outlineOf(kind, shape)
   return (
@@ -204,41 +242,4 @@ export function PartDrawing({
       {draw}
     </svg>
   )
-}
-
-const EDGE = 'fill-[#1d1d1f] stroke-[#8a8a8e] dark:fill-[#2c2c2e]'
-const GLASS = 'fill-[#48484a] dark:fill-[#0f0f10]'
-
-/** Each with no room around it, so that two stand as close as two photos. */
-const HELD: Record<string, { box: string; draw: ReactNode }> = {
-  watchos: {
-    box: '31 13 40 74',
-    draw: (
-      <>
-        <path d="M42 14h16l3 20H39zM39 66h22l-3 20H42z" className="fill-[#8a8a8e]" />
-        <rect x="33" y="29" width="34" height="42" rx="11" strokeWidth="1" className={EDGE} />
-        <rect x="37" y="33" width="26" height="34" rx="7.5" className={GLASS} />
-        <rect x="67" y="42" width="2.5" height="9" rx="1.2" className="fill-[#8a8a8e]" />
-      </>
-    ),
-  },
-  ios: {
-    box: '28 7 44 86',
-    draw: (
-      <>
-        <rect x="29" y="8" width="42" height="84" rx="9" strokeWidth="1" className={EDGE} />
-        <rect x="31.5" y="10.5" width="37" height="79" rx="7" className={GLASS} />
-        <rect x="43.5" y="14" width="13" height="3.6" rx="1.8" className="fill-[#1d1d1f]" />
-      </>
-    ),
-  },
-  ipados: {
-    box: '17 8 66 84',
-    draw: (
-      <>
-        <rect x="18" y="9" width="64" height="82" rx="6" strokeWidth="1" className={EDGE} />
-        <rect x="22" y="13" width="56" height="74" rx="3" className={GLASS} />
-      </>
-    ),
-  },
 }

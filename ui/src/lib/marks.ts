@@ -18,7 +18,11 @@ const RUNS: Record<string, string> = {
   registry: 'zot',
   tv: 'jellyfin',
   'wg-easy': 'wireguard',
-  whatsapp: 'matrix',
+  'immich-redis': 'valkey',
+  'matrix-linkedin': 'linkedin',
+  'matrix-mcp-linkedin': 'linkedin',
+  'matrix-whatsapp': 'whatsapp',
+  'nextcloud-redis': 'redis',
   ...Object.fromEntries(MODULE_SERVICES.map((s) => [s.module, s.mark])),
 }
 

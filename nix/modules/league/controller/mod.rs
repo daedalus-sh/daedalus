@@ -69,7 +69,8 @@ fn datasets(patch: Option<&str>, locale: &str) -> VendorQuery {
 fn page(ctx: &Context, _: Value) -> Answer<'_> {
     Box::pin(async move {
         let live = reads::league_now(ctx.feeds.as_deref()).await?;
-        let games = history::listed().await?;
+        let known = reads::known(ctx.feeds.as_deref()).await;
+        let games = history::listed(known).await?;
         let rest = games.get().strip_prefix('{').ok_or(OpError::Failed)?;
         RawValue::from_string(format!(r#"{{"live":{},{rest}"#, live.get()))
             .map_err(|_| OpError::Failed)
@@ -82,10 +83,10 @@ fn now(ctx: &Context, v: Value) -> Answer<'_> {
         reads::league_now(ctx.feeds.as_deref()).await
     })
 }
-fn list(_: &Context, v: Value) -> Answer<'_> {
+fn list(ctx: &Context, v: Value) -> Answer<'_> {
     Box::pin(async move {
         ignored(v);
-        history::listed().await
+        history::listed(reads::known(ctx.feeds.as_deref()).await).await
     })
 }
 /// `obj({ gameId: int })`.

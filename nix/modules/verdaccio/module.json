@@ -3,7 +3,7 @@
   "id": "verdaccio",
   "kind": "infrastructure",
   "name": "Verdaccio",
-  "icon": "icon-verdaccio.png",
+  "icon": "icon-verdaccio.svg",
   "provides": {
     "package-mirror": "verdaccio"
   },

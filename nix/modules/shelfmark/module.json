@@ -3,7 +3,7 @@
   "id": "shelfmark",
   "kind": "app",
   "name": "Shelfmark",
-  "icon": "icon-shelfmark.png",
+  "icon": "icon-shelfmark.webp",
   "needs": {
     "downloads": {
       "module": "downloads",

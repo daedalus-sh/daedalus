@@ -125,7 +125,7 @@ export const callerName = (key: string): string => CALLED[key] ?? key
 export function CallerFace({ name }: { name: string }) {
   const who = useAddress()(name)
   if (name.startsWith('claude')) return <IconTile src="/icon-claude.svg" size={26} />
-  if (name === 'health check') return <IconTile src="/icon-litellm.png" size={26} />
+  if (name === 'health check') return <IconTile src="/icon-litellm.webp" size={26} />
   return <Face owner={who.owner} icon={KeyRound} size={26} />
 }
 

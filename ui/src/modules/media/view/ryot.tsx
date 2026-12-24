@@ -15,7 +15,7 @@ export function RyotView({ d }: { d: Ryot }) {
   return (
     <>
       <ServiceHead
-        logo="/icon-ryot.png"
+        logo="/icon-ryot.svg"
         name="Ryot"
         version={d.version}
         versionNote="the version set here"

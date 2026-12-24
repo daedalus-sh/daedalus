@@ -45,7 +45,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Cooler clearance', v: '70 mm' },
       { k: 'PSU', v: 'SFX, up to 125 mm' },
     ],
-    photo: { src: '/part-case-jonsbo-n4.png', width: 700, height: 603 },
+    photo: { src: '/part-case-jonsbo-n4.webp', width: 700, height: 603 },
   },
   {
     id: 'nzxt-s340',
@@ -60,7 +60,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'GPU clearance', v: '364 mm' },
       { k: 'Cooler clearance', v: '161 mm' },
     ],
-    photo: { src: '/part-case-nzxt-s340.png', width: 689, height: 868 },
+    photo: { src: '/part-case-nzxt-s340.webp', width: 556, height: 700 },
   },
   // ── coolers ──
   {
@@ -73,7 +73,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Fan', v: 'NF-A9x14, 92 mm' },
       { k: 'Sockets', v: 'LGA1700 with the kit' },
     ],
-    photo: { src: '/part-cooler-noctua-nh-l9x65.png', width: 542, height: 341 },
+    photo: { src: '/part-cooler-noctua-nh-l9x65.webp', width: 542, height: 341 },
   },
   {
     id: 'thermalright-phantom-spirit-120-se',
@@ -86,7 +86,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Heat pipes', v: '7' },
       { k: 'Socket', v: 'AM5' },
     ],
-    photo: { src: '/part-cooler-thermalright-phantom-spirit-120-se.png', width: 700, height: 700 },
+    photo: { src: '/part-cooler-thermalright-phantom-spirit-120-se.webp', width: 700, height: 700 },
   },
   // ── power supplies ──
   {
@@ -113,7 +113,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Rating', v: '80+ Gold' },
       { k: 'Cables', v: 'Fully modular, 12VHPWR' },
     ],
-    photo: { src: '/part-psu-msi-mpg-a1000g.png', width: 875, height: 700 },
+    photo: { src: '/part-psu-msi-mpg-a1000g.webp', width: 700, height: 560 },
   },
   // ── boards ──
   {
@@ -128,7 +128,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'M.2', v: '2' },
       { k: 'Form', v: 'mATX' },
     ],
-    photo: { src: '/part-board-msi-b760m-p.png', width: 570, height: 583 },
+    photo: { src: '/part-board-msi-b760m-p.webp', width: 570, height: 583 },
     match: ['B760M-P', 'MS-7E02'],
   },
   {
@@ -144,7 +144,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Form', v: 'ATX' },
       { k: 'Wireless', v: 'Wi-Fi 6E, Bluetooth 5.3' },
     ],
-    photo: { src: '/part-board-gigabyte-b650-elite-ax.png', width: 900, height: 675 },
+    photo: { src: '/part-board-gigabyte-b650-elite-ax.webp', width: 700, height: 525 },
     match: ['B650 AORUS ELITE AX'],
   },
   // ── processors ──
@@ -158,7 +158,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Boost', v: '4.9 GHz' },
       { k: 'Graphics', v: 'Intel UHD 770' },
     ],
-    photo: { src: '/part-cpu-i5-12600k.png', width: 458, height: 482 },
+    photo: { src: '/part-cpu-i5-12600k.webp', width: 458, height: 482 },
     match: ['i5-12600K'],
   },
   {
@@ -171,7 +171,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Boost', v: '5.0 GHz' },
       { k: 'Cache', v: '96 MB L3' },
     ],
-    photo: { src: '/part-cpu-ryzen-7800x3d.png', width: 900, height: 900 },
+    photo: { src: '/part-cpu-ryzen-7800x3d.webp', width: 700, height: 700 },
     match: ['7800X3D'],
   },
   // ── graphics ──
@@ -185,7 +185,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Compute units', v: '96' },
       { k: 'Power', v: '355 W' },
     ],
-    photo: { src: '/part-gpu-rx-7900-xtx.png', width: 700, height: 700 },
+    photo: { src: '/part-gpu-rx-7900-xtx.webp', width: 700, height: 700 },
     match: ['7900 XTX', '7900XTX'],
   },
   // ── memory ──
@@ -198,7 +198,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Kit', v: '2 × 32 GB DDR4' },
       { k: 'Speed', v: '3200 MT/s, CL16' },
     ],
-    photo: { src: '/part-ram-vengeance-lpx.png', width: 700, height: 256 },
+    photo: { src: '/part-ram-vengeance-lpx.webp', width: 700, height: 256 },
     match: ['CMK64GX4M2E3200C16', 'Vengeance LPX'],
   },
   {
@@ -210,7 +210,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Kit', v: '2 × 16 GB DDR5' },
       { k: 'Speed', v: '7200 MT/s, CL34' },
     ],
-    photo: { src: '/part-ram-tforce-delta-ddr5.png', width: 700, height: 700 },
+    photo: { src: '/part-ram-tforce-delta-ddr5.webp', width: 700, height: 700 },
     // SMBIOS spells the kit "UD5-7200": Team's DDR5 part family, not the SKU.
     match: ['FF3D532G7200HC34ADC01', 'UD5-7200', 'T-Force', 'TEAMGROUP'],
   },
@@ -224,7 +224,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Interface', v: 'PCIe 5.0 x4' },
       { k: 'Read', v: '12,400 MB/s' },
     ],
-    photo: { src: '/part-disk-crucial-t700.png', width: 642, height: 493 },
+    photo: { src: '/part-disk-crucial-t700.webp', width: 642, height: 493 },
     match: ['CT4000T700SSD3', 'T700'],
   },
   {
@@ -236,7 +236,7 @@ export const CATALOG: readonly Part[] = [
       { k: 'Interface', v: 'SATA' },
       { k: 'Turns', v: '7,200 rpm' },
     ],
-    photo: { src: '/disk-ironwolf-pro.png', width: 480, height: 696 },
+    photo: { src: '/disk-ironwolf-pro.webp', width: 480, height: 696 },
     match: ['ST16000NE000'],
   },
   {

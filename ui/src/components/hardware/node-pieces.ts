@@ -103,7 +103,18 @@ export function lightPieces(
   const inside = (id: string, kind: 'memory' | 'disk', title: string, size: number | null) =>
     size === null
       ? []
-      : [{ id, kind, title, part: null, said: null, name: bytes(size), what: title }]
+      : [
+          {
+            id,
+            kind,
+            title,
+            part: null,
+            said: null,
+            name: bytes(size),
+            what: title,
+            soldered: true,
+          },
+        ]
   return [
     wholePiece(parts, n, f.model, HELD[n.os] ?? 'Phone'),
     ...inside('memory', 'memory', 'Memory', f.memory),
@@ -208,9 +219,10 @@ export function computerPieces(parts: Parts, d: NodeSystemData): Piece[] {
   const all = t === null ? null : inside(parts, t, status?.cpu ?? null)
   if (isWhole(d)) {
     const whole = wholePiece(parts, n, model, 'The computer')
+    const onBoard = (p: Piece): Piece => (n.os === 'macos' ? { ...p, soldered: true } : p)
     return all === null
       ? [whole]
-      : [whole, all.processor, all.memory, ...all.graphics, ...all.disks]
+      : [whole, all.processor, onBoard(all.memory), ...all.graphics, ...all.disks.map(onBoard)]
   }
   const chosen = (kind: ChosenKind) =>
     chosenPiece(parts, kind, n.policy.hardware?.[kind] ?? null, saves(n, kind))

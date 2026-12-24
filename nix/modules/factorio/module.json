@@ -3,7 +3,7 @@
   "id": "factorio",
   "kind": "app",
   "name": "Factorio",
-  "icon": "icon-factorio.png",
+  "icon": "icon-factorio.webp",
   "components": {
     "factorio": {
       "pin": "factorio",

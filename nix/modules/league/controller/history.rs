@@ -1,6 +1,7 @@
 //! `league.history` (`readGames`, core/league/read.ts): the kept games, the
-//! newest first, each named by the champion lists the machines sent, and
+//! newest first, each named by the champion lists the machines sent and Riot's own, and
 //! what the three tables take.
+use super::reads::Known;
 use super::{FRAMES, GAMES, LATEST};
 use crate::service::web::integrations::*;
 use daedalus_store::history::read::{Field, Reader};
@@ -13,7 +14,6 @@ const CHAMPIONS: &str = "/lol-champions/v1/owned-champions-minimal";
 
 /// A JavaScript object built by assignment: integer-index keys iterate
 /// first, ascending, the rest in insertion order.
-#[derive(Default)]
 struct JsObject(Vec<(String, String)>);
 impl JsObject {
     fn set(&mut self, key: String, value: String) {
@@ -69,16 +69,16 @@ fn timestamp(field: &Option<String>) -> Result<Option<String>, OpError> {
     }
 }
 
-pub(super) async fn listed() -> Reply {
-    up_to(LISTED).await
+pub(super) async fn listed(known: Known) -> Reply {
+    up_to(LISTED, known).await
 }
 
 /// `readGames(limit)`: the tools read 200 where the page reads 50.
-pub(super) async fn up_to(limit: usize) -> Reply {
-    with_reader(move |r| read(r, limit)).await
+pub(super) async fn up_to(limit: usize, known: Known) -> Reply {
+    with_reader(move |r| read(r, limit, known)).await
 }
 
-fn read(reader: &mut Reader, limit: usize) -> Reply {
+fn read(reader: &mut Reader, limit: usize, known: Known) -> Reply {
     struct Row {
         at: i64,
         game_id: J,
@@ -132,7 +132,7 @@ fn read(reader: &mut Reader, limit: usize) -> Reply {
         )?;
         // championNames over every machine's newest champion list, merged
         // in the order the machines come (Object.assign).
-        let mut names = JsObject::default();
+        let mut names = JsObject(known);
         view.rows(
             LATEST,
             &[

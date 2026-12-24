@@ -3,7 +3,7 @@
   "id": "cleanuparr",
   "kind": "app",
   "name": "Cleanuparr",
-  "icon": "icon-cleanuparr.png",
+  "icon": "icon-cleanuparr.webp",
   "needs": {
     "tv": {
       "module": "tv",

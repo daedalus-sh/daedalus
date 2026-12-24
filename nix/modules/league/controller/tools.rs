@@ -2,7 +2,7 @@
 //! `lib/league/form.ts`), from the reads the page uses and the machine
 //! `reads/machine.rs` picks.
 use super::history;
-use super::reads::{live_summary, machine};
+use super::reads::{self, live_summary, machine};
 use crate::service::web::integrations::*;
 use machine::Machine;
 
@@ -954,7 +954,7 @@ fn now<'a>(ctx: &'a Context, args: J, _write: bool) -> Run<'a> {
             };
             return Ok(picture::reply(&data, shot.as_ref()));
         }
-        let raw = history::up_to(200).await?;
+        let raw = history::up_to(200, reads::known(ctx.feeds.as_deref()).await).await?;
         let read = parse(raw.get()).ok_or(OpError::Failed)?;
         let Some(J::Arr(games)) = get(&read, "games") else {
             return Err(OpError::Failed);

@@ -64,6 +64,25 @@ pub(super) async fn worth(feeds: Option<&Path>) -> Option<Worth> {
     Some(out)
 }
 
+/// Every champion's number and name, from Riot's own list: the client names
+/// only the ones the player owns, and a free one of the week is played too.
+pub(super) type Known = Vec<(String, String)>;
+
+pub(super) async fn known(feeds: Option<&Path>) -> Known {
+    let text = vendor(feeds, datasets(None, "en_US")).await;
+    let v: Option<serde_json::Value> = text.and_then(|t| serde_json::from_str(&t).ok());
+    let all = v.as_ref().and_then(|v| v.get("champions")?.as_array());
+    all.into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some((
+                c.get(0)?.as_u64()?.to_string(),
+                c.get(1)?.as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 // ── liveSummary (lib/league/summary.ts) ─────────────────────────────────────
 
 fn obj(fields: Vec<(&str, J)>) -> J {
@@ -287,9 +306,12 @@ pub(super) fn live_summary(body: &J, worth: Option<&Worth>) -> Option<J> {
 
 // ── readLive ────────────────────────────────────────────────────────────────
 
-/// `championNames(body)`: id → name, by assignment.
-pub(super) fn champion_names(body: Option<&J>) -> J {
+/// `championNames(body)`: id → name, by assignment over what is known.
+pub(super) fn champion_names(known: &Known, body: Option<&J>) -> J {
     let mut out = vec![];
+    for (id, name) in known {
+        put(&mut out, s16(id), jstr(name));
+    }
     for c in a(body) {
         let c = o(Some(c));
         if let (Some(J::Num(id)), Some(J::Str(name))) = (at(c, "id"), at(c, "name")) {
@@ -386,6 +408,7 @@ fn machine(
     frames: &[Latest],
     screen: Option<&Screen>,
     worth: Option<&Worth>,
+    known: &Known,
 ) -> Result<(J, bool, String), OpError> {
     let get = |kind: &str, key: &str| frames.iter().find(|f| f.kind == kind && f.key == key);
     let body = |f: &Latest| parse(&f.body).ok_or(OpError::Failed);
@@ -443,7 +466,7 @@ fn machine(
         (Some(b), Some(f)) => (live_summary(b, worth).unwrap_or(J::Null), jstr(&f.at)),
         _ => (J::Null, J::Null),
     };
-    let champions = champion_names(get("lcu", CHAMPIONS).map(body).transpose()?.as_ref());
+    let champions = champion_names(known, get("lcu", CHAMPIONS).map(body).transpose()?.as_ref());
     let mut keys = vec![];
     for f in frames {
         let b = body(f)?;
@@ -487,6 +510,7 @@ fn machine(
 
 pub(super) async fn league_now(feeds: Option<&Path>) -> Reply {
     let worth = worth(feeds).await;
+    let known = known(feeds).await;
     let seen = seen().await;
     let (copy, names) = with_reader(copied).await?;
     let mut out = vec![];
@@ -498,6 +522,7 @@ pub(super) async fn league_now(feeds: Option<&Path>) -> Reply {
             &frames,
             seen.screens.get(&id),
             worth.as_ref(),
+            &known,
         )?);
     }
     // Playing first, then the newest client; a stable sort.

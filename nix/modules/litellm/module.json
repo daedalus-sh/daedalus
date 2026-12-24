@@ -3,7 +3,7 @@
   "id": "litellm",
   "kind": "infrastructure",
   "name": "LiteLLM",
-  "icon": "icon-litellm.png",
+  "icon": "icon-litellm.webp",
   "provides": {
     "ai-gateway": "litellm"
   },

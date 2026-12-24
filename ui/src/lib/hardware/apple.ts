@@ -1,4 +1,4 @@
-import type { Part } from './catalog'
+import type { Part, Photo } from './catalog'
 
 // What Apple calls each of its machines, by the identifier the machine gives of itself: the Macs as
 // Apple's own list of models names them. One that is not here keeps its identifier.
@@ -143,7 +143,7 @@ function ofWatches(name: string, family: number, of: number[]): Record<string, s
 
 export const appleModel = (id: string): string => NAMES[id] ?? id
 
-/** The MacBook Pros that also come in black. They look the same, so one picture is of them all. */
+/** The MacBook Pros that also come in black. */
 const BLACK = new Set(
   [
     ...[6, 7, 8, 9, 10, 11].map((n) => `15,${String(n)}`),
@@ -152,12 +152,32 @@ const BLACK = new Set(
   ].map((n) => `Mac${n}`),
 )
 
+const seen = (what: string, width: number, height: number): Photo => ({
+  src: `/device-${what}.svg`,
+  width,
+  height,
+})
+
+/** What each looks like from the front. Most of them look the same, so a dozen drawings are all of them. */
+const LOOKS: readonly [RegExp, Photo][] = [
+  [/iPhone SE/, seen('iphone-home', 316, 648)],
+  [/iPhone (12|13|14$|14 Plus|16e|17e)/, seen('iphone-notch', 316, 658)],
+  [/iPhone/, seen('iphone', 316, 658)],
+  [/iPad/, seen('ipad', 584, 820)],
+  [/Watch Ultra/, seen('watch-ultra', 526, 578)],
+  [/Watch/, seen('watch', 474, 524)],
+  [/MacBook/, seen('macbook', 910, 548)],
+  [/iMac/, seen('imac', 547, 461)],
+  [/Mac mini \((M1, 2020|2023)\)/, seen('mac-mini-wide', 788, 152)],
+  [/Mac mini/, seen('mac-mini', 508, 204)],
+  [/Mac Studio/, seen('mac-studio', 788, 392)],
+]
+export const looksLike = (name: string): Photo | null =>
+  LOOKS.find(([of]) => of.test(name))?.[1] ?? null
+
 const COLOURS = [
-  {
-    finish: { id: 'space-black', name: 'Space Black' },
-    photo: { src: '/part-mac-macbook-pro-m3-space-black.png', width: 900, height: 900 },
-  },
-  { finish: { id: 'silver', name: 'Silver' }, photo: null },
+  { finish: { id: 'space-black', name: 'Space Black' }, photo: seen('macbook-black', 910, 548) },
+  { finish: { id: 'silver', name: 'Silver' }, photo: seen('macbook', 910, 548) },
 ]
 
 /** Each of them as a part: a whole machine, one for each colour it is told apart by. */
@@ -166,5 +186,5 @@ export const APPLE: readonly Part[] = Object.entries(NAMES).flatMap(([model, nam
   const part = { kind: 'machine' as const, name, detail: '', specs: [], match: [model] }
   return BLACK.has(model)
     ? COLOURS.map((c) => ({ ...part, ...c, id: `${id}-${c.finish.id}` }))
-    : [{ ...part, id, photo: null }]
+    : [{ ...part, id, photo: looksLike(name) }]
 })
