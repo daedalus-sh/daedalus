@@ -13,8 +13,9 @@ site constants, secrets, ZFS, backup, mail, git, the weekly upgrade),
 `nix/stacks/daedalus/**` (the control plane's own module, the
 host agents in `host/*.sh`),
 `nix/modules/<id>/**` (the catalog: stacks that have migrated here, each
-behind a switch that defaults OFF — §7), `example-host/` (the host a
-stranger starts from, and the one `nix flake check` evaluates) and
+behind a switch that defaults OFF — §7), `example-host/` (what
+`daedalus-init`, `agent/init`, writes for a new machine, with more switched on;
+`nix flake check` evaluates it) and
 `nix/tests/` (that evaluation). `example-host/site/` is also the one sample of
 each site and registry document both halves of the app↔nix contract test.
 `flake.nix` exports it as ONE module, `nixosModules.default`, beside
@@ -302,7 +303,7 @@ imports its siblings — §6). The switch `fleet.modules.<id>.enable` moves
 with it and **defaults to `false` here** (it defaulted to `true` in the
 host): `nixosModules.default` imports the whole catalog, and a stranger
 must not get forty services for importing the engine. The host turns it on
-in its own `host/modules.nix`. History does not cross repositories: copy
+in its `site/modules.json`. History does not cross repositories: copy
 the file, `git rm` it there.
 
 **Order.** A moved file leaves the host's import list and arrives with
@@ -314,8 +315,8 @@ no list elements and moves nothing.
 
 **The image pin stays with the host.** §4. The module writes
 `image = pinnedImage "<container>" "<registry>/<repo>";` and the host
-defines `fleet.images.<container>` — the full literal
-`repo:tag@sha256:digest` — in ONE file, `host/images.nix`. Why one map
+names it in ONE file, `site/images.lock.json`, which
+defines `fleet.images.<container>`. Why one map
 keyed by container rather than an option per module: the key is the one
 the update machinery already uses end to end (`fleet.imagePins`,
 `fleet.imageUpdates`, the update request's `container`); a module with
@@ -332,7 +333,7 @@ in its assets) takes each base as `bases.BASE = pinnedImage "<id>" "<repo>"`
 `fleet.manualPins` id (the image name for BASE, `<name>-<arg>` for any
 other), and contributes `fleet.manualPins = <image>.pins` inside its
 switch — the platform asserts every locally built container is in some
-entry. The host pins the base in `host/images.nix` like a container, and
+entry. The host pins the base in `site/images.lock.json` like a container, and
 the Update button moves it: the agent rewrites it, rebuilds, and checks
 the image each container runs carries the new base's digest in the label
 mkLocalImage stamps (`modules/verdaccio` is the example).

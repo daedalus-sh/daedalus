@@ -1,7 +1,7 @@
 # The ZFS mechanism: boot config, pool maintenance, snapshot timers, and the
 # converge of dataset properties + mounts from one table.
 #
-# DECLARES `fleet.zfs.*`; the host DEFINES it (this box: host/storage.nix).
+# DECLARES `fleet.zfs.*`; the host DEFINES it (site/storage.json).
 # No pool or dataset is named here — an engine cannot know what disks a box
 # has. Each entry in `fleet.zfs.datasets` may set:
 #   properties = { ... };  Re-applied every rebuild by zfs-converge.service

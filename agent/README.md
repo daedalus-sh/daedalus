@@ -144,6 +144,9 @@ metrics page's to none; a `claude_unit` no other unit uses, and
 One workspace. `plan/` (`daedalus-plan`) turns the manifests and the site's
 choices into a machine's plan, and holds the plan every runner reads; it is
 data in and data out, on any OS (nix/lib/manifest/README.md, "The plan").
+`init/` (`daedalus-init`) writes a first site from a few answers, on any OS, and
+is the command that sets a fresh NixOS up with it (`src/setup.rs`); its test
+keeps `example-host/` equal to what it writes.
 `core/` (`daedalus-core`) is what a machine needs to
 be a node and nothing of one OS's service — keys and configs are bytes in
 and bytes out there — and two crates build from it: this agent, which

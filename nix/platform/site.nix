@@ -209,7 +209,7 @@ in
     # platform daedalus IS an app on, and daedalus itself. A host appends
     # what its own stacks make structural (a netns owner with tenants, a
     # gateway whose sidecars write into another stack's bridge) in
-    # host/modules.nix; the module-system rule in the reference host's
+    # custom/; the module-system rule in the reference host's
     # repository is the reasoning per stack. The spine is a DEFINITION below,
     # not the option's default: list definitions concatenate, a default is
     # replaced by the first one.

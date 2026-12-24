@@ -28,8 +28,9 @@ path-scoped rules load as you touch files.
 - **The NixOS side** (`nix/`): `platform/`, `stacks/daedalus/` (the control
   plane, the builder, the controller and root helper, the root verbs'
   `host/*.sh`) and the catalog `modules/<id>/`, exported by the root
-  `flake.nix` as one module, `nixosModules.default`. `example-host/`
-  evaluates as a whole host in `nix flake check`; most of the reference
+  `flake.nix` as one module, `nixosModules.default`. `init` (`agent/init`)
+  writes a new machine's configuration; `example-host/` is its output with
+  more switched on, and evaluates as a whole host in `nix flake check`; most of the reference
   host's stacks are still in its private configuration — `nix/README.md`
   "What is NOT done yet" is the list; do not describe the engine as
   finished.

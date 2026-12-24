@@ -1,8 +1,8 @@
 # Who runs this box, and where its configuration lives — a login name, a uid,
 # a home directory, the checkout's path — so no module spells them.
 #
-# DECLARED here, DEFINED by the host (the template does it in
-# host/identity.nix). That split is the point: an importable engine cannot
+# DECLARED here, DEFINED by the host (`daedalus-init` writes it to
+# custom/host.nix). That split is the point: an importable engine cannot
 # carry one person's login name in its text. Nothing below has a default
 # that names a person or a path outside
 # what it derives from `user` and `uid`; a host that forgets to set `user`
