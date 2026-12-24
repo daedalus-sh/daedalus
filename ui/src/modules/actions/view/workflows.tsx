@@ -30,8 +30,8 @@ type Repo = Workflows['repos'][number]
 type Workflow = Repo['workflows'][number] & { repo: string }
 
 const WF_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1.2fr)_minmax(0,6.75rem)_minmax(0,1.6fr)_minmax(0,1fr)_5.75rem_5.5rem]',
+  'grid items-center gap-x-6 @max-[60rem]/table:gap-x-4',
+  'grid-cols-[minmax(0,1.4fr)_minmax(0,6.75rem)_minmax(0,1.6fr)_minmax(0,1.2fr)_5.75rem_5.5rem]',
   '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[46rem]/table:gap-y-0.5',
 )
 const WIDE = '@max-[46rem]/table:hidden'
@@ -111,7 +111,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
                     onClick={() => setOpen(open === w.id ? null : w.id)}
                     className={cn(
                       TABLE_LINK,
-                      'min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-semibold text-foreground',
+                      'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-foreground',
                     )}
                   >
                     {w.name}

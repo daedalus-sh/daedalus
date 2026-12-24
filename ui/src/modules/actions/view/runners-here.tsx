@@ -56,8 +56,8 @@ export function Waiting({ here }: { here: RunnersHere }) {
 }
 
 const RUN_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,9rem)_minmax(0,11rem)_5rem_6rem]',
+  'grid items-center gap-x-6 @max-[60rem]/table:gap-x-4',
+  'grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_8.5rem_minmax(0,1.8fr)_4rem_5.5rem]',
   '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[46rem]/table:gap-y-0.5',
 )
 const WIDE = '@max-[46rem]/table:hidden'
@@ -145,7 +145,7 @@ export function DoneHere({ here }: { here: RunnersHere }) {
                   <Dot state={w.state} />
                   {w.word}
                 </span>
-                <span className={cn(CELL_QUIET, 'truncate', WIDE)}>{r.machine}</span>
+                <span className={cn(CELL_QUIET, WIDE)}>{r.machine}</span>
                 <span className={cn(CELL_QUIET, 'text-right', WIDE)}>
                   {duration(r.lasted ?? r.startedAgo)}
                 </span>

@@ -111,7 +111,7 @@ function Computers({ d }: { d: Runners }) {
                   ? osWord(m.os)
                   : [
                       osWord(m.os),
-                      t.parallel === 1 ? 'one job at a time' : `${num(t.parallel)} jobs at a time`,
+                      t.parallel === 1 ? 'one at a time' : `${num(t.parallel)} at a time`,
                       t.report?.user == null ? null : `as ${t.report.user}`,
                       t.report?.version == null
                         ? null
