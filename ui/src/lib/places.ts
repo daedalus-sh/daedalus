@@ -36,7 +36,7 @@ import {
   Users,
 } from 'lucide-react'
 import { type ModuleManifest, nixModulesOf } from './modules/manifest'
-import { SERVICES, type Service, serviceKey } from './services'
+import { MODULE_SERVICES, SERVICES, type Service, serviceKey } from './services'
 import type { SettingsTab } from './settings-tabs'
 
 // The one map of the interface: four places, the items inside each, and which pages an item holds.
@@ -72,6 +72,13 @@ export type Page = {
   /** Its subject is switched off here. */
   off?: boolean
 }
+
+/** The pages the modules bring to an entry of the menu. */
+const pagesUnder = (place: string) =>
+  MODULE_SERVICES.filter((s) => s.place === place).map((s) => s.page)
+
+const wordsOf = (page: string) =>
+  MODULE_SERVICES.filter((s) => s.page === page).flatMap((s) => [s.name, s.words ?? ''])
 
 const item = (
   id: string,
@@ -135,8 +142,7 @@ export const PLACES: readonly Place[] = [
         'apps:games',
         'gaming/minecraft',
         'gaming/factorio',
-        'gaming/league',
-        'gaming/aoe',
+        ...pagesUnder('games'),
       ]),
       item('messages', 'Messages', MessagesSquare, 'communications chat mail', [
         'apps:messages',
@@ -410,8 +416,6 @@ const WORDS: Record<string, string> = {
   'health/pantry': 'grocy food stock shopping',
   'health/training': 'hevy gym workouts',
   'health/nutrition': 'yazio calories meals',
-  'gaming/league': 'league of legends lol',
-  'gaming/aoe': 'age of empires',
   'communications/proton': 'email mail proton bridge inbox',
   'communications/matrix': 'whatsapp linkedin synapse chats',
   'communications/relay': 'email smtp sending mail',
@@ -546,7 +550,9 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
             key,
             label: LABELS[key] ?? t.label,
             to: { to: '/c/$category', params: { category: m.id }, search: { tab: t.id } },
-            words: [WORDS[key], t.label, t.id, m.label, ...nixModulesOf(t)].join(' '),
+            words: [WORDS[key], ...wordsOf(key), t.label, t.id, m.label, ...nixModulesOf(t)].join(
+              ' ',
+            ),
             fronts: nixModulesOf(t),
             ...(t.off === true ? { off: true } : {}),
           },

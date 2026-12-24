@@ -3,6 +3,7 @@ import type { Owner } from '../../host/controller/generated'
 import { called } from '../../lib/called'
 import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
+import { MODULE_SERVICES } from '../../lib/services'
 import { useShown } from '../../lib/shown'
 import { setModuleEnabledFn } from '../../server/modules'
 import { useCut } from '../cut'
@@ -20,8 +21,8 @@ export function otherModules(rows: ModuleSwitch[], covered: ReadonlySet<string>)
 
 /** What an id alone does not say well. */
 const NAMES: Record<string, string> = {
-  aoe: 'Age of Empires',
   n8n: 'n8n',
+  ...Object.fromEntries(MODULE_SERVICES.map((s) => [s.module, s.name])),
 }
 
 /** A module as a name: its own, and for one that is only an id, the id as words. */

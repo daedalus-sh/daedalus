@@ -26,6 +26,21 @@ export type Service = {
   logo?: string
 }
 
+/** A service a module brings itself, in its page folder's `service.ts`: the shell names none of these. */
+export type ModuleService = Service & {
+  /** The entry of the Apps menu it stands under (lib/places.ts). */
+  place: string
+  /** Its picture, `public/icon-<mark>.svg`. */
+  mark: string
+}
+
+export const MODULE_SERVICES: readonly ModuleService[] = Object.values(
+  import.meta.glob<ModuleService>('../module-pages/*/service.ts', {
+    eager: true,
+    import: 'default',
+  }),
+)
+
 const s = (
   id: string,
   name: string,
@@ -116,10 +131,6 @@ export const SERVICES: readonly Service[] = [
   s('grocy', 'Grocy', 'Food at home and shopping', 'health/pantry', 'grocy', { words: 'pantry' }),
   s('minecraft', 'Minecraft', 'Your Paper server', 'gaming/minecraft'),
   s('factorio', 'Factorio', 'Your factory server', 'gaming/factorio'),
-  s('league', 'League of Legends', 'Your games, live', 'gaming/league', 'league', {
-    words: 'lol',
-  }),
-  s('aoe', 'Age of Empires II', 'Your games, live', 'gaming/aoe', 'aoe', { words: 'age empires' }),
   s(
     'proton-mail',
     'Proton Mail',
@@ -140,6 +151,7 @@ export const SERVICES: readonly Service[] = [
       words: 'matrix synapse bridge messages',
     },
   ),
+  ...MODULE_SERVICES,
 ]
 
 export const serviceKey = (id: string) => `service:${id}`

@@ -68,6 +68,18 @@ pub fn check_window(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// The smoke run's window: drawn like any other, but clear, behind everything
+/// and out of the pointer's way. It runs on somebody's own Mac.
+pub fn unseen(window: &tauri::WebviewWindow) -> Result<()> {
+    use objc2_app_kit::NSWindow;
+    // SAFETY: called on the main thread, and the window outlives this call.
+    let ns: &NSWindow = unsafe { &*window.ns_window()?.cast() };
+    ns.setAlphaValue(0.0);
+    ns.setIgnoresMouseEvents(true);
+    ns.orderBack(None);
+    Ok(())
+}
+
 pub fn has_tray() -> bool {
     true
 }

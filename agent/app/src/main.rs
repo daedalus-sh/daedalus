@@ -116,7 +116,11 @@ fn run() -> Result<()> {
         controller: !cfg.role().tray,
         smoke,
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // The smoke run is on somebody's own Mac: it takes nothing in front.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!smoke);
+    builder
         .manage(app)
         .invoke_handler(tauri::generate_handler![
             bootstrap,
@@ -172,9 +176,10 @@ fn run() -> Result<()> {
 
 fn begin(app: &AppHandle, cfg: &Config, show: bool) -> Result<()> {
     let state = app.state::<App>();
-    os::has_window(app, show);
+    os::has_window(app, show && !state.smoke);
     if os::has_tray() {
-        let bar = menu::Bar::build(app, state.prefs().menu_bar_icon).context("the menu")?;
+        let bar = menu::Bar::build(app, state.prefs().menu_bar_icon && !state.smoke)
+            .context("the menu")?;
         let _ = state.bar.set(bar);
     } else if !show {
         // Nothing to click and nothing asked for: the session runs anyway.

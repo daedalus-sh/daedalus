@@ -32,7 +32,7 @@ pub fn show_computer(app: &AppHandle) {
 /// In front, opened when there is none. From a thread: made inside an event
 /// handler, WebView2 waits for the loop that waits for it.
 fn front(app: &AppHandle, page: Option<&'static str>) {
-    crate::os::has_window(app, true);
+    crate::os::has_window(app, !app.state::<App>().smoke);
     if let Some(w) = app.get_webview_window(LABEL) {
         if let Some(page) = page {
             // The page's router listens to `pushState`: it goes there
@@ -71,6 +71,15 @@ fn open(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(LIGHTS.0, LIGHTS.1));
+    #[cfg(target_os = "macos")]
+    let window = if app.state::<App>().smoke {
+        window
+            .visible(false)
+            .focused(false)
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+    } else {
+        window
+    };
     let window = window
         .on_navigation(move |url| {
             let stays = ours(url) && box_path(url).is_none();
@@ -91,6 +100,17 @@ fn open(app: &AppHandle, page: Option<&str>) -> tauri::Result<()> {
             }
         })
         .build()?;
+    #[cfg(target_os = "macos")]
+    if app.state::<App>().smoke {
+        let w = window.clone();
+        window.run_on_main_thread(move || {
+            if let Err(e) = crate::os::unseen(&w) {
+                crate::os::write_failure(&e);
+                std::process::exit(1);
+            }
+        })?;
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     {
         let w = window.clone();

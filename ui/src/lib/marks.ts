@@ -1,15 +1,15 @@
 // The picture of a service: its own mark from public/, found by the module's id.
 
+import { MODULE_SERVICES } from './services'
+
 /** The files `public/icon-*` this build carries (vite.config.ts, vitest.config.ts). */
 declare const __MARKS__: readonly string[]
 
 /** Modules whose id is not the name of what they run. */
 const RUNS: Record<string, string> = {
-  aoe: 'age-of-empires',
   'app-db': 'postgres',
   cloudflared: 'cloudflare',
   intercept: 'mitmproxy',
-  league: 'league-of-legends',
   logging: 'loki',
   monitoring: 'grafana',
   'proton-bridge': 'proton-mail',
@@ -19,6 +19,7 @@ const RUNS: Record<string, string> = {
   tv: 'jellyfin',
   'wg-easy': 'wireguard',
   whatsapp: 'matrix',
+  ...Object.fromEntries(MODULE_SERVICES.map((s) => [s.module, s.mark])),
 }
 
 const FILES = new Map(
