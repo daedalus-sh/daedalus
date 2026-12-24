@@ -86,6 +86,7 @@ export function Frame({
           </div>
           <DevicePhoto
             os={at.os}
+            name={at.name}
             {...photo}
             className="h-44 w-[270px] flex-none max-rail:mx-auto max-rail:h-36 max-rail:w-[220px]"
           />

@@ -93,6 +93,7 @@ export function Devices({
               <>
                 <DevicePhoto
                   os={n.os}
+                  name={n.name}
                   model={m?.shape?.model ?? n.device?.model ?? null}
                   hardware={n.policy.hardware}
                   asleep={n.connected === false && !n.light}

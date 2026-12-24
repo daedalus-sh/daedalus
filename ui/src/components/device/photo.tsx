@@ -7,9 +7,12 @@ import { type Part, partById, partMatching, partsOfKind } from '../../lib/hardwa
 /** The photo of what the device says it is, or of the case chosen for it. */
 export function photoOf(
   os: string,
-  model: string | null | undefined,
+  said: string | null | undefined,
   hardware: NodePolicy['hardware'],
+  name?: string,
 ): Part['photo'] {
+  // A Mac is asleep more than it is awake, and says its model only awake. macOS names it after one.
+  const model = said ?? (os === 'macos' && /macbook pro/i.test(name ?? '') ? 'MacBook Pro' : null)
   const whole = partMatching('machine', model, hardware?.finish)?.photo
   if (whole != null) return whole
   // A Mac may say no more than "MacBook Pro", and one that never reported says nothing: the colour
@@ -23,18 +26,21 @@ export function photoOf(
 export function DevicePhoto({
   os,
   model,
+  name,
   hardware,
   asleep = false,
   className,
 }: {
   os: string
   model?: string | null
+  /** What it is called, which says what it is while it is asleep. */
+  name?: string
   hardware?: NodePolicy['hardware']
   asleep?: boolean
   /** Its size: the picture fills it, uncropped. */
   className?: string
 }) {
-  const photo = photoOf(os, model, hardware)
+  const photo = photoOf(os, model, hardware, name)
   const dim = asleep && 'opacity-45 grayscale'
   if (photo !== null)
     return (
