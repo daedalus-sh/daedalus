@@ -25,10 +25,11 @@
 <link rel="stylesheet" href="/landing/style.css">
 <link rel="modulepreload" href="/landing/light.js">
 <link rel="modulepreload" href="/landing/crew.js">
+<link rel="modulepreload" href="/landing/film.js">
 <script>if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) document.documentElement.className = "guest";</script>
 </head>
 <body>
-<div class="stage" id="stage"><canvas id="light" role="img" aria-label="A tall white band curves across a sheet of paper and runs off both sides. Each lamp that joins throws its shadow in a different colour."></canvas><picture><source media="(orientation:portrait)" srcset="/landing/tall-0.webp"><img class="first on" id="first" src="/landing/wide-0.webp" alt="" fetchpriority="high"></picture></div>
+<div class="stage" id="stage"><canvas id="light" role="img" aria-label="A tall white band curves across a sheet of paper and runs off both sides. Each lamp that joins throws its shadow in a different colour."></canvas><picture><source media="(orientation:portrait)" srcset="/landing/tall-0.webp"><img class="sheet" id="first" src="/landing/wide-0.webp" alt="" fetchpriority="high"></picture></div>
 
 <header class="nav">
   <a class="brand" href="#top"><img src="/landing/logo.svg" alt="" width="26" height="26">daedalus</a>
@@ -43,11 +44,11 @@
 
 <section class="size" id="size" aria-label="How it grows">
   <div class="pin" id="steps">
-    <article data-lit="1"><h2>It starts as one small&nbsp;machine.</h2><p>The one that stays on. It keeps your things and answers when you call.</p></article>
-    <article data-lit="2"><h2>Wake another, and it&nbsp;grows.</h2><p>The laptop, the gaming PC, the phone in your hand. Each adds what it has while it’s awake, and nothing breaks when it goes.</p></article>
-    <article data-lit="3"><h2>It was never about one&nbsp;house.</h2><p>Your parents’ PC, a friend’s spare one. Many homes, one computer, and everyone holds their own key.</p></article>
-    <article data-lit="3" data-mood="borrow"><h2>Yours first. Borrowed when you need&nbsp;more.</h2><p>Three hundred people show up, so for an hour it takes on machines that aren’t yours. You set the most it may spend.</p></article>
-    <article data-lit="2" data-mood="calm"><h2>Then it gives them&nbsp;back.</h2><p>The address never changed. Your computer is the size of your life again.</p></article>
+    <article><h2>It starts as one small&nbsp;machine.</h2><p>The one that stays on. It keeps your things and answers when you call.</p></article>
+    <article><h2>Wake another, and it&nbsp;grows.</h2><p>The laptop, the gaming PC, the phone in your hand. Each adds what it has while it’s awake, and nothing breaks when it goes.</p></article>
+    <article><h2>It was never about one&nbsp;house.</h2><p>Your parents’ PC, a friend’s spare one. Many homes, one computer, and everyone holds their own key.</p></article>
+    <article><h2>Yours first. Borrowed when you need&nbsp;more.</h2><p>Three hundred people show up, so for an hour it takes on machines that aren’t yours. You set the most it may spend.</p></article>
+    <article><h2>Then it gives them&nbsp;back.</h2><p>The address never changed. Your computer is the size of your life again.</p></article>
   </div>
 </section>
 

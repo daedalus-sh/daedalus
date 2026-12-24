@@ -2,6 +2,7 @@
 // told by turning lamps on.
 import { open, plan, cellAt } from "/landing/light.js";
 import { Crew, ENOUGH } from "/landing/crew.js";
+import { Film, heroPose, wide } from "/landing/film.js";
 import { nextDoor, host, join, code } from "/landing/links.js";
 
 const $ = (id) => document.getElementById(id), root = document.documentElement;
@@ -24,28 +25,23 @@ const TINT = {
   1: [[0.95, 0.62, 0.36], [0, 0, 0], [0, 0, 0], [0.05, 0.36, 0.62]],
   2: [[0.88, 0.32, 0.06], [0.09, 0.42, 0.46], [0, 0, 0], [0.03, 0.26, 0.48]],
   3: [[0.5, 0.29, 0.03], [0.01, 0.37, 0.33], [0.46, 0.17, 0.25], [0.03, 0.17, 0.39]],
-  borrow: [[0.78, 0.4, 0.02], [0.01, 0.52, 0.42], [0.68, 0.14, 0.34], [0.02, 0.16, 0.44]],
-  calm: [[0.72, 0.42, 0.28], [0.2, 0.28, 0.26], [0, 0, 0], [0.08, 0.3, 0.46]],
 };
 const SUNS = [[-58, 21], [62, 19], [8, 36]];
 
-/* ---- composition: a is where the middle of the world sits on the screen, z how close, ext how far
-   the band runs (in arcs, for its two rows) ---- */
-const NO = [4, 4], ALL = [-50, 50];
-const pose = (x, y, z, one, two = NO) => ({ a: [x, y], z, ext: [one, two] });
-const WIDE = { hero: pose(0.6, 0.67, 1, [2, 6]), steps: [pose(0.69, 0.42, 1.55, [3, 5]), pose(0.2, 0.36, 1.05, [2.4, 50]), pose(1.45, 0.72, 1.35, ALL), pose(0.6, 0.57, 0.86, ALL, ALL), pose(0.33, 0.36, 1.1, [2, 6])], start: pose(0.6, 0.74, 1.15, ALL) };
-const TALL = { hero: pose(0.52, 0.66, 1.08, [2.4, 5.6]), steps: [pose(0.5, 0.42, 1.3, [3, 5]), pose(0.3, 0.36, 1, [2.4, 50]), pose(1.4, 0.68, 1.1, ALL), pose(0.5, 0.55, 0.85, ALL, ALL), pose(0.5, 0.36, 0.95, [1.4, 6.6])], start: pose(0.5, 0.68, 1, ALL) };
-const poses = () => (innerWidth > innerHeight ? WIDE : TALL);
+/* ---- how far the band runs in the opening (in arcs, for its two rows). film.js knows where it sits ---- */
+const NO = [4, 4];
+const hero = (css) => ({ ...heroPose(css), ext: [wide(css) ? [2, 6] : [2.4, 5.6], NO] });
 
-let crew, gpu, now = TINT[1].flat(), from = now, goal = "1", turned = 0, shown = 0, settled = 0, smooth = 0;
+let crew, gpu, now = TINT[1].flat(), from = now, goal = "1", turned = 0, shown = 0, settled = 0, smooth = 0, seen = false;
 const paint = (t) => {
-  const key = String(crew.mood in TINT ? crew.mood : clamp(crew.lit, 1, 3));
+  const key = String(clamp(crew.lit, 1, 3));
   if (key !== goal) { goal = key; from = now; turned = t; }
   const q = calm || !turned ? 1 : clamp((t - turned) / 1300, 0, 1), e = q * q * (3 - 2 * q), to = TINT[goal].flat(), eye = crew.eye ?? crew.win.view;
   now = to.map((v, i) => from[i] + (v - from[i]) * e);
   // New light is shown often while the picture is young, and seldom once a frame changes little.
   const few = Math.min(...crew.paths), wait = Math.max(few < 3 ? 0 : few < 12 ? 60 : few < 60 ? 160 : 400, smooth * 5), due = crew.dirty && t - settled >= wait, fresh = due && !crew.running, look = eye.join() + now.join() + canvas.width;
-  if (few >= (lit || crew.pose !== poses().hero ? 1 : 6)) $("first").classList.remove("on"); // the live picture has caught up
+  // The live picture takes over only once it is as clean as the finished one it lies on, or somebody is here to watch it being drawn.
+  if (!seen && few >= (crew.peers.size || guest ? 1 : 64)) { seen = true; canvas.classList.add("on"); }
   crew.hold = due; // no new work until this frame has had its turn
   if (fresh || look !== shown) {
     gpu.show([0, 3, 6, 9].flatMap((i) => [now[i], now[i + 1], now[i + 2], 0]), eye, crew.paths, fresh);
@@ -75,12 +71,7 @@ addEventListener("pointermove", point, { passive: true });
 /* ---- start drawing ---- */
 const canvas = $("light"), stage = $("stage");
 const box = () => { const r = stage.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
-let stills = null;
-const still = () => { // no graphics card to speak of, or a person who asked for less motion
-  if (stills) return;
-  canvas.hidden = true; stills = {}; const f = $("first"); for (const n of ["wide-0", "tall-0"]) stills[n] = f; f.ready = true;
-  scrolled();
-};
+const film = guest ? null : new Film(stage, $("first"));
 const live = async () => {
   if (crew) return crew;
   gpu = open(canvas);
@@ -94,32 +85,34 @@ const live = async () => {
   if (speed > 8000) speed = await go(24, 4);
   const css = box(), sharp = clamp(Math.sqrt((speed * 0.65 * 15000) / (css[0] * css[1] * ENOUGH)), 0.5, Math.min(1.5, devicePixelRatio || 1));
   const scale = +(query.get("scale") ?? sharp);
-  canvas.hidden = false; stills = null; stage.querySelectorAll("img:not(.first)").forEach((i) => i.remove());
-  crew = new Crew(gpu, { css, scale, pose: poses().hero, ppi: PPI, name: NAME, suns: SUNS, onchange: changed });
+  crew = new Crew(gpu, { css, scale, pose: hero(css), ppi: PPI, name: NAME, suns: SUNS, onchange: changed });
   crew.cost = 1 / speed;
   sizeCanvas(css);
   requestAnimationFrame(frame); setInterval(beat, 500);
   return crew;
 };
 const sizeCanvas = ([w, h]) => { const d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); };
-let wide = 0;
+let resized = 0;
 const frame = (t) => {
   requestAnimationFrame(frame);
-  if (gpu.lost) { still(); return; }
-  crew.paused = document.hidden || crew.covered;
+  if (gpu.lost) { canvas.classList.remove("on"); return; }
+  // A card too slow to draw it as sharp as the finished picture leaves that one up, until there is company.
+  crew.paused = document.hidden || crew.covered || (!guest && !crew.peers.size && !seen && crew.scale < 0.9 && !query.has("scale"));
   if (guest && crew.at) follow();
   if (guest && !crew.placed) return;
   if (guest && !lamp.mine) { lamp.mine = true; want = [...SUNS[crew.lamp]]; held = [...want]; }
   lamp(t); crew.step(t, calm); paint(t); crew.work();
 };
 addEventListener("resize", () => {
-  clearTimeout(wide);
-  wide = setTimeout(() => {
+  clearTimeout(resized);
+  resized = setTimeout(() => {
+    const css = box();
+    if (film) { film.size(css); scrolled(); }
     if (!crew) return;
-    const css = box(), [w, h] = crew.css;
+    const [w, h] = crew.css;
     if (css[0] === w && Math.abs(css[1] - h) < 2) return;
     crew.css = css; sizeCanvas(css);
-    if (crew.host) { crew.view(6); if (!crew.fixed) scrolled(true); } else crew.hello("size");
+    if (crew.host) { if (!crew.fixed) crew.go(hero(css)); crew.view(6); } else crew.hello("size");
   }, 120);
 });
 
@@ -130,6 +123,7 @@ let seenEnd = 0;
 const beat = () => {
   crew.second();
   const list = crew.list(), sum = list.reduce((a, p) => a + p.rate, 0);
+  if (!guest && !seen) return;
   if (guest) { const el = $("rate"); if (el) el.textContent = crew.host ? "" : sum > 0 ? `Drawing ${said(crew.rate)} of ${said(sum)} light paths a second.` : "The picture is finished, so nothing is running."; return; }
   const me = list[0], done = !crew.boss.busy;
   let s;
@@ -233,31 +227,49 @@ const changed = () => {
     if (n === 1) { $("add").textContent = "Add another computer"; if (state !== "shut") go("left"); } else door();
   }
   many = n;
+  crew.light(crew.joined ?? 1, "");
   scrolled();
 };
 
-const picture = (k) => { // the same story in finished pictures
-  if (k === null) return;
-  const n = `${innerWidth > innerHeight ? "wide" : "tall"}-${k}`;
-  if (!stills[n]) { const i = (stills[n] = new Image()); i.alt = ""; i.onload = () => { i.ready = true; if (stills) scrolled(); }; i.src = `/landing/${n}.webp`; stage.append(i); }
-  if (stills[n].ready) for (const m in stills) stills[m].classList.toggle("on", stills[m] === stills[n]);
+/* ---- the story: scrolling moves the camera. x counts poses, see film.js ---- */
+const steps = [...$("steps").children], STAY = 0.62, GLIDE = 1; // how much scrolling a step holds still for, and how much the way to the next one takes
+let x = 0, goalX = 0, gliding = 0;
+const where = () => {
+  const vh = innerHeight, r = $("size").getBoundingClientRect();
+  if (r.bottom <= 0) return 6;
+  if (r.top > 0) return clamp((vh * 0.92 - r.top) / (vh * 0.92), 0, 1);
+  let p = clamp(-r.top / (r.height - $("steps").offsetHeight), 0, 1) * (steps.length * STAY + (steps.length - 1) * GLIDE);
+  for (let k = 1; k < steps.length; k++) {
+    if (p <= STAY) return k;
+    if ((p -= STAY) < GLIDE) return k + p / GLIDE;
+    p -= GLIDE;
+  }
+  return steps.length;
 };
-
-/* ---- the story: scrolling turns the lamps on ---- */
-const steps = [...$("steps").children];
+const set = () => {
+  film.draw(x);
+  steps.forEach((s, i) => { // one text is gone before the next one comes
+    const d = film.x - (i + 1), o = i === 0 && d < 0 ? 1 : i === 4 && d > 0 ? 1 : clamp(1 - (Math.abs(d) - 0.04) / 0.3, 0, 1);
+    s.style.opacity = o; s.style.visibility = o ? "visible" : "hidden"; s.style.transform = calm || o === 1 ? "none" : `translateY(${(d < 0 ? 1 : -1) * (1 - o) * 26}px)`;
+  });
+  canvas.style.opacity = x < 0.35 ? 1 - x / 0.35 : 0; canvas.style.transform = x && x < 0.35 ? film.carry(x) : "none";
+  if (crew) { const was = crew.covered; crew.covered = x >= 0.35 && !crew.peers.size; if (was && !crew.covered) shown = 0; }
+};
+const glide = (t) => {
+  const dt = clamp(t - gliding, 0, 50); gliding = t;
+  x = Math.abs(goalX - x) < 0.0008 ? goalX : x + (goalX - x) * (1 - Math.exp(-dt / 70)); // a wheel turns in jerks; the camera doesn't
+  set();
+  if (x !== goalX) requestAnimationFrame(glide); else gliding = 0;
+};
 const scrolled = () => {
-  shown = 0; // the light may have been covered until now: show it again
-  const vh = innerHeight, r = $("size").getBoundingClientRect(), end = $("start").getBoundingClientRect(), k = Math.floor(((vh * 0.45 - r.top) / (r.height - vh * 0.55)) * steps.length);
-  const at = r.bottom < vh * 0.5 ? -1 : clamp(k, -1, steps.length - 1);
-  steps.forEach((s, i) => s.classList.toggle("on", i === at));
-  const closing = end.top < vh * 0.7, story = r.top < vh * 0.55 && r.bottom > 0;
-  $("who").classList.toggle("off", story || r.bottom <= vh || state !== "shut" && innerWidth < 860);
-  if (stills) picture(closing ? 3 : r.bottom < 0 ? null : at + 1);
-  if (!crew) return;
-  crew.covered = r.bottom < 0 && end.top > vh && !crew.peers.size;
-  const base = crew.joined ?? 1, p = closing ? poses().start : at >= 0 ? poses().steps[at] : r.bottom < vh ? null : poses().hero;
-  crew.light(closing ? 3 : at >= 0 ? Math.max(base, +steps[at].dataset.lit) : base, at >= 0 ? (steps[at].dataset.mood ?? "") : "");
-  if (p && p !== crew.pose) crew.go(p);
+  const at = calm ? Math.round(where()) : where();
+  $("who").classList.toggle("off", at > 0.05 || (state !== "shut" && innerWidth < 860));
+  const lift = at < 6 ? Math.min(0, $("size").getBoundingClientRect().bottom - innerHeight) : 0; // the last picture leaves with its text
+  if (lift !== film.lift) { film.lift = lift; if (!gliding) set(); }
+  if (at === goalX) return;
+  goalX = at;
+  if (calm || (x >= 6) !== (at >= 6)) { x = at; return set(); } // the end of the page changes behind the paper
+  if (!gliding) { gliding = performance.now(); requestAnimationFrame(glide); }
 };
 
 /* ---- being the other machine ---- */
@@ -310,9 +322,15 @@ ask(0);
 
 if (guest) visit();
 else {
+  film.size(box()); scrolled(); set();
   addEventListener("scroll", scrolled, { passive: true });
-  scrolled();
-  if (calm && !query.has("live")) still(); else live().then((c) => { if (!c) still(); else { scrolled(); setInterval(() => { if (crew.peers.size) crew.at = spot(); }, 250); } });
+  const rest = () => {
+    film.load();
+    // With a pointer to follow, the opening is drawn here and answers it. A phone draws once it has company: nobody's battery is spent on a page.
+    if (!touch && !calm) live();
+    setInterval(() => { if (crew?.peers.size) crew.at = spot(); }, 250);
+  };
+  if (document.readyState === "complete") rest(); else addEventListener("load", rest);
 }
 if (query.has("probe")) globalThis.probe = () => crew;
 addEventListener("hashchange", () => { if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) location.reload(); });

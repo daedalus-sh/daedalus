@@ -2,6 +2,7 @@
 // back light, and show their own part of the picture. Nobody waits for anybody: work that does not
 // come back is handed out again.
 import { plan, cellAt, alike } from "/landing/light.js";
+import { unit } from "/landing/film.js";
 
 export const ENOUGH = 128; // light paths through every pixel, for each lamp, when the picture is finished
 const LATE = 5000, FAR = 50, EDGE = 14; // FAR: the band runs on out of sight. EDGE: surely out of sight, counted in arcs
@@ -84,7 +85,7 @@ export class Crew {
   /* where this window looks. A pose: a is the spot on the screen where the middle of the world sits,
      z how close, ext how far the band has grown */
   size() { return [Math.max(8, Math.round(this.css[0] * this.scale)), Math.max(8, Math.round(this.css[1] * this.scale))]; }
-  get unit() { return (0.00045 * Math.max(0.8, Math.min(2.4, 900 / Math.min(this.css[1], this.css[0] * 1.02)))) / this.now.z; }
+  get unit() { return unit(this.css) / this.now.z; }
   look() {
     if (this.fixed) { const [x, y, u] = this.fixed, w = this.css[0] * u, h = this.css[1] * u; return [x - w / 2, y - h / 2, w, h]; }
     const u = this.unit, [w, h] = this.css, [ax, ay] = this.now.a;

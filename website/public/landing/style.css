@@ -25,12 +25,16 @@ button{font:inherit;color:inherit}
 
 /* the picture lies under the whole page; the paper sections cover it */
 .stage{position:fixed;inset:0 0 auto;height:100vh;height:100lvh;z-index:-1;background:var(--bg)}
-.stage canvas,.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.stage img{opacity:0;transition:opacity .7s}.stage img.on{opacity:1}
-/* the finished opening, laid exactly where the live one is about to be drawn */
-.stage .first{inset:0 auto auto 60%;width:auto;max-width:none;height:100%;transform:translateX(-60%)}
-@media (orientation:portrait){.stage .first{inset:66% auto auto 0;width:100%;height:auto;transform:translateY(-66%)}}
-.guest .first{display:none}
+.stage{overflow:hidden}
+.stage canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;transform-origin:0 0;visibility:hidden}
+.stage canvas.on{visibility:visible;animation:show .6s}
+@keyframes show{from{opacity:0}}
+.sheet{position:absolute;left:0;top:0;max-width:none;height:auto;transform-origin:0 0;will-change:transform,opacity}
+/* the opening, before any script has run, exactly where film.js puts it */
+.sheet:not([style]){height:123.46lvh;transform:translate(calc(60vw - 130.86lvh),-2.14lvh)}
+@media (min-aspect-ratio:11/5){.sheet:not([style]){height:56.12vw;transform:translate(.52vw,calc(67lvh - 31.43vw))}}
+@media (orientation:portrait){.sheet:not([style]){width:133.3vw;height:auto;transform:translate(-10.57vw,calc(66lvh - 155.06vw))}}
+.guest .sheet{display:none}
 
 .nav{position:absolute;inset:0 0 auto;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:20px var(--side)}
 .nav nav{display:flex;gap:clamp(16px,2.2vw,32px);font-size:16px}
@@ -42,10 +46,10 @@ button{font:inherit;color:inherit}
 h1{transition:opacity .45s}
 h1.turn{opacity:0}
 
-.size{height:560vh}
+.size{height:640vh;height:640svh}
 .pin{position:sticky;top:0;height:100vh;height:100svh;overflow:clip}
-.pin article{position:absolute;left:var(--side);right:var(--side);top:clamp(84px,12vh,150px);opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .4s,transform .8s var(--ease),visibility 0s .4s}
-.pin article.on{opacity:1;visibility:visible;transform:none;transition-delay:.12s,.12s,0s}
+.pin article{position:absolute;left:var(--side);right:var(--side);top:clamp(84px,12vh,150px);visibility:hidden}
+.pin article:first-child{visibility:visible}
 .pin article:nth-child(1){top:auto;bottom:clamp(64px,11vh,120px)}
 .pin article:nth-child(2){top:auto;bottom:clamp(64px,10vh,110px)}
 .pin article:nth-child(3){left:50%;top:clamp(72px,9vh,110px)}

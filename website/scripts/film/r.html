@@ -1,0 +1,15 @@
+<!doctype html><canvas id=c></canvas><script type="module">
+import { open, plan, cellAt } from "/landing/light.js";
+const NO=[4,4],ALL=[-50,50],SUNS=[[-58,21],[62,19],[8,36]];
+const T1=[[.95,.62,.36],[0,0,0],[0,0,0],[.05,.36,.62]],T2=[[.88,.32,.06],[.09,.42,.46],[0,0,0],[.03,.26,.48]],T3=[[.5,.29,.03],[.01,.37,.33],[.46,.17,.25],[.03,.17,.39]],TB=[[.55,.36,.02],[.01,.4,.33],[.42,.06,.26],[.02,.18,.39]];
+const J=[
+["wide-0",[-.53,-.22,1.03,.5],2800,[[2,6],NO],1,T1],["wide-1",[-0.79,-0.25,1.51,0.46],2800,[[2.4,50],NO],2,T2],["wide-2",[-1,-0.25,1.59,0.52],2800,[ALL,NO],3,T3],["wide-3",[-0.97,-0.29,1.51,0.57],2800,[[-9,13],[-9,9]],3,TB],["wide-4",[-.58,-.25,1.13,.52],2800,[[2,6],NO],2,T2],
+["tall-0",[-.23,-.56,.49,1.13],2400,[[2.4,5.6],NO],1,T1],["tall-1",[-0.42,-0.58,0.73,1.07],2400,[[2.4,50],NO],2,T2],["tall-2",[-0.54,-0.58,0.8,1.2],2400,[[-9,14],NO],3,T3],["tall-3",[-0.52,-0.6,0.79,1.2],2400,[[-7,13],[-9,10]],3,TB],["tall-4",[-.23,-.62,.47,1.19],2400,[[1.4,6.6],NO],2,T2]];
+const q=new URLSearchParams(location.search),SPP=+(q.get("spp")||96),only=q.get("only"),post=(p,b)=>fetch(p,{method:"POST",body:b});
+try{const cv=document.getElementById("c"),g=open(cv);const gl=g.gl,ex=gl.getExtension("WEBGL_debug_renderer_info");await post("/log",gl.getParameter(ex?ex.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+for(const [name,v,res,ext,lamps,M] of J){if(only&&!name.match(only))continue;const t0=performance.now(),w=Math.round(v[2]*res/8)*8,h=Math.round(v[3]*res/8)*8,win={id:1,w,h,view:v,ext},p=plan(win);cv.width=w;cv.height=h;g.own&&g.free(g.own.acc,g.own.spare,g.own.form,g.own.a,g.own.b);g.own=null;g.open(win,false);
+let sky=0;for(let i0=0;i0<SPP;i0+=8)for(let L=0;L<lamps;L++){const W=[0,0,0,8/(sky+8)];W[L]=8/(i0+8);for(let c=0;c<p.cells;c+=8)await g.run(Array.from({length:Math.min(8,p.cells-c)},(_,k)=>({win,lamp:L,sun:SUNS[L],c:cellAt(p,c+k),i0,n:8,w:W})));sky+=8}
+g.show([...M[0],0,...M[1],0,...M[2],0,...M[3],0],v,[SPP,SPP,SPP,sky],true);
+const b=await new Promise(r=>cv.toBlob(r,"image/png"));await post("/save?"+name,b);await post("/log",`${name} ${w}x${h} ${((performance.now()-t0)/1000).toFixed(1)}s ${(w*h*SPP*lamps/(performance.now()-t0)/1e3).toFixed(1)}M/s`)}
+}catch(e){await post("/log","ERR "+e.stack)}await post("/done","");
+</script>
