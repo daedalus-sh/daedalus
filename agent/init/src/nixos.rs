@@ -3,7 +3,7 @@
 use crate::{Answers, Files};
 
 /// Where the engine is published.
-pub const ENGINE: &str = "github:daedalus-sh/daedalus";
+pub const ENGINE: &str = concat!("github:", daedalus_names::repo!());
 
 /// Where the configuration lives.
 pub const FOLDER: &str = "/etc/nixos";

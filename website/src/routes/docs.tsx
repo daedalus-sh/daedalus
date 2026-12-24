@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FLAKE, SITE_URL, TAP } from "~/names";
 import { pageHead } from "~/site-head";
 
 /** /docs: the setup notes. The landing's Start section links its three steps here: how a house
@@ -60,7 +61,7 @@ const SECTIONS: DocSection[] = [
       {
         name: "Start from the template",
         body: "On the computer that will be the box, make an empty folder for the repository and fill it from daedalus’s template.",
-        code: ["nix flake init -t github:daedalus-sh/daedalus#config"],
+        code: [`nix flake init -t ${FLAKE}#config`],
       },
       {
         name: "Replace the documentation values",
@@ -91,18 +92,18 @@ const SECTIONS: DocSection[] = [
       },
       {
         name: "A Mac, with Homebrew",
-        body: "The same app, from the tap santiagotoscanini/tap. Then open Daedalus Agent from Applications once, as above. It updates itself; brew upgrade --cask --greedy daedalus-agent moves it too.",
-        code: ["brew install --cask santiagotoscanini/tap/daedalus-agent"],
+        body: `The same app, from the tap ${TAP}. Then open Daedalus Agent from Applications once, as above. It updates itself; brew upgrade --cask --greedy daedalus-agent moves it too.`,
+        code: [`brew install --cask ${TAP}/daedalus-agent`],
       },
       {
         name: "Windows",
         body: "From an administrator PowerShell. It installs the service and the app, and starts them. Nothing opens in the firewall.",
-        code: ["Set-ExecutionPolicy -Scope Process Bypass -Force", "irm https://daedalus.toscanini.me/install.ps1 | iex"],
+        code: ["Set-ExecutionPolicy -Scope Process Bypass -Force", `irm ${SITE_URL}/install.ps1 | iex`],
       },
       {
         name: "Linux",
         body: "systemd 240 or newer, on x86_64 or aarch64, from a terminal. It checks every file against the release’s signed manifest where the machine’s openssl can. A NixOS machine is configured through nix instead.",
-        code: ["curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh"],
+        code: [`curl -fsSL ${SITE_URL}/install.sh | sudo sh`],
       },
       {
         name: "Approve it on the box",

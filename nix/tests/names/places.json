@@ -1,0 +1,128 @@
+{
+  "lines": {
+    "agent/Cargo.toml": [
+      "name = \"${service}\"",
+      "repository = \"https://github.com/${repo}\""
+    ],
+    "agent/app/Cargo.toml": [
+      "name = \"${tray}\""
+    ],
+    "agent/core/Cargo.toml": [
+      "repository = \"https://github.com/${repo}\""
+    ],
+    "agent/init/Cargo.toml": [
+      "repository = \"https://github.com/${repo}\""
+    ],
+    "agent/plan/Cargo.toml": [
+      "repository = \"https://github.com/${repo}\""
+    ],
+    "ios/core/Cargo.toml": [
+      "repository = \"https://github.com/${repo}\""
+    ],
+    "agent/app/tauri.conf.json": [
+      "\"productName\": \"${app}\",",
+      "\"identifier\": \"${macApp}\","
+    ],
+    "agent/build.rs": [
+      "res.set(\"ProductName\", \"${app}\");"
+    ],
+    "agent/macos/Info.plist.in": [
+      "<string>${macApp}</string>",
+      "<string>${app}</string>",
+      "<string>${tray}</string>"
+    ],
+    "example-host/flake.nix": [
+      "inputs.daedalus.url = \"github:${repo}\";"
+    ],
+    "ios/Config/App.xcconfig": [
+      "PRODUCT_BUNDLE_IDENTIFIER = ${phone}"
+    ],
+    "ios/Config/Watch.xcconfig": [
+      "PRODUCT_BUNDLE_IDENTIFIER = ${phone}.watchkitapp",
+      "INFOPLIST_KEY_WKCompanionAppBundleIdentifier = ${phone}"
+    ],
+    "ios/Config/Shared.xcconfig": [
+      "DEVELOPMENT_TEAM = ${appleTeam}",
+      "MARKETING_VERSION = ${release3}"
+    ],
+    "ios/Config/Info.plist": [
+      "<string>${phone}.pair</string>"
+    ],
+    "ios/ExportOptions.plist": [
+      "<string>${appleTeam}</string>"
+    ],
+    "website/public/CNAME": [
+      "${site}"
+    ],
+    "website/public/landing/links.js": [
+      "export const MEET = \"wss://${meet}\";"
+    ]
+  },
+  "mentions": {
+    "appleTeam": [
+      "agent/src/os/macos/bundle.rs",
+      ".github/workflows/agent.yml"
+    ],
+    "macApp": [
+      "agent/macos/package.sh",
+      "agent/README.md",
+      "agent/src/os/macos/launchd.rs",
+      ".github/workflows/agent.yml"
+    ],
+    "macService": [
+      "agent/macos/package.sh",
+      "agent/README.md",
+      "agent/src/jobs/tests.rs",
+      "agent/src/os/macos/bundle.rs",
+      "agent/src/os/macos/launchd.rs",
+      ".github/workflows/agent.yml"
+    ],
+    "phone": [
+      "ios/Packages/DaedalusKit/Sources/DaedalusFeature/Box.swift",
+      "ios/README.md"
+    ],
+    "repo": [
+      "agent/install.ps1",
+      "agent/install.sh",
+      "agent/README.md",
+      "AGENTS.md",
+      "agent/src/os/linux/systemd.rs",
+      "example-host/README.md",
+      "example-host/site/README.md",
+      "flake.nix",
+      ".github/workflows/agent.yml",
+      ".github/workflows/website.yml",
+      "ios/scripts/setup-ci.sh",
+      "nix/README.md",
+      "ui/src/lib/feeds.json",
+      "website/public/landing/index.html"
+    ],
+    "site": [
+      "agent/install.ps1",
+      "agent/install.sh",
+      "agent/README.md",
+      "agent/src/node/pair.rs",
+      ".github/workflows/agent.yml",
+      ".github/workflows/website.yml",
+      "README.md",
+      "ui/src/lib/agent/install.test.ts",
+      "website/public/landing/index.html"
+    ],
+    "tap": [
+      "agent/README.md"
+    ],
+    "tapRepo": [
+      "agent/README.md"
+    ]
+  },
+  "samples": {
+    "repo": [
+      "agent/edge/src/feed/catalog.rs",
+      "agent/edge/src/feed/fixtures/feeds.json",
+      "agent/edge/src/feed/fixtures/feeds/export/images.json",
+      "agent/queries/src/actions/tabs/collection.json",
+      "agent/queries/src/actions/tabs/expected.json",
+      "agent/queries/src/runners.rs"
+    ]
+  }
+}

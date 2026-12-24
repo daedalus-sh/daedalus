@@ -209,6 +209,10 @@
           assert host.config.environment.variables.HOST_FIXTURE == "loaded";
           assert host.config.environment.variables.HOST_PRIORITY == "owner";
           builtins.seq host.config.system.build.toplevel.drvPath (pkgs.writeText "host-helper" "ok");
+        names = import ./nix/tests/names {
+          inherit pkgs;
+          engine = self;
+        };
         image-lock = import ./nix/tests/image-lock.nix { inherit pkgs; };
         storage-policy = import ./nix/tests/storage-policy.nix { inherit pkgs; };
         network-groups = import ./nix/tests/network-groups.nix { inherit pkgs; };

@@ -2,8 +2,8 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "~/components/logo";
 import { Mark } from "~/components/marks";
+import { REPO_URL as REPO } from "~/names";
 
-const REPO = "https://github.com/daedalus-sh/daedalus";
 
 // The landing is its own page (public/landing/index.html), so these are plain links. Every hash must
 // be an id on it: scripts/check-anchors.mjs fails the build otherwise.

@@ -23,6 +23,7 @@
 }:
 
 let
+  names = import ../../lib/names.nix;
   inherit (import ./daedalus-lib.nix { inherit config lib pkgs; })
     controllerDir
     controllerDataDir
@@ -505,6 +506,7 @@ let
         ../../../agent/edge
         ../../../agent/edge-protocol
         ../../../agent/queries
+        ../../../agent/names/Cargo.toml
         ../../../agent/redact
         ../../../agent/updates/Cargo.toml
         # The webhook tests read the fixtures they share with the deploy crate.
@@ -536,7 +538,7 @@ let
     config = {
       Entrypoint = [ (lib.getExe edge) ];
       Labels."org.opencontainers.image.version" = edge.version;
-      Labels."org.opencontainers.image.source" = "https://github.com/daedalus-sh/daedalus";
+      Labels."org.opencontainers.image.source" = "https://github.com/${names.repo}";
     };
   };
 
@@ -981,7 +983,7 @@ in
       in
       {
         version = if rev == null then edge.version else rev;
-        upstream = lib.mkIf (rev != null) "daedalus-sh/daedalus";
+        upstream = lib.mkIf (rev != null) names.repo;
         branch = lib.mkIf (rev != null) "main";
         containers = edgeContainers;
         pinnedIn = "agent/edge/Cargo.toml";

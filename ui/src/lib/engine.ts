@@ -5,7 +5,7 @@
 // image is built once and runs on every box. This is the exception: which
 // repository the engine itself lives in is a fact about the engine, the same
 // on every box, and the module that ships it is the right place to state it.
-// A host never defines it — reading it from `fleet.github.owner` would make
+// It is written in agent/names/names.json. A host never defines it — reading it from `fleet.github.owner` would make
 // a stranger's box look for daedalus under their own account.
 //
 // Readers: the provenance stamp (core/site) and the Updates page's engine card
@@ -16,5 +16,7 @@
 // that updates the engine needs no copy — it fast-forwards the clone from its
 // own `origin`.
 
+import { REPO } from '../host/controller/generated/constants'
+
 /** `owner/name` on GitHub, as the workspace snapshot spells a remote. */
-export const ENGINE_REPO = 'daedalus-sh/daedalus'
+export const ENGINE_REPO = REPO

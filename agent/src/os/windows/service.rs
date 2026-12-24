@@ -284,7 +284,7 @@ pub fn uninstall() -> Result<()> {
 // desktop's user rather than as the administrator running `install`.
 
 const RUN_KEY: &str = r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "daedalus-agent-tray";
+const RUN_VALUE: &str = daedalus_names::TRAY;
 
 /// One of Windows' own tools (`system_tool`), with a deadline (exec.rs).
 fn system_command(tool: &str, args: &[&str]) -> Result<String> {

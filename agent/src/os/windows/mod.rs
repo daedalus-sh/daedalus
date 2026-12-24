@@ -49,7 +49,7 @@ use std::process::Command;
 
 // ── paths ─────────────────────────────────────────────────────────────────
 
-pub const TRAY_EXE: &str = "daedalus-agent-tray.exe";
+pub const TRAY_EXE: &str = concat!(daedalus_names::tray!(), ".exe");
 
 /// `C:\ProgramData\daedalus-agent`; beside the binary, in `data\`, on a
 /// machine without `ProgramData` in its environment.

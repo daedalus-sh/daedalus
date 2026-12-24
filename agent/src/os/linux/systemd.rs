@@ -46,17 +46,33 @@ use crate::TRAY_EXE;
 /// Where `install` keeps the binaries it registers: root's, 0755, made by
 /// install (or checked to be as safe), never a directory someone else can
 /// write — the service runs what is there as root.
-pub const INSTALL_DIR: &str = "/opt/daedalus-agent/bin";
+pub const INSTALL_DIR: &str = concat!("/opt/", daedalus_names::service!(), "/bin");
 /// The oldest systemd this supports: `StandardOutput=append:` (the Claude
 /// unit's log) arrived in 240.
 pub const MIN_SYSTEMD: u32 = 240;
-pub const SERVICE_UNIT: &str = "daedalus-agent.service";
-pub const SESSION_UNIT: &str = "daedalus-agent-session.service";
-const SERVICE_PATH: &str = "/etc/systemd/system/daedalus-agent.service";
-const SESSION_PATH: &str = "/etc/systemd/user/daedalus-agent-session.service";
-const AUTOSTART_PATH: &str = "/etc/xdg/autostart/daedalus-agent-tray.desktop";
-const LAUNCHER_PATH: &str = "/usr/local/share/applications/daedalus-agent-tray.desktop";
-const DOCS: &str = "https://github.com/daedalus-sh/daedalus/tree/main/agent";
+pub const SERVICE_UNIT: &str = concat!(daedalus_names::service!(), ".service");
+pub const SESSION_UNIT: &str = concat!(daedalus_names::service!(), "-session.service");
+const SERVICE_PATH: &str = concat!(
+    "/etc/systemd/system/",
+    daedalus_names::service!(),
+    ".service"
+);
+const SESSION_PATH: &str = concat!(
+    "/etc/systemd/user/",
+    daedalus_names::service!(),
+    "-session.service"
+);
+const AUTOSTART_PATH: &str = concat!("/etc/xdg/autostart/", daedalus_names::tray!(), ".desktop");
+const LAUNCHER_PATH: &str = concat!(
+    "/usr/local/share/applications/",
+    daedalus_names::tray!(),
+    ".desktop"
+);
+const DOCS: &str = concat!(
+    "https://github.com/",
+    daedalus_names::repo!(),
+    "/tree/main/agent"
+);
 
 /// systemd restarts the session unit and XDG autostart starts the tray;
 /// the service watches neither.

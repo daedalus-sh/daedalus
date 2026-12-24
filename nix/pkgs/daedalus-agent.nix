@@ -48,6 +48,7 @@ let
         (crate + "/init/Cargo.toml")
         (crate + "/controller-core")
         (crate + "/queries")
+        (crate + "/names")
         (crate + "/redact")
         (crate + "/store")
         (crate + "/people")

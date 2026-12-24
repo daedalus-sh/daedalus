@@ -177,6 +177,21 @@ fn constants() -> String {
             "LEMONADE_DEFAULT_PORT",
             crate::node::providers::LEMONADE_DEFAULT_PORT.to_string(),
         ),
+        (
+            "The release people see (agent/names/names.json); `AGENT_VERSION` is the build updates compare.",
+            "RELEASE",
+            format!("'{}'", daedalus_names::RELEASE),
+        ),
+        (
+            "The engine's repository, `owner/name` on GitHub.",
+            "REPO",
+            format!("'{}'", daedalus_names::REPO),
+        ),
+        (
+            "Where the engine's site is.",
+            "SITE",
+            format!("'{}'", daedalus_names::SITE),
+        ),
     ] {
         out.push_str(&format!("/** {doc} */\nexport const {name} = {value}\n\n"));
     }

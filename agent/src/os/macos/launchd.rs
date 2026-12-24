@@ -35,8 +35,8 @@ use super::bundle;
 use crate::core::config::{self, Config};
 use crate::core::paths;
 
-pub const DAEMON_LABEL: &str = "me.toscanini.daedalus-agent";
-pub const TRAY_LABEL: &str = "me.toscanini.daedalus-agent-tray";
+pub const DAEMON_LABEL: &str = daedalus_names::MAC_SERVICE;
+pub const TRAY_LABEL: &str = daedalus_names::MAC_APP;
 
 pub fn daemon_plist() -> PathBuf {
     PathBuf::from(format!("/Library/LaunchDaemons/{DAEMON_LABEL}.plist"))

@@ -111,7 +111,7 @@ use serde::{Deserialize, Serialize};
 /// The GitHub repository whose `agent-v<semver>` releases this agent
 /// follows. Not a knob: every release is verified against the key compiled
 /// into this binary (update.rs), so another feed would need another build.
-pub const DEFAULT_REPO: &str = "daedalus-sh/daedalus";
+pub const DEFAULT_REPO: &str = daedalus_names::REPO;
 
 /// `allow_version` as this agent writes it: 2 since `state`, `apps`, `awake`
 /// and `updates` are names of the list.

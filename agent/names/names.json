@@ -1,0 +1,16 @@
+{
+  "release": "0.5",
+  "app": "Daedalus Agent",
+  "service": "daedalus-agent",
+  "tray": "daedalus-agent-tray",
+  "controller": "daedalus-controller",
+  "repo": "daedalus-sh/daedalus",
+  "site": "daedalus.toscanini.me",
+  "meet": "meet.toscanini.me",
+  "tap": "santiagotoscanini/tap",
+  "tapRepo": "santiagotoscanini/homebrew-tap",
+  "macService": "me.toscanini.daedalus-agent",
+  "macApp": "me.toscanini.daedalus-agent-tray",
+  "appleTeam": "H8M3SN9RDZ",
+  "phone": "com.santiagotoscanini.daedalus"
+}

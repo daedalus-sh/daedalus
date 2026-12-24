@@ -6,7 +6,7 @@ use super::*;
 
 /// A job's launchd label: the agent's reverse-DNS name, then the job's.
 pub fn launchd_label(name: &str) -> String {
-    format!("me.toscanini.daedalus-agent.{name}")
+    format!("{}.{name}", daedalus_names::MAC_SERVICE)
 }
 
 fn xml_escape(s: &str) -> String {

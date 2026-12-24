@@ -16,6 +16,7 @@ on:
       - "website/**"
       - "agent/install.ps1"
       - "agent/install.sh"
+      - "agent/names/**"
       - ".github/workflows/website.yml"
   push:
     branches: [main]
@@ -23,6 +24,7 @@ on:
       - "website/**"
       - "agent/install.ps1"
       - "agent/install.sh"
+      - "agent/names/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 

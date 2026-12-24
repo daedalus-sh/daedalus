@@ -81,7 +81,7 @@ fn main() {
             Err(e) => Err(e),
         },
         "version" | "--version" | "-V" => {
-            println!("daedalus-agent {VERSION}");
+            println!("{} {VERSION}", daedalus_names::SERVICE);
             Ok(())
         }
         "help" | "--help" | "-h" => {

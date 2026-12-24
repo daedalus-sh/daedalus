@@ -188,7 +188,7 @@ fn engine_reads() -> (Option<OJson>, Option<OJson>, bool) {
         |doc| {
             let (_, rows) = files::decode_workspaces(doc)?;
             rows.into_iter().find(|row| {
-                text(row, "remote").is_some_and(|s| s.eq_ignore_ascii_case("daedalus-sh/daedalus"))
+                text(row, "remote").is_some_and(|s| s.eq_ignore_ascii_case(daedalus_names::REPO))
             })
         },
     );

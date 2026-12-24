@@ -72,8 +72,8 @@ pub mod util;
 #[cfg(all(test, feature = "controller"))]
 mod ts;
 
-pub const SERVICE_NAME: &str = "daedalus-agent";
-pub const DISPLAY_NAME: &str = "Daedalus Agent";
+pub const SERVICE_NAME: &str = daedalus_names::SERVICE;
+pub const DISPLAY_NAME: &str = daedalus_names::APP;
 pub use os::TRAY_EXE;
 /// This build's version: the crate's, with `+<build id>` on a build that is
 /// not a release (build.rs).

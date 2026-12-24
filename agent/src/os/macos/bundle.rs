@@ -32,16 +32,16 @@ use anyhow::{bail, Context, Result};
 
 use crate::node::update::Slot;
 
-pub const APP_NAME: &str = "Daedalus Agent.app";
+pub const APP_NAME: &str = concat!(daedalus_names::app!(), ".app");
 /// The bundle's identifier: the menu bar app's, its main executable.
 pub const BUNDLE_ID: &str = super::launchd::TRAY_LABEL;
 /// The service executable's signing identifier, fixed forever: launchd's
 /// and Background Task Management's records key on it.
 pub const SERVICE_ID: &str = super::launchd::DAEMON_LABEL;
 /// The Developer ID team that signs every release.
-pub const TEAM_ID: &str = "H8M3SN9RDZ";
+pub const TEAM_ID: &str = daedalus_names::APPLE_TEAM;
 /// Where a user drags the app from the disk image.
-pub const APPLICATIONS_COPY: &str = "/Applications/Daedalus Agent.app";
+pub const APPLICATIONS_COPY: &str = concat!("/Applications/", daedalus_names::app!(), ".app");
 
 /// The folder the canonical bundle lives in: the data directory's default
 /// place, fixed — `data_dir` and `DAEDALUS_AGENT_DATA_DIR` move state, never

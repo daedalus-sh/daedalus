@@ -12,7 +12,7 @@
  * ~155 characters, saying what the page is rather than how good it is.
  */
 
-export const SITE_URL = "https://daedalus.toscanini.me";
+import { SITE_URL } from "./names";
 
 export function pageHead(input: {
   /** Path with no trailing slash: "" for the landing page, "/docs" below it. */

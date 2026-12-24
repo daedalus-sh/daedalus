@@ -6,3 +6,12 @@ export const AGENT_VERSION = '0.46.0'
 
 /** The port a lemonade answers on unless its policy names another (providers/lemonade.rs). */
 export const LEMONADE_DEFAULT_PORT = 13305
+
+/** The release people see (agent/names/names.json); `AGENT_VERSION` is the build updates compare. */
+export const RELEASE = '0.5'
+
+/** The engine's repository, `owner/name` on GitHub. */
+export const REPO = 'daedalus-sh/daedalus'
+
+/** Where the engine's site is. */
+export const SITE = 'daedalus.toscanini.me'

@@ -7,7 +7,7 @@ import { NotFound } from "~/components/not-found";
 // injected by JS after the client bundle evaluates, so the SSR document
 // would arrive unstyled and repaint.
 import stylesCss from "../styles.css?url";
-import { SITE_URL } from "~/site-head";
+import { SITE_URL } from "~/names";
 
 const OG_ALT = "Your next computer is all of them. Rooms in different homes, joined into one computer.";
 

@@ -29,6 +29,7 @@
 }:
 
 let
+  names = import ../../lib/names.nix;
   tokenFile = "${config.fleet.machineState}/litellm/daedalus-mcp.env";
   groupFile = id: "${config.fleet.machineState}/litellm/daedalus-mcp-${id}.env";
   # As the controller spells it (agent/src/service/web/mcp/gate.rs).
@@ -51,7 +52,7 @@ let
       authType = "bearer_token";
       authValue = "os.environ/${groupVar id}";
       inherit (m.tools) description;
-      logoUrl = "https://cdn.jsdelivr.net/gh/daedalus-sh/daedalus@main/ui/public/${m.icon}";
+      logoUrl = "https://cdn.jsdelivr.net/gh/${names.repo}@main/ui/public/${m.icon}";
       exposeRemotely = true;
     }
   ) declared;

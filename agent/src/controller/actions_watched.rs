@@ -36,8 +36,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// `ENGINE_REPO` (ui/src/lib/engine.ts).
-pub const ENGINE_REPO: &str = "daedalus-sh/daedalus";
+/// The engine's own repository.
+pub const ENGINE_REPO: &str = daedalus_names::REPO;
 const GITHUB_API: &str = "https://api.github.com";
 const GITHUB_API_VERSION: &str = "2022-11-28";
 /// ghFetch's one try.

@@ -60,7 +60,7 @@ fn stdout_of(cmd: &str, args: &[&str]) -> String {
 
 // ── paths ─────────────────────────────────────────────────────────────────
 
-pub const TRAY_EXE: &str = "daedalus-agent-tray";
+pub const TRAY_EXE: &str = daedalus_names::TRAY;
 
 pub fn default_data_dir() -> PathBuf {
     PathBuf::from("/Library/Application Support").join(crate::SERVICE_NAME)

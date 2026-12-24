@@ -476,6 +476,7 @@ dependencies = [
  "daedalus-core",
  "daedalus-deploy",
  "daedalus-edge-protocol",
+ "daedalus-names",
  "daedalus-people",
  "daedalus-plan",
  "daedalus-queries",
@@ -522,6 +523,7 @@ dependencies = [
 name = "daedalus-controller-core"
 version = "0.1.0"
 dependencies = [
+ "daedalus-names",
  "serde",
  "serde_json",
  "sha2",
@@ -570,6 +572,13 @@ dependencies = [
 [[package]]
 name = "daedalus-edge-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "daedalus-names"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "daedalus-people"

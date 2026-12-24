@@ -6,13 +6,16 @@ use std::{collections::BTreeMap, path::Path, process::ExitCode};
 #[cfg(target_os = "linux")]
 mod setup;
 
-const HELP: &str = "\
+const HELP: &str = concat!(
+    "\
 Sets this machine up with Daedalus. Run it on a fresh NixOS, with sudo.
 
   --name NAME          what to call this machine
   --address ADDRESS    the address other machines at home reach it at
   --owner NAME         your name on this machine
-  --engine FLAKE       where to get Daedalus (default: github:daedalus-sh/daedalus)
+  --engine FLAKE       where to get Daedalus (default: github:",
+    daedalus_names::repo!(),
+    ")
 
 It asks for what you leave out. If it stops half way, run it again: it carries
 on where it was.
@@ -21,7 +24,8 @@ on where it was.
     --timezone … --uid … --machine-key … --recovery-key …
 
 only writes the configuration into FOLDER.
-";
+"
+);
 
 type Flags = BTreeMap<String, String>;
 

@@ -7,8 +7,10 @@
 //
 // Pure, for Devices › Add and manage: the page draws the lines and a copy button.
 
+import { SITE } from '../../host/controller/generated/constants'
+
 /** Where the engine's site serves agent/install.ps1 and agent/install.sh. */
-const INSTALL_SITE = 'https://daedalus.toscanini.me'
+const INSTALL_SITE = `https://${SITE}`
 
 /** Where install.ps1 puts the agent; Windows has it on no PATH. */
 const WINDOWS_EXE = '"$env:ProgramFiles\\daedalus-agent\\daedalus-agent.exe"'

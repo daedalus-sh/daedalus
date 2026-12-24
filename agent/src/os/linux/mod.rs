@@ -57,7 +57,7 @@ fn read_line(path: impl AsRef<Path>) -> Option<String> {
 
 // ── paths ─────────────────────────────────────────────────────────────────
 
-pub const TRAY_EXE: &str = "daedalus-agent-tray";
+pub const TRAY_EXE: &str = daedalus_names::TRAY;
 
 /// Root's, like the service: `/var/lib/daedalus-agent`.
 pub fn default_data_dir() -> PathBuf {

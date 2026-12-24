@@ -35,9 +35,8 @@ use std::path::Path;
 mod node;
 use node::Snap;
 
-/// The engine's repository, as the workspaces snapshot names its remote
-/// (app lib/engine.ts `ENGINE_REPO`).
-const ENGINE_REPO: &str = "daedalus-sh/daedalus";
+/// The engine's repository, as the workspaces snapshot names its remote.
+const ENGINE_REPO: &str = daedalus_names::REPO;
 
 /// The app's `applyInputs()`, or why it would have failed (its 500).
 pub(crate) fn read() -> Result<Value, String> {

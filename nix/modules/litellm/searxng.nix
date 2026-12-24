@@ -21,6 +21,7 @@
 }:
 
 let
+  names = import ../../lib/names.nix;
   secretsDir = "${config.fleet.stateRoot}/ai/litellm/secrets";
   searxngSecretFile = "${secretsDir}/searxng-env";
 in
@@ -102,7 +103,7 @@ in
         # user agent must name a way to reach whoever runs the instance
         # (Wikimedia's and OSM's API policies). The engine's public repo,
         # rather than a mailbox: it is sent with every one of their requests.
-        SEARXNG_CONTACT_URL = "https://github.com/daedalus-sh/daedalus";
+        SEARXNG_CONTACT_URL = "https://github.com/${names.repo}";
       };
 
       # SEARXNG_SECRET (machine-generated) overrides the placeholder

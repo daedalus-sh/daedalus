@@ -431,7 +431,7 @@ pub fn readme(input: &Value) -> Option<Vec<u8>> {
     Some(format!(r#"# site/ — what {hostname} is, as data
 
 The one directory in this configuration that
-[daedalus](https://github.com/daedalus-sh/daedalus) writes. Nothing else
+[daedalus](https://github.com/{repo}) writes. Nothing else
 in the repository is touched by it — and everything generated in here is
 written BY it, from the UI. A hand edit to a generated file lasts until the
 next write and no longer.
@@ -472,7 +472,7 @@ readable only by the two recipients in `.sops.yaml` — the box and
 without ever being able to read one back — the container carries an
 encrypt-only `sops` and no age key — so replacing a credential means pasting
 the new value, never editing the old one.
-"#).into_bytes())
+"#, repo = daedalus_names::REPO).into_bytes())
 }
 
 #[cfg(test)]
