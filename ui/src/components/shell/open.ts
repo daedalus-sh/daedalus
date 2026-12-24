@@ -178,8 +178,11 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
     const root = at.tab === 'overview'
     const group = itemsOf(place, modules).find((x) => x.item === item)?.pages[0]
     const up: Up[] = [{ label: place.label, to: rootOf(place, modules).to }]
-    if (group !== undefined) up.push({ label: item.label, to: group.to })
-    if (!root) up.push({ label: name, to: serviceTo(at.id) })
+    // What does not exist is in no group, and has no first page to go up to.
+    if (s !== undefined) {
+      if (group !== undefined) up.push({ label: item.label, to: group.to })
+      if (!root) up.push({ label: name, to: serviceTo(at.id) })
+    }
     const mark = markOf(at.id, s?.logo)
     const items = SERVICE_ITEMS.filter(
       (t) => on?.off === false || t.id === 'overview' || t.id === 'settings',

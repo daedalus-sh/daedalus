@@ -17,7 +17,7 @@ export function RowOpens({
       aria-expanded={open}
       aria-label={label}
       aria-busy={busy}
-      className="inline-grid size-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0"
+      className="relative inline-grid size-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 after:absolute after:-inset-1"
     >
       <Chevron
         open={open}

@@ -11,7 +11,8 @@ const ROWS = 'main [data-row], main tbody a, main li > a, main nav a:not([data-t
 
 /**
  * The keys of the frame: ⌘K Search, G then a place's letter, 1 to 9 the items beside the page, `[`
- * folds the bar, `/` finds on the page or searches, J and K walk the rows, Esc goes one level up.
+ * folds the bar, `/` finds on the page or searches, J and K walk the rows, Esc closes what is open on
+ * the page, then goes one level up.
  */
 export function useKeys({
   open,
@@ -51,6 +52,7 @@ export function useKeys({
       if (key === 'escape') {
         const up = s.open.up.at(-1)
         if (s.peek) s.unpeek()
+        else if (closeOne()) e.preventDefault()
         else if (up !== undefined) void router.navigate(up.to)
         return
       }
@@ -81,6 +83,18 @@ export function useKeys({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [router])
+}
+
+/** Closes what is open in the page: what has the focus, else the last. False when nothing is. */
+function closeOne(): boolean {
+  const open = [
+    ...document.querySelectorAll<HTMLElement>(
+      'main button[aria-expanded=true]:not([role=combobox]), main details[open] > summary',
+    ),
+  ].filter((e) => e.offsetParent !== null)
+  const it = open.find((e) => e === document.activeElement) ?? open.at(-1)
+  it?.click()
+  return it !== undefined
 }
 
 function step(by: 1 | -1) {
