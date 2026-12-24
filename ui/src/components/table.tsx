@@ -31,7 +31,7 @@ export const TABLE_ROW =
 
 /** A row that is a link (stretch an anchor inside with TABLE_LINK). The fill goes past both edges. */
 export const TABLE_ROW_LINK =
-  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
+  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[:is(a,button):focus-visible]:before:bg-raised has-[:is(a,button):focus-visible]:before:ring-2 has-[:is(a,button):focus-visible]:before:ring-ring'
 
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =

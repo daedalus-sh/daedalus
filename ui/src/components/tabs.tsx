@@ -17,7 +17,7 @@ type TabItem<Id extends string = string> = {
 
 /** A pill of the row, and its chosen look. The pages of one item and a list's groups share it. */
 export const TAB =
-  'inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-[13px] text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:hidden max-rail:after:block'
+  'inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-[13px] text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline focus-visible:-outline-offset-2 max-rail:h-9 relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:hidden max-rail:after:block'
 export const TAB_ON = 'bg-selected font-semibold text-foreground'
 
 export function TabBar<Id extends string>({
