@@ -15,13 +15,22 @@ impl Http {
     /// Reconcile runs on a blocking worker. One deadline covers DNS, TLS,
     /// request and reply. Dropping the runtime cancels the connection too.
     pub(super) fn call(&self, path: &str, body: Option<&Value>) -> Result<Value, String> {
+        self.send(if body.is_some() { "POST" } else { "GET" }, path, body)
+    }
+
+    pub(super) fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|_| "gateway runtime unavailable")?;
         let result = runtime
             .block_on(async {
-                tokio::time::timeout(self.timeout, self.exchange(path, body))
+                tokio::time::timeout(self.timeout, self.exchange(method, path, body))
                     .await
                     .map_err(|_| "gateway timed out")?
             })
@@ -31,7 +40,12 @@ impl Http {
         result
     }
 
-    async fn exchange(&self, path: &str, body: Option<&Value>) -> Result<Value, String> {
+    async fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, String> {
         let invalid = "invalid gateway URL";
         let uri = format!("{}{path}", self.base)
             .parse::<Uri>()
@@ -64,7 +78,7 @@ impl Http {
                 .map_err(|_| "invalid gateway authorization")?;
         authorization.set_sensitive(true);
         let request = Request::builder()
-            .method(if body.is_some() { "POST" } else { "GET" })
+            .method(method)
             .uri(uri.path_and_query().ok_or(invalid)?.as_str())
             .header("Host", authority.as_str())
             .header("Authorization", authorization)

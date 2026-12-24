@@ -22,7 +22,8 @@ struct State {
     requested: Option<Instant>,
     /// A "sync now" waits.
     now: bool,
-    /// Runs finished; a waiter returns when it moves.
+    /// Runs started, and finished; a waiter returns when the second moves.
+    begun: u64,
     done: u64,
     /// The thread runs: without it nothing is asked to wait.
     serving: bool,
@@ -64,16 +65,28 @@ pub fn request() {
 /// none when no thread serves, the run was skipped (Rust does not own the
 /// machines) or it took longer than [`WAIT`].
 pub fn sync_now() -> Option<Summary> {
+    let after = lock().done + 1;
+    until(after, WAIT)
+}
+
+/// A whole run that starts after this call, so it reads what the caller just
+/// wrote: one already in flight does not count. None as for [`sync_now`],
+/// after `most`.
+pub fn sync_after(most: Duration) -> Option<Summary> {
+    let after = lock().begun + 1;
+    until(after, most)
+}
+
+fn until(after: u64, most: Duration) -> Option<Summary> {
     let mut s = lock();
     if !s.serving {
         return None;
     }
-    let seen = s.done;
     s.now = true;
     slot().moved.notify_all();
     let (s, timeout) = slot()
         .moved
-        .wait_timeout_while(s, WAIT, |s| s.done == seen)
+        .wait_timeout_while(s, most, |s| s.done < after && s.serving)
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if timeout.timed_out() {
         return None;
@@ -115,6 +128,7 @@ fn wait(stop: &dyn Fn() -> bool, every: Duration, debounce: Duration) -> bool {
     }
     s.now = false;
     s.requested = None;
+    s.begun += 1;
     true
 }
 
@@ -143,7 +157,6 @@ fn serve(
     }
     let mut s = lock();
     s.serving = false;
-    s.done += 1;
     drop(s);
     slot().moved.notify_all();
 }
@@ -164,6 +177,9 @@ mod tests {
         let thread = std::thread::spawn(move || {
             let mut sync = || {
                 let n = count.fetch_add(1, Ordering::SeqCst) + 1;
+                if n == 3 {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
                 Some(Summary {
                     at: i64::from(n),
                     ..Summary::default()
@@ -194,6 +210,14 @@ mod tests {
         // "Sync now" waits for its own run and answers with it.
         assert_eq!(sync_now().map(|s| s.at), Some(2));
         assert_eq!(last().map(|s| s.at), Some(2));
+        // One that must see what was just written waits for the run after
+        // the one in flight.
+        let shared = std::thread::spawn(sync_now);
+        while runs.load(Ordering::SeqCst) < 3 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(sync_after(WAIT).map(|s| s.at), Some(4));
+        assert!(shared.join().unwrap().is_some());
         stop.store(true, Ordering::SeqCst);
         slot().moved.notify_all();
         thread.join().expect("the thread");

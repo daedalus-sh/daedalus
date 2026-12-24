@@ -14,6 +14,7 @@ mod registration;
 mod reporting;
 mod runners;
 mod services;
+mod sources;
 mod viewer;
 mod vpn;
 mod webhook;
@@ -69,6 +70,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-deploy") {
         return UnixStream::connect(deploy::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-sources") {
+        return UnixStream::connect(sources::SOCKET).map(drop);
+    }
     if role.as_deref() == Some("--check-feeds") {
         return feed::live::check();
     }
@@ -87,6 +91,7 @@ fn main() -> io::Result<()> {
         Some("--cloudflare-reader") => Some(cloudflare::daemon),
         Some("--deploy-reporter") => Some(reporting::daemon),
         Some("--deploy-reader") => Some(deploy::daemon),
+        Some("--sources-reader") => Some(sources::daemon),
         Some("--runner-reader") => Some(runners::daemon),
         Some("--metrics-reader") => Some(daily::daemon),
         _ => None,

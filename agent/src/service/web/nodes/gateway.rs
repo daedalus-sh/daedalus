@@ -10,6 +10,8 @@
 //!   (`nodes.providers`);
 //! - the operator's model policies (`policiesOf`): the box's subgen policy,
 //!   and each machine's `policy.providers[kind].models`;
+//! - the sources outside the house, from the controller's store
+//!   (`exec::sources`), whatever the computers answered;
 //! - the bindings the committed `site/nodes.json` holds;
 //! - the gateway: `DAEDALUS_GATEWAY_URL` and the key in
 //!   `DAEDALUS_GATEWAY_KEY_FILE` (a bare key, or a `LITELLM_API_KEY=` line).
@@ -19,7 +21,7 @@ use super::super::operations::OpError;
 use super::super::reports::date_parse;
 use super::{box_providers, js_string, lan_domain, light, net_name, rows, NodeRec};
 use crate::api::wire::{ApiRequest, NodeId};
-use crate::controller::decisions::exec::{gateway as slot, routes};
+use crate::controller::decisions::exec::{gateway as slot, routes, sources};
 use anyhow::Context as _;
 use daedalus_controller_core::litellm::{
     inventory, node_reading, subgen_reading, Gateway, Policies, Provider, Read, Row, Summary,
@@ -100,7 +102,7 @@ pub(super) fn stored_bindings() -> Option<Bindings> {
 }
 
 /// The controller's store, with its machines.
-pub(super) fn with_store<T>(
+pub(in crate::service::web) fn with_store<T>(
     then: impl FnOnce(&mut Store) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE").context("no store")?;
@@ -119,6 +121,20 @@ async fn sync_once() -> Summary {
     let Some(mut gw) = Http::from_env() else {
         return Summary::failed(now, "no gateway on this box".into());
     };
+    let mut out = computers(gw.clone(), now).await;
+    // The sources outside need no computer to answer.
+    let run = tokio::task::spawn_blocking(move || {
+        if let Err(e) = with_store(|store| sources::sync(store, &mut gw, now, &mut out)) {
+            out.error.get_or_insert(format!("{e:#}"));
+        }
+        out
+    });
+    run.await
+        .unwrap_or_else(|e| Summary::failed(now, format!("the sync did not finish: {e}")))
+}
+
+/// The house's own computers and this server.
+async fn computers(mut gw: Http, now: i64) -> Summary {
     let export = std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(PathBuf::from);
     let (readings, policies) = match inputs(export.as_deref(), now as f64).await {
         Ok(read) => (read.reads, read.policies),
@@ -282,14 +298,15 @@ pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, St
 }
 
 /// LiteLLM's model table over HTTP (`litellmClient`).
-pub(super) struct Http {
+#[derive(Clone)]
+pub(in crate::service::web) struct Http {
     base: String,
     key: String,
     timeout: Duration,
 }
 
 impl Http {
-    pub(super) fn from_env() -> Option<Self> {
+    pub(in crate::service::web) fn from_env() -> Option<Self> {
         let base = std::env::var("DAEDALUS_GATEWAY_URL")
             .ok()
             .filter(|b| !b.is_empty())?;
@@ -317,6 +334,7 @@ impl Http {
 }
 
 mod http;
+mod outside;
 
 impl Gateway for Http {
     fn info(&mut self) -> Result<Vec<Row>, String> {
