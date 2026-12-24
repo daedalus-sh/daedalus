@@ -127,7 +127,9 @@ export function NotFoundPanel() {
   return (
     <>
       <PageHead title="Nothing here">
-        No page lives at this address. It may have been renamed, or the link was typed by hand.
+        <span className="text-balance">
+          No page lives at this address. It may have been renamed, or the link was typed by hand.
+        </span>
       </PageHead>
       <p>
         <Button asChild>

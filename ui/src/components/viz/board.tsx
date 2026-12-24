@@ -74,7 +74,7 @@ export function Section({
         )}
         {note !== undefined && (
           <div className="basis-full text-subdued text-ui">
-            <div className="max-w-[44rem]">{note}</div>
+            <div className="max-w-[44rem] text-pretty">{note}</div>
           </div>
         )}
       </header>
