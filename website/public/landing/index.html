@@ -5,7 +5,7 @@
 <title>daedalus: your next computer is all of them</title>
 <meta name="description" content="Daedalus joins the machines you own, in one home or in many, into a single computer. When that isn’t enough, it borrows more and gives it back.">
 <link rel="canonical" href="https://daedalus.toscanini.me">
-<meta name="theme-color" content="#f3f0ea">
+<meta name="theme-color" content="#f0ece7">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="daedalus">
 <meta property="og:url" content="https://daedalus.toscanini.me">
@@ -15,127 +15,90 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="Your next computer is all of them. Rooms in different homes, joined into one computer.">
+<meta property="og:image:alt" content="Your next computer is all of them. A long white band stands on paper, lit by lamps of different colours.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/landing/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/landing/style.css">
+<link rel="modulepreload" href="/landing/light.js">
+<link rel="modulepreload" href="/landing/crew.js">
+<script>if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) document.documentElement.className = "guest";</script>
 </head>
 <body>
-<header class="nav" id="nav">
+<div class="stage" id="stage"><canvas id="light" role="img" aria-label="A tall white band curves across a sheet of paper and runs off both sides. Each lamp that joins throws its shadow in a different colour."></canvas><picture><source media="(orientation:portrait)" srcset="/landing/tall-0.webp"><img class="first on" id="first" src="/landing/wide-0.webp" alt="" fetchpriority="high"></picture></div>
+
+<header class="nav">
   <a class="brand" href="#top"><img src="/landing/logo.svg" alt="" width="26" height="26">daedalus</a>
-  <nav><a href="#size">How it grows</a><a href="#build">Build on it</a><a href="#made">Made with it</a></nav>
-  <a class="btn small" href="#start">Get started</a>
+  <nav aria-label="Main"><a href="#size">How it grows</a><a href="#build">Build on it</a><a href="#made">Made with it</a><a href="/docs">Docs</a></nav>
 </header>
 
 <main id="top">
-<section class="hero">
-  <h1>Your next computer is all&nbsp;of&nbsp;them.</h1>
-  <p class="lead">Daedalus joins the machines you own, in one home or in many, into a single computer. When that isn’t enough, it borrows more and gives it back.</p>
-  <p class="acts"><a class="btn" href="#start">Get started</a><a class="btn quiet" href="#size">Watch it grow</a></p>
-  <div class="world" id="heroWorld" role="img" aria-label="Miniature rooms in different places, joined by lines into one computer: a kitchen with a small server, a desk with a gaming PC, a café table with a laptop, a friend’s living room, a library, a park, and a tower of borrowed machines made of glass."></div>
+<section class="hero" id="hero">
+  <h1 id="title">Your next computer is all&nbsp;of&nbsp;them.</h1>
+  <p class="acts"><button class="btn" id="add" aria-expanded="false" aria-controls="door">Add another computer</button></p>
 </section>
 
-<section class="size" id="size">
-  <div class="pin">
-    <div class="sky"></div>
-    <div class="world" id="dayWorld" aria-hidden="true"></div>
-    <div class="say" id="say"></div>
-    <aside class="spec" id="spec" aria-label="This computer">
-      <h3><span id="sName">This computer</span><time id="sTime">03:12</time></h3>
-      <dl>
-        <div><dt>Machines</dt><dd id="v-machines">1</dd></div>
-        <div><dt>Places</dt><dd id="v-places">1</dd></div>
-        <div><dt>Processor</dt><dd><b id="v-cores">8</b> cores</dd></div>
-        <div><dt>Memory</dt><dd><b id="v-mem">32</b> GB</dd></div>
-        <div><dt>Graphics</dt><dd id="v-gpu">None</dd></div>
-        <div class="rent"><dt>Borrowed</dt><dd id="v-rent">Nothing</dd></div>
-      </dl>
-      <div class="meter" id="meter"></div>
-    </aside>
+<section class="size" id="size" aria-label="How it grows">
+  <div class="pin" id="steps">
+    <article data-lit="1"><h2>It starts as one small&nbsp;machine.</h2><p>The one that stays on. It keeps your things and answers when you call.</p></article>
+    <article data-lit="2"><h2>Wake another, and it&nbsp;grows.</h2><p>The laptop, the gaming PC, the phone in your hand. Each adds what it has while it’s awake, and nothing breaks when it goes.</p></article>
+    <article data-lit="3"><h2>It was never about one&nbsp;house.</h2><p>Your parents’ PC, a friend’s spare one. Many homes, one computer, and everyone holds their own key.</p></article>
+    <article data-lit="3" data-mood="borrow"><h2>Yours first. Borrowed when you need&nbsp;more.</h2><p>Three hundred people show up, so for an hour it takes on machines that aren’t yours. You set the most it may spend.</p></article>
+    <article data-lit="2" data-mood="calm"><h2>Then it gives them&nbsp;back.</h2><p>The address never changed. Your computer is the size of your life again.</p></article>
   </div>
 </section>
 
-<section class="build" id="build">
-  <div class="wrap">
-    <h2>One app, in four places at&nbsp;once.</h2>
-    <p class="lead">A native app lives on one device. A web app lives on somebody’s server. This is the third kind: it lives across everything you have, and each part runs where it makes sense.</p>
-    <div class="split">
-      <div class="code" id="code"></div>
-      <div class="parts" id="parts"></div>
+<div class="paper">
+<section class="build wrap" id="build">
+  <h2>One app, in several places at&nbsp;once.</h2>
+  <div class="cols">
+    <div>
+      <p class="lead" id="ran">The picture above is one. It runs on every machine you add: one keeps the list of what’s left to draw, the others take a piece each, and every screen shows its own part.</p>
+      <p>A native app lives on one device. A web app lives on somebody’s server. This is a third kind, and each part of it runs where it makes sense.</p>
     </div>
-    <p class="fine">The SDK as we picture it.</p>
-    <ul class="prims">
-      <li><b>Run</b> code beside the thing it needs</li>
-      <li><b>Store</b> something once and read it anywhere</li>
-      <li><b>Think</b> with whichever graphics card is free</li>
-      <li><b>Reach</b> any machine by its name</li>
-      <li><b>Wait</b> for one that’s asleep, or wake it</li>
-      <li><b>Borrow</b> what you don’t have</li>
-    </ul>
-    <p class="after">Companies have whole teams for this. You get it with the first machine you plug in.</p>
+    <figure><pre tabindex="0" aria-label="Code"><code>import { app } from "daedalus"
+
+export default app("light", d =&gt; ({
+  <b>draw</b>: d.everywhere(trace),
+  <b>keep</b>: d.store("picture"),
+  <b>show</b>: d.screens(band),
+}))</code></pre><figcaption>The SDK as we picture it.</figcaption></figure>
+  </div>
+  <p class="verbs"><b>Run</b> beside the thing it needs. <b>Store</b> once, read anywhere. <b>Think</b> with whichever graphics card is free. <b>Wake</b> what’s asleep. <b>Borrow</b> what you don’t have.</p>
+</section>
+
+<section class="made wrap" id="made">
+  <h2>Three things already made with&nbsp;it.</h2>
+  <div class="cases" id="cases">
+    <article><img class="shot" src="/landing/sankofa.webp" alt="An open ledger with lines of handwriting, in white, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/apps/sankofa.svg" alt="" width="24" height="24">Sankofa</h3><p>Reads handwriting from the 1800s for historians at Harvard, on a gaming PC in somebody’s home.</p></article>
+    <article><img class="shot" src="/landing/lintel.webp" alt="A small white room with its furniture, seen from above, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/apps/lintel.svg" alt="" width="24" height="24">Lintel</h3><p>Your phone scans a room. Your own machines turn it into one you can furnish in 3D.</p></article>
+    <article><img class="shot" src="/landing/coach.webp" alt="A white game map with a river, three lanes and towers, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/icon-league-of-legends.svg" alt="" width="24" height="24"><img src="/landing/icon-age-of-empires.svg" alt="" width="24" height="24">Two coaches</h3><p>For League of Legends and Age of Empires. One machine watches the game, another remembers every match, and Claude tells you what to do next.</p></article>
   </div>
 </section>
 
-<section class="made" id="made">
-  <div class="wrap">
-    <h2>We’ve been living on it.</h2>
-    <p class="lead">None of these would fit on one machine.</p>
-    <div id="cases"></div>
-  </div>
+<section class="ai wrap" id="ai">
+  <h2>One address for your&nbsp;AI.</h2>
+  <p class="lead">Connect Claude, or any other, once. Turn something on and its tools appear there. Turn it off and they’re gone.</p>
+  <div class="things" id="things" role="group" aria-label="What is turned on"></div>
+  <p class="ask" id="ask" aria-live="polite"></p>
 </section>
-
-<section class="door" id="ai">
-  <div class="wrap">
-    <h2>Connect your AI once.</h2>
-    <p class="lead">Your computer has one address for Claude, or for any other AI. Turn something on and its tools appear there. Turn it off and they’re gone.</p>
-    <div class="mcp">
-      <div class="switches" id="switches"></div>
-      <div class="tools" aria-live="polite">
-        <h3><img src="/landing/icon-claude.svg" alt="" width="22" height="22">What Claude can use <span id="count"></span></h3>
-        <div class="chips" id="chips"></div>
-        <p class="ask" id="ask"></p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="lend" id="borrow">
-  <div class="wrap">
-    <h2>Yours first. Ours when you need&nbsp;it.</h2>
-    <div class="two">
-      <p>Most of what you do fits on machines you’ve already paid for, so it costs nothing more to run.</p>
-      <p>For the hour it doesn’t, we add ours. You set the most it may spend, and it shrinks back by itself.</p>
-    </div>
-    <div class="week" id="week" role="img" aria-label="A week of use. Almost every hour fits under what your own machines can do. A short stretch on Thursday evening and one on Saturday go above it and are borrowed."></div>
-    <p class="key"><span class="own">Your machines</span><span class="bor">Borrowed</span><i>An example week</i></p>
-  </div>
-</section>
-
-<section class="town" id="town">
-  <div class="pin">
-    <div class="view"><img class="far a" src="/landing/town-asleep.webp" alt=""><img class="far b" src="/landing/town-awake.webp" alt=""><img class="near" src="/landing/town-near.webp" alt=""><svg id="arcs" viewBox="0 0 2600 1650" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg></div>
-    <div class="veil"></div>
-    <div class="lines">
-      <h2 data-l="0">The biggest computer in the world is already built.</h2>
-      <h2 data-l="1">It’s in our homes, and it’s mostly asleep.</h2>
-      <h2 data-l="2">Let’s wake it up.</h2>
-    </div>
-  </div>
-</section>
+</div>
 
 <section class="start" id="start">
-  <div class="wrap">
-    <h2>Start with one machine that stays&nbsp;on.</h2>
-    <p class="lead">An old laptop will do. Plug in the rest whenever you like.</p>
-    <p class="acts"><a class="btn" href="https://github.com/daedalus-sh/daedalus/releases/latest/download/daedalus-agent-macos.dmg">Download for Mac</a><a class="btn quiet" href="https://github.com/daedalus-sh/daedalus">See the code</a></p>
-    <p class="fine">Daedalus is free and open source. This page shows where it’s going: some of it works today, and some is still being built.</p>
-  </div>
+  <h2>Start with one machine that stays&nbsp;on.</h2>
+  <p class="lead">An old laptop will do. Plug in the rest whenever you like.</p>
+  <p class="acts"><a class="btn" href="https://github.com/daedalus-sh/daedalus/releases/latest/download/daedalus-agent-macos.dmg">Download for Mac</a><a class="btn quiet" href="https://github.com/daedalus-sh/daedalus">See the code</a></p>
+  <footer><p>Free and open source. This page shows where it’s going: some of it works today, and some is still being built.</p><nav aria-label="More"><a href="https://github.com/daedalus-sh/daedalus">GitHub</a><a href="/docs">Docs</a><a href="/integrations">Integrations</a></nav></footer>
 </section>
 </main>
-<footer><a class="brand" href="#top"><img src="/landing/logo.svg" alt="" width="22" height="22">daedalus</a><span><a href="https://github.com/daedalus-sh/daedalus">GitHub</a><a href="/docs">Docs</a><a href="/integrations">Integrations</a></span></footer>
-<script src="/landing/page.js"></script>
+
+<p class="who" id="who"></p>
+<p class="sr" id="news" role="status"></p>
+<aside class="door" id="door" aria-label="Add another computer" hidden></aside>
+<section class="here" id="here" hidden></section>
+<script type="module" src="/landing/page.js"></script>
 </body>
 </html>

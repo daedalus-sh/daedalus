@@ -1,174 +1,318 @@
-{
-const $ = (id) => document.getElementById(id);
+// The page itself: the words around the light, the door other machines come in by, and the story
+// told by turning lamps on.
+import { open, plan, cellAt } from "/landing/light.js";
+import { Crew, ENOUGH } from "/landing/crew.js";
+import { nextDoor, host, join, code } from "/landing/links.js";
+
+const $ = (id) => document.getElementById(id), root = document.documentElement;
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches, touch = matchMedia("(pointer:coarse)").matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const query = new URLSearchParams(location.search);
+const guest = location.hash.match(/^#(w=)?([A-Z2-9]{8})$/);
 
-/* ---- the floor: islands sit on one isometric grid, i to the lower right, j to the upper right ---- */
-const STEP = 9 / 11; // distance between islands, as a part of a picture's width
-const at = (i, j) => [(i + j) * STEP * 0.7071, (i - j) * STEP * 0.3851];
-const isle = (name, i, j, k, order) => {
-  const [x, y] = at(i, j);
-  return `<div class="isle" data-k="${k}" style="--x:${x};--y:${y};--z:${10 + i - j};--i:${order}">
-    <img class="d" src="/landing/${name}-day.webp" alt="" decoding="async"><img class="n" src="/landing/${name}-night.webp" alt="" decoding="async"></div>`;
-};
-const link = (a, b, k, rent) => {
-  const [x1, y1] = at(...a), [x2, y2] = at(...b), o = 0.115; // the floor is a little below the picture's middle
-  const d = `M${x1 + 2} ${y1 + 2 + o}L${x2 + 2} ${y2 + 2 + o}`;
-  return `<path class="${rent ? "rent" : ""}" data-k="${k}" d="${d}"/><path class="pulse" data-k="${k}" d="${d}"/>`;
-};
-const PLACES = [
-  ["box", 0, 0, "box"], ["pc", 0, 1, "pc"], ["cafe", -1, 0, "cafe"], ["friend", 1, 0, "friend"], ["library", 0, -1, "library"],
-  ["park", -1, 1, "park"], ["glass", 1, 1, "g1", 1], ["glass", 1, -1, "g2", 1], ["glass", 2, 0, "g3", 1], ["glass", -1, -1, "g4", 1],
-];
-const LINKS = { pc: [[0, 0], [0, 1]], cafe: [[0, 0], [-1, 0]], friend: [[0, 0], [1, 0]], library: [[0, 0], [0, -1]], park: [[-1, 0], [-1, 1]], g1: [[0, 1], [1, 1]], g2: [[1, 0], [1, -1]], g3: [[1, 0], [2, 0]], g4: [[0, -1], [-1, -1]] };
-const world = (keep) => {
-  const p = PLACES.filter((q) => keep.includes(q[3]));
-  return `<svg class="net" viewBox="0 0 4 4">${p.filter((q) => LINKS[q[3]]).map((q) => link(...LINKS[q[3]], q[3], q[4])).join("")}</svg>` + p.map((q, n) => isle(q[0], q[1], q[2], q[3], n)).join("");
-};
-$("heroWorld").innerHTML = world(["box", "pc", "cafe", "friend", "library", "g1", "g4"]);
-$("dayWorld").innerHTML = world(PLACES.map((q) => q[3]).filter((k) => k !== "g4"));
+/* ---- this machine, as far as a page can tell ---- */
+const ua = navigator.userAgent, small = Math.min(screen.width, screen.height) < 600;
+const NAME = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 2) ? "iPad" : /Android/.test(ua) ? (small ? "Android phone" : "Android tablet") : /Macintosh/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Windows/.test(ua) ? "Windows PC" : /Linux/.test(ua) ? "Linux computer" : "computer";
+const PPI = touch ? (small ? 155 : 132) : NAME === "Mac" ? 122 : 108; // CSS pixels to an inch, so that the band is one size on every screen
+const said = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 9.5e6 ? `${Math.round(n / 1e6)} million` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : `${Math.max(1, Math.round(n / 1e3))} thousand`);
+const secs = (ms) => (ms < 9950 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)) + " s";
+const html = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const COUNT = ["", "One", "Two", "Three"];
 
-/* ---- one day of one computer ---- */
-const DAY = [
-  { t: "03:12", cam: [2.05, 0, 0], dark: 1, sky: "#0a1025", on: ["box"], h: "At night, it’s one small machine.", p: "This one never sleeps. It keeps your things, answers when you call, and wakes the others when they’re needed.", v: { machines: 1, places: 1, cores: 8, mem: 32 }, gpu: "None", own: 1, rent: 0 },
-  { t: "08:40", cam: [1.32, 0.3, 0.2], dark: 0, sky: "#ebe8e1", on: ["box", "cafe", "park"], h: "Open your laptop, and it’s bigger.", p: "At a café, in a park, in another country. Wherever a machine of yours wakes up, it joins the same computer.", v: { machines: 3, places: 3, cores: 28, mem: 88 }, gpu: "Laptop", own: 3, rent: 0 },
-  { t: "17:55", cam: [1.28, 0.02, 0.22], dark: 0, sky: "#f1dcc9", on: ["box", "cafe", "park", "pc"], h: "Turn on the gaming PC. Now it can think.", p: "Your computer just got a graphics card. Everything you’ve built can use it, on every screen you have, until you switch it off.", v: { machines: 4, places: 3, cores: 44, mem: 152 }, gpu: "24 GB", own: 5, rent: 0 },
-  { t: "19:30", cam: [1.22, 0, 0.12], dark: 1, sky: "#1a1a3d", on: ["box", "cafe", "park", "pc", "friend", "library"], h: "It was never about one house.", p: "Your parents’ PC keeps a second copy of the photos. A friend lends you theirs. Many homes, one computer, and everyone holds their own key.", v: { machines: 6, places: 5, cores: 68, mem: 216 }, gpu: "36 GB", own: 7, rent: 0 },
-  { t: "21:00", cam: [1, 0, 0], dark: 1, sky: "#0d1c4d", on: ["box", "cafe", "park", "pc", "friend", "library", "g1", "g2", "g3"], h: "Then three hundred people show up.", p: "More than your machines can take. So it borrows some, as many as you allow, and nobody waits.", v: { machines: 30, places: 8, cores: 452, mem: 1752 }, gpu: "612 GB", own: 7, rent: 9, bill: "24 machines" },
-  { t: "21:22", cam: [1.22, 0, 0.12], dark: 1, sky: "#0a1025", on: ["box", "cafe", "park", "pc", "friend", "library"], h: "And gives them back.", p: "Nothing moved. The address never changed. You paid for twenty-two minutes, and your computer is the size of your life again.", v: { machines: 6, places: 5, cores: 68, mem: 216 }, gpu: "36 GB", own: 7, rent: 0, bill: "22 minutes" },
-];
-$("say").innerHTML = DAY.map((s) => `<article><h2>${s.h}</h2><p>${s.p}</p></article>`).join("");
-$("meter").innerHTML = Array.from({ length: 16 }, (_, i) => `<i class="${i > 6 ? "r" : ""}"></i>`).join("");
-const pin = document.querySelector(".size .pin"), says = [...$("say").children], cells = [...$("meter").children];
-const parts = [...$("dayWorld").querySelectorAll("[data-k]")];
-const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
-const shown = { machines: 1, places: 1, cores: 8, mem: 32 };
-const count = (k, to) => {
-  const from = shown[k], t0 = performance.now(), el = $("v-" + k);
-  shown[k] = to;
-  const step = (t) => {
-    if (shown[k] !== to) return;
-    const q = calm ? 1 : clamp((t - t0) / 700, 0, 1), e = 1 - (1 - q) ** 3;
-    el.textContent = Math.round(from + (to - from) * e).toLocaleString("en-US");
-    if (q < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+/* ---- colour: what each lamp and the sky look like. On open paper they add up to the paper's own white ---- */
+const TINT = {
+  1: [[0.95, 0.62, 0.36], [0, 0, 0], [0, 0, 0], [0.05, 0.36, 0.62]],
+  2: [[0.88, 0.32, 0.06], [0.09, 0.42, 0.46], [0, 0, 0], [0.03, 0.26, 0.48]],
+  3: [[0.5, 0.29, 0.03], [0.01, 0.37, 0.33], [0.46, 0.17, 0.25], [0.03, 0.17, 0.39]],
+  borrow: [[0.78, 0.4, 0.02], [0.01, 0.52, 0.42], [0.68, 0.14, 0.34], [0.02, 0.16, 0.44]],
+  calm: [[0.72, 0.42, 0.28], [0.2, 0.28, 0.26], [0, 0, 0], [0.08, 0.3, 0.46]],
 };
-let now = -1;
-const show = (n) => {
-  if (n === now) return;
-  now = n;
-  const s = DAY[n];
-  pin.classList.toggle("dark", !!s.dark);
-  pin.style.setProperty("--sky", s.sky);
-  $("dayWorld").style.transform = `scale(${s.cam[0] * (innerWidth < 861 && s.rent ? 0.84 : 1)}) translate(calc(var(--w)*${s.cam[1] - (innerWidth < 861 && s.rent ? 0.3 : 0)}), calc(var(--w)*${s.cam[2]}))`;
-  says.forEach((a, i) => { a.classList.toggle("on", i === n); a.setAttribute("aria-hidden", i !== n); });
-  parts.forEach((e) => e.classList.toggle("off", !s.on.includes(e.dataset.k)));
-  Object.entries(s.v).forEach(([k, v]) => count(k, v));
-  $("sTime").textContent = s.t;
-  $("v-gpu").textContent = s.gpu;
-  $("v-rent").textContent = s.bill ?? "Nothing";
-  $("v-rent").classList.toggle("live", s.rent > 0);
-  cells.forEach((c, i) => c.classList.toggle("on", i < 7 ? i < s.own : i - 7 < s.rent));
+const SUNS = [[-58, 21], [62, 19], [8, 36]];
+
+/* ---- composition: a is where the middle of the world sits on the screen, z how close, ext how far
+   the band runs (in arcs, for its two rows) ---- */
+const NO = [4, 4], ALL = [-50, 50];
+const pose = (x, y, z, one, two = NO) => ({ a: [x, y], z, ext: [one, two] });
+const WIDE = { hero: pose(0.6, 0.67, 1, [2, 6]), steps: [pose(0.69, 0.42, 1.55, [3, 5]), pose(0.2, 0.36, 1.05, [2.4, 50]), pose(1.45, 0.72, 1.35, ALL), pose(0.6, 0.57, 0.86, ALL, ALL), pose(0.33, 0.36, 1.1, [2, 6])], start: pose(0.6, 0.74, 1.15, ALL) };
+const TALL = { hero: pose(0.52, 0.66, 1.08, [2.4, 5.6]), steps: [pose(0.5, 0.42, 1.3, [3, 5]), pose(0.3, 0.36, 1, [2.4, 50]), pose(1.4, 0.68, 1.1, ALL), pose(0.5, 0.55, 0.85, ALL, ALL), pose(0.5, 0.36, 0.95, [1.4, 6.6])], start: pose(0.5, 0.68, 1, ALL) };
+const poses = () => (innerWidth > innerHeight ? WIDE : TALL);
+
+let crew, gpu, now = TINT[1].flat(), from = now, goal = "1", turned = 0, shown = 0, settled = 0, smooth = 0;
+const paint = (t) => {
+  const key = String(crew.mood in TINT ? crew.mood : clamp(crew.lit, 1, 3));
+  if (key !== goal) { goal = key; from = now; turned = t; }
+  const q = calm || !turned ? 1 : clamp((t - turned) / 1300, 0, 1), e = q * q * (3 - 2 * q), to = TINT[goal].flat(), eye = crew.eye ?? crew.win.view;
+  now = to.map((v, i) => from[i] + (v - from[i]) * e);
+  // New light is shown often while the picture is young, and seldom once a frame changes little.
+  const few = Math.min(...crew.paths), wait = Math.max(few < 3 ? 0 : few < 12 ? 60 : few < 60 ? 160 : 400, smooth * 5), due = crew.dirty && t - settled >= wait, fresh = due && !crew.running, look = eye.join() + now.join() + canvas.width;
+  if (few >= (lit || crew.pose !== poses().hero ? 1 : 6)) $("first").classList.remove("on"); // the live picture has caught up
+  crew.hold = due; // no new work until this frame has had its turn
+  if (fresh || look !== shown) {
+    gpu.show([0, 3, 6, 9].flatMap((i) => [now[i], now[i + 1], now[i + 2], 0]), eye, crew.paths, fresh);
+    shown = look; if (fresh) { crew.dirty = false; settled = t; crew.pause(gpu.done(), (ms) => { smooth = ms; }); }
+  }
 };
-show(0);
 
-/* ---- one app, four places ---- */
-const CODE = [
-  ["i", 'import { app } from "daedalus"'], ["i", ""], ["", '<b>export default</b> app(<u>"coach"</u>, d => ({'],
-  [0, '  watch:    d.on(<u>"gaming-pc"</u>, readTheGame),'], [1, '  remember: d.store(<u>"every-game"</u>),'], [2, '  think:    d.model(<u>"large"</u>),'], [3, '  speak:    d.screens(<u>"phone"</u>, <u>"kitchen"</u>),'],
-  ["", "}))"],
-];
-$("code").innerHTML = CODE.map(([k, l]) => (typeof k === "number" ? `<button data-p="${k}">${l}</button>` : `<div>${k === "i" ? `<i>${l}</i>` : l}</div>`)).join("");
-const PARTS = [["pc", "Watches", "beside the game", 0, 0], ["box", "Remembers", "on the one that never sleeps", 46, 0], ["glass", "Thinks", "wherever a big card is free", 0, 52], ["park", "Speaks", "on the screen you’re holding", 46, 52]];
-$("parts").innerHTML = PARTS.map(([n, a, b, x, y], i) => `<figure data-p="${i}" style="left:${x}%;top:${y}%"><img src="/landing/${n}-day.webp" alt="" loading="lazy"><figcaption>${a}<span>${b}</span></figcaption></figure>`).join("");
-const pick = (n) => document.querySelectorAll("[data-p]").forEach((e) => e.classList.toggle("on", +e.dataset.p === n));
-let turn = 0, held = calm;
-pick(0);
-setInterval(() => { if (!held) pick((turn = (turn + 1) % 4)); }, 2400);
-document.querySelectorAll("[data-p]").forEach((e) => ["pointerenter", "focus", "click"].forEach((v) => e.addEventListener(v, () => { held = true; pick((turn = +e.dataset.p)); })));
-$("build").addEventListener("pointerleave", () => { held = calm; });
+/* ---- your lamp: it stands where you point ---- */
+let want = [...SUNS[0]], held = [...SUNS[0]], lit = 0, tick = 0;
+const lamp = (t) => { // eases towards the hand, and waits until the picture has seen the last step
+  const dt = Math.min(0.1, (t - tick) / 1000); tick = t;
+  const k = calm ? 1 : 1 - Math.exp(-dt / 0.13);
+  held = held.map((v, i) => (Math.abs(want[i] - v) < 0.15 ? want[i] : v + (want[i] - v) * k));
+  if (held.join() !== lamp.at && (crew.fresh || t - (lamp.t ?? 0) > 120)) { lamp.at = held.join(); lamp.t = t; crew.aim([...held]); }
+};
+let lining = false; // another machine can also drag its picture into line
+const point = (e) => {
+  if (!crew || e.target.closest?.(".paper,.door,.nav,button,a")) return;
+  if (e.pointerType === "mouse") want = [(e.clientX / innerWidth - 0.5) * 156, 13 + 30 * (e.clientY / innerHeight) ** 1.3];
+  else if (point.was && !lining) want = [clamp(want[0] + (e.clientX - point.was[0]) * 0.42, -82, 82), clamp(want[1] + (guest ? (e.clientY - point.was[1]) * 0.12 : 0), 13, 45)];
+  point.was = [e.clientX, e.clientY]; lit = 1;
+};
+addEventListener("pointerdown", (e) => { point.was = [e.clientX, e.clientY]; });
+["pointerup", "pointercancel"].forEach((v) => addEventListener(v, () => { point.was = null; }));
+addEventListener("pointermove", point, { passive: true });
 
-/* ---- made with it ---- */
-const CASES = [
-  ["Sankofa", ["apps/sankofa.svg"], "Handwriting from the 1800s, read for historians at Harvard.", "They drop in a scanned page, and a gaming PC in somebody’s home reads it with a model made for old handwriting. They correct what it missed, and the archive becomes something they can search.", [["library", "A scan goes in", "Cambridge"], ["box", "Kept and queued", "the machine that stays on"], ["pc", "Read", "a gaming PC, between games"]]],
-  ["Lintel", ["apps/lintel.svg"], "Scan a room with your phone, then furnish it in 3D.", "The phone measures the room. The gaming PC turns a photo of a chair into a chair you can place. When a step needs a bigger model than the house has, it borrows one.", [["park", "Measured", "with a phone"], ["pc", "Made into 3D", "at home"], ["glass", "Described", "with a borrowed model"]]],
-  ["League of Legends and Age of Empires", ["icon-league-of-legends.svg", "icon-age-of-empires.svg"], "A coach that sees the game you’re playing.", "A small reader sits beside the game. The machine that stays on remembers every match. Claude puts the two together and tells you what to do next, while you play.", [["pc", "Watched", "beside the game"], ["box", "Remembered", "every match so far"], ["cafe", "Talked through", "by Claude, on any screen"]]],
-];
-$("cases").innerHTML = CASES.map(([n, ic, h, p, r]) => `<article class="case"><div><small>${ic.map((s) => `<img src="/landing/${s}" alt="">`).join("")}${n}</small><h3>${h}</h3><p>${p}</p></div>
-  <div class="route"><svg viewBox="0 0 300 100" class="net" aria-hidden="true"><path d="M50 58H250" style="stroke-width:1.1"/><path class="pulse" d="M50 58H250" style="stroke-width:1.4;stroke-dasharray:4 54;animation-name:go2"/></svg>${r.map(([s, a, b]) => `<figure><img src="/landing/${s}-day.webp" alt="" loading="lazy"><figcaption>${a}<span>${b}</span></figcaption></figure>`).join("")}</div></article>`).join("");
-document.head.insertAdjacentHTML("beforeend", "<style>@keyframes go2{to{stroke-dashoffset:-58}}</style>");
+/* ---- start drawing ---- */
+const canvas = $("light"), stage = $("stage");
+const box = () => { const r = stage.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+let stills = null;
+const still = () => { // no graphics card to speak of, or a person who asked for less motion
+  if (stills) return;
+  canvas.hidden = true; stills = {}; const f = $("first"); for (const n of ["wide-0", "tall-0"]) stills[n] = f; f.ready = true;
+  scrolled();
+};
+const live = async () => {
+  if (crew) return crew;
+  gpu = open(canvas);
+  if (!gpu) return null;
+  // Ask the card how fast it is, then choose a sharpness it can finish in about fifteen seconds.
+  const w = { id: 1, w: 512, h: 320, view: [-0.15, -0.1, 0.3, 0.2], ext: [[-50, 50], NO] }, p = plan(w);
+  gpu.open(w, false);
+  const go = async (k, n) => { const t = performance.now(); await gpu.run(Array.from({ length: k }, (_, i) => ({ win: w, lamp: 0, sun: SUNS[0], c: cellAt(p, i), i0: 0, n, w: [0, 0, 0, 0] }))); return (k * n * p.bw * p.rows) / (performance.now() - t); };
+  await go(1, 1); await go(2, 1);
+  let speed = await go(6, 1);
+  if (speed > 8000) speed = await go(24, 4);
+  const css = box(), sharp = clamp(Math.sqrt((speed * 0.65 * 15000) / (css[0] * css[1] * ENOUGH)), 0.5, Math.min(1.5, devicePixelRatio || 1));
+  const scale = +(query.get("scale") ?? sharp);
+  canvas.hidden = false; stills = null; stage.querySelectorAll("img:not(.first)").forEach((i) => i.remove());
+  crew = new Crew(gpu, { css, scale, pose: poses().hero, ppi: PPI, name: NAME, suns: SUNS, onchange: changed });
+  crew.cost = 1 / speed;
+  sizeCanvas(css);
+  requestAnimationFrame(frame); setInterval(beat, 500);
+  return crew;
+};
+const sizeCanvas = ([w, h]) => { const d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); };
+let wide = 0;
+const frame = (t) => {
+  requestAnimationFrame(frame);
+  if (gpu.lost) { still(); return; }
+  crew.paused = document.hidden || crew.covered;
+  if (guest && crew.at) follow();
+  if (guest && !crew.placed) return;
+  if (guest && !lamp.mine) { lamp.mine = true; want = [...SUNS[crew.lamp]]; held = [...want]; }
+  lamp(t); crew.step(t, calm); paint(t); crew.work();
+};
+addEventListener("resize", () => {
+  clearTimeout(wide);
+  wide = setTimeout(() => {
+    if (!crew) return;
+    const css = box(), [w, h] = crew.css;
+    if (css[0] === w && Math.abs(css[1] - h) < 2) return;
+    crew.css = css; sizeCanvas(css);
+    if (crew.host) { crew.view(6); if (!crew.fixed) scrolled(true); } else crew.hello("size");
+  }, 120);
+});
+
+/* ---- who is drawing ---- */
+const news = (s) => { $("news").textContent = s; };
+const dot = (s) => `<i style="--c:var(--l${s})"></i>`;
+let seenEnd = 0;
+const beat = () => {
+  crew.second();
+  const list = crew.list(), sum = list.reduce((a, p) => a + p.rate, 0);
+  if (guest) { const el = $("rate"); if (el) el.textContent = crew.host ? "" : sum > 0 ? `Drawing ${said(crew.rate)} of ${said(sum)} light paths a second.` : "The picture is finished, so nothing is running."; return; }
+  const me = list[0], done = !crew.boss.busy;
+  let s;
+  if (done) s = `${crew.boss.took ? `Drawn in ${secs(crew.boss.took)} by ${list.length > 1 ? `${COUNT[list.length].toLowerCase()} machines` : `this ${me.name}`}. Nothing is running now.` : ""} <button id="redo">Draw it again</button>`;
+  else if (list.length === 1) s = me.rate ? `<span>${dot(0)}This light is your ${me.name}, drawing ${said(me.rate)} paths a second. ${touch ? "Drag to move it." : "Move your pointer."}</span>` : "";
+  else s = list.map((p, i) => `<span>${dot(p.slot)}${i ? html(p.name) : `This ${html(p.name)}`}, ${said(p.rate)}</span>`).join("") + `<span>${said(sum)} light paths a second together</span>`;
+  if (!done || seenEnd !== crew.boss.took + list.length) { $("who").innerHTML = s; seenEnd = done ? crew.boss.took + list.length : 0; }
+};
+$("who").addEventListener("click", (e) => { if (e.target.id === "redo") crew.again(); });
+
+/* ---- the door ---- */
+const X = `<button class="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button>`;
+const SPOT = { left: "M2.5 5.5h6v13h-6z", right: "M17.5 5.5h6v13h-6z", below: "M10 17.5h6v5h-6z" }, BIG = { left: "M11 7.5h12.5v9H11z", right: "M2.5 7.5H15v9H2.5z", below: "M4.5 3.5h17v11h-17z" };
+const spots = (p) => `<div class="spot" role="group" aria-label="Where ${html(p.name)} is">${["left", "right", "below"].map((s) => `<button data-id="${p.id}" data-side="${s}" aria-pressed="${p.side === s}" aria-label="${{ left: "On the left", right: "On the right", below: "In front" }[s]}"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="${BIG[s]}" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="${SPOT[s]}" fill="currentColor"/></svg></button>`).join("")}</div>`;
+let room = null, state = "shut", asking = false, tray;
+const base = location.origin + location.pathname;
+const door = async () => {
+  const el = $("door"), show = state !== "shut";
+  $("add").setAttribute("aria-expanded", show);
+  el.hidden = !show; el.classList.toggle("high", state === "in" || state === "left"); // clear of the place where the band crosses
+  if (!show) return;
+  const near = touch && small ? "" : `<button class="btn quiet small" id="near">Open a second window here</button>`;
+  let s = X;
+  const peers = crew.list().slice(1);
+  if (state === "wait") s += `<h3>One moment.</h3><p>Opening a door for the other computer.</p>`;
+  if (state === "trying") s += `<h3>Someone’s here.</h3><p>Looking for a direct line between the two.</p>`;
+  if (state === "apart") s += `<h3>These two can’t reach each other.</h3><p>Their networks don’t allow a direct line. Put both on the same Wi-Fi and try again.</p><button class="btn small" id="retry">Try again</button>${near}`;
+  if (state === "away") s += `<h3>${near ? "Try it with a second window." : "Other computers can’t join right now."}</h3><p>${near ? "The meeting point for other computers can’t be reached right now. A window on this one works the same way: move it around and see." : "The meeting point can’t be reached. The picture carries on by itself."}</p>${near.replace(" quiet", "")}`;
+  if (state === "open" && room) {
+    const { qr } = await import("/landing/qr.js"), url = `${base}#${room.code}`, m = qr(url), n = m.length;
+    const d = m.map((r, y) => r.map((b, x) => (b ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("");
+    s += `<h3>${touch ? "Open this on the other one." : "Point your phone at this."}</h3><p>It joins in the browser. There’s nothing to install.</p>
+      <svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code for ${html(url)}" shape-rendering="crispEdges"><path d="${d}" fill="#1a1a1c"/></svg>
+      <p class="adr">${html(url.replace(/^https?:\/\//, "").replace(/#.*/, ""))}#<b>${room.code}</b></p>${touch && navigator.share ? `<button class="btn small" id="send">Send the link</button>` : ""}${near}`;
+  }
+  if (state === "in") {
+    const p = peers.at(-1);
+    s += `<h3>${peers.length ? (peers.length === 1 ? `${html(p.name)} is in.` : `${COUNT[peers.length + 1]} machines, one picture.`) : "Nobody else is here."}</h3>
+      <p>${peers.some((q) => !q.local) ? "Say where it sits. “Line it up” on the other screen does the last inch." : peers.length ? "Move the other window around. It looks out on the same place." : ""}</p>
+      <ul class="crew">${peers.map((q) => `<li><span>${dot(q.slot)}${html(q.name)}</span>${q.local ? "" : spots(q)}</li>`).join("")}</ul>
+      <button class="btn small" id="again">Draw it again together</button>${peers.length < 2 ? `<button class="btn quiet small" id="more">Add one more</button>` : ""}`;
+  }
+  if (state === "left") s += `<h3>${html(crew.left?.name ?? "It")} left.</h3><p>Its light stays, and this ${NAME} took its work back.</p><button class="btn small" id="more">Add another computer</button>`;
+  const held = el.contains(document.activeElement) ? document.activeElement : null, key = held && (held.id || held.dataset.side);
+  el.innerHTML = s;
+  if (key) (el.querySelector(`#${CSS.escape(key)}`) ?? el.querySelector(`[data-side="${key}"]`) ?? el.querySelector(".x"))?.focus({ preventScroll: true });
+};
+const go = (s) => { state = s; door(); };
+const arrive = (link, id) => { crew.join(link, id); };
+const ring = async () => { // open the door
+  if (!(await live())) { $("add").disabled = true; $("add").textContent = "This browser can’t draw it"; return; }
+  if (state !== "shut") return go("shut");
+  if (crew.peers.size) return go("in");
+  knock();
+};
+const knock = async () => {
+  if (room?.ok) return go("open");
+  if (asking) return go("wait");
+  asking = true; go("wait");
+  try {
+    room = { ...(await host({ arrive, trying: () => { if (state !== "shut") go("trying"); }, failed: () => go("apart"), closed: () => { if (room) room.ok = false; if (state === "open") go("away"); } })), ok: true };
+    if (state === "wait") go("open");
+  } catch { if (state === "wait") go("away"); }
+  asking = false;
+};
+const beside = () => {
+  tray ??= { code: code() }; tray.ch ??= nextDoor(tray.code, true, arrive);
+  const w = Math.min(560, Math.round(screen.availWidth * 0.42)), h = Math.min(640, Math.round(outerHeight * 0.72));
+  const free = screen.availWidth - (screenX + outerWidth), left = free > 300 ? screenX + outerWidth + 8 : screenX + outerWidth - w - 48, top = screenY + Math.round((outerHeight - h) * 0.6);
+  window.open(`${location.pathname}${location.search}#w=${tray.code}`, "_blank", `popup,width=${w},height=${h},left=${left},top=${top}`);
+};
+$("add").addEventListener("click", ring);
+$("door").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.classList.contains("x")) { go("shut"); $("add").focus({ preventScroll: true }); }
+  else if (b.dataset.side) crew.side(b.dataset.id, b.dataset.side);
+  else if (b.id === "near") beside();
+  else if (b.id === "more" || b.id === "retry") knock();
+  else if (b.id === "again") crew.again();
+  else if (b.id === "send") navigator.share({ url: `${base}#${room.code}` }).catch(() => {});
+});
+addEventListener("keydown", (e) => { if (e.key === "Escape" && state !== "shut" && !guest) { go("shut"); $("add").focus({ preventScroll: true }); } });
+const spot = () => [screenX + (outerWidth - innerWidth) / 2, screenY + (outerHeight - innerHeight)];
+
+/* ---- somebody came or went ---- */
+let many = 1;
+const title = (s) => { const t = $("title"); if (t.textContent === s) return; if (calm) { t.textContent = s; return; } t.classList.add("turn"); setTimeout(() => { t.textContent = s; t.classList.remove("turn"); }, 450); };
+const changed = () => {
+  if (guest) return arrived();
+  const n = crew.list().length;
+  if (n === many) { if (state === "in") door(); return; }
+  if (n > many) {
+    news(`${crew.list().at(-1).name} joined.`);
+    title(n === 2 ? "This is one computer now." : `${COUNT[n]} machines. One\u00a0computer.`);
+    $("add").textContent = "Who’s here"; $("ran").textContent = $("ran").textContent.replace("The picture above is one.", "You just ran one.");
+    go("in");
+  } else {
+    news(`${crew.left?.name} left. The picture stays.`);
+    title(n > 1 ? `${COUNT[n]} machines. One\u00a0computer.` : "It left, and nothing\u00a0broke.");
+    if (n === 1) { $("add").textContent = "Add another computer"; if (state !== "shut") go("left"); } else door();
+  }
+  many = n;
+  scrolled();
+};
+
+const picture = (k) => { // the same story in finished pictures
+  if (k === null) return;
+  const n = `${innerWidth > innerHeight ? "wide" : "tall"}-${k}`;
+  if (!stills[n]) { const i = (stills[n] = new Image()); i.alt = ""; i.onload = () => { i.ready = true; if (stills) scrolled(); }; i.src = `/landing/${n}.webp`; stage.append(i); }
+  if (stills[n].ready) for (const m in stills) stills[m].classList.toggle("on", stills[m] === stills[n]);
+};
+
+/* ---- the story: scrolling turns the lamps on ---- */
+const steps = [...$("steps").children];
+const scrolled = () => {
+  shown = 0; // the light may have been covered until now: show it again
+  const vh = innerHeight, r = $("size").getBoundingClientRect(), end = $("start").getBoundingClientRect(), k = Math.floor(((vh * 0.45 - r.top) / (r.height - vh * 0.55)) * steps.length);
+  const at = r.bottom < vh * 0.5 ? -1 : clamp(k, -1, steps.length - 1);
+  steps.forEach((s, i) => s.classList.toggle("on", i === at));
+  const closing = end.top < vh * 0.7, story = r.top < vh * 0.55 && r.bottom > 0;
+  $("who").classList.toggle("off", story || r.bottom <= vh || state !== "shut" && innerWidth < 860);
+  if (stills) picture(closing ? 3 : r.bottom < 0 ? null : at + 1);
+  if (!crew) return;
+  crew.covered = r.bottom < 0 && end.top > vh && !crew.peers.size;
+  const base = crew.joined ?? 1, p = closing ? poses().start : at >= 0 ? poses().steps[at] : r.bottom < vh ? null : poses().hero;
+  crew.light(closing ? 3 : at >= 0 ? Math.max(base, +steps[at].dataset.lit) : base, at >= 0 ? (steps[at].dataset.mood ?? "") : "");
+  if (p && p !== crew.pose) crew.go(p);
+};
+
+/* ---- being the other machine ---- */
+const here = (h, p, foot = "") => { const el = $("here"); el.hidden = false; el.innerHTML = `<h1>${h}</h1><p>${p}</p><div class="foot">${foot}</div>`; };
+const HOW = ["Drag to move your light.", "Drag until the band meets the other screen."];
+$("here").addEventListener("click", (e) => { if (e.target.id !== "line") return; lining = !lining; e.target.setAttribute("aria-pressed", lining); e.target.textContent = lining ? "Done" : "Line it up"; $("how").textContent = HOW[+lining]; });
+let landed = false;
+const arrived = () => {
+  if (crew.host) { landed = false; return here("The other one left. The picture\u00a0stays.", "What was drawn is still here, and this machine finishes the rest.", `<span></span><a class="btn small" href="/">See what this is</a>`); }
+  if (!crew.placed || landed) return;
+  landed = true;
+  here(crew.at ? "Same place, second\u00a0window." : `This ${NAME} is part of it&nbsp;now.`, `<span id="rate"></span>`, `<p id="how">${crew.at ? "Move this window around." : HOW[0]}</p>${crew.at ? "" : `<button class="btn quiet small" id="line" aria-pressed="false">Line it up</button>`}`);
+};
+let last = "";
+const follow = () => { const at = spot(), k = at.join(); if (k !== last) { last = k; crew.at = at; crew.upstream?.send({ t: "at", at }); } };
+const visit = async () => {
+  here("Joining.", "");
+  if (!(await live())) return here("This one can’t draw.", "Its browser has no way to use the graphics card. Try another machine.", `<span></span><a class="btn small" href="/">See what this is</a>`);
+  crew.boss.layers = []; crew.paused = true;
+  if (guest[1]) { nextDoor(guest[2], false, (l) => crew.follow(l, spot())); return; }
+  try { crew.follow(await join(guest[2])); } catch (e) {
+    const why = { apart: ["These two can’t reach each other.", "Their networks don’t allow a direct line. Put both on the same Wi-Fi and open the link again."], full: ["It’s full.", "Three machines is the most one picture takes."], away: ["Can’t reach the meeting point.", "Try the link again in a minute."] }[e.message] ?? ["That code has run out.", "Ask the other screen for a new one."];
+    here(why[0], why[1], `<span></span><a class="btn small" href="/">See what this is</a>`);
+  }
+  let hold = null, d = [0, 0], due = 0;
+  stage.addEventListener("pointerdown", (e) => { hold = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener("pointermove", (e) => {
+    if (!hold || !lining || !crew.upstream) { hold = hold && [e.clientX, e.clientY]; return; }
+    d = [d[0] - (e.clientX - hold[0]), d[1] - (e.clientY - hold[1])]; hold = [e.clientX, e.clientY];
+    due ||= requestAnimationFrame(() => { crew.upstream?.send({ t: "nudge", d }); d = [0, 0]; due = 0; });
+  });
+  ["pointerup", "pointercancel"].forEach((v) => stage.addEventListener(v, () => { hold = null; }));
+};
 
 /* ---- one address for every AI ---- */
 const THINGS = [
-  ["League of Legends", 1, ["league.now", "league.match", "league.history", "league.screen"], "“Should I take the dragon or push top?”"],
-  ["Age of Empires II", 0, ["aoe.now", "aoe.match", "aoe.history"], "“Why did I lose that one?”"],
-  ["Books", 1, ["books.search", "books.send_to_ereader", "books.shelves"], "“Put the next one in the series on my Kindle.”"],
-  ["Money", 0, ["money.accounts", "money.categorise", "money.net_worth"], "“How much did we spend on food this month?”"],
-  ["Home", 0, ["home.rooms", "home.lights", "home.camera"], "“Did I leave the lights on?”"],
-  ["Your own app", 0, ["yours.anything"], "“You built it on Sunday. It already knows how to use it.”"],
+  ["League of Legends", 1, 4, "“Should I take the dragon or push top?”"], ["Books", 1, 3, "“Put the next one in the series on my reader.”"],
+  ["Money", 0, 3, "“How much did we spend on food this month?”"], ["Age of Empires", 0, 3, "“Why did I lose that one?”"],
+  ["Home", 0, 3, "“Did I leave the lights on?”"], ["Your own app", 0, 1, "“You built it on Sunday. It already knows how to use it.”"],
 ];
-$("switches").innerHTML = THINGS.map((t, i) => `<label><em>${t[0]}</em><input type="checkbox" role="switch" id="sw${i}" ${t[1] ? "checked" : ""}></label>`).join("");
-const tools = (last) => {
-  const on = THINGS.filter((_, i) => $("sw" + i).checked), want = on.flatMap((t) => t[2]), box = $("chips");
-  [...box.children].forEach((c) => { if (!want.includes(c.textContent)) c.remove(); });
-  const have = [...box.children].map((c) => c.textContent);
-  want.filter((w) => !have.includes(w)).forEach((w) => { const s = document.createElement("span"); s.textContent = w; box.append(s); });
-  $("count").textContent = want.length === 1 ? "1 tool" : `${want.length} tools`;
-  const say = last !== undefined && $("sw" + last).checked ? THINGS[last] : on.at(-1);
-  $("ask").textContent = say ? say[3] : "Nothing is on, so it can’t touch anything.";
+const things = $("things");
+things.innerHTML = THINGS.map(([n, on, k], i) => `<button data-i="${i}" aria-pressed="${!!on}">${n}<sup aria-hidden="true">${k}</sup></button>`).join("");
+const ask = (i) => {
+  const on = [...things.children].filter((b) => b.getAttribute("aria-pressed") === "true"), n = on.reduce((a, b) => a + THINGS[b.dataset.i][2], 0);
+  const q = i !== undefined && things.children[i].getAttribute("aria-pressed") === "true" ? i : on.at(-1)?.dataset.i;
+  $("ask").textContent = n ? `Your AI can use ${n === 1 ? "1 tool" : `${n} tools`} right now. ${THINGS[q][3]}` : "Nothing is on, so it can’t touch anything.";
 };
-THINGS.forEach((_, i) => $("sw" + i).addEventListener("change", () => tools(i)));
-tools(0);
+things.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); ask(b.dataset.i); });
+ask(0);
 
-/* ---- a week: 84 bars of two hours ---- */
-const bars = Array.from({ length: 84 }, (_, i) => {
-  const h = (i % 12) * 2, d = Math.floor(i / 12), wave = [6, 5, 5, 6, 14, 20, 18, 22, 25, 34, 40, 20][i % 12] + ((i * 37) % 9);
-  let v = wave * (d > 4 ? 1.12 : 1);
-  if (d === 3 && h >= 18 && h <= 20) v = h === 18 ? 78 : 97;
-  if (d === 5 && h >= 14 && h <= 18) v = [62, 86, 70][(h - 14) / 2];
-  const o = Math.min(v, 47);
-  return `<i style="--o:${o.toFixed(1)};--r:${(v - o).toFixed(1).replace(/^0\.0$/, "0")}"></i>`;
-}).join("");
-$("week").innerHTML = bars + "<hr><s>All your machines can do</s>";
-
-/* ---- the town ---- */
-const RATIO = 125 / 30;
-const far = document.querySelectorAll(".far"), near = document.querySelector(".near"), arcs = $("arcs"), lines = document.querySelectorAll(".lines h2");
-const spots = [[1300, 825]];
-for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { if ((i || j) && (i * 5 + j * 3 + 40) % 4 !== 1) spots.push([1300 + (i * 23 + j * 20.6) * 0.7071 * 20.8, 825 + (i * 23 - j * 20.6) * 0.3851 * 20.8]); }
-spots.sort((p, q) => Math.hypot(p[0] - 1300, (p[1] - 825) * 1.8) - Math.hypot(q[0] - 1300, (q[1] - 825) * 1.8));
-const gap = (s, x, y) => Math.hypot(s[0] - x, s[1] - y) + (Math.abs(s[0] - x) < 90 ? 900 : 0);
-arcs.innerHTML = spots.slice(1).map(([x, y], n) => { const [a, b] = spots.slice(0, n + 1).reduce((m, s) => (gap(s, x, y) < gap(m, x, y) ? s : m)); return `<path pathLength="1" d="M${a} ${b}Q${(a + x) / 2} ${(b + y) / 2 - 60 - Math.hypot(x - a, y - b) * 0.2} ${x} ${y}"/>`; }).join("");
-const arcPaths = [...arcs.children];
-const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
-
-let lastY = 0;
-const frame = () => {
-  const vh = innerHeight, a = $("size").getBoundingClientRect(), b = $("town").getBoundingClientRect();
-  show(clamp(Math.floor(((-a.top + vh * 0.35) / (a.height - vh)) * DAY.length), 0, DAY.length - 1));
-  const q = clamp(-b.top / (b.height - vh), 0, 1);
-  if (b.top < vh && b.bottom > 0) {
-    const z = RATIO ** (1 - ramp(q, 0, 0.62) ** 0.8 * 1);
-    far.forEach((e) => (e.style.transform = `scale(${z})`));
-    arcs.style.transform = `scale(${z})`;
-    near.style.transform = `scale(${z / RATIO})`;
-    near.style.opacity = ramp(z / RATIO, 0.55, 0.85);
-    far[1].style.opacity = ramp(q, 0.62, 0.84);
-    arcPaths.forEach((p, n) => (p.style.strokeDashoffset = 1 - ramp(q, 0.64 + n * 0.0045, 0.69 + n * 0.0045)));
-    const w = [ramp(q, -0.1, 0.0) * (1 - ramp(q, 0.26, 0.32)), ramp(q, 0.34, 0.4) * (1 - ramp(q, 0.6, 0.66)), ramp(q, 0.72, 0.8)];
-    document.querySelector(".veil").style.opacity = 1 - ramp(q, 0.66, 0.86) * 0.5;
-    lines.forEach((l, i) => (l.style.opacity = w[i]));
-  }
-  const mid = 40, darkNav = (a.top < mid && a.bottom > mid && DAY[now].dark) || b.top < mid;
-  $("nav").classList.toggle("dark", !!darkNav);
-  const pinned = scrollY < 40 || (a.top < mid && a.bottom > vh * 0.9) || b.top < mid;
-  const paper = $("build").getBoundingClientRect(), door = $("ai").getBoundingClientRect(), white = [paper, door].some((r) => r.top < mid && r.bottom > mid);
-  if (Math.abs(scrollY - lastY) > 4) { $("nav").classList.toggle("hide", !pinned && scrollY > lastY); lastY = scrollY; }
-  $("nav").style.background = pinned ? "transparent" : white ? "#fbfaf7" : "#ebe8e1";
-};
-let queued = 0;
-const ask = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; frame(); }); };
-addEventListener("scroll", ask, { passive: true });
-addEventListener("resize", ask);
-frame();
+if (guest) visit();
+else {
+  addEventListener("scroll", scrolled, { passive: true });
+  scrolled();
+  if (calm && !query.has("live")) still(); else live().then((c) => { if (!c) still(); else { scrolled(); setInterval(() => { if (crew.peers.size) crew.at = spot(); }, 250); } });
 }
+if (query.has("probe")) globalThis.probe = () => crew;
+addEventListener("hashchange", () => { if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) location.reload(); });
