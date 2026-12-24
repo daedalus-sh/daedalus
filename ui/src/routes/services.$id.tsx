@@ -190,7 +190,8 @@ function Shown({ service: s, sw, boards, updates }: Data) {
               )}
             </GuardedAwait>
           )}
-          <div className="empty:hidden">{own}</div>
+          {/* Two parts of one service, each with its notes: a section's gap between them. */}
+          <div className="empty:hidden [&>.grid+*]:mt-11">{own}</div>
           <Past owner={owner} containers={s.runs ?? null} />
         </div>
       </>

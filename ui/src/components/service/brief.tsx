@@ -7,7 +7,7 @@ import { sayOf } from '../../lib/log-lines'
 import type { LogSource } from '../../lib/log-source'
 import { type ModuleWeb, webPublicAfter } from '../../lib/module-switch'
 import type { Service } from '../../lib/services'
-import { numberOf, plain } from '../../lib/updates'
+import { numberOf, shortOf } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
@@ -104,7 +104,7 @@ function Changed({
               <b className="truncate font-semibold tabular-nums">
                 {onBase
                   ? `Built on ${base} ${numberOf(r.tag ?? '')}`
-                  : said(r.running.version ?? r.tag ?? 'No number')}
+                  : shortOf(r.running.version ?? r.tag ?? 'No number')}
               </b>
               {!onBase && (
                 <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
@@ -117,7 +117,7 @@ function Changed({
               {newer
                 ? next == null
                   ? 'A newer one is ready'
-                  : `${said(next)} is ready`
+                  : `${shortOf(next)} is ready`
                 : r.verdict === 'current'
                   ? 'The newest'
                   : ''}
@@ -134,9 +134,6 @@ function Changed({
   )
 }
 
-/** A version by its number alone: `2026.12.1-java25` is 2026.12.1. A commit stays whole. */
-const said = (v: string) => (/^v?\d+\.\d/.test(v) ? numberOf(v) : plain(v))
-
 function How({
   s,
   asked,
@@ -152,6 +149,8 @@ function How({
   const line = (k: 'answers' | 'memory') => (value?.hours[k] ?? []).filter((n) => n !== null)
   const answers = line('answers')
   const memory = line('memory')
+  // What nothing measures has nothing to say here; its Health has the rest.
+  if (state == null && copies === null && answers.length === 0 && memory.length === 0) return null
   return (
     <Detail title="Health" to={serviceTo(s.id, 'health')} all="All of it">
       {state != null && (
