@@ -69,7 +69,7 @@ export function ReleaseRow({
             href={r.notesUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-8 items-center gap-1 max-rail:min-h-11"
+            className="inline-flex min-h-8 items-center gap-1 rounded-md max-rail:min-h-11"
           >
             Its notes <OutIcon />
           </a>
@@ -79,7 +79,7 @@ export function ReleaseRow({
             href={r.securityUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-8 items-center gap-1 max-rail:min-h-11"
+            className="inline-flex min-h-8 items-center gap-1 rounded-md max-rail:min-h-11"
           >
             What it closes <OutIcon />
           </a>
