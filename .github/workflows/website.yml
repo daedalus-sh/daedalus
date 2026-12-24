@@ -82,12 +82,10 @@ jobs:
       - name: Assert prerendered pages
         run: |
           test -f dist/client/index.html
-          # The hero headline's last line, one element however the layout breaks
-          # the first sentence: proves the page actually prerendered, not just
-          # an empty shell. Update alongside any hero rewrite.
-          grep -q "You just talk to it." dist/client/index.html
+          # The landing (public/landing) is the front page, and its files are there.
+          grep -q "borrows more and gives it back" dist/client/index.html
+          test -f dist/client/landing/page.js
           test -f dist/client/integrations/index.html
-          # the landing's three Start steps link into these notes (#box, #computers, #ask)
           test -f dist/client/docs/index.html
           test -f dist/client/install.ps1
           test -f dist/client/install.sh

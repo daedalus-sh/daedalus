@@ -1,17 +1,16 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { motionOn } from "~/components/landing/motion";
-import { SectionLink } from "~/components/landing/section";
+import { useEffect, useRef, useState } from "react";
 import { Logo } from "~/components/logo";
 import { Mark } from "~/components/marks";
 
 const REPO = "https://github.com/daedalus-sh/daedalus";
 
-// Section links work from any page (SectionLink). Every hash here must be an id on the landing:
-// scripts/check-anchors.mjs fails the build otherwise.
+// The landing is its own page (public/landing/index.html), so these are plain links. Every hash must
+// be an id on it: scripts/check-anchors.mjs fails the build otherwise.
 const SECTIONS = [
-  { label: "Apps", hash: "made" },
-  { label: "How it works", hash: "decisions" },
+  { label: "How it grows", hash: "size" },
+  { label: "Build on it", hash: "build" },
+  { label: "Made with it", hash: "made" },
 ] as const;
 
 /** The bar: fixed, 64px, on the page's column. Logo and wordmark at the left edge; the three page
@@ -70,34 +69,26 @@ export function Nav() {
   const close = () => {
     if (sheet.current) sheet.current.open = false;
   };
-  // on the landing the mark goes back to the top (the router sees no navigation in "/" to "/")
-  const toTop = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || window.location.pathname !== "/") return;
-    e.preventDefault();
-    window.scrollTo({ top: 0, behavior: motionOn() ? "smooth" : "auto" });
-    if (window.location.hash) window.history.replaceState(window.history.state, "", "/");
-  };
 
   return (
     <header className="nav-bar fixed inset-x-0 top-0 z-40" data-scrolled={scrolled ? "" : undefined}>
       <nav aria-label="Main" className="wrap relative flex h-16 items-center">
         {/* 20px of mark and name in a 32px box like every control in the bar (the padding is taken
             back by the margin, so the ring clears the mark and the name), 44 to a finger (.hit) */}
-        <Link
-          to="/"
-          onClick={toTop}
+        <a
+          href="/"
           className="hit z-10 -mx-2 -my-1.5 flex items-center gap-2.5 rounded-control px-2 py-1.5"
         >
           <Logo size={20} />
           <span className="wordmark">daedalus</span>
-        </Link>
+        </a>
 
         {/* Centred by layout on the full bar, not by a transform, so the text lands on whole pixels. */}
         <div className="pointer-events-none absolute inset-0 hidden items-center justify-center gap-8 md:flex">
           {SECTIONS.map((s) => (
-            <SectionLink key={s.hash} hash={s.hash} className="nav-link pointer-events-auto">
+            <a key={s.hash} href={`/#${s.hash}`} className="nav-link pointer-events-auto">
               {s.label}
-            </SectionLink>
+            </a>
           ))}
           <Link to="/docs" activeProps={{}} className="nav-link pointer-events-auto">
             Docs
@@ -108,9 +99,9 @@ export function Nav() {
           <a href={REPO} aria-label="daedalus on GitHub" className="nav-icon hidden md:grid">
             <Mark id="github" size={18} />
           </a>
-          <SectionLink hash="start" className="btn btn-secondary btn-sm">
+          <a href="/#start" className="btn btn-secondary btn-sm">
             Get started
-          </SectionLink>
+          </a>
           <details ref={sheet} className="nav-sheet -ml-2 md:hidden">
             <summary aria-label="Menu">
               <span className="nav-burger" aria-hidden>
@@ -122,9 +113,9 @@ export function Nav() {
               <ul className="wrap">
                 {SECTIONS.map((s) => (
                   <li key={s.hash}>
-                    <SectionLink hash={s.hash} onClick={close}>
+                    <a href={`/#${s.hash}`} onClick={close}>
                       {s.label}
-                    </SectionLink>
+                    </a>
                   </li>
                 ))}
                 <li>

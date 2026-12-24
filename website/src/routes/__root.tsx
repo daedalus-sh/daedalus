@@ -1,5 +1,4 @@
-import { createRootRoute, HeadContent, Scripts, ScriptOnce, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createRootRoute, HeadContent, Scripts, useRouterState } from "@tanstack/react-router";
 import { Footer } from "~/components/footer";
 import { Nav } from "~/components/nav";
 import { NotFound } from "~/components/not-found";
@@ -10,8 +9,7 @@ import { NotFound } from "~/components/not-found";
 import stylesCss from "../styles.css?url";
 import { SITE_URL } from "~/site-head";
 
-const OG_ALT =
-  "daedalus. Your own cloud, at home: two iPhones, a request for a recipe app and the app arriving on Grandma’s phone. Talking to the house like this is next.";
+const OG_ALT = "Your next computer is all of them. Rooms in different homes, joined into one computer.";
 
 // Only tags that are byte-identical on EVERY page belong here. Anything a
 // page OWNS — title, description, canonical, and the og/twitter pair that
@@ -46,30 +44,14 @@ export const Route = createRootRoute({
   notFoundComponent: NotFound,
 });
 
-/** The motion switch (components/landing/motion.ts), run before the first paint: `data-js`, and
- * `data-motion="on"` unless the reader asked for reduced motion, so each figure can paint its start
- * state from the first frame. If the app has not hydrated in 6s (the bundle blocked or failed), both
- * come off again and every figure shows its final frame. ScriptOnce emits it on the server only and
- * the script removes itself, so hydration never sees it. */
-const BOOT =
-  "(function(d){d=document.documentElement;d.setAttribute('data-js','');" +
-  "if(matchMedia('(prefers-reduced-motion: no-preference)').matches)d.setAttribute('data-motion','on');" +
-  "setTimeout(function(){if(!window.__hydrated){d.removeAttribute('data-js');d.removeAttribute('data-motion')}},6000)})()";
-
 function RootDocument({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    window.__hydrated = true;
-  }, []);
   // GitHub Pages serves /404.html at whatever address was asked for, and the router would match that
   // address, not /404.html: hydrating there could only fail. The page is a heading and a link, so it
   // ships as plain HTML; the nav's sheet still opens, since it is a <details>.
   const staticPage = useRouterState({ select: (s) => s.matches.some((m) => m.routeId === "/404.html") });
   return (
-    <html lang="en" className="bg-page" suppressHydrationWarning>
+    <html lang="en" className="bg-page">
       <head>
-        <ScriptOnce>{BOOT}</ScriptOnce>
-        {/* After the switch, and in place: given through `links`, React hoists the sheet as a resource
-            above every plain head child, and the switch then waited for the stylesheet to download */}
         <link rel="stylesheet" href={stylesCss} />
         <HeadContent />
       </head>

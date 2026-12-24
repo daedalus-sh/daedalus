@@ -66,10 +66,8 @@ function Tile({ s, sel, pick, touch }: { s: Service; sel: string | null; pick: P
 export function Universe() {
   const [sel, setSel] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [ready, setReady] = useState(false);
   const [touch, setTouch] = useState(false);
   const sec = useRef<HTMLElement>(null);
-  const wall = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const selEl = useRef<HTMLElement | null>(null);
 
@@ -108,25 +106,9 @@ export function Universe() {
     l.setAttribute("data-show", "");
   }, [sel, name]);
 
-  // fade in once the marks have decoded, never before (a tile with no icon is never shown)
-  useEffect(() => {
-    const el = wall.current;
-    if (!el) return;
-    let off = false;
-    const imgs = Array.from(el.querySelectorAll("img"));
-    const done = Promise.all(imgs.map((i) => i.decode().catch(() => undefined)));
-    const cap = new Promise((r) => setTimeout(r, 2500));
-    void Promise.race([done, cap]).then(() => {
-      if (!off) requestAnimationFrame(() => setReady(true));
-    });
-    return () => {
-      off = true;
-    };
-  }, []);
-
   return (
     <section ref={sec} id="universe" aria-label="Every service, as a wall of marks" className="uv relative">
-      <div ref={wall} className="uv-wall" data-ready={ready ? "" : undefined} data-sel={sel ? "" : undefined}>
+      <div className="uv-wall" data-sel={sel ? "" : undefined}>
         <div className="uv-plane" style={COLS}>
           {SHOWN.map((s) => (
             <Tile key={s.id} s={s} sel={sel} pick={pick} touch={touch} />
@@ -136,9 +118,6 @@ export function Universe() {
       <div ref={label} className="uv-label" aria-hidden>
         {name}
       </div>
-      <noscript>
-        <style>{".uv-wall{opacity:1!important}"}</style>
-      </noscript>
       <p className="wrap t-small pb-16 pt-6 text-center text-ink-4 sm:pb-20">
         Logos are trademarks of their owners, shown only to say which service is meant.
       </p>

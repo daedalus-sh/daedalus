@@ -5,7 +5,7 @@ import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { readdirSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 
-/** The landing's catalog tier is a claim about nix/modules, so the build checks it: every module
+/** The integrations page is a claim about nix/modules, so the build checks it: every module
  * directory is on the page, and every catalog tile names one that exists. A module that lands, or
  * one that moves out, fails the build until src/data/services.ts says so. */
 function inventory(): Plugin {
@@ -32,7 +32,7 @@ function inventory(): Plugin {
 }
 
 // The site deploys as STATIC HTML to GitHub Pages: `prerender` renders every
-// route to plain .html at build time (crawlLinks walks the internal links),
+// route to plain .html at build time,
 // and the deploy workflow publishes dist/client. There is no server anywhere
 // — TanStack Start is used here for its SSR-quality build-time rendering,
 // then the pages hydrate into a normal SPA in the browser.
@@ -50,8 +50,11 @@ export default defineConfig({
     tanstackStart({
       prerender: {
         enabled: true,
-        crawlLinks: true,
+        crawlLinks: false,
+        // Not a page of this app: the landing is the front page (scripts/front-page.mjs).
+        filter: ({ path }) => path !== "/",
       },
+      pages: [{ path: "/docs" }, { path: "/integrations" }, { path: "/404.html" }],
     }),
     viteReact(),
     // React Compiler. A SEPARATE plugin, not an option on viteReact —

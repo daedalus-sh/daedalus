@@ -66,23 +66,8 @@
   color-scheme: dark;
   --d-1: 120ms;
   --d-2: 240ms;
-  --d-3: 400ms;
-  --d-4: 600ms;
-  --d-wash: 1600ms;
 
-  /* drawing inks: the three figures drawn in line (tree, kitchen, house to rack) */
-  --ink-stroke: rgba(255, 255, 255, 0.45); /* structure */
-  --ink-faint: rgba(255, 255, 255, 0.14); /* construction, hidden lines, routes */
-  --ink-label: rgba(255, 255, 255, 0.5); /* lowercase mono labels, small dots */
-  --ink-run: rgba(255, 255, 255, 0.3); /* the kitchen's machine runs */
-  --ink-subject: #f5f6f7; /* the one 1.5px subject stroke per drawing: the box */
 
-  /* green means one thing per figure: live, settled for you, or where it runs */
-  --light-wash: rgba(78, 168, 122, 0.14);
-  --light-tint: rgba(78, 168, 122, 0.1); /* diff additions */
-  --light-leader: rgba(78, 168, 122, 0.55);
-  --light-text: rgba(78, 168, 122, 0.8); /* small green text on the page */
-  --bar-rent: rgba(255, 255, 255, 0.28); /* iCloud+ bars */
 }
 
 html {
@@ -123,8 +108,6 @@ body {
   [id] {
     scroll-margin-top: 80px;
   }
-  /* A landing section opens 160 / 128 / 96px above its heading. Landing the section a little above
-   * the viewport puts the heading 112 / 100 / 88px down: 48 / 36 / 24 clear of the bar. */
   main > section[id] {
     scroll-margin-top: -8px;
   }
@@ -156,26 +139,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Geist Mono's `calt` merges symbol runs (`--`, `->`) into single wide
- * glyphs; keep code and label surfaces literal. */
-.font-mono {
-  font-variant-ligatures: none;
-  font-feature-settings:
-    "liga" 0,
-    "calt" 0;
-}
-
 /* Opaque, the tone 16% white makes on the page: a translucent wash doubles where two lines' bands
  * overlap (the H1's 76px type on an 80px line) and shows as a lighter stripe. */
 ::selection {
   background: #303032;
   color: var(--color-ink-1);
-}
-/* the warm surfaces (her card, the Pinch screen) are pictures of paper: a white wash would vanish */
-.selection-warm::selection,
-.selection-warm ::selection {
-  background: rgba(217, 71, 46, 0.18);
-  color: #1c1a17;
 }
 
 /* Everything below is a COMPONENT class, and it has to live in the
@@ -207,11 +175,6 @@ body {
     font: 400 18px/28px var(--font-sans);
     letter-spacing: -0.005em;
     color: var(--color-ink-3);
-  }
-  .t-title {
-    font: 500 18px/26px var(--font-sans);
-    letter-spacing: -0.01em;
-    color: var(--color-ink-1);
   }
   .t-body {
     font: 400 15px/24px var(--font-sans);
@@ -253,11 +216,6 @@ body {
       line-height: 30px;
       letter-spacing: -0.01em;
     }
-    .t-title {
-      font-size: 20px;
-      line-height: 28px;
-      letter-spacing: -0.012em;
-    }
     .t-mono {
       font-size: 13px;
       line-height: 22px;
@@ -277,16 +235,6 @@ body {
    * column (max-width + auto margins) so a block centres on the page
    * axis wherever it is put; a utility on the element still wins.
    * ---------------------------------------------------------------- */
-
-  .t-hero {
-    max-width: 900px;
-    margin-inline: auto;
-    font: 600 40px/44px var(--font-sans);
-    letter-spacing: -0.035em;
-    text-align: center;
-    text-wrap: balance;
-    color: var(--color-ink-1);
-  }
   .t-h2 {
     max-width: 960px;
     margin-inline: auto;
@@ -306,112 +254,7 @@ body {
     text-wrap: balance;
     color: var(--color-ink-3);
   }
-  /* story copy: left-aligned, in the same centred 620 column as the intro */
-  .t-prose {
-    max-width: 620px;
-    margin-inline: auto;
-    font: 400 16px/26px var(--font-sans);
-    text-align: left;
-    text-wrap: pretty;
-    color: var(--color-ink-2);
-  }
-  .t-quote {
-    max-width: 760px;
-    margin-inline: auto;
-    font: 400 24px/32px var(--font-sans);
-    letter-spacing: -0.02em;
-    text-align: center;
-    text-wrap: balance;
-    color: var(--color-ink-3);
-  }
-  .t-close {
-    max-width: 760px;
-    margin-inline: auto;
-    font: 500 22px/30px var(--font-sans);
-    letter-spacing: -0.02em;
-    text-align: center;
-    text-wrap: balance;
-    color: var(--color-ink-3);
-  }
-  .t-transition {
-    max-width: 540px;
-    margin-inline: auto;
-    font: 400 15px/24px var(--font-sans);
-    text-align: center;
-    text-wrap: balance;
-    color: var(--color-ink-4);
-  }
-  .t-for {
-    font: 400 17px/26px var(--font-sans);
-    letter-spacing: -0.01em;
-    color: var(--color-ink-1);
-  }
-  .t-step {
-    font: 600 19px/26px var(--font-sans);
-    letter-spacing: -0.01em;
-    color: var(--color-ink-1);
-  }
-  .t-name {
-    font: 600 15px/20px var(--font-sans);
-    letter-spacing: -0.01em;
-    color: var(--color-ink-1);
-  }
-  /* 14 and 13, not 13 and 12: these carry sentences that matter (the caveats, the sources, the
-   * credit under the quote), and a reader on a phone should not have to lean in for them */
-  .t-caption {
-    font: 400 14px/20px var(--font-sans);
-    color: var(--color-ink-4);
-  }
-  /* a caption that carries the "coming" mark is a caveat about what is built: ink-3 (7.4:1), the
-   * intro's own grey, so it is read and never mistaken for decoration */
-  .t-caption:has(.coming),
-  .coming-line {
-    color: var(--color-ink-3);
-  }
-  .t-fine {
-    font: 400 13px/18px var(--font-sans);
-    color: var(--color-ink-4);
-  }
-  .t-count {
-    font: 600 28px/32px var(--font-sans);
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-ink-1);
-  }
-  /* the record's diff only */
-  .t-code {
-    font: 400 12px/20px var(--font-mono);
-    font-variant-ligatures: none;
-    font-feature-settings:
-      "liga" 0,
-      "calt" 0;
-  }
-  /* the tree's "Under the hood" readout only */
-  .t-under {
-    font: 400 11px/16px var(--font-mono);
-    font-variant-ligatures: none;
-    font-feature-settings:
-      "liga" 0,
-      "calt" 0;
-    color: var(--color-ink-3);
-  }
-  /* SVG text in the drawings: lowercase mono, haloed in the page colour so it reads over lines */
-  .fig-label {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-variant-ligatures: none;
-    fill: var(--ink-label);
-    stroke: var(--color-page);
-    stroke-width: 3px;
-    stroke-linejoin: round;
-    paint-order: stroke;
-  }
   @media (min-width: 640px) {
-    .t-hero {
-      font-size: 56px;
-      line-height: 60px;
-      letter-spacing: -0.04em;
-    }
     .t-h2 {
       font-size: 40px;
       line-height: 44px;
@@ -421,48 +264,12 @@ body {
       font-size: 19px;
       line-height: 30px;
     }
-    .t-prose {
-      font-size: 17px;
-      line-height: 28px;
-    }
-    .t-quote {
-      font-size: 28px;
-      line-height: 36px;
-    }
-    .t-close {
-      font-size: 28px;
-      line-height: 36px;
-    }
-    .t-transition {
-      font-size: 16px;
-      line-height: 26px;
-    }
-    .t-for {
-      font-size: 19px;
-      line-height: 28px;
-    }
-    .t-count {
-      font-size: 32px;
-      line-height: 36px;
-    }
-    .t-code {
-      font-size: 12.5px;
-    }
   }
   @media (min-width: 1024px) {
-    .t-hero {
-      font-size: 76px;
-      line-height: 80px;
-      letter-spacing: -0.045em;
-    }
     .t-h2 {
       font-size: 48px;
       line-height: 52px;
       letter-spacing: -0.035em;
-    }
-    .t-quote {
-      font-size: 36px;
-      line-height: 44px;
     }
   }
 
@@ -498,30 +305,6 @@ body {
     text-decoration-color: var(--color-ink-1);
   }
 
-  /* The "coming" mark (components/landing/coming.tsx): a 10px box holding an 8px ring, centred on the
-   * middle of Geist's capitals (0.36em up), so it never sits on the x-height like an o. A shade under
-   * the words it leads, so it reads as the marker in the line's margin and never as a capital O. 6px
-   * to the words, so ring and gap advance 16. */
-  .coming {
-    display: inline;
-    flex: none;
-    vertical-align: calc(0.36em - 5px);
-    margin-right: 6px;
-    color: var(--color-ink-4);
-  }
-  /* ComingLine: the ring in its own column, the words in the next, both on the first line's
-   * baseline (the lead is a line box of the same type, so its baseline is the words'). */
-  .coming-line {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 6px;
-    align-items: baseline;
-    text-align: left;
-  }
-  .coming-line > .coming-lead .coming {
-    margin-right: 0;
-  }
-
   /* A target smaller than a fingertip: an invisible hit area of at least 44x44, centred on it, so the
    * thing keeps its drawn size. It takes the element's ::after; percentages in an inset resolve
    * against the element itself, so (100% - 44px) / 2 is how far each side has to reach. */
@@ -552,30 +335,12 @@ body {
   .section {
     padding-top: 96px;
   }
-  /* the last section before the footer: the same air below as above */
-  .section-end {
-    padding-bottom: 96px;
-  }
-  /* last header text to the figure */
-  .after-header {
-    margin-top: 40px;
-  }
-  /* a figure to the story copy under it (Prose in section.tsx) */
-  .after-figure {
-    margin-top: 48px;
-  }
   @media (min-width: 640px) {
     .wrap {
       padding-inline: 40px;
     }
     .section {
       padding-top: 128px;
-    }
-    .section-end {
-      padding-bottom: 128px;
-    }
-    .after-header {
-      margin-top: 56px;
     }
   }
   @media (min-width: 1024px) {
@@ -585,43 +350,12 @@ body {
     .section {
       padding-top: 160px;
     }
-    .section-end {
-      padding-bottom: 160px;
-    }
-    .after-header {
-      margin-top: 64px;
-    }
   }
 
   /* ---------------------------------------------------------------- *
    * Surfaces. No ambient light: depth is the fill ladder, a flat 1px top
    * highlight on product objects, and one drop shadow for lifted cards.
    * ---------------------------------------------------------------- */
-
-  .fragment {
-    position: relative;
-    border-radius: 12px;
-    background: var(--color-product);
-    border: 1px solid var(--color-edge-2);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
-  }
-  /* the top highlight is drawn ABOVE the children: an inset shadow on the
-   * box itself would sit under their fills */
-  .fragment::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    pointer-events: none;
-    z-index: 1;
-  }
-  /* a card that sits above the page: `fragment lifted` */
-  .lifted {
-    box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.6),
-      0 24px 48px -12px rgba(0, 0, 0, 0.72);
-  }
   .window {
     border-radius: 12px;
     background: var(--color-raise-2);
@@ -674,17 +408,6 @@ body {
     position: absolute;
     inset: -6px 0;
   }
-  .btn-primary {
-    background: var(--color-ink-1);
-    color: #08090a;
-    box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.6),
-      0 1px 2px rgba(0, 0, 0, 0.45),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.1);
-  }
-  .btn-primary:hover {
-    background: #fff;
-  }
   .btn-secondary {
     background: rgba(255, 255, 255, 0.06);
     color: var(--color-ink-1);
@@ -693,125 +416,7 @@ body {
   .btn-secondary:hover {
     background: rgba(255, 255, 255, 0.09);
   }
-  /* product UI inside the Vercel card mock: Vercel's own deploy-button look, carrying the triangle */
-  .btn-vercel {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 40px;
-    padding: 0 16px;
-    border-radius: 6px;
-    background: #fff;
-    color: #000;
-    font: 500 14px/20px var(--font-sans);
-    word-spacing: 0.06em;
-    white-space: nowrap;
-    cursor: pointer;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
-    transition-property: transform, background-color, color;
-    transition-duration: 160ms, var(--d-1), var(--d-1);
-    transition-timing-function: var(--ease-out), var(--ease-ui), var(--ease-ui);
-  }
-  .btn-vercel:hover:not(:disabled, [aria-disabled="true"]) {
-    background: #e8e8e8;
-  }
-  .btn-vercel:active:not(:disabled, [aria-disabled="true"]) {
-    transform: scale(0.98);
-    transition-duration: 100ms, var(--d-1), var(--d-1);
-  }
-  .btn-vercel:is(:disabled, [aria-disabled="true"]) {
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--color-ink-2);
-    cursor: default;
-  }
 
-  /* ---------------------------------------------------------------- *
-   * The motion contract (components/landing/motion.ts). Text never
-   * animates; only figures do, once, then hold still.
-   *
-   *   html[data-motion="on"]  set by the head script when the reader has no
-   *                           reduced-motion preference, and taken away
-   *                           again if the app has not hydrated in 6s.
-   *   [data-armed]            set by useFigure on a figure that was off
-   *                           screen at hydration (or alwaysArmed).
-   *   [data-played]           set when it plays, or at once for the final
-   *                           frame (no motion, or on screen at hydration:
-   *                           then data-armed is never set).
-   *
-   * Start states:  html[data-motion="on"] [data-armed]:not([data-played]) …
-   * Keyframes:     html[data-motion="on"] [data-armed][data-played] …
-   * Nothing else ever hides content, so the prerender, no-JS and reduced
-   * motion all paint the final frame.
-   *
-   * The four helpers below cover most cases. Each reads --at (delay, 0ms),
-   * --for (duration, 240ms) and --ease (curve, ease-out) from the element.
-   *   .m-fade    opacity 0 -> its own opacity
-   *   .m-rise    the same, rising --rise (8px)
-   *   .m-draw    an SVG stroke drawn along its length (needs pathLength="1"; solid strokes only)
-   *   .m-grow-x  scaleX 0 -> 1 from the left edge
-   * ---------------------------------------------------------------- */
-
-  @keyframes m-fade {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes m-rise {
-    from {
-      opacity: 0;
-      transform: translateY(var(--rise, 8px));
-    }
-  }
-  @keyframes m-draw {
-    from {
-      stroke-dashoffset: 1;
-    }
-  }
-  @keyframes m-grow-x {
-    from {
-      transform: scaleX(0);
-    }
-  }
-  .m-draw {
-    stroke-dasharray: 1;
-  }
-  .m-grow-x {
-    transform-origin: left center;
-  }
-  html[data-motion="on"] [data-armed]:not([data-played]) :is(.m-fade, .m-rise) {
-    opacity: 0;
-  }
-  html[data-motion="on"] [data-armed]:not([data-played]) .m-rise {
-    transform: translateY(var(--rise, 8px));
-  }
-  html[data-motion="on"] [data-armed]:not([data-played]) .m-draw {
-    stroke-dashoffset: 1;
-  }
-  html[data-motion="on"] [data-armed]:not([data-played]) .m-grow-x {
-    transform: scaleX(0);
-  }
-  html[data-motion="on"] [data-armed][data-played] :is(.m-fade, .m-rise, .m-draw, .m-grow-x) {
-    animation-duration: var(--for, 240ms);
-    animation-timing-function: var(--ease, var(--ease-out));
-    animation-delay: var(--at, 0ms);
-    animation-fill-mode: both;
-  }
-  html[data-motion="on"] [data-armed][data-played] .m-fade {
-    animation-name: m-fade;
-  }
-  html[data-motion="on"] [data-armed][data-played] .m-rise {
-    animation-name: m-rise;
-  }
-  html[data-motion="on"] [data-armed][data-played] .m-draw {
-    animation-name: m-draw;
-  }
-  html[data-motion="on"] [data-armed][data-played] .m-grow-x {
-    animation-name: m-grow-x;
-  }
 
   /* ---------------------------------------------------------------- *
    * The nav (components/nav.tsx). The bar's fill lives on ::before so it
@@ -839,25 +444,6 @@ body {
   }
   .nav-bar[data-scrolled]::before {
     opacity: 1;
-  }
-  /* Without script nothing tells the bar the page has moved, so it keeps its fill (over the hero the
-   * fill is nearly the page's own colour) and text never runs under a bare bar. Where the browser can
-   * tie an animation to the page's scroll, it fades in over the first 8px exactly as with script. */
-  html:not([data-js]) .nav-bar::before {
-    opacity: 1;
-  }
-  @supports (animation-timeline: scroll()) {
-    html:not([data-js]) .nav-bar::before {
-      opacity: 0;
-      animation: nav-fill linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 8px;
-    }
-  }
-  @keyframes nav-fill {
-    to {
-      opacity: 1;
-    }
   }
   /* The three page links. Each is a 32px box (padding taken back by the margin, so the words sit
    * where they would without it), the same box as the GitHub mark beside them: every focus ring in
@@ -978,14 +564,6 @@ body {
   .nav-panel a:focus-visible {
     outline-offset: -2px;
   }
-  /* the surface fades in; only the rows move, so the sheet's own edges never leave the viewport */
-  html[data-motion="on"] .nav-sheet[open] .nav-panel {
-    animation: m-fade var(--d-2) var(--ease-ui);
-  }
-  html[data-motion="on"] .nav-sheet[open] .nav-panel > ul {
-    animation: m-rise var(--d-2) var(--ease-out);
-    --rise: -4px;
-  }
   @media (max-width: 767px) {
     .nav-bar:has(.nav-sheet[open])::before {
       opacity: 1;
@@ -1049,21 +627,6 @@ body {
 }
 
 /* ---------------------------------------------------------------- *
- * The landing's sections, one partial per section, each owned by the
- * section's file in components/sections. In page order, after the
- * shared classes above so a section can refine them.
- * ---------------------------------------------------------------- */
-@import "./styles/landing/hero.css" layer(components);
-@import "./styles/landing/made.css" layer(components);
-@import "./styles/landing/decisions.css" layer(components);
-@import "./styles/landing/iso.css" layer(components);
-@import "./styles/landing/kitchen.css" layer(components);
-@import "./styles/landing/cost.css" layer(components);
-@import "./styles/landing/runs-itself.css" layer(components);
-@import "./styles/landing/vercel.css" layer(components);
-@import "./styles/landing/start.css" layer(components);
-
-/* ---------------------------------------------------------------- *
  * The integrations wall (components/universe): glass tiles on the dark page, still. A grid of
  * fixed columns centred on the page's axis; the count steps with the width and is chosen against
  * the number of tiles, so the last row is most of a row, never one or two tiles on their own.
@@ -1075,15 +638,6 @@ body {
   .uv-wall {
     position: relative;
     padding: 56px 0 64px;
-    opacity: 0;
-    transition: opacity 900ms var(--ease-fill);
-  }
-  .uv-wall[data-ready] {
-    opacity: 1;
-  }
-  /* if the app never starts (the head script takes data-js off again after 6s), the wall shows */
-  html:not([data-js]) .uv-wall {
-    opacity: 1;
   }
   .uv-plane {
     display: grid;
