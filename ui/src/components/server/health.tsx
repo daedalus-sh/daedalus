@@ -95,7 +95,7 @@ function Vitals() {
     </Section>
   )
 }
-const mbit = (v: number): string => `${num(v, v < 10 ? 1 : 0)} Mbit/s`
+const mbit = (v: number): string => `${num(v, v < 10 ? 1 : 0)} Mbps`
 
 /** Thirty days in a row, and on how many something broke. */
 export function Month() {
