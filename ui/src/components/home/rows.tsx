@@ -76,7 +76,7 @@ export function Row({
           {name}
         </b>
         <span className="min-w-0 flex-1 text-muted-foreground max-rail:text-ui">
-          <span className="block truncate max-rail:line-clamp-2 max-rail:whitespace-normal">
+          <span className="block truncate max-rail:line-clamp-2 max-rail:text-balance max-rail:whitespace-normal">
             {what}
           </span>
           {more !== undefined && (

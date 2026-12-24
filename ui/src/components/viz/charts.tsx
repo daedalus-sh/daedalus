@@ -174,9 +174,11 @@ export function RankRow({
         <span className="flex-none tabular-nums">{num(value)}</span>
       </span>
       <Progress pct={(value / Math.max(max, 0.0001)) * 100} />
-      <span className="flex min-w-0 flex-wrap gap-x-1.5 text-note text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']">
-        {meta}
-      </span>
+      {meta !== null && (
+        <span className="flex min-w-0 flex-wrap gap-x-1.5 text-note text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']">
+          {meta}
+        </span>
+      )}
     </li>
   )
 }

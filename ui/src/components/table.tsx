@@ -33,6 +33,11 @@ export const TABLE_ROW =
 export const TABLE_ROW_LINK =
   'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg before:transition-colors before:duration-[120ms] hover:before:bg-raised active:before:bg-press has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
 
+/** A `<tr>` that opens in place, filled past both edges while it is open (`aria-expanded` inside it). A
+ *  layer of its own on the first cell: one on the row would count as a cell. */
+export const TR_OPENS =
+  'cursor-pointer [&>td:first-child]:before:absolute [&>td:first-child]:before:-inset-x-3 [&>td:first-child]:before:inset-y-0 [&>td:first-child]:before:-z-10 [&>td:first-child]:before:rounded-lg [&>td:first-child]:before:transition-colors [&>td:first-child]:before:duration-[120ms] hover:[&>td:first-child]:before:bg-raised active:[&>td:first-child]:before:bg-press has-[[aria-expanded=true]]:[&>td:first-child]:before:bg-raised'
+
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =
   'text-inherit no-underline outline-none after:absolute after:inset-0 hover:no-underline'

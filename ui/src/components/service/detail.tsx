@@ -62,7 +62,7 @@ export function DetailRow({
   return (
     <div className={DETAIL_ROW} title={title}>
       <span className="flex-none">{k}</span>
-      <span className="min-w-0 text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+      <span className="min-w-0 text-balance text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
         {children}
       </span>
     </div>
