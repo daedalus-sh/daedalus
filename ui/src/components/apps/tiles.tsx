@@ -6,6 +6,7 @@ import { markOf } from '../../lib/marks'
 import type { Service } from '../../lib/services'
 import { Face } from '../home/rows'
 import { IconTile } from '../icon-tile'
+import { TILE } from '../tokens'
 import { Dot } from '../viz'
 
 export function State({ says }: { says: Says }) {
@@ -61,9 +62,9 @@ export function PictureTile({
       <Link
         {...to}
         activeProps={{}}
-        className="block rounded-xl text-foreground no-underline hover:no-underline"
+        className="group/pic block rounded-xl text-foreground no-underline hover:no-underline"
       >
-        <span className="relative grid aspect-16/10 place-items-center overflow-hidden rounded-xl bg-raised after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--rim)]">
+        <span className="relative grid aspect-16/10 place-items-center overflow-hidden rounded-xl bg-raised after:absolute after:inset-0 after:rounded-[inherit] after:transition-colors after:duration-[120ms] group-hover/pic:after:bg-foreground/4 group-active/pic:after:bg-foreground/8 after:shadow-[inset_0_0_0_1px_var(--rim)]">
           {picture === null || bad ? (
             face(64)
           ) : (
@@ -104,11 +105,7 @@ export function MiniTile({
 }) {
   return (
     <li className="group/tile relative min-w-0">
-      <Link
-        {...to}
-        activeProps={{}}
-        className="flex h-[60px] min-w-0 items-center gap-3 rounded-xl bg-raised p-2.5 pr-3.5 text-body text-foreground no-underline hover:bg-lifted hover:no-underline"
-      >
+      <Link {...to} activeProps={{}} className={TILE}>
         <ServiceFace s={s} size={40} />
         <span className="min-w-0 flex-1">
           <b className="block truncate font-semibold leading-5">{s.name}</b>

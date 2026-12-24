@@ -1,10 +1,12 @@
 import { BoxIcon } from 'lucide-react'
 import type { Says } from '../../lib/app-groups'
+import { cn } from '../../lib/cn'
 import { markOf } from '../../lib/marks'
 import type { Shelf } from '../../lib/modules/catalog'
 import { State } from '../apps/tiles'
 import { Face } from '../home/rows'
 import { IconTile } from '../icon-tile'
+import { TILE } from '../tokens'
 import { nameOf } from './words'
 
 /** Its own mark, or a box. */
@@ -31,7 +33,7 @@ export function EntryTile({
       <button
         type="button"
         data-entry={s.id}
-        className="flex h-[60px] w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border-0 bg-raised p-2.5 pr-3.5 text-left text-body text-foreground hover:bg-lifted"
+        className={cn(TILE, 'cursor-pointer')}
         onClick={onOpen}
       >
         <EntryFace s={s} size={40} />
