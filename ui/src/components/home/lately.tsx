@@ -10,6 +10,7 @@ import {
 import type { Happened, HappenedKind } from '../../host/controller/generated'
 import { happenedTo, lineOf, serviceNamed, whoSaid } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
+import { shortOf } from '../../lib/updates'
 import { useModules } from '../tab-status'
 import { Dot } from '../viz'
 import { Face, Row, Rows } from './rows'
@@ -41,7 +42,7 @@ export function LatelyRows({
     <Rows label="Lately">
       {events.map((e) => {
         const { name, what } = lineOf(e, modules)
-        const more = full ? rest(e, modules) : ''
+        const more = full ? rest(e, modules) : []
         return (
           <Row
             key={`${e.kind} ${String(e.at)} ${e.id ?? ''} ${name}`}
@@ -58,7 +59,15 @@ export function LatelyRows({
                 what
               )
             }
-            {...(more === '' ? {} : { more })}
+            {...(more.length === 0
+              ? {}
+              : {
+                  more: more.map((l) => (
+                    <span key={l} className="block">
+                      {l}
+                    </span>
+                  )),
+                })}
             value={when(e.at)}
           />
         )
@@ -67,13 +76,16 @@ export function LatelyRows({
   )
 }
 
-function rest(e: Happened, modules: readonly ModuleManifest[]): string {
+/** Why, all it was about, and who asked: a line each. */
+function rest(e: Happened, modules: readonly ModuleManifest[]): string[] {
   const many =
     e.about.length > 1
       ? e.about
-          .map((a) => `${serviceNamed(a, modules)}${a.to === null ? '' : ` ${a.to}`}`)
+          .map((a) => `${serviceNamed(a, modules)}${a.to === null ? '' : ` ${shortOf(a.to)}`}`)
           .join(', ')
       : ''
   const who = e.who === null ? '' : `Asked by ${whoSaid(e.who.name)}`
-  return [e.why ?? '', many, who].filter(Boolean).join('. ')
+  return [(e.why ?? '').replace(/^[a-z]/, (c) => c.toUpperCase()), many, who].filter(
+    (l) => l !== '',
+  )
 }

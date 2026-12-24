@@ -306,7 +306,7 @@ export const whoSaid = (name: string): string =>
     ? 'Claude Code'
     : /^(gateway|claude|mcp:.*)$/.test(name)
       ? 'Claude'
-      : name
+      : (name.split('@')[0] ?? name)
 
 /** The names on a certificate without the ones another of them holds: `*.home.me` is `home.me`. */
 export const plainNames = (names: string): string =>
