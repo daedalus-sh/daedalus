@@ -55,7 +55,7 @@ export function Computers({ computers }: { computers: readonly ComputerVerdict[]
             to={{ to: '/devices/$id', params: { id: c.id } }}
             face={<Face icon={DEVICE_ICON[os.get(c.id) ?? ''] ?? Monitor} />}
             name={c.name}
-            what={c.says}
+            what={c.says.replace(/\.$/, '')}
             value={<Dot state={c.status === 'fine' && c.since !== null ? 'off' : DOT[c.status]} />}
           />
         ))}

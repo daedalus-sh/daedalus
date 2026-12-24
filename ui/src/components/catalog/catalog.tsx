@@ -1,29 +1,32 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRightIcon, SearchIcon } from 'lucide-react'
+import { ChevronRightIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import { type Shelf, shelves, stateOf } from '../../lib/modules/catalog'
 import type { Catalog } from '../../lib/operation-types'
 import { PLATFORM_ICONS } from '../apps/platform-icons'
-import { EMPTY } from '../tokens'
-import { Input } from '../ui/input'
+import { EMPTY, TILE } from '../tokens'
+
 import { Section } from '../viz'
+import { Count } from '../viz/stats'
 import { EntryPanel } from './panel'
 import { EntryTile } from './tile'
 import { lineOf, tileSays } from './words'
 
 const GRID =
-  'm-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[30rem]/page:grid-cols-1'
+  'm-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[80rem]/page:grid-cols-3 @max-[54rem]/page:grid-cols-2 @max-[34rem]/page:grid-cols-1'
 
 /** What can be added: an app you made, or something ready; and what is here already. */
 export function CatalogPage({
   catalog,
   switches,
+  q,
 }: {
   catalog: Catalog | null
   switches: ModuleSwitch[]
+  /** What is looked for, from the title line. */
+  q: string
 }) {
-  const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const asked = q.trim().toLowerCase()
   const all = catalog === null ? null : shelves(catalog)
@@ -43,34 +46,19 @@ export function CatalogPage({
 
   return (
     <div className="flex flex-col gap-11 pb-24">
-      <div className="grid grid-cols-2 items-center gap-4 @max-[40rem]/page:grid-cols-1">
-        <Link
-          to="/apps/new"
-          className="flex min-h-20 items-center gap-4 rounded-xl bg-raised px-5 text-foreground no-underline hover:bg-lifted hover:no-underline"
-        >
-          <span className="[&_svg]:size-6">{PLATFORM_ICONS['GitHub Pages']}</span>
+      <div className={GRID}>
+        <Link to="/apps/new" className={TILE}>
+          <span className="grid size-10 flex-none place-items-center [&_svg]:size-6">
+            {PLATFORM_ICONS['GitHub Pages']}
+          </span>
           <span className="min-w-0 flex-1">
             <b className="block font-semibold text-body">An app you made</b>
             <span className="block truncate text-muted-foreground text-ui">
               From your code on GitHub
             </span>
           </span>
-          <ChevronRightIcon className="size-4" />
+          <ChevronRightIcon className="size-4 flex-none text-faint" />
         </Link>
-        <span className="relative">
-          <SearchIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            className="rounded-full bg-raised pl-9 shadow-none"
-            placeholder="Find something ready"
-            aria-label="Find something ready"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </span>
       </div>
       {all === null ? (
         <p className={EMPTY}>What can be added could not be read now.</p>
@@ -82,10 +70,8 @@ export function CatalogPage({
             key={p.title}
             title={
               <>
-                {p.title}{' '}
-                <span className="ml-1 font-normal text-body text-muted-foreground">
-                  {String(p.of.length)}
-                </span>
+                {p.title}
+                <Count n={p.of.length} />
               </>
             }
           >

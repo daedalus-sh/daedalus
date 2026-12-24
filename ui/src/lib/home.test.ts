@@ -105,7 +105,7 @@ describe('what happened', () => {
     const about = { name: 'web', owner: mod('ryot'), from: 'v1.0.0', to: 'v1.1.0' }
     expect(lineOf(event({ kind: 'update', about: [about] }), MODULES)).toEqual({
       name: 'Ryot',
-      what: 'Updated to v1.1.0',
+      what: 'Updated to 1.1.0',
     })
     expect(lineOf(event({ kind: 'update', about: [about, about, about] }), MODULES)).toEqual({
       name: 'Ryot and 2 more',

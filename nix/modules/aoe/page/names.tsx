@@ -37,7 +37,7 @@ export function UnnamedBoard({ game }: { game: AoeGame }) {
   const a = game.analysis
   if (a.unnamed.length === 0) return null
   return (
-    <Board title="Unnamed" span={6} aside="ids the datasets do not know yet">
+    <Board title="Unnamed" span={6} aside="Not known by name yet">
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {a.unnamed.map((u) => (
           <NameRow key={u.label} u={u} seen={firstSeen(a, u.label)} />

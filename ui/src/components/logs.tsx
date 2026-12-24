@@ -7,7 +7,7 @@ import { LiveToggle, LogMenu } from './log/menu'
 import { LogView, type Look } from './log/view'
 import { LogPart, useFolds } from './parts'
 import { In, usePart } from './service/parts'
-import { FOLD_MARK, FOOT } from './tokens'
+import { FOOT } from './tokens'
 import { Board } from './viz'
 
 /* `LogDetails`' box. Stacked, they are a list of sibling streams — the rule
@@ -16,9 +16,8 @@ import { Board } from './viz'
    does not provide. */
 const SUBLOG = 'group mt-2 border-hairline border-t pt-3 [&+&]:mt-0 [&>summary+div]:mt-3'
 const SUBLOG_SUMMARY = cn(
-  'flex cursor-pointer list-none items-center gap-1.5 text-note text-muted-foreground transition-colors',
+  'flex cursor-pointer list-none items-center gap-1.5 text-note text-muted-foreground transition-colors before:mr-0',
   'hover:text-foreground max-rail:min-h-11',
-  FOLD_MARK,
 )
 
 const label = (s: Stream) =>

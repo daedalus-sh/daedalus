@@ -9,7 +9,7 @@ export type FormGame = { summary: GameSummary }
 export type ChampionForm = {
   key: string
   id: number | null
-  name: string
+  name: string | null
   games: number
   wins: number
   k: number
@@ -56,7 +56,7 @@ export function form(games: FormGame[], champions = 4): Form {
     const c = by.get(key) ?? {
       key,
       id: s.championId,
-      name: s.champion ?? '—',
+      name: s.champion,
       games: 0,
       wins: 0,
       k: 0,

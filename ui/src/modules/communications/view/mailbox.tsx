@@ -3,6 +3,7 @@ import { AXIS, CAPTION, FOOT, NOTE, SUB } from '../../../components/tokens'
 import { Board, Chip, type Column, Columns, Measures } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
+import { dated } from '../../../lib/home'
 import type { BridgeFolder, Mailbox } from '../data/bridge'
 import { InboxTable, SendersTable } from './mailbox-tables'
 
@@ -48,14 +49,16 @@ export function MailboxBoards({ mailbox: m, owner }: { mailbox: Mailbox; owner: 
 
 /** A day's column: the label is the month and day, the value one series. */
 const column = (day: string, value: number, unit: string): Column => ({
-  label: day.slice(5),
+  label: dated(day),
   value,
   display: `${num(value)} ${unit}`,
 })
 
+/** A day of these thirty: its year goes without saying. */
+const dayOf = (day: string) => dated(day).replace(/ \d{4}$/, '')
+
 function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
-  const first = m.days[0]?.day.slice(5)
-  const last = m.days[m.days.length - 1]?.day.slice(5)
+  const [from, to] = [m.days[0]?.day, m.days.at(-1)?.day]
   const received = m.days.reduce((n, d) => n + d.received, 0)
   const sent = m.days.reduce((n, d) => n + d.sent, 0)
   const busiest = m.days.reduce<Mailbox['days'][number] | null>(
@@ -74,7 +77,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
           </span>
         ) : (
           <Chip tone="warn" title={m.error}>
-            last read failed
+            The last read failed
           </Chip>
         )
       }
@@ -97,7 +100,14 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
                 : [
                     {
                       k: 'Busiest day',
-                      v: `${num(busiest.received)} on ${busiest.day.slice(5)}`,
+                      v: (
+                        <>
+                          {num(busiest.received)}{' '}
+                          <span className="whitespace-nowrap text-muted-foreground text-ui">
+                            {dayOf(busiest.day)}
+                          </span>
+                        </>
+                      ),
                     },
                   ]),
             ]}
@@ -112,14 +122,13 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
             <Columns points={m.days.map((d) => column(d.day, d.sent, 'sent'))} height={36} />
           </div>
           <p className={AXIS}>
-            <span>{first}</span>
-            <span>By the day it came</span>
-            <span>{last}</span>
+            <span>{from === undefined ? '' : dayOf(from)}</span>
+            <span>{to === undefined ? '' : dayOf(to)}</span>
           </p>
         </>
       )}
       <p className={FOOT}>
-        All Mail by the day each message arrived, on the box&rsquo;s own calendar. Sent is mail from
+        All Mail by the day each message arrived, by the server&rsquo;s own clock. Sent is mail from
         one of the account&rsquo;s own addresses.
       </p>
     </Board>
@@ -172,7 +181,11 @@ function FoldersBoard({ m }: { m: Mailbox }) {
         {groups.flatMap(({ title, folders }) =>
           folders.map((f, i) => (
             <div key={f.name}>
-              {i === 0 && title !== null && <p className={cn(SUB, 'mt-3 mb-0.5')}>{title}</p>}
+              {i === 0 && title !== null && (
+                <p className={cn(FOLDER_ROW, 'm-0 font-semibold @max-[30rem]/board:pt-5')}>
+                  {title}
+                </p>
+              )}
               <FolderRow f={f} />
             </div>
           )),

@@ -63,8 +63,8 @@ export function BuildSettings({ app }: { app: AppRecord }) {
           name="Then"
           help={
             app.buildPublish === 'candidate'
-              ? 'Published as candidate-<sha>, never put live'
-              : 'Published as sha-<sha> and latest, and put live'
+              ? 'Kept to try out, never put live'
+              : 'Put live as soon as it is built'
           }
         >
           <Segmented<BuildPublish>

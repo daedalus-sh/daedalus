@@ -43,7 +43,17 @@ function ageNow(p: PlayerLine): string {
   return reached === undefined ? 'Dark' : AGE_LABEL[reached]
 }
 
-export function GameBoards({ game }: { game: AoeGame }) {
+/** A player the game itself plays has no name. */
+const named = (game: AoeGame): AoeGame => ({
+  ...game,
+  analysis: {
+    ...game.analysis,
+    players: game.analysis.players.map((p) => (p.name === '' ? { ...p, name: 'Computer' } : p)),
+  },
+})
+
+export function GameBoards({ game: read }: { game: AoeGame }) {
+  const game = named(read)
   const a = game.analysis
   const [who, setWho] = useState(game.lobby.owner)
   const shown = a.players.find((p) => p.number === who) ?? a.players[0]
@@ -75,10 +85,10 @@ export function GameBoards({ game }: { game: AoeGame }) {
         </Board>
       )}
       {shown !== undefined && (
-        <Board title="Units queued" span={6} aside={`${shown.name} · clicks, not units made`}>
+        <Board title="Units queued" span={6} aside={`By ${shown.name}, as asked for`}>
           <BarList
             items={shown.queued.slice(0, 12).map((u) => ({ label: u.name, value: u.count }))}
-            empty="nothing queued yet"
+            empty="Nothing queued yet"
           />
         </Board>
       )}
@@ -89,56 +99,83 @@ export function GameBoards({ game }: { game: AoeGame }) {
   )
 }
 
+/** Where it is narrow, a player's figures stand under the name, each with its own. */
+const ROOMY = '@max-[46rem]/board:hidden'
+const NARROW = '@min-[46rem]/board:hidden'
+
+/** The same figures in words. */
+function figures(p: PlayerLine): string[] {
+  const ages = AGE_ORDER.flatMap((age) => {
+    const mark = p.ages[age]
+    if (mark?.reached !== undefined) return [`${AGE_LABEL[age]} at ${clockText(mark.reached)}`]
+    return mark?.clicked === undefined ? [] : [`${AGE_LABEL[age]} on the way`]
+  })
+  return [
+    ages.join(', '),
+    `${String(p.villagersQueued)} villagers and ${String(p.militaryQueued)} military queued`,
+    p.state === null
+      ? ''
+      : `${compact(p.state.resources)} in stock, ${String(p.state.objects)} objects`,
+    `${String(p.apm)} actions a minute`,
+  ].filter((l) => l !== '')
+}
+
 function PlayersBoard({ game }: { game: AoeGame }) {
   const a = game.analysis
   return (
     <Board
       title="Players"
       span={12}
-      aside={`${game.summary.map} · ${clockText(a.clock)}${a.ended ? ' · over' : ''}`}
+      aside={`${game.summary.map}, ${clockText(a.clock)}${a.ended ? ', over' : ''}`}
     >
       <table className={TABLE}>
         <thead>
           <tr className={TABLE_HEAD}>
             <th className="text-left">Player</th>
-            <th className="text-left">Age</th>
+            <th className="text-left @max-[46rem]/board:text-right">Age</th>
             {AGE_ORDER.map((age) => (
-              <th key={age} className={NUM_CELL}>
+              <th key={age} className={cn(NUM_CELL, ROOMY)}>
                 {AGE_LABEL[age]}
               </th>
             ))}
-            <th className={NUM_CELL}>Villagers queued</th>
-            <th className={NUM_CELL}>Military queued</th>
-            <th className={NUM_CELL}>Stockpile</th>
-            <th className={NUM_CELL}>Objects</th>
-            <th className={NUM_CELL}>APM</th>
+            <th className={cn(NUM_CELL, ROOMY)}>Villagers queued</th>
+            <th className={cn(NUM_CELL, ROOMY)}>Military queued</th>
+            <th className={cn(NUM_CELL, ROOMY)}>Stockpile</th>
+            <th className={cn(NUM_CELL, ROOMY)}>Objects</th>
+            <th className={cn(NUM_CELL, ROOMY)}>APM</th>
           </tr>
         </thead>
         <tbody>
           {a.players.map((p) => (
             <tr key={p.number} className={TABLE_ROW_DENSE}>
               <td>
-                <span className="flex items-center gap-2">
+                {/* Over the figures the colour stays beside the name. */}
+                <span className="flex items-center gap-2 @max-[46rem]/board:items-baseline">
                   <Dot p={p} />
                   <span>
-                    <span className={`${CELL_NAME} flex items-center gap-1.5`}>
+                    <span className={`${CELL_NAME} flex flex-wrap items-center gap-x-1.5 gap-y-1`}>
                       {p.name}
-                      {p.me && <Chip>recording</Chip>}
+                      {p.me && <Chip>You</Chip>}
                       {p.resignedAt !== undefined && (
-                        <Chip tone="bad">resigned {clockText(p.resignedAt)}</Chip>
+                        <Chip tone="bad">Resigned at {clockText(p.resignedAt)}</Chip>
                       )}
                     </span>
                     <span className={CELL_SUB}>{p.civ}</span>
+                    {figures(p).map((l) => (
+                      <span key={l} className={cn('block text-muted-foreground text-note', NARROW)}>
+                        {l}
+                      </span>
+                    ))}
                   </span>
                 </span>
               </td>
-              <td>{ageNow(p)}</td>
+              <td className="@max-[46rem]/board:text-right">{ageNow(p)}</td>
               {AGE_ORDER.map((age) => {
                 const mark = p.ages[age]
                 return (
                   <td
                     key={age}
-                    className={NUM_CELL}
+                    className={cn(NUM_CELL, ROOMY)}
                     title={
                       mark?.clicked === undefined ? undefined : `clicked ${clockText(mark.clicked)}`
                     }
@@ -146,18 +183,20 @@ function PlayersBoard({ game }: { game: AoeGame }) {
                     {mark?.reached !== undefined ? (
                       clockText(mark.reached)
                     ) : mark?.clicked !== undefined ? (
-                      <span className="text-muted-foreground">on the way</span>
+                      <span className="text-muted-foreground">On the way</span>
                     ) : (
                       '—'
                     )}
                   </td>
                 )
               })}
-              <td className={NUM_CELL}>{p.villagersQueued}</td>
-              <td className={NUM_CELL}>{p.militaryQueued}</td>
-              <td className={NUM_CELL}>{p.state === null ? '—' : compact(p.state.resources)}</td>
-              <td className={NUM_CELL}>{p.state?.objects ?? '—'}</td>
-              <td className={NUM_CELL}>{p.apm}</td>
+              <td className={cn(NUM_CELL, ROOMY)}>{p.villagersQueued}</td>
+              <td className={cn(NUM_CELL, ROOMY)}>{p.militaryQueued}</td>
+              <td className={cn(NUM_CELL, ROOMY)}>
+                {p.state === null ? '—' : compact(p.state.resources)}
+              </td>
+              <td className={cn(NUM_CELL, ROOMY)}>{p.state?.objects ?? '—'}</td>
+              <td className={cn(NUM_CELL, ROOMY)}>{p.apm}</td>
             </tr>
           ))}
         </tbody>
@@ -192,7 +231,7 @@ function BuildOrder({ game, p }: { game: AoeGame; p: PlayerLine }) {
     <ol className="m-0 flex max-h-[26rem] list-none flex-col gap-1 overflow-y-auto p-0">
       {lines.map((l) => (
         <li key={`${String(l.t)} ${l.text}`} className="flex items-baseline gap-3 text-ui">
-          <span className="w-12 flex-none text-right tabular-nums text-muted-foreground">
+          <span className="w-12 flex-none tabular-nums text-muted-foreground">
             {clockText(l.t)}
           </span>
           <span className={cn(l.kind === 'research' && 'text-subdued')}>
@@ -214,7 +253,7 @@ function OwnBoard({ game }: { game: AoeGame }) {
   }
   const strip = (text: string) => text.replace(/ (Created|Built)$/i, '')
   return (
-    <Board title={`What ${me.name} got done`} span={6} aside="the game's own notices">
+    <Board title={`What ${me.name} got done`} span={6} aside="The game's own notices">
       <Measures
         items={[
           { k: 'Villagers created', v: own.villagersCreated },
@@ -235,14 +274,14 @@ function OwnBoard({ game }: { game: AoeGame }) {
           <p className={CAPTION}>Units created</p>
           <BarList
             items={own.created.slice(0, 10).map((c) => ({ label: strip(c.text), value: c.count }))}
-            empty="none yet"
+            empty="None yet"
           />
         </div>
         <div>
           <p className={CAPTION}>Buildings finished</p>
           <BarList
             items={own.built.slice(0, 10).map((c) => ({ label: strip(c.text), value: c.count }))}
-            empty="none yet"
+            empty="None yet"
           />
         </div>
       </div>
@@ -264,14 +303,14 @@ function TimelineBoard({ game }: { game: AoeGame }) {
   ].sort((x, y) => x.t - y.t)
   if (rows.length === 0) return null
   return (
-    <Board title="What happened" span={6} aside={`${String(rows.length)} moments`}>
+    <Board title="What happened" span={6} aside={`${String(rows.length)} ${rows.length === 1 ? 'moment' : 'moments'}`}>
       <ol className="m-0 flex max-h-[26rem] list-none flex-col gap-1 overflow-y-auto p-0">
         {rows.map((r, n) => {
           const who = r.p === undefined ? undefined : players.get(r.p)
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: two moments can share a clock and a text
             <li key={n} className="flex items-baseline gap-3 text-ui">
-              <span className="w-12 flex-none text-right tabular-nums text-muted-foreground">
+              <span className="w-12 flex-none tabular-nums text-muted-foreground">
                 {clockText(r.t)}
               </span>
               <span

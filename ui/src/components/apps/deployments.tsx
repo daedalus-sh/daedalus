@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { rollUp } from '../../lib/activity-lines'
 import type { AppPatch } from '../../lib/apps/replies'
 import type { AppTabData } from '../../lib/operation-types'
+import { EMPTY } from '../tokens'
 import { BoardGrid, Section } from '../viz'
 import { liveBuild, useBuilds } from './build-words'
 import { BuildsTable } from './builds'
@@ -89,7 +90,7 @@ function Activity({ td }: { td: Data }) {
       note="What the server wrote while it looked for a new version. It looks every two minutes; the same line again is counted."
     >
       {lines.length === 0 ? (
-        <p className="m-0 text-muted-foreground">Nothing.</p>
+        <p className={EMPTY}>Nothing.</p>
       ) : (
         <div className="max-h-80 overflow-auto overscroll-contain rounded-xl bg-raised py-1.5 font-mono text-note">
           {lines.map((l) => (
@@ -98,7 +99,7 @@ function Activity({ td }: { td: Data }) {
               className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3.5 py-1"
             >
               <time className="whitespace-nowrap text-muted-foreground" dateTime={l.ts}>
-                {l.at}
+                {l.at.replace(/\.\d+$/, '')}
               </time>
               <span className="min-w-0 [overflow-wrap:anywhere]" title={l.line}>
                 {short(l.line)}

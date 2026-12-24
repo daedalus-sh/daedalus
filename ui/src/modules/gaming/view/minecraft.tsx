@@ -79,7 +79,7 @@ export function MinecraftView({ data }: { data: Extract<GamingData, { tab: 'mine
         <Stat
           label="Ping"
           value={mc.ping === null ? <Unknown /> : (mc.ping * 1000).toFixed(0)}
-          unit="ms"
+          unit={mc.ping === null ? undefined : 'ms'}
           // Not decoration: the status ping runs on the main thread, so this
           // climbing is the first cheap sign of tick pressure — visible here
           // before anyone in the room says the word lag.

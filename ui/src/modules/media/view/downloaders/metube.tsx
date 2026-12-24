@@ -18,7 +18,8 @@ import type { Downloaders } from './shared'
 
 /* Status, then title. The status column is narrow and quiet: its vocabulary
    is small and nearly always the same word. */
-const RECENT_GRID = 'grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-6'
+const RECENT_GRID =
+  'grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-6 @max-[38rem]/table:grid-cols-[4.5rem_minmax(0,1fr)] @max-[38rem]/table:gap-x-3'
 
 export function MetubePage({ d }: { d: Downloaders['metube'] }) {
   return (
@@ -27,7 +28,7 @@ export function MetubePage({ d }: { d: Downloaders['metube'] }) {
         logo="/icon-metube.svg"
         name="MeTube"
         version={d.version}
-        versionNote="from the tag the flake pins"
+        versionNote="the version set here"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the image tag, since MeTube serves no version')}
         lede={

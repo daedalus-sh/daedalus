@@ -22,7 +22,7 @@ export default function ToolsView({ data: d }: { data: Tools }) {
         logo="/icon-stirling-pdf.svg"
         name="Stirling-PDF"
         version={d.version}
-        versionNote="reported by its status endpoint"
+        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v1/info/status')}
         lede={
@@ -31,18 +31,11 @@ export default function ToolsView({ data: d }: { data: Tools }) {
             there is nothing here to back up.
           </>
         }
-        actions={
-          <>
-            {d.status === null ? (
-              <span className={NOTE}>health unknown</span>
-            ) : d.status === 'UP' ? (
-              <QuietState>up</QuietState>
-            ) : (
-              <Chip tone="warn">{d.status.toLowerCase()}</Chip>
-            )}
-            <Open name="Stirling-PDF" host="stirling-pdf" />
-          </>
+        state={
+          d.status !== null &&
+          d.status !== 'UP' && <Chip tone="warn">It says {d.status.toLowerCase()}</Chip>
         }
+        actions={<Open name="Stirling-PDF" host="stirling-pdf" />}
       />
 
       <BoardGrid>
@@ -51,9 +44,9 @@ export default function ToolsView({ data: d }: { data: Tools }) {
           span={12}
           aside={
             d.gap.latest === null ? (
-              <span className={NOTE}>github</span>
+              <span className={NOTE}>GitHub</span>
             ) : behind === 0 ? (
-              <QuietState>up to date</QuietState>
+              <QuietState>Up to date</QuietState>
             ) : (
               <Chip tone="warn">{d.gap.latest} available</Chip>
             )

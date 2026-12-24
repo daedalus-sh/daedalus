@@ -51,25 +51,37 @@ export function ExplainToggle({
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [html, setHtml] = useState('')
-  // Whether it was open when the press began: the press itself, outside the bubble, closes it.
-  const was = useRef(false)
+  // Opened by the pointer alone: the press that comes next keeps it, and the one after closes it.
+  const hovered = useRef(false)
   const show = (next: boolean) => {
     if (next && content === undefined) setHtml(collect(ref.current))
     setOpen(next)
   }
+  const press = () => {
+    const keep = open && hovered.current
+    hovered.current = false
+    if (!keep) show(!open)
+  }
   return (
-    <HoverCard.Root open={open} onOpenChange={show} openDelay={120} closeDelay={100}>
+    <HoverCard.Root
+      open={open}
+      onOpenChange={(next) => {
+        // The pointer's own delay may end after the press that opened it.
+        if (next === open) return
+        hovered.current = next
+        show(next)
+      }}
+      openDelay={120}
+      closeDelay={100}
+    >
       <HoverCard.Trigger asChild>
         <button
           ref={ref}
           type="button"
-          onPointerDownCapture={() => {
-            was.current = open
-          }}
           // A press that takes the focus would open it again.
           onMouseDown={(e) => e.preventDefault()}
-          // A key press has no pointer before it.
-          onClick={(e) => show(!(e.detail === 0 ? open : was.current))}
+          // A tap on a touch screen has no hover to open it.
+          onClick={press}
           aria-expanded={open}
           aria-label={label}
           className={cn(
@@ -94,6 +106,10 @@ export function ExplainToggle({
           align="start"
           sideOffset={6}
           collisionPadding={12}
+          // The press on the ⓘ is its own.
+          onPointerDownOutside={(e) => {
+            if (ref.current?.contains(e.target as Node)) e.preventDefault()
+          }}
           className={cn(
             'z-[85] w-max max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl bg-popover px-4 py-3',
             'text-ui text-subdued',

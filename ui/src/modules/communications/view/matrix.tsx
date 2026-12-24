@@ -64,7 +64,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         versionNote="Synapse, as it reports itself"
         verdict={verdictOf(d.synapse.gap)}
         compare={compareOf(d.synapse.gap, 'as Synapse reports it')}
-        lede="A private homeserver that carries this box’s chat bridges. It federates with no one, takes no sign-ups, and listens only inside its own network namespace."
+        lede="A private server for your chats from other apps. It talks to no other server, takes no sign-ups, and nothing outside can reach it."
         state={<Reporting report={report} />}
       />
       <In part="health">
@@ -216,7 +216,7 @@ function Strip({ cells: from }: { cells: StripCell[] }) {
 function silent(report: MatrixReport): string {
   if (report.error !== null) return `The status file could not be read: ${report.error}`
   if (report.status === null)
-    return 'The stack’s helper has written no status since the box started.'
+    return 'The stack’s helper has written no status since the server started.'
   return 'The helper has been silent for over two minutes: the stack is down or restarting.'
 }
 
@@ -261,11 +261,18 @@ function loginRows(l: BridgeLogin): Row[] {
   const st = stateOf(l.state)
   return [
     {
-      k: l.name === '' ? 'Account' : l.name,
-      v: st.tone === 'ok' ? st.label : <Chip tone={st.tone}>{st.label}</Chip>,
+      k: 'Account',
+      v: (
+        <>
+          {l.name !== '' && l.name}
+          {st.tone === 'ok' ? l.name === '' && st.label : <Chip tone={st.tone}>{st.label}</Chip>}
+        </>
+      ),
     },
-    ...(l.phone === '' ? [] : [{ k: 'Phone', v: <span className={MONO}>{l.phone}</span> }]),
-    ...(l.since === null ? [] : [{ k: 'Since', v: <Ago at={l.since * 1000} /> }]),
+    ...(l.phone === '' || l.phone === l.name
+      ? []
+      : [{ k: 'Phone', v: <span className={MONO}>{l.phone}</span> }]),
+    ...(l.since === null ? [] : [{ k: 'Connected', v: <Ago at={l.since * 1000} /> }]),
     ...(l.message === '' ? [] : [{ k: 'It says', v: l.message }]),
   ]
 }

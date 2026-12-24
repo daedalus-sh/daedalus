@@ -2,17 +2,16 @@ import { Link } from '@tanstack/react-router'
 import { AppWindow } from 'lucide-react'
 import { useState } from 'react'
 import type { AppListData } from '../../lib/apps/replies'
+import { cn } from '../../lib/cn'
 import { ownerTo } from '../../lib/home'
 import { FEW, type Tile, tilesOf } from '../../lib/home-tiles'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import { OutIcon } from '../out-icon'
 import { useModules } from '../tab-status'
+import { TILE } from '../tokens'
 import { Dot, Section } from '../viz'
 import { useVerdict } from './reads'
 import { Face } from './rows'
-
-const TILE =
-  'relative flex h-[60px] min-w-0 items-center gap-3 max-rail:gap-2.5 rounded-xl bg-raised p-2.5 pr-3.5 text-body text-foreground no-underline hover:bg-lifted hover:no-underline'
 
 export function YourApps({ list, switches }: { list: AppListData; switches: ModuleSwitch[] }) {
   const modules = useModules()
@@ -31,14 +30,22 @@ export function YourApps({ list, switches }: { list: AppListData; switches: Modu
             onClick={() => setAll(!all)}
             className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
           >
-            {all ? 'Show fewer' : `${String(FEW)} of ${String(tiles.length)}, Show all`}
+            {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
           </button>
         )
       }
     >
       <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[40rem]/page:gap-2">
-        {(all ? tiles : tiles.slice(0, FEW)).map((t) => (
-          <li key={`${t.owner.kind} ${t.owner.id}`} className="min-w-0">
+        {(all ? tiles : tiles.slice(0, FEW + 1)).map((t) => (
+          <li
+            key={`${t.owner.kind} ${t.owner.id}`}
+            // Three in a row end full too.
+            className={cn(
+              'min-w-0',
+              !all &&
+                'nth-[9]:hidden @max-[56rem]/page:nth-[9]:block @max-[40rem]/page:nth-[9]:hidden',
+            )}
+          >
             <AppTile tile={t} />
           </li>
         ))}

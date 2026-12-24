@@ -7,6 +7,19 @@ import { Until } from '../ago'
 import { EMPTY, FOOT, MONO } from '../tokens'
 import { Board, Facts } from '../viz'
 
+/** `default_claude_max_20x`: how much of the plan it may use. */
+const limitOf = (tier: string | null): string =>
+  /(\d+)x$/.exec(tier ?? '')?.[1]?.concat(' times the usual') ?? text(tier)
+
+const SCOPES: Record<string, string> = {
+  'user:profile': 'see who you are',
+  'user:inference': 'ask Claude',
+  'user:sessions:claude_code': 'hold sessions',
+  'user:mcp_servers': 'use your connectors',
+  'user:file_upload': 'send files',
+}
+const scopeOf = (s: string): string => SCOPES[s] ?? s.replace(/^\w+:/, '').replace(/[_:]/g, ' ')
+
 export function SignInBoard({
   credentials,
   reporting,
@@ -24,8 +37,8 @@ export function SignInBoard({
         </p>
       ) : !credentials.present ? (
         <p className={EMPTY}>
-          No credentials file. Nobody has run <span className={MONO}>/login</span> on this box,
-          which means Remote Control cannot connect at all.
+          No credentials file. Nobody has run <span className={MONO}>/login</span> on this server,
+          so Remote Control cannot connect.
         </p>
       ) : (
         <>
@@ -39,7 +52,7 @@ export function SignInBoard({
                 },
                 {
                   k: 'Limit',
-                  v: <span className={MONO}>{text(credentials.rate_limit_tier)}</span>,
+                  v: limitOf(credentials.rate_limit_tier),
                 },
                 {
                   k: 'Signs itself in again in',
@@ -57,8 +70,13 @@ export function SignInBoard({
                 {
                   k: 'It may',
                   v: (
-                    <span className={MONO}>
-                      {credentials.scopes.length === 0 ? DASH : credentials.scopes.join(', ')}
+                    <span title={credentials.scopes.join('\n')}>
+                      {credentials.scopes.length === 0
+                        ? DASH
+                        : credentials.scopes
+                            .map(scopeOf)
+                            .join(', ')
+                            .replace(/^[a-z]/, (c) => c.toUpperCase())}
                     </span>
                   ),
                 },

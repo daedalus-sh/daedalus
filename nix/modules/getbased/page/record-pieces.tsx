@@ -54,7 +54,7 @@ function PieceRow({ p }: { p: Piece }) {
         {p.pkg !== undefined && (
           <p className="m-0 text-note text-muted-foreground">
             <span className="font-mono text-axis">{p.pkg}</span>
-            {p.detail !== undefined && <> · {p.detail}</>}
+            {p.detail !== undefined && <>, {p.detail}</>}
           </p>
         )}
       </div>
@@ -99,7 +99,7 @@ export function PiecesBoard({ d }: { d: Record_ }) {
       addr: d.relayUrl,
       state:
         relay.latest === null ? undefined : relay.behind.length === 0 ? (
-          <QuietState>up to date</QuietState>
+          <QuietState>Up to date</QuietState>
         ) : (
           <Chip tone="warn">{relay.latest} available</Chip>
         ),
@@ -114,11 +114,11 @@ export function PiecesBoard({ d }: { d: Record_ }) {
       addr: d.agents.rag.url,
       state:
         kb === null ? (
-          <Chip tone="bad">not answering</Chip>
+          <Chip tone="bad">Does not answer</Chip>
         ) : kb.chunks === 0 ? (
-          <Chip tone="muted">empty library</Chip>
+          <Chip tone="muted">Nothing in it yet</Chip>
         ) : undefined,
-      detail: kb === null || kb.chunks === 0 ? undefined : `${num(kb.chunks)} chunks`,
+      detail: kb === null || kb.chunks === 0 ? undefined : `${num(kb.chunks)} pieces`,
     },
     {
       name: 'Library manager',
@@ -152,13 +152,13 @@ export function PiecesBoard({ d }: { d: Record_ }) {
           <span className={HIDE_NARROW}>Version</span>
           <span className={HIDE_NARROW}>Address</span>
         </li>
-        <TableGroup title="The record" note="its app and the relay" className="border-t-0" />
+        <TableGroup title="The record" note="Its app and the relay" className="border-t-0" />
         {record.map((p) => (
           <PieceRow key={p.name} p={p} />
         ))}
         <TableGroup
           title="Agent tools"
-          note={`one build of getbased-agents · ${short(d.agents.build.running) ?? 'version unknown'}`}
+          note={`One build, ${short(d.agents.build.running) ?? 'version not known'}`}
         />
         {agents.map((p) => (
           <PieceRow key={p.name} p={p} />

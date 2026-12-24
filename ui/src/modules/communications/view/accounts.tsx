@@ -139,7 +139,7 @@ function SyncMeter({ u }: { u: BridgeAccount }) {
       ? duration(sync.lastDurationMs / 1000)
       : null
   if (sync.state === 'syncing') {
-    const left = sync.remainingMs > 0 ? ` · ${until(sync.remainingMs / 1000)} left` : ''
+    const left = sync.remainingMs > 0 ? `, ${until(sync.remainingMs / 1000)} left` : ''
     return (
       <Meter
         label="Syncing"
@@ -154,7 +154,7 @@ function SyncMeter({ u }: { u: BridgeAccount }) {
                   started <Ago at={sync.startedAt} />
                 </>
               )}
-              {sync.startedAt !== null && took !== null && ' · '}
+              {sync.startedAt !== null && took !== null && ', '}
               {took !== null && `the last one took ${took}`}
             </>
           )

@@ -31,7 +31,12 @@ export function CommitSays({ commit, compare }: { commit: BuildCommit; compare: 
           aside={
             <span className="inline-flex items-baseline gap-4">
               <Lines added={commit.added} removed={commit.removed} />
-              <a href={compare} target="_blank" rel="noreferrer">
+              <a
+                href={compare}
+                target="_blank"
+                rel="noreferrer"
+                className="relative before:absolute before:-inset-x-1 before:-inset-y-2.5"
+              >
                 See every line <OutIcon />
               </a>
             </span>

@@ -1,18 +1,17 @@
 import { Await, createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
+import { ServiceFace } from '../components/apps/tiles'
 import { BoardsPlaceholder } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { useVerdict } from '../components/home/reads'
-import { Face } from '../components/home/rows'
-import { IconTile } from '../components/icon-tile'
 import { ServiceLogs } from '../components/logs'
 import { ModuleBoards, type ModulePayload } from '../components/modules/boards'
 import { Inside, ThingHead } from '../components/place-head'
 import { Brief } from '../components/service/brief'
 import { Past, Versions } from '../components/service/changed'
 import { Health, MadeOf, useCopies, useRuns } from '../components/service/health'
-import { Hero } from '../components/service/hero'
+import { Hero, States } from '../components/service/hero'
 import { Picture, useScene } from '../components/service/now-picture'
 import { type Part, PartOf } from '../components/service/parts'
 import { ServiceForm } from '../components/service/settings'
@@ -22,7 +21,6 @@ import type { DotState } from '../components/viz'
 import type { Owner, Run } from '../host/controller/generated'
 import { isServiceTab, type ServiceTab } from '../lib/app-items'
 import { known } from '../lib/known'
-import { markOf } from '../lib/marks'
 import type { ModuleSwitch } from '../lib/module-switch'
 import { moduleById } from '../lib/modules/registry'
 import { servicesOf } from '../lib/places'
@@ -47,6 +45,7 @@ export const Route = createFileRoute('/services/$id')({
     const [sw = null] = await known(`switch/${service.module}`, () =>
       fetchModuleSwitchFn({ data: { ids: [service.module] } }),
     )
+    if (sw?.running === false) return { off: { sw, s: service } }
     return {
       off: null,
       service,
@@ -68,25 +67,31 @@ export const Route = createFileRoute('/services/$id')({
 })
 
 /** What is switched off has no page of its own in the map; it is still something this server has. */
-async function switchedOff(id: string): Promise<{ sw: ModuleSwitch; name: string }> {
+async function switchedOff(id: string): Promise<{ sw: ModuleSwitch; s: Service }> {
   const s = SERVICES.find((x) => x.id === id)
   const module = s?.module ?? id
   const [sw] = await known(`switch/${module}`, () =>
     fetchModuleSwitchFn({ data: { ids: [module] } }),
   )
   if (sw === undefined || sw.running) throw notFound()
-  return { sw, name: s?.name ?? id }
+  return { sw, s: s ?? { id, name: id, line: '', page: '', module } }
 }
 
-function SwitchedOff({ sw, name }: { sw: ModuleSwitch; name: string }) {
+function SwitchedOff({ sw, s }: { sw: ModuleSwitch; s: Service }) {
   const router = useRouter()
   return (
-    <>
-      <ThingHead at={{ kind: 'service', id: '', tab: 'overview' }} title={name}>
-        It is switched off. Its data is still here, and it starts again when you switch it on.
-      </ThingHead>
-      <ServiceForm m={sw} name={name} web={[]} alone onMoved={() => void router.invalidate()} />
-    </>
+    <Hero
+      at={{ kind: 'service', id: s.id, tab: 'overview' }}
+      face={<ServiceFace s={s} size={60} />}
+      name={s.name}
+      line={s.line}
+      state={{
+        dot: 'off',
+        says: 'Off. Its data is still here, and it starts again when you switch it on.',
+      }}
+    >
+      <ServiceForm m={sw} name={s.name} web={[]} alone onMoved={() => void router.invalidate()} />
+    </Hero>
   )
 }
 
@@ -117,11 +122,13 @@ function Shown({ service: s, sw, boards, updates }: Data) {
   const web = sw === null ? [] : webOf(s, sw)
   const key = `${s.id}/${tab}`
 
+  // Only the first page is all its module's: on the others it may have nothing to add.
+  const waits = tab === 'overview' ? <Waits page={s.page} /> : null
   const own = boards !== null && tab !== 'settings' && (
-    <GuardedAwait resetKey={key} slot="boards" promise={boards} fallback={<Waits page={s.page} />}>
+    <GuardedAwait resetKey={key} slot="boards" promise={boards} fallback={waits}>
       {(payload: ModulePayload) => (
         <PartOf value={PART[tab]}>
-          <ModuleBoards payload={payload} option={s.option} fallback={<Waits page={s.page} />} />
+          <ModuleBoards payload={payload} option={s.option} fallback={waits} />
         </PartOf>
       )}
     </GuardedAwait>
@@ -183,7 +190,8 @@ function Shown({ service: s, sw, boards, updates }: Data) {
               )}
             </GuardedAwait>
           )}
-          <div className="empty:hidden">{own}</div>
+          {/* Two parts of one service, each with its notes: a section's gap between them. */}
+          <div className="empty:hidden [&>.grid+*]:mt-11">{own}</div>
           <Past owner={owner} containers={s.runs ?? null} />
         </div>
       </>
@@ -237,7 +245,7 @@ function useHow(s: Service, sw: ModuleSwitch | null, runs: readonly Run[] | null
   const { value } = useVerdict()
   if (sw !== null && !sw.running) return { dot: 'off' as DotState, says: 'Off' }
   const said = value?.services.find((v) => v.owner.kind === 'module' && v.owner.id === s.module)
-  if (said === undefined) return null
+  if (said === undefined) return value === null || value === undefined ? null : undefined
   // Its module holds others too: their trouble is not its own.
   const wrong = runs?.find(
     (r) => r.state === 'failed' || r.state === 'restarting' || r.state === 'off',
@@ -266,24 +274,15 @@ function ServiceHero({
   const scene = useScene(s.runs === undefined || s.id === 'jellyfin' ? owner : null)
   const web = sw === null ? [] : webOf(s, sw)
   const first = web[0]
-  const mark = markOf(s.id, s.logo)
   const where = first === undefined ? null : first.public ? 'From anywhere' : 'At home only'
   return (
     <Hero
       at={at}
-      face={
-        mark === null ? (
-          <Face owner={null} icon={ArrowUpRightIcon} size={60} />
-        ) : (
-          <IconTile src={mark} size={60} />
-        )
-      }
+      face={<ServiceFace s={s} size={60} />}
       opens={first !== undefined}
       name={s.name}
       line={s.line}
-      state={
-        state === null ? null : { ...state, says: [state.says, where].filter(Boolean).join(' · ') }
-      }
+      state={state == null ? state : { ...state, says: <States of={[state.says, where]} /> }}
       actions={
         first !== undefined &&
         sw?.running === true && (

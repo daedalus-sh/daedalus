@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ago } from '../../../components/ago'
-import { QuietState, SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
+import { QuietState, SECTION_SPAN } from '../../../components/modules/parts'
 import {
   CELL_QUIET,
   TABLE,
@@ -9,7 +9,7 @@ import {
   TableMore,
 } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
-import { FOOT, MONO } from '../../../components/tokens'
+import { EMPTY, FOOT, MONO } from '../../../components/tokens'
 import { Chip } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
@@ -34,11 +34,11 @@ export function BridgeLogsTable({ logs }: { logs: BridgeLogs }) {
     <TableSection
       title="Warnings and errors"
       aside={`last ${String(logs.windowHours)} hours`}
-      note={`${at}${num(logs.warnings)} warning${logs.warnings === 1 ? '' : 's'} · ${num(logs.errors)} error${logs.errors === 1 ? '' : 's'}${logs.routine > 0 ? ` · ${num(logs.routine)} routine` : ''}`}
+      note={`${at}${num(logs.warnings)} warning${logs.warnings === 1 ? '' : 's'}, ${num(logs.errors)} error${logs.errors === 1 ? '' : 's'}${logs.routine > 0 ? `, ${num(logs.routine)} routine` : ''}`}
       className={SECTION_SPAN[12]}
     >
       {logs.groups.length === 0 ? (
-        <p className={TABLE_NONE}>Nothing at warning or above in the last day.</p>
+        <p className={EMPTY}>Nothing at warning or above in the last day.</p>
       ) : (
         <ul className={TABLE} aria-label="Bridge warnings and errors">
           <li className={cn(GRID, TABLE_HEAD)}>
@@ -74,9 +74,9 @@ export function BridgeLogsTable({ logs }: { logs: BridgeLogs }) {
 }
 
 function Level({ g }: { g: BridgeLogGroup }) {
-  if (g.verdict === 'routine') return <QuietState>routine</QuietState>
-  if (g.verdict === 'sign-in') return <Chip tone="bad">sign in again</Chip>
-  return g.level === 'error' ? <Chip tone="warn">error</Chip> : <QuietState>warning</QuietState>
+  if (g.verdict === 'routine') return <QuietState>Routine</QuietState>
+  if (g.verdict === 'sign-in') return <Chip tone="bad">Sign in again</Chip>
+  return g.level === 'error' ? <Chip tone="warn">Error</Chip> : <QuietState>Warning</QuietState>
 }
 
 function Row({ g }: { g: BridgeLogGroup }) {

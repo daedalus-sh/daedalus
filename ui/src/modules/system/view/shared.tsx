@@ -48,12 +48,12 @@ export const CONTROLLER: LogNeighbour = {
   note: 'Check here when a page fails to load, a machine does not connect or a job does not start.',
 }
 
-/** Hours → a duration phrase (`36h`, `12d`, `2.3y`). */
+/** Hours → a duration phrase (`36 h`, `12 days`, `2.3 years`). */
 export function hours(h: number | null): string {
   if (h === null) return DASH
-  if (h < 48) return `${String(h)}h`
+  if (h < 48) return `${String(h)} h`
   const years = h / 24 / 365
-  return years >= 1 ? `${years.toFixed(1)}y` : `${String(Math.round(h / 24))}d`
+  return years >= 1 ? `${years.toFixed(1)} years` : `${String(Math.round(h / 24))} days`
 }
 
 /**

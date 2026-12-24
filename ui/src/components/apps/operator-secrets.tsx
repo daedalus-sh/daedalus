@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { RootAnswer } from '../../host/root'
 import { type AppSecretKey, secretKeyError } from '../../lib/apps/secret-keys'
 import { cn } from '../../lib/cn'
+import { whoSaid } from '../../lib/home'
 import { removeAppSecretFn, setAppSecretFn } from '../../server/registry'
 import { When } from '../ago'
 import { useRootAction } from '../root-action'
@@ -110,11 +111,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
             <span />
           </li>
         )}
-        {keys.length === 0 && form !== '' && (
-          <li className={TABLE_EMPTY}>
-            No operator secrets yet. The file is created by the first key you add.
-          </li>
-        )}
+        {keys.length === 0 && form !== '' && <li className={TABLE_EMPTY}>None yet.</li>}
         {keys.map((k) => (
           <li className={cn(SECRET_GRID, TABLE_ROW)} key={k.key}>
             <code className="min-w-0 font-mono text-note text-foreground [overflow-wrap:anywhere]">
@@ -137,10 +134,10 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
               <>
                 <span className={cn(CELL_QUIET, 'truncate @max-[44rem]/table:hidden')}>
                   {k.history === null ? (
-                    'not in a commit yet'
+                    'Not saved yet'
                   ) : (
                     <>
-                      <When at={k.history.setAt} /> by {k.history.actor}
+                      <When at={k.history.setAt} /> by {whoSaid(k.history.actor)}
                     </>
                   )}
                 </span>

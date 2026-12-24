@@ -1,4 +1,4 @@
-import { Chip } from '@daedalus/ui/components/viz'
+
 import { cn } from '@daedalus/ui/lib/cn'
 import { useState } from 'react'
 import { championIcon, itemIcon, profileIcon } from './board'
@@ -95,9 +95,9 @@ function ItemSlot({ id, patch }: { id: number; patch: string | null }) {
 
 /** Victory or defeat, as the client says it. */
 export function Result({ result }: { result: 'win' | 'loss' | null | string }) {
-  if (result === 'win') return <Chip tone="info">Victory</Chip>
-  if (result === 'loss') return <Chip tone="bad">Defeat</Chip>
-  return <Chip>—</Chip>
+  if (result === 'win') return <span className="font-semibold">Won</span>
+  if (result === 'loss') return <span className="text-muted-foreground">Lost</span>
+  return null
 }
 
 export { kda }
@@ -107,7 +107,7 @@ export function KdaCell({ k, d, a }: { k: number | null; d: number | null; a: nu
   return (
     <span className="flex flex-col items-end leading-tight">
       <span className="tabular-nums">
-        {k ?? '—'} / <span className="text-(--danger)">{d ?? '—'}</span> / {a ?? '—'}
+        {k ?? '—'} / {d ?? '—'} / {a ?? '—'}
       </span>
       <span className="text-axis text-muted-foreground tabular-nums">{kda(k, d, a)} KDA</span>
     </span>

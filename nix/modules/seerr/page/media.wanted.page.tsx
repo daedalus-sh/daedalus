@@ -30,8 +30,8 @@ import type { Data } from './media.wanted.data'
    to go. */
 const REQ_GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_5.5rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem]',
+  'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_6.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto_6rem] @max-[38rem]/table:gap-x-3',
 )
 const WIDE = '@max-[38rem]/table:hidden'
 
@@ -47,7 +47,7 @@ function RequestStatus({
 }) {
   if (tone === 'ok' || tone === 'muted')
     return <span className={CELL_QUIET}>{sayStatus(status)}</span>
-  if (tone === 'info') return <span className="text-note text-foreground">{sayStatus(status)}</span>
+  if (tone === 'info') return <span className="text-foreground text-ui">{sayStatus(status)}</span>
   return (
     <span>
       <Chip tone={tone}>{sayStatus(status)}</Chip>
@@ -108,7 +108,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
                       {r.title}
                     </span>
                     <p className={PHONE_SUB}>
-                      {r.kind === 'tv' ? 'Show' : 'Film'} · {r.by}
+                      {r.kind === 'tv' ? 'Show' : 'Film'}, {r.by}
                     </p>
                   </div>
                   <RequestStatus status={r.status} tone={r.tone} />
@@ -143,7 +143,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </p>
         </Board>
 
-        <Board title="Who asks" span={6}>
+        <Board title="Who asks" span={6} aside="Requests">
           {d.people.length === 0 ? (
             <p className={EMPTY}>Nobody yet.</p>
           ) : (
@@ -154,7 +154,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
                   name={p.name}
                   value={p.requests}
                   max={maxRequests}
-                  meta={<span>{p.requests === 1 ? 'request' : 'requests'}</span>}
+                  meta={null}
                 />
               ))}
             </ul>
@@ -168,7 +168,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
             d.selfBehind !== null && d.selfBehind > 0 ? (
               <span className={NOTE}>{num(d.selfBehind)} changes behind, it says</span>
             ) : (
-              <span className={NOTE}>github</span>
+              <span className={NOTE}>GitHub</span>
             )
           }
         />

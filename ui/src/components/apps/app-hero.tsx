@@ -70,7 +70,7 @@ export function AppHero({
                     to="/apps/$name"
                     params={{ name: app.name }}
                     search={{ tab: 'settings' }}
-                    className="text-inherit no-underline hover:text-foreground"
+                    className="relative text-inherit no-underline before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:text-foreground"
                     title="Change who can open it"
                   >
                     {WHO[app.stage]}

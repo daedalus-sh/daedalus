@@ -234,12 +234,12 @@ const counted = (v: number | null, word: string): string | null =>
  */
 function span(msValue: number): string {
   const s = Math.max(0, Math.round(msValue / 1000))
-  if (s < 90) return `${String(s)}s`
+  if (s < 90) return `${String(s)} s`
   const m = Math.round(s / 60)
-  if (m < 90) return `${String(m)}m`
+  if (m < 90) return `${String(m)} min`
   const h = Math.round(m / 60)
-  if (h < 48) return `${String(h)}h`
-  return `${String(Math.round(h / 24))}d`
+  if (h < 48) return `${String(h)} h`
+  return `${String(Math.round(h / 24))} days`
 }
 
 /**
@@ -252,7 +252,7 @@ function span(msValue: number): string {
  * `span` above ticks every second below 90s, which is fine for its own job —
  * a span is the difference between two fixed timestamps and does not move at
  * all — and fatal here. So the bottom of this scale is two flat bands: under
- * 45 seconds reads as `<1m`, the same wording and the same threshold
+ * 45 seconds reads as `under 1 min`, the same wording and the same threshold
  * `lib/format`'s `since` uses, and the 45–90s gap where `span` would still be
  * counting seconds reads as the `1m` it is about to become. Above 90s the
  * units are coarse enough that a render and its hydration land in the same
@@ -263,8 +263,8 @@ function span(msValue: number): string {
  * pinned to the top of the board.
  */
 function ago(msValue: number): string {
-  if (msValue < 45_000) return '<1m'
-  if (msValue < 90_000) return '1m'
+  if (msValue < 45_000) return 'under 1 min'
+  if (msValue < 90_000) return '1 min'
   return span(msValue)
 }
 

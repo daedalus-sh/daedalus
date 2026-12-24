@@ -43,6 +43,11 @@ const GRID = cn(
 )
 const WIDE = '@max-[56rem]/table:hidden'
 const MID = '@max-[34rem]/table:hidden'
+/** One line, and two where the row is narrow. */
+const TWO_LINES = cn(
+  'block @max-[34rem]/table:line-clamp-2 @max-[34rem]/table:whitespace-normal',
+  '@max-[34rem]/table:[overflow-wrap:anywhere]',
+)
 const FOLDED = 10
 
 /** What an app was built from, the newest first. A row opens its build. */
@@ -70,7 +75,7 @@ export function BuildsTable({
     <>
       {failed.length > 0 && (
         <Segmented
-          className="mb-3"
+          className="mb-3 first:-mt-5"
           value={only}
           onChange={setOnly}
           label="Which builds"
@@ -99,12 +104,12 @@ export function BuildsTable({
                 <Link
                   to="/apps/$name/builds/$id"
                   params={{ name: app, id: b.id }}
-                  className={cn(TABLE_LINK, CELL_NAME, 'block')}
+                  className={cn(TABLE_LINK, CELL_NAME, TWO_LINES)}
                 >
                   <CommitTitle app={app} sha={b.sha} />
                 </Link>
                 {news !== null && news !== '' && (
-                  <span className={cn(CELL_SUB, 'block')}>{news}</span>
+                  <span className={cn(CELL_SUB, TWO_LINES)}>{news}</span>
                 )}
                 <span className={cn(CELL_SUB, 'hidden @max-[34rem]/table:block')}>
                   <Ago at={b.createdAt} />

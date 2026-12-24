@@ -6,7 +6,7 @@ import { BoardGrid, type Tone } from '@daedalus/ui/components/viz'
 import { ago } from '@daedalus/ui/lib/format'
 import { useState } from 'react'
 import { patchOf } from './board'
-import { ChampSelectBoard, ProfileBoard, QueueBoard } from './champ'
+import { accountKnown, ChampSelectBoard, ProfileBoard, QueueBoard } from './champ'
 import { FormBoard, GamesBoard } from './games'
 import type { Data } from './gaming.league.data'
 import { LiveBoards } from './live'
@@ -47,8 +47,8 @@ export default function LeagueView({ data }: { data: Data }) {
       <>
         <Head m={null} patch={null} />
         <p className={CAPTION}>
-          No machine has reported League of Legends yet. Open the client on a Windows or macOS
-          machine running agent 0.33 or later and this page fills within seconds.
+          Nothing has been played yet. Open League of Legends on a computer that has Daedalus, and
+          this page fills within seconds.
         </p>
       </>
     )
@@ -71,8 +71,8 @@ export default function LeagueView({ data }: { data: Data }) {
         )}
         {queueing && <QueueBoard m={m} />}
         <ProfileBoard m={m} />
-        <FormBoard games={games.games} />
-        <GamesBoard games={games.games} />
+        <FormBoard games={games.games} names={m.champions} wide={!accountKnown(m)} />
+        <GamesBoard games={games.games} names={m.champions} />
         <RawBoard m={m} storage={games.storage} policy={live.policy} />
       </BoardGrid>
     </>

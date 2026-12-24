@@ -48,7 +48,7 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
           aside={
             <span className={LIVE}>
               <Pulse on={(nzb.rate ?? 0) > 0} tone="accent" />
-              {nzb.paused ? 'Paused' : nzb.standby ? 'Waits' : 'Downloading'}
+              {nzb.paused ? 'Paused' : nzb.standby ? 'Nothing to do' : 'Downloading'}
             </span>
           }
         >

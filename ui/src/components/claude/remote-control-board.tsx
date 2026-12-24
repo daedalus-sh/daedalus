@@ -6,6 +6,12 @@ import { FOOT, MONO, NOTE, ROW_SIDE } from '../tokens'
 import { Board, Chip, Facts, type Tone } from '../viz'
 import { RestartServerControl } from './controls/restart-server'
 
+/** `fable[1m]`: the model, and how much it holds. */
+const modelOf = (m: string | null): string =>
+  text(m)
+    .replace(/^[a-z]/, (c) => c.toUpperCase())
+    .replace('[1m]', ', with room for a million tokens')
+
 export function RemoteControlBoard({
   data,
   live,
@@ -22,7 +28,9 @@ export function RemoteControlBoard({
       span={12}
       aside={
         <span className={NOTE}>
-          {facts.remote.spawn_mode === null ? 'Not told' : facts.remote.spawn_mode}
+          {facts.remote.spawn_mode?.startsWith('same-dir')
+            ? 'Every session in this folder'
+            : facts.remote.spawn_mode}
         </span>
       }
     >
@@ -33,9 +41,14 @@ export function RemoteControlBoard({
             { k: 'Server', v: <ServerState data={data} /> },
             {
               k: 'Environment',
-              v: <span className={MONO}>{text(envId)}</span>,
+              v:
+                envId === null ? (
+                  <span className="text-muted-foreground">None yet</span>
+                ) : (
+                  <span className={MONO}>{envId}</span>
+                ),
             },
-            { k: 'Default model', v: <span className={MONO}>{text(facts.settings.model)}</span> },
+            { k: 'Default model', v: modelOf(facts.settings.model) },
             {
               k: 'Effort',
               v: <span className="capitalize">{text(facts.settings.effort_level)}</span>,

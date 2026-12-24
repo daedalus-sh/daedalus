@@ -7,6 +7,7 @@ import { useNow } from '../../../components/poll'
 import { Changelog } from '../../../components/release-notes'
 import { useAddress } from '../../../components/server/addresses'
 import { LinkRow, ServiceHead } from '../../../components/service-head'
+import { EMPTY } from '../../../components/tokens'
 import { Days, Dot, Facts, Section } from '../../../components/viz'
 import { called } from '../../../lib/called'
 import { DASH, num, pct } from '../../../lib/format'
@@ -146,7 +147,7 @@ function Exit({ t }: { t: Tunnel }) {
             to={day(t.daily.at(-1)?.date)}
           >
             {t.daily.length === 0 ? (
-              <p className="m-0 text-muted-foreground text-ui">Nothing was measured yet</p>
+              <p className={EMPTY}>Nothing was measured yet</p>
             ) : (
               <Days
                 days={t.daily.map((d) => ({

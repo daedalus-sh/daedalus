@@ -48,12 +48,12 @@ export function ClientsBoard({ access }: { access: AccessData }) {
           key: c.ip,
           label: (
             <>
-              <code>{c.ip}</code>
               {c.flag && (
                 <span className="text-body leading-none" aria-hidden="true">
                   {c.flag}
                 </span>
               )}
+              <code>{c.ip}</code>
             </>
           ),
           count: c.count,
@@ -88,7 +88,7 @@ export function PathsBoard({ access }: { access: AccessData }) {
 
 export function AgentsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Browsers and bots" span={4}>
+    <Board title="Browsers and bots" span={12}>
       <Bars
         rows={access.byAgent.map((a) => ({
           key: a.key,
@@ -124,7 +124,7 @@ export function RejectsBoard({
               rel="noreferrer"
               className="hover:no-underline"
             >
-              <OutIcon /> Grafana
+              Grafana <OutIcon />
             </a>
           </Button>
         }
@@ -224,7 +224,7 @@ export function GeoPanel({
             rel="noreferrer"
             className="hover:no-underline"
           >
-            <OutIcon /> Grafana
+            Grafana <OutIcon />
           </a>
         </Button>
       }
@@ -233,7 +233,7 @@ export function GeoPanel({
         {map !== null && (
           <svg
             viewBox={map.viewBox}
-            className="block h-full w-full"
+            className="block h-full w-full select-none"
             role="img"
             aria-label={`Remote requests to ${hostname} by country`}
           >
@@ -290,7 +290,7 @@ export const ACCESS_NOTE =
 
 /** Status code, coloured by class. Keyed on the first digit so a code the
     dashboard has never seen still lands in the right bucket. */
-const STATUS_TONE: Record<string, Tone> = { '2': 'ok', '3': 'info', '4': 'warn', '5': 'bad' }
+const STATUS_TONE: Record<string, Tone> = { '4': 'warn', '5': 'bad' }
 
 function StatusCode({ code }: { code: string }) {
   const tone = STATUS_TONE[code.slice(0, 1)]
@@ -341,5 +341,5 @@ function shortAgent(ua: string): string {
   else return ua.slice(0, 48)
 
   const os = /(Windows NT|Macintosh|iPhone|iPad|Android|Linux|CrOS)/.exec(ua)?.[1]
-  return os === undefined ? label : `${label} · ${OS_NAME[os] ?? os}`
+  return os === undefined ? label : `${label}, ${OS_NAME[os] ?? os}`
 }

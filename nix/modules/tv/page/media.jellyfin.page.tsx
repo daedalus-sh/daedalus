@@ -67,7 +67,7 @@ export function JellyfinView({ d }: { d: Data }) {
             d.pendingRestart ? (
               <span className={cn(NOTE, 'text-warning-ink')}>It waits for a restart</span>
             ) : (
-              <span className={NOTE}>github</span>
+              <span className={NOTE}>GitHub</span>
             )
           }
         />
@@ -141,7 +141,7 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
                   <span className={cn(CELL_NAME, WRAP_PHONE, 'block')}>{s.title}</span>
                   {s.sub !== null && <span className={cn(CELL_SUB, 'block')}>{s.sub}</span>}
                   <span className={PHONE_SUB}>
-                    {[s.user, s.device].filter((x) => x !== null && x !== '').join(' · ')}
+                    {[s.user, s.device].filter((x) => x !== null && x !== '').join(', ')}
                   </span>
                   <span className="mt-1.5 hidden @max-[38rem]/table:block">
                     <Progress pct={s.pct} tone="muted" active={!s.paused} />
@@ -185,7 +185,15 @@ function LibraryBoard({ f }: { f: JellyfinFacts }) {
       <Measures items={stats} />
       {library.growth.length > 1 && (
         <div className="mt-3">
-          <Trend values={library.growth} tone="muted" height={72} />
+          <Trend
+            values={library.growth}
+            tone="muted"
+            height={72}
+            say={(n, i) => {
+              const ago = Math.round((1 - i / (library.growth.length - 1)) * 30)
+              return `${ago === 0 ? 'Now' : ago === 1 ? 'Yesterday' : `${String(ago)} days ago`}: ${bytes(n)}`
+            }}
+          />
           <p className="mt-1.5 mb-0 flex justify-between text-muted-foreground text-note">
             <span>30 days ago</span>
             <span>On disk, now</span>

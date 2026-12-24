@@ -65,7 +65,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
         {/* Only when something is failing: a passing set of checks is the
             line under the head, not a board. */}
         {healthFailing(d.health, reachable) && (
-          <Board title="What it says is wrong" span={12}>
+          <Board title="What is wrong" span={12}>
             <HealthChecks checks={d.health} reachable={reachable} />
           </Board>
         )}
@@ -75,7 +75,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
           note={
             <>
               {num(d.counts.enabled)} on
-              {(d.counts.disabled ?? 0) > 0 && ` · ${num(d.counts.disabled)} off`}
+              {(d.counts.disabled ?? 0) > 0 && `, ${num(d.counts.disabled)} off`}
             </>
           }
           foot={
@@ -94,7 +94,9 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
                 <span className="text-right">Queries</span>
                 <span className={cn(MID, 'text-right')}>Grabs</span>
                 <span className={cn(WIDE, 'text-right')}>Answers in</span>
-                <span className={cn(MID, 'text-right')}>Failed</span>
+                <span className={cn(MID, 'text-right')}>
+                  {d.indexers.some((i) => i.failedQueries > 0) && 'Failed'}
+                </span>
               </li>
             )}
             {d.indexers.length === 0 ? (
@@ -124,7 +126,7 @@ const IDX_GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1.6fr)_4rem_6rem_4rem]',
   '@max-[52rem]/table:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_4rem_4rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]',
 )
 const WIDE = '@max-[52rem]/table:hidden'
 const MID = '@max-[38rem]/table:hidden'
@@ -155,13 +157,13 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
         </span>
         <p className={PHONE_SUB}>
           {[
-            i.protocol,
-            `${num(i.grabs)} grabs`,
+            i.protocol === '' ? null : i.protocol[0]?.toUpperCase() + i.protocol.slice(1),
+            `${num(i.grabs)} ${i.grabs === 1 ? 'grab' : 'grabs'}`,
             i.responseMs === null ? null : `${num(i.responseMs)} ms`,
             i.failedQueries > 0 ? `${num(i.failedQueries)} failed` : null,
           ]
             .filter((x) => x !== null)
-            .join(' · ')}
+            .join(', ')}
         </p>
       </div>
       <span className={cn(CELL_QUIET, WIDE)}>

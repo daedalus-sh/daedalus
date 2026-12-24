@@ -29,6 +29,8 @@ export type Pin = {
 export const plain = (v: string): string => v.replace(/^v(?=\d)/, '')
 /** The number in a tag: `v3.15.3-slim` is version 3.15.3. */
 export const numberOf = (v: string): string => /^v?(\d[\d.]*\d|\d)/.exec(v)?.[1] ?? v
+/** A version by its number alone: `2026.12.1-java25` is 2026.12.1. A commit stays whole. */
+export const shortOf = (v: string): string => (/^v?\d+\.\d/.test(v) ? numberOf(v) : plain(v))
 const majorOf = (v: string): string | null => /^v?(\d+)\./.exec(v)?.[1] ?? null
 
 export const isBehind = (r: UpdateRow): boolean =>

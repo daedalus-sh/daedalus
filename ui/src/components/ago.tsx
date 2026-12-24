@@ -1,4 +1,5 @@
 import { ago, DASH, until } from '../lib/format'
+import { dayOf, timeOf } from '../lib/home'
 import { useNow } from './poll'
 
 // A moment relative to now, rendered without a hydration mismatch.
@@ -28,19 +29,15 @@ export function Ago({ at }: { at: Moment }) {
   )
 }
 
-/**
- * A moment absolutely and relatively at once — "2026-09-30 14:22 · 3h ago".
- * Absolute first: "3d ago" alone is useless when you are trying to correlate
- * a deploy with something else that happened. The absolute half is UTC, so
- * the server and the browser write the same characters.
- */
+/** The day and the time of a moment, "4 Oct, 18:18": what "3d ago" cannot be held against. */
 export function When({ at }: { at: string }) {
+  const now = useNow(false) ?? Date.now()
   const t = Date.parse(at)
   if (!Number.isFinite(t)) return DASH
   return (
-    <>
-      {new Date(t).toISOString().slice(0, 16).replace('T', ' ')} · <Ago at={at} />
-    </>
+    <time dateTime={at} title={ago(at, now)}>
+      {dayOf(t / 1000, now)}, {timeOf(t / 1000)}
+    </time>
   )
 }
 
@@ -55,14 +52,14 @@ export function Until({ at }: { at: Moment }) {
   )
 }
 
-/** "Sep 30, 02:05 PM": a moment by the viewer's wall clock, once mounted. */
+/** "30 Sep, 14:05": a moment by the viewer's wall clock, once mounted. */
 export const DAY_TIME: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
 }
-/** "Sep 30". */
+/** "30 Sep". */
 export const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 
 /**
@@ -75,7 +72,7 @@ export function LocalTime({ at, opts }: { at: Moment; opts: Intl.DateTimeFormatO
   const d = new Date(typeof at === 'string' ? Date.parse(at) : (at ?? Number.NaN))
   return (
     <time dateTime={iso(at) ?? undefined} suppressHydrationWarning>
-      {Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-US', opts)}
+      {Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-GB', opts)}
     </time>
   )
 }

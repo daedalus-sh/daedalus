@@ -29,6 +29,8 @@ export function PageHead({
   /** The line under the title. */
   children?: ReactNode
 }) {
+  // A long title takes a phone's whole width: its actions stand under the line.
+  const long = typeof title === 'string' && title.length > 22
   return (
     <header
       className={cn(
@@ -41,6 +43,7 @@ export function PageHead({
         className={cn(
           'm-0 -ml-[0.05em] min-w-0 text-foreground [overflow-wrap:anywhere]',
           sub ? 'text-sub' : 'text-title',
+          long && 'text-balance max-rail:col-span-full',
         )}
       >
         {title}
@@ -50,6 +53,7 @@ export function PageHead({
           className={cn(
             'flex flex-none items-center gap-2',
             sub ? 'pt-0.5' : 'pt-2 max-rail:pt-0.5',
+            long && 'max-rail:order-last max-rail:col-span-full max-rail:pt-4',
           )}
         >
           {aside}

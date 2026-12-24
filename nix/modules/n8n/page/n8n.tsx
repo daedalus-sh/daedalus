@@ -60,7 +60,7 @@ export function N8nView({ data }: { data: Data['n8n'] }) {
         logo="/icon-n8n.png"
         name="n8n"
         version={data.version}
-        versionNote="pinned in the flake"
+        versionNote="the version set here"
         verdict={verdictOf(gap)}
         compare={comparePinned(gap, 'the exact tag in stacks/n8n')}
         lede={

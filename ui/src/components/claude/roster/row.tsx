@@ -33,7 +33,7 @@ const ROW_BTN = 'ml-auto h-7 shrink-0 px-2.5 text-note'
 const SIDE =
   'flex min-w-0 flex-col items-end gap-1 pt-0.5 max-[40rem]:col-span-2 max-[40rem]:row-start-2 max-[40rem]:items-start max-[26.25rem]:col-span-1 max-[26.25rem]:row-start-auto'
 const SIDE_LINE =
-  'flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 max-[40rem]:justify-start [&>span]:max-w-none [overflow-wrap:anywhere]'
+  'flex min-w-0 flex-col items-end gap-0.5 max-[40rem]:flex-row max-[40rem]:flex-wrap max-[40rem]:gap-x-2.5 [&>span]:max-w-none [overflow-wrap:anywhere]'
 
 /* ── the enriched row ─────────────────────────────────────────────────────
 
@@ -144,7 +144,7 @@ export function RosterRow({
           <span
             className={cn(
               ROW_MAIN,
-              'text-ui font-medium max-[40rem]:whitespace-normal! max-[40rem]:[text-overflow:clip]',
+              'flex-none! max-w-[calc(100%-1.75rem)] text-ui font-medium max-[40rem]:whitespace-normal! max-[40rem]:[text-overflow:clip]',
             )}
             title={row.label}
           >

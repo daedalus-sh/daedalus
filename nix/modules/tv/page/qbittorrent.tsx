@@ -71,10 +71,10 @@ export function QbtPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
               active: t.active,
               detail: (
                 <>
-                  {t.active && <>{rate(t.down)} · </>}
+                  {t.active && <>{rate(t.down)}, </>}
                   {bytes(t.size)}
-                  {t.etaSeconds !== null && <> · {until(t.etaSeconds)} left</>}
-                  {t.pct >= 100 && <> · ratio {t.ratio.toFixed(2)}</>}
+                  {t.etaSeconds !== null && <>, {until(t.etaSeconds)} left</>}
+                  {t.pct >= 100 && <>, gave back {t.ratio.toFixed(2)} times</>}
                 </>
               ),
             }))}

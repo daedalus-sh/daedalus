@@ -254,8 +254,8 @@ function OffPanel({ module, tab }: { module: string; tab: string }) {
             <span className={MONO}>{id}</span>
           </span>
         ))}{' '}
-        {ids.length === 1 ? 'is' : 'are'} switched off on this box: nothing runs, nothing answers,
-        and the data stays where it is. Turn it on in settings, then Apply.
+        {ids.length === 1 ? 'is' : 'are'} switched off: nothing runs, nothing answers, and the data
+        stays where it is. Turn it on in settings, then Apply.
       </p>
       <div className="flex-none">
         <ServiceSettingsButton ids={ids} label="Turn on in settings" />

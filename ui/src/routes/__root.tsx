@@ -90,7 +90,12 @@ export const Route = createRootRoute({
     return { ...shell, modules, missing, account: fetchAccount() }
   },
   component: Frame,
-  errorComponent: ErrorPanel,
+  // Without the shell round it, so it stands in the middle by itself.
+  errorComponent: (e) => (
+    <main className="mx-auto max-w-[44rem] px-6 pt-[18vh]">
+      <ErrorPanel {...e} />
+    </main>
+  ),
   notFoundComponent: NotFoundPanel,
 })
 function Frame() {

@@ -9,7 +9,7 @@ import { ARM_MS, ArmedConfirm, RESTART, RESTART_STATE } from '../../../../compon
 import { usePoll } from '../../../../components/poll'
 import { ReleaseNotes, UpgradeChain } from '../../../../components/release-notes'
 import { Toggle } from '../../../../components/slider'
-import { EMPTY, FOLD_MARK, MONO } from '../../../../components/tokens'
+import { EMPTY, MONO } from '../../../../components/tokens'
 import { Button } from '../../../../components/ui/button'
 import { useAction } from '../../../../components/use-action'
 import { useArmed } from '../../../../components/use-armed'
@@ -214,12 +214,7 @@ function Notes({ installed }: { installed: string | null }) {
           })
       }}
     >
-      <summary
-        className={cn(
-          'cursor-pointer list-none text-note text-muted-foreground hover:text-foreground',
-          FOLD_MARK,
-        )}
-      >
+      <summary className="cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
         What changed
       </summary>
       <div className="mt-2">

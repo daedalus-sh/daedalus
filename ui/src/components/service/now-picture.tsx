@@ -61,6 +61,8 @@ export function Picture({
       href={href}
       target="_blank"
       rel="noreferrer"
+      aria-label={name === undefined ? 'Open it' : undefined}
+      title="Open it"
       className="block text-foreground no-underline hover:no-underline"
     >
       {box}

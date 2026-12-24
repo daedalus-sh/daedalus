@@ -13,7 +13,7 @@ export type ProtonData = {
   metricsAsOf?: number
   report: BridgeReport
   gap: VersionGap
-  /** Where `gap.installed` came from: Bridge itself while it reports, else the pinned build. */
+  /** Where `gap.installed` came from: Bridge itself while it reports, else the build set here. */
   versionFrom: 'bridge' | 'pin'
   resources: AppResources
   /** The last day of Bridge's warnings and errors. Null: Loki did not answer. */

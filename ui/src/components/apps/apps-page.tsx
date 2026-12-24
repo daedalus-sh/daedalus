@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { LayoutGridIcon, ListIcon, PlusIcon, SearchIcon } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import {
   type Entry,
   entriesOf,
@@ -15,15 +15,17 @@ import { cn } from '../../lib/cn'
 import type { ExternalApp } from '../../lib/external-apps'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import { AppIcon } from '../controls'
+import { useEdges } from '../edges'
 import { usePlaying, useVerdict, useWaiting } from '../home/reads'
 import { Row, Rows } from '../home/rows'
 import { PageHead } from '../page'
 import { appTo, serviceTo } from '../shell/open'
 import { useModules } from '../tab-status'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
+import { Find } from '../ui/find'
 import { Picker } from '../ui/picker'
 import { Section } from '../viz'
+import { Count } from '../viz/stats'
 import { OwnList, SiteNotes } from './own-list'
 import { MiniTile, PictureTile, ServiceFace, State } from './tiles'
 
@@ -52,17 +54,22 @@ function useView(): [View, (v: View) => void] {
 }
 
 /** Everything people open: your own apps, and the services by what they are for. */
-export function AppsHead() {
+export function AppsHead({ tools }: { tools?: ReactNode }) {
   return (
     <PageHead
       title="Apps"
       place
       aside={
-        <Button asChild variant="outline">
-          <Link to="/catalog">
-            <PlusIcon /> Add
-          </Link>
-        </Button>
+        <>
+          {tools !== undefined && (
+            <span className="mr-1 flex items-center gap-1.5 @max-[52rem]/page:hidden">{tools}</span>
+          )}
+          <Button asChild variant="outline">
+            <Link to="/catalog">
+              <PlusIcon /> Add
+            </Link>
+          </Button>
+        </>
       }
     />
   )
@@ -136,7 +143,9 @@ export function AppsPage({
   const only: { value: Only; label: string }[] = ONLY.flatMap(([value, label]) => {
     const n =
       list.apps.filter(ownIs[value]).length + list.external.filter((e) => siteIs(e, value)).length
-    return n === 0 && value !== show ? [] : [{ value, label: `${label}, ${String(n)}` }]
+    return n === 0 && value !== show
+      ? []
+      : [{ value, label: value === 'all' ? label : `${label}, ${String(n)}` }]
   })
   const own = list.apps.filter((a) => met(a.name, a.description, a.hostname) && ownIs[show](a))
   const sites = list.external.filter(
@@ -159,7 +168,12 @@ export function AppsPage({
       return [
         <Section
           key={g.id}
-          title={<Counted label={g.label} n={n} />}
+          title={
+            <>
+              {g.label}
+              <Count n={n} />
+            </>
+          }
           place="apps/yours#Apps"
           aside={
             <Picker
@@ -210,7 +224,12 @@ export function AppsPage({
     return [
       <Section
         key={g.id}
-        title={<Counted label={g.label} n={mine.length} />}
+        title={
+          <>
+            {g.label}
+            <Count n={mine.length} />
+          </>
+        }
         place={`apps/${g.id}#Apps`}
       >
         {view === 'list' ? (
@@ -227,7 +246,7 @@ export function AppsPage({
             ))}
           </Rows>
         ) : (
-          <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[30rem]/page:grid-cols-1 @max-[40rem]/page:gap-2">
+          <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[80rem]/page:grid-cols-3 @max-[54rem]/page:grid-cols-2 @max-[34rem]/page:grid-cols-1 @max-[40rem]/page:gap-2">
             {mine.map((e) => (
               <MiniTile
                 key={e.id}
@@ -244,53 +263,41 @@ export function AppsPage({
     ]
   })
 
+  const tools = (
+    <>
+      <Find label="Find an app" value={q} onChange={setQ} />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="size-8 max-rail:size-10 aria-pressed:bg-raised aria-pressed:text-foreground"
+        aria-label="Pictures"
+        title="Pictures"
+        aria-pressed={view === 'grid'}
+        onClick={() => setView('grid')}
+      >
+        <LayoutGridIcon />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="size-8 max-rail:size-10 aria-pressed:bg-raised aria-pressed:text-foreground"
+        aria-label="List"
+        title="List"
+        aria-pressed={view === 'list'}
+        onClick={() => setView('list')}
+      >
+        <ListIcon />
+      </Button>
+    </>
+  )
   return (
     <>
-      <div
-        data-place="apps#Search"
-        className="-mt-4 mb-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
-      >
+      <AppsHead tools={tools} />
+      <div data-place="apps#Search" className="-mt-5 mb-9 flex min-w-0 flex-col gap-3">
         <Chips group={group} />
-        <span className="flex items-center gap-1.5 @max-[40rem]/page:w-full">
-          <span className="relative w-52 @max-[40rem]/page:flex-1">
-            <SearchIcon
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              type="search"
-              className="h-8 rounded-full bg-raised pl-9 shadow-none"
-              placeholder="Find an app"
-              aria-label="Find an app"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="size-8 aria-pressed:bg-raised aria-pressed:text-foreground"
-            aria-label="Pictures"
-            title="Pictures"
-            aria-pressed={view === 'grid'}
-            onClick={() => setView('grid')}
-          >
-            <LayoutGridIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="size-8 aria-pressed:bg-raised aria-pressed:text-foreground"
-            aria-label="List"
-            title="List"
-            aria-pressed={view === 'list'}
-            onClick={() => setView('list')}
-          >
-            <ListIcon />
-          </Button>
-        </span>
+        <span className="hidden items-center gap-1.5 @max-[52rem]/page:flex">{tools}</span>
       </div>
       {parts.length > 0 ? (
         <div className="flex flex-col gap-11">{parts}</div>
@@ -308,14 +315,6 @@ export function AppsPage({
   )
 }
 
-function Counted({ label, n }: { label: string; n: number }) {
-  return (
-    <>
-      {label} <span className="ml-1 font-normal text-body text-muted-foreground">{n}</span>
-    </>
-  )
-}
-
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 const siteSays = (e: ExternalApp): Says =>
@@ -328,22 +327,31 @@ const siteSays = (e: ExternalApp): Says =>
         : { dot: null, says: 'Site' }
 
 const CHIP =
-  'inline-flex h-8 flex-none items-center rounded-full bg-raised px-3.5 font-semibold text-foreground text-ui no-underline hover:bg-lifted hover:no-underline max-rail:h-9'
+  'inline-flex h-8 flex-none items-center rounded-full bg-raised px-3.5 font-semibold text-foreground text-ui no-underline transition-colors duration-[120ms] hover:bg-lifted hover:no-underline active:bg-press max-rail:h-10'
 
 /** All, or one group: an address each. On a phone they scroll. */
 export function Chips({ group }: { group: GroupId | null }) {
   const modules = useModules()
   const all = [{ id: null, label: 'All' }, ...groupsOf(modules)]
+  const nav = useRef<HTMLElement>(null)
+  const edges = useEdges(nav, `[data-tab="${group ?? 'apps'}"]`)
   return (
     <nav
+      ref={nav}
+      onScroll={edges.onScroll}
       aria-label="Which apps"
-      className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] max-rail:-mx-5 max-rail:px-5 [&::-webkit-scrollbar]:hidden"
+      className={cn(
+        'relative -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] max-rail:-mx-5 max-rail:px-5 [&::-webkit-scrollbar]:hidden',
+        edges.className,
+      )}
     >
       {all.map((g) => (
         <Link
           key={g.label}
           to="/apps"
-          search={g.id === null ? {} : { tab: g.id }}
+          // The chosen one pressed again is All again.
+          search={g.id === null || g.id === group ? {} : { tab: g.id }}
+          replace
           activeProps={{}}
           data-tab={g.id ?? 'apps'}
           aria-current={g.id === group ? 'page' : undefined}

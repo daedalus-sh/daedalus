@@ -9,17 +9,35 @@ export function needWords(n: CatalogNeed): string {
   return n.by !== null && n.by !== n.target ? `${what}, from ${n.by}` : what
 }
 
-/** Its name, without the word every one of its kind ends in. */
-export const nameOf = ({ entry }: Shelf) =>
-  entry.form === 'connector' ? entry.name.replace(/ MCP$/, '') : entry.name
+/** What it is, for what has no page of its own among the services. */
+const LINES: Record<string, string> = {
+  tv: 'Jellyfin and what fills it',
+  myspeed: 'Measures your internet',
+  shotter: 'Takes pictures of pages',
+  yazio: 'What you ate',
+  hevy: 'Your workouts',
+  grafana: 'Charts and logs',
+  'app-db': 'What your apps keep',
+}
+
+const bare = (id: string) => id.replace(/-(mcp|ro)\b/g, '')
+
+/** The service it is, or the one it lets Claude use. */
+function serviceOf({ id, entry }: Shelf) {
+  const base = entry.form === 'connector' ? bare(id) : id
+  const of = SERVICES.filter((s) => s.module === base || s.id === base)
+  return of.length === 1 ? of[0] : undefined
+}
+
+/** Its name, the one it has everywhere else. */
+export const nameOf = (s: Shelf): string => serviceOf(s)?.name ?? s.entry.name.replace(/ MCP$/, '')
 
 /** What it is, where someone wrote it down. */
-export function lineOf({ id, entry }: Shelf): string {
-  if (entry.form === 'connector') return 'Lets Claude use it'
+export function lineOf(s: Shelf): string {
+  const { id, entry } = s
   if (entry.form === 'package')
     return `${String(entry.parts.length)} ${entry.parts.length === 1 ? 'thing' : 'things'} together`
-  const of = SERVICES.filter((s) => s.module === id)
-  return of.length === 1 ? (of[0]?.line ?? '') : ''
+  return serviceOf(s)?.line ?? LINES[bare(id)] ?? ''
 }
 
 /** What its tile says in place of its line, when there is something to know first. */

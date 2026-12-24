@@ -2,6 +2,7 @@ import { cn } from '../lib/cn'
 import { SVC_HEAD, SVC_LOGO } from './service-head'
 import { TABLE } from './table'
 import { BOARD, BOARD_BODY, BOARD_GRID, BOARD_HEAD, BOARD_TITLE, STAT, STAT_STRIP } from './viz'
+import { across } from './viz/across'
 
 // Placeholders for content that has not arrived yet.
 //
@@ -126,7 +127,7 @@ export function BoardsSkeleton({ spans = [8, 4, 6, 6] }: { spans?: readonly numb
 /** The strip of live readings at the top of an app detail tab. */
 export function StripSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className={STAT_STRIP}>
+    <div className={cn(STAT_STRIP, across(count, 'page'))}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className={STAT}>
           {/* Each bar in a slot the height of the line box it stands in for

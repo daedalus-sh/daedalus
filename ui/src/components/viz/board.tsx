@@ -6,11 +6,12 @@ import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { EXPLAIN_FOLDED, ExplainToggle } from '../explain'
 import { useIn } from '../service/parts'
+import { across } from './across'
 
 /** The page's sections side by side. Twelve columns of the page's own column (`@container/page`), not
     of the window: a folded bar gives the same page more room. */
 export const BOARD_GRID =
-  'grid grid-cols-12 gap-x-6 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
+  'grid grid-cols-12 empty:hidden gap-x-6 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
 
 /** A section's cell in `BOARD_GRID`: its span, then half or all, then all. */
 export const BOARD = cn(
@@ -75,7 +76,7 @@ export function Section({
         )}
         {note !== undefined && (
           <div className="basis-full text-subdued text-ui">
-            <div className="max-w-[44rem]">{note}</div>
+            <div className="max-w-[44rem] text-pretty">{note}</div>
           </div>
         )}
       </header>
@@ -127,7 +128,7 @@ export function BoardGrid({ children }: { children: ReactNode }) {
  */
 export function Measures({ items }: { items: { k: string; v: ReactNode; tone?: Tone }[] }) {
   return (
-    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-5">
+    <dl className={cn('m-0 grid gap-x-6 gap-y-5', across(items.length, 'board'))}>
       {items.map((m) => (
         <div
           key={m.k}
@@ -164,7 +165,7 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
         {rows.map((r) => (
           <div key={r.k} className={cn(FACT, 'flex-nowrap')}>
             <dt className="max-w-[62%] flex-none text-muted-foreground text-ui">{r.k}</dt>
-            <dd className="m-0 ml-auto min-w-0 text-balance text-right text-ui tabular-nums [overflow-wrap:anywhere]">
+            <dd className="m-0 ml-auto min-w-0 text-balance text-right text-ui tabular-nums [overflow-wrap:anywhere] [&>.font-mono]:leading-none [&>code]:leading-none">
               {r.v}
             </dd>
           </div>
@@ -173,7 +174,7 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
     )
   }
   return (
-    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-3.5">
+    <dl className={cn('m-0 grid gap-x-6 gap-y-3.5', across(rows.length, 'board'))}>
       {rows.map((r) => (
         <div key={r.k} className="flex min-w-0 flex-col">
           <dt className="text-note text-muted-foreground">{r.k}</dt>

@@ -1,7 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { type CompareRow, latestRow } from '../../../components/service-head'
 import { TableSection as HouseTableSection } from '../../../components/table-section'
-import { cn } from '../../../lib/cn'
 import type { VersionGap } from '../../../lib/dashboard/github'
 
 export {
@@ -73,28 +72,21 @@ export const REJECTED =
   'm-0 rounded-2xl bg-raised px-4.5 py-3.5 text-ui text-subdued [&_b]:font-semibold [&_b]:text-warning-ink [&_b]:tabular-nums'
 
 /* ── a table with a heading ────────────────────────────────────────────────
-   The house TableSection (components/table-section.tsx), with the two things
-   these pages add: the air a section keeps from the boards around it on the
-   board grid, and a `foot` slot so the prose under a table (FOOT folds behind
-   the title's ⓘ, CAPTION stays) is written beside its title rather than after
-   a long table body. */
+   The house TableSection (components/table-section.tsx) with a `foot` slot, so the
+   prose under a table is written beside its title rather than after a long body. */
 
 export function TableSection({
   foot,
   children,
-  className,
   ...rest
 }: ComponentProps<typeof HouseTableSection> & { foot?: ReactNode }) {
   return (
-    <HouseTableSection {...rest} className={cn(SECTION_AIR, className)}>
+    <HouseTableSection {...rest}>
       {children}
       {foot}
     </HouseTableSection>
   )
 }
-
-/** Between a section and the boards around it: 24px, the grid gap included. */
-const SECTION_AIR = 'my-2 first:mt-0 last:mb-0'
 
 /** A phone-only second line in a table's first cell: what its hidden columns held. */
 export const PHONE_SUB =

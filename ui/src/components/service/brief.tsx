@@ -7,15 +7,16 @@ import { sayOf } from '../../lib/log-lines'
 import type { LogSource } from '../../lib/log-source'
 import { type ModuleWeb, webPublicAfter } from '../../lib/module-switch'
 import type { Service } from '../../lib/services'
+import { numberOf, shortOf } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
 import { useLines } from '../log/read'
 import { useNow } from '../poll'
 import { serviceTo } from '../shell/open'
-import { Chip, Dot, type DotState, Spark } from '../viz'
-import { owned, useLong, versionsOf } from './changed'
-import { DETAIL_ROW, Detail, DetailRow, Details } from './detail'
+import { Chip, Dot, type DotState } from '../viz'
+import { ownPart, useLong, versionsOf } from './changed'
+import { DETAIL_ROW, Detail, DetailRow, Details, Reading } from './detail'
 import { type Asked, useHealth } from './health'
 
 /** The end of a service's first page: a few lines of each of its other pages, and the way to them. */
@@ -32,7 +33,7 @@ export function Brief({
   s: Service
   owner: Owner
   asked: Asked
-  state: { dot: DotState; says: string } | null
+  state: { dot: DotState; says: string } | null | undefined
   runs: readonly Run[] | null
   copies: ServiceCopies | null
   web: readonly ModuleWeb[]
@@ -40,7 +41,7 @@ export function Brief({
 }) {
   const logs = s.logs ?? runs?.find((r) => r.container !== null && r.logs !== null)?.logs ?? null
   return (
-    <div className="mt-11">
+    <div className="mt-11 [header+&]:mt-0 [header+div:empty+&]:mt-0">
       <Details>
         <Changed s={s} owner={owner} containers={asked.containers} updates={updates} />
         <How s={s} asked={asked} state={state} copies={copies} />
@@ -80,7 +81,7 @@ function Changed({
   const { value, failed } = useLong()
   const now = useNow(false) ?? Date.now()
   const versions = updates === null ? [] : versionsOf(updates, containers).slice(0, 3)
-  const past = value?.events.filter((e) => owned(e, owner, s.runs ?? null)).slice(0, 2)
+  const past = value?.events.flatMap((e) => ownPart(e, owner, s.runs ?? null) ?? []).slice(0, 2)
   if (updates !== null && versions.length === 0 && past?.length === 0) return null
   const to = serviceTo(s.id, 'changed')
   return (
@@ -99,9 +100,11 @@ function Changed({
             activeProps={{}}
             className={`${DETAIL_ROW} text-foreground no-underline hover:underline`}
           >
-            <span className="flex min-w-0 items-center gap-2.5">
+            <span className="flex min-w-0 items-center gap-2.5 max-rail:flex-wrap max-rail:gap-y-0">
               <b className="truncate font-semibold tabular-nums">
-                {onBase ? `Built on ${base} ${r.tag}` : (r.running.version ?? r.tag ?? 'No number')}
+                {onBase
+                  ? `Built on ${base} ${numberOf(r.tag ?? '')}`
+                  : shortOf(r.running.version ?? r.tag ?? 'No number')}
               </b>
               {!onBase && (
                 <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
@@ -114,7 +117,7 @@ function Changed({
               {newer
                 ? next == null
                   ? 'A newer one is ready'
-                  : `${next} is ready`
+                  : `${shortOf(next)} is ready`
                 : r.verdict === 'current'
                   ? 'The newest'
                   : ''}
@@ -139,16 +142,18 @@ function How({
 }: {
   s: Service
   asked: Asked
-  state: { dot: DotState; says: string } | null
+  state: { dot: DotState; says: string } | null | undefined
   copies: ServiceCopies | null
 }) {
   const { value } = useHealth(asked)
   const line = (k: 'answers' | 'memory') => (value?.hours[k] ?? []).filter((n) => n !== null)
   const answers = line('answers')
   const memory = line('memory')
+  // What nothing measures has nothing to say here; its Health has the rest.
+  if (state == null && copies === null && answers.length === 0 && memory.length === 0) return null
   return (
     <Detail title="Health" to={serviceTo(s.id, 'health')} all="All of it">
-      {state !== null && (
+      {state != null && (
         <DetailRow
           k={
             <span className="inline-flex items-center gap-2.5">
@@ -162,7 +167,11 @@ function How({
       )}
       {copies !== null && (
         <DetailRow k="Last copy">
-          {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}
+          {copies.lastAt === null ? (
+            <span title={copies.says}>Not copied</span>
+          ) : (
+            <Ago at={copies.lastAt * 1000} />
+          )}
         </DetailRow>
       )}
       {answers.length > 0 && (
@@ -178,15 +187,6 @@ function How({
     </Detail>
   )
 }
-
-const Reading = ({ line, children }: { line: number[]; children: string }) => (
-  <span className="inline-flex items-center gap-3">
-    <span className="flex self-center">
-      <Spark values={line} tone="muted" width={120} height={20} />
-    </span>
-    {children}
-  </span>
-)
 
 const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' })
 

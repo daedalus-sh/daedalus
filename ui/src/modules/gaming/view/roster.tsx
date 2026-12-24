@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from 'react'
 import { DAY, LocalTime } from '../../../components/ago'
-import { SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
+import { SECTION_SPAN } from '../../../components/modules/parts'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
-import { FOOT, INPUT_MONO, MONO, NOTE } from '../../../components/tokens'
+import { EMPTY, FOOT, MONO, NOTE } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Switch } from '../../../components/ui/switch'
@@ -38,7 +38,7 @@ const HEAD_BLANK = cn(
   HEAD,
   'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
 )
-const INPUT = cn(INPUT_MONO, 'w-[13rem] max-w-full')
+const INPUT = 'w-[13rem] min-w-0 max-rail:flex-1'
 
 export function RosterBoard({
   rows,
@@ -52,10 +52,10 @@ export function RosterBoard({
     <TableSection
       title="Who gets in"
       className={SECTION_SPAN[12]}
-      aside={<>{allowed === 0 ? 'nobody' : `${String(allowed)} allowed`} · Java accounts</>}
+      aside={allowed === 0 ? 'Nobody yet' : `${String(allowed)} may join`}
     >
       {rows.length === 0 ? (
-        <p className={TABLE_NONE}>nobody is on the list, so the server turns every login away</p>
+        <p className={EMPTY}>Nobody is on the list, so the server turns everyone away.</p>
       ) : (
         <ul className={TABLE}>
           <li className={cn(GRID, TABLE_HEAD)}>
@@ -90,7 +90,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
   const skin = [r.model === 'slim' ? 'Slim arms' : r.model === 'classic' ? 'Classic arms' : null]
     .concat(r.cape ? ['cape'] : [])
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
   return (
     <li className={cn(GRID, TABLE_ROW, 'py-2.5', removing && 'opacity-60')}>
       <div className="flex min-w-0 items-center gap-3">
@@ -104,13 +104,19 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn(CELL_NAME, removing && 'line-through')}>{r.name}</span>
-            {r.state === 'adding' && <Chip tone="info">joins on Apply</Chip>}
-            {removing && <Chip tone="warn">leaves on Apply</Chip>}
-            {r.opPending && <Chip tone="info">{r.op ? 'op on Apply' : 'not op on Apply'}</Chip>}
+            {r.state === 'adding' && <Chip tone="info">Joins at the next change</Chip>}
+            {removing && <Chip tone="warn">Leaves at the next change</Chip>}
+            {r.opPending && (
+              <Chip tone="info">
+                {r.op ? 'Runs it at the next change' : 'No longer runs it at the next change'}
+              </Chip>
+            )}
           </div>
-          <p className="m-0 flex flex-wrap gap-x-2.5 text-note text-muted-foreground">
-            <span className="font-mono text-axis [overflow-wrap:anywhere]">{r.uuid}</span>
-            {r.renamed !== null && <span>now {r.renamed} on Mojang</span>}
+          <p className="m-0 flex min-w-0 gap-x-2.5 text-note text-muted-foreground">
+            <span className="truncate font-mono text-axis leading-5" title={r.uuid}>
+              {r.uuid}
+            </span>
+            {r.renamed !== null && <span className="flex-none">Now {r.renamed} on Mojang</span>}
           </p>
           {/* The columns that step away on a phone, said here so nothing is lost. */}
           <p className="m-0 hidden text-note text-muted-foreground @max-[44rem]/table:block">
@@ -118,10 +124,10 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
               missing
             ) : (
               <>
-                last joined <LocalTime at={r.lastSeen} opts={DAY} />
+                Last joined <LocalTime at={r.lastSeen} opts={DAY} />
               </>
             )}
-            {skin === '' ? '' : ` · ${skin}`}
+            {skin === '' ? '' : `, ${skin.toLowerCase()}`}
           </p>
           {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}
         </div>
@@ -201,7 +207,7 @@ function AddPlayer() {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2.5">
+    <form onSubmit={submit} className="flex items-center gap-2.5 max-rail:flex-wrap">
       <Input
         className={INPUT}
         value={name}

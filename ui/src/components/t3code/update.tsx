@@ -43,7 +43,7 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
       span={12}
       aside={
         <span className={NOTE}>
-          Set to <span className={MONO}>{f.data.installed ?? '?'}</span> · Running{' '}
+          Set to <span className={MONO}>{f.data.installed ?? '?'}</span>, running{' '}
           <span className={MONO}>{f.running ?? '?'}</span>
         </span>
       }

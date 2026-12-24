@@ -8,6 +8,7 @@ import { useCut } from '../cut'
 import { Face, Row, Rows } from '../home/rows'
 import { PageState, SidePanel } from '../parts'
 import { useAddress } from '../server/addresses'
+import { EMPTY } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
@@ -149,9 +150,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
         }
       >
         <div>
-          {exits.length === 0 && (
-            <p className="m-0 text-muted-foreground text-ui">Nothing goes out through a VPN.</p>
-          )}
+          {exits.length === 0 && <p className={EMPTY}>Nothing goes out through a VPN.</p>}
           <Rows label="VPNs">
             {exits.map((id) => {
               const e = net.exits[id]
@@ -252,9 +251,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
 
       <Section title="Through a proxy">
         <div>
-          {proxies.length === 0 && (
-            <p className="m-0 text-muted-foreground text-ui">No service here may use one.</p>
-          )}
+          {proxies.length === 0 && <p className={EMPTY}>No service here may use one.</p>}
           <Rows label="Through a proxy">
             {proxies.map(([id, p]) => {
               const drafted = pick(desired.overrides, 'proxies', id)

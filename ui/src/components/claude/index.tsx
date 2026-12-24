@@ -113,7 +113,7 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       logo="/icon-claude.svg"
       name="Claude Code"
       version={facts.remote.version ?? facts.cli.version}
-      versionNote={facts.remote.version === null ? 'Installed' : 'Running now'}
+      versionNote={facts.remote.version === null ? 'installed' : 'running now'}
       verdict={{ label: verdict.label, tone: verdict.tone }}
       compare={[
         {
@@ -137,10 +137,8 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       ]}
       lede={
         <>
-          The always-on Remote Control server, which the controller runs as the operator's{' '}
-          <span className={MONO}>daedalus-claude-rc</span> unit. A session on this box can be
-          started from claude.ai/code or a phone at any time. It has no health endpoint of its own,
-          so every number here is the controller's report or the server's log.
+          Always on, so a session on this server can be started from claude.ai/code or a phone at
+          any time.
         </>
       }
       state={
@@ -269,7 +267,7 @@ function RemoteControlLogs() {
           source: { unit: 'claude-mcp-json.service' },
           label: 'MCP config',
           role: 'what writes the sessions’ .mcp.json',
-          note: 'Renders the MCP servers every session on the box starts with: the operator’s encrypted file, plus the gateway servers stacks declare, each with a key minted on the box. A server missing from a new session is usually this unit having failed, which leaves the previous file in place.',
+          note: 'Renders the MCP servers every session on the server starts with: your encrypted file, plus the gateway servers modules declare, each with a key made here. A server missing from a new session is usually this unit having failed, which leaves the previous file in place.',
         },
       ]}
       foot={

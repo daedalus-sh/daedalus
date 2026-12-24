@@ -61,7 +61,7 @@ function Days({ first }: { first: Activity }) {
         value={as}
         onChange={setAs}
         options={[...TOLD]}
-        className="self-start"
+        className="-mt-5 -mb-2 self-start"
       />
       {days.size === 0 && <p className={EMPTY}>Nothing of this kind yet.</p>}
       {[...days].map(([d, list]) => (

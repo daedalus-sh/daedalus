@@ -19,10 +19,14 @@ import type { GameDetail } from './read'
 // match history's record, the game second by second when the agent kept it,
 // and what Riot sent, folded.
 
+/** Where it is narrow, a player's other figures stand under the name. */
+const ROOMY = '@max-[40rem]/game:hidden'
+const NARROW = '@min-[40rem]/game:hidden'
+
 export function GameView({ g }: { g: GameDetail }) {
   const board = g.board
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-raised p-4 ring-1 ring-hairline">
+    <div className="@container/game -mx-3 flex flex-col gap-3 rounded-lg bg-raised p-3">
       {board === null ? (
         <p className={CAPTION}>The client has not sent this game&apos;s record yet.</p>
       ) : (
@@ -31,7 +35,7 @@ export function GameView({ g }: { g: GameDetail }) {
         ))
       )}
       <Series g={g} />
-      <div className="flex flex-wrap gap-x-1">
+      <div className="-mx-2.5 flex flex-wrap gap-x-1">
         <JsonFold label="Match record" value={g.bodies.detail} />
         <JsonFold label="Timeline" value={g.bodies.timeline} />
         <JsonFold label="End-of-game stats" value={g.bodies.eog} />
@@ -52,23 +56,23 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
     <table className={TABLE}>
       <thead>
         <tr className={TABLE_HEAD}>
-          <th className="text-left">
-            <span className="inline-flex items-center gap-2">
+          <th className="py-1.5 text-left">
+            <span className="flex flex-wrap items-center gap-x-2">
               {first ? 'Your team' : 'Enemy team'}
               {t.win !== null && (
                 <Chip tone={t.win ? 'info' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
               )}
               <span className="font-normal normal-case">
-                {String(t.kills)} kills · {compact(t.gold)} gold
-                {objectives.length > 0 && ` · ${objectives.join(' · ')}`}
+                {String(t.kills)} kills, {compact(t.gold)} gold
+                {objectives.length > 0 && `, ${objectives.join(', ')}`}
               </span>
             </span>
           </th>
           <th className={NUM_CELL}>K / D / A</th>
-          <th className={NUM_CELL}>CS</th>
-          <th className={NUM_CELL}>Damage</th>
-          <th className={NUM_CELL}>Gold</th>
-          <th className="pl-5 text-left">Items</th>
+          <th className={cn(NUM_CELL, ROOMY)}>CS</th>
+          <th className={cn(NUM_CELL, ROOMY)}>Damage</th>
+          <th className={cn(NUM_CELL, ROOMY)}>Gold</th>
+          <th className={cn('pl-5 text-left', ROOMY)}>Items</th>
         </tr>
       </thead>
       <tbody>
@@ -87,19 +91,26 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
                 <span className="min-w-0">
                   <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                     {p.name.split('#')[0]}
-                    {p.me && <Chip tone="accent">you</Chip>}
+                    {p.me && <Chip tone="accent">You</Chip>}
                   </span>
-                  <span className={CELL_SUB}>{num(p.vision)} vision</span>
+                  <span className={cn(CELL_SUB, ROOMY)}>{num(p.vision)} vision</span>
+                  <span className={cn(CELL_SUB, NARROW, 'whitespace-normal text-balance')}>
+                    {num(p.cs)} CS, {compact(p.damage)} damage, {compact(p.gold)} gold,{' '}
+                    {num(p.vision)} vision
+                  </span>
+                  <span className={cn('mt-1 block', NARROW)}>
+                    <Items ids={p.items} patch={patch} />
+                  </span>
                 </span>
               </span>
             </td>
             <td className={NUM_CELL}>
               <KdaCell k={p.kills} d={p.deaths} a={p.assists} />
             </td>
-            <td className={NUM_CELL}>{num(p.cs)}</td>
-            <td className={NUM_CELL}>{compact(p.damage)}</td>
-            <td className={NUM_CELL}>{compact(p.gold)}</td>
-            <td className="pl-5">
+            <td className={cn(NUM_CELL, ROOMY)}>{num(p.cs)}</td>
+            <td className={cn(NUM_CELL, ROOMY)}>{compact(p.damage)}</td>
+            <td className={cn(NUM_CELL, ROOMY)}>{compact(p.gold)}</td>
+            <td className={cn('pl-5', ROOMY)}>
               <Items ids={p.items} patch={patch} />
             </td>
           </tr>
@@ -124,6 +135,7 @@ function Series({ g }: { g: GameDetail }) {
       (theirs === undefined ? 0 : (p.teams[theirs]?.itemGold ?? 0)),
   )
   const finalLead = lead.at(-1) ?? 0
+  const said = (v: number, i: number) => `${duration(Math.floor(series[i]?.t ?? 0))}: ${num(v)}`
   return (
     <div className="flex flex-col gap-1">
       <Measures
@@ -145,6 +157,7 @@ function Series({ g }: { g: GameDetail }) {
             values={series.map((p) => (ours === undefined ? 0 : (p.teams[ours]?.itemGold ?? 0)))}
             tone="ok"
             height={70}
+            say={said}
           />
         </div>
         <div>
@@ -155,15 +168,16 @@ function Series({ g }: { g: GameDetail }) {
             )}
             tone="warn"
             height={70}
+            say={said}
           />
         </div>
         <div>
           <p className={SUB}>Your CS</p>
-          <Trend values={series.map((p) => p.me.cs ?? 0)} tone="accent" height={70} />
+          <Trend values={series.map((p) => p.me.cs ?? 0)} tone="accent" height={70} say={said} />
         </div>
         <div>
           <p className={SUB}>Your unspent gold</p>
-          <Trend values={series.map((p) => p.me.gold ?? 0)} height={70} />
+          <Trend values={series.map((p) => p.me.gold ?? 0)} height={70} say={said} />
         </div>
       </div>
     </div>

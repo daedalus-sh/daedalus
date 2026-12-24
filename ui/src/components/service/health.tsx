@@ -8,13 +8,14 @@ import type {
   ServiceCopies,
 } from '../../host/controller/generated'
 import { bytes } from '../../lib/format'
-import { dayOf } from '../../lib/home'
+import { dayOf, timeOf } from '../../lib/home'
 import { fetchCopies, fetchHealth, fetchRuns } from '../../server/runs'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
 import { type Live, live } from '../live'
 import { useNow } from '../poll'
 import { type Day, Days, Dot, type DotState, FACT, Section, Trend } from '../viz'
+import { Count } from '../viz/stats'
 import { PartOf } from './parts'
 
 /** Everything that runs, and when each was copied: shared by all who ask. */
@@ -116,7 +117,11 @@ export function Health({
         <dl className="m-0">
           {copies !== null && (
             <Fact k="Last copy">
-              {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}
+              {copies.lastAt === null ? (
+                <span title={copies.says}>Not copied</span>
+              ) : (
+                <Ago at={copies.lastAt * 1000} />
+              )}
             </Fact>
           )}
           {runs !== null && runs.length > 0 && (
@@ -149,7 +154,7 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 /* ── a day of figures ─────────────────────────────────────────────────── */
 
 const few = (n: number) =>
-  n >= 10 || n === 0 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toFixed(2)
+  n >= 10 || n === 0 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n < 0.01 ? 'under 0.01' : n.toFixed(2)
 const CHARTS = [
   { key: 'answers', title: 'Answers in', say: (n: number) => `${few(n)} ms` },
   { key: 'requests', title: 'Requests', say: (n: number) => `${few(n)} a minute` },
@@ -165,9 +170,11 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
       <div aria-hidden="true" className="h-[132px] rounded-xl bg-raised" />
     )
   const shown = CHARTS.flatMap((c) => {
-    const line = (value.hours[c.key] ?? []).filter((n) => n !== null)
-    return line.length > 1 ? [{ ...c, line }] : []
+    const all = value.hours[c.key] ?? []
+    const read = all.flatMap((n, i) => (n === null ? [] : [{ n, ago: 1 - i / (all.length - 1) }]))
+    return read.length > 1 ? [{ ...c, read, line: read.map((r) => r.n) }] : []
   })
+  const now = Date.now() / 1000
   if (shown.length === 0) return null
   return (
     <div className="grid grid-cols-2 gap-x-10 gap-y-9 @max-[40rem]/page:grid-cols-1">
@@ -181,10 +188,13 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
               </span>
             </h2>
             <span className="text-muted-foreground text-note tabular-nums">
-              Most: {c.say(Math.max(...c.line))}
+              Peak {c.say(Math.max(...c.line))}
             </span>
           </header>
-          <Trend values={c.line} />
+          <Trend
+            values={c.line}
+            say={(n, i) => `${timeOf(now - (c.read[i]?.ago ?? 0) * 86_400)}: ${c.say(n)}`}
+          />
           <p className="mt-1.5 mb-0 flex justify-between text-muted-foreground text-note">
             <span>24 hours ago</span>
             <span>Now</span>
@@ -197,11 +207,26 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
 
 /* ── its copies, its parts ────────────────────────────────────────────── */
 
+/** Where a copy is, by its path, is in the row's tip. */
+const plain = (says: string) =>
+  says
+    .replace(/`/g, '')
+    .replace(/ in [\w-]+\/\S+/, '')
+    .replace(/\.$/, '')
+
 const KEEPS: Record<Place['what'], string> = {
   files: 'Its files',
   library: 'Its library',
   database: 'Its database',
   objects: 'Its uploads',
+}
+
+/** Two of a kind are told apart by their folder. */
+const keeps = (p: Place, all: readonly Place[]) => {
+  const folder = p.paths[0]?.split('/').at(-1)
+  return folder === undefined || all.filter((x) => x.what === p.what).length < 2
+    ? KEEPS[p.what]
+    : `${KEEPS[p.what]}, ${folder}`
 }
 
 function Copies({ places }: { places: readonly Place[] }) {
@@ -214,8 +239,8 @@ function Copies({ places }: { places: readonly Place[] }) {
             className={FACT}
             title={[...p.paths, p.dataset, p.mirror].filter((x) => x !== null).join('\n')}
           >
-            <dt>{KEEPS[p.what]}</dt>
-            <dd className="m-0 text-muted-foreground">{p.says}</dd>
+            <dt>{keeps(p, places)}</dt>
+            <dd className="m-0 text-muted-foreground">{plain(p.says)}</dd>
           </div>
         ))}
       </dl>
@@ -249,10 +274,8 @@ export function MadeOf({ runs }: { runs: readonly Run[] | null }) {
       id="everything"
       title={
         <>
-          Parts and logs{' '}
-          {runs !== null && (
-            <span className="font-normal text-muted-foreground">{String(runs.length)}</span>
-          )}
+          Parts and logs
+          {runs !== null && <Count n={runs.length} />}
         </>
       }
     >
@@ -275,21 +298,28 @@ function PartRow({ r }: { r: Run }) {
   const inner = (
     <>
       <Dot state={dot} />
-      <span className="min-w-0 flex-1 truncate font-mono text-ui">
-        {r.container ?? r.id.replace(/\.(service|timer)$/, '')}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-ui">
+          {r.container ?? r.id.replace(/\.(service|timer)$/, '')}
+        </span>
+        {r.says !== '' && r.container === null && (
+          <span className="block truncate text-muted-foreground text-note" title={r.says}>
+            {plain(r.says)}
+          </span>
+        )}
       </span>
       <span className="flex-none text-muted-foreground text-ui">
-        {r.says === '' ? word : r.says}
+        {word}
         {at !== null && (
           <span className="max-rail:hidden">
-            {', '}
+            {r.state === 'running' ? ', started ' : ', '}
             <Ago at={at * 1000} />
           </span>
         )}
       </span>
     </>
   )
-  const ROW = 'flex min-h-11 items-center gap-3 text-foreground no-underline'
+  const ROW = 'flex min-h-11 items-center gap-3 py-1.5 text-foreground no-underline'
   return (
     <li className="border-border border-t first:border-t-0">
       {r.logs === null ? (

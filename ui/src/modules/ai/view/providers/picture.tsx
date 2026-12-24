@@ -66,7 +66,7 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
         <svg
           viewBox={`0 0 100 ${String(height)}`}
           preserveAspectRatio="none"
-          className="h-full w-full fill-none"
+          className="h-full w-full select-none fill-none"
           aria-hidden="true"
         >
           {at.flatMap(({ a, first, mid }) =>
@@ -137,7 +137,8 @@ function JobLine({ job: j, awake }: { job: Job; awake: boolean }) {
         <span className="block truncate text-note text-muted-foreground">{j.model}</span>
       </span>
       <span className="flex-none text-note text-muted-foreground tabular-nums">
-        {awake ? j.asked !== null && num(j.asked) : 'No answer'}
+        {/* Its computer says why there is none. */}
+        {awake && j.asked !== null && num(j.asked)}
       </span>
     </div>
   )

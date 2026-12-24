@@ -42,7 +42,9 @@ export function Slider({
       <div className="min-w-0 text-body font-semibold">
         {label}
         {hint !== undefined && (
-          <small className="block text-ui font-normal text-muted-foreground">{hint}</small>
+          <small className="block text-balance text-ui font-normal text-muted-foreground">
+            {hint}
+          </small>
         )}
       </div>
       <input
@@ -103,11 +105,16 @@ export function Toggle({
     >
       <span className="min-w-0 flex-1 text-body font-semibold">
         {label}
-        {hint && <small className="block text-ui font-normal text-muted-foreground">{hint}</small>}
+        {hint && (
+          <small className="block text-balance text-ui font-normal text-muted-foreground">
+            {hint}
+          </small>
+        )}
       </span>
       <Switch
         id={id}
         className="disabled:opacity-100"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}

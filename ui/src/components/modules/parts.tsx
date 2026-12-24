@@ -21,9 +21,6 @@ export const SECTION_SPAN = {
 /** A numeric column: right-aligned, tabular, never broken. Header and cell both wear it. */
 export const NUM_CELL = 'text-right tabular-nums whitespace-nowrap'
 
-/** One muted sentence where a table would be empty: no header row over nothing. */
-export const TABLE_NONE = 'm-0 py-1 text-ui text-muted-foreground'
-
 /**
  * A state that is the norm, said quietly: a muted word, no dot and no colour.
  * The exception (down, stopped, behind) is a `Chip` in its tone instead — the

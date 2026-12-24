@@ -21,27 +21,26 @@ function AppsRoute() {
   const group = isGroup(tab) ? tab : null
 
   return (
-    <>
-      <AppsHead />
-
-      <GuardedAwait resetKey="apps" slot="list" promise={list} fallback={<TilesSkeleton />}>
-        {([data, switches]) => <AppsPage group={group} list={data} switches={switches} />}
-      </GuardedAwait>
-    </>
+    <GuardedAwait resetKey="apps" slot="list" promise={list} fallback={<Before />}>
+      {([data, switches]) => <AppsPage group={group} list={data} switches={switches} />}
+    </GuardedAwait>
   )
 }
 
-/** The shape of the page before its apps are known. */
-function TilesSkeleton() {
+/** The page before its apps are known. */
+function Before() {
   return (
-    <div
-      aria-hidden="true"
-      className="grid grid-cols-4 gap-x-5 gap-y-3.5 pt-24 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2"
-    >
-      {Array.from({ length: 8 }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: they are all the same.
-        <span key={i} className="mb-11 aspect-16/10 rounded-xl bg-raised" />
-      ))}
-    </div>
+    <>
+      <AppsHead />
+      <div
+        aria-hidden="true"
+        className="mt-24 grid grid-cols-4 gap-x-5 gap-y-3.5 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2"
+      >
+        {Array.from({ length: 8 }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: they are all the same.
+          <span key={i} className="mb-11 aspect-16/10 rounded-xl bg-raised" />
+        ))}
+      </div>
+    </>
   )
 }

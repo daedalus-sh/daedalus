@@ -157,7 +157,7 @@ export function MapBoard({ game }: { game: AoeGame }) {
     <Board
       title="Map"
       span={6}
-      aside={`${String(width)} × ${String(height)} · ${String(sites.length)} buildings placed`}
+      aside={`${String(width)} × ${String(height)}, ${String(sites.length)} buildings placed`}
     >
       <canvas ref={ref} className="block h-auto w-full rounded-lg bg-black ring-1 ring-hairline" />
       <p className={FOOT}>

@@ -1,7 +1,7 @@
 import { ArrowDownToLine, RotateCw } from 'lucide-react'
 import type { Happened, Owner } from '../../host/controller/generated'
 import type { UpdateRow } from '../../lib/dashboard/update-rows'
-import { whatOf, whenOf } from '../../lib/home'
+import { whatOf, whenOf, whoSaid } from '../../lib/home'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { fetchActivity } from '../../server/runs'
 import { NoRows, Row, Rows } from '../home/rows'
@@ -9,6 +9,7 @@ import { ImageRow } from '../image-row'
 import { live } from '../live'
 import { useNow } from '../poll'
 import { TABLE } from '../table'
+import { EMPTY } from '../tokens'
 import { Section } from '../viz'
 
 /** The last two hundred things that happened: a service's own are picked from it. */
@@ -53,14 +54,21 @@ export function versionsOf(d: UpdatesData, containers: readonly string[]): Updat
 const rank = (name: string, containers: readonly string[]): number =>
   name.length + (containers.includes(name) ? 0 : 100) + (/netns|status/.test(name) ? 200 : 0)
 
-export const owned = (e: Happened, owner: Owner, containers: readonly string[] | null) =>
-  e.about.some(
+/** What of it is about this one: of an update of five, its own. Null when nothing is. */
+export function ownPart(
+  e: Happened,
+  owner: Owner,
+  containers: readonly string[] | null,
+): Happened | null {
+  const about = e.about.filter(
     (a) =>
       (a.owner?.kind === owner.kind &&
         a.owner.id === owner.id &&
         (containers === null || containers.some((c) => a.name.includes(c)))) ||
       containers?.includes(a.name),
   )
+  return about.length === 0 ? null : { ...e, about }
+}
 
 /** What happened to it: updates, restarts, settings. */
 export function Past({
@@ -73,13 +81,13 @@ export function Past({
 }) {
   const { value, failed } = useLong()
   const now = useNow(false) ?? Date.now()
-  const mine = value?.events.filter((e) => owned(e, owner, containers))
+  const mine = value?.events.flatMap((e) => ownPart(e, owner, containers) ?? [])
   return (
     <Section title="What happened">
       {mine === undefined ? (
         <NoRows failed={failed} />
       ) : mine.length === 0 ? (
-        <p className="m-0 text-muted-foreground">Nothing lately.</p>
+        <p className={EMPTY}>Nothing lately.</p>
       ) : (
         <Rows label="What happened">
           {mine.map((e) => {
@@ -91,8 +99,11 @@ export function Past({
                   <Icon className="size-4 flex-none text-muted-foreground" aria-hidden="true" />
                 }
                 name={whatOf(e)}
-                what={[e.about.map((a) => a.name).join(', '), e.who?.name]
-                  .filter((x) => x !== undefined && x !== '')
+                what={[
+                  e.about.map((a) => a.name).join(', '),
+                  e.who === null ? '' : whoSaid(e.who.name),
+                ]
+                  .filter((x) => x !== '')
                   .join(', by ')}
                 {...(e.why === null ? {} : { more: e.why })}
                 value={whenOf(e.at, now)}

@@ -5,7 +5,7 @@ import { bytes, num } from '../../lib/format'
 import { Face, Row } from '../home/rows'
 import { ImageRow } from '../image-row'
 import { PANEL_TITLE, PageState, PanelPart, PartRows } from '../parts'
-import { MONO } from '../tokens'
+import { EMPTY, MONO } from '../tokens'
 import { Dot, Facts } from '../viz'
 import { Deliveries, GithubSection, Reported } from './builder-github'
 import { AppsBuilt, BuildFigures, FailedBuilds } from './builder-history'
@@ -117,7 +117,7 @@ function Tools({ d }: { d: Builder }) {
           {facts === null ? (
             <p className="m-0 text-muted-foreground text-ui">The builder has not reported.</p>
           ) : facts.mise.length === 0 ? (
-            <p className="m-0 text-muted-foreground text-ui">No app keeps anything yet.</p>
+            <p className={EMPTY}>No app keeps anything yet.</p>
           ) : (
             <Facts
               list

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useState } from 'react'
+import { cn } from '../../lib/cn'
 import { hostnameError } from '../../lib/hostname'
 import {
   type ModuleSwitch,
@@ -17,25 +18,31 @@ import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
 
-/** One setting: its name and what it does at the left, its control beside it. */
+/** One setting: its name and what it does at the left, its control at the right. */
 export function Setting({
   name,
   help,
+  below,
   children,
 }: {
   name: ReactNode
   help?: ReactNode
+  /** Under both: a question, or why it could not be. */
+  below?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-10 gap-y-2.5 border-border border-t py-6 first:border-t-0 first:pt-0 max-rail:grid-cols-1">
-      <h2 className="m-0 font-semibold text-body">{name}</h2>
-      <div className="min-w-0">
-        {children}
-        {help !== undefined && (
-          <p className="mt-2.5 mb-0 max-w-[36rem] text-muted-foreground text-ui">{help}</p>
-        )}
+    <div className="border-border border-b py-2.5 last:border-b-0">
+      <div className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 max-rail:has-[input]:grid-cols-1 max-rail:has-[[role=radiogroup]]:grid-cols-1">
+        <div className="min-w-0">
+          <h2 className="m-0 font-semibold text-body">{name}</h2>
+          {help !== undefined && (
+            <p className="m-0 max-w-[34rem] text-balance text-muted-foreground text-ui">{help}</p>
+          )}
+        </div>
+        <div className="min-w-0">{children}</div>
       </div>
+      {below}
     </div>
   )
 }
@@ -56,22 +63,24 @@ export function ServiceForm({
   onMoved: () => void
 }) {
   return (
-    <>
+    <div className="-mt-2.5">
       <OnOff m={m} name={name} alone={alone} onMoved={onMoved} />
       {web.map((w) => (
         <Web key={w.name} id={m.id} w={w} only={web.length === 1} onMoved={onMoved} />
       ))}
-      <Setting name="Made of">
-        <p className="m-0 text-muted-foreground [overflow-wrap:anywhere]">
-          Module <span className={MONO}>{m.id}</span>
-          {m.containers.length > 0 && (
-            <>
-              , with <span className={MONO}>{m.containers.join(', ')}</span>
-            </>
-          )}
-        </p>
+      <Setting
+        name="Made of"
+        help={
+          m.containers.length > 0 && (
+            <span className={cn(MONO, 'text-pretty')}>{m.containers.join(', ')}</span>
+          )
+        }
+      >
+        <span className={cn(MONO, 'text-muted-foreground')} title="The name it has in the setup">
+          {m.id}
+        </span>
       </Setting>
-    </>
+    </div>
   )
 }
 
@@ -102,6 +111,29 @@ function OnOff({
   return (
     <Setting
       name="On"
+      below={
+        <>
+          {asking && (
+            <div className="mt-3 mb-1.5 rounded-2xl bg-raised p-4.5">
+              <p className="m-0">
+                {m.hostnames.length > 0
+                  ? `${m.hostnames.join(', ')} will stop answering. `
+                  : 'It will stop. '}
+                Its data stays, and you can switch it on again.
+              </p>
+              <div className="mt-3.5 flex gap-2">
+                <Button type="button" onClick={() => move(false)}>
+                  Switch off
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+                  Keep it on
+                </Button>
+              </div>
+            </div>
+          )}
+          <Refused says={error} />
+        </>
+      }
       help={
         m.structural
           ? `Always on: ${structuralWhy(m)}.`
@@ -112,34 +144,12 @@ function OnOff({
               : `Off stops it with everything it comes with: ${m.containers.join(', ')}. The data stays.`
       }
     >
-      <span className="flex items-center gap-3">
-        <Switch
-          aria-label={`${name} on`}
-          checked={on}
-          disabled={busy || m.structural}
-          onCheckedChange={(v) => (v ? move(true) : setAsking(true))}
-        />
-        {on ? 'On' : 'Off'}
-      </span>
-      {asking && (
-        <div className="mt-4 rounded-2xl bg-raised p-4.5">
-          <p className="m-0">
-            {m.hostnames.length > 0
-              ? `${m.hostnames.join(', ')} will stop answering. `
-              : 'It will stop. '}
-            Its data stays, and you can switch it on again.
-          </p>
-          <div className="mt-3.5 flex gap-2">
-            <Button type="button" onClick={() => move(false)}>
-              Switch off
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-              Keep it on
-            </Button>
-          </div>
-        </div>
-      )}
-      <Refused says={error} />
+      <Switch
+        aria-label={`${name} on`}
+        checked={on}
+        disabled={busy || m.structural}
+        onCheckedChange={(v) => (v ? move(true) : setAsking(true))}
+      />
     </Setting>
   )
 }
@@ -190,6 +200,7 @@ function Web({
     <>
       <Setting
         name={<label htmlFor={input}>{`Address${of}`}</label>}
+        below={<Refused says={wrong} />}
         help={
           after !== w.label
             ? `Now ${w.hostname}. It moves when you apply.`
@@ -214,10 +225,25 @@ function Web({
           />
           <span className="min-w-0 truncate text-muted-foreground">.{site.baseDomain}</span>
         </span>
-        <Refused says={wrong} />
       </Setting>
       <Setting
         name={`Who can open it${of}`}
+        below={
+          <>
+            {moved && (
+              <Button
+                type="button"
+                variant="link"
+                className="mt-1 font-normal"
+                disabled={busy}
+                onClick={() => write({ label: null, public: null })}
+              >
+                Back to how it came
+              </Button>
+            )}
+            <Refused says={error} />
+          </>
+        }
         help={
           open === 'home'
             ? 'Only on your own network, or on a computer connected to it.'
@@ -234,18 +260,6 @@ function Web({
             write({ public: v === 'all' })
           }}
         />
-        {moved && (
-          <Button
-            type="button"
-            variant="link"
-            className="mt-3 block font-normal"
-            disabled={busy}
-            onClick={() => write({ label: null, public: null })}
-          >
-            Back to how it came
-          </Button>
-        )}
-        <Refused says={error} />
       </Setting>
     </>
   )
@@ -253,7 +267,7 @@ function Web({
 
 function Refused({ says }: { says: string | null }) {
   return says === null ? null : (
-    <p className="mt-2.5 mb-0 text-danger-ink text-ui" role="alert">
+    <p className="mt-1.5 mb-0 text-danger-ink text-ui" role="alert">
       {says}
     </p>
   )

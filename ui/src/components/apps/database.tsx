@@ -58,18 +58,17 @@ export function Database({
         />
         <Stat
           label="Cache hit"
-          value={data.cacheHitPct === null ? DASH : data.cacheHitPct.toFixed(1)}
-          unit="%"
+          value={data.cacheHitPct === null ? DASH : `${tidy(data.cacheHitPct)}%`}
           // An idle database reads nothing, so there is no ratio to report —
           // a different statement from "0% of reads were cached".
           sub={data.cacheHitPct === null ? 'No reads in 10 minutes' : 'Read from memory'}
         />
         <Stat
           label="Transactions"
-          value={data.commitsPerSec === null ? DASH : data.commitsPerSec.toFixed(2)}
-          unit="/s"
+          value={data.commitsPerSec === null ? DASH : tidy(data.commitsPerSec)}
+          unit="a second"
           tone={data.rollbackPct !== null && data.rollbackPct > 5 ? 'bad' : undefined}
-          sub={data.rollbackPct === null ? 'Idle' : `${data.rollbackPct.toFixed(1)}% undone`}
+          sub={data.rollbackPct === null ? 'Idle' : `${tidy(data.rollbackPct)}% undone`}
           title={
             data.rollbackPct !== null && data.rollbackPct > 5
               ? 'A high rollback share means the app is erroring, not the database.'
@@ -126,7 +125,7 @@ export function Database({
           <p className={CAPTION}>The average of the last 10 minutes.</p>
         </Board>
 
-        <Board title="Beside the others" span={4}>
+        <Board title="Beside the others" span={12}>
           <BarList
             items={data.cluster.map((c) => ({
               label: c.label,
@@ -145,10 +144,7 @@ export function Database({
   )
 }
 
-function fmtRate(v: number | null): string {
-  return v === null
-    ? '—'
-    : v < 1
-      ? v.toFixed(2)
-      : v.toLocaleString('en-US', { maximumFractionDigits: 1 })
-}
+/** As many digits as say something: 100, 3.2, 0.08. */
+const tidy = (v: number): string =>
+  v.toLocaleString('en-US', { maximumFractionDigits: v < 1 ? 2 : 1 })
+const fmtRate = (v: number | null): string => (v === null ? DASH : tidy(v))

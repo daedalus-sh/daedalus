@@ -74,7 +74,7 @@ export function ServiceHead({
   if (part === 'health')
     return (
       <In part="health">
-        <Section title="About" className="mt-11">
+        <Section title="About">
           {state !== undefined && <div>{state}</div>}
           <p className="m-0 max-w-[44rem] text-muted-foreground">{lede}</p>
         </Section>
@@ -82,12 +82,12 @@ export function ServiceHead({
     )
   if (part === 'changed')
     return (
-      <p className="m-0 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-state">
-        <span className="tabular-nums [overflow-wrap:anywhere]">{version ?? DASH}</span>
+      <p className="m-0 -mt-7 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-ui">
+        <span className="tabular-nums [overflow-wrap:anywhere]">
+          {version ?? 'No number'}
+          {versionNote !== undefined && `, ${versionNote}`}
+        </span>
         {verdict !== undefined && <VersionCompare verdict={verdict} rows={compare ?? []} />}
-        {versionNote !== undefined && (
-          <span className="text-muted-foreground text-ui">{versionNote}</span>
-        )}
       </p>
     )
   if (folds)
@@ -254,7 +254,7 @@ export function latestRow(gap: VersionGap): CompareRow {
         : gap.behind.length > 0
           ? `${String(gap.behind.length)} release${gap.behind.length === 1 ? '' : 's'} between them`
           : ahead
-            ? 'the newest published release — this box is on a tag ahead of it'
+            ? 'the newest published release; what runs here is newer still'
             : 'this is what is running',
   }
 }
@@ -278,10 +278,10 @@ export function compareOf(gap: VersionGap, note: string): CompareRow[] {
  * the same kind of claim.
  */
 export const SOURCE_NOTE: Record<RunningVersion['source'], string> = {
-  pin: 'The version set here',
-  label: 'As its maker labels it',
-  config: 'As it was built',
-  unknown: 'It follows the newest build',
+  pin: 'the version set here',
+  label: 'as its maker labels it',
+  config: 'as it was built',
+  unknown: 'it follows the newest build',
 }
 
 /**

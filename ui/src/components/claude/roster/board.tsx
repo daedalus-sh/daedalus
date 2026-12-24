@@ -21,10 +21,10 @@ import { num } from '../../../lib/format'
 import { claudeSessionFn, fetchClaudeActionFn } from '../../../server/claude'
 import { ARM_MS } from '../../armed-confirm'
 import { useEsc } from '../../esc'
-import { TABLE, TableGroup } from '../../table'
+import { TABLE, TableGroup, TableMore } from '../../table'
 import { TableSection } from '../../table-section'
 import { CAPTION, EMPTY } from '../../tokens'
-import { Button } from '../../ui/button'
+
 import { useArmedKey } from '../../use-armed'
 import { useVerbRequest } from '../../verb-request'
 import { CycleSessionsControl } from '../controls/cycle-sessions'
@@ -96,7 +96,6 @@ export function RosterBoard({
     // A list, so its heading stands outside the frame like every other table
     // on the page, and the rows run edge to edge inside it.
     <TableSection
-      className="mt-6"
       title="Sessions"
       aside={missing !== null && rows.length === 0 ? 'Not read yet' : populationLine(rows)}
     >
@@ -122,11 +121,13 @@ export function RosterBoard({
             (i === 0 || shown[i - 1]?.state !== r.state) && (
               <TableGroup
                 key={`g-${r.state}`}
-                title={`${STATE_GROUP[r.state].title}, ${num(counts[r.state])}`}
-                note={STATE_GROUP[r.state].note}
-                // On a phone the explanation stacks under the title instead of
-                // wrapping the title itself into three lines.
-                className="max-[40rem]:h-auto max-[40rem]:flex-col max-[40rem]:items-start max-[40rem]:gap-0.5 max-[40rem]:py-2 [&>span:first-child]:whitespace-nowrap"
+                title={STATE_GROUP[r.state].title}
+                note={
+                  <>
+                    <span className="mr-2.5 tabular-nums">{num(counts[r.state])}</span>
+                    {STATE_GROUP[r.state].note}
+                  </>
+                }
               />
             ),
             <RosterRow
@@ -152,22 +153,15 @@ export function RosterBoard({
               }}
             />,
           ])}
+          {rows.length > FIRST && (
+            <TableMore
+              open={all}
+              onToggle={() => setAll(!all)}
+              more={`Show ${num(Math.min(rows.length, ROSTER_ROWS))}`}
+              less="Show fewer"
+            />
+          )}
         </ul>
-      )}
-
-      {rows.length > FIRST && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mt-4 w-fit self-start"
-          aria-expanded={all}
-          onClick={() => {
-            setAll(!all)
-          }}
-        >
-          {all ? 'Fewer' : `Show ${num(Math.min(rows.length, ROSTER_ROWS))}`}
-        </Button>
       )}
 
       {all && rows.length > shown.length && (

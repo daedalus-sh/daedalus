@@ -1,6 +1,7 @@
 import { Link, type NavigateOptions } from '@tanstack/react-router'
 import { ChevronRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Spark } from '../viz'
 
 /** The parts of a thing's first page, one under another: the name of each at the left, its rows beside it. */
 export function Details({ children }: { children: ReactNode }) {
@@ -25,7 +26,7 @@ export function Detail({
   return (
     <section
       data-place={place}
-      className="grid grid-cols-[200px_minmax(0,1fr)] gap-y-2 border-border border-t py-4 last:pb-0 max-rail:grid-cols-1"
+      className="grid grid-cols-[200px_minmax(0,1fr)] gap-y-2 border-border border-t py-4 first:border-t-0 first:pt-0 last:pb-0 max-rail:grid-cols-1"
     >
       <header className="pt-2.5 max-rail:flex max-rail:items-baseline max-rail:justify-between">
         <h2 className="m-0 font-bold text-body">{title}</h2>
@@ -61,9 +62,28 @@ export function DetailRow({
   return (
     <div className={DETAIL_ROW} title={title}>
       <span className="flex-none">{k}</span>
-      <span className="min-w-0 text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+      <span className="min-w-0 text-balance text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
         {children}
       </span>
     </div>
+  )
+}
+
+/** A figure and how it went this day. The lines of a list start and end at the same place. */
+export function Reading({
+  line,
+  wide = false,
+  children,
+}: {
+  line: number[]
+  /** Its list says how much of how much. */
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <span className="flex items-center justify-end gap-3 [&>svg]:w-30 @max-[24rem]/board:[&>svg]:w-20 [&>svg]:flex-none [&>svg]:self-center">
+      <Spark values={line} tone="muted" width={120} height={20} />
+      <span className={wide ? 'min-w-[8.5rem]' : 'min-w-[4rem]'}>{children}</span>
+    </span>
   )
 }

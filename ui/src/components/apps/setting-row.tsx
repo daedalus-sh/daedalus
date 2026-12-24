@@ -28,7 +28,7 @@ export function SettingRow({
           </label>
         )}
         {help !== undefined && (
-          <p className="m-0 max-w-[34rem] text-muted-foreground text-ui">{help}</p>
+          <p className="m-0 max-w-[34rem] text-balance text-muted-foreground text-ui">{help}</p>
         )}
       </div>
       <div className="min-w-0">{children}</div>
@@ -44,6 +44,7 @@ export function TextRow({
   placeholder,
   disabled,
   wrong,
+  wide = false,
   onSave,
 }: {
   name: string
@@ -53,6 +54,8 @@ export function TextRow({
   disabled?: boolean
   /** Why what is typed cannot be saved. */
   wrong?: (v: string) => string | null
+  /** A sentence, not a word. */
+  wide?: boolean
   onSave: (v: string) => void
 }) {
   const id = useId()
@@ -62,7 +65,11 @@ export function TextRow({
     <SettingRow name={name} help={help} id={id}>
       <Input
         id={id}
-        className="w-[280px] @max-[34rem]/board:w-full"
+        className={
+          wide
+            ? 'w-[420px] @max-[52rem]/page:w-[280px] @max-[34rem]/board:w-full'
+            : 'w-[280px] @max-[34rem]/board:w-full'
+        }
         value={draft}
         placeholder={placeholder}
         disabled={disabled}

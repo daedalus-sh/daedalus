@@ -11,6 +11,7 @@ import { AllLink, Face, Row, Rows } from '../home/rows'
 import { PageState, SidePanel } from '../parts'
 import { useAddress } from '../server/addresses'
 import { ServiceSettingsButton } from '../service-settings'
+import { EMPTY } from '../tokens'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Dot, Facts, Section } from '../viz'
@@ -277,7 +278,7 @@ function JobPanel({
 
 function Needs({ list }: { list: Need[] }) {
   const who = useAddress()
-  if (list.length === 0) return <p className="m-0 text-muted-foreground text-ui">Nothing now.</p>
+  if (list.length === 0) return <p className={EMPTY}>Nothing now.</p>
   return (
     <ul className="m-0 list-none p-0">
       {list.map((d) => {

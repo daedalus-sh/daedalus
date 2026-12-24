@@ -71,11 +71,14 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
   )
 }
 
+const KIND: Record<string, string> = { mobile: 'Phone', desktop: 'Computer', tablet: 'Tablet' }
+
 function DeviceRow({ d }: { d: T3Device }) {
   const bot = isBot(d)
+  const kind = d.deviceType ?? ''
   const what = bot
     ? 'The server’s own'
-    : [d.deviceType, d.os, d.browser].filter((x) => x !== null && x !== '').join(' · ')
+    : [KIND[kind] ?? kind, d.os, d.browser].filter((x) => x !== null && x !== '').join(', ')
   return (
     <li className={cn(GRID, TABLE_ROW)}>
       <span className="flex min-w-0 flex-col">
@@ -84,9 +87,7 @@ function DeviceRow({ d }: { d: T3Device }) {
       </span>
       <span className="flex">
         {d.fullAccess ? (
-          <Chip tone="warn" title="This session may open a terminal on the server.">
-            Full access
-          </Chip>
+          <Chip title="This session may open a terminal on the server.">Full access</Chip>
         ) : (
           <span className={CELL_QUIET}>No terminal</span>
         )}

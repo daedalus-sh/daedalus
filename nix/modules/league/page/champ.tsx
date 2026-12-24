@@ -43,7 +43,7 @@ export function ChampSelectBoard({
       .map(n)
       .filter((x): x is number => x !== null && x > 0)
     return ids.length === 0 ? (
-      <span className="text-muted-foreground">none yet</span>
+      <span className="text-muted-foreground">None yet</span>
     ) : (
       <span className="inline-flex gap-1">
         {ids.map((id) => (
@@ -57,7 +57,7 @@ export function ChampSelectBoard({
     <Board
       title="Champion select"
       span={12}
-      aside={`${title(s(timer.phase) ?? '')} · ${num(left)}s left`}
+      aside={`${title(s(timer.phase) ?? '')}, ${num(left)} s left`}
     >
       <Measures
         items={[
@@ -93,11 +93,11 @@ export function ChampSelectBoard({
                         <span>
                           <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                             {name(shown) ?? 'Picking…'}
-                            {picked === 0 && hover > 0 && <Chip>hovering</Chip>}
-                            {n(p.cellId) === me && <Chip tone="accent">you</Chip>}
+                            {picked === 0 && hover > 0 && <Chip>Not locked in</Chip>}
+                            {n(p.cellId) === me && <Chip tone="accent">You</Chip>}
                           </span>
                           <span className={CELL_SUB}>
-                            {s(p.gameName) ?? 'hidden by the client'}
+                            {s(p.gameName) ?? 'Name hidden'}
                           </span>
                         </span>
                       </span>
@@ -153,6 +153,10 @@ export function QueueBoard({ m }: { m: LeagueMachine }) {
   )
 }
 
+/** Before the client was open once, nothing is known of the account. */
+export const accountKnown = (m: LeagueMachine): boolean =>
+  s(o(m.bodies.summoner).gameName) !== null
+
 /** Who is signed in: the Riot ID, the level, the ranks. */
 export function ProfileBoard({ m }: { m: LeagueMachine }) {
   const sum = o(m.bodies.summoner)
@@ -163,17 +167,24 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
   const honor = n(o(m.bodies.honor).honorLevel)
   const mastery = typeof m.bodies.masteryScore === 'number' ? m.bodies.masteryScore : null
   const region = s(o(m.bodies.region).region)
+  if (!accountKnown(m)) return null
   return (
     <Board title="Account" span={6} aside={region ?? undefined}>
       <div className="flex items-center gap-3.5">
         <ProfileIcon id={n(sum.profileIconId)} size={52} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="m-0 text-detail text-foreground font-semibold">
-            {s(sum.gameName) ?? '—'}
-            <span className="text-muted-foreground font-normal">#{s(sum.tagLine) ?? ''}</span>
+            {s(sum.gameName) ?? 'Not signed in'}
+            {s(sum.tagLine) !== null && (
+              <span className="text-muted-foreground font-normal">#{s(sum.tagLine)}</span>
+            )}
           </p>
-          <p className="m-0 flex items-center gap-2 text-note text-muted-foreground">
-            <span className="text-foreground tabular-nums">Level {num(n(sum.summonerLevel))}</span>
+          <p className="m-0 flex items-center gap-2 text-note text-muted-foreground empty:hidden">
+            {n(sum.summonerLevel) !== null && (
+              <span className="text-foreground tabular-nums">
+                Level {num(n(sum.summonerLevel))}
+              </span>
+            )}
             {xpAll !== null && (
               <>
                 <span className="w-28">
@@ -187,6 +198,7 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
           </p>
         </div>
       </div>
+      {ranks.length > 0 && (
       <table className={TABLE}>
         <thead>
           <tr className={TABLE_HEAD}>
@@ -204,7 +216,7 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
                 {q.tier === null ? (
                   <span className="text-muted-foreground">Unranked</span>
                 ) : (
-                  `${title(q.tier)} ${q.division ?? ''} · ${num(q.lp)} LP`
+                  `${title(q.tier)} ${q.division ?? ''}, ${num(q.lp)} LP`
                 )}
               </td>
               <td className={NUM_CELL}>{num(q.wins)}</td>
@@ -213,10 +225,11 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
           ))}
         </tbody>
       </table>
+      )}
       <Measures
         items={[
-          { k: 'Mastery score', v: num(mastery) },
-          { k: 'Honor level', v: num(honor) },
+          ...(mastery === null ? [] : [{ k: 'Mastery score', v: num(mastery) }]),
+          ...(honor === null ? [] : [{ k: 'Honor level', v: num(honor) }]),
         ]}
       />
     </Board>

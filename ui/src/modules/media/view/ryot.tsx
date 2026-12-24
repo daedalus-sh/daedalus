@@ -18,7 +18,7 @@ export function RyotView({ d }: { d: Ryot }) {
         logo="/icon-ryot.png"
         name="Ryot"
         version={d.version}
-        versionNote="pinned in the stack"
+        versionNote="the version set here"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from the image tag')}
         lede={

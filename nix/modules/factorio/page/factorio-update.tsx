@@ -86,7 +86,7 @@ export function FactorioVersionBoard({
                 }}
               />
               <span className={cn(MONO, 'text-ui text-foreground')}>{o.version}</span>
-              <Chip tone="ok">stable</Chip>
+              <Chip tone="ok">Stable</Chip>
             </label>
           ))}
         </fieldset>

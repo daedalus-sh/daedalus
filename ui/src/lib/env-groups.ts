@@ -111,35 +111,35 @@ export const GROUP_LABELS: Record<EnvGroup, { title: string; icon: string; hint:
   identity: {
     title: 'Identity',
     icon: '◈',
-    hint: 'Who the app is and where it answers. Follows the hostname.',
+    hint: 'Who the app is and where it answers. Follows its address',
   },
   database: {
     title: 'Database',
     icon: '⛁',
-    hint: 'The shared pg cluster emits the same password under every name a stock image might read.',
+    hint: 'One password, under every name an app may look for',
   },
   auth: {
-    title: 'Session auth',
+    title: 'Sessions',
     icon: '⚿',
-    hint: 'Auth.js needs the public host, not the container name, or every callback fails.',
+    hint: 'How the app keeps people signed in',
   },
   sso: {
-    title: 'Pocket ID (SSO)',
+    title: 'Pocket ID',
     icon: '⛨',
-    hint: 'Native OIDC. Present only in auth.mode = native.',
+    hint: 'When the app itself asks Pocket ID who you are',
   },
-  litellm: { title: 'LiteLLM gateway', icon: '✦', hint: 'The AI gateway, when the toggle is on.' },
+  litellm: { title: 'AI', icon: '✦', hint: 'The models of your home, when AI is on' },
   mail: {
-    title: 'Mail relay',
+    title: 'Mail',
     icon: '✉',
-    hint: 'The box’s outbound SMTP account, when the toggle is on.',
+    hint: 'The account your mail goes out from, when Mail is on',
   },
   observability: {
-    title: 'Observability',
+    title: 'Figures and logs',
     icon: '◎',
-    hint: 'Prometheus and Loki, for apps that read their own metrics.',
+    hint: 'For apps that read their own',
   },
-  runtime: { title: 'Runtime', icon: '▤', hint: 'Set by the base image or by podman itself.' },
+  runtime: { title: 'Runtime', icon: '▤', hint: 'Set by its image' },
   other: { title: 'Other', icon: '·', hint: '' },
 }
 

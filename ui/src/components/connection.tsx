@@ -51,7 +51,7 @@ const UPDATED: Words =
 /** "11:20", with the day once it is not today's. */
 export function asOfText(at: number, now = new Date()): string {
   const then = new Date(at)
-  const time = then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = then.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   if (then.toDateString() === now.toDateString()) return time
   return `${then.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
 }

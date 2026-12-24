@@ -34,6 +34,7 @@ export function Settings({
         <div>
           <TextRow
             name="What it is"
+            wide
             help="One line, under its name"
             value={app.description}
             disabled={readOnly}
@@ -133,26 +134,26 @@ function SignIn({ app, readOnly, patch }: Edit) {
   return (
     <Section title="Who can enter">
       <div>
-        <SettingRow name="Signs in with" help={SIGNS[app.authMode]}>
+        <SettingRow name="Signs in with Pocket ID" help={SIGNS[app.authMode]}>
           <Segmented
             value={app.authMode}
             disabled={readOnly}
-            label="Signs in with"
+            label="Signs in with Pocket ID"
             onChange={(v) => patch({ authMode: v })}
             options={[
-              { value: 'none', label: 'Nothing' },
+              { value: 'none', label: 'No' },
               {
                 value: 'proxy',
-                label: 'Pocket ID, before it',
+                label: 'Before it opens',
                 disabled: why !== undefined,
                 reason: why,
               },
-              { value: 'native', label: 'Pocket ID, in the app' },
+              { value: 'native', label: 'In the app' },
             ]}
           />
           {why !== undefined && app.authMode !== 'proxy' && (
             <p className="mt-1.5 mb-0 text-muted-foreground text-ui">
-              Pocket ID before it: {why.charAt(0).toLowerCase() + why.slice(1)}
+              Before it opens: {why.charAt(0).toLowerCase() + why.slice(1)}
             </p>
           )}
         </SettingRow>
@@ -169,7 +170,7 @@ function SignIn({ app, readOnly, patch }: Edit) {
             name="Known to Pocket ID as"
             help="Made by itself, with its secret. The app comes back to this address after a sign-in"
           >
-            <span className="flex flex-col items-end text-muted-foreground text-ui">
+            <span className="flex flex-col items-end text-muted-foreground text-ui @max-[34rem]/board:items-start">
               <code>{app.name}</code>
               <code title={`https://${app.effectiveHostname}/api/auth/callback/pocket-id`}>
                 /api/auth/callback/pocket-id

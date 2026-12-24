@@ -4,10 +4,10 @@ import { ms, num } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
-import { DETAIL_ROW, Detail, DetailRow, Details } from '../service/detail'
+import { DETAIL_ROW, Detail, DetailRow, Details, Reading } from '../service/detail'
 import { useCopies, useHealth } from '../service/health'
 import { appTo } from '../shell/open'
-import { Chip, Dot, Spark } from '../viz'
+import { Chip, Dot } from '../viz'
 import { buildDot, buildSays, liveBuild, useBuilds } from './build-words'
 import { DetectionLine } from './builds'
 import { CommitTitle } from './commit-title'
@@ -29,7 +29,7 @@ export function Overview({ frame, d }: { frame: Frame; d: Data }) {
       <How app={app} status={frame.status} logs1h={d.logs1h} />
       <Uses r={d.resources} status={frame.status} />
       {d.build !== null && (
-        <Detail title="Built with">
+        <Detail title="How it is built">
           <div className="py-2.5">
             <DetectionLine app={app.name} build={d.build} />
           </div>
@@ -137,10 +137,9 @@ function How({
       )}
       {last !== undefined && (
         <DetailRow k="Answers in">
-          <span className="inline-flex items-baseline gap-3 [&>svg]:self-center">
-            <Spark values={answers} tone="muted" width={120} height={20} />
+          <Reading wide line={answers}>
             {ms(last)}
-          </span>
+          </Reading>
         </DetailRow>
       )}
       <Link
@@ -156,6 +155,7 @@ function How({
 }
 
 const mb = (n: number) => `${num(Math.round(n / (1024 * 1024)))} MB`
+const cores = (n: number) => (n > 0 && n < 0.01 ? 'Under 0.01' : n.toFixed(2))
 const of = (used: string, limit: string | null) => (limit === null ? used : `${used} of ${limit}`)
 
 /** What it uses, and how much it may. */
@@ -164,16 +164,16 @@ function Uses({ r, status }: { r: Data['resources']; status: Frame['status'] }) 
   return (
     <Detail title="Uses now">
       <DetailRow k="Requests">
-        <Reading spark={status?.spark ?? []}>
+        <Reading wide line={status?.spark ?? []}>
           {status?.rpm == null ? 'Not known' : `${status.rpm.toFixed(1)} a minute`}
         </Reading>
       </DetailRow>
       <DetailRow k="Processor">
-        <Reading spark={r.cpu.spark}>
+        <Reading wide line={r.cpu.spark}>
           {r.cpu.used === null
             ? 'Not known'
             : of(
-                `${r.cpu.used.toFixed(2)}${r.cpu.limit === null ? ' cores' : ''}`,
+                `${cores(r.cpu.used)}${r.cpu.limit === null ? ' cores' : ''}`,
                 r.cpu.limit === null ? null : `${String(r.cpu.limit)} cores`,
               )}
         </Reading>
@@ -182,7 +182,7 @@ function Uses({ r, status }: { r: Data['resources']; status: Frame['status'] }) 
         k="Memory"
         title="Files it has read count too, so an app that works with files sits at its limit and is fine."
       >
-        <Reading spark={r.memory.spark}>
+        <Reading wide line={r.memory.spark}>
           {r.memory.used === null
             ? 'Not known'
             : of(mb(r.memory.used), r.memory.limit === null ? null : mb(r.memory.limit))}
@@ -201,14 +201,5 @@ function Uses({ r, status }: { r: Data['resources']; status: Frame['status'] }) 
         </DetailRow>
       )}
     </Detail>
-  )
-}
-
-function Reading({ spark, children }: { spark: number[]; children: string }) {
-  return (
-    <span className="inline-flex items-baseline gap-3 [&>svg]:self-center">
-      <Spark values={spark} tone="muted" width={120} height={20} />
-      {children}
-    </span>
   )
 }

@@ -5,10 +5,11 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { DAY_TIME, LocalTime } from '../../../components/ago'
-import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
+import { NUM_CELL, SECTION_SPAN } from '../../../components/modules/parts'
 import { usePart } from '../../../components/service/parts'
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
+import { EMPTY } from '../../../components/tokens'
 import { Dot } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 
@@ -22,17 +23,19 @@ type GameEvent = { at: number; who: string; kind: 'join' | 'leave' }
 export function NewerGame({ id, children }: { id: string; children: ReactNode }) {
   if (usePart() !== 'own') return null
   return (
-    <p className="m-0 mb-11 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+    <p className="m-0 mb-11 flex items-baseline gap-x-2.5">
       <Dot state="warn" />
-      <span>{children}</span>
-      <Link
-        to="/services/$id"
-        params={{ id }}
-        search={{ tab: 'changed' }}
-        className="font-semibold"
-      >
-        See what is new
-      </Link>
+      <span>
+        {children}{' '}
+        <Link
+          to="/services/$id"
+          params={{ id }}
+          search={{ tab: 'changed' }}
+          className="relative whitespace-nowrap font-semibold after:absolute after:-inset-3"
+        >
+          See what is new
+        </Link>
+      </span>
     </p>
   )
 }
@@ -69,7 +72,7 @@ export function EventsSection({
   return (
     <TableSection title="Comings and goings" aside={window} className={SECTION_SPAN[12]}>
       {events.length === 0 ? (
-        <p className={TABLE_NONE}>{empty}</p>
+        <p className={EMPTY}>{empty}</p>
       ) : (
         <ul className={TABLE}>
           <li className={cn(EVENTS_GRID, TABLE_HEAD)}>

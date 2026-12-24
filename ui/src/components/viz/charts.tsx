@@ -175,9 +175,11 @@ export function RankRow({
         <span className="flex-none tabular-nums">{num(value)}</span>
       </span>
       <Progress pct={(value / Math.max(max, 0.0001)) * 100} />
-      <span className="flex min-w-0 flex-wrap gap-x-1.5 text-note text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']">
-        {meta}
-      </span>
+      {meta !== null && (
+        <span className="flex min-w-0 flex-wrap gap-x-1.5 text-note text-muted-foreground tabular-nums [&>span+span]:before:mr-1.5 [&>span+span]:before:content-['·']">
+          {meta}
+        </span>
+      )}
     </li>
   )
 }
@@ -190,22 +192,24 @@ export function Trend({
   tone,
   height = 72,
   empty = 'Nothing yet',
+  say,
 }: {
   values: number[]
   tone?: Tone
   height?: number
   empty?: string
+  /** What it was at one of them, said where the pointer is. */
+  say?: (value: number, index: number) => string
 }) {
   if (values.length < 2) return <p className={EMPTY}>{empty}</p>
   const w = 600
   const max = Math.max(...values, 0.0001)
   const step = w / (values.length - 1)
-  const line = values
-    .map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * (height - 4) - 2).toFixed(1)}`)
-    .join(' ')
-  return (
+  const y = (v: number) => height - (v / max) * (height - 4) - 2
+  const line = values.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const drawn = (
     <svg
-      className="block w-full border-input border-b"
+      className="block w-full select-none border-input border-b"
       viewBox={`0 0 ${String(w)} ${String(height)}`}
       preserveAspectRatio="none"
       style={{ ...markStyle(tone, '--foreground'), height }}
@@ -223,6 +227,38 @@ export function Trend({
         vectorEffect="non-scaling-stroke"
       />
     </svg>
+  )
+  if (say === undefined) return drawn
+  // A part of the chart for each reading, or for as many as a pointer tells apart.
+  const parts = Math.min(values.length, 96)
+  return (
+    <div className="relative select-none">
+      {drawn}
+      <div className="absolute inset-0 flex">
+        {Array.from({ length: parts }, (_, n) => {
+          const i = Math.round((n / (parts - 1)) * (values.length - 1))
+          const v = values[i] ?? 0
+          const left = `${String((n / (parts - 1)) * 100)}%`
+          return (
+            <span
+              key={i}
+              data-tip-now=""
+              title={say(v, i)}
+              className="group/at relative min-w-0 flex-1"
+            >
+              <span
+                className="absolute inset-y-0 w-px bg-foreground/25 opacity-0 group-hover/at:opacity-100"
+                style={{ left }}
+              />
+              <span
+                className="absolute size-[7px] -translate-1/2 rounded-full bg-foreground opacity-0 ring-2 ring-background group-hover/at:opacity-100"
+                style={{ left, top: y(v) }}
+              />
+            </span>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

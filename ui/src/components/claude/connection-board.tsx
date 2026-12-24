@@ -17,17 +17,17 @@ const EVENT_TONE: Record<RcEvent['kind'], Tone> = {
 }
 
 const EVENT_LABEL: Record<RcEvent['kind'], string> = {
-  session: 'session',
-  drop: 'drop',
-  reconnect: 'reconnect',
-  refresh: 'token',
-  other: 'note',
+  session: 'Session',
+  drop: 'Lost',
+  reconnect: 'Back',
+  refresh: 'Sign-in',
+  other: 'Note',
 }
 
 export function ConnectionBoard({ events }: { events: RcEvent[] }) {
   return (
     // A feed of lines, so a table under an out-of-card heading.
-    <TableSection className="mt-6" title="Connection" aside="last 14 days">
+    <TableSection title="Connection" aside="Last 14 days">
       {events.length === 0 ? (
         <p className={EMPTY}>
           Nothing in the window. Either the server has been up and connected throughout, or its
@@ -43,11 +43,22 @@ export function ConnectionBoard({ events }: { events: RcEvent[] }) {
       <p className={FOOT}>
         A <b>drop</b> is the server losing its link to Anthropic and backing off; it retries and the
         sessions survive, so a burst followed by a reconnect is the system working. Bursts landing
-        at <span className={MONO}>:00</span> are the box rather than the network — myspeed's hourly
-        speedtest saturates the uplink for a minute or two.
+        at <span className={MONO}>:00</span> come from this server, not from the network: the hourly
+        speed test fills the line for a minute or two.
       </p>
     </TableSection>
   )
+}
+
+/** The server's line without the long name it gives a session: the whole line is on the hover. */
+const readable = (text: string): string => {
+  const t = text
+    .replace(/"?session cse_\w+"? \(cse_\w+\)/gi, 'a session')
+    .replace(/(\bwork )?cse_\w+ for session cse_\w+/gi, '$1on a session')
+    .replace(/\bsession cse_\w+/gi, 'a session')
+    .replace(/: a session/, '')
+    .replace(/`/g, '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
 function EventRow({ event }: { event: RcEvent }) {
@@ -77,7 +88,7 @@ function EventRow({ event }: { event: RcEvent }) {
         )}
         title={event.text}
       >
-        {event.text}
+        {readable(event.text)}
       </span>
       <span className={cn(ROW_SIDE, 'max-w-none text-right whitespace-nowrap')}>
         <Ago at={event.at} />

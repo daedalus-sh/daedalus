@@ -68,11 +68,16 @@ export function pct(v: number | null | undefined, digits = 0): string {
  */
 export function since(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return DASH
-  if (seconds < 45) return 'just now'
-  if (seconds < 5400) return `${String(Math.round(seconds / 60))} min ago`
-  if (seconds < 172800) return `${String(Math.round(seconds / 3600))}h ago`
-  if (seconds < 63072000) return `${String(Math.round(seconds / 86400))}d ago`
-  return `${String(Math.round(seconds / 31536000))}y ago`
+  return seconds < 45 ? 'just now' : `${span(Math.max(60, seconds))} ago`
+}
+
+/** A length in one unit, as it is said: `40 s`, `19 min`, `16 h`, `6 days`, `3 years`. */
+function span(seconds: number): string {
+  if (seconds < 60) return `${String(Math.round(seconds))} s`
+  if (seconds < 5400) return `${String(Math.round(seconds / 60))} min`
+  if (seconds < 172800) return `${String(Math.round(seconds / 3600))} h`
+  if (seconds < 63072000) return `${String(Math.round(seconds / 86400))} days`
+  return `${String(Math.round(seconds / 31536000))} years`
 }
 
 /**
@@ -89,7 +94,7 @@ export function ms(v: number | null | undefined): string {
   if (v < 1000) return `${v.toFixed(0)} ms`
   if (v < 60_000) return `${(v / 1000).toFixed(1)} s`
   const total = Math.round(v / 1000)
-  return `${String(Math.floor(total / 60))}m ${String(total % 60)}s`
+  return `${String(Math.floor(total / 60))} min ${String(total % 60)} s`
 }
 
 /**
@@ -101,11 +106,7 @@ export function ms(v: number | null | undefined): string {
  */
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return DASH
-  if (seconds < 60) return `${String(Math.round(seconds))}s`
-  if (seconds < 5400) return `${String(Math.round(seconds / 60))} min`
-  if (seconds < 172800) return `${String(Math.round(seconds / 3600))}h`
-  if (seconds < 63072000) return `${String(Math.round(seconds / 86400))}d`
-  return `${String(Math.round(seconds / 31536000))}y`
+  return span(seconds)
 }
 
 /**
@@ -125,16 +126,16 @@ export function daysAgo(days: number | null | undefined): string {
   if (days === null || days === undefined || !Number.isFinite(days)) return DASH
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
-  if (days < 30) return `${String(days)}d ago`
-  if (days < 365) return `${String(Math.round(days / 30))}mo ago`
-  return `${String(Math.round(days / 365))}y ago`
+  if (days < 30) return `${String(days)} days ago`
+  const [n, unit] = days < 365 ? [Math.round(days / 30), 'month'] : [Math.round(days / 365), 'year']
+  return `${String(n)} ${unit}${n === 1 ? '' : 's'} ago`
 }
 
 /** The same, forwards. */
 export function inDays(days: number): string {
   if (days <= 0) return 'today'
   if (days === 1) return 'tomorrow'
-  return `in ${String(days)}d`
+  return `in ${String(days)} days`
 }
 
 /** A temperature in °C, whole degrees. */
@@ -146,10 +147,7 @@ export function temp(c: number | null | undefined): string {
 export function until(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return DASH
   if (seconds <= 0) return 'now'
-  if (seconds < 90) return `${String(Math.round(seconds))}s`
-  if (seconds < 5400) return `${String(Math.round(seconds / 60))} min`
-  if (seconds < 172800) return `${String(Math.round(seconds / 3600))}h`
-  return `${String(Math.round(seconds / 86400))}d`
+  return seconds < 90 ? `${String(Math.round(seconds))} s` : span(seconds)
 }
 
 /** SMBIOS spells it "12th Gen Intel(R) Core(TM) i5-12600K" or "… 7800X3D 8-Core Processor". Nobody says that. */
