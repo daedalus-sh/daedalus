@@ -102,16 +102,24 @@ async function json(res: Response): Promise<unknown> {
   return res.json().catch(() => null)
 }
 
+const SILENT: Refused = {
+  ok: false,
+  error: 'silent',
+  reason: 'The server did not answer. Try again.',
+}
+
 const refusal = (status: number, v: unknown): Refused =>
   isRecord(v) && typeof v.error === 'string' && typeof v.message === 'string'
     ? { ok: false, error: v.error, reason: v.message }
-    : status === 404 || v === null
-      ? {
-          ok: false,
-          error: 'off',
-          reason: 'Browser sign-in is not switched on for this controller.',
-        }
-      : { ok: false, error: 'unknown', reason: `The controller answered ${status}.` }
+    : status >= 500
+      ? SILENT
+      : status === 404 || v === null
+        ? {
+            ok: false,
+            error: 'off',
+            reason: 'Signing in with a password is not switched on.',
+          }
+        : { ok: false, error: 'unknown', reason: 'The server refused this.' }
 
 /** Who this browser is to the controller. */
 export async function session(): Promise<Session> {
@@ -135,7 +143,8 @@ export async function post(path: string, body: Record<string, string> = {}): Pro
     redirect: 'manual',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }).catch(() => null)
+  if (res === null) return SILENT
   const v = await json(res)
   return res.ok && v !== null ? v : refusal(res.status, v)
 }
@@ -146,7 +155,8 @@ export async function get(path: string): Promise<unknown> {
     credentials: 'same-origin',
     redirect: 'manual',
     cache: 'no-store',
-  })
+  }).catch(() => null)
+  if (res === null) return SILENT
   const v = await json(res)
   return res.ok && v !== null ? v : refusal(res.status, v)
 }

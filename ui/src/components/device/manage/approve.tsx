@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import type { NodeSummary } from '../../../host/controller/generated'
 import { post } from '../../../lib/browser-sign-in'
 import { FIELD } from '../../access/frame'
+import { escOut } from '../../esc'
 import { HAS_SESSION, InBrowser } from '../../in-browser'
 import { ERROR_NOTE, FIELD_LABEL, INSET, NOTE_SHOWN } from '../../settings/shared'
 import { Button } from '../../ui/button'
@@ -42,7 +43,7 @@ export function Approve({ p }: { p: NodeSummary }) {
             title="Ends its request. It cannot ask again for ten minutes."
             onClick={() => run(() => post('machine/refuse', { id: p.id, publicKey: p.public_key }))}
           >
-            Not mine
+            {busy ? 'Turning it away' : 'Not mine'}
           </Button>
         </div>
         {error !== null && <p className={ERROR_NOTE}>{error}</p>}
@@ -52,12 +53,13 @@ export function Approve({ p }: { p: NodeSummary }) {
   return (
     <form
       className={INSET}
+      onKeyDown={escOut(close)}
       onSubmit={(e) => {
         e.preventDefault()
+        // The question stays, working, until the list is read again: then the computer is in it.
         run(() => post('machine/approve', { id: p.id, publicKey: key, password }), {
-          onDone: close,
+          onDone: () => setPassword(''),
         })
-        setPassword('')
       }}
     >
       <p className={NOTE_SHOWN}>
@@ -81,7 +83,7 @@ export function Approve({ p }: { p: NodeSummary }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={busy || password === ''}>
-          Approve
+          {busy ? 'Approving' : 'Approve'}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={close}>
           Cancel

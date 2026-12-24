@@ -95,7 +95,7 @@ function Cell({
         // What it says stands under the switch without moving it off the row's line.
         'relative flex min-w-0 flex-col items-center justify-center text-center text-note text-muted-foreground',
         '@max-[44rem]/page:min-h-11',
-        '@max-[44rem]/page:flex-row',
+        '@max-[44rem]/page:flex-row @max-[44rem]/page:flex-wrap @max-[44rem]/page:text-right',
         '@max-[44rem]/page:justify-end',
         '@max-[44rem]/page:gap-3',
       )}
@@ -119,8 +119,8 @@ function Cell({
         note !== null && (
           <span
             className={cn(
-              NOTE,
-              error !== null && 'text-danger-ink',
+              // A sentence takes its room; a word stands under the switch.
+              error === null ? NOTE : 'order-last basis-full text-danger-ink',
               f?.refused === true && error === null && 'text-warning-ink',
             )}
           >

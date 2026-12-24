@@ -26,6 +26,8 @@ const ARM_MS = 30_000
 export type NamedAction = {
   armed: boolean
   running: boolean
+  /** Reading what the press would do, before it is asked. */
+  asking: boolean
   /** What the armed click would do, as the controller stated it. */
   preview: ActionPreview | null
   answer: RootAnswer | null
@@ -41,22 +43,26 @@ export function useNamedAction(
 ): NamedAction {
   const [armed, arm, disarm] = useArmed(ARM_MS)
   const [preview, setPreview] = useState<ActionPreview | null>(null)
+  const [asking, setAsking] = useState(false)
   const [refusal, setRefusal] = useState<RootAnswer | null>(null)
   const { running, answer, start } = useRootAction(onSettle === undefined ? {} : { onSettle })
   return {
     armed: armed && preview !== null,
     running,
+    asking,
     preview,
     answer: refusal ?? answer,
     arm: () => {
       setPreview(null)
+      setAsking(true)
       setRefusal(null)
       void previewModuleAction({ data: { module, action } }).then(
         (p) => {
+          setAsking(false)
           if (p === null) {
             setRefusal({
               outcome: 'refused',
-              detail: 'This action is not offered on this box now.',
+              detail: 'This cannot be done now.',
             })
             return
           }
@@ -64,6 +70,7 @@ export function useNamedAction(
           arm()
         },
         (e: unknown) => {
+          setAsking(false)
           setRefusal({ outcome: 'failed', detail: errorText(e) })
         },
       )
@@ -95,7 +102,7 @@ export function NamedActionControl({
         type="button"
         size="sm"
         variant="outline"
-        disabled={a.running || a.armed}
+        disabled={a.asking || a.running || a.armed}
         onClick={a.arm}
       >
         {a.running ? `${label}…` : label}
@@ -111,10 +118,10 @@ export function NamedActionControl({
         />
       ) : a.answer !== null && a.answer.outcome !== 'done' ? (
         <p className={cn(NOTE, 'm-0 text-danger-ink')}>
-          {a.answer.detail === '' ? `${label}: ${a.answer.outcome}.` : a.answer.detail}
+          {a.answer.detail === '' ? `${label}: it did not work.` : a.answer.detail}
         </p>
       ) : a.answer?.outcome === 'done' ? (
-        <p className={cn(NOTE, 'm-0')}>Done.</p>
+        <p role="status" className={cn(NOTE, 'm-0')}>{`${label}: it worked.`}</p>
       ) : null}
     </div>
   )

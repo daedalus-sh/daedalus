@@ -80,7 +80,7 @@ function NameRow({ u, seen }: { u: Unnamed; seen: string | null }) {
           onChange={(e) => setName(e.target.value)}
         />
         <Button type="submit" size="sm" disabled={busy || name.trim() === ''}>
-          Save
+          {busy ? 'Saving' : 'Save'}
         </Button>
       </form>
       {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}

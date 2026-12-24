@@ -9,10 +9,10 @@ import type { Here } from '../this-computer/use-computer'
 import { plain } from '../this-computer/words'
 import { Picker } from '../ui/picker'
 import { Switch } from '../ui/switch'
-import { Field, Group, PLACE, Setting, Wrong } from './kit'
+import { Field, Group, PLACE, Setting } from './kit'
 import { type PolicyEditor, usePolicyEditor } from './policy'
 import { SantreeGrant } from './santree-grant'
-import { EndAccess, Leave, Link, OnlyHere, WhenWrong } from './settings-here'
+import { EndAccess, Forget, Leave, Link, OnlyHere, WhenWrong } from './settings-here'
 import { Models } from './settings-models'
 import { Updates } from './settings-updates'
 import type { View } from './view'
@@ -31,9 +31,16 @@ function Kept({ v, askSantree }: { v: View; askSantree: boolean }) {
 function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
   const { here, d } = v
   const n = d.node
+  // Turned away, nothing here reaches it: what is left is to forget it.
+  if (here === null && n.state !== 'approved')
+    return (
+      <div className="max-w-[46rem]">
+        <Forget n={n} />
+        <Link v={v} />
+      </div>
+    )
   return (
     <div className="max-w-[46rem]">
-      {ed !== null && ed.error !== null && <Wrong>{ed.error}</Wrong>}
       {ed === null && (
         <p className="m-0 mb-8 text-body text-muted-foreground">
           Its name and what the server keeps of it show when the server answers.
@@ -47,6 +54,7 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
             <Setting
               name="Tell me when it is gone"
               what="A mail when it has been away for 5 minutes. Off for a laptop that sleeps."
+              wrong={ed.wrong('alertLinkDown')}
             >
               <Switch
                 checked={ed.alertLink}
@@ -58,6 +66,7 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
             <Setting
               name="Claude works in"
               what="A project Claude was used in before and trusts. Empty takes the one used last."
+              wrong={ed.wrong('claudeWorkdir')}
               wide
             >
               <Field
@@ -121,7 +130,12 @@ function Names({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
       place={PLACE('Name')}
       note={n.policyChangedBy === null ? 'Each change is saved at once.' : changedBy(n)}
     >
-      <Setting name="Called" what={`Empty means ${n.hostname}.`} wide>
+      <Setting
+        name="Called"
+        what={`Empty means ${n.hostname}.`}
+        wrong={ed.wrong('displayName')}
+        wide
+      >
         <Field
           label="Called"
           value={ed.name}
@@ -139,9 +153,11 @@ function Names({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
             ? 'Its address is reserved by hand in Settings › General, and that name wins.'
             : `Found as ${label}${domain === null ? '' : `.${domain}`} after the next apply.`
         }
-        {...(ed.netNameBad
-          ? { wrong: 'Letters, digits and hyphens, 32 at most, no hyphen at an end.' }
-          : {})}
+        wrong={
+          ed.netNameBad
+            ? 'Letters, digits and hyphens, 32 at most, no hyphen at an end.'
+            : ed.wrong('name')
+        }
         wide
       >
         <Field
@@ -176,7 +192,7 @@ const SANTREE = {
 function FromAfar({ ed }: { ed: PolicyEditor }) {
   return (
     <>
-      <Setting {...AWAKE}>
+      <Setting {...AWAKE} wrong={ed.wrong('awakeHold')}>
         <Switch
           checked={ed.awake}
           disabled={ed.busy}
@@ -184,7 +200,7 @@ function FromAfar({ ed }: { ed: PolicyEditor }) {
           aria-label={AWAKE.name}
         />
       </Setting>
-      <Setting {...CLAUDE}>
+      <Setting {...CLAUDE} wrong={ed.wrong('claudeRemoteControl')}>
         <Switch
           checked={ed.claude}
           disabled={ed.busy}
@@ -257,6 +273,7 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
     <Setting
       name="Jobs from GitHub"
       what={`Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release.replace(/^v/, '')}.` : ''}`}
+      wrong={ed.wrong('runners') ?? ed.wrong('runnersParallel')}
       wide
     >
       {ed.runners && (
@@ -288,6 +305,7 @@ function Santree({ ed, v: { d } }: { ed: PolicyEditor; v: View }) {
     <Setting
       name={SANTREE.name}
       what={SANTREE.what}
+      wrong={ed.wrong('santree')}
       below={
         ed.askingSantree &&
         !ed.santree && (

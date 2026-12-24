@@ -22,6 +22,7 @@ const ARM_MS = 30_000
 export type T3Restart = {
   armed: boolean
   running: boolean
+  asking: boolean
   answer: RootAnswer | null
   /** What the confirm says: the fresh reading once it lands, the loaded one until then. */
   cost: string
@@ -51,10 +52,10 @@ export function RestartButton({ r, pending }: { r: T3Restart; pending: boolean }
     <Button
       type="button"
       variant={pending ? 'default' : 'outline'}
-      disabled={r.running || r.armed}
+      disabled={r.asking || r.running || r.armed}
       onClick={r.arm}
     >
-      {r.running ? 'Restarting…' : 'Restart'}
+      {r.running ? 'Restarting' : 'Restart'}
     </Button>
   )
 }
@@ -73,10 +74,16 @@ export function RestartStep({ r }: { r: T3Restart }) {
       />
     )
   }
-  if (r.answer === null || r.answer.outcome === 'done') return null
+  if (r.answer === null) return null
+  if (r.answer.outcome === 'done')
+    return (
+      <p role="status" className={cn(NOTE, 'm-0 mb-6 text-foreground')}>
+        It restarted.
+      </p>
+    )
   return (
-    <p className={cn(NOTE, 'm-0 mb-6 text-danger-ink')}>
-      {r.answer.detail === '' ? `The restart ${r.answer.outcome}.` : r.answer.detail}
+    <p role="alert" className={cn(NOTE, 'm-0 mb-6 text-danger-ink')}>
+      {r.answer.detail === '' ? 'It did not restart.' : r.answer.detail}
     </p>
   )
 }

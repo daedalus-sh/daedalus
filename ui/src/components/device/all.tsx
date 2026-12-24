@@ -343,7 +343,7 @@ function Versions({
               )
             }
           >
-            Update all to {all.version}
+            {busy ? 'Asking them' : `Update all to ${all.version}`}
           </Button>
           <span className="text-ui text-muted-foreground">
             {all.targets.map((t) => t.name).join(', ')}

@@ -75,8 +75,12 @@ export function NameForm({
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={name.trim() === '' || wrong !== null} aria-busy={busy}>
-          {busy ? 'Saving…' : 'Save'}
+        <Button
+          type="submit"
+          disabled={busy || name.trim() === '' || wrong !== null}
+          aria-busy={busy}
+        >
+          {busy ? 'Saving' : 'Save'}
         </Button>
       </div>
     </form>

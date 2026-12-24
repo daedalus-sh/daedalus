@@ -101,7 +101,7 @@ function KeyForm({ onDone }: { onDone: Done }) {
         className="mt-2 w-full"
         disabled={busy || key === '' || password === ''}
       >
-        Go in
+        {busy ? 'Checking' : 'Go in'}
       </Button>
     </form>
   )
@@ -144,7 +144,7 @@ function CodeForm({ onDone }: { onDone: Done }) {
               })
             }
           >
-            Show a code on the server's screen
+            {ask.busy ? 'Asking the server' : 'Show a code on the server’s screen'}
           </Button>
           <GateError>{ask.error}</GateError>
           {ask.notice !== null && (
@@ -180,7 +180,7 @@ function CodeForm({ onDone }: { onDone: Done }) {
         className="mt-2 w-full"
         disabled={busy || code === '' || username === '' || password === ''}
       >
-        Go in
+        {busy ? 'Checking' : 'Go in'}
       </Button>
     </form>
   )

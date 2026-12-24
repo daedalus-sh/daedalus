@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 // The first half of every two-step button: armed, and disarmed again on its
 // own after `ms` if nobody confirms. A press that costs something shows its
@@ -44,4 +44,19 @@ export function useArmed(ms: number): [boolean, () => void, () => void] {
     armKey(true)
   }, [armKey])
   return [armed !== null, arm, disarm]
+}
+
+/**
+ * The keyboard's way back: put on the button that asked. Once the question (or the work after it) is
+ * over and nothing else has the focus, the button has it again.
+ */
+export function useBack(on: boolean) {
+  const button = useRef<HTMLButtonElement>(null)
+  const was = useRef(on)
+  useEffect(() => {
+    if (was.current && !on && document.activeElement === document.body)
+      button.current?.focus({ preventScroll: true })
+    was.current = on
+  }, [on])
+  return button
 }

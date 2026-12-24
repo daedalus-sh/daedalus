@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { grantSantreeFn } from '../../server/nodes'
+import { useEsc } from '../esc'
 import { ERROR_NOTE, INSET, Mono, NOTE_SHOWN, Rows } from '../settings/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
@@ -23,8 +24,9 @@ export function SantreeGrant({
   onClose: () => void
 }) {
   const titleId = useId()
-  const box = useRef<HTMLDivElement>(null)
-  const { run, busy, error, notice: done } = useAction()
+  const box = useRef<HTMLElement>(null)
+  const { run, busy, error } = useAction()
+  useEsc(!busy, onClose)
 
   // Opened from a link: brought into view.
   useEffect(() => {
@@ -33,16 +35,12 @@ export function SantreeGrant({
 
   const confirm = () => {
     if (busy) return
-    run(() => grantSantreeFn({ data: { id: n.id, fingerprint: n.fingerprint } }), {
-      notice: (r) =>
-        r.already
-          ? `Santree was already on for ${n.name}.`
-          : `Santree is on for ${n.name}. It shows there within seconds.`,
-    })
+    // Once the page has read it, the switch over this is on and this is gone (./policy.ts).
+    run(() => grantSantreeFn({ data: { id: n.id, fingerprint: n.fingerprint } }))
   }
 
   return (
-    <div ref={box} role="dialog" aria-labelledby={titleId} className={INSET}>
+    <section ref={box} aria-labelledby={titleId} className={INSET}>
       <h4 id={titleId} className="m-0 text-ui font-semibold">
         Turn on Santree for {n.name}
       </h4>
@@ -58,28 +56,17 @@ export function SantreeGrant({
         Santree there can then open terminals and run commands on the server, as its operator, who
         has root. Confirm only if you just asked for this from that computer.
       </p>
-      {done !== null ? (
-        <div className="flex flex-col gap-2">
-          <p className={NOTE_SHOWN}>{done}</p>
-          <div>
-            <Button size="sm" variant="outline" onClick={onClose}>
-              Close
-            </Button>
-          </div>
+      <div className="flex flex-col gap-2">
+        {error !== null && <p className={ERROR_NOTE}>{error}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" disabled={busy} onClick={confirm}>
+            {busy ? 'Turning it on' : 'Turn on Santree'}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
         </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {error !== null && <p className={ERROR_NOTE}>{error}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={busy} onClick={confirm}>
-              Turn on Santree
-            </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
+      </div>
+    </section>
   )
 }

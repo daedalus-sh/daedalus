@@ -190,11 +190,19 @@ function Claude({ v }: { v: View }) {
               )}
               {here === null ? (
                 <>
-                  <NodeCommandButton id={d.node.id} command="claude_update" label="Update Claude" />
+                  <NodeCommandButton
+                    id={d.node.id}
+                    command="claude_update"
+                    label="Update Claude"
+                    doing="Asking it"
+                    done="Claude is updating there."
+                  />
                   <NodeCommandButton
                     id={d.node.id}
                     command="claude_restart"
                     label="Restart"
+                    doing="Asking it"
+                    done="Claude is restarting there."
                     note="Restarting ends its sessions."
                   />
                 </>

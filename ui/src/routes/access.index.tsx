@@ -56,7 +56,7 @@ function AccountPage() {
               })
             }
           >
-            Sign out
+            {busy ? 'Signing out' : 'Sign out'}
           </Button>
         </SettingRow>
       </div>

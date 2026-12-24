@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type KeyboardEvent as Pressed, useEffect, useRef } from 'react'
 
 /**
  * Esc for what a page has open or chosen. The frame's own Esc goes a page up, so this one takes the
@@ -19,4 +19,12 @@ export function useEsc(on: boolean, act: () => void) {
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [on])
+}
+
+/** Esc in a field of a form that was opened: the form's `onKeyDown`. */
+export const escOut = (act: () => void) => (e: Pressed) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  e.preventDefault()
+  e.stopPropagation()
+  act()
 }

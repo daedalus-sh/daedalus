@@ -9,14 +9,15 @@ import {
   type Phones as PhoneList,
   phones,
 } from '../../lib/phones'
-import { useEsc } from '../esc'
+import { escOut, useEsc } from '../esc'
 import { HAS_SESSION, InBrowser } from '../in-browser'
 import { usePoll } from '../poll'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Picker } from '../ui/picker'
 import { useAction } from '../use-action'
-import { Costly, Group, Nothing, Setting, Wrong } from './kit'
+import { Costly } from './costly'
+import { Group, Nothing, Setting, Wrong } from './kit'
 
 // What a phone, or Daedalus on a computer, may do here: an owner's to change, with their password
 // where it gives more. It comes from its own list (lib/phones.ts), joined to a device by its id.
@@ -113,17 +114,19 @@ export function AccessRows({
 }: {
   p: Phone
   name: string
-  onChanged: () => void
+  /** Reads the list again; over once it is here. */
+  onChanged: () => Promise<void>
   /** On the device's own page, which goes with its access. */
   own?: boolean
 }) {
   const id = useId()
-  const { run, busy, error, notice } = useAction()
+  const { run, busy, error, notice, what, clear } = useAction()
   const [raising, setRaising] = useState(false)
   const [password, setPassword] = useState('')
   const drop = () => {
     setRaising(false)
     setPassword('')
+    clear()
   }
   useEsc(raising, drop)
 
@@ -136,10 +139,11 @@ export function AccessRows({
           ...(secret === undefined ? {} : { password: secret }),
         }),
       {
+        what: 'level',
         invalidate: false,
-        onDone: () => {
-          setRaising(false)
-          onChanged()
+        onDone: async () => {
+          await onChanged()
+          drop()
         },
       },
     )
@@ -149,15 +153,15 @@ export function AccessRows({
       <Setting
         name="What it can do"
         wide
-        {...(error === null ? {} : { wrong: error })}
+        wrong={error !== null && what === 'level' ? error : undefined}
         below={
           raising && (
             <form
               className="mt-3 flex flex-col items-start gap-2 rounded-xl bg-raised p-4"
+              onKeyDown={escOut(drop)}
               onSubmit={(e) => {
                 e.preventDefault()
                 level('act', password)
-                setPassword('')
               }}
             >
               <label className="text-ui text-muted-foreground" htmlFor={id}>
@@ -169,13 +173,14 @@ export function AccessRows({
                   type="password"
                   value={password}
                   autoComplete="current-password"
+                  autoFocus
                   className="w-64 max-w-full"
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <Button type="submit" disabled={busy || password === ''}>
-                  Let it act
+                  {busy && what === 'level' ? 'Checking' : 'Let it act'}
                 </Button>
-                <Button type="button" variant="ghost" onClick={drop}>
+                <Button type="button" variant="ghost" disabled={busy} onClick={drop}>
                   Cancel
                 </Button>
               </div>
@@ -185,27 +190,34 @@ export function AccessRows({
       >
         <Picker
           aria-label={`What ${name} can do`}
-          value={p.level ?? ''}
+          value={raising ? 'act' : (p.level ?? '')}
           placeholder="Can do nothing"
           options={LEVEL_OPTIONS}
           disabled={busy}
+          busy={busy && !raising}
+          failed={error !== null}
           className="w-44"
           onChange={(v) => {
-            if (v === p.level) return
-            if (v === 'act') setRaising(true)
-            else level('look')
+            if (v === p.level) drop()
+            else if (v === 'act') {
+              clear()
+              setRaising(true)
+            } else level('look')
           }}
         />
       </Setting>
       <Costly
         name="End its access"
         what={notice ?? 'It stops working here at once.'}
+        wrong={what === 'end' ? error : null}
         label="End access"
+        doing="Ending it"
         cost={`${name} stops working at once, and any tunnel of its own is removed. To use it again, add it with a new code.`}
         busy={busy}
         danger
         onConfirm={() =>
           run(() => post('phones/revoke', { id: p.id }), {
+            what: 'end',
             notice: (v) =>
               isRecord(v) && v.tunnelRemoved === true
                 ? 'Its access has ended.'

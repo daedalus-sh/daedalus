@@ -20,12 +20,14 @@ export function RecoveryRows() {
   const [shown, setShown] = useState<string | null>(null)
   const { run, busy, error } = useAction()
 
-  const load = useCallback(() => {
-    recovery()
-      .then((v) => setState('ok' in v ? v.reason : v))
-      .catch(() => setState('The server did not answer.'))
-  }, [])
-  useEffect(load, [load])
+  const load = useCallback(
+    () =>
+      recovery()
+        .then((v) => setState('ok' in v ? v.reason : v))
+        .catch(() => setState('The server did not answer.')),
+    [],
+  )
+  useEffect(() => void load(), [load])
 
   const known = typeof state === 'object' ? state : null
   const has = known !== null && known.keyMadeAt !== null
@@ -79,7 +81,7 @@ export function RecoveryRows() {
               run(() => post('recovery/console-cancel'), { invalidate: false, onDone: load })
             }
           >
-            Cancel it
+            {busy ? 'Cancelling it' : 'Cancel it'}
           </Button>
         </SettingRow>
       )}
@@ -88,10 +90,10 @@ export function RecoveryRows() {
           ask={ask}
           has={has}
           onClose={() => setAsk(null)}
-          onDone={(key) => {
+          onDone={async (key) => {
+            await load()
             setAsk(null)
             setShown(key)
-            load()
           }}
         />
       )}
@@ -113,7 +115,7 @@ function KeyForm({
   ask: Ask
   has: boolean
   onClose: () => void
-  onDone: (key: string | null) => void
+  onDone: (key: string | null) => Promise<void>
 }) {
   const [password, setPassword] = useState('')
   const { run, busy, error } = useAction()
@@ -159,7 +161,7 @@ function KeyForm({
             variant={make ? 'default' : 'destructive'}
             disabled={busy || password === ''}
           >
-            {make ? 'Make it' : 'Revoke'}
+            {make ? (busy ? 'Making it' : 'Make it') : busy ? 'Revoking it' : 'Revoke'}
           </Button>
         </DialogFoot>
       </form>

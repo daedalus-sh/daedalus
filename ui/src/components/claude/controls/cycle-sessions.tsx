@@ -15,6 +15,8 @@ import { MONO } from '../../tokens'
 import { Button } from '../../ui/button'
 import { useArmed } from '../../use-armed'
 
+const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
+
 /** How long one verb may stay `running` in the roster before the cycle gives up. */
 const VERB_WAIT_MS = 60_000
 
@@ -92,7 +94,7 @@ export function CycleSessionsControl({
         await settle('stop', row.id)
         await settle('resume', row.id)
       } catch (e) {
-        setError(`${row.label}: ${errorText(e)}. The rest were left alone.`)
+        setError(`${row.label}: ${sentence(errorText(e))} The others were left alone.`)
         break
       }
     }
@@ -104,7 +106,7 @@ export function CycleSessionsControl({
     return (
       <div className={RESTART}>
         <p className={RESTART_STATE}>
-          Cycling {num(at + 1)} of {num(stale.length)} — {stale[at]?.label ?? ''}…
+          Restarting {num(at + 1)} of {num(stale.length)}: {stale[at]?.label ?? ''}
         </p>
       </div>
     )
@@ -115,15 +117,14 @@ export function CycleSessionsControl({
       <ArmedConfirm
         cost={
           <>
-            {stale.length === 1 ? 'This session' : `These ${num(stale.length)} sessions`} stop and
-            resume, one at a time:{' '}
-            <span className={MONO}>{stale.map((r) => r.label).join(', ')}</span>. Each keeps its id
-            and its transcript and is appended to, not branched. Anything mid-turn loses that turn.{' '}
-            <b>If you are reading this from one of them, it is the one that dies</b> — it comes
-            back, but not this page's connection to it.
+            {stale.length === 1
+              ? 'This session stops and starts again: '
+              : `These ${num(stale.length)} sessions stop and start again, one at a time: `}
+            <span className={MONO}>{stale.map((r) => r.label).join(', ')}</span>. The conversation
+            goes on where it was. An answer that is being written is lost.
           </>
         }
-        confirm={`Cycle ${num(stale.length)} onto ${text(holds)}`}
+        confirm="Restart now"
         onConfirm={() => {
           disarm()
           void run()
@@ -138,11 +139,11 @@ export function CycleSessionsControl({
       {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={boardBusy} onClick={arm}>
-          Restart {num(stale.length)} session{stale.length === 1 ? '' : 's'} onto {text(holds)}
+          Restart {stale.length === 1 ? 'one session' : `${num(stale.length)} sessions`}
         </Button>
         <span className={RESTART_NOTE}>
-          {stale.length === 1 ? 'one session is' : `${num(stale.length)} sessions are`} still
-          running an older CLI than the flake holds; stop-and-resume is what moves them.
+          {stale.length === 1 ? 'It still runs' : 'They still run'} an older Claude Code. A restart
+          moves {stale.length === 1 ? 'it' : 'them'} to {text(holds)}.
         </span>
       </div>
     </div>

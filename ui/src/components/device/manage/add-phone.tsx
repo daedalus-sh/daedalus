@@ -28,7 +28,7 @@ export function AddPhone({
   tunnels: boolean
   joining: Joining | null
   people: Person[]
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   const [offer, setOffer] = useState<Offer | null>(null)
   const [seen, setSeen] = useState<string | null>(null)
@@ -70,7 +70,7 @@ export function AddPhone({
         people={people}
         onOffer={(o) => {
           setOffer(o)
-          onChanged()
+          return onChanged()
         }}
       />
     </>
@@ -85,7 +85,7 @@ function Ask({
 }: {
   tunnels: boolean
   people: Person[]
-  onOffer: (o: Offer) => void
+  onOffer: (o: Offer) => Promise<void>
 }) {
   const ids = { who: useId(), level: useId() }
   const [me, setMe] = useState('')
@@ -106,8 +106,9 @@ function Ask({
       invalidate: false,
       onDone: (v) => {
         if (isRecord(v) && typeof v.id === 'string' && typeof v.link === 'string') {
-          onOffer({ id: v.id, link: v.link })
+          return onOffer({ id: v.id, link: v.link })
         }
+        return undefined
       },
     })
 
@@ -143,7 +144,7 @@ function Ask({
           />
         </div>
         <Button size="sm" disabled={busy || username === ''} onClick={add}>
-          Add a device
+          {busy ? 'Making a code' : 'Add a device'}
         </Button>
       </div>
       {!tunnels && (
@@ -168,9 +169,9 @@ function Code({
 }: {
   joining: Joining
   link: string
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
-  const { run, busy, error, notice } = useAction()
+  const { run, busy, error, notice, what } = useAction()
   const { size, d } = qrPath(link)
   return (
     <Band>
@@ -217,12 +218,13 @@ function Code({
               disabled={busy}
               onClick={() =>
                 run(() => post('phones/decline', { id: joining.id }), {
+                  what: 'cancel',
                   invalidate: false,
                   onDone: onChanged,
                 })
               }
             >
-              Cancel
+              {busy && what === 'cancel' ? 'Cancelling' : 'Cancel'}
             </Button>
           </div>
           {notice !== null && <p className={NOTE_SHOWN}>{notice}</p>}
@@ -234,7 +236,7 @@ function Code({
 }
 
 /** Approved and not in yet: the approval can still be taken back. */
-function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => void }) {
+function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => Promise<void> }) {
   const { run, busy, error } = useAction()
   return (
     <Band>
@@ -254,7 +256,7 @@ function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => v
               })
             }
           >
-            Take it back
+            {busy ? 'Taking it back' : 'Take it back'}
           </Button>
         </div>
         {error !== null && <p className={ERROR_NOTE}>{error}</p>}
@@ -270,11 +272,11 @@ function Approve({
 }: {
   joining: Joining
   phone: { key: string; name: string; digits: string }
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   const id = useId()
   const [password, setPassword] = useState('')
-  const { run, busy, error } = useAction()
+  const { run, busy, error, what } = useAction()
   const act = joining.level === 'act'
   return (
     <Band>
@@ -286,7 +288,6 @@ function Approve({
             invalidate: false,
             onDone: onChanged,
           })
-          setPassword('')
         }}
       >
         <p className={NOTE_SHOWN}>
@@ -316,7 +317,7 @@ function Approve({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={busy || password === ''}>
-            The digits match, approve
+            {busy && what === null ? 'Approving' : 'The digits match, approve'}
           </Button>
           <Button
             type="button"
@@ -325,12 +326,13 @@ function Approve({
             disabled={busy}
             onClick={() =>
               run(() => post('phones/decline', { id: joining.id }), {
+                what: 'decline',
                 invalidate: false,
                 onDone: onChanged,
               })
             }
           >
-            Decline
+            {busy && what === 'decline' ? 'Declining' : 'Decline'}
           </Button>
           <span className={`${ASIDE} tabular-nums`}>
             Ends in <Until at={joining.expiresAt * 1000} />

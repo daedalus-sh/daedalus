@@ -73,7 +73,11 @@ export function JoinForm({ here }: { here: Here }) {
         )}
         <div className="flex flex-wrap items-center gap-2">
           {c.joining.step === 'waiting' && <OpenManage here={here} />}
-          <Button variant="outline" onClick={() => here.ask({ do: 'cancel_join' })}>
+          <Button
+            variant="outline"
+            disabled={here.busy}
+            onClick={() => here.ask({ do: 'cancel_join' })}
+          >
             Cancel the request
           </Button>
         </div>
@@ -128,7 +132,7 @@ export function JoinForm({ here }: { here: Here }) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={here.busy || text.trim() === ''}>
-          {isJoined(c) ? 'Sign in' : 'Join'}
+          {isJoined(c) ? (here.busy ? 'Signing in' : 'Sign in') : here.busy ? 'Joining' : 'Join'}
         </Button>
         <OpenManage here={here} />
       </div>

@@ -49,6 +49,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
   const asked = ed?.agentPin ?? null
   const ready = waiting(s, here === null ? asked : null)
   const may = here === null || here.c.mayChange
+  const { wrong, ...said } = versionWords(s, here === null ? asked : null)
   const press = () => {
     if (ready === null) return
     if (here !== null) here.ask({ do: 'update', version: ready })
@@ -56,7 +57,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
   }
   return (
     <Group title="Updates" place={PLACE('Updates')}>
-      <Setting name={`Daedalus ${s.version}`} {...versionWords(s, here === null ? asked : null)}>
+      <Setting name={`Daedalus ${s.version}`} {...said} wrong={ed?.wrong('agentPin') ?? wrong}>
         {ready !== null ? (
           <Button
             size="sm"
@@ -76,7 +77,13 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
           </Button>
         ) : (
           hearsAsk(s.version) && (
-            <NodeCommandButton id={d.node.id} command="check_update" label="Check now" />
+            <NodeCommandButton
+              id={d.node.id}
+              command="check_update"
+              label="Check now"
+              doing="Asking it"
+              done="It looks for a new version now."
+            />
           )
         )}
       </Setting>

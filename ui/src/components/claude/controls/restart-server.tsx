@@ -33,7 +33,7 @@ export function RestartServerControl({ live, reporting }: { live: number; report
   if (busy) {
     return (
       <div className={RESTART}>
-        <p className={RESTART_STATE}>Asking the controller…</p>
+        <p className={RESTART_STATE}>Asking for the restart</p>
       </div>
     )
   }
@@ -44,24 +44,26 @@ export function RestartServerControl({ live, reporting }: { live: number; report
         cost={
           <>
             {live === 0
-              ? 'Nothing is connected, so this costs nothing right now.'
+              ? 'No session is connected, so nothing is lost.'
               : live === 1
-                ? 'The one connected session dies with the server.'
-                : `All ${num(live)} connected sessions die with the server.`}{' '}
-            Dead sessions cannot be picked back up from claude.ai — the server only bridges new
-            ones; their transcripts survive on this box and{' '}
-            <span className={MONO}>claude --resume</span> at the console is the way back in. The
-            environment id is minted per start, so the session link above becomes a new one. The box
-            itself is untouched.
+                ? 'The one connected session ends.'
+                : `All ${num(live)} connected sessions end.`}{' '}
+            {live > 0 && (
+              <>
+                claude.ai cannot open an ended session again. Its conversation is kept here:{' '}
+                <span className={MONO}>claude --resume</span> on the server goes on with it.{' '}
+              </>
+            )}
+            The link at the top becomes a new one. Only Claude restarts, nothing else on the server.
           </>
         }
-        confirm="Confirm restart"
+        confirm="Restart now"
         onConfirm={() => {
           disarm()
           run(() => restartClaudeFn(), {
             invalidate: false,
             notice:
-              'Queued: the controller restarts the server with its next report. The boards above show the new one on the next load.',
+              'Asked. It restarts within a minute, and this page shows the new one when you open it again.',
           })
         }}
         onCancel={disarm}
@@ -77,7 +79,7 @@ export function RestartServerControl({ live, reporting }: { live: number; report
         </p>
       )}
       <Button type="button" variant="outline" size="sm" onClick={arm} disabled={!reporting}>
-        Restart the server
+        Restart Claude
       </Button>
     </div>
   )

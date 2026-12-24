@@ -218,10 +218,10 @@ export function RosterRow({
           variant={control.kind === 'resume' ? 'default' : 'destructive'}
           confirm={
             control.kind === 'resume'
-              ? 'Confirm resume'
+              ? 'Resume now'
               : control.kind === 'remove-agent'
-                ? 'Confirm remove'
-                : 'Confirm stop'
+                ? 'Remove for good'
+                : 'Stop now'
           }
           onConfirm={() => {
             onConfirm(control)
@@ -349,9 +349,13 @@ function RowMetaLine({ row, all }: { row: RosterEntry; all: boolean }) {
 /** What the agent last said about THIS row's verb. */
 function RowOutcome({ outcome }: { outcome: ActionOutcome }) {
   if (outcome.state === 'running')
-    return <p className={CTRL_STATE}>{outcome.detail || 'Working…'}</p>
+    return <p className={CTRL_STATE}>{outcome.detail || 'Asking for it'}</p>
   if (outcome.state === 'done') {
-    return <p className={cn(CTRL_STATE, 'text-foreground')}>{outcome.detail || 'Done.'}</p>
+    return (
+      <p className={cn(CTRL_STATE, 'text-foreground')}>
+        {outcome.detail || 'It is done, and shows here with the next report.'}
+      </p>
+    )
   }
   return <p className={cn(CTRL_STATE, 'text-danger-ink')}>{outcome.detail}</p>
 }

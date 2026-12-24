@@ -33,6 +33,8 @@ type ActionOptions<T> = {
   leaveTo?: NavigateOptions
   /** Reload the page's loader afterwards. Default true. */
   invalidate?: boolean
+  /** Which of the caller's buttons this is, given back as `what`: for its word while it works, and for where the error goes. */
+  what?: string
 }
 
 const refusal = (v: unknown): string | null =>
@@ -43,11 +45,13 @@ export function useAction() {
   const [busy, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [what, setWhat] = useState<string | null>(null)
 
   const run = useCallback(
     <T>(fn: () => Promise<T>, opts: ActionOptions<T> = {}) => {
       setError(null)
       setNotice(null)
+      setWhat(opts.what ?? null)
       start(async () => {
         try {
           const out = await fn()
@@ -80,5 +84,5 @@ export function useAction() {
     setNotice(null)
   }, [])
 
-  return { run, busy, error, notice, clear }
+  return { run, busy, error, notice, what, clear }
 }

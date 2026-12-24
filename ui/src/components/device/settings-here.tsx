@@ -11,7 +11,8 @@ import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
-import { Costly, Fold, Group, type LineRow, Lines, PLACE, Setting, Wrong } from './kit'
+import { Costly } from './costly'
+import { Fold, Group, type LineRow, Lines, PLACE, Setting } from './kit'
 import { State } from './overview'
 import type { View } from './view'
 
@@ -59,6 +60,7 @@ export function OnlyHere({ here: { c, ask, busy } }: { here: Here }) {
           name="Signed in to"
           what={c.device.host ?? 'Your server'}
           label="Forget"
+          doing="Forgetting it"
           cost="The server’s pages leave this app until you sign in again. The computer stays joined."
           busy={busy}
           onConfirm={() => ask({ do: 'forget_device' })}
@@ -270,6 +272,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
         name="Quit"
         what="This window closes. Claude and the rest keep running."
         label="Quit"
+        doing="Quitting"
         cost="The service and Claude keep running. Open the app again to bring this window back."
         busy={busy}
         onConfirm={() => ask({ do: 'quit' })}
@@ -279,6 +282,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
           name="Log out"
           what="This computer leaves your server."
           label="Log out"
+          doing="Logging out"
           cost="It stops reporting and leaves the list of devices. To come back it joins and is approved again."
           busy={busy}
           onConfirm={() => ask({ do: 'log_out' })}
@@ -289,6 +293,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
           name="Uninstall"
           what="Daedalus and its settings leave this Mac."
           label="Uninstall"
+          doing="Uninstalling"
           cost="The app, its service and its settings go, and Claude stops here. This cannot be undone."
           busy={busy}
           danger
@@ -305,36 +310,47 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
   )
 }
 
-/** Ends a device's access, or forgets one whose access has ended. */
+/** Ends a device's access. */
 export function EndAccess({ n }: { n: NodeRow }) {
   const { run, busy, error } = useAction()
   return (
     <Group title="Leave" place={PLACE('Leave')}>
-      {error !== null && <Wrong>{error}</Wrong>}
-      {n.state === 'approved' ? (
-        <Costly
-          name="End its access"
-          what="The server stops listening to it."
-          label="End access"
-          cost={`${n.name} is turned away until it asks to join and you approve it again. Nothing on it is removed.`}
-          busy={busy}
-          danger
-          onConfirm={() => run(() => revokeNodeFn({ data: { id: n.id } }))}
-        />
-      ) : (
-        <Setting name="Its access has ended" what="Forget it, and it can ask to join again.">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              run(() => forgetNodeFn({ data: { id: n.id } }), { leaveTo: { to: '/devices' } })
-            }
-          >
-            Forget
-          </Button>
-        </Setting>
-      )}
+      <Costly
+        name="End its access"
+        what="The server stops listening to it."
+        wrong={error}
+        label="End access"
+        doing="Ending it"
+        cost={`${n.name} is turned away until it asks to join and you approve it again. Nothing on it is removed.`}
+        busy={busy}
+        danger
+        onConfirm={() => run(() => revokeNodeFn({ data: { id: n.id } }))}
+      />
+    </Group>
+  )
+}
+
+/** The one thing left to do with a device whose access has ended. */
+export function Forget({ n }: { n: NodeRow }) {
+  const { run, busy, error } = useAction()
+  return (
+    <Group title="Access" place={PLACE('Leave')}>
+      <Setting
+        name="Its access has ended"
+        what="The server turns it away. Forget it, and it can ask to join again."
+        wrong={error ?? undefined}
+      >
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            run(() => forgetNodeFn({ data: { id: n.id } }), { leaveTo: { to: '/devices' } })
+          }
+        >
+          {busy ? 'Forgetting it' : 'Forget'}
+        </Button>
+      </Setting>
     </Group>
   )
 }

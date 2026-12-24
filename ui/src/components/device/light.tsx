@@ -21,7 +21,7 @@ import { Field, Group, Lines, Nothing, OpenRow, Setting } from './kit'
 import { Level, LevelList } from './level'
 import { DevicePhoto } from './photo'
 import { type PolicyEditor, usePolicyEditor } from './policy'
-import { EndAccess } from './settings-here'
+import { EndAccess, Forget } from './settings-here'
 
 const NodeIosView = later(() => import('../../modules/system/view/node/ios'), 'NodeIosView')
 const WatchReleases = later(() => import('../../modules/system/view/node/watch'), 'WatchReleases')
@@ -173,6 +173,8 @@ function LightSettings({ n }: { n: NodeRow }) {
       {/* A paired one is called what it was called when it was added. */}
       {n.paired === true ? (
         <Access node={n.id} name={n.name} />
+      ) : n.state !== 'approved' ? (
+        <Forget n={n} />
       ) : (
         <>
           <Called ed={ed} n={n} />
@@ -208,7 +210,7 @@ function Called({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
         name="Called"
         what={`Empty means ${n.hostname}.`}
         wide
-        {...(ed.error === null ? {} : { wrong: ed.error })}
+        wrong={ed.wrong('displayName')}
       >
         <Field
           label="Called"

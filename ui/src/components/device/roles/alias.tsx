@@ -190,7 +190,13 @@ export function AliasRow({
                     })
                   }
                 >
-                  {asked === 'withdraw' ? 'Stop answering' : 'Use this'}
+                  {asked === 'withdraw'
+                    ? busy
+                      ? 'Stopping'
+                      : 'Stop answering'
+                    : busy
+                      ? 'Moving it'
+                      : 'Use this'}
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(null)}>
                   Cancel

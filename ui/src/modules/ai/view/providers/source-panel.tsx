@@ -17,6 +17,7 @@ import { Switch } from '../../../../components/ui/switch'
 import { useAction } from '../../../../components/use-action'
 import { Dot } from '../../../../components/viz'
 import type { Source, SourceModel } from '../../../../lib/providers/sources'
+import { useShown } from '../../../../lib/shown'
 import {
   changeSourceFn,
   fetchSourceModels,
@@ -45,7 +46,7 @@ export function SourcePanel({
   onClose: () => void
   onStep?: ((by: 1 | -1) => void) | undefined
   /** Something was asked of it: read the list again. */
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   const [asking, setAsking] = useState<'off' | 'remove' | 'models' | null>(null)
   const trying = useAction()
@@ -58,10 +59,12 @@ export function SourcePanel({
   const info = infoOf(s.kind)
   const state = stateOf(s)
   const cost = costOf(s, callerName)
+  const [on, show] = useShown(s.on, act.busy, act.error !== null)
   const quiet = { invalidate: false, onDone: onChanged }
-  const turn = (on: boolean) => {
+  const turn = (to: boolean) => {
     trying.clear()
-    act.run(() => switchSourceFn({ data: { id: s.id, on } }), quiet)
+    show(to)
+    act.run(() => switchSourceFn({ data: { id: s.id, on: to } }), quiet)
   }
   return (
     <SidePanel
@@ -78,9 +81,9 @@ export function SourcePanel({
         !s.leaving && (
           <Switch
             aria-label={s.on ? `Turn ${s.name} off` : `Turn ${s.name} on`}
-            checked={s.on}
+            checked={on}
             disabled={act.busy}
-            onCheckedChange={(on) => (on || cost === null ? turn(on) : ask('off'))}
+            onCheckedChange={(to) => (to || cost === null ? turn(to) : ask('off'))}
           />
         )
       }
@@ -89,7 +92,7 @@ export function SourcePanel({
       actions={
         s.leaving ? undefined : (
           <>
-            <Button variant="outline" onClick={() => ask('models')}>
+            <Button variant="outline" disabled={act.busy} onClick={() => ask('models')}>
               Change
             </Button>
             <TokenButton
@@ -99,7 +102,7 @@ export function SourcePanel({
               shapeError={keyError}
               apply={async (key) => {
                 const r = await replaceSourceKeyFn({ data: { id: s.id, key } })
-                if (r.ok) onChanged()
+                if (r.ok) await onChanged()
                 return r
               }}
               said={() => 'It works, and is the one used from now on.'}
@@ -114,7 +117,7 @@ export function SourcePanel({
             {s.on && (
               <Button
                 variant="outline"
-                disabled={trying.busy}
+                disabled={trying.busy || act.busy}
                 onClick={() =>
                   trying.run(() => trySourceFn({ data: { id: s.id } }), {
                     invalidate: false,
@@ -125,8 +128,8 @@ export function SourcePanel({
                 {trying.busy ? 'Trying it' : 'Try it'}
               </Button>
             )}
-            <Button variant="destructive" onClick={() => ask('remove')}>
-              Remove
+            <Button variant="destructive" disabled={act.busy} onClick={() => ask('remove')}>
+              {act.busy && act.what === 'remove' ? 'Removing' : 'Remove'}
             </Button>
           </>
         )
@@ -190,7 +193,11 @@ export function SourcePanel({
               disabled={act.busy}
               onClick={() => {
                 if (asking === 'off') turn(false)
-                else act.run(() => removeSourceFn({ data: { id: s.id } }), quiet)
+                else
+                  act.run(() => removeSourceFn({ data: { id: s.id } }), {
+                    ...quiet,
+                    what: 'remove',
+                  })
                 ask(null)
               }}
             >
@@ -267,7 +274,7 @@ function ChangeDialog({
 }: {
   source: Source
   onClose: () => void
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   const [name, setName] = useState(s.name)
   const [choice, setChoice] = useState<Choice>({
@@ -298,8 +305,8 @@ function ChangeDialog({
               }),
             {
               invalidate: false,
-              onDone: () => {
-                onChanged()
+              onDone: async () => {
+                await onChanged()
                 onClose()
               },
             },

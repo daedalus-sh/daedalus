@@ -59,8 +59,8 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
             variant="default"
             cost={
               <>
-                The pin moves to {offer.version}. The server builds that release, which takes about
-                ten minutes, and switches to it. A build that fails changes nothing.{' '}
+                The server builds {offer.version}, which takes about ten minutes, and installs it. A
+                build that fails changes nothing.{' '}
                 {f.running === null
                   ? 'The running server keeps its current version until it is restarted.'
                   : `The running server stays on ${f.running} until it is restarted.`}
@@ -81,7 +81,7 @@ export function T3UpdateBoard({ f }: { f: T3Facts }) {
         ) : (
           <div>
             <Button type="button" size="sm" disabled={running} onClick={arm}>
-              {running ? 'Updating…' : `Update to ${offer.version}`}
+              {running ? 'Updating' : `Update to ${offer.version}`}
             </Button>
           </div>
         ))}

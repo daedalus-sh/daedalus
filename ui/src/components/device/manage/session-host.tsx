@@ -9,7 +9,7 @@ import { useRootAction } from '../../root-action'
 import { ASIDE, ERROR_NOTE, INSET, NOTE_SHOWN } from '../../settings/shared'
 import { plain } from '../../this-computer/words'
 import { Button } from '../../ui/button'
-import { useArmed } from '../../use-armed'
+import { useArmed, useBack } from '../../use-armed'
 import type { LineRow } from '../kit'
 import { State } from '../overview'
 import { dotOf } from '../runs'
@@ -52,6 +52,8 @@ export function SessionHostRestart({ line }: { line: SessionHostLine }) {
     },
   })
 
+  const button = useBack(armed || running)
+
   if (armed) {
     return (
       <ArmedConfirm
@@ -72,6 +74,7 @@ export function SessionHostRestart({ line }: { line: SessionHostLine }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Button
+        ref={button}
         size="sm"
         variant="outline"
         disabled={running}
@@ -81,11 +84,16 @@ export function SessionHostRestart({ line }: { line: SessionHostLine }) {
           void fetchSessionHostFn().then(setFresh, () => undefined)
         }}
       >
-        {running ? 'Restarting terminals…' : 'Restart terminals…'}
+        {running ? 'Restarting terminals' : 'Restart terminals…'}
       </Button>
+      {answer?.outcome === 'done' && (
+        <span role="status" className={NOTE_SHOWN}>
+          The terminals restarted.
+        </span>
+      )}
       {answer !== null && answer.outcome !== 'done' && (
-        <span className={ERROR_NOTE}>
-          {answer.detail === '' ? `The restart ${answer.outcome}` : answer.detail}
+        <span role="alert" className={ERROR_NOTE}>
+          {answer.detail === '' ? 'The terminals did not restart.' : answer.detail}
         </span>
       )}
     </span>

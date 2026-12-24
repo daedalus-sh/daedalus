@@ -27,7 +27,7 @@ import { OwnPhone, useThisPhone } from './own-phone'
 import { DevicePhoto } from './photo'
 import { Settings } from './settings'
 import { Leave, OnlyHere, WhenWrong } from './settings-here'
-import { liveData, type Standing, specs, standing, type View } from './view'
+import { ENDED, liveData, type Standing, specs, standing, type View } from './view'
 import { Parts, Subjects } from './waiting'
 
 const Work = later(() => import('./work'), 'Work', <Subjects of={[4, 5]} />)
@@ -156,6 +156,7 @@ export function FromServer({
 }
 
 function lightStanding({ node: n }: NodeSystemData): Standing {
+  if (n.state !== 'approved') return ENDED
   if (n.connected === null) return { dot: 'off', words: 'Nobody can say how it is now' }
   return n.connected
     ? { dot: 'ok', words: 'Open now' }

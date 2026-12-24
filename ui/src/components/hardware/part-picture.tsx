@@ -6,6 +6,7 @@ import { namedBy, type Parts } from '../../lib/hardware/parts'
 import { canBeTold, type Piece } from '../../lib/hardware/piece'
 import { shrink } from '../../lib/hardware/shrink'
 import { removePartFn, removePartPictureFn, savePartFn, setPartPictureFn } from '../../server/parts'
+import { type Asked, AskFirst } from '../settings/ask-first'
 import { ERROR_NOTE } from '../settings/shared'
 import {
   DropdownMenu,
@@ -85,6 +86,7 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
   const { run, busy, error, clear } = useAction()
   /** The form: of this part, or of one to add to the list. */
   const [form, setForm] = useState<'this' | 'new' | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
   const opens = useRef(false)
   const write = (of: 'this' | 'new') => {
     opens.current = true
@@ -201,7 +203,13 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
               {can.unpicture !== null && (
                 <DropdownMenuItem
                   onSelect={() =>
-                    change(() => removePartPictureFn({ data: { id: p.part?.id ?? '' } }))
+                    setAsked({
+                      title: 'Remove your picture?',
+                      detail: `${p.name} is shown without it everywhere. To have it back, add it again.`,
+                      yes: 'Remove',
+                      go: () =>
+                        change(() => removePartPictureFn({ data: { id: p.part?.id ?? '' } })),
+                    })
                   }
                 >
                   <Trash2 />
@@ -210,7 +218,15 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
               )}
               {can.unname !== null && (
                 <DropdownMenuItem
-                  onSelect={() => change(() => removePartFn({ data: { id: p.part?.id ?? '' } }))}
+                  onSelect={() =>
+                    setAsked({
+                      ...(p.part?.id.startsWith('own-') === true
+                        ? { title: `Forget ${p.name}?`, yes: 'Forget' }
+                        : { title: 'Put its name back?', yes: 'Put it back' }),
+                      detail: 'What you wrote of it goes, everywhere it is shown.',
+                      go: () => change(() => removePartFn({ data: { id: p.part?.id ?? '' } })),
+                    })
+                  }
                 >
                   <Undo2 />
                   {can.unname}
@@ -244,6 +260,7 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
           />
         </Popover.Content>
       </Popover.Portal>
+      <AskFirst asked={asked} onClose={() => setAsked(null)} />
       {error !== null && (
         <p role="alert" className={cn(ERROR_NOTE, 'mt-2')}>
           {error}

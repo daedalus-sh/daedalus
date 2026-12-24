@@ -30,6 +30,8 @@ function useResidency(m: ProviderMachine) {
   })
 }
 
+type Residency = ReturnType<typeof useResidency>
+
 /* One grid for the head and every row. The figures step away first (what a
    model managed), then the gateway name and size, leaving name and verb. */
 export const MODEL_GRID = cn(
@@ -158,6 +160,12 @@ export function ModelRow({
   const f = model.figures
   const some = (n: number | null | undefined): n is number => n != null && n > 0
   const tokens = (f?.inputTokens ?? 0) + (f?.outputTokens ?? 0)
+  const verb = useResidency(m)
+  const { outcome } = verb
+  const error =
+    outcome !== null && outcome.state !== 'running' && outcome.state !== 'done'
+      ? outcome.detail || 'It did not say why it stopped.'
+      : null
 
   return (
     <li className={cn(MODEL_GRID, TABLE_ROW)}>
@@ -204,11 +212,19 @@ export function ModelRow({
       <span className="flex min-w-0 items-center justify-end gap-2 empty:hidden @max-[38rem]/table:justify-stretch">
         {m.manageable &&
           (resident ? (
-            <EvictButton model={model} m={m} />
+            <UnloadButton model={model} m={m} verb={verb} />
           ) : (
-            model.downloaded && <LoadButton model={model} m={m} replacing={replacing} />
+            model.downloaded && <LoadButton model={model} m={m} replacing={replacing} verb={verb} />
           ))}
       </span>
+      {error !== null && (
+        <p
+          role="alert"
+          className="col-span-full m-0 pl-4 text-note text-danger-ink [overflow-wrap:anywhere]"
+        >
+          {error}
+        </p>
+      )}
     </li>
   )
 }
@@ -218,52 +234,41 @@ function LoadButton({
   model,
   m,
   replacing,
+  verb: { busy, start },
 }: {
   model: CatalogEntry
   m: ProviderMachine
   replacing: CatalogEntry | null
+  verb: Residency
 }) {
-  const { busy, outcome, start } = useResidency(m)
-  const error =
-    outcome !== null && outcome.state !== 'running' && outcome.state !== 'done'
-      ? outcome.detail
-      : null
-  const verb = replacing === null ? 'Load' : 'Switch'
   return (
-    <>
-      {error !== null && (
-        <span className="text-note text-danger-ink" title={error}>
-          failed
-        </span>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={cn(QUIET_BTN, (busy || error !== null) && 'opacity-100')}
-        disabled={busy}
-        title={
-          replacing === null ? `Load ${model.id}` : `Put ${replacing.id} down and load ${model.id}`
-        }
-        onClick={() => {
-          start(() =>
-            loadProviderModelFn({
-              data: {
-                machine: m.machine,
-                kind: m.kind,
-                model: model.id,
-                replacing: replacing?.id ?? null,
-                // Carry the incumbent's pinning forward rather than silently
-                // changing whether the slot survives the next squeeze.
-                pinned: replacing?.loaded?.pinned ?? false,
-              },
-            }),
-          )
-        }}
-      >
-        {busy ? `${verb}ing…` : verb}
-      </Button>
-    </>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className={cn(QUIET_BTN, busy && 'opacity-100')}
+      disabled={busy}
+      title={
+        replacing === null ? `Load ${model.id}` : `Put ${replacing.id} down and load ${model.id}`
+      }
+      onClick={() => {
+        start(() =>
+          loadProviderModelFn({
+            data: {
+              machine: m.machine,
+              kind: m.kind,
+              model: model.id,
+              replacing: replacing?.id ?? null,
+              // Carry the incumbent's pinning forward rather than silently
+              // changing whether the slot survives the next squeeze.
+              pinned: replacing?.loaded?.pinned ?? false,
+            },
+          }),
+        )
+      }}
+    >
+      {replacing === null ? (busy ? 'Loading' : 'Load') : busy ? 'Switching' : 'Switch'}
+    </Button>
   )
 }
 
@@ -273,8 +278,15 @@ function LoadButton({
  * The file-handle half is the one that comes up: a model that is loaded
  * cannot be replaced or re-fetched, so a stuck download is often just this.
  */
-function EvictButton({ model, m }: { model: CatalogEntry; m: ProviderMachine }) {
-  const { busy, start } = useResidency(m)
+function UnloadButton({
+  model,
+  m,
+  verb: { busy, start },
+}: {
+  model: CatalogEntry
+  m: ProviderMachine
+  verb: Residency
+}) {
   return (
     <Button
       type="button"
@@ -289,7 +301,7 @@ function EvictButton({ model, m }: { model: CatalogEntry; m: ProviderMachine }) 
         )
       }}
     >
-      {busy ? 'Evicting…' : 'Evict'}
+      {busy ? 'Unloading' : 'Unload'}
     </Button>
   )
 }

@@ -11,7 +11,7 @@ import { ASIDE, CONTROL_H, ERROR_NOTE, INSET, Line, Mono, NOTE_SHOWN } from '../
 import { Button } from '../../ui/button'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
-import { useArmed } from '../../use-armed'
+import { useArmed, useBack } from '../../use-armed'
 
 // The server's key, handed on (`controller.rotate`). Armed first: a computer that stays away for the
 // whole time is locked out once the old key ends, and that is said before the click.
@@ -58,6 +58,7 @@ export function RotateKey({ rotating }: { rotating: boolean }) {
   const [armed, arm, disarm] = useArmed(ARM_MS)
   const [grace, setGrace] = useState<RotationGrace>('7d')
   const { run, busy, error } = useAction()
+  const button = useBack(armed || busy)
 
   if (rotating) {
     return (
@@ -71,8 +72,8 @@ export function RotateKey({ rotating }: { rotating: boolean }) {
     return (
       <div className="flex flex-col gap-2">
         <div>
-          <Button size="sm" variant="outline" disabled={busy} onClick={arm}>
-            Change its key…
+          <Button ref={button} size="sm" variant="outline" disabled={busy} onClick={arm}>
+            {busy ? 'Changing it' : 'Change its key…'}
           </Button>
         </div>
         {error !== null && <p className={ERROR_NOTE}>{error}</p>}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LogLine } from '../../host/controller/generated'
 import type { Ask, Computer, ThisComputer } from '../../lib/client/computer'
+import { errorText } from '../../lib/redact'
 import type { Tone } from '../../lib/tone'
 import { usePoll } from '../poll'
 import { tellComputer } from './own'
@@ -92,7 +93,7 @@ export function useComputer(computer: Computer): {
       await read()
       return true
     } catch (e) {
-      setSaid({ text: String(e), tone: 'bad' })
+      setSaid({ text: errorText(e), tone: 'bad' })
       return false
     } finally {
       setBusy(false)
