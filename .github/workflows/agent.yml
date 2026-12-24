@@ -611,9 +611,9 @@ jobs:
     needs: [build-windows, build-macos, build-linux, build-linux-tray]
     runs-on: ubuntu-latest
     # AGENT_SIGNING_KEY lives in this environment, restricted to agent-v*
-    # tags with the operator as required reviewer (agent/README.md
-    # "Releasing"), so no other workflow — nor this one on another ref —
-    # can read the key every installed agent trusts.
+    # tags (agent/README.md "Releasing"), so no other workflow — nor this
+    # one on another ref — can read the key every installed agent trusts.
+    # No approval: pushing the tag is the release.
     environment: release
     permissions:
       contents: write

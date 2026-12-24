@@ -833,8 +833,8 @@ Windows binaries, Daedalus Agent.app (universal; zipped for the updater,
 and the disk image), the static Linux service for x86_64 and aarch64 (musl,
 rustls, no controller) and the x86_64 Linux app, every build `--locked`;
 writes `release.json`, signs it once with `AGENT_SIGNING_KEY` (the
-`release` environment, the operator the required reviewer), checks the
-signature against the compiled-in key, and publishes the release. The tag
+`release` environment, open to `agent-v*` tags only; nobody has to approve
+it, so the tag is the release), checks the signature against the compiled-in key, and publishes the release. The tag
 and `Cargo.toml` must agree, and the commit must be on `main`.
 
 A version whose `Cargo.toml` carries `[package.metadata.release] draft =
