@@ -98,7 +98,7 @@ export function RecoveryRows() {
         />
       )}
       {shown !== null && (
-        <AskDialog title="Your recovery key" onClose={() => setShown(null)}>
+        <AskDialog title="Your recovery key" stays onClose={() => setShown(null)}>
           <ShownOnce value={shown} done="Done" onDone={() => setShown(null)} />
         </AskDialog>
       )}

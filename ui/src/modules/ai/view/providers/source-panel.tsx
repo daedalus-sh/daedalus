@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Ago } from '../../../../components/ago'
 import { useCut } from '../../../../components/cut'
 import { PANEL_TITLE, SidePanel } from '../../../../components/parts/panel'
+import { AskFirst } from '../../../../components/settings/ask-first'
 import { Out, TextField } from '../../../../components/settings/parts'
 import { ERROR_NOTE, Pending } from '../../../../components/settings/shared'
 import {
@@ -59,6 +60,7 @@ export function SourcePanel({
   const info = infoOf(s.kind)
   const state = stateOf(s)
   const cost = costOf(s, callerName)
+  const costs = (key: string) => (cost === null ? key : `${cost} ${key}`)
   const [on, show] = useShown(s.on, act.busy, act.error !== null)
   const quiet = { invalidate: false, onDone: onChanged }
   const turn = (to: boolean) => {
@@ -173,39 +175,30 @@ export function SourcePanel({
       {asking === 'models' && (
         <ChangeDialog source={s} onClose={() => ask(null)} onChanged={onChanged} />
       )}
-      {(asking === 'off' || asking === 'remove') && (
-        <AskDialog
-          title={asking === 'off' ? `Turn ${s.name} off?` : `Remove ${s.name}?`}
-          detail={[
-            cost,
-            asking === 'off'
-              ? 'Its key is kept for when it is turned on again.'
-              : 'Its key goes too.',
-          ]
-            .filter((x) => x !== null)
-            .join(' ')}
-          onClose={() => ask(null)}
-        >
-          <DialogFoot>
-            <DialogCancel />
-            <Button
-              variant="destructive"
-              disabled={act.busy}
-              onClick={() => {
-                if (asking === 'off') turn(false)
-                else
-                  act.run(() => removeSourceFn({ data: { id: s.id } }), {
-                    ...quiet,
-                    what: 'remove',
-                  })
-                ask(null)
-              }}
-            >
-              {asking === 'off' ? 'Turn off' : 'Remove'}
-            </Button>
-          </DialogFoot>
-        </AskDialog>
-      )}
+      <AskFirst
+        asked={
+          asking === 'off'
+            ? {
+                title: `Turn ${s.name} off?`,
+                detail: costs('Its key is kept for when it is turned on again.'),
+                yes: 'Turn off',
+                go: () => turn(false),
+              }
+            : asking === 'remove'
+              ? {
+                  title: `Remove ${s.name}?`,
+                  detail: costs('Its key goes too.'),
+                  yes: 'Remove',
+                  go: () =>
+                    act.run(() => removeSourceFn({ data: { id: s.id } }), {
+                      ...quiet,
+                      what: 'remove',
+                    }),
+                }
+              : null
+        }
+        onClose={() => ask(null)}
+      />
     </SidePanel>
   )
 }

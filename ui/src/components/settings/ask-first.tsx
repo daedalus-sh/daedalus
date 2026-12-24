@@ -16,7 +16,8 @@ export function AskFirst({ asked, onClose }: { asked: Asked | null; onClose: () 
           variant="destructive"
           onClick={() => {
             onClose()
-            asked.go()
+            // After the focus is back on what asked, so it is there again when the work is over.
+            setTimeout(asked.go, 20)
           }}
         >
           {asked.yes}

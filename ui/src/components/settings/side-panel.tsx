@@ -59,15 +59,21 @@ export function PanelFacts({ rows }: { rows: { k: string; v: ReactNode }[] }) {
 export function AskDialog({
   title,
   detail,
+  stays = false,
   onClose,
   children,
 }: {
   title: string
   detail?: ReactNode
+  /** What it shows is not shown again: Escape and a press beside it do not close it. */
+  stays?: boolean
   onClose: () => void
   children: ReactNode
 }) {
   const leaving = useLeaving(onClose)
+  // What was pressed to ask: the focus goes back to it, whatever the answer.
+  const [asker] = useState(() => document.activeElement)
+  const hold = stays ? (e: Event) => e.preventDefault() : undefined
   return (
     <Dialog.Root {...leaving}>
       <Dialog.Portal>
@@ -76,6 +82,11 @@ export function AskDialog({
         />
         <Dialog.Content
           {...(detail === undefined ? { 'aria-describedby': undefined } : {})}
+          {...(hold === undefined ? {} : { onEscapeKeyDown: hold, onInteractOutside: hold })}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            if (asker instanceof HTMLElement && asker.isConnected) asker.focus()
+          }}
           className={cn(
             'fade-in zoom-in-[0.98] ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[75] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
             LEAVES,
