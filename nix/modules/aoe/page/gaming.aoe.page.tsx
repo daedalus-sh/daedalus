@@ -169,10 +169,7 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
               const isOpen = open?.key === g.key
               return (
                 <Fragment key={g.key}>
-                  <tr
-                    className={cn(TABLE_ROW_DENSE, TR_OPENS)}
-                    onClick={() => void toggle(g.key)}
-                  >
+                  <tr className={cn(TABLE_ROW_DENSE, TR_OPENS)} onClick={() => void toggle(g.key)}>
                     <td>
                       <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                         {s.map ?? 'Unknown map'}

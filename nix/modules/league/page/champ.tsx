@@ -96,9 +96,7 @@ export function ChampSelectBoard({
                             {picked === 0 && hover > 0 && <Chip>Not locked in</Chip>}
                             {n(p.cellId) === me && <Chip tone="accent">You</Chip>}
                           </span>
-                          <span className={CELL_SUB}>
-                            {s(p.gameName) ?? 'Name hidden'}
-                          </span>
+                          <span className={CELL_SUB}>{s(p.gameName) ?? 'Name hidden'}</span>
                         </span>
                       </span>
                     </td>
@@ -154,8 +152,7 @@ export function QueueBoard({ m }: { m: LeagueMachine }) {
 }
 
 /** Before the client was open once, nothing is known of the account. */
-export const accountKnown = (m: LeagueMachine): boolean =>
-  s(o(m.bodies.summoner).gameName) !== null
+export const accountKnown = (m: LeagueMachine): boolean => s(o(m.bodies.summoner).gameName) !== null
 
 /** Who is signed in: the Riot ID, the level, the ranks. */
 export function ProfileBoard({ m }: { m: LeagueMachine }) {
@@ -199,32 +196,32 @@ export function ProfileBoard({ m }: { m: LeagueMachine }) {
         </div>
       </div>
       {ranks.length > 0 && (
-      <table className={TABLE}>
-        <thead>
-          <tr className={TABLE_HEAD}>
-            <th className="text-left">Ranked</th>
-            <th className="text-left">Rank</th>
-            <th className={NUM_CELL}>Wins</th>
-            <th className={NUM_CELL}>Losses</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ranks.map((q) => (
-            <tr key={q.name} className={TABLE_ROW_DENSE}>
-              <td className={CELL_NAME}>{q.name}</td>
-              <td>
-                {q.tier === null ? (
-                  <span className="text-muted-foreground">Unranked</span>
-                ) : (
-                  `${title(q.tier)} ${q.division ?? ''}, ${num(q.lp)} LP`
-                )}
-              </td>
-              <td className={NUM_CELL}>{num(q.wins)}</td>
-              <td className={NUM_CELL}>{num(q.losses)}</td>
+        <table className={TABLE}>
+          <thead>
+            <tr className={TABLE_HEAD}>
+              <th className="text-left">Ranked</th>
+              <th className="text-left">Rank</th>
+              <th className={NUM_CELL}>Wins</th>
+              <th className={NUM_CELL}>Losses</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {ranks.map((q) => (
+              <tr key={q.name} className={TABLE_ROW_DENSE}>
+                <td className={CELL_NAME}>{q.name}</td>
+                <td>
+                  {q.tier === null ? (
+                    <span className="text-muted-foreground">Unranked</span>
+                  ) : (
+                    `${title(q.tier)} ${q.division ?? ''}, ${num(q.lp)} LP`
+                  )}
+                </td>
+                <td className={NUM_CELL}>{num(q.wins)}</td>
+                <td className={NUM_CELL}>{num(q.losses)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       <Measures
         items={[

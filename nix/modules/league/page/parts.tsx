@@ -1,4 +1,3 @@
-
 import { cn } from '@daedalus/ui/lib/cn'
 import { useState } from 'react'
 import { championIcon, itemIcon, profileIcon } from './board'

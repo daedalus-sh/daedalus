@@ -303,7 +303,11 @@ function TimelineBoard({ game }: { game: AoeGame }) {
   ].sort((x, y) => x.t - y.t)
   if (rows.length === 0) return null
   return (
-    <Board title="What happened" span={6} aside={`${String(rows.length)} ${rows.length === 1 ? 'moment' : 'moments'}`}>
+    <Board
+      title="What happened"
+      span={6}
+      aside={`${String(rows.length)} ${rows.length === 1 ? 'moment' : 'moments'}`}
+    >
       <ol className="m-0 flex max-h-[26rem] list-none flex-col gap-1 overflow-y-auto p-0">
         {rows.map((r, n) => {
           const who = r.p === undefined ? undefined : players.get(r.p)

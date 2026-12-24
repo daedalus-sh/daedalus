@@ -37,7 +37,8 @@ const PLAYING_MS = 90 * 60_000
 const champOf = (
   s: { champion: string | null; championId: number | null },
   names: Record<number, string>,
-): string => s.champion ?? (s.championId === null ? undefined : names[s.championId]) ?? 'No name yet'
+): string =>
+  s.champion ?? (s.championId === null ? undefined : names[s.championId]) ?? 'No name yet'
 
 export function FormBoard({
   games,

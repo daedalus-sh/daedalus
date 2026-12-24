@@ -100,7 +100,9 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
               d.providers.map((p) => (
                 <li key={p.name} className={cn(PROV_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
-                    <span className={cn('block text-foreground', WRAP_PHONE)}>{NAMES[p.name] ?? p.name}</span>
+                    <span className={cn('block text-foreground', WRAP_PHONE)}>
+                      {NAMES[p.name] ?? p.name}
+                    </span>
                     {p.retry !== '-' && (
                       <p className={cn(PHONE_SUB, 'text-warning-ink')}>Asked again {p.retry}</p>
                     )}
