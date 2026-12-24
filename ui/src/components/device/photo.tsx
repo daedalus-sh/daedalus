@@ -12,9 +12,10 @@ export function photoOf(
 ): Part['photo'] {
   const whole = partMatching('machine', model, hardware?.finish)?.photo
   if (whole != null) return whole
-  // Before it says its model: the colour chosen for it names the picture.
-  const chosen = hardware?.finish
-  if (model == null && chosen != null)
+  // A Mac may say no more than "MacBook Pro", and one that never reported says nothing: the colour
+  // chosen for it names the picture, black until one is.
+  const chosen = hardware?.finish ?? (model === 'MacBook Pro' ? 'space-black' : null)
+  if ((model == null || model === 'MacBook Pro') && chosen !== null)
     return partsOfKind('machine').find((p) => p.finish?.id === chosen)?.photo ?? null
   return os === 'windows' || os === 'linux' ? (partById(hardware?.case)?.photo ?? null) : null
 }

@@ -284,6 +284,33 @@ const CATALOG: readonly Part[] = [
     match: ['Mac15,7'],
     finish: { id: 'silver', name: 'Silver' },
   },
+  // The same body as the M3, so the same photo.
+  {
+    id: 'macbook-pro-m5-max-space-black',
+    kind: 'machine',
+    name: 'MacBook Pro (M5 Max)',
+    detail: 'Its memory is shared with the graphics.',
+    specs: [
+      { k: 'Chip', v: 'Apple M5 Max' },
+      { k: 'Identifier', v: 'Mac17,6' },
+    ],
+    photo: { src: '/part-mac-macbook-pro-m3-space-black.png', width: 900, height: 900 },
+    match: ['Mac17,6'],
+    finish: { id: 'space-black', name: 'Space Black' },
+  },
+  {
+    id: 'macbook-pro-m5-max-silver',
+    kind: 'machine',
+    name: 'MacBook Pro (M5 Max)',
+    detail: 'Its memory is shared with the graphics.',
+    specs: [
+      { k: 'Chip', v: 'Apple M5 Max' },
+      { k: 'Identifier', v: 'Mac17,6' },
+    ],
+    photo: null,
+    match: ['Mac17,6'],
+    finish: { id: 'silver', name: 'Silver' },
+  },
 ]
 
 export function partById(id: string | null | undefined): Part | null {

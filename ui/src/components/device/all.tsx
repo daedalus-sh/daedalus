@@ -49,7 +49,8 @@ export function Devices({
   const modules = useModules()
   const mine = nodes.filter((n) => n.state === 'approved')
   const server = rootOf(PLACES.find((p) => p.id === 'server') ?? (PLACES[0] as never), modules)
-  const count = 1 + mine.length + mine.filter((n) => accessoryOf(n) !== null).length
+  // As many as there are pictures: a watch stands with its phone.
+  const count = 1 + mine.length
   const quiet = mine.filter((n) => n.lastSeenAgo > LONG_SECS && n.connected === false)
   const tiles = (all: readonly Machine[] | null) => (
     <ul
