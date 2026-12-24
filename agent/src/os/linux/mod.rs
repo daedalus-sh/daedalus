@@ -11,12 +11,14 @@
 //! - `power`: the logind inhibitor and the uptime;
 //! - `systemd`: `install`, `uninstall` and `run` — the `svc` surface — and
 //!   the unit files they write;
+//! - `containers`: podman for the apps' user;
 //! - `jobs`: Claude's server and resumed sessions as transient user units;
 //! - `telemetry`: the collector and its tiers.
 //!
 //! The rest is here: paths, facts, the release's assets and Claude Code's
 //! command; unix.rs has what macOS shares.
 
+pub mod containers;
 pub mod jobs;
 pub mod lemonade;
 mod net;

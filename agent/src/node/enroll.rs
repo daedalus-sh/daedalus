@@ -196,6 +196,7 @@ pub fn forget_box(shared: &Shared, files: &Files, why: &str) -> anyhow::Result<(
         return Err(e);
     }
     shared.link.set_dialer(Dialer::Direct);
+    crate::node::containers::forget();
     if let Dialer::Tunnel(t) = old {
         t.stop();
     }

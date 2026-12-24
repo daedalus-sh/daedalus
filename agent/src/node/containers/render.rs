@@ -1,0 +1,309 @@
+//! A run of the plan as the arguments of one `podman run`, and every refusal
+//! that needs only the plan to be read. Pure: nothing here touches the
+//! machine.
+
+use super::state::State;
+use daedalus_core::plan::{App, Folder, Plan, Run};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+/// On everything the runner makes, and what it asks podman for its own by.
+pub const MACHINE: &str = "daedalus.machine";
+pub const REVISION: &str = "daedalus.revision";
+
+/// The ports given out, on 127.0.0.1 alone.
+pub const PORTS: std::ops::Range<u16> = 20000..30000;
+
+/// A `.` is in no ID, so no two runs share a name.
+pub fn container(app: &str, run: &str) -> String {
+    format!("daedalus-{app}.{run}")
+}
+
+pub fn network(app: &str) -> String {
+    format!("daedalus-{app}")
+}
+
+pub fn port_key(app: &str, run: &str, port: u16) -> String {
+    format!("{app}/{run}/{port}")
+}
+
+/// Every port the plan's addresses name, once.
+pub fn ports(plan: &Plan) -> Vec<String> {
+    let mut keys: Vec<String> = plan
+        .apps
+        .iter()
+        .flat_map(|(id, app)| {
+            app.addresses
+                .values()
+                .map(move |a| port_key(id, &a.run, a.port))
+        })
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+pub fn digest(parts: &[&str]) -> String {
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update((p.len() as u64).to_le_bytes());
+        h.update(p.as_bytes());
+    }
+    hex::encode(h.finalize())
+}
+
+/// `repository@sha256:…`, the tag dropped: podman takes one or the other.
+/// None when there is no digest.
+pub fn image(reference: &str) -> Option<String> {
+    let (name, digest) = reference.split_once('@')?;
+    let hash = digest.strip_prefix("sha256:")?;
+    let plain = |c: char| c.is_ascii_alphanumeric() || "./_-:".contains(c);
+    if hash.len() != 64
+        || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+        || !name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || !name.chars().all(plain)
+    {
+        return None;
+    }
+    let repository = match name.rfind(':') {
+        Some(at) if !name[at..].contains('/') => &name[..at],
+        _ => name,
+    };
+    // A short name would be looked up in whatever registries are configured.
+    let (registry, _) = repository.split_once('/')?;
+    registry
+        .contains(['.', ':'])
+        .then(|| format!("{repository}@{digest}"))
+}
+
+pub fn owner(f: &Folder) -> (u32, u32) {
+    (f.owner, f.group.unwrap_or(f.owner))
+}
+
+/// Where a file of the plan is kept, by what is in it: a new text is a new
+/// path, so the run before it still finds the old one.
+pub fn file(files: &str, app: &str, text: &str) -> String {
+    format!("{files}/{app}-{}", &digest(&[text])[..32])
+}
+
+fn id(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// A path podman's `key=value,…` options carry as it is, and that leads
+/// nowhere but where it says.
+fn path(s: &str) -> bool {
+    s.len() > 1
+        && s.starts_with('/')
+        && !s.chars().any(|c| c.is_control() || ",:\"\\".contains(c))
+        && s[1..].split('/').all(|p| !matches!(p, "" | "." | ".."))
+}
+
+/// Everything wrong with the plan itself, each with its field. `data` is the
+/// one directory folders may be in.
+pub fn refusals(plan: &Plan, data: &str) -> Vec<String> {
+    let mut no = Vec::new();
+    let mut folders: BTreeMap<&str, &str> = BTreeMap::new();
+    for (app, a) in &plan.apps {
+        let mut names = vec![(app, "")];
+        names.extend(a.runs.keys().map(|n| (n, "runs.")));
+        names.extend(a.secrets.keys().map(|n| (n, "secrets.")));
+        for (name, kind) in names {
+            if !id(name) {
+                no.push(format!("apps.{app}: {kind}{name} is not a name it can use"));
+            }
+        }
+        for (name, f) in &a.folders {
+            let at = format!("apps.{app}.folders.{name}");
+            if !path(&f.path) || !f.path.starts_with(&format!("{data}/")) {
+                no.push(format!("{at}: {} is not in {data}", f.path));
+            } else if !f.given {
+                let taken = folders
+                    .iter()
+                    .find(|(p, other)| **other != app.as_str() && overlap(p, &f.path));
+                if let Some((_, other)) = taken {
+                    no.push(format!("{at}: {} is {other}'s folder", f.path));
+                }
+                folders.insert(&f.path, app);
+            }
+        }
+        for (name, f) in &a.files {
+            if f.text.is_none() || f.asset.is_some() || f.repository.is_some() {
+                no.push(format!(
+                    "apps.{app}.files.{name}: only a file whose text is in the plan"
+                ));
+            }
+        }
+        for (name, r) in &a.runs {
+            let at = format!("apps.{app}.runs.{name}");
+            if image(&r.image).is_none() {
+                no.push(format!(
+                    "{at}.image: {} is not a full name with a sha256 digest",
+                    r.image
+                ));
+            }
+            for (k, v) in &r.environment {
+                let name = !k.is_empty()
+                    && !k.starts_with(|c: char| c.is_ascii_digit())
+                    && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+                if !name || v.contains('\0') {
+                    no.push(format!("{at}.environment: {k} cannot be passed on"));
+                }
+            }
+            for m in &r.mounts {
+                if !path(m.target.strip_suffix('/').unwrap_or(&m.target)) {
+                    no.push(format!("{at}.mounts: {} is not a path", m.target));
+                }
+            }
+        }
+        for (name, x) in &a.addresses {
+            if x.subnet.is_some() {
+                no.push(format!(
+                    "apps.{app}.addresses.{name}.subnet: the network's range is podman's to choose"
+                ));
+            }
+            if x.health.as_ref().is_some_and(|h| {
+                !h.starts_with('/') || h.contains(|c: char| c.is_control() || c == ' ')
+            }) {
+                no.push(format!("apps.{app}.addresses.{name}.health: not a path"));
+            }
+        }
+    }
+    no
+}
+
+/// One path is the other, or inside it.
+pub fn overlap(a: &str, b: &str) -> bool {
+    let inside = |a: &str, b: &str| b.strip_prefix(a).is_some_and(|r| r.starts_with('/'));
+    a == b || inside(a, b) || inside(b, a)
+}
+
+/// One container, ready to start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rendered {
+    pub name: String,
+    /// Changes when anything about the run does; on the container as a label.
+    pub revision: String,
+    /// `run …`, without the secrets.
+    pub args: Vec<String>,
+    /// The secrets, a line each, later ones winning.
+    pub env: Option<String>,
+}
+
+/// What a run needs that is not in the plan.
+pub struct Here<'a> {
+    pub machine: &'a str,
+    pub files: &'a str,
+    pub state: &'a State,
+    /// The app's secrets, by name: the lines of an env file.
+    pub secrets: &'a BTreeMap<String, String>,
+}
+
+pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rendered, String> {
+    let at = format!("apps.{app}.runs.{name}");
+    let own = container(app, name);
+    let mut args: Vec<String> = [
+        "run",
+        "--detach",
+        "--pull=never",
+        "--restart=always",
+        // Its own file, which rolls over: the apps' user has no journal.
+        "--log-driver=k8s-file",
+        "--log-opt=max-size=10mb",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut put = |k: &str, v: String| args.push(format!("--{k}={v}"));
+    put("name", own.clone());
+    put("network", network(app));
+    // The app's other runs reach it by its name in the plan.
+    put("network-alias", name.into());
+    for (k, v) in &r.environment {
+        put("env", format!("{k}={v}"));
+    }
+    for m in &r.mounts {
+        let (source, given) = match (&m.folder, &m.file) {
+            (Some(f), None) => {
+                let f = a
+                    .folders
+                    .get(f)
+                    .ok_or_else(|| format!("{at}: no folder {f}"))?;
+                (f.path.clone(), f.given)
+            }
+            (None, Some(f)) => {
+                let text = a.files.get(f).and_then(|f| f.text.as_deref());
+                let text = text.ok_or_else(|| format!("{at}: no text for the file {f}"))?;
+                (file(here.files, app, text), false)
+            }
+            _ => return Err(format!("{at}: {} is not one thing", m.target)),
+        };
+        let mut mount = format!("type=bind,source={source},destination={}", m.target);
+        if m.read_only || m.file.is_some() {
+            mount.push_str(",ro=true");
+        }
+        // The label SELinux reads (Fedora). Never on somebody else's folder.
+        if !given {
+            mount.push_str(",relabel=shared");
+        }
+        put("mount", mount);
+    }
+    if let Some(l) = &r.limits {
+        if let Some(mb) = l.memory_mb {
+            put("memory", format!("{mb}m"));
+        }
+        if let Some(mb) = l.swap_mb {
+            put("memory-swap", format!("{mb}m"));
+        }
+        if let Some(n) = l.cpus {
+            put("cpus", n.to_string());
+        }
+        if let Some(n) = l.pids {
+            put("pids-limit", n.to_string());
+        }
+    }
+    let mut published = Vec::new();
+    for x in a.addresses.values().filter(|x| x.run == name) {
+        if published.contains(&x.port) {
+            continue;
+        }
+        published.push(x.port);
+        let host = here
+            .state
+            .ports
+            .get(&port_key(app, name, x.port))
+            .ok_or_else(|| format!("{at}: no port was set aside for {}", x.port))?;
+        put("publish", format!("127.0.0.1:{host}:{}", x.port));
+    }
+
+    let mut env = String::new();
+    let mut watched = Vec::new();
+    for s in &r.secrets {
+        let value = here
+            .secrets
+            .get(s)
+            .ok_or_else(|| format!("apps.{app}.secrets.{s}: its value is not on this machine"))?;
+        if a.secrets.get(s).is_some_and(|s| s.restarts) {
+            watched.push(value.as_str());
+        }
+        env.push_str(value.trim_end());
+        env.push('\n');
+    }
+    let image = image(&r.image).ok_or_else(|| format!("{at}.image: no digest"))?;
+    let mut parts: Vec<&str> = args.iter().map(String::as_str).collect();
+    parts.push(&image);
+    parts.extend(r.secrets.iter().map(String::as_str));
+    parts.extend(watched);
+    let revision = digest(&parts);
+    args.push(format!("--label={MACHINE}={}", here.machine));
+    args.push(format!("--label={REVISION}={revision}"));
+    args.push(image);
+    Ok(Rendered {
+        name: own,
+        revision,
+        args,
+        env: (!r.secrets.is_empty()).then_some(env),
+    })
+}

@@ -1,0 +1,774 @@
+//! The runner against a machine of maps: podman's own commands, read as it
+//! reads them, and a power cut before or after any one of them.
+
+use super::state::{nothing, Made};
+use super::*;
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::rc::Rc;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Held {
+    labels: BTreeMap<String, String>,
+    image: String,
+    args: Vec<String>,
+    env: Option<String>,
+    running: bool,
+    /// Which start of the machine's this was.
+    born: usize,
+}
+
+/// What outlives the agent.
+#[derive(Default)]
+struct World {
+    boxes: BTreeMap<String, Held>,
+    networks: BTreeMap<String, BTreeMap<String, String>>,
+    images: BTreeSet<String>,
+    folders: BTreeMap<String, String>,
+    files: BTreeMap<String, String>,
+    secrets: BTreeMap<String, String>,
+    disk: State,
+    /// Every command, for "nothing was pulled".
+    did: Vec<String>,
+    starts: usize,
+    /// Images that start and stop.
+    broken: BTreeSet<String>,
+    /// Images for another processor.
+    foreign: BTreeSet<String>,
+    controllers: Vec<String>,
+    /// The step the power goes at, and whether that step is done first.
+    cut: Option<(usize, bool)>,
+    step: usize,
+}
+
+struct Cut;
+
+#[derive(Clone)]
+struct Fake(Rc<RefCell<World>>);
+
+impl Fake {
+    fn new() -> Self {
+        Self(Rc::new(RefCell::new(World {
+            controllers: ["cpu", "memory", "pids"].map(String::from).to_vec(),
+            ..Default::default()
+        })))
+    }
+    /// One thing done to the machine, or the power cut around it.
+    fn step<T>(&self, act: impl FnOnce(&mut World) -> T) -> T {
+        let at = {
+            let mut w = self.0.borrow_mut();
+            w.step += 1;
+            w.cut.filter(|(n, _)| *n == w.step).map(|(_, after)| after)
+        };
+        if at == Some(false) {
+            std::panic::resume_unwind(Box::new(Cut));
+        }
+        let out = act(&mut self.0.borrow_mut());
+        if at == Some(true) {
+            std::panic::resume_unwind(Box::new(Cut));
+        }
+        out
+    }
+    fn runner(&self) -> Containers<Fake> {
+        let disk = self.0.borrow().disk.clone();
+        Containers::new(self.clone(), disk)
+    }
+    fn running(&self) -> BTreeMap<String, (String, Vec<String>)> {
+        let w = self.0.borrow();
+        w.boxes
+            .iter()
+            .filter(|(_, b)| b.running)
+            .map(|(n, b)| (n.clone(), (b.image.clone(), b.args.clone())))
+            .collect()
+    }
+    fn born(&self, name: &str) -> usize {
+        self.0.borrow().boxes[name].born
+    }
+}
+
+fn labels(args: &[String]) -> BTreeMap<String, String> {
+    args.iter()
+        .filter_map(|a| a.strip_prefix("--label=")?.split_once('='))
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect()
+}
+
+fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, String> {
+    w.did.push(args.join(" "));
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let last = a.last().unwrap().to_string();
+    let no = |what: &str| Err(format!("exit 125: Error: {what}"));
+    match a[..] {
+        ["ps", ..] => {
+            let all: Vec<Value> = w
+                .boxes
+                .iter()
+                .map(|(n, b)| {
+                    let state = if b.running { "running" } else { "exited" };
+                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x"})
+                })
+                .collect();
+            Ok(Value::from(all).to_string())
+        }
+        ["network", "ls", ..] => {
+            let all: Vec<Value> = w
+                .networks
+                .iter()
+                .map(|(n, l)| json!({"name": n, "labels": l, "driver": "bridge"}))
+                .collect();
+            Ok(Value::from(all).to_string())
+        }
+        ["network", "create", ..] => {
+            if w.networks.insert(last, labels(args)).is_some() {
+                return no("the network is there");
+            }
+            Ok(String::new())
+        }
+        ["network", "rm", net] => {
+            let used = format!("--network={net}");
+            if w.boxes.values().any(|b| b.args.contains(&used)) {
+                return no("the network is used");
+            }
+            w.networks.remove(net);
+            Ok(String::new())
+        }
+        ["image", "exists", image] if w.images.contains(image) => Ok(String::new()),
+        ["image", "exists", _] => no(""),
+        ["image", "inspect", _, image] if w.foreign.contains(image) => Ok("linux/riscv64\n".into()),
+        ["image", "inspect", ..] => Ok("linux/amd64\n".into()),
+        ["image", "rm", image] => {
+            if w.boxes.values().any(|b| b.image == image) {
+                return no("the image is used");
+            }
+            w.images.remove(image);
+            Ok(String::new())
+        }
+        ["pull", ..] => {
+            w.images.insert(last);
+            Ok(String::new())
+        }
+        ["unshare", "mkdir", "-p", "--", path] => {
+            w.folders.insert(path.into(), "0:0".into());
+            Ok(String::new())
+        }
+        ["unshare", "chown", "-h", ids, "--", path] => match w.folders.get_mut(path) {
+            Some(owner) => {
+                *owner = ids.into();
+                Ok(String::new())
+            }
+            None => no("no such folder"),
+        },
+        ["start", name] => {
+            w.starts += 1;
+            let born = w.starts;
+            let b = w.boxes.get_mut(name).unwrap();
+            (b.running, b.born) = (true, born);
+            Ok(String::new())
+        }
+        ["rm", "--force", ..] => {
+            w.boxes.remove(&last);
+            Ok(String::new())
+        }
+        ["container", "inspect", _, name] => {
+            let b = &w.boxes[name];
+            Ok(if w.broken.contains(&b.image) {
+                "false 7\n".into()
+            } else {
+                format!("{} 0\n", b.running)
+            })
+        }
+        ["run", ..] => {
+            let of = |k: &str| args.iter().find_map(|a| a.strip_prefix(k));
+            let name = of("--name=").unwrap().to_string();
+            if w.boxes.contains_key(&name) || !w.images.contains(&last) {
+                return no("the name is taken, or there is no image");
+            }
+            if !w.networks.contains_key(of("--network=").unwrap()) {
+                return no("no network");
+            }
+            for m in args.iter().filter_map(|a| a.strip_prefix("--mount=")) {
+                let from = m
+                    .split(',')
+                    .find_map(|p| p.strip_prefix("source="))
+                    .unwrap();
+                if !w.folders.contains_key(from) && !w.files.contains_key(from) {
+                    return no("nothing to mount");
+                }
+            }
+            w.starts += 1;
+            let new = Held {
+                labels: labels(args),
+                image: last,
+                args: args.to_vec(),
+                env: env.map(String::from),
+                running: true,
+                born: w.starts,
+            };
+            w.boxes.insert(name, new);
+            Ok(String::new())
+        }
+        _ => panic!("no such podman: {a:?}"),
+    }
+}
+
+impl Machine for Fake {
+    fn ready(&mut self) -> Result<Ready, String> {
+        Ok(Ready {
+            architecture: "amd64".into(),
+            controllers: self.0.borrow().controllers.clone(),
+        })
+    }
+    fn podman(
+        &mut self,
+        args: &[String],
+        env: Option<&str>,
+        _: Duration,
+    ) -> Result<String, String> {
+        self.step(|w| podman(w, args, env))
+    }
+    fn data(&self) -> String {
+        "/apps/data".into()
+    }
+    fn files(&self) -> String {
+        "/apps/files".into()
+    }
+    fn look(&mut self, path: &str) -> Look {
+        match self.0.borrow().folders.get(path) {
+            Some(o) if o == "link" => Look::Other("goes through a link".into()),
+            Some(_) => Look::Folder,
+            None => Look::Nothing,
+        }
+    }
+    fn write_file(&mut self, path: &str, text: &str) -> Result<(), String> {
+        self.step(|w| w.files.insert(path.into(), text.into()));
+        Ok(())
+    }
+    fn keep_files(&mut self, paths: &BTreeSet<String>) {
+        self.step(|w| w.files.retain(|p, _| paths.contains(p)));
+    }
+    fn save(&mut self, state: &State) -> Result<(), String> {
+        self.step(|w| w.disk = state.clone());
+        Ok(())
+    }
+    fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {
+        let key = format!("{app}/{name}");
+        Ok(self.0.borrow().secrets.get(&key).cloned())
+    }
+    fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {
+        self.step(|w| {
+            let made = format!("{variable}=made{}\n", w.step);
+            w.secrets.insert(format!("{app}/{name}"), made)
+        });
+        Ok(())
+    }
+    fn port_free(&mut self, port: u16) -> bool {
+        port != 20001
+    }
+    fn answers(&mut self, host: &str, _: &str) -> bool {
+        let w = self.0.borrow();
+        let port = host.strip_prefix("127.0.0.1:").unwrap();
+        let published = format!("--publish=127.0.0.1:{port}:");
+        w.boxes.values().any(|b| {
+            b.running
+                && !w.broken.contains(&b.image)
+                && b.args.iter().any(|a| a.starts_with(&published))
+        })
+    }
+    fn sleep(&mut self, _: Duration) {}
+    fn stopping(&self) -> bool {
+        false
+    }
+}
+
+fn image(c: char) -> String {
+    format!("example.org/app@sha256:{}", c.to_string().repeat(64))
+}
+
+/// An app of one run, its image named by one letter.
+fn app(id: &str, c: char) -> Value {
+    json!({
+        "name": id, "icon": "x",
+        "folders": {"data": {"path": format!("/apps/data/{id}/data"), "owner": 70}},
+        "runs": {"web": {
+            "image": image(c).replace("app@", "app:1@"),
+            "environment": {"TZ": "Etc/UTC"},
+            "mounts": [{"folder": "data", "target": "/data"}],
+        }},
+        "addresses": {"web": {"run": "web", "port": 80, "health": "/"}},
+    })
+}
+
+fn plan(apps: &[(&str, Value)]) -> Plan {
+    let apps: serde_json::Map<String, Value> = apps
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect();
+    Plan::read(&json!({"version": 1, "machine": "desk", "apps": apps})).unwrap()
+}
+
+fn run(f: &Fake, p: &Plan) -> Result<(), String> {
+    let mut r = f.runner();
+    r.check(p)?;
+    r.apply()
+}
+
+#[test]
+fn only_what_changed_is_started_again() {
+    let f = Fake::new();
+    let mut a = app("a", 'a');
+    run(&f, &plan(&[("a", a.clone()), ("b", app("b", 'b'))])).unwrap();
+    let args = f.running()["daedalus-a.web"].1.clone();
+    for has in [
+        "--publish=127.0.0.1:20000:80",
+        "--network=daedalus-a",
+        "--restart=always",
+        "--mount=type=bind,source=/apps/data/a/data,destination=/data,relabel=shared",
+        "--label=daedalus.machine=desk",
+    ] {
+        assert!(args.iter().any(|x| x == has), "{has} in {args:?}");
+    }
+    assert_eq!(args.last().unwrap(), &image('a'));
+    // 20001 is somebody's.
+    assert_eq!(f.0.borrow().disk.ports["b/web/80"], 20002);
+    assert_eq!(f.0.borrow().folders["/apps/data/a/data"], "70:70");
+
+    let (was_a, was_b) = (f.born("daedalus-a.web"), f.born("daedalus-b.web"));
+    a["runs"]["web"]["image"] = json!(image('c'));
+    let next = plan(&[("a", a), ("b", app("b", 'b'))]);
+    run(&f, &next).unwrap();
+    assert_ne!(f.born("daedalus-a.web"), was_a);
+    assert_eq!(f.born("daedalus-b.web"), was_b);
+    // The image before it is kept to go back to.
+    assert!(f.0.borrow().images.contains(&image('a')));
+
+    // The same plan again starts nothing, and what undo goes back to stays.
+    let starts = f.0.borrow().starts;
+    run(&f, &next).unwrap();
+    assert_eq!(f.0.borrow().starts, starts);
+
+    let mut r = f.runner();
+    r.undo().unwrap();
+    assert_eq!(f.running()["daedalus-a.web"].0, image('a'));
+    assert_eq!(f.born("daedalus-b.web"), was_b);
+    assert!(!f.0.borrow().images.contains(&image('c')));
+    assert!(r.undo().unwrap_err().contains("nothing to go back to"));
+}
+
+#[test]
+fn what_it_cannot_do_is_refused_before_a_pull() {
+    let f = Fake::new();
+    let refused = |a: Value| {
+        let why = run(&f, &plan(&[("a", a)])).unwrap_err();
+        assert!(why.contains("Nothing was started"), "{why}");
+        let w = f.0.borrow();
+        let started = |c: &String| c.starts_with("pull") || c.starts_with("run");
+        assert!(!w.did.iter().any(started), "{why}");
+        assert!(w.folders.is_empty() && w.disk == State::default(), "{why}");
+        why
+    };
+    let with = |path: &str, v: Value| {
+        let mut a = app("a", 'a');
+        let (up, key) = path.rsplit_once('/').unwrap();
+        a.pointer_mut(up).unwrap()[key] = v;
+        a
+    };
+    let short = image('a').replace("example.org/", "");
+    for (path, v, says) in [
+        ("/native", json!({"firewall": "why"}), "a.native.firewall"),
+        (
+            "/addresses/web/isolated",
+            json!(true),
+            "a.addresses.web.isolated",
+        ),
+        (
+            "/addresses/web/subnet",
+            json!("192.0.2.0/24"),
+            "a.addresses.web.subnet",
+        ),
+        (
+            "/runs/web/waitsForSignIn",
+            json!(true),
+            "a.runs.web.waitsForSignIn",
+        ),
+        (
+            "/runs/web/image",
+            json!("example.org/app:1"),
+            "a.runs.web.image",
+        ),
+        ("/runs/web/image", json!(short), "a.runs.web.image"),
+        (
+            "/runs/web/environment",
+            json!({"A B": "1"}),
+            "a.runs.web.environment",
+        ),
+        (
+            "/runs/web/mounts/0/target",
+            json!("/data,ro=true"),
+            "a.runs.web.mounts",
+        ),
+        ("/folders/data/path", json!("/etc"), "a.folders.data"),
+        (
+            "/folders/data/path",
+            json!("/apps/data/../../etc"),
+            "a.folders.data",
+        ),
+        ("/folders/data/path", json!("/apps/data"), "a.folders.data"),
+        ("/folders/data/given", json!(true), "is not there"),
+        (
+            "/secrets",
+            json!({"db": {"source": "database"}}),
+            "a.secrets.db",
+        ),
+        (
+            "/secrets",
+            json!({"key": {"source": "entered"}}),
+            "a.secrets.key: its value",
+        ),
+        ("/files", json!({"c": {"asset": "c.yml"}}), "a.files.c"),
+    ] {
+        let why = refused(with(path, v));
+        assert!(
+            why.contains(&format!("apps.{says}")) || path.ends_with("given"),
+            "{why}"
+        );
+        assert!(why.contains(says), "{why}");
+    }
+    // A capability, a device or a privilege is no field of a plan at all.
+    for (key, v) in [
+        ("privileged", json!(true)),
+        ("devices", json!(["/dev/dri"])),
+    ] {
+        let a = with(&format!("/runs/web/{key}"), v);
+        let doc = json!({"version": 1, "machine": "desk", "apps": {"a": a}});
+        assert!(Plan::read(&doc).unwrap_err().contains(key));
+    }
+    f.0.borrow_mut().controllers = vec!["memory".into()];
+    let why = refused(with(
+        "/runs/web/limits",
+        json!({"memoryMb": 64, "cpus": 1.5}),
+    ));
+    assert!(why.contains("limits.cpus"), "{why}");
+    assert!(!why.contains("memoryMb"), "{why}");
+}
+
+/// The plan nix's own tests write: Grocy needs to be told who signed in.
+#[test]
+fn the_engine_s_plans_are_carried_or_refused_by_field() {
+    let doc: Value = serde_json::from_str(include_str!("../../../../nix/tests/plan.json")).unwrap();
+    let f = Fake::new();
+    let one = |id: &str| {
+        let mut app = doc["apps"][id].clone();
+        for (name, f) in app["folders"].as_object_mut().unwrap() {
+            f["path"] = json!(format!("/apps/data/{id}/{name}"));
+        }
+        plan(&[(id, app)])
+    };
+    let given = "/apps/data/metube/downloads";
+    let theirs = ("/apps/data/metube/downloads".into(), "theirs".into());
+    f.0.borrow_mut().folders.extend([theirs]);
+    for id in ["metube", "myspeed", "stirling-pdf"] {
+        run(&f, &one(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    assert_eq!(f.0.borrow().folders[given], "theirs");
+    let did = f.0.borrow().did.len();
+    let why = run(&f, &one("grocy")).unwrap_err();
+    assert!(why.contains("apps.grocy.signIn.as"), "{why}");
+    assert_eq!(f.0.borrow().did.len(), did);
+}
+
+#[test]
+fn what_was_not_made_here_is_never_touched() {
+    let p = plan(&[("a", app("a", 'a'))]);
+    let own = BTreeMap::from([("daedalus.machine".to_string(), "other".to_string())]);
+    let theirs = Held {
+        labels: own.clone(),
+        image: "x".into(),
+        args: vec![],
+        env: None,
+        running: true,
+        born: 0,
+    };
+    let folder = "/apps/data/a/data";
+    let says = |prepare: &dyn Fn(&mut World)| {
+        let f = Fake::new();
+        prepare(&mut f.0.borrow_mut());
+        run(&f, &p).unwrap_err()
+    };
+    let why = says(&|w| drop(w.boxes.insert("daedalus-a.web".into(), theirs.clone())));
+    assert!(why.contains("container daedalus-a.web"), "{why}");
+    let why = says(&|w| drop(w.networks.insert("daedalus-a".into(), own.clone())));
+    assert!(why.contains("network daedalus-a"), "{why}");
+    let why = says(&|w| drop(w.folders.insert(folder.into(), "5:5".into())));
+    assert!(why.contains("was not made here"), "{why}");
+    let why = says(&|w| drop(w.folders.insert(folder.into(), "link".into())));
+    assert!(why.contains("through a link"), "{why}");
+
+    // Another's container beside ours outlives all of ours.
+    let f = Fake::new();
+    f.0.borrow_mut().boxes.insert("theirs".into(), theirs);
+    run(&f, &p).unwrap();
+    // Another app cannot name this one's folder, now or later.
+    let mut b = app("b", 'b');
+    b["folders"]["data"]["path"] = json!("/apps/data/a/data/in");
+    let why = run(&f, &plan(&[("a", app("a", 'a')), ("b", b.clone())])).unwrap_err();
+    assert!(why.contains("a's folder"), "{why}");
+    let why = run(&f, &plan(&[("b", b)])).unwrap_err();
+    assert!(why.contains("a's folder"), "{why}");
+    let mut other = p.clone();
+    other.machine = "laptop".into();
+    let why = run(&f, &other).unwrap_err();
+    assert!(why.contains("runs the plan of desk"), "{why}");
+
+    f.runner().off().unwrap();
+    {
+        let w = f.0.borrow();
+        assert_eq!(w.boxes.keys().collect::<Vec<_>>(), ["theirs"]);
+        assert!(w.networks.is_empty() && w.images.is_empty() && w.files.is_empty());
+        // The folder stays, known as the app's for when it comes back.
+        assert_eq!(w.folders[folder], "70:70");
+        let made = Made {
+            app: "a".into(),
+            owner: Some((70, 70)),
+        };
+        assert_eq!(w.disk.folders[folder], made);
+        assert_eq!(w.disk.current, None);
+    }
+    run(&f, &p).unwrap();
+}
+
+#[test]
+fn a_start_that_fails_puts_back_what_ran() {
+    let f = Fake::new();
+    let first = plan(&[("a", app("a", 'a'))]);
+    f.0.borrow_mut().broken.insert(image('d'));
+    // With nothing before it, nothing is left.
+    let why = run(&f, &plan(&[("a", app("a", 'd'))])).unwrap_err();
+    assert!(why.contains("apps.a.runs.web stops"), "{why}");
+    assert!(f.running().is_empty() && f.0.borrow().networks.is_empty());
+
+    run(&f, &first).unwrap();
+    let ran = f.running();
+    let bad = plan(&[("a", app("a", 'd')), ("b", app("b", 'b'))]);
+    let why = run(&f, &bad).unwrap_err();
+    assert!(why.contains("What ran before runs again"), "{why}");
+    assert_eq!(f.running(), ran);
+    let disk = f.0.borrow().disk.clone();
+    assert_eq!((disk.current, disk.next), (Some(first), None));
+
+    // Built for another machine: known before what runs is touched.
+    f.0.borrow_mut().foreign.insert(image('e'));
+    let born = f.born("daedalus-a.web");
+    let why = run(&f, &plan(&[("a", app("a", 'e'))])).unwrap_err();
+    assert!(
+        why.contains("apps.a.runs.web.image is built for linux/riscv64"),
+        "{why}"
+    );
+    assert_eq!(f.born("daedalus-a.web"), born);
+}
+
+#[test]
+fn a_secret_reaches_the_run_and_nothing_else() {
+    let f = Fake::new();
+    let mut a = app("a", 'a');
+    a["secrets"] = json!({
+        "own": {"source": "generated", "variable": "KEY"},
+        "typed": {"source": "entered", "restarts": true},
+    });
+    a["runs"]["web"]["secrets"] = json!(["own", "typed"]);
+    let p = plan(&[("a", a)]);
+    let set = |name: &str, v: &str| f.0.borrow_mut().secrets.insert(name.into(), v.into());
+    set("a/typed", "TOKEN=one");
+    run(&f, &p).unwrap();
+    let made = f.0.borrow().secrets["a/own"].clone();
+    let env = f.0.borrow().boxes["daedalus-a.web"].env.clone().unwrap();
+    assert_eq!(env, format!("{made}TOKEN=one\n"));
+    assert!(!f.0.borrow().did.iter().any(|c| c.contains("TOKEN")));
+    let kept = serde_json::to_string(&f.0.borrow().disk).unwrap();
+    assert!(!kept.contains("TOKEN"));
+    // Only a secret that says so restarts what reads it.
+    let born = f.born("daedalus-a.web");
+    set("a/own", "KEY=two\n");
+    f.runner().keep().unwrap();
+    assert_eq!(f.born("daedalus-a.web"), born);
+    set("a/typed", "TOKEN=two");
+    f.runner().keep().unwrap();
+    assert_ne!(f.born("daedalus-a.web"), born);
+}
+
+#[test]
+fn a_boot_starts_what_ran_and_a_hand_is_put_right() {
+    let f = Fake::new();
+    run(&f, &plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))])).unwrap();
+    for b in f.0.borrow_mut().boxes.values_mut() {
+        b.running = false;
+    }
+    let seen = f.runner().observe(&["b/web".into()], &[], false).unwrap();
+    assert_eq!(seen.down, ["a/web"]);
+    let ports = f.0.borrow().disk.ports.clone();
+    f.runner().keep().unwrap();
+    assert_eq!(f.running().len(), 2);
+    f.0.borrow_mut().boxes.remove("daedalus-b.web");
+    f.runner().keep().unwrap();
+    assert_eq!(f.running().len(), 2);
+    assert_eq!(f.0.borrow().disk.ports, ports);
+}
+
+/// The power goes at every step of `act`, before it and after it; the next
+/// start must leave what `whole` says, whichever it was.
+fn cut_everywhere(before: &dyn Fn() -> Fake, act: &dyn Fn(&Fake), whole: &dyn Fn(&Fake, &str)) {
+    let steps = {
+        let f = before();
+        f.0.borrow_mut().step = 0;
+        act(&f);
+        let n = f.0.borrow().step;
+        n
+    };
+    assert!(steps > 5);
+    for at in 1..=steps {
+        for after in [false, true] {
+            let f = before();
+            {
+                let mut w = f.0.borrow_mut();
+                (w.step, w.cut) = (0, Some((at, after)));
+            }
+            let died = catch_unwind(AssertUnwindSafe(|| act(&f)));
+            assert!(died.is_err(), "step {at}");
+            f.0.borrow_mut().cut = None;
+            // The boot after it: nothing runs until the agent looks.
+            for b in f.0.borrow_mut().boxes.values_mut() {
+                b.running = false;
+            }
+            let mut r = f.runner();
+            r.recover().unwrap();
+            r.keep().unwrap();
+            assert_eq!(f.0.borrow().disk.next, None);
+            whole(&f, &format!("step {at}, after: {after}"));
+        }
+    }
+}
+
+/// `p` runs, whole, and nothing beside it is left.
+fn holds_only(f: &Fake, p: &Plan, at: &str) {
+    let mut want: BTreeMap<String, String> = BTreeMap::new();
+    for (id, a) in &p.apps {
+        for (run, r) in &a.runs {
+            let image = render::image(&r.image).unwrap();
+            want.insert(render::container(id, run), image);
+        }
+    }
+    let have: BTreeMap<String, String> =
+        f.running().into_iter().map(|(n, (i, _))| (n, i)).collect();
+    assert_eq!(have, want, "{at}");
+    let w = f.0.borrow();
+    assert_eq!(w.boxes.len(), want.len(), "{at}");
+    let networks: Vec<String> = p.apps.keys().map(|id| render::network(id)).collect();
+    let there: Vec<String> = w.networks.keys().cloned().collect();
+    assert_eq!(there, networks, "{at}");
+}
+
+#[test]
+fn a_power_cut_at_any_step_leaves_a_whole_plan() {
+    let old = plan(&[("a", app("a", 'a')), ("gone", app("gone", 'f'))]);
+    let mut a = app("a", 'c');
+    a["folders"]["data"]["owner"] = json!(71);
+    a["files"] = json!({"conf": {"text": "x"}});
+    a["runs"]["web"]["mounts"] =
+        json!([{"folder": "data", "target": "/data"}, {"file": "conf", "target": "/conf"}]);
+    let new = plan(&[("a", a), ("b", app("b", 'b'))]);
+
+    let ran_old = || {
+        let f = Fake::new();
+        run(&f, &old).unwrap();
+        f
+    };
+    // Applying: the old plan, or the new one when that was already said.
+    cut_everywhere(&ran_old, &|f| run(f, &new).unwrap(), &|f, at| {
+        let current = f.0.borrow().disk.current.clone().unwrap();
+        assert!(current == old || current == new, "{at}");
+        holds_only(f, &current, at);
+        let owner = if current == old { "70:70" } else { "71:71" };
+        assert_eq!(f.0.borrow().folders["/apps/data/a/data"], owner, "{at}");
+        // And it can be asked again.
+        run(f, &new).unwrap();
+        holds_only(f, &new, at);
+    });
+    // The first plan ever: nothing, or all of it.
+    cut_everywhere(&Fake::new, &|f| run(f, &new).unwrap(), &|f, at| {
+        let current = f.0.borrow().disk.current.clone();
+        holds_only(f, &current.unwrap_or_else(|| nothing("desk")), at);
+        run(f, &new).unwrap();
+        holds_only(f, &new, at);
+    });
+    // Undoing goes on once it was said.
+    let both = || {
+        let f = ran_old();
+        run(&f, &new).unwrap();
+        f
+    };
+    cut_everywhere(&both, &|f| f.runner().undo().unwrap(), &|f, at| {
+        let current = f.0.borrow().disk.current.clone().unwrap();
+        assert!(current == old || current == new, "{at}");
+        holds_only(f, &current, at);
+    });
+    // So does a failed start on its way back.
+    let bad = || {
+        let f = ran_old();
+        f.0.borrow_mut().broken.insert(image('c'));
+        f
+    };
+    let fails = |f: &Fake| drop(run(f, &new).unwrap_err());
+    cut_everywhere(&bad, &fails, &|f, at| holds_only(f, &old, at));
+    // And switching off, which the next start asks for again.
+    cut_everywhere(&both, &|f| f.runner().off().unwrap(), &|f, at| {
+        f.runner().off().unwrap();
+        holds_only(f, &nothing("desk"), at);
+        assert!(f.0.borrow().images.is_empty(), "{at}");
+    });
+}
+
+#[test]
+fn the_switch_and_the_record_are_files() {
+    let dir = std::env::temp_dir().join(format!("daedalus-containers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!is_on(&dir));
+    set(&dir, false).unwrap();
+    set(&dir, true).unwrap();
+    assert!(is_on(&dir));
+    set(&dir, false).unwrap();
+    assert!(!is_on(&dir));
+
+    assert_eq!(load(&dir), Ok(State::default()));
+    // Every field a plan can have comes back as it was.
+    let doc = include_str!("../../../../nix/tests/plan.json");
+    let state = State {
+        current: Some(Plan::read(&serde_json::from_str(doc).unwrap()).unwrap()),
+        ..Default::default()
+    };
+    save_at(&dir, &state).unwrap();
+    assert_eq!(load(&dir), Ok(state));
+    std::fs::write(dir.join("state.json"), "{").unwrap();
+    assert!(load(&dir).unwrap_err().contains("nothing is touched"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn one_thing_is_asked_at_a_time_and_only_while_it_is_on() {
+    let hub = ContainersHub::default();
+    assert!(hub.ask(Ask::Undo).unwrap_err().contains("off"));
+    hub.publish(ContainersReport::default());
+    assert!(hub.ask(Ask::Undo).unwrap_err().contains("off"));
+    let on = ContainersReport {
+        on: true,
+        ..Default::default()
+    };
+    hub.publish(on.clone());
+    assert_eq!(hub.ask(Ask::Undo), Ok(1));
+    assert!(hub.ask(Ask::Undo).unwrap_err().contains("busy"));
+    assert_eq!(hub.take(), Some((1, Ask::Undo)));
+    hub.doing(Some("Going back"));
+    assert!(hub.ask(Ask::Undo).unwrap_err().contains("busy"));
+    hub.publish(on);
+    assert_eq!(hub.ask(Ask::Undo), Ok(2));
+}

@@ -140,10 +140,11 @@ pub fn paired_at(path: &Path) -> Result<bool> {
     Ok(LinkKeys::load(path)?.paired())
 }
 
-/// Forget what only the last box gave this machine: its santree grant and
-/// its tunnel. For a pin that `moves_pin`.
+/// Forget what only the last box gave this machine — its santree grant and
+/// its tunnel — and that it may run apps here. For a pin that `moves_pin`.
 pub fn forget_last_box() {
     crate::core::paths::forget_santree();
+    crate::node::containers::forget();
     let _ = std::fs::remove_file(crate::core::paths::tunnel_path());
 }
 

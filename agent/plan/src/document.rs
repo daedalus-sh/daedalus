@@ -5,8 +5,8 @@
 //! never by value.
 //!
 //! A runner carries a plan out on its own kind of machine. NixOS's is the
-//! agent's `controller::nixos_runner`; the container runner of phase 9.1 is
-//! the next one, on a machine that has only the agent.
+//! agent's `controller::nixos_runner`; a machine that has only the agent runs
+//! it in containers (`node::containers`), and keeps the plan it holds on disk.
 //!
 //! An optional field is absent when unused, so its presence asks for
 //! something. What no runner knows fails the parse; what this runner cannot

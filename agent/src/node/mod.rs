@@ -2,8 +2,11 @@
 //! (link.rs), its pairing (pair.rs), leaving the box (enroll.rs), its own tunnel
 //! (tunnel/), the awake hold (power.rs), the settings it may ask for
 //! (settings.rs), the providers it reads (providers/), santree's door
-//! (santree.rs) and its own updates (update/).
+//! (santree.rs), the apps it runs in containers (containers/) and its own
+//! updates (update/).
 
+// Apps from the plan, on a machine with only the agent.
+pub mod containers;
 // Leaving the box, and a tunnel of this machine's own (tunnel/).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;

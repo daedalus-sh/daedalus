@@ -93,6 +93,8 @@ pub struct Shared {
     pub providers: Arc<ProvidersHub>,
     /// The GitHub Actions runners on this machine (node/runners/).
     pub runners: Arc<crate::node::runners::RunnersHub>,
+    /// The apps this machine runs in containers (node/containers/).
+    pub containers: Arc<crate::node::containers::ContainersHub>,
     /// The newest picture of an integration's window, for the link (integrations/screen/).
     pub screen: Arc<crate::integrations::screen::ScreenHub>,
     /// Each integration's messages waiting for the link (integrations/).
@@ -123,6 +125,7 @@ impl Shared {
             telemetry: Arc::default(),
             providers: Arc::default(),
             runners: Arc::default(),
+            containers: Arc::default(),
             screen: Arc::default(),
             integrations: Arc::default(),
             link: Arc::new(LinkHub::new(stop.clone())),

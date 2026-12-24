@@ -1,0 +1,760 @@
+//! The runner (core/src/plan.rs `Runner`) that carries a plan out in rootless
+//! podman containers. Everything it does to the machine goes through
+//! `Machine`, so what follows is the same against a fake one (tests.rs).
+//!
+//! **A change is written down first.** `apply` saves the plan as `next`,
+//! brings it up, waits for it to answer and only then calls it `current`.
+//! Interrupted anywhere, the next start finds `next` and goes back to
+//! `current` (`recover`). `undo` is one saved word, then the same work:
+//! interrupted, it goes on.
+//!
+//! **Only what changed is touched.** Each container carries a digest of all
+//! it was started with; one that runs with the digest wanted is left alone.
+//! A container, network or folder that is there and was not made here is a
+//! refusal, never something to take over.
+
+use super::render::{self, Here, Rendered, MACHINE, REVISION};
+use super::state::{nothing, Made, State};
+use daedalus_core::plan::{App, Checked, Need, Observed, Plan, Probe, Runner, Source};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+/// A `podman` that only reads or starts something.
+const QUICK: Duration = Duration::from_secs(120);
+/// One image over a slow line.
+const PULL: Duration = Duration::from_secs(45 * 60);
+/// How long what just started has to answer.
+pub const SETTLE: Duration = Duration::from_secs(180);
+const LOOK: Duration = Duration::from_secs(3);
+/// Restarted this often while it is waited for, it is not going to stay up.
+const RESTARTS: u32 = 3;
+
+/// What the machine offers once it can run containers at all.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ready {
+    /// As images name it: `amd64`, `arm64`.
+    pub architecture: String,
+    /// The cgroup controllers the apps' user may use.
+    pub controllers: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    Nothing,
+    Folder,
+    /// Something a folder cannot be, in words.
+    Other(String),
+}
+
+/// The process boundary: what the runner asks of the machine.
+pub trait Machine {
+    /// Whether it can run containers, or why not and what fixes it.
+    fn ready(&mut self) -> Result<Ready, String>;
+    /// `podman ARGS` as the apps' user; its stdout. `env` is given to a
+    /// `run` as a file only it can read, gone when it returns.
+    fn podman(
+        &mut self,
+        args: &[String],
+        env: Option<&str>,
+        limit: Duration,
+    ) -> Result<String, String>;
+    /// The one directory folders may be in, and the one for the plan's files.
+    fn data(&self) -> String;
+    fn files(&self) -> String;
+    /// What is at `path`, no symlink followed.
+    fn look(&mut self, path: &str) -> Look;
+    fn write_file(&mut self, path: &str, text: &str) -> Result<(), String>;
+    /// Remove every file of the plan's that is not in `paths`.
+    fn keep_files(&mut self, paths: &BTreeSet<String>);
+    fn save(&mut self, state: &State) -> Result<(), String>;
+    /// A secret's lines, `NAME=value`; None when it is not on this machine.
+    fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String>;
+    /// Make a secret's value and keep it.
+    fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String>;
+    fn port_free(&mut self, port: u16) -> bool;
+    /// A GET of `http://HOST PATH` came back under 500.
+    fn answers(&mut self, host: &str, path: &str) -> bool;
+    fn sleep(&mut self, time: Duration);
+    /// The service stops, or the switch went off: leave everything as it is.
+    fn stopping(&self) -> bool;
+}
+
+pub struct Containers<M> {
+    pub m: M,
+    pub state: State,
+    /// As it is on disk.
+    saved: State,
+    checked: Option<Plan>,
+}
+
+/// A container as `podman ps --format json` has it.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Listed {
+    names: Vec<String>,
+    #[serde(default)]
+    labels: Option<BTreeMap<String, String>>,
+    state: String,
+}
+
+#[derive(Deserialize)]
+struct ListedNetwork {
+    name: String,
+    #[serde(default)]
+    labels: Option<BTreeMap<String, String>>,
+}
+
+struct Have {
+    ours: bool,
+    revision: String,
+    running: bool,
+}
+
+fn words(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| a.to_string()).collect()
+}
+
+/// `app/run`, as `observe` names what is down.
+fn run_name(app: &str, run: &str) -> String {
+    format!("{app}/{run}")
+}
+
+impl<M: Machine> Containers<M> {
+    pub fn new(m: M, state: State) -> Self {
+        Self {
+            m,
+            saved: state.clone(),
+            state,
+            checked: None,
+        }
+    }
+
+    fn podman(&mut self, args: &[&str]) -> Result<String, String> {
+        self.m.podman(&words(args), None, QUICK)
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        if self.state != self.saved {
+            self.m
+                .save(&self.state)
+                .map_err(|e| format!("the runner's record was not saved: {e}"))?;
+            self.saved = self.state.clone();
+        }
+        Ok(())
+    }
+
+    /// Whose the containers here are: the machine the plan is for.
+    fn machine(&self) -> Option<&str> {
+        [&self.state.next, &self.state.current, &self.state.previous]
+            .into_iter()
+            .flatten()
+            .next()
+            .map(|p| p.machine.as_str())
+    }
+
+    fn containers(&mut self, machine: &str) -> Result<BTreeMap<String, Have>, String> {
+        let text = self.podman(&["ps", "--all", "--format=json"])?;
+        let all: Option<Vec<Listed>> =
+            serde_json::from_str(&text).map_err(|e| format!("podman ps answered: {e}"))?;
+        Ok(all
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|c| {
+                let labels = c.labels.unwrap_or_default();
+                Some((
+                    c.names.into_iter().next()?,
+                    Have {
+                        ours: labels.get(MACHINE).is_some_and(|m| m == machine),
+                        revision: labels.get(REVISION).cloned().unwrap_or_default(),
+                        running: c.state == "running",
+                    },
+                ))
+            })
+            .collect())
+    }
+
+    /// Every network by name, and whether it is ours.
+    fn networks(&mut self, machine: &str) -> Result<BTreeMap<String, bool>, String> {
+        let text = self.podman(&["network", "ls", "--format=json"])?;
+        let all: Option<Vec<ListedNetwork>> =
+            serde_json::from_str(&text).map_err(|e| format!("podman network ls answered: {e}"))?;
+        Ok(all
+            .unwrap_or_default()
+            .into_iter()
+            .map(|n| {
+                let ours = n
+                    .labels
+                    .is_some_and(|l| l.get(MACHINE).is_some_and(|m| m == machine));
+                (n.name, ours)
+            })
+            .collect())
+    }
+
+    fn rendered(
+        &mut self,
+        plan: &Plan,
+        id: &str,
+        app: &App,
+    ) -> Result<Vec<(String, Rendered)>, String> {
+        let mut secrets = BTreeMap::new();
+        for name in app.secrets.keys() {
+            if let Some(text) = self.m.secret(id, name)? {
+                secrets.insert(name.clone(), text);
+            }
+        }
+        let files = self.m.files();
+        let here = Here {
+            machine: &plan.machine,
+            files: &files,
+            state: &self.state,
+            secrets: &secrets,
+        };
+        app.runs
+            .iter()
+            .map(|(name, r)| Ok((name.clone(), render::run(id, app, name, r, &here)?)))
+            .collect()
+    }
+
+    /// Why a folder cannot be used as the plan says, if so.
+    fn folder_refusal(&mut self, app: &str, path: &str, given: bool) -> Option<String> {
+        let look = self.m.look(path);
+        match (look, given, self.state.folders.get(path)) {
+            (Look::Other(what), ..) => Some(format!("{path} {what}")),
+            (Look::Nothing, true, _) => {
+                Some(format!("{path} is not there, and is not ours to make"))
+            }
+            (_, true, _) => None,
+            (_, false, Some(made)) if made.app != app => {
+                Some(format!("{path} is {}'s folder", made.app))
+            }
+            (_, false, Some(_)) => None,
+            (Look::Folder, false, None) => Some(format!(
+                "{path} is there already, and was not made here: move it away first"
+            )),
+            (Look::Nothing, false, None) => self
+                .state
+                .folders
+                .iter()
+                .find(|(p, made)| made.app != app && render::overlap(p, path))
+                .map(|(p, made)| format!("{path} overlaps {}'s folder {p}", made.app)),
+        }
+    }
+
+    /// Make a folder, or give it to who the plan says now.
+    fn folder(&mut self, app: &str, path: &str, owner: (u32, u32)) -> Result<(), String> {
+        if let Some(why) = self.folder_refusal(app, path, false) {
+            return Err(why);
+        }
+        // Said before it is made, so an interrupted one is known as ours.
+        if !self.state.folders.contains_key(path) {
+            let made = Made {
+                app: app.into(),
+                owner: None,
+            };
+            self.state.folders.insert(path.into(), made);
+            self.save()?;
+        }
+        let there = self.m.look(path) == Look::Folder;
+        if there && self.state.folders[path].owner == Some(owner) {
+            return Ok(());
+        }
+        // Nobody.s while it changes hands: interrupted, it is done again.
+        if let Some(made) = self.state.folders.get_mut(path) {
+            made.owner = None;
+        }
+        self.save()?;
+        if !there {
+            self.podman(&["unshare", "mkdir", "-p", "--", path])?;
+        }
+        let ids = format!("{}:{}", owner.0, owner.1);
+        self.podman(&["unshare", "chown", "-h", &ids, "--", path])?;
+        if let Some(made) = self.state.folders.get_mut(path) {
+            made.owner = Some(owner);
+        }
+        self.save()
+    }
+
+    /// Set a loopback port aside for every address that has none.
+    fn set_ports(&mut self, plan: &Plan) -> Result<(), String> {
+        for key in render::ports(plan) {
+            if self.state.ports.contains_key(&key) {
+                continue;
+            }
+            let taken: BTreeSet<u16> = self.state.ports.values().copied().collect();
+            let port = render::PORTS
+                .into_iter()
+                .find(|p| !taken.contains(p) && self.m.port_free(*p))
+                .ok_or("no loopback port is free")?;
+            self.state.ports.insert(key, port);
+        }
+        Ok(())
+    }
+
+    fn pull(&mut self, reference: &str) -> Result<(), String> {
+        if self.podman(&["image", "exists", reference]).is_ok() {
+            return Ok(());
+        }
+        self.state.images.insert(reference.into());
+        self.save()?;
+        self.m
+            .podman(&words(&["pull", "--quiet", reference]), None, PULL)
+            .map(|_| ())
+            .map_err(|e| format!("{reference} was not pulled: {e}"))
+    }
+
+    /// Make what runs what `plan` says; answers with the runs it touched.
+    /// Nothing the plan does not name is removed here (`prune`).
+    fn up(&mut self, plan: &Plan) -> Result<BTreeSet<(String, String)>, String> {
+        let mut touched = BTreeSet::new();
+        self.set_ports(plan)?;
+        self.save()?;
+        let have = self.containers(&plan.machine)?;
+        let networks = self.networks(&plan.machine)?;
+        for (id, app) in &plan.apps {
+            let net = render::network(id);
+            match networks.get(&net) {
+                Some(true) => {}
+                Some(false) => return Err(format!("the network {net} was not made here")),
+                None => {
+                    let label = format!("--label={MACHINE}={}", plan.machine);
+                    // No way from one app's network to another's.
+                    self.podman(&["network", "create", "--opt=isolate=true", &label, &net])?;
+                }
+            }
+            for (name, f) in &app.folders {
+                let at = |e| format!("apps.{id}.folders.{name}: {e}");
+                if f.given {
+                    if let Some(why) = self.folder_refusal(id, &f.path, true) {
+                        return Err(at(why));
+                    }
+                } else {
+                    self.folder(id, &f.path, render::owner(f)).map_err(at)?;
+                }
+            }
+            let files = self.m.files();
+            for text in app.files.values().filter_map(|f| f.text.as_deref()) {
+                let path = render::file(&files, id, text);
+                self.m.write_file(&path, text)?;
+            }
+            for (name, r) in self.rendered(plan, id, app)? {
+                let was = have.get(&r.name);
+                if was.is_some_and(|c| !c.ours) {
+                    return Err(format!("the container {} was not made here", r.name));
+                }
+                if was.is_some_and(|c| c.revision == r.revision) {
+                    if was.is_some_and(|c| c.running) {
+                        continue;
+                    }
+                    if self.podman(&["start", &r.name]).is_ok() {
+                        touched.insert((id.clone(), name));
+                        continue;
+                    }
+                }
+                self.pull(r.args.last().map_or("", String::as_str))?;
+                if was.is_some() {
+                    self.remove(&r.name)?;
+                }
+                self.m
+                    .podman(&r.args, r.env.as_deref(), QUICK)
+                    .map_err(|e| format!("apps.{id}.runs.{name} did not start: {e}"))?;
+                touched.insert((id.clone(), name));
+            }
+        }
+        Ok(touched)
+    }
+
+    fn remove(&mut self, container: &str) -> Result<(), String> {
+        self.podman(&["rm", "--force", "--time=20", "--volumes", container])
+            .map(|_| ())
+    }
+
+    /// Remove what was made here and no plan kept names: containers and
+    /// networks beside `keep`, then files, images and ports nothing would
+    /// go back to. Folders stay.
+    fn prune(&mut self, keep: &Plan) -> Result<(), String> {
+        let runs: BTreeSet<String> = keep
+            .apps
+            .iter()
+            .flat_map(|(id, a)| a.runs.keys().map(move |r| render::container(id, r)))
+            .collect();
+        for (name, c) in self.containers(&keep.machine)? {
+            if c.ours && !runs.contains(&name) {
+                self.remove(&name)?;
+            }
+        }
+        for (name, ours) in self.networks(&keep.machine)? {
+            if ours && !keep.apps.keys().any(|id| render::network(id) == name) {
+                self.podman(&["network", "rm", &name])?;
+            }
+        }
+        let plans: Vec<Plan> = [&self.state.previous, &self.state.current, &self.state.next]
+            .into_iter()
+            .flatten()
+            .chain([keep])
+            .cloned()
+            .collect();
+        let dir = self.m.files();
+        let (mut files, mut images, mut ports) =
+            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        for p in &plans {
+            ports.extend(render::ports(p));
+            for (id, a) in &p.apps {
+                images.extend(a.runs.values().filter_map(|r| render::image(&r.image)));
+                let texts = a.files.values().filter_map(|f| f.text.as_deref());
+                files.extend(texts.map(|t| render::file(&dir, id, t)));
+            }
+        }
+        self.m.keep_files(&files);
+        for image in self.state.images.clone() {
+            if !images.contains(&image) {
+                // One that was never pulled whole is no image to remove.
+                if self.podman(&["image", "exists", &image]).is_ok() {
+                    self.podman(&["image", "rm", &image])?;
+                }
+                self.state.images.remove(&image);
+            }
+        }
+        self.state.ports.retain(|k, _| ports.contains(k));
+        self.save()
+    }
+
+    /// Wait until every run in `touched` is up and its addresses answer.
+    fn settle(&mut self, plan: &Plan, touched: &BTreeSet<(String, String)>) -> Result<(), String> {
+        let mut steady = 0;
+        let mut waited = Duration::ZERO;
+        loop {
+            if self.m.stopping() {
+                return Err("stopped while it was starting".into());
+            }
+            let mut waiting = None;
+            for (id, run) in touched {
+                let at = format!("apps.{id}.runs.{run}");
+                let text = self.podman(&[
+                    "container",
+                    "inspect",
+                    "--format={{.State.Running}} {{.RestartCount}}",
+                    &render::container(id, run),
+                ])?;
+                let (running, restarts) = text.trim().split_once(' ').unwrap_or(("", "0"));
+                if restarts.parse().unwrap_or(0) >= RESTARTS {
+                    return Err(format!("{at} stops as soon as it starts"));
+                }
+                if running != "true" {
+                    waiting.get_or_insert(format!("{at} is not running"));
+                }
+            }
+            let probes = self.probes(plan);
+            for (id, run, p) in probes {
+                if touched.contains(&(id, run)) && !self.m.answers(&p.host, &p.path) {
+                    waiting.get_or_insert(format!("{} does not answer at {}", p.name, p.path));
+                }
+            }
+            steady = if waiting.is_none() { steady + 1 } else { 0 };
+            // Twice: one that dies at once can be seen alive once.
+            if steady >= 2 {
+                return Ok(());
+            }
+            if waited >= SETTLE {
+                return Err(waiting.unwrap_or_else(|| "it does not stay up".into()));
+            }
+            self.m.sleep(LOOK);
+            waited += LOOK;
+        }
+    }
+
+    /// Each address with something to GET, and the run behind it.
+    fn probes(&self, plan: &Plan) -> Vec<(String, String, Probe)> {
+        let mut all = Vec::new();
+        for (id, app) in &plan.apps {
+            for (name, a) in &app.addresses {
+                let port = self.state.ports.get(&render::port_key(id, &a.run, a.port));
+                if let (Some(port), Some(path)) = (port, &a.health) {
+                    let probe = Probe {
+                        name: format!("apps.{id}.addresses.{name}"),
+                        host: format!("127.0.0.1:{port}"),
+                        path: path.clone(),
+                    };
+                    all.push((id.clone(), a.run.clone(), probe));
+                }
+            }
+        }
+        all
+    }
+
+    /// Every address of the plan that runs, for `observe`.
+    pub fn current_probes(&self) -> Vec<Probe> {
+        let Some(plan) = &self.state.current else {
+            return Vec::new();
+        };
+        self.probes(plan).into_iter().map(|(_, _, p)| p).collect()
+    }
+
+    /// The current plan running and nothing else, `next` forgotten.
+    fn back(&mut self) -> Result<BTreeSet<(String, String)>, String> {
+        let Some(machine) = self.machine().map(String::from) else {
+            return Ok(BTreeSet::new());
+        };
+        let plan = self
+            .state
+            .current
+            .clone()
+            .unwrap_or_else(|| nothing(&machine));
+        let touched = self.up(&plan)?;
+        self.state.next = None;
+        self.prune(&plan)?;
+        Ok(touched)
+    }
+
+    /// Finish what an interruption left: a plan half applied is taken back.
+    /// True when there was one.
+    pub fn recover(&mut self) -> Result<bool, String> {
+        let interrupted = self.state.next.is_some();
+        if interrupted {
+            self.back()?;
+        }
+        Ok(interrupted)
+    }
+
+    /// The current plan, running: what died or was removed by hand is
+    /// started again. After a boot that is everything.
+    pub fn keep(&mut self) -> Result<(), String> {
+        if self.state.current.is_some() {
+            self.back()?;
+        }
+        Ok(())
+    }
+
+    /// Everything made here gone, but the folders, what is kept of them and
+    /// the secrets.
+    pub fn off(&mut self) -> Result<(), String> {
+        let machine = match self.machine() {
+            Some(m) => m.to_string(),
+            // Checked and never applied: its images alone.
+            None if !self.state.images.is_empty() => String::new(),
+            None => return Ok(()),
+        };
+        let none = nothing(&machine);
+        // Saved with a plan that names nothing: interrupted, it goes on.
+        self.state.current = Some(none.clone());
+        self.state.previous = None;
+        self.state.next = None;
+        self.save()?;
+        self.prune(&none)?;
+        self.state.current = None;
+        self.save()
+    }
+}
+
+impl<M: Machine> Runner for Containers<M> {
+    fn name(&self) -> &'static str {
+        "containers"
+    }
+
+    /// What a container cannot be, or this machine has nothing for. The
+    /// sign-in, the route and the drawings are the Controller's, in front of
+    /// the loopback port: they ask nothing here, but for telling the app who
+    /// signed in, which anybody on this machine could say to that port.
+    fn supports(&self, need: Need) -> bool {
+        match need {
+            Need::GivenFolder
+            | Need::Files
+            | Need::Limits
+            | Need::Secret(Source::Entered | Source::Generated)
+            | Need::Metrics
+            | Need::OpenGet
+            | Need::Open
+            | Need::Dashboards
+            | Need::MayBePublic
+            | Need::Remote
+            | Need::Host => true,
+            Need::Secret(Source::Database | Source::Mail)
+            | Need::WaitsFor
+            | Need::WaitsForSignIn
+            | Need::HealthKey
+            | Need::Isolated
+            | Need::SignedInAs
+            | Need::Clients
+            | Need::Native(_) => false,
+        }
+    }
+
+    fn prepare(&mut self, plan: &Plan) -> Result<Checked, String> {
+        self.checked = None;
+        let refuse = |no: Vec<String>| {
+            format!(
+                "plan for {}: {}. Nothing was started.",
+                plan.machine,
+                no.join("; ")
+            )
+        };
+        let mut no = render::refusals(plan, &self.m.data());
+        let runs_for = self.state.current.as_ref().filter(|p| !p.apps.is_empty());
+        if let Some(other) = runs_for.filter(|p| p.machine != plan.machine) {
+            no.push(format!("this machine runs the plan of {}", other.machine));
+        }
+        if !no.is_empty() {
+            return Err(refuse(no));
+        }
+        let ready = self.m.ready()?;
+        self.recover()?;
+
+        let containers = self.containers(&plan.machine)?;
+        let networks = self.networks(&plan.machine)?;
+        let mut mint = Vec::new();
+        for (id, app) in &plan.apps {
+            if networks.get(&render::network(id)) == Some(&false) {
+                let net = render::network(id);
+                no.push(format!("the network {net} is there, and was not made here"));
+            }
+            for (name, f) in &app.folders {
+                if let Some(why) = self.folder_refusal(id, &f.path, f.given) {
+                    no.push(format!("apps.{id}.folders.{name}: {why}"));
+                }
+            }
+            for (name, s) in &app.secrets {
+                let at = format!("apps.{id}.secrets.{name}");
+                if self.m.secret(id, name)?.is_some() {
+                    continue;
+                }
+                match (s.source, &s.variable) {
+                    (Source::Generated, Some(v)) => mint.push((id, name, v)),
+                    (Source::Generated, None) => no.push(format!("{at}: it names no variable")),
+                    _ => no.push(format!("{at}: its value is not on this machine")),
+                }
+            }
+            for (name, r) in &app.runs {
+                let own = render::container(id, name);
+                if containers.get(&own).is_some_and(|c| !c.ours) {
+                    no.push(format!(
+                        "the container {own} is there, and was not made here"
+                    ));
+                }
+                let Some(l) = &r.limits else { continue };
+                let wants = [
+                    (l.memory_mb.is_some(), "memoryMb", "memory"),
+                    (l.swap_mb.is_some(), "swapMb", "memory"),
+                    (l.cpus.is_some(), "cpus", "cpu"),
+                    (l.pids.is_some(), "pids", "pids"),
+                ];
+                for (_, field, controller) in wants
+                    .iter()
+                    .filter(|(asked, _, c)| *asked && !ready.controllers.iter().any(|h| h == c))
+                {
+                    no.push(format!(
+                        "apps.{id}.runs.{name}.limits.{field}: this machine lets no user limit {controller}"
+                    ));
+                }
+            }
+        }
+        if !no.is_empty() {
+            return Err(refuse(no));
+        }
+        for (app, name, variable) in mint {
+            self.m.mint(app, name, variable)?;
+        }
+        for (id, app) in &plan.apps {
+            for (name, r) in &app.runs {
+                let image = render::image(&r.image).ok_or("no digest")?;
+                self.pull(&image).map_err(|e| refuse(vec![e]))?;
+                let built = self.podman(&[
+                    "image",
+                    "inspect",
+                    "--format={{.Os}}/{{.Architecture}}",
+                    &image,
+                ])?;
+                let own = format!("linux/{}", ready.architecture);
+                if built.trim() != own {
+                    return Err(refuse(vec![format!(
+                        "apps.{id}.runs.{name}.image is built for {}, and this machine is {own}",
+                        built.trim()
+                    )]));
+                }
+            }
+        }
+        self.checked = Some(plan.clone());
+        Ok(Checked { at_boot: None })
+    }
+
+    fn apply(&mut self) -> Result<(), String> {
+        let next = self.checked.take().ok_or("no plan was checked")?;
+        if self.state.current.as_ref() == Some(&next) {
+            return self.keep();
+        }
+        self.state.next = Some(next.clone());
+        self.save()?;
+        let up = self
+            .up(&next)
+            .and_then(|touched| self.settle(&next, &touched));
+        if let Err(why) = up {
+            if self.m.stopping() {
+                return Err(why);
+            }
+            let back = self.back().and_then(|touched| {
+                let plan = self.state.current.clone();
+                plan.map_or(Ok(()), |p| self.settle(&p, &touched))
+            });
+            return Err(match back {
+                Ok(()) => format!("{why}. What ran before runs again."),
+                Err(e) => {
+                    format!("{why}. What ran before is not all back: {e}. It is tried again.")
+                }
+            });
+        }
+        let was = self.state.current.take();
+        self.state.previous = Some(was.unwrap_or_else(|| nothing(&next.machine)));
+        self.state.current = Some(next.clone());
+        self.state.next = None;
+        self.save()?;
+        self.prune(&next)
+            .map_err(|e| format!("it runs, but what it replaced is not all removed: {e}"))
+    }
+
+    fn observe(
+        &mut self,
+        known: &[String],
+        probes: &[Probe],
+        settle: bool,
+    ) -> Result<Observed, String> {
+        let mut waited = Duration::ZERO;
+        loop {
+            let mut found = Observed::default();
+            if let Some(plan) = self.state.current.clone() {
+                let have = self.containers(&plan.machine)?;
+                for (id, app) in &plan.apps {
+                    for run in app.runs.keys() {
+                        let c = have.get(&render::container(id, run));
+                        let name = run_name(id, run);
+                        if !c.is_some_and(|c| c.running) && !known.contains(&name) {
+                            found.down.push(name);
+                        }
+                    }
+                }
+            }
+            for p in probes {
+                if !self.m.answers(&p.host, &p.path) {
+                    found.silent.push(p.name.clone());
+                }
+            }
+            let well = found == Observed::default();
+            if well || !settle || waited >= SETTLE || self.m.stopping() {
+                return Ok(found);
+            }
+            self.m.sleep(LOOK);
+            waited += LOOK;
+        }
+    }
+
+    fn undo(&mut self) -> Result<(), String> {
+        self.recover()?;
+        let back = self
+            .state
+            .previous
+            .take()
+            .ok_or("there is nothing to go back to")?;
+        self.state.current = Some(back.clone());
+        self.save()?;
+        let touched = self.back()?;
+        self.settle(&back, &touched)
+    }
+}

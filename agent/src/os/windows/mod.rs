@@ -17,6 +17,8 @@
 //! The small things are here: paths, processes, the Claude command's names.
 
 mod acl;
+#[path = "../containers_none.rs"]
+pub mod containers;
 mod dns;
 mod dpapi;
 mod facts;

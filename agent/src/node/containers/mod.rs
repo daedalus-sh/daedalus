@@ -1,0 +1,417 @@
+//! Apps in containers on a machine that has only the agent (Daedalus 1.0
+//! wave 9.1): the plan NixOS builds from (core/src/plan.rs), carried out with
+//! rootless podman. Linux only (`os::containers`).
+//!
+//! **Off until someone at this machine turns it on**, on its own page or with
+//! `sudo daedalus-agent containers on`. The switch is a file only root writes
+//! (`<data>/containers/on`), and no word of the Controller's reaches it. It
+//! is said to one Controller: pairing with another, a log-out and a
+//! revocation all remove it. Off stops and removes everything that was made;
+//! the folders, what they hold and the secrets stay.
+//!
+//! **Where.** The apps run as `daedalus-apps`, a system user of their own
+//! made when the switch goes on, so an app that got out of its container
+//! would find nothing of a person's. All of it is in `/var/lib/daedalus-apps`:
+//! `data/` for folders (a plan that names one anywhere else is refused),
+//! `files/` for the plan's files, `home/` for podman's own store. Containers
+//! are named `daedalus-<app>.<run>` on a network of the app's own; ports
+//! open on 127.0.0.1 alone, from 20000 (`ContainersReport` has them).
+//! Nothing listens on the network.
+//!
+//! **Secrets.** The plan has their names. A value is the lines `NAME=value`
+//! in `<data>/containers/secrets/<app>/<secret>.env`, root's alone: whoever
+//! brings an entered one here writes that file before the plan is checked
+//! (`put_secret`); one the machine makes is made there once.
+//!
+//! **What was meant is on disk first** (state.rs, runner.rs): an agent killed
+//! at any point goes back to the last plan that ran, at its next start. The
+//! same look brings everything up after a boot, and every `KEEP` after that.
+//!
+//! Until the link carries a plan, one is given at the machine by root:
+//! `daedalus-agent containers check|apply FILE` and `undo`, each one `ask`.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use daedalus_core::plan::{Plan, Runner};
+use serde::{Deserialize, Serialize};
+
+use crate::core::shared::Shared;
+use crate::os::containers as os;
+use crate::util::{write_atomic, Access, LockExt, Shutdown};
+
+mod render;
+mod runner;
+mod state;
+
+pub use runner::{Containers, Look, Machine, Ready};
+pub use state::{ContainersLast, State};
+
+const POLL: Duration = Duration::from_secs(1);
+/// How often what should run is looked at, and what does not is started.
+const KEEP: Duration = Duration::from_secs(60);
+
+fn dir() -> PathBuf {
+    crate::core::paths::data_dir().join("containers")
+}
+
+// ── the switch ────────────────────────────────────────────────────────────
+
+fn is_on(dir: &Path) -> bool {
+    dir.join("on").is_file()
+}
+
+/// Whether this machine was told, at this machine, to run apps.
+pub fn switched_on() -> bool {
+    is_on(&dir())
+}
+
+/// Turn it on or off; the loop does the rest.
+pub fn switch(on: bool) -> std::io::Result<()> {
+    set(&dir(), on)
+}
+
+fn set(dir: &Path, on: bool) -> std::io::Result<()> {
+    let file = dir.join("on");
+    if on {
+        std::fs::create_dir_all(dir)?;
+        return write_atomic(&file, b"", Access::Private);
+    }
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The Controller it was said to is gone (pair.rs, enroll.rs).
+pub fn forget() {
+    if let Err(e) = switch(false) {
+        tracing::error!(error = %e, "containers: the switch was not turned off");
+    }
+}
+
+// ── the files ─────────────────────────────────────────────────────────────
+
+fn load(dir: &Path) -> Result<State, String> {
+    match std::fs::read(dir.join("state.json")) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| {
+            format!("the record of what runs here cannot be read, so nothing is touched: {e}")
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+        Err(e) => Err(format!("the record of what runs here: {e}")),
+    }
+}
+
+pub fn save(state: &State) -> Result<(), String> {
+    save_at(&dir(), state)
+}
+
+fn save_at(dir: &Path, state: &State) -> Result<(), String> {
+    let text = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| write_atomic(&dir.join("state.json"), &text, Access::Private))
+        .map_err(|e| e.to_string())
+}
+
+fn secret_file(dir: &Path, app: &str, name: &str) -> PathBuf {
+    dir.join("secrets").join(app).join(format!("{name}.env"))
+}
+
+/// A secret's lines; None when it is not here. `app` and `name` are IDs of a
+/// plan that was checked (render.rs `refusals`).
+pub fn secret(app: &str, name: &str) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(secret_file(&dir(), app, name)) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("apps.{app}.secrets.{name}: {e}")),
+    }
+}
+
+/// Keep a secret's lines, `NAME=value`.
+pub fn put_secret(app: &str, name: &str, lines: &str) -> Result<(), String> {
+    let file = secret_file(&dir(), app, name);
+    std::fs::create_dir_all(file.parent().unwrap_or(&file))
+        .and_then(|()| write_atomic(&file, lines.as_bytes(), Access::Private))
+        .map_err(|e| format!("apps.{app}.secrets.{name} was not kept: {e}"))
+}
+
+// ── the hub ───────────────────────────────────────────────────────────────
+
+/// What may be asked of the runner. One at a time.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// Everything short of starting it.
+    Check(Plan),
+    Apply(Plan),
+    Undo,
+}
+
+/// Apps on this machine, as its page and `containers status` show them.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ContainersReport {
+    pub on: bool,
+    /// Why it cannot run them now, and what fixes it.
+    pub problem: Option<String>,
+    /// What it does right now.
+    pub doing: Option<String>,
+    pub apps: Vec<ContainerApp>,
+    pub can_undo: bool,
+    pub last: Option<ContainersLast>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContainerApp {
+    pub id: String,
+    pub name: String,
+    pub runs: Vec<ContainerRun>,
+    pub addresses: Vec<ContainerAddress>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContainerRun {
+    pub name: String,
+    pub image: String,
+    pub running: bool,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContainerAddress {
+    pub name: String,
+    /// On 127.0.0.1.
+    pub port: u16,
+    pub answers: bool,
+}
+
+#[derive(Default)]
+struct Hub {
+    report: Option<ContainersReport>,
+    ask: Option<(u32, Ask)>,
+    asked: u32,
+}
+
+#[derive(Default)]
+pub struct ContainersHub(Mutex<Hub>);
+
+impl ContainersHub {
+    /// None where the agent runs no apps, and before the loop's first look.
+    pub fn get(&self) -> Option<ContainersReport> {
+        self.0.lock_ok().report.clone()
+    }
+
+    /// Take one thing to do; its answer is the report's `last` of that ID.
+    pub fn ask(&self, ask: Ask) -> Result<u32, String> {
+        let mut h = self.0.lock_ok();
+        let Some(r) = h.report.as_ref().filter(|r| r.on) else {
+            return Err(
+                "running apps here is off: turn it on with sudo daedalus-agent containers on"
+                    .into(),
+            );
+        };
+        if h.ask.is_some() || r.doing.is_some() {
+            return Err("this machine is busy with what was asked before".into());
+        }
+        h.asked = h.asked.wrapping_add(1);
+        let id = h.asked;
+        h.ask = Some((id, ask));
+        Ok(id)
+    }
+
+    fn take(&self) -> Option<(u32, Ask)> {
+        self.0.lock_ok().ask.take()
+    }
+
+    fn doing(&self, what: Option<&str>) {
+        if let Some(r) = self.0.lock_ok().report.as_mut() {
+            r.doing = what.map(String::from);
+        }
+    }
+
+    fn publish(&self, report: ContainersReport) {
+        self.0.lock_ok().report = Some(report);
+    }
+}
+
+/// What the runner holds, and how it is.
+fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> ContainersReport {
+    let mut out = ContainersReport {
+        on: true,
+        problem,
+        can_undo: r.state.previous.is_some(),
+        last: r.state.last.clone(),
+        ..Default::default()
+    };
+    let probes = r.current_probes();
+    let seen = match r.observe(&[], &probes, false) {
+        Ok(seen) => seen,
+        Err(e) => {
+            out.problem.get_or_insert(e);
+            return out;
+        }
+    };
+    for (id, a) in r.state.current.iter().flat_map(|p| &p.apps) {
+        out.apps.push(ContainerApp {
+            id: id.clone(),
+            name: a.name.clone(),
+            runs: a
+                .runs
+                .iter()
+                .map(|(run, x)| ContainerRun {
+                    name: run.clone(),
+                    image: x.image.clone(),
+                    running: !seen.down.contains(&format!("{id}/{run}")),
+                })
+                .collect(),
+            addresses: a
+                .addresses
+                .iter()
+                .filter_map(|(name, x)| {
+                    let port = r.state.ports.get(&render::port_key(id, &x.run, x.port))?;
+                    let probe = format!("apps.{id}.addresses.{name}");
+                    Some(ContainerAddress {
+                        name: name.clone(),
+                        port: *port,
+                        answers: !seen.silent.contains(&probe)
+                            && !seen.down.contains(&format!("{id}/{}", x.run)),
+                    })
+                })
+                .collect(),
+        });
+    }
+    out
+}
+
+// ── the loop ──────────────────────────────────────────────────────────────
+
+pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
+    let hub = &shared.containers;
+    let state = match load(&dir()) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(error = %e, "containers");
+            hub.publish(ContainersReport {
+                on: switched_on(),
+                problem: Some(e),
+                ..Default::default()
+            });
+            return;
+        }
+    };
+    hub.0.lock_ok().asked = state.last.as_ref().map_or(0, |l| l.id);
+    let mut r = Containers::new(os::Podman::new(stop.clone()), state);
+    // None: nothing is known yet, so either way something is to be done.
+    let mut was_on = None;
+    let mut due = Instant::now();
+    let mut said = None;
+    loop {
+        let on = switched_on();
+        let mut problem = None;
+        if was_on != Some(on) || Instant::now() >= due {
+            due = Instant::now() + KEEP;
+            if on {
+                if was_on != Some(true) {
+                    hub.publish(ContainersReport {
+                        on,
+                        doing: Some("Getting ready".into()),
+                        ..Default::default()
+                    });
+                }
+                problem = up(&mut r).err();
+                was_on = Some(true);
+                hub.publish(report(&mut r, problem.clone()));
+            } else if was_on != Some(false) {
+                problem = r.off().and_then(|()| r.m.rest()).err();
+                // Not all gone: tried again.
+                if problem.is_none() {
+                    was_on = Some(false);
+                }
+                hub.publish(ContainersReport {
+                    on,
+                    problem: problem.clone(),
+                    ..Default::default()
+                });
+            }
+            if problem != said {
+                if let Some(e) = &problem {
+                    tracing::warn!(error = %e, "containers");
+                }
+                said = problem;
+            }
+        }
+        if on {
+            if let Some((id, ask)) = hub.take() {
+                answer(hub, &mut r, id, ask);
+                due = Instant::now() + KEEP;
+            }
+        }
+        if stop.wait(POLL) {
+            return;
+        }
+    }
+}
+
+/// The machine able, an interrupted plan taken back, the current one up.
+fn up(r: &mut Containers<os::Podman>) -> Result<(), String> {
+    r.m.setup()?;
+    r.m.ready()?;
+    if r.recover()? {
+        tracing::warn!("containers: a plan was interrupted; what ran before runs again");
+        let id = r.state.last.as_ref().map_or(0, |l| l.id);
+        let said = "It was interrupted. What ran before runs again.".into();
+        remember(
+            r,
+            ContainersLast {
+                id,
+                ok: false,
+                said,
+            },
+        );
+    }
+    r.keep()
+}
+
+fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
+    r.state.last = Some(last);
+    if let Err(e) = r.m.save(&r.state) {
+        tracing::warn!(error = %e, "containers: the answer was not kept");
+    }
+}
+
+fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask) {
+    let (doing, done) = match &ask {
+        Ask::Check(_) => ("Checking", "This machine can run it."),
+        Ask::Apply(_) => ("Starting", "It runs."),
+        Ask::Undo => ("Going back", "What ran before runs again."),
+    };
+    hub.doing(Some(doing));
+    let did = match ask {
+        Ask::Check(p) => r.check(&p).map(|_| ()),
+        Ask::Apply(p) => r.check(&p).and_then(|_| r.apply()),
+        Ask::Undo => r.undo(),
+    };
+    tracing::info!(doing, error = did.as_ref().err(), "containers");
+    let last = ContainersLast {
+        id,
+        ok: did.is_ok(),
+        said: did.err().unwrap_or_else(|| done.into()),
+    };
+    remember(r, last);
+    if switched_on() {
+        hub.publish(report(r, None));
+    }
+}
+
+/// The agent leaves this machine (`uninstall`, its service stopped): as when
+/// it is switched off.
+pub fn uninstall() -> Result<(), String> {
+    switch(false).map_err(|e| e.to_string())?;
+    let mut r = Containers::new(os::Podman::new(Shutdown::new()), load(&dir())?);
+    r.off().and_then(|()| r.m.rest())
+}
+
+#[cfg(test)]
+mod tests;

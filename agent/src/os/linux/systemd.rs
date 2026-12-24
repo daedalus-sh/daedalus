@@ -616,6 +616,9 @@ pub fn uninstall() -> Result<()> {
         }
     }
     let _ = systemctl(&["disable", "--now", SERVICE_UNIT]);
+    if let Err(e) = crate::node::containers::uninstall() {
+        println!("the apps it ran are not all removed: {e}");
+    }
     for p in [SERVICE_PATH, SESSION_PATH, AUTOSTART_PATH, LAUNCHER_PATH] {
         if Path::new(p).exists() {
             std::fs::remove_file(p).with_context(|| format!("removing {p}"))?;

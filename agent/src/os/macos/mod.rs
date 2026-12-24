@@ -18,6 +18,8 @@
 //! login; unix.rs has what Linux shares.
 
 pub mod bundle;
+#[path = "../containers_none.rs"]
+pub mod containers;
 mod facts;
 pub mod jobs;
 pub mod launchd;

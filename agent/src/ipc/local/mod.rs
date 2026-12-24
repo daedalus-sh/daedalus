@@ -40,6 +40,9 @@
 //! | `claude.restart` | —                | a sentence; the session restarts the server    |
 //! | `claude.update`  | —                | a sentence; refused where nix pins Claude      |
 //! | `update.check`   | —                | a sentence; the updater looks now              |
+//! | `containers.switch` | `{on}`       | null; apps run here or not (node/containers/, the operator) |
+//! | `containers.plan` | `{plan, apply}` | its ID in the report's `last`; the plan checked, or run (root) |
+//! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
 //! | `link.tunnel`    | —                | a sentence; the link goes through its own tunnel |
 //! | `link.leave`     | —                | a sentence; logged out                         |
@@ -102,7 +105,10 @@ methods! {
         "claude.update" => ClaudeUpdate,
         "update.check" => UpdateCheck,
         "update.apply" => UpdateApply(ApplyParams),
-        "update.auto" => UpdateAuto(AutoParams),
+        "update.auto" => UpdateAuto(SwitchParams),
+        "containers.switch" => ContainersSwitch(SwitchParams),
+        "containers.plan" => ContainersPlan(Box<PlanParams>),
+        "containers.undo" => ContainersUndo,
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,
@@ -129,11 +135,21 @@ pub struct ApplyParams {
     pub version: String,
 }
 
-/// `update.auto`'s parameters: whether releases are installed by themselves.
+/// A machine's own switch: `update.auto`, whether releases are installed by
+/// themselves; `containers.switch`, whether it runs apps.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct AutoParams {
+pub struct SwitchParams {
     pub on: bool,
+}
+
+/// `containers.plan`'s parameters: a machine's plan (core/src/plan.rs), and
+/// whether to run it or only say if it could.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanParams {
+    pub plan: serde_json::Value,
+    pub apply: bool,
 }
 
 /// `settings.set`'s answer: exactly one of the three is present.

@@ -91,6 +91,9 @@ pub struct StatusDocument {
     /// The GitHub runners here (node/runners/), as the box reads them: what
     /// the menu shows of a job. Null before the runners' first look.
     pub runners: Option<crate::node::runners::RunnersReport>,
+    /// The apps it runs in containers and their switch (node/containers/);
+    /// null where the agent runs none: Windows, macOS, the controller.
+    pub containers: Option<crate::node::containers::ContainersReport>,
     /// What this machine accepts from the box (core/allow.rs): config.toml's
     /// `allow`, what the box's policy asks that it refused, and the commands
     /// it refused — what the box's page shows as "refused by the machine".
@@ -134,6 +137,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         settings,
         santree: santree_door(shared),
         runners: shared.runners.get(),
+        containers: shared.containers.get(),
         allow: shared.settings.allow_view(),
         controller: shared.link.status(),
         state: shared.state.get(),

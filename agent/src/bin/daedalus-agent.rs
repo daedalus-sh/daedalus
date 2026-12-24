@@ -71,6 +71,7 @@ fn main() {
         // A root verb's unit stating how its run ended (root/outcome.rs):
         // host/lib.sh `outcome` runs it, never a person.
         "outcome" => outcome(rest),
+        "containers" => containers_cmd(rest),
         "claude" => claude_cmd(rest),
         // A resumed Claude session's terminal on Windows (os/windows/holder.rs):
         // started by the tray as a detached job, never by hand.
@@ -111,6 +112,8 @@ fn print_help() {
          status               print the running agent's status page\n  \
          update [--apply]     check the release feed now; --apply installs the release the server asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
+         containers on|off|status\n                       (Linux) whether this machine runs apps for the box, and which run\n  \
+         containers check FILE | apply FILE | undo\n                       (Linux, root) a machine's plan: could it run, run it, go back\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
          root-helper --table FILE\n                       (the box) one connection to the root helper; systemd starts it\n  \
@@ -540,6 +543,72 @@ fn update_cmd(args: &[String]) -> Result<()> {
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// `containers …`: this machine's switch for apps, and a plan given at the
+/// machine (node/containers/). The service does the work; this waits for it.
+fn containers_cmd(args: &[String]) -> Result<()> {
+    use daedalus_agent::core::status::StatusDocument;
+    use daedalus_agent::ipc::local::{call, PlanParams, SwitchParams};
+    use daedalus_agent::node::containers::ContainersReport;
+    config::load_for_user()?;
+    let look = || -> Result<ContainersReport> {
+        let doc: StatusDocument = call(&LocalRequest::Status)?;
+        doc.containers
+            .context("this agent runs no apps here (Linux only, and not on the box)")
+    };
+    let wait = |done: &dyn Fn(&ContainersReport) -> bool| -> Result<ContainersReport> {
+        loop {
+            let r = look()?;
+            if done(&r) {
+                return Ok(r);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    };
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let id: u32 = match words[..] {
+        ["on" | "off"] => {
+            let on = words[0] == "on";
+            call::<serde_json::Value>(&LocalRequest::ContainersSwitch(SwitchParams { on }))?;
+            let r = wait(&|r| r.on == on && r.doing.is_none())?;
+            if let Some(why) = r.problem {
+                bail!("{why}");
+            }
+            println!(
+                "{}",
+                if on {
+                    "on: this machine can run apps for the box"
+                } else {
+                    "off: the apps are gone from this machine, their folders are kept"
+                }
+            );
+            return Ok(());
+        }
+        ["status"] => {
+            println!("{}", serde_json::to_string_pretty(&look()?)?);
+            return Ok(());
+        }
+        ["check" | "apply", file] => {
+            let text = std::fs::read_to_string(file).with_context(|| file.to_string())?;
+            let plan = serde_json::from_str(&text).with_context(|| file.to_string())?;
+            let apply = words[0] == "apply";
+            call(&LocalRequest::ContainersPlan(Box::new(PlanParams {
+                plan,
+                apply,
+            })))?
+        }
+        ["undo"] => call(&LocalRequest::ContainersUndo)?,
+        _ => bail!("usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo"),
+    };
+    let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);
+    let r = wait(&|r| !r.on || (last(r).is_some() && r.doing.is_none()))?;
+    match last(&r) {
+        Some(l) if l.ok => println!("{}", l.said),
+        Some(l) => bail!("{}", l.said),
+        None => bail!("it was switched off"),
     }
     Ok(())
 }

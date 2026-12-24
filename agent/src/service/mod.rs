@@ -238,6 +238,13 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("runners", crate::node::runners::run_loop)
             .context("spawning the runners' loop")?;
     }
+    // The apps in containers (node/containers/), where the agent can; its own
+    // switch says whether anything is done.
+    if role.link && crate::os::containers::SUPPORTED {
+        workers
+            .spawn("containers", crate::node::containers::run_loop)
+            .context("spawning the containers' loop")?;
+    }
     // The integrations (integrations/), on a node with a link, unless the
     // machine reports nothing at all, each unless `allow` refuses it.
     if role.link && cfg.telemetry != config::TelemetryLevel::Off {

@@ -9,7 +9,9 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{ApplyParams, LocalRequest, SetAnswer, SetParams, DEADLINE, MAX_CONNECTIONS};
+use super::{
+    ApplyParams, LocalRequest, PlanParams, SetAnswer, SetParams, DEADLINE, MAX_CONNECTIONS,
+};
 use crate::core::shared::Shared;
 use crate::ipc::door::{Conn, Peer, Policy, MAX_LINE};
 use crate::ipc::jsonl::LineReader;
@@ -106,6 +108,16 @@ pub(super) fn handle(
             }
             Ok(Value::Null)
         }
+        R::ContainersSwitch(p) => {
+            containers_here(shared)?;
+            changes(peer)?;
+            crate::node::containers::switch(p.on)
+                .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not kept: {e}")))?;
+            tracing::info!(on = p.on, "containers: switched at this machine");
+            Ok(Value::Null)
+        }
+        R::ContainersPlan(p) => containers_plan(shared, peer, &p),
+        R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
         R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
@@ -193,6 +205,54 @@ fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
         ));
     }
     changes(peer)
+}
+
+/// Apps run in containers on a node whose OS the agent runs them on.
+fn containers_here(shared: &Shared) -> Result<(), ApiError> {
+    let why = if !shared.role.link {
+        "the controller runs its apps with its system"
+    } else if !crate::os::containers::SUPPORTED {
+        "this agent runs apps on Linux only"
+    } else {
+        return Ok(());
+    };
+    Err(ApiError::new(ErrorCode::Unsupported, why))
+}
+
+/// `containers.plan` and `containers.undo`: root's, since what a plan names
+/// is run as it says. A link's plan will not come this way.
+fn containers_ask(
+    shared: &Shared,
+    peer: Option<&Peer>,
+    ask: crate::node::containers::Ask,
+) -> Result<Value, ApiError> {
+    containers_here(shared)?;
+    if peer != Some(&Peer::Uid(0)) {
+        return Err(ApiError::new(
+            ErrorCode::Forbidden,
+            "only root may give this machine a plan (sudo)",
+        ));
+    }
+    let id = shared
+        .containers
+        .ask(ask)
+        .map_err(|e| ApiError::new(ErrorCode::Refused, e))?;
+    value(&id)
+}
+
+fn containers_plan(
+    shared: &Shared,
+    peer: Option<&Peer>,
+    p: &PlanParams,
+) -> Result<Value, ApiError> {
+    use crate::node::containers::Ask;
+    let plan = daedalus_core::plan::Plan::read(&p.plan).map_err(bad)?;
+    let ask = if p.apply {
+        Ask::Apply(plan)
+    } else {
+        Ask::Check(plan)
+    };
+    containers_ask(shared, peer, ask)
 }
 
 /// `update.apply`: the updater installs that release, as when the box applies

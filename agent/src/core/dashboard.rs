@@ -100,6 +100,24 @@ pub fn sample() -> Dashboard {
         hostname: "sample".into(),
         uptime_secs: 60,
         claude: Some(crate::claude::Summary::default()),
+        containers: Some(crate::node::containers::ContainersReport {
+            on: true,
+            apps: vec![crate::node::containers::ContainerApp {
+                id: "metube".into(),
+                name: "MeTube".into(),
+                runs: vec![crate::node::containers::ContainerRun {
+                    name: "web".into(),
+                    image: "ghcr.io/alexta69/metube:1".into(),
+                    running: true,
+                }],
+                addresses: vec![crate::node::containers::ContainerAddress {
+                    name: "web".into(),
+                    port: 20000,
+                    answers: true,
+                }],
+            }],
+            ..Default::default()
+        }),
         runners: Some(crate::node::runners::RunnersReport {
             enabled: true,
             slots: 1,

@@ -3,7 +3,7 @@
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
 use daedalus_agent::ipc::local::{
-    call, call_within, ApplyParams, AutoParams, LocalRequest, DEADLINE,
+    call, call_within, ApplyParams, LocalRequest, SwitchParams, DEADLINE,
 };
 use daedalus_agent::node::settings::{Key, View};
 use daedalus_agent::VERSION;
@@ -81,6 +81,10 @@ pub enum Asked {
     AutoUpdate {
         on: bool,
     },
+    /// "Run apps here", this machine's own word.
+    RunApps {
+        on: bool,
+    },
     UpdateClaude,
     RestartClaude,
     Prefs {
@@ -132,10 +136,9 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
                 "Not updated",
             )
         }
-        Asked::AutoUpdate { on } => {
-            return call::<Value>(&LocalRequest::UpdateAuto(AutoParams { on }))
-                .map(|_| None)
-                .map_err(|e| format!("Not changed: {e}"))
+        Asked::AutoUpdate { on } => return switch(&LocalRequest::UpdateAuto(SwitchParams { on })),
+        Asked::RunApps { on } => {
+            return switch(&LocalRequest::ContainersSwitch(SwitchParams { on }))
         }
         Asked::UpdateClaude => app.ask(Ask::UpdateClaude),
         Asked::RestartClaude => app.ask(Ask::RestartClaude),
@@ -176,6 +179,12 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
         Asked::Quit => crate::quit(handle),
     }
     Ok(None)
+}
+
+fn switch(asked: &LocalRequest) -> Result<Option<String>, String> {
+    call::<Value>(asked)
+        .map(|_| None)
+        .map_err(|e| format!("Not changed: {e}"))
 }
 
 fn logs() -> std::path::PathBuf {
@@ -233,6 +242,10 @@ mod tests {
         assert!(matches!(
             read(r#"{"do":"prefs","change":{"theme":"dark"}}"#),
             Ok(Asked::Prefs { .. })
+        ));
+        assert!(matches!(
+            read(r#"{"do":"run_apps","on":true}"#),
+            Ok(Asked::RunApps { on: true })
         ));
         assert!(matches!(read(r#"{"do":"log_out"}"#), Ok(Asked::LogOut)));
         assert!(read(r#"{"do":"run","path":"/bin/sh"}"#).is_err());
