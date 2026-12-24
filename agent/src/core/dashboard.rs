@@ -106,6 +106,7 @@ pub fn sample() -> Dashboard {
                 id: "metube".into(),
                 name: "MeTube".into(),
                 waiting: None,
+                without: Vec::new(),
                 runs: vec![crate::node::containers::ContainerRun {
                     name: "web".into(),
                     image: "ghcr.io/alexta69/metube:1".into(),

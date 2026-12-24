@@ -56,6 +56,10 @@ pub struct App {
     /// Effects from a module written for one kind of machine, with why.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub native: BTreeMap<String, String>,
+    /// What it can use and does not have here: the need, and what it does not
+    /// do without it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub without: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -119,6 +123,14 @@ pub struct Wait {
     pub path: String,
 }
 
+/// Another app on this machine, and where it answers.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Peer {
+    pub run: String,
+    pub port: u16,
+}
+
 /// A file of the app's own, read-only in the container.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -128,9 +140,10 @@ pub struct File {
     /// A file of the app's catalog entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
-    /// Services the machine links it to: `@name@` in the file is the URL.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub peers: Vec<String>,
+    /// Other apps it calls, by its own word for them: `@films@` in the file is
+    /// the URL.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peers: BTreeMap<String, Peer>,
     /// Or one file, `path`, of a public repository at a commit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
@@ -348,6 +361,15 @@ pub enum Need<'a> {
     Remote,
     Host,
     Native(&'a str),
+}
+
+impl App {
+    /// What it runs without, in a person's words.
+    pub fn goes_without(&self) -> Vec<String> {
+        let line =
+            |(need, lost): (&String, &String)| format!("{} runs without {need}. {lost}", self.name);
+        self.without.iter().map(line).collect()
+    }
 }
 
 impl Plan {

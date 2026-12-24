@@ -303,11 +303,28 @@
       "files": {
         "config-application-yml": {
           "asset": "assets/application.yml",
-          "peers": [
-            "sonarr",
-            "radarr",
-            "bazarr"
-          ]
+          "peers": {
+            "films": {
+              "port": 7878,
+              "run": "radarr"
+            },
+            "player": {
+              "port": 8096,
+              "run": "jellyfin"
+            },
+            "requests": {
+              "port": 5055,
+              "run": "seerr"
+            },
+            "series": {
+              "port": 8989,
+              "run": "sonarr"
+            },
+            "subtitles": {
+              "port": 6767,
+              "run": "bazarr"
+            }
+          }
         }
       },
       "folders": {
@@ -610,10 +627,16 @@
       "files": {
         "settings": {
           "asset": "assets/recyclarr.yml",
-          "peers": [
-            "sonarr",
-            "radarr"
-          ]
+          "peers": {
+            "films": {
+              "port": 7878,
+              "run": "radarr"
+            },
+            "series": {
+              "port": 8989,
+              "run": "sonarr"
+            }
+          }
         }
       },
       "folders": {

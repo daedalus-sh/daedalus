@@ -23,6 +23,32 @@ let
     )
   ) selected;
   roles = builtins.listToAttrs providers;
+  # A role that a module with its own code cannot be without and nobody does:
+  # its code asks for the provider, and is told so in words. An app that is
+  # only data hears it from the plan.
+  nobody = lib.listToAttrs (
+    lib.concatMap (
+      i:
+      let
+        m = definitions.${i.id};
+      in
+      lib.concatMap (
+        n:
+        lib.optional (i.enabled && n ? role && n.missing == "block" && !(roles ? ${n.role})) {
+          name = n.role;
+          value = throw (
+            if n.role == "database" then
+              "${m.name} and its database must be on the same computer, and ${i.node} has no database. Turn the database on there, or put ${m.name} where its database is"
+            else
+              "${m.name} cannot run without ${n.role}, and nothing on ${i.node} does that. ${n.reason}"
+          );
+        }
+      ) (lib.attrValues m.needs)
+    ) (lib.filter (i: definitions.${i.id} ? native || definitions.${i.id}.kind != "app") selected)
+  );
+  # What the platform does itself, with no module to choose.
+  platformRoles = [ "mail" ];
+  given = lib.optional config.fleet.mail.enable "mail";
   # The module a definition comes from, by the file that wrote it
   # (inventory.nix's rule): what lets an action name only its own verb.
   owner =
@@ -114,6 +140,7 @@ let
     inherit definitions;
     enabled = id: config.fleet.modules.${id}.enable or false;
     inherit inventory;
+    given = platformRoles;
     accounts = lib.mapAttrs (_: a: {
       inherit (a) label settings;
       users =
@@ -123,14 +150,14 @@ let
   };
   # The catalog: what can be installed, its needs and setup (catalog-view.nix).
   catalog = import ./catalog-view.nix { inherit lib; } {
-    inherit definitions inventory;
+    inherit definitions inventory given;
     enabled = id: config.fleet.modules.${id}.enable or false;
     webApps = lib.mapAttrs (_: w: { inherit (w) hostname; }) config.fleet.webApps;
     vaultHas = id: slot: builtins.pathExists (config.fleet.site.moduleVault + "/${id}/${slot}");
   };
   ownership = import ./ownership.nix { inherit lib; } { inherit config options definitions; };
   resolved = import ./resolve.nix { inherit lib; } {
-    inherit selected roles;
+    inherit selected roles given;
     definitions = lib.attrValues definitions;
     revision = config.system.configurationRevision;
   };
@@ -141,6 +168,15 @@ in
     type = lib.types.attrsOf lib.types.raw;
     internal = true;
     default = { };
+  };
+  options.fleet.offers = lib.mkOption {
+    type = lib.types.attrsOf lib.types.raw;
+    internal = true;
+    readOnly = true;
+    description = "Who does what here: a role to its `module`, and the `run`, `port` and `path` that module says answers. What code uses instead of another app's container name.";
+    default =
+      removeAttrs nobody given
+      // lib.mapAttrs (role: module: definitions.${module}.provides.${role} // { inherit module; }) roles;
   };
   config._module.args.appRun = import ./app-run.nix {
     inherit lib;

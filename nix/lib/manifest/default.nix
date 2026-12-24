@@ -88,6 +88,8 @@ let
     let
       raw = import ../../platform/lib/unique-json.nix { inherit lib; } source;
       m = schema.defaults // raw;
+      hasRole = need: m.needs ? ${need} && m.needs.${need} ? role;
+      needsRole = role: lib.any (n: (n.role or null) == role) (lib.attrValues m.needs);
       each =
         field: f: lib.all (k: f "root.${field}.${k}" m.${field}.${k}) (builtins.attrNames m.${field});
     in
@@ -124,6 +126,16 @@ let
         ]
       )
     );
+    # What it does for others: which of its runs answers, where, and the GET
+    # that says it is ready. Infrastructure does not list its runs.
+    assert each "provides" (
+      p: o:
+      require p (
+        (if o ? run then m.runs == { } || m.runs ? ${o.run} else !(o ? port))
+        && (if o ? port then o.port > 0 && o.port <= 65535 else !(o ? path))
+        && (!(o ? path) || pathOK o.path)
+      )
+    );
     assert each "runs" (
       p: r:
       require "${p}.component" (m.components ? ${r.component})
@@ -153,8 +165,10 @@ let
         )
       ) (lib.attrNames (r.environmentFrom or { }))
       # `waitsForSignIn`: it reads the box's sign-in once, at its start.
-      # Another app it cannot start without: a GET that must answer first.
-      && require "${p}.waitsFor" (!(r ? waitsFor) || r.waitsFor.module != m.id && pathOK r.waitsFor.path)
+      # The need whose provider must answer first. Another app is said only by
+      # a need, never by its container.
+      && require "${p}.waitsFor" (!(r ? waitsFor) || hasRole r.waitsFor)
+      && require "${p}.dependsOn" (lib.all (d: m.runs ? ${d} || hasRole d) (r.dependsOn or [ ]))
       && require "${p}.limits" (
         !(r ? limits)
         ||
@@ -184,6 +198,14 @@ let
         && (!(s ? required || s ? restarts) || s.source == "entered")
         && lib.any (r: builtins.elem (lib.removePrefix "root.secrets." p) (r.secrets or [ ])) (
           lib.attrValues m.runs
+        )
+        # What another gives it is a need, with what happens without.
+        && (
+          !(builtins.elem s.source [
+            "database"
+            "mail"
+          ])
+          || needsRole s.source
         )
       )
     );
@@ -254,7 +276,7 @@ let
           !(r ? repository)
           || builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" r.repository != null && fileOK r.path
         )
-        && (!(r ? peers) || r ? asset && lib.all id r.peers)
+        && (!(r ? peers) || r ? asset && lib.all (n: hasRole n && m.needs.${n}.missing == "block") r.peers)
       )
     );
     assert require "root.workload" (
@@ -290,6 +312,7 @@ let
       || (
         m.native.requires != { }
         && lib.all (k: builtins.elem k schema.effects) (lib.attrNames m.native.requires)
+        && (m.native.databases == [ ] || needsRole "database")
         && lib.all (
           r:
           (m.runs ? ${r.run} || builtins.elem r.run m.native.units)
@@ -307,6 +330,7 @@ let
         && lib.all (
           k:
           m.runs ? ${k}
+          && hasRole m.native.listeners.${k}.exit
           && (m.native.listeners.${k}.probe == "default" || pathOK m.native.listeners.${k}.probe)
         ) (lib.attrNames m.native.listeners)
       )

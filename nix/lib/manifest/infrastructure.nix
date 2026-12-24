@@ -9,6 +9,9 @@
 # units, which stop with it: a prediction, shown apart from what an Apply
 # actually restarted.
 #
+# Only jobs done for the whole server are listed. One that apps do for each
+# other (`films`), or the platform itself (`given`), has nothing to choose.
+#
 # An account is a credential in the vault with the modules that use it
 # (`fleet.accounts`); never its value, which no export carries.
 { lib }:
@@ -17,17 +20,26 @@
   enabled,
   inventory ? { },
   accounts ? { },
+  given ? [ ],
 }:
 let
   ids = lib.sort lib.lessThan (lib.attrNames definitions);
   needsOf = id: definitions.${id}.needs or { };
   providesOf = id: definitions.${id}.provides or { };
-  roleNames = lib.unique (
-    lib.sort lib.lessThan (
-      lib.concatMap (id: lib.attrNames (providesOf id)) ids
-      ++ lib.concatMap (
-        id: lib.concatMap (n: lib.optional (n ? role) n.role) (lib.attrValues (needsOf id))
-      ) ids
+  between =
+    r:
+    let
+      able = lib.filter (id: (providesOf id) ? ${r}) ids;
+    in
+    able != [ ] && lib.all (id: (definitions.${id}.kind or null) == "app") able;
+  roleNames = lib.filter (r: !builtins.elem r given && !between r) (
+    lib.unique (
+      lib.sort lib.lessThan (
+        lib.concatMap (id: lib.attrNames (providesOf id)) ids
+        ++ lib.concatMap (
+          id: lib.concatMap (n: lib.optional (n ? role) n.role) (lib.attrValues (needsOf id))
+        ) ids
+      )
     )
   );
   # Every need, flattened, with the module that has it.

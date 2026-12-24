@@ -186,11 +186,6 @@ fn reasons(home: &Home, id: &str) -> Vec<String> {
         let (field, stand_in) = [
             ("baseDomain", json!("none.invalid")),
             ("issuer", json!("https://id.none.invalid")),
-            ("databaseHost", json!("none.invalid")),
-            (
-                "mail",
-                json!({"host": "none.invalid", "port": 25, "sender": "none@none.invalid"}),
-            ),
         ]
         .into_iter()
         .find(|(field, _)| error == format!("missing field `{field}`"))
@@ -254,10 +249,7 @@ fn each_app_has_a_plan_on_each_computer_or_is_on_the_list() {
     let list: Vec<NotYet> = serde_json::from_str(&read("computers/not-yet.json")).unwrap();
     let mut accepted = BTreeSet::new();
     for n in &list {
-        assert!(
-            ["9.4", "9.5"].contains(&n.wave.as_str()),
-            "{n:?}: no such wave"
-        );
+        assert!(n.wave == "9.5", "{n:?}: no such wave");
         let entry = (n.computer.clone(), n.app.clone(), n.why.clone());
         assert!(accepted.insert(entry), "{n:?} is there twice");
     }
@@ -284,6 +276,28 @@ fn each_app_has_a_plan_on_each_computer_or_is_on_the_list() {
     assert!(
         gone.is_empty(),
         "these work now. Delete them from computers/not-yet.json:{gone}"
+    );
+}
+
+/// Ryot on the Mac of a home that sends no mail; and the same app put where
+/// its database is not.
+#[test]
+fn an_app_says_what_it_goes_without_and_stays_with_its_database() {
+    let mac = home("one-mac");
+    let mut input = input(&mac, "ryot", &module("ryot"));
+    let made = |input: &Value| resolve(&serde_json::from_value(input.clone()).unwrap());
+    assert_eq!(
+        made(&input).unwrap().apps["ryot"].goes_without(),
+        ["Ryot runs without mail. It cannot send reminders by mail."]
+    );
+    input["machine"] = json!("attic");
+    input["site"]
+        .as_object_mut()
+        .unwrap()
+        .remove("databaseHost");
+    assert_eq!(
+        made(&input).unwrap_err(),
+        ["ryot: Ryot and its database must be on the same computer, and attic has no database. Turn the database on there, or put Ryot where its database is"]
     );
 }
 
@@ -319,8 +333,8 @@ fn the_descriptions_are_true() {
         assert_eq!(apps, ["calibre-web", "ryot", "stirling-pdf"], "{name}");
         for (id, app) in &h.apps {
             let m = module(id);
-            let needs: BTreeSet<_> = records(&m["secrets"])
-                .filter_map(|(_, s)| match s["source"].as_str() {
+            let needs: BTreeSet<_> = records(&m["needs"])
+                .filter_map(|(_, n)| match n["role"].as_str() {
                     Some("database") => Some("postgres".to_string()),
                     Some("mail") => Some("mail".to_string()),
                     _ => None,

@@ -20,6 +20,7 @@ let
       route = "route";
       native = "native";
     };
+    file.peers = "map:peer";
     run = {
       mounts = "list:mount";
       limits = "limits";

@@ -406,9 +406,11 @@ assert
         definitions = {
           idp = {
             name = "IdP";
-            provides.sign-in = "idp";
+            provides.sign-in = { };
           };
           app = {
+            kind = "app";
+            provides.films = { };
             needs.login = {
               role = "sign-in";
               version = 1;
@@ -422,6 +424,12 @@ assert
               version = 1;
               missing = "degrade";
               reason = "Reads the app.";
+            };
+            needs.films = {
+              role = "films";
+              version = 1;
+              missing = "degrade";
+              reason = "Reads the films.";
             };
           };
         };
@@ -463,7 +471,13 @@ assert
       runs = [ "idp" ];
       units = [ "idp-clients" ];
     }
-  && map (d: d.module) live.modules.app.dependents == [ "mcp" ]
+  # What apps do for each other is no job of the server's.
+  && lib.attrNames live.roles == [ "sign-in" ]
+  &&
+    map (d: d.module) live.modules.app.dependents == [
+      "mcp"
+      "mcp"
+    ]
   && !live.modules.app.required
   && !(out false).roles.sign-in.required
   &&
@@ -528,7 +542,7 @@ assert
             name = "Gateway";
             icon = "gw";
             kind = "infrastructure";
-            provides.ai-gateway = "gw";
+            provides.ai-gateway = { };
           };
           tracker = {
             name = "Tracker";
@@ -590,6 +604,7 @@ assert
         kind = "role";
         target = "ai-gateway";
         by = "gw";
+        candidates = [ "gw" ];
         missing = "block";
         reason = "Served through the gateway.";
         met = true;

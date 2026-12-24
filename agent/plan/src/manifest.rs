@@ -55,6 +55,29 @@ fn subnet(x: &str) -> bool {
         .is_some_and(|x| x.split('.').count() == 2 && x.split('.').all(|p| p.parse::<u8>().is_ok()))
 }
 
+/// The role one of the app's own needs names. An app says another only so,
+/// never by its container.
+pub(crate) fn role<'a>(m: &'a Value, need: &Value) -> Option<&'a str> {
+    m["needs"][need.as_str()?]["role"].as_str()
+}
+
+fn needs(m: &Value, role: &str) -> bool {
+    let mut all = m["needs"].as_object().into_iter().flatten();
+    all.any(|(_, n)| n["role"] == role)
+}
+
+/// What a module does for others: which of its runs answers, where, and the
+/// GET that says it is ready. Infrastructure does not list its runs.
+fn offer(m: &Value, p: &Value) -> bool {
+    let runs = m["runs"].as_object().unwrap();
+    let port = |v: &Value| v.as_i64().is_some_and(|p| (1..=65535).contains(&p));
+    p.get("run").map_or(p.get("port").is_none(), |r| {
+        runs.is_empty() || runs.contains_key(r.as_str().unwrap())
+    }) && p.get("port").map_or(p.get("path").is_none(), port)
+        && p.get("path")
+            .is_none_or(|v| accepts(&json!({"type":"path"}), v))
+}
+
 pub(crate) fn accepts(spec: &Value, x: &Value) -> bool {
     match spec["type"].as_str().unwrap_or("") {
         "boolean" => x.is_boolean(),
@@ -174,6 +197,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             "root.needs.{key}"
         );
     }
+    for (key, p) in m["provides"].as_object().unwrap() {
+        ensure!(offer(&m, p), "root.provides.{key}");
+    }
     for (key, r) in m["runs"].as_object().unwrap() {
         ensure!(
             m["components"]
@@ -235,10 +261,16 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             );
         }
         ensure!(
-            r.get("waitsFor").is_none_or(
-                |w| w["module"] != m["id"] && accepts(&json!({"type":"path"}), &w["path"])
-            ),
+            r.get("waitsFor").is_none_or(|w| role(&m, w).is_some()),
             "root.runs.{key}.waitsFor"
+        );
+        ensure!(
+            r["dependsOn"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|d| m["runs"].get(d.as_str().unwrap()).is_some() || role(&m, d).is_some()),
+            "root.runs.{key}.dependsOn"
         );
         ensure!(
             r["limits"].as_object().is_none_or(|l| !l.is_empty()
@@ -259,7 +291,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
                     .as_object()
                     .unwrap()
                     .values()
-                    .any(|r| strings(&r["secrets"]).contains(key)),
+                    .any(|r| strings(&r["secrets"]).contains(key))
+                // What another gives it is a need, with what happens without.
+                && (!matches!(source, "database" | "mail") || needs(&m, source)),
             "root.secrets.{key}"
         );
     }
@@ -308,8 +342,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
                     .split_once('/')
                     .is_some_and(|(a, b)| id(a) && id(b))
                     && file(&r["path"]))
-                && r.get("peers")
-                    .is_none_or(|p| has("asset") && strings(p).iter().all(|p| id(p)))
+                && r.get("peers").is_none_or(|p| has("asset")
+                    && p.as_array().unwrap().iter().all(|p| role(&m, p).is_some()
+                        && m["needs"][p.as_str().unwrap()]["missing"] == "block"))
                 && match r.get("target") {
                     Some(t) =>
                         !t.as_str().unwrap().contains(':') && accepts(&json!({"type":"path"}), t),
@@ -391,7 +426,8 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             !effects.is_empty()
                 && effects
                     .keys()
-                    .all(|k| s["effects"].as_array().unwrap().contains(&json!(k))),
+                    .all(|k| s["effects"].as_array().unwrap().contains(&json!(k)))
+                && (strings(&n["databases"]).is_empty() || needs(&m, "database")),
             "root.native"
         );
         for route in n["routes"].as_object().unwrap().values() {
@@ -413,7 +449,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
         }
         for (k, v) in n["listeners"].as_object().unwrap() {
             ensure!(
-                runs.contains_key(k) && (v["probe"] == "default" || path(&v["probe"])),
+                runs.contains_key(k)
+                    && role(&m, &v["exit"]).is_some()
+                    && (v["probe"] == "default" || path(&v["probe"])),
                 "root.native"
             );
         }

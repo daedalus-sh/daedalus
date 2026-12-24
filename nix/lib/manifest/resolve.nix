@@ -4,6 +4,8 @@
   definitions,
   selected,
   roles ? { },
+  # Roles the platform itself does, with no module to choose.
+  given ? [ ],
   offers ? { },
   revision,
   available ? { },
@@ -28,12 +30,15 @@ let
       role = roles.${n.role} or null;
       offered = offers.${n.capability} or null;
       target = if n ? role then role else n.module or null;
+      byPlatform = n ? role && builtins.elem n.role given;
       provider = if target == null || !(enabled ? ${target}) then null else get enabled.${target};
       why =
         if n.version != 1 then
           "unsupported contract version"
         else if n ? capability then
           if offered == null || !offered.allowed then "assign an allowed ${n.capability} offer" else null
+        else if byPlatform then
+          null
         else if provider == null then
           "enable or select ${n.role or n.module}"
         else if n ? module && provider.id != n.module then

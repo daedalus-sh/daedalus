@@ -16,8 +16,11 @@ pub struct Input {
     /// The machine this plan is for.
     pub machine: String,
     pub site: Site,
-    /// The manifests of the apps, and of the modules they wait for, by ID.
+    /// The manifests of the apps, and of what they need, by ID.
     pub modules: BTreeMap<String, Value>,
+    /// Which module does what on this machine: role -> module.
+    #[serde(default)]
+    pub roles: BTreeMap<String, String>,
     /// What runs on this machine, by ID.
     pub apps: BTreeMap<String, Choices>,
 }
@@ -33,8 +36,11 @@ pub struct Site {
     pub labels: BTreeMap<String, String>,
     /// Where the box's sign-in answers.
     pub issuer: String,
-    pub database_host: String,
-    pub mail: Mail,
+    /// The database of this machine: a name on its own networks, never an
+    /// address elsewhere. Absent: it has none.
+    pub database_host: Option<String>,
+    /// Absent: this home sends no mail.
+    pub mail: Option<Mail>,
     /// Image references with their digest, by pin.
     pub images: BTreeMap<String, String>,
 }
@@ -84,6 +90,7 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
             continue;
         };
         let mut app = Resolver {
+            input,
             site: &input.site,
             modules: &modules,
             id,
@@ -183,6 +190,7 @@ fn has_folder(m: &Value, own: &str) -> bool {
 /// One app. Its manifest passed the reader, so a word is there with its type
 /// or not at all; what the site lacks goes to `refused`.
 struct Resolver<'a> {
+    input: &'a Input,
     site: &'a Site,
     modules: &'a BTreeMap<&'a str, Value>,
     id: &'a str,
@@ -217,6 +225,7 @@ impl Resolver<'_> {
             })
             .map(|(name, r)| (name.clone(), self.file(name, r)))
             .collect();
+        let without = self.without();
         let secrets: BTreeMap<_, _> = records(&m["secrets"])
             .filter_map(|(name, s)| Some((name.clone(), self.secret(name, s)?)))
             .collect();
@@ -252,6 +261,77 @@ impl Resolver<'_> {
             folders,
             files,
             secrets,
+            without,
+        }
+    }
+
+    /// The needs this machine does not meet, with what the app loses. One it
+    /// cannot be without is refused.
+    fn without(&mut self) -> BTreeMap<String, String> {
+        let m = self.m;
+        let name = m["name"].as_str().unwrap_or(self.id);
+        let machine = &self.input.machine;
+        let mut without = BTreeMap::new();
+        for (need, n) in records(&m["needs"]) {
+            let Some(role) = n["role"].as_str() else {
+                continue;
+            };
+            let (met, why) = match role {
+                "database" => {
+                    let host = self.site.database_host.as_deref();
+                    if let Some(host) = host.filter(|h| h.contains(['.', ':', '/'])) {
+                        self.refuse::<()>(format!(
+                            "{name} and its database must be on the same computer, and {host} is another one. Move them together"
+                        ));
+                    }
+                    (host.is_some(), format!(
+                        "{name} and its database must be on the same computer, and {machine} has no database. Turn the database on there, or put {name} where its database is"
+                    ))
+                }
+                "mail" => (
+                    self.site.mail.is_some(),
+                    format!("{name} cannot run without mail, and this home sends none. Set mail up first"),
+                ),
+                // Its address and its sign-in are words every site has.
+                "ingress" | "sign-in" => continue,
+                _ => (
+                    self.provider(role).is_some(),
+                    format!(
+                        "{name} cannot run without {need}, and nothing on {machine} does that. {}",
+                        n["reason"].as_str().unwrap_or_default()
+                    ),
+                ),
+            };
+            if met {
+                continue;
+            }
+            if n["missing"] == "degrade" {
+                let reason = text(&n["reason"]).unwrap_or_default();
+                without.insert(need.clone(), reason);
+            } else {
+                self.refuse::<()>(why);
+            }
+        }
+        without
+    }
+
+    /// What does this on this machine, as its own manifest offers it.
+    fn provider(&self, role: &str) -> Option<&Value> {
+        let module = self.input.roles.get(role)?;
+        self.modules.get(module.as_str())?["provides"].get(role)
+    }
+
+    /// The run and port behind one of the app's needs. Nothing, where the need
+    /// is not met: `without` has said so.
+    fn peer(&mut self, need: &str) -> Option<Peer> {
+        let role = manifest::role(self.m, &need.into())?;
+        let offer = self.provider(role)?;
+        let (run, port) = (text(&offer["run"]), number(&offer["port"]));
+        match (run, port) {
+            (Some(run), Some(port)) => Some(Peer { run, port }),
+            _ => self.refuse(format!(
+                "needs.{need}: what does it here does not say where it answers (provides.{role})"
+            )),
         }
     }
 
@@ -369,14 +449,17 @@ impl Resolver<'_> {
             hash: commit("hash"),
             text: text(&r["text"]),
             asset: text(&r["asset"]),
-            peers: texts(&r["peers"]),
+            peers: texts(&r["peers"])
+                .into_iter()
+                .filter_map(|need| self.peer(&need).map(|p| (need, p)))
+                .collect(),
             repository: text(&r["repository"]),
             path: text(&r["path"]),
         }
     }
 
     /// An entered secret the app can do without is left out where it is
-    /// missing.
+    /// missing. So is what a need brings, where the need is not met.
     fn secret(&mut self, name: &str, s: &Value) -> Option<Secret> {
         let source = match s["source"].as_str()? {
             "entered" => Source::Entered,
@@ -393,7 +476,12 @@ impl Resolver<'_> {
             }
             return None;
         }
-        Some(Secret {
+        let here = match source {
+            Source::Database => self.site.database_host.is_some(),
+            Source::Mail => self.site.mail.is_some(),
+            _ => true,
+        };
+        here.then(|| Secret {
             source,
             variable: text(&s["variable"]),
             restarts: s["restarts"] == true,
@@ -412,8 +500,9 @@ impl Resolver<'_> {
             .filter_map(|(k, v)| Some((k.clone(), text(v)?)))
             .collect();
         for (variable, fact) in records(&r["environmentFrom"]) {
-            let value = self.fact(fact.as_str().unwrap_or_default());
-            environment.insert(variable.clone(), value);
+            if let Some(value) = self.fact(fact.as_str().unwrap_or_default()) {
+                environment.insert(variable.clone(), value);
+            }
         }
         Run {
             image: self.image(name, r),
@@ -473,44 +562,42 @@ impl Resolver<'_> {
         }
     }
 
-    fn wait(&mut self, run: &str, w: &Value) -> Option<Wait> {
-        let other = w["module"].as_str()?;
-        let service = self
-            .modules
-            .get(other)
-            .map(|m| &m["services"]["web"])
-            .filter(|s| s.is_object());
-        let Some(service) = service else {
-            return self.refuse(format!(
-                "runs.{run}.waitsFor names {other}, which has no web service here"
-            ));
-        };
-        Some(Wait {
-            run: text(&service["run"])?,
-            port: number(&service["port"])?,
-            path: text(&w["path"])?,
-        })
+    fn wait(&mut self, run: &str, need: &Value) -> Option<Wait> {
+        let Peer { run: other, port } = self.peer(need.as_str()?)?;
+        let role = manifest::role(self.m, need)?;
+        match self.provider(role).and_then(|o| text(&o["path"])) {
+            Some(path) => Some(Wait {
+                run: other,
+                port,
+                path,
+            }),
+            None => self.refuse(format!(
+                "runs.{run}.waitsFor: {other} does not say which path answers when it is ready (provides.{role}.path)"
+            )),
+        }
     }
 
-    /// A word of the schema's `facts`: what it is on this site.
-    fn fact(&mut self, word: &str) -> String {
+    /// A word of the schema's `facts`: what it is on this site. Nothing, for
+    /// one that comes with a need nobody meets here.
+    fn fact(&mut self, word: &str) -> Option<String> {
         if let Some(path) = word.strip_prefix("url") {
-            return self.url(path);
+            return Some(self.url(path));
         }
         let site = self.site;
+        let mail = site.mail.as_ref();
         match word {
-            "host" => self.host(),
-            "boxName" => site.name.clone(),
-            "timezone" => site.timezone.clone(),
-            "issuer" => site.issuer.clone(),
+            "host" => Some(self.host()),
+            "boxName" => Some(site.name.clone()),
+            "timezone" => Some(site.timezone.clone()),
+            "issuer" => Some(site.issuer.clone()),
             "databaseHost" => site.database_host.clone(),
-            "mailHost" => site.mail.host.clone(),
-            "mailPort" => site.mail.port.to_string(),
-            "mailSender" => site.mail.sender.clone(),
-            "mailMailbox" => {
+            "mailHost" => mail.map(|m| m.host.clone()),
+            "mailPort" => mail.map(|m| m.port.to_string()),
+            "mailSender" => mail.map(|m| m.sender.clone()),
+            "mailMailbox" => mail.map(|m| {
                 let name = self.m["name"].as_str().unwrap_or_default();
-                format!("{name} <{}>", site.mail.sender)
-            }
+                format!("{name} <{}>", m.sender)
+            }),
             other => self.refuse(format!("{other} is not something a site can answer")),
         }
     }
@@ -657,11 +744,15 @@ mod tests {
             apps.insert(id.into(), json!({ "entered": entered }));
             modules.insert(id.into(), m);
         }
-        // Lent to Janitorr, and no more of it is asked for here.
-        modules.insert("tv".into(), {
-            let source = std::fs::read_to_string(catalog.join("tv/module.json")).unwrap();
-            manifest::parse("tv", &source).unwrap()
-        });
+        // What other apps here need: the manifests alone, by what they do.
+        let mut roles = Map::new();
+        let source = std::fs::read_to_string(catalog.join("tv/module.json")).unwrap();
+        modules.insert("tv".into(), manifest::parse("tv", &source).unwrap());
+        for (id, m) in &modules {
+            for (role, _) in records(&m["provides"]) {
+                roles.insert(role.clone(), json!(id));
+            }
+        }
         apps["metube"]["owners"] = json!({"downloads": "person:alice"});
         apps["n8n"]["settings"] = json!({"oidcHook": {"rev": "0".repeat(40), "hash": format!("sha256-{}=", "A".repeat(43))}});
         json!({
@@ -677,6 +768,7 @@ mod tests {
                 "images": images,
             },
             "modules": modules,
+            "roles": roles,
             "apps": apps,
         })
     }
@@ -788,11 +880,6 @@ mod tests {
                 "janitorr: the secret env is missing. Seal it in vault/modules/janitorr/env.sops",
             ),
             (
-                "/modules/tv",
-                Value::Null,
-                "janitorr: resources.data is a folder of tv, which is not here",
-            ),
-            (
                 "/modules/janitorr/resources/data/folder",
                 json!("films"),
                 "janitorr: resources.data is not a folder tv lends as library",
@@ -823,6 +910,21 @@ mod tests {
                 "metube: runs.metube.ports needs a module with its own code",
             ),
             (
+                "/roles/requests",
+                Value::Null,
+                "janitorr: Janitorr cannot run without requests, and nothing on box does that. Janitorr stops when nothing answers for requests.",
+            ),
+            (
+                "/modules/seerr/provides/requests/path",
+                Value::Null,
+                "janitorr: runs.janitorr.waitsFor: seerr does not say which path answers when it is ready (provides.requests.path)",
+            ),
+            (
+                "/modules/seerr/provides/requests",
+                json!({}),
+                "janitorr: needs.requests: what does it here does not say where it answers (provides.requests)",
+            ),
+            (
                 "/apps/nothing",
                 json!({}),
                 "nothing: there is no module with this ID",
@@ -830,19 +932,67 @@ mod tests {
         ] {
             assert_eq!(refused(path, value), [why]);
         }
-        // Waiting for what is not here; both are said, not the first alone.
+        // A folder of what is not here; both are said, not the first alone.
         let mut s = site();
-        for of in ["modules", "apps"] {
-            s[of].as_object_mut().unwrap().remove("seerr");
-        }
+        s["modules"]["janitorr"]["resources"]["data"]["owner"] = json!("elsewhere");
         s["apps"]["ryot"]["settings"] = json!({"colour": "red"});
         assert_eq!(
             answer(s).unwrap_err(),
             [
-                "janitorr: runs.janitorr.waitsFor names seerr, which has no web service here",
+                "janitorr: resources.data is a folder of elsewhere, which is not here",
                 "ryot: there is no setting colour",
             ]
         );
+    }
+
+    /// A site with only this app of the catalog.
+    fn alone(id: &str) -> Value {
+        let mut s = site();
+        let app = s["apps"][id].clone();
+        s["apps"] = json!({ id: app });
+        s
+    }
+
+    #[test]
+    fn an_app_is_never_away_from_its_database() {
+        let why = "ryot: Ryot and its database must be on the same computer, and box has no database. Turn the database on there, or put Ryot where its database is";
+        let mut s = alone("ryot");
+        s["site"].as_object_mut().unwrap().remove("databaseHost");
+        assert_eq!(answer(s.clone()).unwrap_err(), [why]);
+        // A name on its own networks is the only one it may be given.
+        for host in ["db.example.org", "192.0.2.7", "2001:db8::7"] {
+            s["site"]["databaseHost"] = json!(host);
+            assert_eq!(
+                answer(s.clone()).unwrap_err(),
+                [format!(
+                    "ryot: Ryot and its database must be on the same computer, and {host} is another one. Move them together"
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn without_mail_ryot_runs_and_says_so() {
+        let mut s = alone("ryot");
+        s["site"].as_object_mut().unwrap().remove("mail");
+        let ryot = &answer(s.clone()).unwrap().apps["ryot"];
+        assert_eq!(
+            ryot.goes_without(),
+            ["Ryot runs without mail. It cannot send reminders by mail."]
+        );
+        assert!(!ryot.secrets.contains_key("mail"));
+        let run = &ryot.runs["ryot"];
+        assert_eq!(run.secrets, ["database", "admin", "env"]);
+        assert!(!run.environment.keys().any(|k| k.contains("SMTP")));
+        // The same need, required.
+        s["modules"]["ryot"]["needs"]["mail"]["missing"] = json!("block");
+        assert_eq!(
+            answer(s).unwrap_err(),
+            ["ryot: Ryot cannot run without mail, and this home sends none. Set mail up first"]
+        );
+        assert!(answer(alone("ryot")).unwrap().apps["ryot"]
+            .goes_without()
+            .is_empty());
     }
 
     #[test]

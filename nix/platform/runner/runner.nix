@@ -20,6 +20,12 @@ let
   ownersOf =
     id:
     lib.mapAttrs (_: p: p.owner) (lib.filterAttrs (_: p: p.owner != null) (fleet.places.${id} or { }));
+  # app -> the modules that do what it needs.
+  doing =
+    m:
+    lib.concatMap (
+      n: lib.optional (n ? role && fleet.offers ? ${n.role}) fleet.offers.${n.role}.module
+    ) (lib.attrValues m.needs);
   resolver = pkgs.callPackage ../../pkgs/daedalus-plan.nix { };
   # What the resolver reads (agent/plan/src/resolve.rs, `Input`). Nothing here
   # may come from what a plan becomes, `fleet.webApps` first of all.
@@ -34,21 +40,26 @@ let
         ;
       inherit (fleet.site) labels;
       issuer = fleet.sso.issuerUrl;
-      databaseHost = "pg";
-      mail = {
-        host = fleet.mail.smtpHost;
-        port = fleet.mail.smtpPort;
-        inherit (fleet.mail) sender;
-      };
+      databaseHost = fleet.offers.database.run or null;
+      mail =
+        if fleet.mail.enable then
+          {
+            host = fleet.mail.smtpHost;
+            port = fleet.mail.smtpPort;
+            inherit (fleet.mail) sender;
+          }
+        else
+          null;
     };
-    # Each app's, and those it waits for or takes a folder of.
+    roles = lib.mapAttrs (_: o: o.module) fleet.offers;
+    # Each app's, and those it needs or takes a folder of.
     modules = builtins.intersectAttrs (lib.genAttrs (lib.concatMap (
       id:
       let
         m = fleet.moduleDefinitions.${id};
       in
       [ id ]
-      ++ lib.concatMap (r: lib.optional (r ? waitsFor) r.waitsFor.module) (lib.attrValues m.runs)
+      ++ doing m
       ++ lib.concatMap (r: lib.optional (r ? owner) r.owner) (lib.attrValues m.resources)
       ++ lib.attrValues (ownersOf id)
     ) (lib.attrNames fleet.planned)) (_: null)) fleet.moduleDefinitions;

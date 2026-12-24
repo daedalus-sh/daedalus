@@ -76,14 +76,29 @@ its Nix file. There are no conditions and no templates. The shapes are in
 | `secrets` | Which of the app's secrets it reads, in order: a later one wins. |
 | `environmentFrom` | Variables the site answers: a fact (`facts` in the schema) or `url/<path>` on the app. |
 | `limits` | `memoryMb`, `swapMb`, `cpus`, `pids`. |
-| `waitsFor` | Another app's `module` and a GET `path` that answers before this one starts; two minutes at most. |
+| `waitsFor` | The need whose provider answers, on the `path` it offers, before this run starts; two minutes at most. |
 | `waitsForSignIn` | It reads the box's sign-in once, at its start. |
+
+**A need** (`needs.<id>`) is a job, never another app's container: `role` is
+`database`, `mail`, `ai-gateway`, `films`. `missing: "block"` means required;
+`degrade` means the app runs without it, and `reason` says what it does not do
+then: "Ryot runs without mail. It cannot send reminders by mail." An app's
+database is on the app's own computer, or there is no plan. A site's own
+module may need one certain app (`module`); the catalog never does
+(`checks.container-names`).
+
+**What it does for others** (`provides.<role>`): the `run` that answers, its
+`port`, and the `path` whose GET says it is ready, as far as others use them.
+`waitsFor`, `peers`, `dependsOn` and a listener's `exit` name the need, and get
+the run from there. A module's own code reads `fleet.offers.<role>`. The
+platform itself does `mail`.
 
 **A secret** (`secrets.<id>`) names a `source`, never a value. `entered` is
 the sealed file `<app>/<id>.sops`; `required: false` lets the app run
 without it, `restarts` restarts the app when it changes. `generated` is made
 once on the box, `database` is the app's own database on the shared cluster,
-`mail` the relay's password. `generated` and `mail` say the `variable` the app
+`mail` the relay's password; each of the two goes with a need of that role, and
+is left out where a need that is not required is not met. `generated` and `mail` say the `variable` the app
 reads.
 
 **A resource** has at most one source. A folder says its `kind`, by what it
@@ -94,7 +109,7 @@ computer's (`fleet.places`, `platform/places.nix`). `folder` names it, or a
 part of one (`config/data`), where that is not the resource's own ID. `uid` and
 `gid` own it. `owner` is the other app it is borrowed from; such a folder has
 no `uid`. Without a `target` the folder is made and not mounted. Read-only files are `text`, `asset` (a file of the app's folder,
-where `@name@` becomes the address of each of its `peers`), or `repository`
+where `@name@` becomes the address of each of its `peers`, which are needs), or `repository`
 with `path` (one file of a public repository, at the commit the setting in
 `option` names).
 

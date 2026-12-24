@@ -8,8 +8,10 @@
 # switch that already exists (modules.set_module_enabled): a draft, landed
 # by Apply. Nothing here starts, stops or writes anything.
 #
-# - A need is met when its role has a provider that is on, or the module it
-#   names is on. A capability (a machine's offer) is not known here: null.
+# - A need is met when its role has a provider that is on or is one the
+#   platform does itself (`given`), or the module it names is on. `candidates`
+#   are the modules that would meet it. A capability (a machine's offer) is
+#   not known here: null.
 # - A setup step is `provided` when the vault file it returns exists in the
 #   module's own vault folder, `missing` when it does not, and `manual` when
 #   the box cannot see it (its `verify` says how to check). Never a value.
@@ -26,6 +28,7 @@
   inventory ? { },
   webApps ? { },
   vaultHas ? _: _: false,
+  given ? [ ],
 }:
 let
   listed =
@@ -36,11 +39,8 @@ let
       "package"
     ];
   ids = lib.sort lib.lessThan (lib.attrNames (lib.filterAttrs (_: listed) definitions));
-  providers =
-    role:
-    lib.filter (id: enabled id && (definitions.${id}.provides or { }) ? ${role}) (
-      lib.attrNames definitions
-    );
+  candidates =
+    role: lib.filter (id: (definitions.${id}.provides or { }) ? ${role}) (lib.attrNames definitions);
   need =
     key: n:
     let
@@ -52,25 +52,23 @@ let
         else
           "capability";
       target = n.${kind};
-      by =
+      able =
         if kind == "role" then
-          (
-            let
-              on = lib.sort lib.lessThan (providers target);
-            in
-            if on == [ ] then null else lib.head on
-          )
-        else if kind == "module" && enabled target then
-          target
+          candidates target
+        else if kind == "module" then
+          [ target ]
         else
-          null;
+          [ ];
+      by = lib.findFirst enabled null able;
     in
     {
       need = key;
       inherit kind target by;
+      candidates = able;
       missing = n.missing or "block";
       reason = n.reason or "";
-      met = if kind == "capability" then null else by != null;
+      met =
+        if kind == "capability" then null else by != null || kind == "role" && builtins.elem target given;
     };
   # The host of one of the module's own services, while it is on.
   hostOf =

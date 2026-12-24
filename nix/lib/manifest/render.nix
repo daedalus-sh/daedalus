@@ -99,12 +99,17 @@ assert lib.assertMsg (
         inherit (fleet) machineState operator baseDomain;
         inherit (fleet.allocations) subnet;
         peer =
-          run: name:
+          run: to:
           let
-            inherit (fleet.networkPlan.${run}.peers.${name}) address;
+            link = fleet.networkPlan.${run}.peers.${to.run} or null;
+            inherit (link) address;
           in
-          assert address.protocol == "tcp";
-          "http://${address.host}:${toString address.port}";
+          # A private link where there is one, else the bridge they share.
+          if link == null then
+            "http://${to.run}:${toString to.port}"
+          else
+            assert address.protocol == "tcp";
+            "http://${address.host}:${toString address.port}";
         secretPath = name: config.sops.secrets.${name}.path;
         vault = fleet.site.moduleVault;
         asset = file: dir + "/${file}";

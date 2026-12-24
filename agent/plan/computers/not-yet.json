@@ -1,11 +1,4 @@
 [
-  {"wave": "9.4", "computer": "one-mac", "app": "stirling-pdf", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.4", "computer": "one-mac", "app": "ryot", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.4", "computer": "one-mac", "app": "calibre-web", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.4", "computer": "strangers-linux", "app": "stirling-pdf", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.4", "computer": "strangers-linux", "app": "ryot", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.4", "computer": "strangers-linux", "app": "calibre-web", "why": "a plan needs the site's mail, and there is none"},
-  {"wave": "9.5", "computer": "two-homes", "app": "calibre-web", "why": "a plan needs the site's databaseHost, and there is none"},
   {"wave": "9.5", "computer": "two-homes", "app": "ryot", "why": "the plan answers at watched.example.com, not at watched.example.net"},
   {"wave": "9.5", "computer": "two-homes", "app": "ryot", "why": "the plan does not say that its door is cabin"},
   {"wave": "9.5", "computer": "strangers-linux", "app": "stirling-pdf", "why": "a plan needs the site's baseDomain, and there is none"},

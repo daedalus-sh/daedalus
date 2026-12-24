@@ -47,8 +47,7 @@ export function stateOf(
 /** A need met now, or on its way: a module the draft switches on. */
 function needMet(n: CatalogNeed, switches: ModuleSwitch[]): boolean {
   if (n.met === true) return true
-  if (n.kind === 'module') return switches.find((s) => s.id === n.target)?.desired === true
-  return false
+  return n.candidates.some((id) => switches.find((s) => s.id === id)?.desired === true)
 }
 
 export type InstallPreview = {

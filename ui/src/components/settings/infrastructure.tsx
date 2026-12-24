@@ -29,6 +29,7 @@ const JOBS: Record<string, [job: string, does: string]> = {
   dns: ['Names', 'Answers every name asked at home'],
   heartbeats: ['Timed jobs', 'Notices when one did not run'],
   ingress: ['The web door', 'Leads each address to its app'],
+  'log-store': ['Reading logs', 'Finds the lines again'],
   logs: ['Logs', 'Keeps every line that was written'],
   monitoring: ['Measuring', 'Keeps every figure'],
   'object-storage': ['Files of apps', 'Keeps what they are given'],
@@ -38,6 +39,7 @@ const JOBS: Record<string, [job: string, does: string]> = {
   registry: ['Images', 'Keeps every app that was built'],
   'remote-access': ['Your VPN', 'Lets you in from anywhere'],
   'sign-in': ['Signing in', 'Knows who may come in'],
+  'web-search': ['Web search', 'Looks things up for your models'],
   'vpn-egress': ['Rented exits', 'What leaves under another address'],
 }
 const jobOf = (role: string): [string, string] => JOBS[role] ?? [role.replace(/-/g, ' '), '']

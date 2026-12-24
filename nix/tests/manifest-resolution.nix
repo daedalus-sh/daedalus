@@ -42,11 +42,11 @@ let
   pdf = reader.load ../modules/stirling-pdf;
   login = make "pocket-id" {
     kind = "infrastructure";
-    provides.sign-in = "oidc";
+    provides.sign-in = { };
   };
   ingress = make "proxy" {
     kind = "infrastructure";
-    provides.ingress = "routes";
+    provides.ingress = { };
   };
   second = make "second" { needs.login = pdf.needs.login; };
   requirements = [
@@ -170,6 +170,29 @@ assert fails (http // { roles = removeAttrs http.roles [ "sign-in" ]; });
 assert
   (attempt (http // { selected = lib.take 3 http.selected; })).facts.second.required
   == [ "pocket-id" ];
+# A role the platform does itself has no module behind it.
+assert
+  let
+    mailer = {
+      definitions = [
+        (make "mailer" {
+          needs.mail = {
+            role = "mail";
+            version = 1;
+            missing = "block";
+            reason = "It sends letters.";
+          };
+        })
+      ];
+      selected = [ (select "mailer") ];
+    };
+  in
+  fails mailer
+  &&
+    (attempt (mailer // { given = [ "mail" ]; })).facts.mailer.deps.mail == {
+      target = null;
+      status = "selected";
+    };
 assert (attempt books).facts.shelf.deps.downloads.status == "unavailable";
 assert fails (books // { selected = [ (select "connector") ]; });
 assert (attempt (books // { selected = [ (select "shelf") ]; })).facts ? shelf;

@@ -21,6 +21,11 @@
       "dashboards"
       "route"
       "native"
+      "without"
+    ];
+    peer = [
+      "run"
+      "port"
     ];
     folder = [
       "kind"
@@ -151,7 +156,7 @@
       baseDomain,
       # a client -> the picture it has here
       clientLogo,
-      # run -> a service it was given a link to -> its address there
+      # run -> another app's run and port -> its address from there
       peer,
       # app -> folder -> its entry -> where it is on this computer
       placeOf,
@@ -231,7 +236,7 @@
             }
           }/${f.path}"
         else if f ? peers then
-          pkgs.replaceVars (asset f.asset) (lib.genAttrs f.peers (peer run))
+          pkgs.replaceVars (asset f.asset) (lib.mapAttrs (_: peer run) f.peers)
         else
           asset f.asset;
       limitFlags =
@@ -242,6 +247,9 @@
         ++ lib.optional (limits ? pids) "--pids-limit=${toString limits.pids}";
     in
     {
+      warnings = lib.mapAttrsToList (need: lost: "${app.name} runs without ${need}. ${lost}") (
+        app.without or { }
+      );
       # An isolated app gets its private bridge from the publish layer.
       fleet.networkRuns =
         lib.mapAttrs (

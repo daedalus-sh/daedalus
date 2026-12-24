@@ -32,7 +32,7 @@ let
           group = "op";
         };
         placeOf = _: name: _: { path = "/srv/${name}"; };
-        peer = _: _: "http://10.0.0.2:80";
+        peer = _: to: "http://${to.run}:${toString to.port}";
         vault = "/vault";
         asset = _: /no/such/icon;
         subnet = _: wanted: wanted;
@@ -151,5 +151,18 @@ assert (start persons).unitConfig.StartLimitIntervalSec == 0;
 assert !((start lent).unitConfig ? WantsMountsFor);
 assert stops { fleet.places.metube.films.at = "/tank/films"; };
 assert stops { fleet.places.metube.downloads.owner = "person:alice"; };
+# Required or not: without mail Ryot runs and says so, without its database it
+# is not built.
+assert
+  let
+    c = changed { fleet.mail.smtpHost = lib.mkForce ""; };
+    ryot = c.virtualisation.oci-containers.containers.ryot.environment;
+  in
+  lib.elem "Ryot runs without mail. It cannot send reminders by mail." c.warnings
+  && !(ryot ? SERVER_SMTP_SERVER)
+  && ryot ? FRONTEND_URL
+  && !(c.systemd.services ? ryot-smtp-env)
+  && !lib.any (lib.hasInfix "runs without") host.config.warnings;
+assert stops { fleet.modules.app-db.enable = lib.mkForce false; };
 assert stops { fleet.webApps.metube.hostname = lib.mkForce "elsewhere.example.org"; };
 pkgs.writeText "plan" "ok"

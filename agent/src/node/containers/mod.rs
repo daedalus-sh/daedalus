@@ -219,6 +219,9 @@ pub struct ContainerApp {
     pub name: String,
     /// What it waits for before it starts, in a person's words.
     pub waiting: Option<String>,
+    /// What it runs without here, one sentence for each.
+    #[serde(default)]
+    pub without: Vec<String>,
     pub runs: Vec<ContainerRun>,
     pub addresses: Vec<ContainerAddress>,
 }
@@ -336,6 +339,7 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
             id: id.clone(),
             name: a.name.clone(),
             waiting: r.waiting.get(id).cloned(),
+            without: a.goes_without(),
             runs: a
                 .runs
                 .iter()

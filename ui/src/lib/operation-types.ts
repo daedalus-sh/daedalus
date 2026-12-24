@@ -125,6 +125,8 @@ export type CatalogNeed = {
   target: string
   /** The module that meets it now, if one. */
   by: string | null
+  /** The modules that would meet it. */
+  candidates: string[]
   /** `block`: it cannot run without it. `degrade`: it runs and loses what `reason` says. */
   missing: string
   reason: string

@@ -23,6 +23,8 @@ let
       actual = inv.${id};
       n = m.native or { };
       generic = m.services ? web;
+      # The container behind one of its needs.
+      does = need: fleet.offers.${m.needs.${need}.role}.run;
       named =
         source: map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: s.source == source) m.secrets));
       # One the app can do without is there or it is not.
@@ -123,7 +125,9 @@ let
         && require "${key} environment" (
           lib.all (k: r.environment.${k} or null == run.environment.${k}) (names run.environment)
         )
-        && require "${key} dependencies" (same (run.dependsOn or [ ]) r.dependsOn)
+        && require "${key} dependencies" (
+          same (map (d: if m.runs ? ${d} then d else does d) (run.dependsOn or [ ])) r.dependsOn
+        )
         && require "${key} published ports" (
           same (run.ports or [ ]) (map (p: lib.last (lib.splitString ":" p)) r.ports)
         )
@@ -207,7 +211,15 @@ let
       )
       && require "exit listeners" (
         same (map (v: v.name) listeners) (names (n.listeners or { }))
-        && lib.all (v: n.listeners.${v.name} == removeAttrs v [ "name" ]) listeners
+        && lib.all (
+          v:
+          (
+            let
+              l = n.listeners.${v.name};
+            in
+            l // { exit = does l.exit; } == removeAttrs v [ "name" ]
+          )
+        ) listeners
       );
 in
 lib.all (id: check id apps.${id}) (names apps)

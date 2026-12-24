@@ -17,6 +17,7 @@ const need = (target: string, by: string | null, missing = 'block'): CatalogNeed
   kind: 'module',
   target,
   by,
+  candidates: [target],
   missing,
   reason: `uses ${target}`,
   met: by !== null,

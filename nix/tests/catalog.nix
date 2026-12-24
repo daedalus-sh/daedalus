@@ -9,10 +9,8 @@ let
   definitions = map (e: e.manifest) (lib.attrValues catalog);
   resolution = import ../lib/manifest/resolve.nix { inherit lib; } {
     inherit definitions;
-    roles = {
-      sign-in = "pocket-id";
-      ingress = "traefik";
-    };
+    given = [ "mail" ];
+    roles = lib.concatMapAttrs (id: e: lib.mapAttrs (_: _: id) e.manifest.provides) catalog;
     selected = lib.mapAttrsToList (id: _: {
       inherit id;
       module = id;
