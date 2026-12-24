@@ -163,7 +163,8 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
         {rows.map((r) => (
           <div key={r.k} className={FACT}>
             <dt className="flex-none text-ui">{r.k}</dt>
-            <dd className="m-0 ml-auto min-w-0 text-right text-muted-foreground text-ui tabular-nums [overflow-wrap:anywhere] [&>.font-mono]:leading-none [&>code]:leading-none">
+            {/* Wrapped under its name it starts where the name does. */}
+            <dd className="m-0 min-w-0 text-muted-foreground text-ui tabular-nums [overflow-wrap:anywhere] [&>.font-mono]:leading-none [&>code]:leading-none">
               {r.v}
             </dd>
           </div>

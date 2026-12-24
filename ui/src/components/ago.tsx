@@ -52,14 +52,14 @@ export function Until({ at }: { at: Moment }) {
   )
 }
 
-/** "Sep 30, 02:05 PM": a moment by the viewer's wall clock, once mounted. */
+/** "30 Sep, 14:05": a moment by the viewer's wall clock, once mounted. */
 export const DAY_TIME: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
 }
-/** "Sep 30". */
+/** "30 Sep". */
 export const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 
 /**
@@ -72,7 +72,7 @@ export function LocalTime({ at, opts }: { at: Moment; opts: Intl.DateTimeFormatO
   const d = new Date(typeof at === 'string' ? Date.parse(at) : (at ?? Number.NaN))
   return (
     <time dateTime={iso(at) ?? undefined} suppressHydrationWarning>
-      {Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-US', opts)}
+      {Number.isNaN(d.getTime()) ? DASH : d.toLocaleString('en-GB', opts)}
     </time>
   )
 }
