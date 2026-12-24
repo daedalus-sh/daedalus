@@ -114,6 +114,7 @@ fn print_help() {
          session              the Claude session without a tray; what the Linux user unit runs\n  \
          containers on|off|status\n                       (Linux) whether this machine runs apps for the box, and which run\n  \
          containers check FILE | apply FILE | undo\n                       (Linux, root) a machine's plan: could it run, run it, go back\n  \
+         containers place APP FOLDER [PATH]\n                       (Linux, root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
          root-helper --table FILE\n                       (the box) one connection to the root helper; systemd starts it\n  \
@@ -552,7 +553,7 @@ fn update_cmd(args: &[String]) -> Result<()> {
 fn containers_cmd(args: &[String]) -> Result<()> {
     use daedalus_agent::core::status::StatusDocument;
     use daedalus_agent::ipc::local::{call, PlanParams, SwitchParams};
-    use daedalus_agent::node::containers::ContainersReport;
+    use daedalus_agent::node::containers::{ContainersReport, PlaceAsk};
     config::load_for_user()?;
     let look = || -> Result<ContainersReport> {
         let doc: StatusDocument = call(&LocalRequest::Status)?;
@@ -601,7 +602,16 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             })))?
         }
         ["undo"] => call(&LocalRequest::ContainersUndo)?,
-        _ => bail!("usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo"),
+        ["place", app, folder] | ["place", app, folder, _] => {
+            call(&LocalRequest::ContainersPlace(PlaceAsk {
+                app: app.into(),
+                folder: folder.into(),
+                at: words.get(3).map(|at| at.to_string()),
+            }))?
+        }
+        _ => bail!(
+            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|place APP FOLDER [PATH]"
+        ),
     };
     let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);
     let r = wait(&|r| !r.on || (last(r).is_some() && r.doing.is_none()))?;

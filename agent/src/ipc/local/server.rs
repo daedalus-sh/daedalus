@@ -121,6 +121,9 @@ pub(super) fn handle(
         }
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
+        R::ContainersPlace(p) => {
+            containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
+        }
         R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
@@ -222,8 +225,8 @@ fn containers_here(shared: &Shared) -> Result<(), ApiError> {
     Err(ApiError::new(ErrorCode::Unsupported, why))
 }
 
-/// `containers.plan` and `containers.undo`: root's, since what a plan names
-/// is run as it says. A link's plan will not come this way.
+/// `containers.plan`, `.undo` and `.place`: root's, since what a plan names
+/// is run as it says and a place opens a folder of this machine to an app. A link's plan will not come this way.
 fn containers_ask(
     shared: &Shared,
     peer: Option<&Peer>,
@@ -233,7 +236,7 @@ fn containers_ask(
     if peer != Some(&Peer::Uid(0)) {
         return Err(ApiError::new(
             ErrorCode::Forbidden,
-            "only root may give this machine a plan (sudo)",
+            "only root may change what this machine runs (sudo)",
         ));
     }
     let id = shared

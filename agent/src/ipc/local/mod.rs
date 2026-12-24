@@ -43,6 +43,7 @@
 //! | `containers.switch` | `{on}`       | null; apps run here or not (node/containers/, the operator) |
 //! | `containers.plan` | `{plan, apply}` | its ID in the report's `last`; the plan checked, or run (root) |
 //! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
+//! | `containers.place` | `{app, folder, at}` | its ID; where an app's folder is kept (root) |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
 //! | `link.tunnel`    | —                | a sentence; the link goes through its own tunnel |
 //! | `link.leave`     | —                | a sentence; logged out                         |
@@ -109,6 +110,7 @@ methods! {
         "containers.switch" => ContainersSwitch(SwitchParams),
         "containers.plan" => ContainersPlan(Box<PlanParams>),
         "containers.undo" => ContainersUndo,
+        "containers.place" => ContainersPlace(crate::node::containers::PlaceAsk),
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,

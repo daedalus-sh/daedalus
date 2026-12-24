@@ -208,12 +208,15 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
     let plan = serde_json::json!({
         "plan": {"version": 1, "machine": "desk", "apps": {}}, "apply": true,
     });
+    let place = serde_json::json!({"app": "metube", "folder": "downloads", "at": "/mnt/films"});
     for (peer, method, params) in [
         (None, "containers.switch", &on),
         (Some(&user), "containers.switch", &on),
         (None, "containers.plan", &plan),
         (Some(&user), "containers.plan", &plan),
         (Some(&user), "containers.undo", &Value::Null),
+        (None, "containers.place", &place),
+        (Some(&user), "containers.place", &place),
     ] {
         let e = ask(&s, peer, method, params.clone()).unwrap_err();
         assert_eq!(e.code, ErrorCode::Forbidden, "{method}");

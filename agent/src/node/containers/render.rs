@@ -4,6 +4,7 @@
 
 use super::state::State;
 use daedalus_plan::document::{App, Folder, Plan, Run};
+use daedalus_plan::places::{self, Places};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
@@ -78,7 +79,7 @@ pub fn image(reference: &str) -> Option<String> {
 
 /// Who a folder is: the container's root when the plan names nobody.
 pub fn owner(f: &Folder) -> (u32, u32) {
-    let user = f.owner.unwrap_or(0);
+    let user = f.user.unwrap_or(0);
     (user, f.group.unwrap_or(user))
 }
 
@@ -97,18 +98,18 @@ fn id(s: &str) -> bool {
 
 /// A path podman's `key=value,…` options carry as it is, and that leads
 /// nowhere but where it says.
-fn path(s: &str) -> bool {
+pub fn path(s: &str) -> bool {
     s.len() > 1
         && s.starts_with('/')
         && !s.chars().any(|c| c.is_control() || ",:\"\\".contains(c))
         && s[1..].split('/').all(|p| !matches!(p, "" | "." | ".."))
 }
 
-/// Everything wrong with the plan itself, each with its field. `data` is the
-/// one directory folders may be in.
-pub fn refusals(plan: &Plan, data: &str) -> Vec<String> {
+/// Everything wrong with the plan itself, each with its field: `root` is the
+/// Daedalus folder here, `places` what is kept elsewhere.
+pub fn refusals(plan: &Plan, root: &str, places: &Places) -> Vec<String> {
     let mut no = Vec::new();
-    let mut folders: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut folders: BTreeMap<String, &str> = BTreeMap::new();
     for (app, a) in &plan.apps {
         let mut names = vec![(app, "")];
         names.extend(a.runs.keys().map(|n| (n, "runs.")));
@@ -120,16 +121,36 @@ pub fn refusals(plan: &Plan, data: &str) -> Vec<String> {
         }
         for (name, f) in &a.folders {
             let at = format!("apps.{app}.folders.{name}");
-            if !path(&f.path) || !f.path.starts_with(&format!("{data}/")) {
-                no.push(format!("{at}: {} is not in {data}", f.path));
-            } else if !f.given {
+            if !path(&format!("/{name}")) {
+                no.push(format!("{at}: not a name it can use"));
+                continue;
+            }
+            let found = match places::find(root, places, app, name, f) {
+                Ok(found) => found,
+                Err(why) => {
+                    let own = places::own_name(name);
+                    no.push(format!(
+                        "{at}: {why}. Run: sudo daedalus-agent containers place {app} {own} PATH"
+                    ));
+                    continue;
+                }
+            };
+            if f.owner == *app {
                 let taken = folders
                     .iter()
-                    .find(|(p, other)| **other != app.as_str() && overlap(p, &f.path));
+                    .find(|(p, other)| **other != app.as_str() && overlap(p, &found.path));
                 if let Some((_, other)) = taken {
-                    no.push(format!("{at}: {} is {other}'s folder", f.path));
+                    no.push(format!("{at}: {} is {other}'s folder", found.path));
                 }
-                folders.insert(&f.path, app);
+                folders.insert(found.path, app);
+            } else if f.person().is_none() && !found.recorded {
+                let lent = plan.apps.get(&f.owner).and_then(|a| a.folders.get(name));
+                if !lent.is_some_and(|l| l.owner == f.owner && l.kind == f.kind) {
+                    no.push(format!(
+                        "{at}: {} lends it, and has no such folder here",
+                        f.owner
+                    ));
+                }
             }
         }
         for (name, f) in &a.files {
@@ -200,6 +221,8 @@ pub struct Here<'a> {
     pub machine: &'a str,
     pub files: &'a str,
     pub state: &'a State,
+    pub root: &'a str,
+    pub places: &'a Places,
     /// The app's secrets, by name: the lines of an env file.
     pub secrets: &'a BTreeMap<String, String>,
 }
@@ -211,13 +234,13 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         "run",
         "--detach",
         "--pull=never",
-        "--restart=always",
         // Its own file, which rolls over: the apps' user has no journal.
         "--log-driver=k8s-file",
         "--log-opt=max-size=10mb",
     ]
     .map(String::from)
     .to_vec();
+    let mut restart = "always";
     let mut put = |k: &str, v: String| args.push(format!("--{k}={v}"));
     put("name", own.clone());
     put("network", network(app));
@@ -229,11 +252,18 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
     for m in &r.mounts {
         let source = match (&m.folder, &m.file) {
             (Some(f), None) => {
-                let f = a
+                let folder = a
                     .folders
                     .get(f)
                     .ok_or_else(|| format!("{at}: no folder {f}"))?;
-                f.path.clone()
+                let found = places::find(here.root, here.places, app, f, folder)
+                    .map_err(|e| format!("{at}: {e}"))?;
+                // Podman's own restart would take the empty folder a missing
+                // disk leaves; the runner looks first.
+                if found.disk.is_some() {
+                    restart = "no";
+                }
+                found.path
             }
             (None, Some(f)) => {
                 let text = a.files.get(f).and_then(|f| f.text.as_deref());
@@ -248,6 +278,7 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         }
         put("mount", mount);
     }
+    put("restart", restart.into());
     if let Some(l) = &r.limits {
         if let Some(mb) = l.memory_mb {
             put("memory", format!("{mb}m"));

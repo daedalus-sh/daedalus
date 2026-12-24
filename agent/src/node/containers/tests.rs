@@ -28,6 +28,11 @@ struct World {
     images: BTreeSet<String>,
     folders: BTreeMap<String, String>,
     files: BTreeMap<String, String>,
+    places: Places,
+    /// The disk mounted at a path.
+    disks: BTreeMap<String, String>,
+    /// Folders an app may not write.
+    shut: BTreeSet<String>,
     secrets: BTreeMap<String, String>,
     disk: State,
     /// Every command, for "nothing was pulled".
@@ -160,6 +165,16 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             }
             None => no("no such folder"),
         },
+        ["unshare", "setpriv", _, _, "--clear-groups", "--", "test", what, path] => {
+            if !w.folders.contains_key(path) || (what == "-w" && w.shut.contains(path)) {
+                return no("");
+            }
+            Ok(String::new())
+        }
+        ["stop", _, name] => {
+            w.boxes.get_mut(name).unwrap().running = false;
+            Ok(String::new())
+        }
         ["start", name] => {
             w.starts += 1;
             let born = w.starts;
@@ -228,17 +243,28 @@ impl Machine for Fake {
     ) -> Result<String, String> {
         self.step(|w| podman(w, args, env))
     }
-    fn data(&self) -> String {
-        "/apps/data".into()
+    fn root(&self) -> String {
+        "/d".into()
     }
     fn files(&self) -> String {
-        "/apps/files".into()
+        "/d/files".into()
+    }
+    fn places(&mut self) -> Result<Places, String> {
+        Ok(self.0.borrow().places.clone())
+    }
+    fn save_places(&mut self, places: &Places) -> Result<(), String> {
+        self.step(|w| w.places = places.clone());
+        Ok(())
+    }
+    fn disk(&mut self, path: &str) -> Option<String> {
+        let w = self.0.borrow();
+        let on = w.disks.iter().filter(|(at, _)| path.starts_with(*at));
+        on.max_by_key(|(at, _)| at.len()).map(|(_, id)| id.clone())
     }
     fn look(&mut self, path: &str) -> Look {
         match self.0.borrow().folders.get(path) {
             Some(o) if o == "link" => Look::Other("goes through a link".into()),
-            Some(o) if o == "theirs" => Look::Folder(900),
-            Some(_) => Look::Folder(0),
+            Some(_) => Look::Folder,
             None => Look::Nothing,
         }
     }
@@ -297,7 +323,7 @@ fn image(c: char) -> String {
 fn app(id: &str, c: char) -> Value {
     json!({
         "name": id, "icon": "x",
-        "folders": {"data": {"path": format!("/apps/data/{id}/data"), "owner": 70}},
+        "folders": {"data": {"kind": "state", "owner": id, "user": 70}},
         "runs": {"web": {
             "image": image(c).replace("app@", "app:1@"),
             "environment": {"TZ": "Etc/UTC"},
@@ -331,7 +357,7 @@ fn only_what_changed_is_started_again() {
         "--publish=127.0.0.1:20000:80",
         "--network=daedalus-a",
         "--restart=always",
-        "--mount=type=bind,source=/apps/data/a/data,destination=/data",
+        "--mount=type=bind,source=/d/apps/a/data,destination=/data",
         "--label=daedalus.machine=desk",
     ] {
         assert!(args.iter().any(|x| x == has), "{has} in {args:?}");
@@ -339,7 +365,7 @@ fn only_what_changed_is_started_again() {
     assert_eq!(args.last().unwrap(), &image('a'));
     // 20001 is somebody's.
     assert_eq!(f.0.borrow().disk.ports["b/web/80"], 20002);
-    assert_eq!(f.0.borrow().folders["/apps/data/a/data"], "70:70");
+    assert_eq!(f.0.borrow().folders["/d/apps/a/data"], "70:70");
 
     let (was_a, was_b) = (f.born("daedalus-a.web"), f.born("daedalus-b.web"));
     a["runs"]["web"]["image"] = json!(image('c'));
@@ -415,14 +441,21 @@ fn what_it_cannot_do_is_refused_before_a_pull() {
             json!("/data,ro=true"),
             "a.runs.web.mounts",
         ),
-        ("/folders/data/path", json!("/etc"), "a.folders.data"),
         (
-            "/folders/data/path",
-            json!("/apps/data/../../etc"),
-            "a.folders.data",
+            "/folders/data/owner",
+            json!("person:alice"),
+            "a.folders.data: nobody has said where alice's folder is",
         ),
-        ("/folders/data/path", json!("/apps/data"), "a.folders.data"),
-        ("/folders/data/given", json!(true), "is not there"),
+        (
+            "/folders/data/owner",
+            json!("b"),
+            "a.folders.data: b lends it",
+        ),
+        (
+            "/folders/a,ro=true",
+            json!({"kind": "cache", "owner": "a"}),
+            "a.folders.a,ro=true",
+        ),
         (
             "/secrets",
             json!({"db": {"source": "database"}}),
@@ -436,11 +469,7 @@ fn what_it_cannot_do_is_refused_before_a_pull() {
         ("/files", json!({"c": {"asset": "c.yml"}}), "a.files.c"),
     ] {
         let why = refused(with(path, v));
-        assert!(
-            why.contains(&format!("apps.{says}")) || path.ends_with("given"),
-            "{why}"
-        );
-        assert!(why.contains(says), "{why}");
+        assert!(why.contains(&format!("apps.{says}")), "{why}");
     }
     // A capability, a device or a privilege is no field of a plan at all.
     for (key, v) in [
@@ -465,28 +494,34 @@ fn what_it_cannot_do_is_refused_before_a_pull() {
 fn the_engine_s_plans_are_carried_or_refused_by_field() {
     let doc: Value = serde_json::from_str(include_str!("../../../../nix/tests/plan.json")).unwrap();
     let f = Fake::new();
-    let one = |id: &str| {
-        let mut app = doc["apps"][id].clone();
-        for (name, f) in app["folders"].as_object_mut().unwrap() {
-            f["path"] = json!(format!("/apps/data/{id}/{name}"));
-        }
-        plan(&[(id, app)])
-    };
-    let given = "/apps/data/metube/downloads";
-    let theirs = ("/apps/data/metube/downloads".into(), "theirs".into());
-    f.0.borrow_mut().folders.extend([theirs]);
+    let one = |id: &str| plan(&[(id, doc["apps"][id].clone())]);
+    // A person's folder: where it is, only this machine knows.
+    let why = run(&f, &one("metube")).unwrap_err();
+    let place = "sudo daedalus-agent containers place metube downloads PATH";
+    assert!(why.contains(place), "{why}");
+    let given = "/home/alice/Films";
+    f.0.borrow_mut()
+        .folders
+        .insert(given.into(), "alice".into());
+    f.runner()
+        .place("metube", "downloads", Some(given))
+        .unwrap();
     for id in ["metube", "myspeed", "stirling-pdf"] {
         run(&f, &one(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
     }
-    assert_eq!(f.0.borrow().folders[given], "theirs");
+    // What is made again is on a shelf of its own.
+    assert!(f
+        .0
+        .borrow()
+        .folders
+        .contains_key("/d/cache/stirling-pdf/logs"));
+    assert_eq!(f.0.borrow().folders[given], "alice");
     // Not the app's to write: said, with what makes it so, and left alone.
-    f.0.borrow_mut().folders.insert(given.into(), "root".into());
+    f.0.borrow_mut().shut.insert(given.into());
     let why = run(&f, &one("metube")).unwrap_err();
-    assert!(
-        why.contains(&format!("sudo chown -R 900 '{given}'")),
-        "{why}"
-    );
-    assert_eq!(f.0.borrow().folders[given], "root");
+    let help = format!("sudo setfacl -R -m u:900:rwX,d:u:900:rwX '{given}'");
+    assert!(why.contains(&help), "{why}");
+    assert_eq!(f.0.borrow().folders[given], "alice");
     let did = f.0.borrow().did.len();
     let why = run(&f, &one("grocy")).unwrap_err();
     assert!(why.contains("apps.grocy.signIn.as"), "{why}");
@@ -505,7 +540,7 @@ fn what_was_not_made_here_is_never_touched() {
         running: true,
         born: 0,
     };
-    let folder = "/apps/data/a/data";
+    let folder = "/d/apps/a/data";
     let says = |prepare: &dyn Fn(&mut World)| {
         let f = Fake::new();
         prepare(&mut f.0.borrow_mut());
@@ -524,13 +559,20 @@ fn what_was_not_made_here_is_never_touched() {
     let f = Fake::new();
     f.0.borrow_mut().boxes.insert("theirs".into(), theirs);
     run(&f, &p).unwrap();
-    // Another app cannot name this one's folder, now or later.
-    let mut b = app("b", 'b');
-    b["folders"]["data"]["path"] = json!("/apps/data/a/data/in");
-    let why = run(&f, &plan(&[("a", app("a", 'a')), ("b", b.clone())])).unwrap_err();
+    // Another app's folder cannot be recorded as inside this one's.
+    f.0.borrow_mut().folders.extend([
+        ("/mnt/x".to_string(), String::new()),
+        ("/mnt/x/in".to_string(), String::new()),
+    ]);
+    let both = plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))]);
+    f.runner().place("b", "data", Some("/mnt/x/in")).unwrap();
+    run(&f, &both).unwrap();
+    let why = f.runner().place("a", "data", Some("/mnt/x")).unwrap_err();
     assert!(why.contains("a's folder"), "{why}");
-    let why = run(&f, &plan(&[("b", b)])).unwrap_err();
-    assert!(why.contains("a's folder"), "{why}");
+    let why = f.runner().place("a", "data", Some(folder)).unwrap_err();
+    assert!(why.contains("Daedalus's own folder"), "{why}");
+    f.runner().place("b", "data", None).unwrap();
+    run(&f, &p).unwrap();
     let mut other = p.clone();
     other.machine = "laptop".into();
     let why = run(&f, &other).unwrap_err();
@@ -641,6 +683,90 @@ fn a_boot_starts_what_ran_and_a_hand_is_put_right() {
     assert_eq!(f.0.borrow().disk.ports, ports);
 }
 
+/// The disk a folder was recorded on, there, away, and another one in its
+/// place: its app waits and says so, and nobody else notices.
+#[test]
+fn an_app_waits_for_the_disk_its_folder_is_on() {
+    let f = Fake::new();
+    let films = "/mnt/films/seen";
+    let disk = |id: &str, there: bool| {
+        let mut w = f.0.borrow_mut();
+        w.disks.insert("/".into(), "system".into());
+        w.disks.remove("/mnt/films");
+        w.folders.remove(films);
+        if !id.is_empty() {
+            w.disks.insert("/mnt/films".into(), id.into());
+        }
+        if there {
+            w.folders.insert(films.into(), "alice".into());
+        }
+    };
+    let mut a = app("a", 'a');
+    a["folders"]["films"] = json!({"kind": "library", "owner": "person:alice"});
+    a["runs"]["web"]["mounts"] = json!([{"folder": "films", "target": "/films"}]);
+    // Lent, by the same place.
+    let mut c = app("c", 'c');
+    c["folders"]["data"] = json!({"kind": "state", "owner": "b"});
+    let p = plan(&[("a", a), ("b", app("b", 'b')), ("c", c)]);
+    disk("films-1", true);
+    f.runner().place("a", "films", Some(films)).unwrap();
+    assert_eq!(
+        f.0.borrow().places["a"]["films"].disk.as_deref(),
+        Some("films-1")
+    );
+    run(&f, &p).unwrap();
+    let args = f.running()["daedalus-a.web"].1.clone();
+    for has in [
+        "--restart=no",
+        "--mount=type=bind,source=/mnt/films/seen,destination=/films",
+    ] {
+        assert!(args.iter().any(|x| x == has), "{has} in {args:?}");
+    }
+    let (lent, own) = (f.born("daedalus-c.web"), f.born("daedalus-b.web"));
+    let args = f.running()["daedalus-c.web"].1.clone();
+    let mount = "--mount=type=bind,source=/d/apps/b/data,destination=/data";
+    assert!(args.iter().any(|x| x == mount), "{args:?}");
+
+    let waits = |words: &str| {
+        let mut r = f.runner();
+        r.keep().unwrap();
+        assert!(!f.running().contains_key("daedalus-a.web"), "{words}");
+        assert!(r.waiting["a"].starts_with(words), "{:?}", r.waiting);
+        assert_eq!(r.waiting.len(), 1);
+        let seen = report(&mut r, None);
+        assert_eq!(seen.apps[0].waiting.as_ref(), Some(&r.waiting["a"]));
+        assert!(!seen.well());
+    };
+    // Away, with the folder's name left on the disk below; and another disk.
+    disk("", true);
+    waits("Waiting for the disk with /mnt/films/seen. Connect it");
+    disk("", false);
+    waits("Waiting for the disk with /mnt/films/seen. Connect it");
+    disk("other", true);
+    waits("Waiting for the disk with /mnt/films/seen. Connect it");
+    disk("films-1", false);
+    waits("The disk is here, but the folder /mnt/films/seen is not on it.");
+    // Nothing was made in its place, and a plan given now is not refused.
+    assert!(!f.0.borrow().folders.contains_key(films));
+    let mut next = p.clone();
+    next.apps.get_mut("a").unwrap().name = "A".into();
+    run(&f, &next).unwrap();
+    assert!(!f.running().contains_key("daedalus-a.web"));
+
+    disk("films-1", true);
+    let mut r = f.runner();
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty());
+    assert!(f.running().contains_key("daedalus-a.web"));
+    assert_eq!(f.0.borrow().folders[films], "alice");
+    assert_eq!(f.born("daedalus-c.web"), lent);
+    assert_eq!(f.born("daedalus-b.web"), own);
+    // Off takes the containers, never the folder or where it is.
+    r.off().unwrap();
+    assert_eq!(f.0.borrow().folders[films], "alice");
+    assert_eq!(f.0.borrow().places["a"]["films"].at, films);
+}
+
 /// The power goes at every step of `act`, before it and after it; the next
 /// start must leave what `whole` says, whichever it was.
 fn cut_everywhere(before: &dyn Fn() -> Fake, act: &dyn Fn(&Fake), whole: &dyn Fn(&Fake, &str)) {
@@ -698,7 +824,7 @@ fn holds_only(f: &Fake, p: &Plan, at: &str) {
 fn a_power_cut_at_any_step_leaves_a_whole_plan() {
     let old = plan(&[("a", app("a", 'a')), ("gone", app("gone", 'f'))]);
     let mut a = app("a", 'c');
-    a["folders"]["data"]["owner"] = json!(71);
+    a["folders"]["data"]["user"] = json!(71);
     a["files"] = json!({"conf": {"text": "x"}});
     a["runs"]["web"]["mounts"] =
         json!([{"folder": "data", "target": "/data"}, {"file": "conf", "target": "/conf"}]);
@@ -715,7 +841,7 @@ fn a_power_cut_at_any_step_leaves_a_whole_plan() {
         assert!(current == old || current == new, "{at}");
         holds_only(f, &current, at);
         let owner = if current == old { "70:70" } else { "71:71" };
-        assert_eq!(f.0.borrow().folders["/apps/data/a/data"], owner, "{at}");
+        assert_eq!(f.0.borrow().folders["/d/apps/a/data"], owner, "{at}");
         // And it can be asked again.
         run(f, &new).unwrap();
         holds_only(f, &new, at);
@@ -766,6 +892,11 @@ fn the_switch_and_the_record_are_files() {
     assert!(!is_on(&dir));
 
     assert_eq!(load(&dir), Ok(State::default()));
+    assert_eq!(places_at(&dir), Ok(Places::default()));
+    let place = json!({"a": {"data": {"at": "/mnt/x", "disk": "1"}}});
+    let places: Places = serde_json::from_value(place).unwrap();
+    save_places_at(&dir, &places).unwrap();
+    assert_eq!(places_at(&dir), Ok(places));
     // Every field a plan can have comes back as it was.
     let doc = include_str!("../../../../nix/tests/plan.json");
     let state = State {

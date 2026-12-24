@@ -2,4 +2,8 @@
 import type { ContainerAddress } from "./ContainerAddress";
 import type { ContainerRun } from "./ContainerRun";
 
-export type ContainerApp = { id: string, name: string, runs: Array<ContainerRun>, addresses: Array<ContainerAddress>, };
+export type ContainerApp = { id: string, name: string, 
+/**
+ * What it waits for before it starts, in a person's words.
+ */
+waiting: string | null, runs: Array<ContainerRun>, addresses: Array<ContainerAddress>, };

@@ -4,6 +4,8 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use daedalus_plan::places::Places;
+
 use crate::node::containers::{Look, Machine, Ready, State};
 use crate::util::Shutdown;
 
@@ -33,8 +35,17 @@ impl Machine for Podman {
     fn podman(&mut self, _: &[String], _: Option<&str>, _: Duration) -> Result<String, String> {
         Err(WHY.into())
     }
-    fn data(&self) -> String {
+    fn root(&self) -> String {
         String::new()
+    }
+    fn places(&mut self) -> Result<Places, String> {
+        Err(WHY.into())
+    }
+    fn save_places(&mut self, _: &Places) -> Result<(), String> {
+        Err(WHY.into())
+    }
+    fn disk(&mut self, _: &str) -> Option<String> {
+        None
     }
     fn files(&self) -> String {
         String::new()

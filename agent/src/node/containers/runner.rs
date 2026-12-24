@@ -12,10 +12,15 @@
 //! it was started with; one that runs with the digest wanted is left alone.
 //! A container, network or folder that is there and was not made here is a
 //! refusal, never something to take over.
+//!
+//! **A folder kept elsewhere is only looked at** (plan/src/places.rs): never
+//! made, never handed over, never removed. While the disk recorded for it is
+//! not the one there, its app waits, stopped, and the other apps run.
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
 use daedalus_plan::document::{App, Checked, Folder, Need, Observed, Plan, Probe, Runner, Source};
+use daedalus_plan::places::{self, Found, Place, Places};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -42,8 +47,7 @@ pub struct Ready {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Look {
     Nothing,
-    /// With the ID that owns it on the machine.
-    Folder(u32),
+    Folder,
     /// Something a folder cannot be, in words.
     Other(String),
 }
@@ -60,9 +64,14 @@ pub trait Machine {
         env: Option<&str>,
         limit: Duration,
     ) -> Result<String, String>;
-    /// The one directory folders may be in, and the one for the plan's files.
-    fn data(&self) -> String;
+    /// This machine's Daedalus folder, and the one for the plan's files.
+    fn root(&self) -> String;
     fn files(&self) -> String;
+    /// The folders that are not in it, as they were recorded.
+    fn places(&mut self) -> Result<Places, String>;
+    fn save_places(&mut self, places: &Places) -> Result<(), String>;
+    /// The ID of the disk `path` is on: of the nearest folder there is.
+    fn disk(&mut self, path: &str) -> Option<String>;
     /// What is at `path`, no symlink followed.
     fn look(&mut self, path: &str) -> Look;
     /// The machine's ID for one inside a container.
@@ -91,6 +100,8 @@ pub struct Containers<M> {
     /// As it is on disk.
     saved: State,
     checked: Option<Plan>,
+    /// Apps that wait for a folder, and the words for a person.
+    pub waiting: BTreeMap<String, String>,
 }
 
 /// A container as `podman ps --format json` has it.
@@ -132,6 +143,7 @@ impl<M: Machine> Containers<M> {
             saved: state.clone(),
             state,
             checked: None,
+            waiting: BTreeMap::new(),
         }
     }
 
@@ -201,6 +213,7 @@ impl<M: Machine> Containers<M> {
         plan: &Plan,
         id: &str,
         app: &App,
+        places: &Places,
     ) -> Result<Vec<(String, Rendered)>, String> {
         let mut secrets = BTreeMap::new();
         for name in app.secrets.keys() {
@@ -208,11 +221,13 @@ impl<M: Machine> Containers<M> {
                 secrets.insert(name.clone(), text);
             }
         }
-        let files = self.m.files();
+        let (files, root) = (self.m.files(), self.m.root());
         let here = Here {
             machine: &plan.machine,
             files: &files,
             state: &self.state,
+            root: &root,
+            places,
             secrets: &secrets,
         };
         app.runs
@@ -221,37 +236,161 @@ impl<M: Machine> Containers<M> {
             .collect()
     }
 
-    /// Why a folder cannot be used as the plan says, if so.
-    fn folder_refusal(&mut self, app: &str, f: &Folder) -> Option<String> {
-        let path = f.path.as_str();
-        let look = self.m.look(path);
-        match (look, f.given, self.state.folders.get(path)) {
-            (Look::Other(what), ..) => Some(format!("{path} {what}")),
-            // A person's own: never made or handed over here, only asked for.
-            (look, true, _) => {
-                let id = match self.m.host_id(render::owner(f).0) {
-                    Ok(id) => id,
-                    Err(e) => return Some(e),
+    /// Why a folder kept elsewhere cannot be used now, in a person's words;
+    /// true when only that person can put it right, not a disk's return.
+    fn elsewhere(
+        &mut self,
+        app: &App,
+        name: &str,
+        f: &Folder,
+        at: &Found,
+    ) -> Option<(bool, String)> {
+        let path = at.path.as_str();
+        if at.disk.is_some() && self.m.disk(path) != at.disk {
+            return Some((
+                false,
+                format!(
+                    "Waiting for the disk with {path}. Connect it, and the app starts by itself."
+                ),
+            ));
+        }
+        match self.m.look(path) {
+            Look::Folder => {}
+            Look::Nothing if at.disk.is_some() => {
+                return Some((
+                    false,
+                    format!(
+                        "The disk is here, but the folder {path} is not on it. Put it back, and the app starts by itself."
+                    ),
+                ))
+            }
+            Look::Nothing => {
+                return Some((
+                    true,
+                    format!("The folder {path} is not there. Put it back, and the app starts by itself."),
+                ))
+            }
+            Look::Other(what) => return Some((true, format!("{path} {what}."))),
+        }
+        let mut mounts = app.runs.values().flat_map(|r| &r.mounts);
+        let writes = mounts.any(|m| m.folder.as_deref() == Some(name) && !m.read_only);
+        let (user, group) = render::owner(f);
+        let asked = self.podman(&[
+            "unshare",
+            "setpriv",
+            &format!("--reuid={user}"),
+            &format!("--regid={group}"),
+            "--clear-groups",
+            "--",
+            "test",
+            if writes { "-w" } else { "-r" },
+            path,
+        ]);
+        if asked.is_ok() {
+            return None;
+        }
+        let id = match self.m.host_id(user) {
+            Ok(id) => id,
+            Err(e) => return Some((true, e)),
+        };
+        let (does, may) = if writes {
+            ("change", "rwX")
+        } else {
+            ("open", "rX")
+        };
+        // Never `chown`: the folder stays its person's.
+        Some((
+            true,
+            format!(
+                "The app may not {does} the folder {path}. To let it, run: sudo setfacl -R -m u:{id}:{may},d:u:{id}:{may} '{}'",
+                path.replace('\'', "'\\''")
+            ),
+        ))
+    }
+
+    /// The apps of `plan` that have to wait for a folder, and why.
+    pub fn waits(&mut self, plan: &Plan) -> Result<BTreeMap<String, String>, String> {
+        let (root, places) = (self.m.root(), self.m.places()?);
+        let mut waiting = BTreeMap::new();
+        for (id, app) in &plan.apps {
+            for (name, f) in &app.folders {
+                let why = match places::find(&root, &places, id, name, f) {
+                    Ok(at) if at.recorded => self.elsewhere(app, name, f, &at).map(|(_, why)| why),
+                    Ok(_) => None,
+                    Err(why) => Some(format!("Waiting: {why}.")),
                 };
-                let at = format!("'{}'", path.replace('\'', "'\\''"));
-                match look {
-                    Look::Folder(is) if is == id => None,
-                    Look::Folder(_) => Some(format!(
-                        "{path} is not the app's to write. Run: sudo chown -R {id} {at}"
-                    )),
-                    _ => Some(format!(
-                        "{path} is not there. Run: sudo install -d -o {id} {at}"
-                    )),
+                if let Some(why) = why {
+                    waiting.insert(id.clone(), why);
+                    break;
                 }
             }
-            (_, false, Some(made)) if made.app != app => {
-                Some(format!("{path} is {}'s folder", made.app))
+        }
+        Ok(waiting)
+    }
+
+    /// Record that a folder of `app` is at `at`, on the disk that is there
+    /// now, or with None that it is in the Daedalus folder again. Nothing is
+    /// moved.
+    pub fn place(&mut self, app: &str, folder: &str, at: Option<&str>) -> Result<(), String> {
+        let mut places = self.m.places()?;
+        let root = self.m.root();
+        if folder.contains('/') || ![app, folder].iter().all(|n| render::path(&format!("/{n}"))) {
+            return Err(format!(
+                "{app} {folder} is not an app and one of its folders"
+            ));
+        }
+        match at {
+            Some(at) => {
+                if !render::path(at) {
+                    return Err(format!("{at} is not a whole path, from / on"));
+                }
+                if render::overlap(at, &root) {
+                    return Err(format!("{at} is Daedalus's own folder, or around it"));
+                }
+                match self.m.look(at) {
+                    Look::Folder => {}
+                    Look::Nothing => return Err(format!("{at} is not there")),
+                    Look::Other(what) => return Err(format!("{at} {what}")),
+                }
+                let place = Place {
+                    at: at.into(),
+                    disk: self.m.disk(at),
+                };
+                places
+                    .entry(app.into())
+                    .or_default()
+                    .insert(folder.into(), place);
             }
-            (_, false, Some(_)) => None,
-            (Look::Folder(_), false, None) => Some(format!(
+            None => {
+                let was = places.get_mut(app).and_then(|p| p.remove(folder));
+                if was.is_none() {
+                    return Err(format!("no place was recorded for {folder} of {app}"));
+                }
+                places.retain(|_, p| !p.is_empty());
+            }
+        }
+        if let Some(plan) = self.state.current.clone() {
+            let no = render::refusals(&plan, &root, &places);
+            if !no.is_empty() {
+                return Err(no.join("; "));
+            }
+        }
+        self.m
+            .save_places(&places)
+            .map_err(|e| format!("it was not recorded: {e}"))?;
+        self.keep().map_err(|e| format!("it is recorded, but {e}"))
+    }
+
+    /// Why a folder in the Daedalus folder cannot be used, if so.
+    fn folder_refusal(&mut self, app: &str, path: &str) -> Option<String> {
+        match (self.m.look(path), self.state.folders.get(path)) {
+            (Look::Other(what), _) => Some(format!("{path} {what}")),
+            (_, Some(made)) if made.app != app => Some(format!("{path} is {}'s folder", made.app)),
+            (_, Some(_)) => None,
+            (Look::Folder, None) => Some(format!(
                 "{path} is there already, and was not made here: move it away first"
             )),
-            (Look::Nothing, false, None) => self
+            (Look::Nothing, None) => self
                 .state
                 .folders
                 .iter()
@@ -261,9 +400,9 @@ impl<M: Machine> Containers<M> {
     }
 
     /// Make a folder, or give it to who the plan says now.
-    fn folder(&mut self, app: &str, f: &Folder) -> Result<(), String> {
-        let (path, owner) = (f.path.as_str(), render::owner(f));
-        if let Some(why) = self.folder_refusal(app, f) {
+    fn folder(&mut self, app: &str, path: &str, f: &Folder) -> Result<(), String> {
+        let owner = render::owner(f);
+        if let Some(why) = self.folder_refusal(app, path) {
             return Err(why);
         }
         // Said before it is made, so an interrupted one is known as ours.
@@ -275,7 +414,7 @@ impl<M: Machine> Containers<M> {
             self.state.folders.insert(path.into(), made);
             self.save()?;
         }
-        let there = matches!(self.m.look(path), Look::Folder(_));
+        let there = self.m.look(path) == Look::Folder;
         if there && self.state.folders[path].owner == Some(owner) {
             return Ok(());
         }
@@ -331,7 +470,27 @@ impl<M: Machine> Containers<M> {
         self.save()?;
         let have = self.containers(&plan.machine)?;
         let networks = self.networks(&plan.machine)?;
+        let (root, places) = (self.m.root(), self.m.places()?);
+        self.waiting = self.waits(plan)?;
+        // Every folder before any app: one app's may be lent to another.
         for (id, app) in &plan.apps {
+            for (name, f) in app.folders.iter().filter(|(_, f)| f.owner == *id) {
+                let at = |e| format!("apps.{id}.folders.{name}: {e}");
+                let found = places::find(&root, &places, id, name, f).map_err(at)?;
+                if !found.recorded {
+                    self.folder(id, &found.path, f).map_err(at)?;
+                }
+            }
+        }
+        for (id, app) in &plan.apps {
+            if self.waiting.contains_key(id) {
+                for name in app.runs.keys().map(|r| render::container(id, r)) {
+                    if have.get(&name).is_some_and(|c| c.ours && c.running) {
+                        self.podman(&["stop", "--time=20", &name])?;
+                    }
+                }
+                continue;
+            }
             let net = render::network(id);
             match networks.get(&net) {
                 Some(true) => {}
@@ -342,22 +501,12 @@ impl<M: Machine> Containers<M> {
                     self.podman(&["network", "create", "--opt=isolate=true", &label, &net])?;
                 }
             }
-            for (name, f) in &app.folders {
-                let at = |e| format!("apps.{id}.folders.{name}: {e}");
-                if f.given {
-                    if let Some(why) = self.folder_refusal(id, f) {
-                        return Err(at(why));
-                    }
-                } else {
-                    self.folder(id, f).map_err(at)?;
-                }
-            }
             let files = self.m.files();
             for text in app.files.values().filter_map(|f| f.text.as_deref()) {
                 let path = render::file(&files, id, text);
                 self.m.write_file(&path, text)?;
             }
-            for (name, r) in self.rendered(plan, id, app)? {
+            for (name, r) in self.rendered(plan, id, app, &places)? {
                 let was = have.get(&r.name);
                 if was.is_some_and(|c| !c.ours) {
                     return Err(format!("the container {} was not made here", r.name));
@@ -599,7 +748,7 @@ impl<M: Machine> Runner for Containers<M> {
     /// signed in, which anybody on this machine could say to that port.
     fn supports(&self, need: Need) -> bool {
         match need {
-            Need::GivenFolder
+            Need::OthersFolder
             | Need::Files
             | Need::Limits
             | Need::Secret(Source::Entered | Source::Generated)
@@ -630,7 +779,8 @@ impl<M: Machine> Runner for Containers<M> {
                 no.join("; ")
             )
         };
-        let mut no = render::refusals(plan, &self.m.data());
+        let (root, places) = (self.m.root(), self.m.places()?);
+        let mut no = render::refusals(plan, &root, &places);
         let runs_for = self.state.current.as_ref().filter(|p| !p.apps.is_empty());
         if let Some(other) = runs_for.filter(|p| p.machine != plan.machine) {
             no.push(format!("this machine runs the plan of {}", other.machine));
@@ -650,9 +800,17 @@ impl<M: Machine> Runner for Containers<M> {
                 no.push(format!("the network {net} is there, and was not made here"));
             }
             for (name, f) in &app.folders {
-                if let Some(why) = self.folder_refusal(id, f) {
-                    no.push(format!("apps.{id}.folders.{name}: {why}"));
-                }
+                let found = places::find(&root, &places, id, name, f)?;
+                // A disk that is away is waited for, not refused.
+                let why = if found.recorded {
+                    let why = self.elsewhere(app, name, f, &found);
+                    why.filter(|(theirs, _)| *theirs).map(|(_, why)| why)
+                } else if f.owner == *id {
+                    self.folder_refusal(id, &found.path)
+                } else {
+                    None
+                };
+                no.extend(why.map(|why| format!("apps.{id}.folders.{name}: {why}")));
             }
             for (name, s) in &app.secrets {
                 let at = format!("apps.{id}.secrets.{name}");

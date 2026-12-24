@@ -7,23 +7,31 @@
 //! (conmon, the network's helpers) is that user's and outlives the agent.
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use daedalus_plan::places::Places;
 use serde::Deserialize;
 
 use crate::exec::{self, locate, Text};
-use crate::node::containers::{put_secret, save, secret, switched_on, Look, Machine, Ready, State};
+use crate::node::containers::{
+    places, put_secret, save, save_places, secret, switched_on, Look, Machine, Ready, State,
+};
+use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
 
 pub const SUPPORTED: bool = true;
 
 const USER: &str = "daedalus-apps";
+/// The Daedalus folder.
 const BASE: &str = "/var/lib/daedalus-apps";
-const DATA: &str = "/var/lib/daedalus-apps/data";
+/// The shelves of the Daedalus folder that hold the apps' own
+/// (plan/src/places.rs): what is kept, and what is made again.
+const APPS: &str = "/var/lib/daedalus-apps/apps";
+const CACHE: &str = "/var/lib/daedalus-apps/cache";
 const FILES: &str = "/var/lib/daedalus-apps/files";
 const HOME: &str = "/var/lib/daedalus-apps/home";
 /// Where a run's secrets wait for podman to read them: memory, not a disk.
@@ -253,12 +261,13 @@ impl Podman {
 
         directory(BASE, (0, 0), 0o755)?;
         directory(HOME, (a.uid, a.gid), 0o700)?;
-        directory(DATA, (a.uid, a.gid), 0o700)?;
+        directory(APPS, (a.uid, a.gid), 0o700)?;
+        directory(CACHE, (a.uid, a.gid), 0o700)?;
         directory(FILES, (0, a.gid), 0o750)?;
         directory(HANDOVER, (0, a.gid), 0o750)?;
         // What is made in them later takes the same label.
         if Path::new("/sys/fs/selinux/enforce").exists() {
-            tool("chcon", &["--type=container_file_t", DATA, FILES])?;
+            tool("chcon", &["--type=container_file_t", APPS, CACHE, FILES])?;
         }
         // Left to choose, podman may take the store that copies every layer.
         let config = format!("{HOME}/.config");
@@ -403,18 +412,40 @@ fn unit_args(unit: &str, command: &[String], limit: Duration) -> Vec<String> {
 
 /// No symlink on the way to `path`, and what is there.
 fn look_at(path: &Path) -> Look {
-    let (mut at, mut owner) = (PathBuf::new(), 0);
+    let mut at = PathBuf::new();
     for part in path.components() {
         at.push(part);
         match std::fs::symlink_metadata(&at) {
-            Ok(m) if m.is_dir() => owner = m.uid(),
+            Ok(m) if m.is_dir() => {}
             Ok(m) if m.is_symlink() => return Look::Other("goes through a link".into()),
             Ok(_) => return Look::Other("is not a folder".into()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Look::Nothing,
             Err(e) => return Look::Other(format!("cannot be read: {e}")),
         }
     }
-    Look::Folder(owner)
+    Look::Folder
+}
+
+/// The mount `path` is in, whether or not the path is there. Of two on one
+/// mount point the later covers the other.
+fn mount_of<'a>(mounts: &'a [Mount], path: &str) -> Option<&'a Mount> {
+    mounts
+        .iter()
+        .filter(|m| Path::new(path).starts_with(&m.mount_point))
+        .max_by_key(|m| m.mount_point.len())
+}
+
+/// The ID of the file system on a device; what is mounted where it has none
+/// (a ZFS dataset, a share), as nix/platform/assets/disk-is-here.sh reads it.
+fn disk_id(source: &str) -> String {
+    let named = std::fs::canonicalize(source).ok().and_then(|device| {
+        std::fs::read_dir("/dev/disk/by-uuid")
+            .ok()?
+            .flatten()
+            .find(|e| std::fs::canonicalize(e.path()).is_ok_and(|to| to == device))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+    });
+    named.unwrap_or_else(|| source.into())
 }
 
 impl Machine for Podman {
@@ -467,12 +498,25 @@ impl Machine for Podman {
         ran
     }
 
-    fn data(&self) -> String {
-        DATA.into()
+    fn root(&self) -> String {
+        BASE.into()
     }
 
     fn files(&self) -> String {
         FILES.into()
+    }
+
+    fn places(&mut self) -> Result<Places, String> {
+        places()
+    }
+
+    fn save_places(&mut self, places: &Places) -> Result<(), String> {
+        save_places(places)
+    }
+
+    fn disk(&mut self, path: &str) -> Option<String> {
+        let mounts = mountinfo(&std::fs::read_to_string("/proc/self/mountinfo").ok()?);
+        mount_of(&mounts, path).map(|m| disk_id(&m.source))
     }
 
     fn look(&mut self, path: &str) -> Look {
@@ -630,12 +674,28 @@ mod tests {
     }
 
     #[test]
+    fn a_path_is_on_the_mount_nearest_to_it() {
+        let text = "\
+            21 1 8:2 / / rw - ext4 /dev/sda2 rw\n\
+            30 21 8:17 / /mnt/films rw - ext4 /dev/sdb1 rw\n\
+            31 21 0:50 / /mnt/tank rw - zfs tank/books rw\n";
+        let mounts = mountinfo(text);
+        let of = |p: &str| mount_of(&mounts, p).unwrap().source.as_str();
+        assert_eq!(of("/mnt/films/not/there"), "/dev/sdb1");
+        assert_eq!(of("/mnt/films"), "/dev/sdb1");
+        // Beside it, not in it; and gone, its folder is the system's disk.
+        assert_eq!(of("/mnt/films2"), "/dev/sda2");
+        assert_eq!(mount_of(&mounts[..1], "/mnt/films").unwrap().dev, "8:2");
+        assert_eq!(disk_id(of("/mnt/tank/a")), "tank/books");
+    }
+
+    #[test]
     fn a_link_on_the_way_is_no_folder() {
         let dir = std::env::temp_dir().join(format!("daedalus-look-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("real/in")).unwrap();
         std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
-        assert!(matches!(look_at(&dir.join("real/in")), Look::Folder(_)));
+        assert_eq!(look_at(&dir.join("real/in")), Look::Folder);
         assert_eq!(look_at(&dir.join("real/none")), Look::Nothing);
         assert!(matches!(look_at(&dir.join("link/in")), Look::Other(_)));
         assert!(matches!(look_at(&dir.join("link")), Look::Other(_)));

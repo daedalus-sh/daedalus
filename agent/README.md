@@ -637,9 +637,18 @@ what it was tried on.
   `containers` says what is missing, with the command that installs it.
 - **Refused before anything is pulled**, by field: what a plan asks that this
   cannot do (a header that says who signed in, an isolated address, a
-  database, mail, another app to wait for), a folder outside
-  `/var/lib/daedalus-apps/data`, an image with no digest. A plan has no field
-  for a privilege, a device or the host's network.
+  database, mail, another app to wait for), a person's folder nobody has
+  placed here, an image with no digest. A plan has no field for a privilege, a
+  device or the host's network.
+- **A plan names folders, never where they are.** `/var/lib/daedalus-apps` is
+  this machine's Daedalus folder: `apps/<app>/<folder>` for what an app keeps,
+  `cache/<app>/<folder>` for what it makes again. A folder on another disk, or
+  a person's own, is recorded here by root: `containers place APP FOLDER PATH`.
+  Such a folder is never made, handed over or removed.
+- **An app waits for its disk.** The place is recorded with the ID of the disk
+  it is on. While another disk or none is there, the app is stopped, its
+  `waiting` says which folder it waits for, and the other apps run. It starts
+  by itself within seconds of the disk's return.
 - **An apply is a difference**: a run whose revision is the same is not
   touched. One that does not start puts back what ran, as does an agent
   killed on the way, at its next start. `undo` goes back one plan.
@@ -667,6 +676,9 @@ daedalus-agent containers on|off|status
                                     (Linux) whether this machine runs apps for the box, and which run
 daedalus-agent containers check FILE | apply FILE | undo
                                     (Linux, root) a machine's plan: could it run, run it, go back
+daedalus-agent containers place APP FOLDER [PATH]
+                                    (Linux, root) where a folder of an app is kept, and on which disk;
+                                    without PATH, with Daedalus again. Nothing is moved
 daedalus-agent claude restart       ask the session to restart `claude remote-control`
 daedalus-agent claude-holder "…"    (Windows) a resumed session's pseudo-console; the app starts it
 daedalus-agent root-helper --table FILE

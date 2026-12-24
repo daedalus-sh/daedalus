@@ -12,8 +12,14 @@
 //! **Where.** The apps run as `daedalus-apps`, a system user of their own
 //! made when the switch goes on, so an app that got out of its container
 //! would find nothing of a person's. All of it is in `/var/lib/daedalus-apps`:
-//! `data/` for folders (a plan that names one anywhere else is refused),
-//! `files/` for the plan's files, `home/` for podman's own store. Containers
+//! `apps/<app>/<folder>/` for what an app keeps, `cache/<app>/<folder>/` for
+//! what it makes again, `files/` for the plan's files, `home/` for podman's
+//! own store. A plan never says where a folder is. One that is elsewhere, on
+//! another disk or a person's own, root records here with `daedalus-agent
+//! containers place APP FOLDER PATH` (`<data>/containers/places.json`), and
+//! the disk's ID with it: without that disk the app waits and says so
+//! (`ContainerApp::waiting`). What is there is never made, handed over or
+//! removed. Containers
 //! are named `daedalus-<app>.<run>` on a network of the app's own; ports
 //! open on 127.0.0.1 alone, from 20000 (`ContainersReport` has them).
 //! Nothing listens on the network.
@@ -35,6 +41,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use daedalus_plan::document::{Plan, Runner};
+use daedalus_plan::places::Places;
 use serde::{Deserialize, Serialize};
 
 use crate::core::shared::Shared;
@@ -122,6 +129,32 @@ fn save_at(dir: &Path, state: &State) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Where the folders that are not in the Daedalus folder are.
+pub fn places() -> Result<Places, String> {
+    places_at(&dir())
+}
+
+fn places_at(dir: &Path) -> Result<Places, String> {
+    match std::fs::read(dir.join("places.json")) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| {
+            format!("the record of where folders are cannot be read, so nothing is touched: {e}")
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Places::default()),
+        Err(e) => Err(format!("the record of where folders are: {e}")),
+    }
+}
+
+pub fn save_places(places: &Places) -> Result<(), String> {
+    save_places_at(&dir(), places)
+}
+
+fn save_places_at(dir: &Path, places: &Places) -> Result<(), String> {
+    let text = serde_json::to_vec_pretty(places).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| write_atomic(&dir.join("places.json"), &text, Access::Private))
+        .map_err(|e| e.to_string())
+}
+
 fn secret_file(dir: &Path, app: &str, name: &str) -> PathBuf {
     dir.join("secrets").join(app).join(format!("{name}.env"))
 }
@@ -153,6 +186,16 @@ pub enum Ask {
     Check(Plan),
     Apply(Plan),
     Undo,
+    /// A folder of an app is at this path, or in the Daedalus folder again.
+    Place(PlaceAsk),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceAsk {
+    pub app: String,
+    pub folder: String,
+    pub at: Option<String>,
 }
 
 /// Apps on this machine, as its page and `containers status` show them.
@@ -174,6 +217,8 @@ pub struct ContainersReport {
 pub struct ContainerApp {
     pub id: String,
     pub name: String,
+    /// What it waits for before it starts, in a person's words.
+    pub waiting: Option<String>,
     pub runs: Vec<ContainerRun>,
     pub addresses: Vec<ContainerAddress>,
 }
@@ -261,7 +306,9 @@ impl ContainersHub {
 impl ContainersReport {
     fn well(&self) -> bool {
         let up = |a: &ContainerApp| {
-            a.runs.iter().all(|r| r.running) && a.addresses.iter().all(|x| x.answers)
+            a.waiting.is_none()
+                && a.runs.iter().all(|r| r.running)
+                && a.addresses.iter().all(|x| x.answers)
         };
         self.problem.is_none() && self.apps.iter().all(up)
     }
@@ -288,6 +335,7 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
         out.apps.push(ContainerApp {
             id: id.clone(),
             name: a.name.clone(),
+            waiting: r.waiting.get(id).cloned(),
             runs: a
                 .runs
                 .iter()
@@ -431,6 +479,7 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
         Ask::Check(_) => ("Checking", "This machine can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
         Ask::Undo => ("Going back", "What ran before runs again."),
+        Ask::Place(_) => ("Looking at the folder", "Recorded. Nothing was moved."),
     };
     hub.doing(Some(doing));
     // What is found of it when it does not get to the end.
@@ -444,15 +493,26 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
         },
     );
     let did = able(r).and_then(|()| match ask {
-        Ask::Check(p) => r.check(&p).map(|_| ()),
-        Ask::Apply(p) => r.check(&p).and_then(|_| r.apply()),
-        Ask::Undo => r.undo(),
+        Ask::Check(p) => r.check(&p).and_then(|_| r.waits(&p)),
+        Ask::Apply(p) => r
+            .check(&p)
+            .and_then(|_| r.apply())
+            .map(|()| r.waiting.clone()),
+        Ask::Undo => r.undo().map(|()| r.waiting.clone()),
+        Ask::Place(p) => r
+            .place(&p.app, &p.folder, p.at.as_deref())
+            .map(|()| r.waiting.clone()),
     });
     tracing::info!(doing, error = did.as_ref().err(), "containers");
     let last = ContainersLast {
         id,
         ok: did.is_ok(),
-        said: did.err().unwrap_or_else(|| done.into()),
+        said: match did {
+            Err(why) => why,
+            Ok(waiting) => waiting.into_iter().fold(done.into(), |said, (app, why)| {
+                format!("{said} {app}: {why}")
+            }),
+        },
     };
     remember(r, last);
     if switched_on() {

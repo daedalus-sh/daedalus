@@ -275,6 +275,9 @@ function Local({ here }: { here: Here }) {
 function Apps({ v: { d, here } }: { v: View }) {
   const r = d.status?.containers
   if (r == null) return null
+  // An app whose folder's disk is away says so itself.
+  const waits = r.apps.flatMap((a) => (a.waiting === null ? [] : [`${a.name}: ${a.waiting}`]))
+  const wrong = r.problem ?? (waits.length === 0 ? null : waits.join(' '))
   return (
     <Setting
       name="Run apps"
@@ -285,7 +288,7 @@ function Apps({ v: { d, here } }: { v: View }) {
             ? 'Changed on the computer itself.'
             : 'Apps from your server run here, in containers. Off removes them and keeps their folders.'
       }
-      {...(r.problem === null ? {} : { wrong: r.problem })}
+      {...(wrong === null ? {} : { wrong })}
     >
       {here === null ? (
         <span className="text-body text-muted-foreground">{r.on ? 'On' : 'Off'}</span>
