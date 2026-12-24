@@ -22,7 +22,8 @@ export function Figure({
   children: ReactNode
 }) {
   return (
-    <figure className={cn('m-0 min-w-0', className)}>
+    // Selecting starts on the title too when a drag over the chart does.
+    <figure className={cn('m-0 min-w-0 select-none', className)}>
       <figcaption className="mb-2.5 flex items-baseline justify-between gap-3 text-ui">
         <span className="font-semibold text-foreground">{title}</span>
         <span className="text-right text-muted-foreground tabular-nums">{value}</span>
@@ -86,7 +87,7 @@ export function Level({
       to={last < 1 ? undefined : 'Now'}
     >
       <div
-        className="relative touch-pan-y select-none"
+        className="relative touch-pan-y"
         onPointerDown={read}
         onPointerMove={read}
         onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}
