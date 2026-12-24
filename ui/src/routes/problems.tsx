@@ -7,6 +7,7 @@ import { PlaceHead } from '../components/place-head'
 import { useModules } from '../components/tab-status'
 import { EMPTY } from '../components/tokens'
 import { Section } from '../components/viz'
+import { called } from '../lib/called'
 import { ownerTo, UNREAD } from '../lib/home'
 import { allPages } from '../lib/places'
 
@@ -47,7 +48,7 @@ function Problems() {
                   key={m.name}
                   to={ownerTo(m.owner, modules)}
                   face={<Face owner={m.owner} icon={BellOff} />}
-                  name={m.name}
+                  name={m.name.includes(' ') ? m.name : called(m.name)}
                   what={m.says}
                 />
               ))}

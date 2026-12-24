@@ -317,7 +317,7 @@ fn a_late_job_is_its_owners() {
         {"slug": "soon", "status": "grace"},
     ])));
     let v = p.decide();
-    assert_eq!(service(&v, "os").says, "Its job backup failed or is late.");
+    assert_eq!(service(&v, "os").says, "One of its jobs failed or is late.");
     assert_eq!(
         concerns(&v),
         [

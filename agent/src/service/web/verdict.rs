@@ -479,7 +479,7 @@ impl Parts {
                 Some("down") => {
                     let trouble = Trouble {
                         status: Status::Attention,
-                        says: format!("Its job {unit} failed or is late."),
+                        says: "One of its jobs failed or is late.".into(),
                         since: check.last_ping.as_deref().and_then(seconds),
                         quiet: false,
                     };

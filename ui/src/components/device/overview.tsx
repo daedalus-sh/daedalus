@@ -81,7 +81,7 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
         key={r.name}
         to={to('work')}
         face={<Face src="/icon-github.svg" invert />}
-        name={r.job ?? r.name}
+        name={r.job ?? 'A job from GitHub'}
         sub={r.repo}
         side={r.step ?? 'Starting'}
       />,

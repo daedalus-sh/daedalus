@@ -22,7 +22,7 @@ export const BOARD = cn(
 )
 
 /** The title line. The reading at the right drops under a long title instead of cutting it. */
-export const BOARD_HEAD = 'flex min-h-7 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5'
+export const BOARD_HEAD = 'flex min-h-7 flex-wrap items-baseline justify-between gap-x-4 gap-y-1'
 
 /** The content. A query container, so what is inside follows the width it got. */
 export const BOARD_BODY = '@container/board flex flex-1 flex-col gap-3 pt-3.5'

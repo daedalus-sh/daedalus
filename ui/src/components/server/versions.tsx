@@ -101,11 +101,11 @@ function System({
                 <span className={MONO}>{short(d.engine.pinned?.rev)}</span>
               ) : (
                 <span title={short(d.engine.pinned.rev)}>
-                  {`Of ${dateOf(d.engine.pinned.lastModified)}`}
+                  {dateOf(d.engine.pinned.lastModified)}
                 </span>
               )
             }
-            value={d.engine.verdict === 'current' ? 'The newest' : 'Newer one ready'}
+            value={d.engine.verdict === 'current' ? 'The newest' : 'Newer ready'}
           />
           <Row
             onClick={toggle('daedalus')}

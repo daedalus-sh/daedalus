@@ -18,7 +18,9 @@ function Run({ run }: { run: RunnerRun }) {
     <li className="border-border border-t py-3 first:border-t-0 first:pt-0">
       <div className="flex items-center gap-3">
         <Dot state={live ? 'run' : dotOf(tone)} />
-        <b className="min-w-0 flex-1 truncate text-body font-semibold">{run.job ?? run.name}</b>
+        <b className="min-w-0 flex-1 truncate text-body font-semibold">
+          {run.job ?? 'A job from GitHub'}
+        </b>
         <span className="flex-none text-ui text-muted-foreground">
           {live ? (run.step ?? 'Starting') : state}
         </span>

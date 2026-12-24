@@ -69,6 +69,47 @@ export function CfTunnelView({ t }: { t: Tunnel }) {
   )
 }
 
+/** Cloudflare names a place by its airport: the cities near most homes, else the airport itself. */
+const CITY: Record<string, string> = {
+  ams: 'Amsterdam',
+  arn: 'Stockholm',
+  atl: 'Atlanta',
+  bog: 'Bogotá',
+  bos: 'Boston',
+  cdg: 'Paris',
+  den: 'Denver',
+  dfw: 'Dallas',
+  dub: 'Dublin',
+  ewr: 'Newark',
+  eze: 'Buenos Aires',
+  fra: 'Frankfurt',
+  gig: 'Rio de Janeiro',
+  gru: 'São Paulo',
+  hkg: 'Hong Kong',
+  iad: 'Washington',
+  lax: 'Los Angeles',
+  lhr: 'London',
+  lim: 'Lima',
+  lis: 'Lisbon',
+  mad: 'Madrid',
+  mex: 'Mexico City',
+  mia: 'Miami',
+  mxp: 'Milan',
+  nrt: 'Tokyo',
+  ord: 'Chicago',
+  scl: 'Santiago',
+  sea: 'Seattle',
+  sin: 'Singapore',
+  sjc: 'San Jose',
+  syd: 'Sydney',
+  yyz: 'Toronto',
+  zrh: 'Zurich',
+}
+const cityOf = (colo: string): string => {
+  const at = colo.replace(/\d+$/, '').toLowerCase()
+  return CITY[at] ?? at.toUpperCase()
+}
+
 function Connection({ t }: { t: Tunnel }) {
   const well = t.status === 'healthy'
   return (
@@ -92,7 +133,7 @@ function Connection({ t }: { t: Tunnel }) {
             v:
               t.edges.length === 0
                 ? 'Not known'
-                : t.edges.map((e) => `${e.colo} ×${String(e.count)}`).join(', '),
+                : [...new Set(t.edges.map((e) => cityOf(e.colo)))].join(', '),
           },
           { k: 'There and back', v: ms(t.rttMs) },
           { k: 'Requests an hour', v: num(t.requestsPerHour) },
@@ -114,8 +155,8 @@ function Connection({ t }: { t: Tunnel }) {
         </p>
       )}
       <p className="explain">
-        The server opens the lines, so the router lets nobody in. They end in two places: when one
-        of them fails, the other carries on.
+        The server opens the lines, so the router lets nobody in. They end in different rooms: when
+        one of them fails, the others carry on.
       </p>
     </Section>
   )

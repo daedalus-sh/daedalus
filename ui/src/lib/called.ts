@@ -1,3 +1,4 @@
+import type { Owner } from '../host/controller/generated'
 import { jobName } from './jobs'
 import { SERVICES } from './services'
 
@@ -7,6 +8,13 @@ import { SERVICES } from './services'
 const SAID: Record<string, string> = {
   adhoc: 'Started by hand',
   'app-db': 'the databases',
+  downloads: 'Downloads',
+  kernel: 'Linux',
+  monitoring: 'Monitoring',
+  registry: 'Zot',
+  system: 'The system',
+  'host units': 'The system',
+  zot: 'Zot',
   'app-db-cluster-bootstrap': 'Set up the databases',
   'avahi-daemon': 'Names at home (Avahi)',
   buildkitd: 'BuildKit',
@@ -24,7 +32,8 @@ const SAID: Record<string, string> = {
   gluetun: 'Gluetun',
   'gluetun-argus': 'Gluetun for argus',
   'immich-machine-learning': 'Immich, finding faces',
-  getbased: 'Getbased',
+  getbased: 'getbased',
+  'ha-dbus-relay': 'Bluetooth of Home Assistant',
   immich: 'Immich',
   'intel-gpu-exporter': 'Figures of the graphics',
   intercept: 'mitmproxy',
@@ -38,8 +47,10 @@ const SAID: Record<string, string> = {
   'matrix-whatsapp': 'WhatsApp bridge',
   'mcp-app-db': 'Databases for Claude',
   'minecraft-monitor': 'Figures of Minecraft',
+  mitm: 'mitmproxy',
   myspeed: 'MySpeed',
   'nextcloud-app': 'Nextcloud',
+  'nextcloud-ffmpeg': 'Nextcloud, video',
   'nix-daemon': 'Nix',
   'node-exporter': 'Figures of the server',
   nscd: 'Name cache',
@@ -49,6 +60,7 @@ const SAID: Record<string, string> = {
   proton: 'Proton Mail',
   'proton-bridge': 'Proton Bridge',
   searxng: 'SearXNG',
+  shotter: 'Pictures of pages',
   smartd: 'Health of the disks',
   sshd: 'SSH',
   subgen: 'Subgen',
@@ -86,6 +98,7 @@ export function called(unit: string): string {
     .replace(/\.(service|timer)$/, '')
     .replace(/^podman-/, '')
     .replace(/@.*$/, '')
+    .replace('node_exporter', 'node-exporter')
   const session = /^claude-session-([0-9a-f]{8})/.exec(id)
   if (session !== null) return `Claude session ${session[1] ?? ''}`
   const own = known(id)
@@ -109,6 +122,10 @@ export function called(unit: string): string {
   }
   return jobName(id)
 }
+
+/** The same for something known to be somebody's: an app of yours keeps the name you gave it. */
+export const calledOf = (unit: string, owner: Owner | null | undefined): string =>
+  owner?.kind === 'app' && owner.id !== 'daedalus' ? unit : called(unit)
 
 /** What a rule names inside a longer name, which can be one of ours or a database's. */
 function part(id: string): string {

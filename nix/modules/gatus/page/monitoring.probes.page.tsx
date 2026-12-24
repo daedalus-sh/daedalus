@@ -6,7 +6,7 @@ import { LogBoard } from '@daedalus/ui/components/logs'
 import { PageState } from '@daedalus/ui/components/parts'
 import { useNow } from '@daedalus/ui/components/poll'
 import { Changelog } from '@daedalus/ui/components/release-notes'
-import { useAddress } from '@daedalus/ui/components/server/addresses'
+import { ownerOf, useAddress } from '@daedalus/ui/components/server/addresses'
 import { useBroke } from '@daedalus/ui/components/server/reads'
 import {
   compareOf,
@@ -26,6 +26,7 @@ import {
 } from '@daedalus/ui/components/table'
 import { BarList, Days, Dot, Section } from '@daedalus/ui/components/viz'
 import type { AddressDays } from '@daedalus/ui/host/controller/generated'
+import { called, calledOf } from '@daedalus/ui/lib/called'
 import { cn } from '@daedalus/ui/lib/cn'
 import { num, pct } from '@daedalus/ui/lib/format'
 import { dayOf } from '@daedalus/ui/lib/home'
@@ -91,7 +92,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
                 // One that is away now stands above, and would make every other bar nothing.
                 .filter((w) => w.uptime < 100 && !d.failing.includes(w.name))
                 .map((w) => ({
-                  label: w.name,
+                  label: called(w.name),
                   value: 100 - w.uptime,
                   display: `${pct(100 - w.uptime, 2)} missed`,
                 }))}
@@ -102,6 +103,7 @@ export default function ProbesView({ data: d }: { data: Probes }) {
             <BarList
               items={d.slowest.map((s) => ({
                 ...s,
+                label: called(s.label),
                 display: `${(s.value * 1000).toFixed(0)} ms`,
               }))}
               empty="Nothing was measured"
@@ -165,7 +167,7 @@ function Failing({ name, bad }: { name: string; bad: boolean }) {
   return (
     <Row
       face={<Face owner={owner} icon={Globe} />}
-      name={name}
+      name={calledOf(name, owner)}
       what={bad ? 'It should answer' : 'Nothing to do: its computer is off, or it has just stopped'}
       value={
         <>
@@ -191,6 +193,9 @@ const share = (a: AddressDays): number => {
   return d.length === 0 ? 1 : d.reduce((n, x) => n + x, 0) / d.length
 }
 
+/** One nobody asks any more: it was removed, or has another name now. */
+const gone = (a: AddressDays): boolean => a.days.at(-1) === null
+
 function Addresses({ failing, wanted }: { failing: string[]; wanted: (name: string) => boolean }) {
   const { value, failed } = useBroke()
   const now = useNow(true) ?? Date.now()
@@ -198,10 +203,11 @@ function Addresses({ failing, wanted }: { failing: string[]; wanted: (name: stri
   const [q, setQ] = useState('')
   const down = new Set(failing)
   const rows = (value?.addresses ?? [])
-    .filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((a) => `${a.name} ${called(a.name)}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort(
       (a, b) =>
         Number(down.has(b.name)) - Number(down.has(a.name)) ||
+        Number(gone(a)) - Number(gone(b)) ||
         share(a) - share(b) ||
         a.name.localeCompare(b.name),
     )
@@ -225,13 +231,16 @@ function Addresses({ failing, wanted }: { failing: string[]; wanted: (name: stri
             {rows.length === 0 && <li className={TABLE_EMPTY}>No address is called that.</li>}
             {shown.map((a) => {
               const off = down.has(a.name)
+              const owner = ownerOf(a.name, a.owner ?? who(a.name).owner)
               const answered = pct(share(a) * 100, share(a) === 1 ? 0 : 2)
               return (
                 <li key={a.name} className={cn(GRID, TABLE_ROW)}>
                   <span className="flex min-w-0 items-center gap-3">
-                    <Face owner={a.owner ?? who(a.name).owner} icon={Globe} size={26} />
+                    <Face owner={owner} icon={Globe} size={26} />
                     <span className="min-w-0">
-                      <span className={cn(CELL_NAME, 'block')}>{a.name}</span>
+                      <span className={cn(CELL_NAME, 'block')} title={a.name}>
+                        {calledOf(a.name, owner)}
+                      </span>
                       <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
                         {`Answered ${answered} in 30 days`}
                       </span>
@@ -256,6 +265,8 @@ function Addresses({ failing, wanted }: { failing: string[]; wanted: (name: stri
                         <Dot state={wanted(a.name) ? 'bad' : 'off'} />
                         No answer
                       </>
+                    ) : gone(a) ? (
+                      'Not watched now'
                     ) : (
                       'Answers'
                     )}

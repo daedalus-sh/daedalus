@@ -6,6 +6,7 @@ import { Changelog } from '@daedalus/ui/components/release-notes'
 import { useAddress } from '@daedalus/ui/components/server/addresses'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { BarList, Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { called } from '@daedalus/ui/lib/called'
 import { bytes, compact, DASH, num } from '@daedalus/ui/lib/format'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
 import { SCRAPE_NEIGHBOURS } from '@daedalus/ui/modules/monitoring/view/shared'
@@ -14,6 +15,16 @@ import { Gauge } from 'lucide-react'
 // Server › Health › Metrics: where every figure is kept, and who does not hand in theirs.
 
 type Metrics = Extract<MonitoringData, { tab: 'metrics' }>
+
+/** Why nothing was handed in, in words; what it answered itself is under the pointer. */
+const whyNot = (error: string): string =>
+  /no such host|no route to host|host is down/.test(error)
+    ? 'Its computer is off or away'
+    : /connection refused/.test(error)
+      ? 'Its computer is on, and nothing answers there'
+      : /deadline exceeded|timeout/i.test(error)
+        ? 'It took too long to answer'
+        : error
 
 export default function MetricsView({ data: d }: { data: Metrics }) {
   const who = useAddress()
@@ -47,9 +58,9 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
                 <Row
                   key={`${t.job}-${t.instance}`}
                   face={<Face owner={who(t.job).owner} icon={Gauge} />}
-                  name={t.job}
+                  name={called(t.job)}
                   what={t.instance}
-                  more={t.error}
+                  more={<span title={t.error}>{whyNot(t.error)}</span>}
                 />
               ))}
             </Rows>
@@ -95,6 +106,7 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
             <BarList
               items={d.slowestScrapes.map((s) => ({
                 ...s,
+                label: called(s.label),
                 display: `${(s.value * 1000).toFixed(0)} ms`,
               }))}
               empty="Nothing was measured"

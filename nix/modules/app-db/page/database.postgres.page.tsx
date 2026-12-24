@@ -16,6 +16,7 @@ import {
   TABLE_ROW,
 } from '@daedalus/ui/components/table'
 import { Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { called, calledOf } from '@daedalus/ui/lib/called'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, DASH, duration, num, pct } from '@daedalus/ui/lib/format'
 import type { DatabaseData } from '@daedalus/ui/modules/database/data'
@@ -72,7 +73,10 @@ function PostgresView({ d }: { d: Postgres }) {
             rows={[
               {
                 k: 'Least often from memory',
-                v: worst === undefined ? DASH : `${worst.name}, ${pct(worst.cacheHitPct, 2)}`,
+                v:
+                  worst === undefined
+                    ? DASH
+                    : `${called(worst.name.replaceAll('_', '-'))}, ${pct(worst.cacheHitPct, 2)}`,
               },
               { k: 'Did not fit in memory', v: bytes(d.totals.tempBytes) },
             ]}
@@ -169,6 +173,8 @@ function Databases({ rows }: { rows: Postgres['databases'] }) {
         </li>
         {rows.length === 0 && <li className={TABLE_EMPTY}>No database was seen</li>}
         {shown.map((db) => {
+          const dashed = db.name.replaceAll('_', '-')
+          const { owner } = who(dashed)
           const all = (db.commits ?? 0) + (db.rollbacks ?? 0)
           const share = db.rollbacks === null || all === 0 ? 0 : (db.rollbacks / all) * 100
           const low = db.cacheHitPct !== null && db.cacheHitPct < CACHE_FLOOR
@@ -181,9 +187,11 @@ function Databases({ rows }: { rows: Postgres['databases'] }) {
           return (
             <li key={db.name} className={cn(GRID, TABLE_ROW)}>
               <span className="flex min-w-0 items-center gap-3">
-                <Face owner={who(db.name.replaceAll('_', '-')).owner} icon={Database} size={26} />
+                <Face owner={owner} icon={Database} size={26} />
                 <span className="min-w-0">
-                  <span className={cn(CELL_NAME, 'block')}>{db.name}</span>
+                  <span className={cn(CELL_NAME, 'block')} title={db.name}>
+                    {calledOf(dashed, owner)}
+                  </span>
                   <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
                     {`${num(db.connections)} connected, ${pct(db.cacheHitPct, 1)} from memory`}
                     {(dead > 0 || often) && `, ${back} taken back`}

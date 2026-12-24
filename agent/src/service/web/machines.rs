@@ -201,7 +201,7 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
                 version: None,
                 facts: vec![],
                 restart_pending: false,
-                confirm: "Restarting the session host ends every live terminal.".into(),
+                confirm: "Restarting closes every open terminal.".into(),
                 error: Some(e.msg),
             });
         }
@@ -215,7 +215,7 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
     let up = matches!(s.state, State::Running | State::Stale);
     let mut facts = vec![];
     if up {
-        facts.push(plural(s.live_ptys, "live terminal"));
+        facts.push(plural(s.live_ptys, "open terminal"));
         facts.push(if s.connections.is_empty() {
             "no computer connected".into()
         } else {
@@ -234,12 +234,9 @@ pub(super) fn session_host_line(answer: Result<Box<RawValue>, ApiError>) -> Repl
         facts,
         restart_pending: s.restart_pending,
         confirm: if live == 0 {
-            "No terminal is live, so restarting the session host ends nothing.".into()
+            "No terminal is open, so nothing is lost.".into()
         } else {
-            format!(
-                "Restarting the session host ends {}.",
-                plural(live, "live terminal")
-            )
+            format!("Restarting closes {}.", plural(live, "open terminal"))
         },
         error: s.error,
     })

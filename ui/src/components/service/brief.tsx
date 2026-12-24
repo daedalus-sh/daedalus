@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { Owner, Run, ServiceCopies } from '../../host/controller/generated'
+import { called } from '../../lib/called'
 import { bytes, ms } from '../../lib/format'
 import { whatOf, whenOf } from '../../lib/home'
 import { groupLogs, LEVELS } from '../../lib/log-format'
@@ -110,7 +111,7 @@ function Changed({
                 <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
               )}
               {versions.length > 1 && (
-                <span className="truncate text-muted-foreground">{r.container}</span>
+                <span className="truncate text-muted-foreground">{called(r.container)}</span>
               )}
             </span>
             <span className="flex-none text-muted-foreground tabular-nums">

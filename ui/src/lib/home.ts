@@ -7,6 +7,7 @@ import type {
   Waiting,
   WaitingKind,
 } from '../host/controller/generated'
+import { called } from './called'
 import type { ModuleManifest } from './modules/manifest'
 import { allPages, type Page, type PlaceId, placeOf, servicesOf } from './places'
 
@@ -104,15 +105,15 @@ export function serviceNamed(
   modules: readonly ModuleManifest[],
 ): string {
   const { name, owner } = about
-  if (owner?.kind !== 'module') return owner?.name ?? name
+  if (owner?.kind !== 'module') return owner?.name ?? called(name)
   const its = servicesOf(modules).filter((s) => s.module === owner.id)
-  return (its.find((s) => s.id === name) ?? its[0])?.name ?? owner.name
+  return (its.find((s) => s.id === name) ?? its[0])?.name ?? called(owner.id)
 }
 
 const named = (e: Happened, modules: readonly ModuleManifest[]): string => {
   const [first, ...rest] = e.about
   if (first === undefined) return e.kind === 'settings' ? 'Settings' : 'Server'
-  const name = serviceNamed(first, modules)
+  const name = e.kind === 'computer' ? first.name : serviceNamed(first, modules)
   return rest.length === 0 ? name : `${name} and ${String(rest.length)} more`
 }
 const VERSION = /^v?\d+\.\d/

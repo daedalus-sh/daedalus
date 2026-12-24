@@ -10,6 +10,7 @@ import {
 } from '@daedalus/ui/components/service-head'
 import { EMPTY } from '@daedalus/ui/components/tokens'
 import { BarList, Dot, Facts, Section } from '@daedalus/ui/components/viz'
+import { called } from '@daedalus/ui/lib/called'
 import { bytes, compact, DASH, ms, num } from '@daedalus/ui/lib/format'
 import type { MonitoringData } from '@daedalus/ui/modules/monitoring/data'
 
@@ -70,12 +71,16 @@ export default function LogsView({ data: d }: { data: Logs }) {
             <div className={TWO}>
               <Section title="Who writes most, 24 hours">
                 <BarList
-                  items={d.byStack.map((x) => ({ ...x, display: compact(x.value) }))}
+                  items={d.byStack.map((x) => ({
+                    ...x,
+                    label: called(x.label),
+                    display: compact(x.value),
+                  }))}
                   empty="Nothing was written"
                 />
                 <p className="explain">
-                  Each line belongs to the service that wrote it. What was started by hand is
-                  together under adhoc.
+                  Each line belongs to the service that wrote it. What was started by hand is one
+                  line for all.
                   {(d.unregistered ?? 0) > 0 &&
                     ` ${num(d.unregistered)} lines came from something with no service.`}
                 </p>
@@ -84,7 +89,7 @@ export default function LogsView({ data: d }: { data: Logs }) {
                 <BarList
                   items={d.noisiest.map((x) => ({
                     ...x,
-                    label: x.label === 'host units' ? 'The system' : x.label,
+                    label: called(x.label),
                     display: num(x.value),
                   }))}
                   empty="No errors"

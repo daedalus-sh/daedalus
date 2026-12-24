@@ -13,6 +13,7 @@ describe('called', () => {
       ['mcp-seerr', 'Seerr for Claude'],
       ['jellyfin-logs', 'Lines of Jellyfin'],
       ['daedalus-apply@404da1.service', 'Apply'],
+      ['nextcloud-ffmpeg', 'Nextcloud, video'],
       ['angry_jennings', 'Started by hand (angry_jennings)'],
       ['claude-session-01d9721c-c869-5c40-88c0-1', 'Claude session 01d9721c'],
     ] as const)
