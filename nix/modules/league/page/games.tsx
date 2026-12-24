@@ -119,14 +119,21 @@ export function GamesBoard({
 }) {
   const [open, setOpen] = useState<GameDetail | null>(null)
   const [loading, setLoading] = useState<number | null>(null)
+  const [gone, setGone] = useState<number | null>(null)
   const toggle = async (id: number) => {
     if (open?.gameId === id) {
       setOpen(null)
       return
     }
+    if (loading === id) return
     setLoading(id)
+    setGone(null)
     try {
-      setOpen((await fetchLeagueGameFn({ data: { gameId: id } })) as GameDetail | null)
+      const game = (await fetchLeagueGameFn({ data: { gameId: id } })) as GameDetail | null
+      setOpen(game)
+      if (game === null) setGone(id)
+    } catch {
+      setGone(id)
     } finally {
       setLoading(null)
     }
@@ -236,6 +243,13 @@ export function GamesBoard({
                       />
                     </td>
                   </tr>
+                  {gone === g.gameId && (
+                    <tr>
+                      <td colSpan={7} className="pb-3 text-muted-foreground text-ui" role="status">
+                        This game could not be read now.
+                      </td>
+                    </tr>
+                  )}
                   {isOpen && open !== null && (
                     <tr>
                       <td colSpan={7} className="pt-1 pb-5">

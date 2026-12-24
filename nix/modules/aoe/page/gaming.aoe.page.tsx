@@ -124,12 +124,25 @@ const FIRST = 10
 function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string | null }) {
   const [open, setOpen] = useState<AoeGame | null>(null)
   const [all, setAll] = useState(false)
+  const [loading, setLoading] = useState<string | null>(null)
+  const [gone, setGone] = useState<string | null>(null)
   const toggle = async (key: string) => {
     if (open?.key === key) {
       setOpen(null)
       return
     }
-    setOpen(await fetchAoeGameFn({ data: { key } }))
+    if (loading === key) return
+    setLoading(key)
+    setGone(null)
+    try {
+      const game = await fetchAoeGameFn({ data: { key } })
+      setOpen(game)
+      if (game === null) setGone(key)
+    } catch {
+      setGone(key)
+    } finally {
+      setLoading(null)
+    }
   }
   return (
     <Board title="Games" span={12} aside={`${String(games.length)} kept`}>
@@ -181,9 +194,20 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
                     </td>
                     <td className={cn(NUM_CELL, WIDE)}>{compact(g.ops)}</td>
                     <td className="text-right">
-                      <RowOpens open={isOpen} label={`The game on ${s.map ?? 'an unknown map'}`} />
+                      <RowOpens
+                        open={isOpen}
+                        busy={loading === g.key}
+                        label={`The game on ${s.map ?? 'an unknown map'}`}
+                      />
                     </td>
                   </tr>
+                  {gone === g.key && (
+                    <tr>
+                      <td colSpan={5} className="pb-3 text-muted-foreground text-ui" role="status">
+                        This game could not be read now.
+                      </td>
+                    </tr>
+                  )}
                   {isOpen && (
                     <tr>
                       <td colSpan={5} className="px-0 py-4">
@@ -226,33 +250,34 @@ function ReaderBoard({
   return (
     <Board title="Readers" span={12} aside={`${bytes(total)} kept`}>
       {machines.map((m) => (
-        <Facts
-          key={m.id}
-          list
-          rows={[
-            { k: 'Computer', v: m.name },
-            {
-              k: 'Recordings folder',
-              v:
-                m.dirs.length > 0 ? (
-                  <span className="flex min-w-0 flex-col gap-1">
-                    {m.dirs.map((d) => (
-                      <span key={d} className={MONO}>
-                        {d}
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">
-                    None found under {m.looked.join(', ') || 'any known folder'}
-                  </span>
-                ),
-            },
-            { k: 'Recordings there', v: m.recordings },
-            ...(m.error === null ? [] : [{ k: 'Error', v: m.error }]),
-            ...(m.dropped === 0 ? [] : [{ k: 'Frames dropped', v: m.dropped }]),
-          ]}
-        />
+        <section key={m.id} className="mb-5 last-of-type:mb-0">
+          <h3 className="m-0 mb-2.5 font-semibold text-body">{m.name}</h3>
+          <Facts
+            list
+            rows={[
+              {
+                k: 'Recordings folder',
+                v:
+                  m.dirs.length > 0 ? (
+                    <span className="flex min-w-0 flex-col gap-1">
+                      {m.dirs.map((d) => (
+                        <span key={d} className={`${MONO} text-balance`}>
+                          {d}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      None found under {m.looked.join(', ') || 'any known folder'}
+                    </span>
+                  ),
+              },
+              { k: 'Recordings there', v: m.recordings },
+              ...(m.error === null ? [] : [{ k: 'Error', v: m.error }]),
+              ...(m.dropped === 0 ? [] : [{ k: 'Frames dropped', v: m.dropped }]),
+            ]}
+          />
+        </section>
       ))}
       <p className={FOOT}>
         The game writes one recording per game into its savegame folder; the agent finds that folder

@@ -124,6 +124,7 @@ function Series({ g }: { g: GameDetail }) {
       (theirs === undefined ? 0 : (p.teams[theirs]?.itemGold ?? 0)),
   )
   const finalLead = lead.at(-1) ?? 0
+  const said = (v: number, i: number) => `${duration(Math.floor(series[i]?.t ?? 0))}: ${num(v)}`
   return (
     <div className="flex flex-col gap-1">
       <Measures
@@ -145,6 +146,7 @@ function Series({ g }: { g: GameDetail }) {
             values={series.map((p) => (ours === undefined ? 0 : (p.teams[ours]?.itemGold ?? 0)))}
             tone="ok"
             height={70}
+            say={said}
           />
         </div>
         <div>
@@ -155,15 +157,16 @@ function Series({ g }: { g: GameDetail }) {
             )}
             tone="warn"
             height={70}
+            say={said}
           />
         </div>
         <div>
           <p className={SUB}>Your CS</p>
-          <Trend values={series.map((p) => p.me.cs ?? 0)} tone="accent" height={70} />
+          <Trend values={series.map((p) => p.me.cs ?? 0)} tone="accent" height={70} say={said} />
         </div>
         <div>
           <p className={SUB}>Your unspent gold</p>
-          <Trend values={series.map((p) => p.me.gold ?? 0)} height={70} />
+          <Trend values={series.map((p) => p.me.gold ?? 0)} height={70} say={said} />
         </div>
       </div>
     </div>
