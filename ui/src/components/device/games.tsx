@@ -20,7 +20,7 @@ export function Games({ v }: { v: View }) {
           return (
             <li
               key={id}
-              className="flex min-h-13 items-center gap-3.5 border-border border-t py-2 first:border-t-0"
+              className="flex items-center gap-3.5 border-border border-t py-2.5 first:border-t-0 first:pt-0 last:pb-0"
             >
               <Face src={gameIcon(id)} />
               <span className="flex min-w-0 flex-1 flex-col">

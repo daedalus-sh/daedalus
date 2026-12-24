@@ -19,6 +19,8 @@ const FLUSH = cn(
   '[&>dl:first-child>div:first-child]:min-h-0 [&>dl:first-child>div:first-child]:pt-0 [&>dl:first-child>div:first-child:not(:last-child)]:pb-3',
   '[&>dl:last-child>div:last-child]:min-h-0 [&>dl:last-child>div:last-child]:pb-0',
   '[&>[data-levels]:first-child>li:first-child>div]:min-h-0 [&>[data-levels]:first-child>li:first-child>div]:pt-0 [&>[data-levels]:first-child>li:first-child>div]:pb-3',
+  // On their baseline WebKit gives bars more height than they take, so they stand 2px down instead.
+  '@min-[48rem]/page:[&:has(>[data-levels]:first-child)]:self-start @min-[48rem]/page:[&:has(>[data-levels]:first-child)]:pt-0.5',
   // Two lists of facts read as one.
   '[&>[data-levels]+dl]:-mt-4 [&>[data-levels]+dl]:border-t [&>[data-levels]+dl]:border-border',
 )
