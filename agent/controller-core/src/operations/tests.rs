@@ -82,7 +82,7 @@ fn what_asks_first() {
         ]
     );
     let of = |m| all().filter(|a| a.mode == m).count();
-    assert_eq!((of(Mode::Read), of(Mode::Write)), (114, 68));
+    assert_eq!((of(Mode::Read), of(Mode::Write)), (114, 69));
 }
 
 #[test]
