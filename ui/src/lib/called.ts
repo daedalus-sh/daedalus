@@ -61,6 +61,7 @@ const SAID: Record<string, string> = {
 const OWN = new Map(SERVICES.map((s) => [s.id, s.name]))
 
 const RULES: [RegExp, (what: string) => string][] = [
+  [/^(.+)-fence-check$/, (w) => `${w.replace(/ for Claude$/, '')}, fence check`],
   [/^app-db-(.+)-bootstrap$/, (w) => `Database of ${w}`],
   [/^app-(.+)-deploy$/, (w) => `New versions of ${w}`],
   [/^app-(.+)-secrets-bootstrap$/, (w) => `First key of ${w}`],

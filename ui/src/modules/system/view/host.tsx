@@ -5,8 +5,9 @@ import { LogBoard } from '../../../components/logs'
 import { PageState } from '../../../components/parts'
 import { useAddress } from '../../../components/server/addresses'
 import { useBroke } from '../../../components/server/reads'
+import { RunsLine } from '../../../components/server/running'
 import { MONO } from '../../../components/tokens'
-import { BarList, Chip, Dot, Facts, Section } from '../../../components/viz'
+import { BarList, Chip, Facts, Section } from '../../../components/viz'
 import { called } from '../../../lib/called'
 import { bytes, DASH, duration, num, pct } from '../../../lib/format'
 import type { Tone } from '../../../lib/tone'
@@ -41,14 +42,7 @@ export function HostView({ d }: { d: Host }) {
   return (
     <>
       <PageState>
-        <span className="inline-flex items-center gap-2">
-          <Dot state={failed || d.containers.down.length > 0 ? 'bad' : 'ok'} />
-          {`${num(d.containers.total)} running, ${
-            failed
-              ? `${num(Math.max(d.failedUnitsList.length, d.failedUnits ?? 0))} failed`
-              : 'none failed'
-          }`}
-        </span>
+        <RunsLine />
       </PageState>
       <div className="flex flex-col gap-11">
         {(failed || d.containers.down.length > 0) && <Failed d={d} />}
