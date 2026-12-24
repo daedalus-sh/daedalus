@@ -162,7 +162,8 @@ impl Store {
 
     /// Change the source `id` with `change`, read and written in one step:
     /// the sync and a press never write over each other. `keyed` is when a
-    /// key was given with it. False when there is none, or it is leaving.
+    /// key was given with it. What the last sync said is of what it was, so it
+    /// goes: LiteLLM has not followed this yet. False when there is none, or it is leaving.
     pub fn change_source(
         &mut self,
         id: &str,
@@ -190,7 +191,8 @@ impl Store {
         if source != held.source || keyed.is_some() {
             tx.execute(
                 "UPDATE sources SET name=?2, active=?3, every=?4, chosen=?5, models=?6,
-                   leaving=?7, keyed_at=coalesce(?8,keyed_at), actor=?9, updated_at=unixepoch()
+                   leaving=?7, keyed_at=coalesce(?8,keyed_at), actor=?9, updated_at=unixepoch(),
+                   problem=NULL, followed_at=NULL
                  WHERE id=?1",
                 params![
                     id,
@@ -299,8 +301,12 @@ mod tests {
         assert!(held.source.on && held.source.name == "Ours");
         assert_eq!((held.keyed_at, held.followed_at), (Some(7), Some(9)));
         assert_eq!(held.problem.as_deref(), Some("no key"));
+        s.change_source("openai", "op", None, |_| ()).unwrap();
+        assert_eq!(s.source("openai").unwrap().unwrap(), held, "no change");
         s.change_source("openai", "op", None, |x| x.leaving = true)
             .unwrap();
+        let held = s.source("openai").unwrap().unwrap();
+        assert_eq!((held.problem, held.followed_at), (None, None));
         assert!(!s
             .change_source("openai", "op", None, |x| x.on = true)
             .unwrap());

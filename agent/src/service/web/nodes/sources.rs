@@ -11,25 +11,32 @@ use super::gateway::{with_store, Http};
 use crate::controller::decisions::exec::gateway as slot;
 use crate::service::web::machine_writes::GRANT;
 use crate::service::web::operations::{input, output, Context, OpError, Reply};
-use daedalus_controller_core::litellm::{
-    outside::{
-        asked, credential, slug, tidy, trial, Chosen, Kind, Offered, Outside as _, Source, MOST,
-    },
-    Gateway as _,
+use daedalus_controller_core::litellm::outside::{
+    asked, credential, slug, tidy, trial, Chosen, Kind, Offered, Outside as _, Source, MOST,
 };
 use daedalus_queries::sources::{self as reader, Answer, Ask, Key};
 use daedalus_store::{sources::Kept, Store};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read as _, Write as _};
-use std::{future::Future, pin::Pin, time::Duration};
+use std::{
+    future::Future,
+    pin::Pin,
+    time::{Duration, Instant},
+};
 
 type Entry<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
-/// How long a press waits for LiteLLM to follow. The sync goes on past it.
-const FOLLOW: Duration = Duration::from_secs(60);
+/// The page waits fifteen seconds for an answer (ui/src/lib/operation.ts), so
+/// a press waits for LiteLLM to follow until here; the sync goes on past it,
+/// and the list says when it is done.
+const PRESS: Duration = Duration::from_secs(12);
 /// The reader ends its two questions sooner (agent/edge/src/sources.rs).
-const ASK: Duration = Duration::from_secs(28);
+const ASK: Duration = Duration::from_secs(11);
+/// LiteLLM taking a key.
+const GIVE: Duration = Duration::from_secs(3);
+/// One of its models answering a short question.
+const TRY: Duration = Duration::from_secs(12);
 /// The list waits this long for whose keys use what.
 const KEYS: Duration = Duration::from_secs(4);
 /// What LiteLLM holds for an address that asks for no key: it needs a value.
@@ -380,15 +387,16 @@ async fn blocking(work: impl FnOnce() -> Result<Value, OpError> + Send + 'static
     output(&value)
 }
 
-/// One press at the desk; when it changed something, LiteLLM follows before
-/// it is answered.
+/// One press at the desk; when it changed something, LiteLLM is given a
+/// moment to follow before it is answered.
 async fn press<T: 'static>(
     act: impl FnOnce(&mut Desk) -> Said<T> + Send + 'static,
     value: impl FnOnce(T) -> Value + Send + 'static,
 ) -> Reply {
     let actor = actor()?;
+    let began = Instant::now();
     blocking(move || {
-        let mut gw = Http::from_env().ok_or(OpError::Unavailable)?;
+        let mut gw = Http::from_env().ok_or(OpError::Unavailable)?.within(GIVE);
         let done = with_store(|store| {
             let mut desk = Desk {
                 store,
@@ -401,7 +409,7 @@ async fn press<T: 'static>(
         })
         .map_err(|_| OpError::Failed)?;
         if done.is_ok() {
-            slot::sync_after(FOLLOW);
+            slot::sync_after(PRESS.saturating_sub(began.elapsed()));
         }
         Ok(said(done, value))
     })
@@ -513,13 +521,17 @@ pub(in crate::service::web) fn try_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
         let One { id } = input(v)?;
         blocking(move || {
-            let mut gw = Http::from_env().ok_or(OpError::Unavailable)?;
+            let gw = Http::from_env().ok_or(OpError::Unavailable)?;
             let held = with_store(|s| s.source(&id)).map_err(|_| OpError::Failed)?;
             let source = held.ok_or(OpError::Missing)?.source;
             let answer = match trial(&source) {
                 None => Err("It has no model that answers in words to try.".into()),
-                Some(model) => match gw.probe(&asked(&source, &model)) {
+                Some(model) => match gw.probe_within(&asked(&source, &model), TRY) {
                     Ok(()) => Ok(model),
+                    Err(why) if why.ends_with("gateway timed out") => Err(format!(
+                        "{model} did not answer in {} seconds.",
+                        TRY.as_secs()
+                    )),
                     Err(why) => Err(format!("{model} did not answer: {why}")),
                 },
             };

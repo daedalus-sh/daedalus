@@ -348,18 +348,7 @@ impl Gateway for Http {
     /// LiteLLM's own connection test: one small request of the route's mode,
     /// from the gateway, with nothing added to its table.
     fn probe(&mut self, route: &Value) -> Result<(), String> {
-        let asked = json!({
-            "mode": route["model_info"]["mode"],
-            "litellm_params": route["litellm_params"],
-        });
-        let gateway = Http::new(self.base.clone(), self.key.clone(), PROBE);
-        let answer = gateway.call("/health/test_connection", Some(&asked))?;
-        if answer["status"] == "success" {
-            return Ok(());
-        }
-        let why = answer.pointer("/result/error").and_then(Value::as_str);
-        let line = why.and_then(|w| w.lines().next()).unwrap_or("no answer");
-        Err(line.chars().take(200).collect())
+        self.probe_within(route, PROBE)
     }
     fn add(&mut self, route: &Value) -> Result<(), String> {
         self.call("/model/new", Some(route)).map(drop)
@@ -367,6 +356,28 @@ impl Gateway for Http {
     fn remove(&mut self, id: &str) -> Result<(), String> {
         self.call("/model/delete", Some(&json!({ "id": id })))
             .map(drop)
+    }
+}
+
+impl Http {
+    /// The probe, for someone who waits `most` for it.
+    pub(in crate::service::web) fn probe_within(
+        &self,
+        route: &Value,
+        most: Duration,
+    ) -> Result<(), String> {
+        let asked = json!({
+            "mode": route["model_info"]["mode"],
+            "litellm_params": route["litellm_params"],
+        });
+        let gateway = Http::new(self.base.clone(), self.key.clone(), most);
+        let answer = gateway.call("/health/test_connection", Some(&asked))?;
+        if answer["status"] == "success" {
+            return Ok(());
+        }
+        let why = answer.pointer("/result/error").and_then(Value::as_str);
+        let line = why.and_then(|w| w.lines().next()).unwrap_or("no answer");
+        Err(line.chars().take(200).collect())
     }
 }
 

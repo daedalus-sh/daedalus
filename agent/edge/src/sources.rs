@@ -18,9 +18,9 @@ use tokio::{
 
 pub(super) const SOCKET: &str = "/run/queries/sources.sock";
 /// One GET's time, all of it: a list of models is up to a megabyte.
-const TIME: Duration = Duration::from_secs(12);
-/// A question's two GETs.
-const BUDGET: Duration = Duration::from_secs(26);
+const TIME: Duration = Duration::from_secs(5);
+/// A question's two GETs: the page that asks waits fifteen seconds.
+const BUDGET: Duration = Duration::from_secs(10);
 
 struct Reader {
     peer: u32,

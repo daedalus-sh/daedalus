@@ -44,7 +44,7 @@ fn every_action_is_declared_once_and_well() {
     }
     assert_eq!(
         (all().count(), functions.len(), routes.len()),
-        (191, 171, 1)
+        (200, 180, 1)
     );
 }
 

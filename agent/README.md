@@ -941,6 +941,17 @@ Two differences are deliberate: a container no feed module names gets no
 notes (the app fell back to the image's source label), and a reader's
 cached answer is not served past a day.
 
+**Models from outside the house** (AI, "Add a source"): a service or an
+address is a record of the controller's (`store/src/sources.rs`), and the
+sync that writes the computers' models into LiteLLM writes its rows too
+(`controller-core/src/litellm/outside.rs`). Its key is kept by LiteLLM
+alone, as a credential named `daedalus-source-<id>`: it passes through the
+controller once and is never stored, logged or answered. It is proved
+before that by `daedalus-edge --sources-reader`, in a container of its own
+with no key and no file of the box. A row added in LiteLLM by hand for a
+service a source can be is taken over: its key is copied inside LiteLLM,
+the new rows are asked, and only then does the old one go.
+
 **Any number of inputs per tab.** A tab's route input and its log input
 (`daily/routes.rs`) are joined by the inputs of `daily/inputs.rs`, each its
 own id. The board leaves each named field at the value a failed read gives,
