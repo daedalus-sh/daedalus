@@ -35,12 +35,12 @@ export function ofTotal(used: number | null, total: number | null): string {
   return `${used === null ? DASH : bytes(used)} of ${total === null ? DASH : bytes(total)}`
 }
 
-/** Hours → "13h" | "41d" | "1.2y". */
+/** Hours → "13 h" | "41 days" | "1.2 years". */
 export function hours(h: number | null): string {
   if (h === null) return DASH
-  if (h < 48) return `${String(h)}h`
+  if (h < 48) return `${String(h)} h`
   const years = h / 24 / 365
-  return years >= 1 ? `${years.toFixed(1)}y` : `${String(Math.round(h / 24))}d`
+  return years >= 1 ? `${years.toFixed(1)} years` : `${String(Math.round(h / 24))} days`
 }
 
 /** "iOS" or "iPadOS", as Apple writes the system a light node runs. */

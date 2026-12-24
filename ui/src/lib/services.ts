@@ -66,7 +66,7 @@ export const SERVICES: readonly Service[] = [
   s('recyclarr', 'Recyclarr', 'Keeps the quality rules', 'media/wanted', 'recyclarr', {
     option: 'recyclarr',
   }),
-  s('prowlarr', 'Prowlarr', 'Where films and shows are looked for', 'media/indexer', 'tv', {
+  s('prowlarr', 'Prowlarr', 'Searches for films and shows', 'media/indexer', 'tv', {
     runs: ['prowlarr'],
     words: 'indexers flaresolverr torrents search',
   }),

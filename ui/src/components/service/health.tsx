@@ -15,6 +15,7 @@ import { NoRows } from '../home/rows'
 import { type Live, live } from '../live'
 import { useNow } from '../poll'
 import { type Day, Days, Dot, type DotState, FACT, Section, Trend } from '../viz'
+import { Count } from '../viz/stats'
 import { PartOf } from './parts'
 
 /** Everything that runs, and when each was copied: shared by all who ask. */
@@ -116,7 +117,7 @@ export function Health({
         <dl className="m-0">
           {copies !== null && (
             <Fact k="Last copy">
-              {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}
+              {copies.lastAt === null ? plain(copies.says) : <Ago at={copies.lastAt * 1000} />}
             </Fact>
           )}
           {runs !== null && runs.length > 0 && (
@@ -149,7 +150,7 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 /* ── a day of figures ─────────────────────────────────────────────────── */
 
 const few = (n: number) =>
-  n >= 10 || n === 0 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toFixed(2)
+  n >= 10 || n === 0 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n < 0.01 ? 'under 0.01' : n.toFixed(2)
 const CHARTS = [
   { key: 'answers', title: 'Answers in', say: (n: number) => `${few(n)} ms` },
   { key: 'requests', title: 'Requests', say: (n: number) => `${few(n)} a minute` },
@@ -181,7 +182,7 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
               </span>
             </h2>
             <span className="text-muted-foreground text-note tabular-nums">
-              Most: {c.say(Math.max(...c.line))}
+              Peak {c.say(Math.max(...c.line))}
             </span>
           </header>
           <Trend values={c.line} />
@@ -197,11 +198,26 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
 
 /* ── its copies, its parts ────────────────────────────────────────────── */
 
+/** Where a copy is, by its path, is in the row's tip. */
+const plain = (says: string) =>
+  says
+    .replace(/`/g, '')
+    .replace(/ in [\w-]+\/\S+/, '')
+    .replace(/\.$/, '')
+
 const KEEPS: Record<Place['what'], string> = {
   files: 'Its files',
   library: 'Its library',
   database: 'Its database',
   objects: 'Its uploads',
+}
+
+/** Two of a kind are told apart by their folder. */
+const keeps = (p: Place, all: readonly Place[]) => {
+  const folder = p.paths[0]?.split('/').at(-1)
+  return folder === undefined || all.filter((x) => x.what === p.what).length < 2
+    ? KEEPS[p.what]
+    : `${KEEPS[p.what]}, ${folder}`
 }
 
 function Copies({ places }: { places: readonly Place[] }) {
@@ -214,8 +230,8 @@ function Copies({ places }: { places: readonly Place[] }) {
             className={FACT}
             title={[...p.paths, p.dataset, p.mirror].filter((x) => x !== null).join('\n')}
           >
-            <dt>{KEEPS[p.what]}</dt>
-            <dd className="m-0 text-muted-foreground">{p.says}</dd>
+            <dt>{keeps(p, places)}</dt>
+            <dd className="m-0 text-muted-foreground">{plain(p.says)}</dd>
           </div>
         ))}
       </dl>
@@ -249,10 +265,8 @@ export function MadeOf({ runs }: { runs: readonly Run[] | null }) {
       id="everything"
       title={
         <>
-          Parts and logs{' '}
-          {runs !== null && (
-            <span className="font-normal text-muted-foreground">{String(runs.length)}</span>
-          )}
+          Parts and logs
+          {runs !== null && <Count n={runs.length} />}
         </>
       }
     >
@@ -279,10 +293,10 @@ function PartRow({ r }: { r: Run }) {
         {r.container ?? r.id.replace(/\.(service|timer)$/, '')}
       </span>
       <span className="flex-none text-muted-foreground text-ui">
-        {r.says === '' ? word : r.says}
+        {r.says === '' || r.container !== null ? word : plain(r.says)}
         {at !== null && (
           <span className="max-rail:hidden">
-            {', '}
+            {r.state === 'running' ? ', started ' : ', '}
             <Ago at={at * 1000} />
           </span>
         )}

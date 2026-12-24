@@ -242,18 +242,18 @@ export function ImageRow({
                   state column. */}
               {table === 'grouped' && r.kind === 'container' && !r.updatable && (
                 <Chip tone="muted" className="ml-2 flex-none">
-                  pinned
+                  Held
                 </Chip>
               )}
               {table === 'grouped' && queue?.queued === true && (
                 <Chip tone="ok" className="ml-2 flex-none">
-                  queued
+                  Queued
                 </Chip>
               )}
             </span>
             {/* Where the version columns step away, the versions are the
                 name's second line: nothing is dropped, it is moved. */}
-            <span className="ml-5 hidden min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0 text-note text-muted-foreground @max-[56rem]/table:flex @max-[40rem]/board:flex">
+            <span className="ml-6 hidden min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0 text-note text-muted-foreground @max-[56rem]/table:flex @max-[40rem]/board:flex">
               <MidTrunc text={runningText} className="font-mono" />
               {/* The arrow travels with the new version: when the pair does not
                   fit on one line the new one wraps whole to a line of its own. */}
@@ -265,7 +265,7 @@ export function ImageRow({
                   {available !== null ? (
                     <MidTrunc text={available} className="font-mono text-foreground" />
                   ) : (
-                    <span className="whitespace-nowrap">new digest</span>
+                    <span className="whitespace-nowrap">New build</span>
                   )}
                 </span>
               )}

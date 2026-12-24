@@ -74,7 +74,7 @@ export function ServiceHead({
   if (part === 'health')
     return (
       <In part="health">
-        <Section title="About" className="mt-11">
+        <Section title="About">
           {state !== undefined && <div>{state}</div>}
           <p className="m-0 max-w-[44rem] text-muted-foreground">{lede}</p>
         </Section>
@@ -82,12 +82,10 @@ export function ServiceHead({
     )
   if (part === 'changed')
     return (
-      <p className="m-0 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-state">
+      <p className="m-0 -mt-7 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-ui">
         <span className="tabular-nums [overflow-wrap:anywhere]">{version ?? DASH}</span>
         {verdict !== undefined && <VersionCompare verdict={verdict} rows={compare ?? []} />}
-        {versionNote !== undefined && (
-          <span className="text-muted-foreground text-ui">{versionNote}</span>
-        )}
+        {versionNote !== undefined && <span>{versionNote}</span>}
       </p>
     )
   if (folds)

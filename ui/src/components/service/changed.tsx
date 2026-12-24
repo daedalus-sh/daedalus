@@ -1,7 +1,7 @@
 import { ArrowDownToLine, RotateCw } from 'lucide-react'
 import type { Happened, Owner } from '../../host/controller/generated'
 import type { UpdateRow } from '../../lib/dashboard/update-rows'
-import { whatOf, whenOf } from '../../lib/home'
+import { whatOf, whenOf, whoSaid } from '../../lib/home'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { fetchActivity } from '../../server/runs'
 import { NoRows, Row, Rows } from '../home/rows'
@@ -9,6 +9,7 @@ import { ImageRow } from '../image-row'
 import { live } from '../live'
 import { useNow } from '../poll'
 import { TABLE } from '../table'
+import { EMPTY } from '../tokens'
 import { Section } from '../viz'
 
 /** The last two hundred things that happened: a service's own are picked from it. */
@@ -79,7 +80,7 @@ export function Past({
       {mine === undefined ? (
         <NoRows failed={failed} />
       ) : mine.length === 0 ? (
-        <p className="m-0 text-muted-foreground">Nothing lately.</p>
+        <p className={EMPTY}>Nothing lately.</p>
       ) : (
         <Rows label="What happened">
           {mine.map((e) => {
@@ -91,8 +92,11 @@ export function Past({
                   <Icon className="size-4 flex-none text-muted-foreground" aria-hidden="true" />
                 }
                 name={whatOf(e)}
-                what={[e.about.map((a) => a.name).join(', '), e.who?.name]
-                  .filter((x) => x !== undefined && x !== '')
+                what={[
+                  e.about.map((a) => a.name).join(', '),
+                  e.who === null ? '' : whoSaid(e.who.name),
+                ]
+                  .filter((x) => x !== '')
                   .join(', by ')}
                 {...(e.why === null ? {} : { more: e.why })}
                 value={whenOf(e.at, now)}

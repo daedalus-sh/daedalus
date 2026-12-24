@@ -13,9 +13,9 @@ import { NoRows } from '../home/rows'
 import { useLines } from '../log/read'
 import { useNow } from '../poll'
 import { serviceTo } from '../shell/open'
-import { Chip, Dot, type DotState, Spark } from '../viz'
+import { Chip, Dot, type DotState } from '../viz'
 import { owned, useLong, versionsOf } from './changed'
-import { DETAIL_ROW, Detail, DetailRow, Details } from './detail'
+import { DETAIL_ROW, Detail, DetailRow, Details, Reading } from './detail'
 import { type Asked, useHealth } from './health'
 
 /** The end of a service's first page: a few lines of each of its other pages, and the way to them. */
@@ -32,7 +32,7 @@ export function Brief({
   s: Service
   owner: Owner
   asked: Asked
-  state: { dot: DotState; says: string } | null
+  state: { dot: DotState; says: string } | null | undefined
   runs: readonly Run[] | null
   copies: ServiceCopies | null
   web: readonly ModuleWeb[]
@@ -40,7 +40,7 @@ export function Brief({
 }) {
   const logs = s.logs ?? runs?.find((r) => r.container !== null && r.logs !== null)?.logs ?? null
   return (
-    <div className="mt-11">
+    <div className="mt-11 [header+&]:mt-0 [header+div:empty+&]:mt-0">
       <Details>
         <Changed s={s} owner={owner} containers={asked.containers} updates={updates} />
         <How s={s} asked={asked} state={state} copies={copies} />
@@ -139,7 +139,7 @@ function How({
 }: {
   s: Service
   asked: Asked
-  state: { dot: DotState; says: string } | null
+  state: { dot: DotState; says: string } | null | undefined
   copies: ServiceCopies | null
 }) {
   const { value } = useHealth(asked)
@@ -148,7 +148,7 @@ function How({
   const memory = line('memory')
   return (
     <Detail title="Health" to={serviceTo(s.id, 'health')} all="All of it">
-      {state !== null && (
+      {state != null && (
         <DetailRow
           k={
             <span className="inline-flex items-center gap-2.5">
@@ -162,7 +162,11 @@ function How({
       )}
       {copies !== null && (
         <DetailRow k="Last copy">
-          {copies.lastAt === null ? copies.says : <Ago at={copies.lastAt * 1000} />}
+          {copies.lastAt === null ? (
+            <span title={copies.says}>Not copied</span>
+          ) : (
+            <Ago at={copies.lastAt * 1000} />
+          )}
         </DetailRow>
       )}
       {answers.length > 0 && (
@@ -178,15 +182,6 @@ function How({
     </Detail>
   )
 }
-
-const Reading = ({ line, children }: { line: number[]; children: string }) => (
-  <span className="inline-flex items-center gap-3">
-    <span className="flex self-center">
-      <Spark values={line} tone="muted" width={120} height={20} />
-    </span>
-    {children}
-  </span>
-)
 
 const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' })
 
