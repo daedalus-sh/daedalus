@@ -28,12 +28,7 @@
   options.fleet.sso = {
     issuerUrl = lib.mkOption {
       type = lib.types.str;
-      default =
-        if config.fleet.webApps ? pocket-id then
-          "https://${config.fleet.webApps.pocket-id.hostname}"
-        else
-          "";
-      defaultText = lib.literalExpression ''"https://''${fleet.webApps.pocket-id.hostname}"'';
+      default = "";
       description = "OIDC issuer URL of the box-wide identity provider; \"\" while none is switched on.";
     };
 

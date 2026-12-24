@@ -1,8 +1,8 @@
 # A module that is only its module.json: one container behind the platform's
-# proxy, or none of it. Reject other shapes before publishing.
-# The manifest becomes an entry in the plan (../plan/resolve.nix), and what
-# runs is built from the plan alone (../plan/nixos.nix). What the control
-# plane reads about the app comes from the manifest directly.
+# proxy, or none of it. The resolver (agent/plan) makes it an entry in the plan,
+# and refuses words that need code; what runs is built from the plan alone
+# (../plan/nixos.nix). What the control plane reads about the app comes from the
+# manifest directly.
 dir:
 {
   config,
@@ -10,7 +10,6 @@ dir:
   mkDotenvSecret,
   mkRootlessContainer,
   mkSecretRender,
-  pinnedImage,
   pkgs,
   ...
 }:
@@ -21,13 +20,8 @@ let
   inherit (config) fleet;
   cfg = fleet.modules.${id};
   runner = import ../plan/nixos.nix { inherit lib; };
-  # `<root>/<path>` under one of the machine's named data roots.
-  data =
-    path:
-    let
-      parts = lib.splitString "/" path;
-    in
-    lib.concatStringsSep "/" ([ fleet.data.${lib.head parts} ] ++ lib.tail parts);
+  # A resource's folder or commit, where the site chooses it.
+  options = lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources);
   types = {
     boolean = lib.types.bool;
     string = lib.types.str;
@@ -36,25 +30,16 @@ let
 in
 assert lib.assertMsg (
   !(m ? native)
-  && lib.all (
-    r:
-    !(r ? ports || r ? dependsOn || r ? externalRoots)
-    && m.components.${r.component} ? repository
-    && m.components.${r.component} ? pin
-  ) (lib.attrValues m.runs)
-  && !m.multiple
   && lib.all (r: !(r ? native) && (!(r ? option) || r ? repository || r.uid == 0)) (
     lib.attrValues m.resources
   )
-  && removeAttrs m.services [ "web" ] == { }
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
-  && m.parts == [ ]
   && !(m ? agent)
 ) "${id}: unsupported application shape";
 {
   options.fleet.modules.${id} =
-    lib.genAttrs (lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources)) (
+    lib.genAttrs options (
       option:
       let
         r = lib.findFirst (r: r.option or null == option) null (lib.attrValues m.resources);
@@ -92,43 +77,14 @@ assert lib.assertMsg (
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        fleet.planned.${id} = import ../plan/resolve.nix { inherit lib; } m {
-          image =
-            name:
-            let
-              component = m.components.${m.runs.${name}.component};
-            in
-            pinnedImage component.pin component.repository;
-          folder =
-            name:
-            let
-              r = m.resources.${name};
-            in
-            if r ? option then
-              cfg.${r.option}
-            else if r ? data then
-              data r.data
-            else
-              "${fleet.stateRoot}/${r.state or "${id}/${name}"}";
-          setting = name: cfg.${name};
-          commit = name: cfg.${m.resources.${name}.option};
-          service = other: fleet.moduleDefinitions.${other}.services.web;
-          fact =
-            name:
-            {
-              host = fleet.webApps.${id}.hostname;
-              boxName = config.networking.hostName;
-              timezone = config.time.timeZone;
-              issuer = fleet.sso.issuerUrl;
-              databaseHost = "pg";
-              mailHost = fleet.mail.smtpHost;
-              mailPort = toString fleet.mail.smtpPort;
-              mailSender = fleet.mail.sender;
-              mailMailbox = "${m.name} <${fleet.mail.sender}>";
-            }
-            .${name};
-          entered = name: builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops");
-          url = path: "https://${fleet.webApps.${id}.hostname}${lib.optionalString (path != "/") path}";
+        fleet.planned.${id} = {
+          settings = lib.genAttrs (lib.attrNames m.settings ++ options) (name: cfg.${name});
+          entered = lib.attrNames (
+            lib.filterAttrs (
+              name: s:
+              s.source == "entered" && builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops")
+            ) m.secrets
+          );
         };
         fleet.daedalus.metricInputs = lib.mapAttrs' (
           name: input: lib.nameValuePair input name

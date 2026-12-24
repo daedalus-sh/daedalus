@@ -228,6 +228,14 @@ in
     };
 
     site = {
+      labels = lib.mkOption {
+        internal = true;
+        readOnly = true;
+        type = lib.types.attrsOf lib.types.str;
+        default = lib.mapAttrs (_: w: w.label) (lib.filterAttrs (_: w: w.label or null != null) webAll);
+        description = "webApp name → the label the site chose for its hostname. A module that needs its hostname before `fleet.webApps` is known reads it here.";
+      };
+
       path = lib.mkOption {
         type = lib.types.str;
         default = "${cfg.config.repo}/site";

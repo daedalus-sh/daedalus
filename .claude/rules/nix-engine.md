@@ -18,7 +18,7 @@ stranger starts from, and the one `nix flake check` evaluates) and
 `nix/tests/` (that evaluation). `example-host/site/` is also the one sample of
 each site and registry document both halves of the app↔nix contract test.
 `flake.nix` exports it as ONE module, `nixosModules.default`, beside
-`templates.config`, `lib.path` and the two Rust binaries as
+`templates.config`, `lib.path` and the Rust binaries as
 `packages` (`nix/pkgs/`). Its MODULES take nothing from the flake's inputs — the host
 picks the nixpkgs they are evaluated against and imports sops-nix beside
 them; the inputs serve `nix fmt` and the checks only.
@@ -273,6 +273,12 @@ this tree has.)
   lock bump, units that carry such a path restart even when the commit
   only touched a README. Batch doc-only commits with a real change, or
   accept the restarts; don't be surprised by them.
+
+- **The plan is resolved while Nix evaluates.** `platform/runner/runner.nix` runs
+  `daedalus-plan` (`agent/plan`) on the site's choices and reads the answer, so
+  after a garbage collection the next evaluation compiles it first (about 15 s).
+  Nothing given to it may come from what the plan becomes, `fleet.webApps` first
+  of all: that is an infinite recursion.
 
 ## 7. Migrating a stack — `nix/modules/<id>`
 

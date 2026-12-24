@@ -42,7 +42,7 @@
 #   fleet.modules.pocket-id.exposeRemotely  reachable through the tunnel (default false)
 #   fleet.images.pocket-id                  the digest-pinned image
 #   fleet.sso.logoDir                       logos for the clients of the host's own stacks (optional)
-#   fleet.webApps.pocket-id.hostname        to publish under another label than `id` (optional)
+#   the site's label for pocket-id           to publish under another label than `id` (optional)
 # Requires the reverse proxy and the shared cluster (asserted).
 
 {
@@ -57,6 +57,10 @@
 
 let
   cfg = config.fleet.modules.pocket-id;
+
+  # `id` is the conventional label for a provider. From the site's label and
+  # not from `fleet.webApps`: the plan of every app that signs in reads it.
+  hostname = "${config.fleet.site.labels.pocket-id or "id"}.${config.fleet.baseDomain}";
 
   # Apps published off-LAN that log in here. If any exists the provider has
   # to be reachable the same way, or their login redirect dead-ends.
@@ -91,6 +95,10 @@ in
     lib.mkMerge [
       {
         assertions = [
+          {
+            assertion = config.fleet.webApps.pocket-id.hostname == hostname;
+            message = "fleet.modules.pocket-id: it answers at ${config.fleet.webApps.pocket-id.hostname}, and every app is told ${hostname}. Choose its name in the site (`label`), not in Nix.";
+          }
           # A consumer must never be listed as its own prerequisite, and the
           # IdP obviously can't wait for its own discovery endpoint.
           {
@@ -184,6 +192,8 @@ in
           '';
         };
 
+        fleet.sso.issuerUrl = "https://${hostname}";
+
         fleet.networkRuns.pocket-id.attachments = [
           "traefik"
           "app-db"
@@ -195,9 +205,7 @@ in
         fleet.appDatabases.pocket_id.consumers = [ "pocket-id" ];
 
         fleet.webApps.pocket-id = {
-          # `id` is the conventional label for a provider; a host that wants
-          # another defines `fleet.webApps.pocket-id.hostname` itself.
-          hostname = lib.mkDefault "id.${config.fleet.baseDomain}";
+          hostname = lib.mkDefault hostname;
           serviceName = "pocket-id";
           port = 1411;
           inherit (cfg) exposeRemotely;

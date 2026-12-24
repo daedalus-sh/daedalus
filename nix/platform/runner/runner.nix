@@ -1,7 +1,9 @@
-# The plans (what each machine runs, one document per machine: lib/plan,
-# lib/manifest/README.md) and this machine's runner, which carries its own
-# out. Every converted module adds its app to `planned` and NixOS builds it
-# from what `plans` gives back, never from the module.
+# The plans (what each machine runs, one document per machine) and this
+# machine's runner, which carries its own out. Every converted module adds what
+# the site chose for its app to `planned`; the resolver (agent/plan) turns that
+# and the manifests into the plan while Nix evaluates, so a plan is never older
+# than what it was made from. NixOS then builds each app from what `plans`
+# gives back, never from the module.
 {
   config,
   lib,
@@ -13,6 +15,51 @@ let
   # This machine is the only one that runs apps, and its runner is NixOS.
   machine = config.networking.hostName;
   runner = import ../../lib/plan/nixos.nix { inherit lib; };
+  inherit (config) fleet;
+  resolver = pkgs.callPackage ../../pkgs/daedalus-plan.nix { };
+  # What the resolver reads (agent/plan/src/resolve.rs, `Input`). Nothing here
+  # may come from what a plan becomes, `fleet.webApps` first of all.
+  input = {
+    inherit machine;
+    site = {
+      name = machine;
+      timezone = config.time.timeZone;
+      inherit (fleet)
+        baseDomain
+        stateRoot
+        data
+        images
+        ;
+      inherit (fleet.site) labels;
+      issuer = fleet.sso.issuerUrl;
+      databaseHost = "pg";
+      mail = {
+        host = fleet.mail.smtpHost;
+        port = fleet.mail.smtpPort;
+        inherit (fleet.mail) sender;
+      };
+    };
+    modules = builtins.intersectAttrs (lib.genAttrs (lib.concatMap (
+      id:
+      [ id ]
+      ++ lib.concatMap (r: lib.optional (r ? waitsFor) r.waitsFor.module) (
+        lib.attrValues fleet.moduleDefinitions.${id}.runs
+      )
+    ) (lib.attrNames fleet.planned)) (_: null)) fleet.moduleDefinitions;
+    apps = fleet.planned;
+  };
+  answer = lib.importJSON (
+    pkgs.runCommand "plan-${machine}.json" {
+      input = builtins.toJSON input;
+      passAsFile = [ "input" ];
+      preferLocalBuild = true;
+      allowSubstitutes = false;
+    } "${lib.getExe resolver} <$inputPath >$out"
+  );
+  plan =
+    answer.plan or (throw "There is no plan for ${machine}:\n${
+      lib.concatMapStrings (why: "- ${why}\n") answer.refused
+    }");
 in
 {
   options.fleet = {
@@ -20,18 +67,14 @@ in
       type = lib.types.attrsOf lib.types.raw;
       internal = true;
       default = { };
-      description = "Each app's resolved entry (lib/plan/resolve.nix).";
+      description = "What the site chose for each app: its settings, and which entered secrets it has.";
     };
     plans = lib.mkOption {
       type = lib.types.attrsOf lib.types.raw;
       internal = true;
       readOnly = true;
       description = "One document per machine, already accepted by its runner. Names of secrets, never values.";
-      default.${machine} = check runner {
-        version = 1;
-        inherit machine;
-        apps = config.fleet.planned;
-      };
+      default.${machine} = check runner plan;
     };
     runner.package = lib.mkOption {
       type = lib.types.package;
@@ -51,4 +94,16 @@ in
       };
     };
   };
+
+  config.assertions = lib.mapAttrsToList (
+    id: app:
+    let
+      planned = "${fleet.site.labels.${id} or app.route.host or id}.${fleet.baseDomain}";
+      inherit (fleet.webApps.${id}) hostname;
+    in
+    {
+      assertion = hostname == planned;
+      message = "${id} answers at ${hostname}, and the plan says ${planned}. Choose its name in the site (`label`), not in Nix.";
+    }
+  ) (lib.filterAttrs (_: app: app ? route) fleet.plans.${machine}.apps);
 }

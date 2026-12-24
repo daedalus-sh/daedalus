@@ -141,7 +141,10 @@ metrics page's to none; a `claude_unit` no other unit uses, and
 
 ## The crates
 
-Two, one workspace. `core/` (`daedalus-core`) is what a machine needs to
+One workspace. `plan/` (`daedalus-plan`) turns the manifests and the site's
+choices into a machine's plan, and holds the plan every runner reads; it is
+data in and data out, on any OS (nix/lib/manifest/README.md, "The plan").
+`core/` (`daedalus-core`) is what a machine needs to
 be a node and nothing of one OS's service — keys and configs are bytes in
 and bytes out there — and two crates build from it: this agent, which
 re-exports each module where its own code names it (`crate::link`,

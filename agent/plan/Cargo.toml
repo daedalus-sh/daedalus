@@ -13,6 +13,12 @@ publish = false
 name = "daedalus_plan"
 path = "src/lib.rs"
 
+[[bin]]
+name = "daedalus-plan"
+path = "src/main.rs"
+
+# Nix builds this crate alone, while it evaluates (nix/pkgs/daedalus-plan.nix):
+# every dependency added here is compiled then.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
