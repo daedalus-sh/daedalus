@@ -30,22 +30,22 @@
   --font-sans: "Geist Variable", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
-  --color-page: #08090a;
-  --color-raise-1: #0f1012;
-  --color-raise-2: #16171a;
-  --color-raise-3: #1c1d20;
-  --color-product: #151618; /* product cards: the record, the Vercel card */
+  --color-page: #f0ece7;
+  --color-raise-1: #f8f5f1;
+  --color-raise-2: #e8e3dd;
+  --color-raise-3: #dfd9d2;
+  --color-product: #fbf9f6; /* product cards: the record, the Vercel card */
 
-  --color-ink-1: #f5f6f7; /* 18.4:1 on page */
-  --color-ink-2: #c8cacf; /* 12.2:1 */
-  --color-ink-3: #9b9da4; /* 7.4:1 */
-  --color-ink-4: #808389; /* 5.2:1 on page, 4.7:1 on raise-2 */
+  --color-ink-1: #1a1a1c;
+  --color-ink-2: #38373a;
+  --color-ink-3: #55534f; /* 6.5:1 on page */
+  --color-ink-4: #66635e; /* 5:1 on page */
 
-  --color-edge-1: rgba(255, 255, 255, 0.06); /* dividers inside things */
-  --color-edge-2: rgba(255, 255, 255, 0.08); /* every card and frame border */
-  --color-edge-3: rgba(255, 255, 255, 0.12);
+  --color-edge-1: rgba(26, 26, 28, 0.08); /* dividers inside things */
+  --color-edge-2: rgba(26, 26, 28, 0.1); /* every card and frame border */
+  --color-edge-3: rgba(26, 26, 28, 0.16);
 
-  --color-ok: #4ea87a; /* THE status light, the only page accent */
+  --color-ok: #1f7a4d; /* THE status light, the only page accent */
   --color-accent: #e2795a; /* the logo mark only */
   --color-cream: #fbf3e4; /* Grandma's scanned card */
   --color-cream-icon: #fff6e6; /* the card inside the Pinch icon */
@@ -63,7 +63,7 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --d-1: 120ms;
   --d-2: 240ms;
 
@@ -76,7 +76,7 @@ html {
   font-family: var(--font-sans);
   /* a guard, not a layout tool: wide things scroll inside their own box */
   overflow-x: clip;
-  scrollbar-color: rgba(255, 255, 255, 0.18) var(--color-page);
+  scrollbar-color: rgba(26, 26, 28, 0.24) var(--color-page);
 }
 
 body {
@@ -128,7 +128,7 @@ body {
    * control the control radius, and a footer link a 4px corner held clear of its glyphs by its
    * padding. A link inside a sentence (.link) takes a tint instead. */
   :focus-visible {
-    outline: 2px solid rgba(245, 246, 247, 0.7);
+    outline: 2px solid rgba(26, 26, 28, 0.7);
     outline-offset: 2px;
   }
 }
@@ -139,10 +139,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Opaque, the tone 16% white makes on the page: a translucent wash doubles where two lines' bands
+/* Opaque, the tone 12% ink makes on the page: a translucent wash doubles where two lines' bands
  * overlap (the H1's 76px type on an 80px line) and shows as a lighter stripe. */
 ::selection {
-  background: #303032;
+  background: #d8d2ca;
   color: var(--color-ink-1);
 }
 
@@ -291,17 +291,17 @@ body {
     border-radius: 4px;
     color: var(--color-ink-1);
     text-decoration-line: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.3);
+    text-decoration-color: rgba(26, 26, 28, 0.3);
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
     transition: text-decoration-color var(--d-1) var(--ease-ui);
   }
   .link:hover {
-    text-decoration-color: rgba(255, 255, 255, 0.6);
+    text-decoration-color: rgba(26, 26, 28, 0.6);
   }
   .link:focus-visible {
     outline: 2px solid transparent;
-    background: rgba(245, 246, 247, 0.14);
+    background: rgba(26, 26, 28, 0.12);
     text-decoration-color: var(--color-ink-1);
   }
 
@@ -361,9 +361,9 @@ body {
     background: var(--color-raise-2);
     border: 1px solid var(--color-edge-3);
     box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.7),
-      0 24px 48px -12px rgba(0, 0, 0, 0.72),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      0 0 0 1px rgba(26, 26, 28, 0.1),
+      0 24px 48px -12px rgba(58, 48, 32, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
   }
 
   /* ---------------------------------------------------------------- *
@@ -409,12 +409,12 @@ body {
     inset: -6px 0;
   }
   .btn-secondary {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(26, 26, 28, 0.06);
     color: var(--color-ink-1);
     box-shadow: inset 0 0 0 1px var(--color-edge-2);
   }
   .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgba(26, 26, 28, 0.1);
   }
 
 
@@ -432,7 +432,7 @@ body {
     /* 86%, not 72: with the blur this is a frosted bar, and where a browser blurs less than the
      * spec says (small text in a picture under it) at most one line in seven still shows through,
      * so the bar reads as the bar and never as a window onto what is passing under it */
-    background: rgba(8, 9, 10, 0.86);
+    background: rgba(240, 236, 231, 0.88);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
     backdrop-filter: saturate(180%) blur(20px);
     box-shadow: 0 1px 0 var(--color-edge-2);
@@ -602,7 +602,7 @@ body {
     background: var(--color-raise-2);
     box-shadow:
       inset 0 0 0 1px var(--color-edge-2),
-      0 0 0 1px rgba(0, 0, 0, 0.6);
+      0 0 0 1px rgba(26, 26, 28, 0.1);
     font: 400 13px/20px var(--font-sans);
     color: var(--color-ink-1);
   }
@@ -627,7 +627,7 @@ body {
 }
 
 /* ---------------------------------------------------------------- *
- * The integrations wall (components/universe): glass tiles on the dark page, still. A grid of
+ * The integrations wall (components/universe): glass tiles on the page, still. A grid of
  * fixed columns centred on the page's axis; the count steps with the width and is chosen against
  * the number of tiles, so the last row is most of a row, never one or two tiles on their own.
  * ---------------------------------------------------------------- */
@@ -709,7 +709,7 @@ body {
     outline: none;
   }
   .uv-t:focus-visible .uv-glass {
-    outline: 2px solid rgba(245, 246, 247, 0.7);
+    outline: 2px solid rgba(26, 26, 28, 0.7);
     outline-offset: 2px;
   }
   /* The column counts are custom properties so the wall can choose them from its own length:

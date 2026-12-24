@@ -125,7 +125,7 @@ addEventListener("resize", () => {
 
 /* ---- who is drawing ---- */
 const news = (s) => { $("news").textContent = s; };
-const dot = (s) => `<i style="--c:var(--l${s})"></i>`;
+const dot = (s) => `<i style="--c:var(--l${s | 0})"></i>`;
 let seenEnd = 0;
 const beat = () => {
   crew.second();
@@ -143,7 +143,7 @@ $("who").addEventListener("click", (e) => { if (e.target.id === "redo") crew.aga
 /* ---- the door ---- */
 const X = `<button class="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button>`;
 const SPOT = { left: "M2.5 5.5h6v13h-6z", right: "M17.5 5.5h6v13h-6z", below: "M10 17.5h6v5h-6z" }, BIG = { left: "M11 7.5h12.5v9H11z", right: "M2.5 7.5H15v9H2.5z", below: "M4.5 3.5h17v11h-17z" };
-const spots = (p) => `<div class="spot" role="group" aria-label="Where ${html(p.name)} is">${["left", "right", "below"].map((s) => `<button data-id="${p.id}" data-side="${s}" aria-pressed="${p.side === s}" aria-label="${{ left: "On the left", right: "On the right", below: "In front" }[s]}"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="${BIG[s]}" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="${SPOT[s]}" fill="currentColor"/></svg></button>`).join("")}</div>`;
+const spots = (p) => `<div class="spot" role="group" aria-label="Where ${html(p.name)} is">${["left", "right", "below"].map((s) => `<button data-id="${html(p.id)}" data-side="${s}" aria-pressed="${p.side === s}" aria-label="${{ left: "On the left", right: "On the right", below: "In front" }[s]}"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="${BIG[s]}" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="${SPOT[s]}" fill="currentColor"/></svg></button>`).join("")}</div>`;
 let room = null, state = "shut", asking = false, tray;
 const base = location.origin + location.pathname;
 const door = async () => {

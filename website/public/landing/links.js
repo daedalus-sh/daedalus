@@ -1,6 +1,6 @@
 // How two machines meet. On one computer, two windows talk through the browser. Two computers talk
 // directly (WebRTC); a small meeting point passes the introductions and nothing else.
-export const MEET = "wss://meet.daedalus.toscanini.me";
+export const MEET = "wss://meet.toscanini.me";
 const ICE = { iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] };
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const code = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => LETTERS[b % LETTERS.length]).join("");
