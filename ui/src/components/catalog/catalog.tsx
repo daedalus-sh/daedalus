@@ -14,7 +14,7 @@ import { EntryTile } from './tile'
 import { lineOf, tileSays } from './words'
 
 const GRID =
-  'm-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[64rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[30rem]/page:grid-cols-1'
+  'm-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[80rem]/page:grid-cols-3 @max-[54rem]/page:grid-cols-2 @max-[34rem]/page:grid-cols-1'
 
 /** What can be added: an app you made, or something ready; and what is here already. */
 export function CatalogPage({

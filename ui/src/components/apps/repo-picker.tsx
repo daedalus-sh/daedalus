@@ -11,7 +11,7 @@ import { Input } from '../ui/input'
 import { RepoCells } from './repo-row'
 
 const ROW =
-  'relative isolate flex min-h-14 w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent p-0 py-2 text-left text-body text-foreground no-underline outline-none before:absolute before:-inset-x-3 before:inset-y-0 before:-z-10 before:rounded-[10px] before:bg-raised before:opacity-0 hover:no-underline group-aria-selected/opt:before:opacity-100'
+  'relative isolate flex min-h-14 w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent p-0 py-2 text-left text-body text-foreground no-underline outline-none before:absolute before:-inset-x-3 before:inset-y-0 before:-z-10 before:rounded-[10px] before:bg-raised before:opacity-0 hover:no-underline group-aria-selected/opt:before:opacity-100 [@media(hover:none)]:before:hidden'
 
 export function RepoPicker({
   repos,

@@ -246,7 +246,7 @@ export function AppsPage({
             ))}
           </Rows>
         ) : (
-          <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[64rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[30rem]/page:grid-cols-1 @max-[40rem]/page:gap-2">
+          <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[80rem]/page:grid-cols-3 @max-[54rem]/page:grid-cols-2 @max-[34rem]/page:grid-cols-1 @max-[40rem]/page:gap-2">
             {mine.map((e) => (
               <MiniTile
                 key={e.id}

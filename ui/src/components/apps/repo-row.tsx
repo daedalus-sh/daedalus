@@ -25,7 +25,7 @@ export function RepoCells({ repo, taken }: { repo: Repo; taken: boolean }) {
             .join(', ')}
         </span>
       </span>
-      <span className="flex-none whitespace-nowrap text-muted-foreground text-ui">
+      <span className="flex-none whitespace-nowrap text-muted-foreground text-ui first-letter:uppercase">
         {taken ? (
           'Here already'
         ) : repo.pushedAt ? (

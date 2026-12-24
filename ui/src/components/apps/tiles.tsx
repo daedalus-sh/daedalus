@@ -78,7 +78,7 @@ export function PictureTile({
             />
           )}
         </span>
-        <span className="flex min-h-11 min-w-0 items-center gap-2.5 pt-1">
+        <span className="flex min-h-11 min-w-0 items-center gap-2.5 pt-1 max-rail:gap-2">
           {face(24)}
           {/* The word goes under a name it leaves no room for. */}
           <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2.5">
