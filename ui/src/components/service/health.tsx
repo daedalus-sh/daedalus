@@ -8,7 +8,7 @@ import type {
   ServiceCopies,
 } from '../../host/controller/generated'
 import { bytes } from '../../lib/format'
-import { dayOf } from '../../lib/home'
+import { dayOf, timeOf } from '../../lib/home'
 import { fetchCopies, fetchHealth, fetchRuns } from '../../server/runs'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
@@ -117,7 +117,11 @@ export function Health({
         <dl className="m-0">
           {copies !== null && (
             <Fact k="Last copy">
-              {copies.lastAt === null ? plain(copies.says) : <Ago at={copies.lastAt * 1000} />}
+              {copies.lastAt === null ? (
+                <span title={copies.says}>Not copied</span>
+              ) : (
+                <Ago at={copies.lastAt * 1000} />
+              )}
             </Fact>
           )}
           {runs !== null && runs.length > 0 && (
@@ -166,9 +170,11 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
       <div aria-hidden="true" className="h-[132px] rounded-xl bg-raised" />
     )
   const shown = CHARTS.flatMap((c) => {
-    const line = (value.hours[c.key] ?? []).filter((n) => n !== null)
-    return line.length > 1 ? [{ ...c, line }] : []
+    const all = value.hours[c.key] ?? []
+    const read = all.flatMap((n, i) => (n === null ? [] : [{ n, ago: 1 - i / (all.length - 1) }]))
+    return read.length > 1 ? [{ ...c, read, line: read.map((r) => r.n) }] : []
   })
+  const now = Date.now() / 1000
   if (shown.length === 0) return null
   return (
     <div className="grid grid-cols-2 gap-x-10 gap-y-9 @max-[40rem]/page:grid-cols-1">
@@ -185,7 +191,10 @@ function Charts({ value, failed }: { value: HealthDays | null; failed: boolean }
               Peak {c.say(Math.max(...c.line))}
             </span>
           </header>
-          <Trend values={c.line} />
+          <Trend
+            values={c.line}
+            say={(n, i) => `${timeOf(now - (c.read[i]?.ago ?? 0) * 86_400)}: ${c.say(n)}`}
+          />
           <p className="mt-1.5 mb-0 flex justify-between text-muted-foreground text-note">
             <span>24 hours ago</span>
             <span>Now</span>

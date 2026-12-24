@@ -185,7 +185,15 @@ function LibraryBoard({ f }: { f: JellyfinFacts }) {
       <Measures items={stats} />
       {library.growth.length > 1 && (
         <div className="mt-3">
-          <Trend values={library.growth} tone="muted" height={72} />
+          <Trend
+            values={library.growth}
+            tone="muted"
+            height={72}
+            say={(n, i) => {
+              const ago = Math.round((1 - i / (library.growth.length - 1)) * 30)
+              return `${ago === 0 ? 'Now' : ago === 1 ? 'Yesterday' : `${String(ago)} days ago`}: ${bytes(n)}`
+            }}
+          />
           <p className="mt-1.5 mb-0 flex justify-between text-muted-foreground text-note">
             <span>30 days ago</span>
             <span>On disk, now</span>
