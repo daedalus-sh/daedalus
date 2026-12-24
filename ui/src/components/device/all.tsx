@@ -76,7 +76,7 @@ export function Devices({
                   also: (
                     <Link
                       {...deviceTo(watch.id)}
-                      className="relative z-10 ml-4 truncate text-ui text-muted-foreground hover:text-foreground max-rail:flex max-rail:min-h-11 max-rail:items-center"
+                      className="relative z-10 ml-4 truncate text-ui text-muted-foreground hover:text-foreground max-rail:after:absolute max-rail:after:-inset-x-2 max-rail:after:-top-1 max-rail:after:h-11"
                     >
                       {watch.name}
                       {watch.facts.battery?.percent != null &&
@@ -210,7 +210,7 @@ function Tile({
       <Link
         {...to}
         data-row=""
-        className="truncate text-body font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl hover:no-underline"
+        className="line-clamp-2 text-body font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl hover:no-underline"
       >
         {name}
       </Link>

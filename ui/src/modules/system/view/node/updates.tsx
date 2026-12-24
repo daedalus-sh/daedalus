@@ -20,7 +20,12 @@ const Title = ({ title, link }: { title: string; link: string | null }) =>
     title
   ) : (
     <a href={link} target="_blank" rel="noreferrer" className="text-foreground">
-      {title} <OutIcon />
+      {title}
+      {/* Never alone on a line. */}
+      <span className="whitespace-nowrap">
+        {'\u2060\u00a0'}
+        <OutIcon />
+      </span>
     </a>
   )
 

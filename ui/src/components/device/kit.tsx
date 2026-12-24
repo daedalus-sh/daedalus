@@ -1,6 +1,6 @@
 import { Link, type NavigateOptions } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { ARM_MS, ArmedConfirm } from '../armed-confirm'
 import { Copy } from '../copy'
@@ -74,7 +74,9 @@ export function Lines({ rows }: { rows: LineRow[] }) {
           key={r.id ?? (typeof r.k === 'string' ? r.k : String(i))}
           className="flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-0.5 border-border border-b py-2 last:border-b-0"
         >
-          <dt className="min-w-0 flex-[1_1_8rem] text-body font-semibold wrap-anywhere">{r.k}</dt>
+          <dt className="min-w-0 flex-[1_1_5.25rem] text-balance text-body font-semibold wrap-anywhere">
+            {r.k}
+          </dt>
           <dd className="m-0 max-w-full min-w-0 text-body text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
             {r.code === undefined ? (
               r.v
@@ -123,7 +125,7 @@ export function OpenRow({
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="truncate text-body font-semibold">{name}</b>
           {sub !== undefined && (
-            <span className="truncate text-ui text-muted-foreground">{sub}</span>
+            <span className="text-ui text-muted-foreground wrap-anywhere rail:truncate">{sub}</span>
           )}
         </span>
         {side !== undefined && (
@@ -153,12 +155,23 @@ const CopyEdge = ({ text }: { text: string }) => (
   </span>
 )
 
+/** A path breaks after a slash, not inside a name. */
+const broken = (s: string): ReactNode =>
+  s.split(/(?<=[/\\])(?=.)/).map((part, i, all) => (
+    <Fragment key={all.slice(0, i + 1).join('')}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
+
 /** An identifier a person may want to copy. */
 export function Code({ children, copy = false }: { children: string | null; copy?: boolean }) {
   if (children === null || children === '') return <>Not known</>
   return (
     <span className="inline-flex max-w-full items-center gap-1">
-      <span className={cn(MONO, 'min-w-0 text-ui [overflow-wrap:anywhere]')}>{children}</span>
+      <span className={cn(MONO, 'min-w-0 text-ui [overflow-wrap:anywhere]')}>
+        {broken(children)}
+      </span>
       {copy && <CopyEdge text={children} />}
     </span>
   )
@@ -198,7 +211,7 @@ export function Setting({
   what?: ReactNode
   /** Said in its place, in the colour of a failure. */
   wrong?: ReactNode
-  /** The control is a field: it drops under the words where the page is narrow. */
+  /** The control is a field, or two: it drops under the words where the page is narrow. */
   wide?: boolean
   children?: ReactNode
   /** What the control opened, the width of the row. */
@@ -230,7 +243,7 @@ export function Setting({
           <div
             className={cn(
               'flex flex-none flex-wrap items-center justify-end gap-2',
-              wide && '@max-[36rem]/page:justify-start',
+              wide && '@max-[36rem]/page:justify-between',
             )}
           >
             {children}
@@ -283,6 +296,7 @@ export function Costly({
     >
       {!armed && (
         <Button
+          size="sm"
           variant="outline"
           disabled={busy}
           onClick={arm}

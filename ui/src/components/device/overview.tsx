@@ -103,7 +103,10 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
       title="Working now"
       place="device/overview#Working now"
       aside={
-        <Link {...to('work')} className="text-muted-foreground hover:text-foreground">
+        <Link
+          {...to('work')}
+          className="relative text-muted-foreground hover:text-foreground max-rail:after:absolute max-rail:after:-inset-x-2 max-rail:after:-inset-y-3.5"
+        >
           All of its work
         </Link>
       }

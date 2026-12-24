@@ -203,6 +203,7 @@ export function Link({ v: { d, here } }: { v: View }) {
           what="Sets up a private tunnel, on this computer only."
         >
           <Button
+            size="sm"
             variant="outline"
             disabled={here.busy || !here.c.mayChange}
             onClick={() => here.ask({ do: 'tunnel' })}
@@ -249,12 +250,12 @@ export function WhenWrong({ here }: { here: Here }) {
         <SaveReport end />
       </Setting>
       <Setting name="Log files" what="What Daedalus wrote, on this computer.">
-        <Button variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
+        <Button size="sm" variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
           Open
         </Button>
       </Setting>
       <Setting name="State" what="All its service says of itself, as text.">
-        <Button variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
+        <Button size="sm" variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
           Show
         </Button>
       </Setting>
@@ -295,7 +296,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
         />
       ) : (
         <Setting name="Uninstall" what="Daedalus and its settings leave this computer.">
-          <Button variant="outline" onClick={() => ask({ do: 'uninstall' })}>
+          <Button size="sm" variant="outline" onClick={() => ask({ do: 'uninstall' })}>
             How to
           </Button>
         </Setting>
@@ -323,6 +324,7 @@ export function EndAccess({ n }: { n: NodeRow }) {
       ) : (
         <Setting name="Its access has ended" what="Forget it, and it can ask to join again.">
           <Button
+            size="sm"
             variant="outline"
             disabled={busy}
             onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}

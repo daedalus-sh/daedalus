@@ -152,8 +152,11 @@ export function ProviderModels({
   if (!catalog.reachable) {
     return (
       <span className={ASIDE}>
-        It did not answer{catalog.error !== null ? ` (${catalog.error})` : ''}: the apps keep what
-        they had.
+        It did not answer
+        {catalog.error !== null
+          ? ` (${catalog.error.replace('this machine', 'this computer')})`
+          : ''}
+        : the apps keep what they had.
       </span>
     )
   }
@@ -233,6 +236,7 @@ export function GatewaySync() {
       }
     >
       <Button
+        size="sm"
         variant="outline"
         disabled={busy}
         onClick={() => run(() => runGatewaySyncFn(), { invalidate: false, onDone: setLast })}
@@ -282,7 +286,7 @@ export function BoxProvider() {
       wide
     >
       <Input
-        className="w-40 max-w-full"
+        className="w-40 max-w-full @max-[36rem]/page:w-auto @max-[36rem]/page:flex-1"
         value={alias}
         placeholder="whisper"
         disabled={busy || box === null}

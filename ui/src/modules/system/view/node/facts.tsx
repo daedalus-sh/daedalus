@@ -81,7 +81,7 @@ export function Named({
         </span>
       )}
       <span className="flex min-w-0 flex-col">
-        <b className="text-body font-semibold wrap-anywhere">{name}</b>
+        <b className="text-balance text-body font-semibold wrap-anywhere">{name}</b>
         {detail !== undefined && detail !== '' && (
           <span className="text-pretty text-ui text-muted-foreground">{detail}</span>
         )}

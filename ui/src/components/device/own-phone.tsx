@@ -83,6 +83,7 @@ export function OwnPhone({
         <Group title="Leave" place="device/settings#Leave">
           <Setting name="Unpair" what="This app forgets your server. It asks you first.">
             <Button
+              size="sm"
               variant="outline"
               className="text-danger-ink"
               onClick={() => void phone.unpair()}
@@ -154,6 +155,7 @@ function Home({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
       <Lines rows={rows} />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button
+          size="sm"
           variant="outline"
           aria-busy={busy}
           onClick={() => {
@@ -164,7 +166,7 @@ function Home({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
         >
           {busy ? 'Connecting…' : 'Connect again'}
         </Button>
-        <Button variant="outline" onClick={() => client.openWeb('/')}>
+        <Button size="sm" variant="outline" onClick={() => client.openWeb('/')}>
           Open in Safari
         </Button>
       </div>

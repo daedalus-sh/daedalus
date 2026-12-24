@@ -258,6 +258,7 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
     <Setting
       name="Jobs from GitHub"
       what={`Builds of your own repositories that ask for a Mac run here, as whoever is logged in. A stranger’s pull request never does.${ed.runners && release !== null ? ` GitHub’s runner ${release.replace(/^v/, '')}.` : ''}`}
+      wide
     >
       {ed.runners && (
         <Picker

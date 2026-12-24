@@ -1,5 +1,5 @@
 import { Ago } from '../../../../components/ago'
-import { Nothing } from '../../../../components/device/kit'
+import { Code, Nothing } from '../../../../components/device/kit'
 import { State } from '../../../../components/device/overview'
 import type { Browser } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
@@ -81,7 +81,7 @@ function One({ b, latest }: { b: Browser; latest: Latest | null }) {
                 ? 'For everyone'
                 : `Early (${b.channel})`,
           },
-          { k: 'Is in', v: b.path },
+          { k: 'Is in', v: <Code>{b.path}</Code> },
         ]}
       />
     </Subject>

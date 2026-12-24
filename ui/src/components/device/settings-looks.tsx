@@ -38,6 +38,7 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
     <Setting
       name={`Offer ${name}`}
       what="The port is where it answers on this computer."
+      wide
       below={
         offer && (
           <div className="mt-3">

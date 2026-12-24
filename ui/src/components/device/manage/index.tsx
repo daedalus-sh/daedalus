@@ -210,6 +210,7 @@ function Ended({ n }: { n: NodeRow }) {
       wrong={error ?? undefined}
     >
       <Button
+        size="sm"
         variant="outline"
         disabled={busy}
         onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}

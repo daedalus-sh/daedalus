@@ -178,7 +178,7 @@ function Claude({ v }: { v: View }) {
             <Lines rows={rows} />
             <div className="flex flex-wrap items-center gap-2">
               {env !== null && (
-                <Button asChild variant="outline">
+                <Button asChild size="sm" variant="outline">
                   <a
                     href={`https://claude.ai/code?environment=${env}`}
                     target="_blank"
@@ -201,6 +201,7 @@ function Claude({ v }: { v: View }) {
               ) : (
                 <>
                   <Button
+                    size="sm"
                     variant="outline"
                     disabled={here.busy}
                     onClick={() => here.ask({ do: 'update_claude' })}
@@ -208,13 +209,18 @@ function Claude({ v }: { v: View }) {
                     Update Claude
                   </Button>
                   <Button
+                    size="sm"
                     variant="outline"
                     disabled={here.busy}
                     onClick={() => here.ask({ do: 'restart_claude' })}
                   >
                     Restart
                   </Button>
-                  <Button variant="ghost" onClick={() => here.ask({ do: 'open_claude_log' })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => here.ask({ do: 'open_claude_log' })}
+                  >
                     Open its log
                   </Button>
                   <span className="text-ui text-muted-foreground">
