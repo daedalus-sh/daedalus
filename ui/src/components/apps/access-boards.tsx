@@ -233,7 +233,7 @@ export function GeoPanel({
         {map !== null && (
           <svg
             viewBox={map.viewBox}
-            className="block h-full w-full"
+            className="block h-full w-full select-none"
             role="img"
             aria-label={`Remote requests to ${hostname} by country`}
           >

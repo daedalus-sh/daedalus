@@ -33,8 +33,15 @@ function Page() {
     <>
       <PlaceHead
         page="/catalog"
-        aside={<Find label="Find something ready" value={q} onChange={setQ} />}
+        aside={
+          <span className="flex max-rail:hidden">
+            <Find label="Find something ready" value={q} onChange={setQ} />
+          </span>
+        }
       />
+      <div className="-mt-5 mb-11 hidden max-rail:flex">
+        <Find label="Find something ready" value={q} onChange={setQ} />
+      </div>
       <GuardedAwait
         resetKey="catalog"
         slot="modules"

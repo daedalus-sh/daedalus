@@ -17,16 +17,25 @@ export function RepoCells({ repo, taken }: { repo: Repo; taken: boolean }) {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           <b className="truncate font-semibold">{repo.name}</b>
-          {repo.archived && <Chip tone="warn">Archived</Chip>}
+          {repo.archived && <Chip>Archived</Chip>}
         </span>
         <span className="block truncate text-muted-foreground text-ui">
           {[repo.description, repo.language, repo.private ? 'private' : null]
             .filter((x) => x !== null && x !== '')
-            .join(' · ')}
+            .join(', ')}
         </span>
       </span>
       <span className="flex-none whitespace-nowrap text-muted-foreground text-ui">
-        {taken ? 'Here already' : repo.pushedAt ? when(repo.pushedAt) : 'Empty'}
+        {taken ? (
+          'Here already'
+        ) : repo.pushedAt ? (
+          <>
+            <span className="max-rail:hidden">Changed </span>
+            {when(repo.pushedAt)}
+          </>
+        ) : (
+          'Empty'
+        )}
       </span>
       <ChevronRightIcon aria-hidden="true" className="-ml-1 size-4 flex-none text-faint" />
     </>
@@ -35,6 +44,6 @@ export function RepoCells({ repo, taken }: { repo: Repo; taken: boolean }) {
 
 function when(iso: string): string {
   const days = Math.round((Date.now() - new Date(iso).getTime()) / 86_400_000)
-  if (days < 30) return `Changed ${daysAgo(days)}`
-  return `Changed ${new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+  if (days < 30) return daysAgo(days)
+  return new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
 }

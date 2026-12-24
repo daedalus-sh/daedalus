@@ -78,10 +78,13 @@ export function PictureTile({
             />
           )}
         </span>
-        <span className="flex h-11 min-w-0 items-center gap-2.5 pt-1">
+        <span className="flex min-h-11 min-w-0 items-center gap-2.5 pt-1">
           {face(24)}
-          <b className="min-w-0 flex-1 truncate font-semibold text-body">{name}</b>
-          {says !== null && <State says={says} />}
+          {/* The word goes under a name it leaves no room for. */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2.5">
+            <b className="max-w-full truncate font-semibold text-body">{name}</b>
+            {says !== null && <State says={says} />}
+          </span>
         </span>
       </Link>
       {href !== null && <Go href={href} name={name} className="absolute top-2 right-2" />}
