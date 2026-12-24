@@ -160,7 +160,7 @@ function Message({ msg }: { msg: MailMessage }) {
           className={cn(CELL_QUIET, 'hidden truncate @max-[44rem]/table:block')}
           title={msg.fromAddress}
         >
-          {from} · <LocalTime at={msg.date} opts={DAY_TIME} />
+          <LocalTime at={msg.date} opts={DAY_TIME} />, {from}
         </span>
       </span>
       <span className="flex items-center justify-end gap-1.5 text-muted-foreground">

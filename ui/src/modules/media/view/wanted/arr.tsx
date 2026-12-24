@@ -208,8 +208,8 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
    small and repeated, so a reader scanning for one is scanning one column. */
 const FEED_GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[8rem_minmax(0,1fr)_5.5rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_5.5rem]',
+  'grid-cols-[8rem_minmax(0,1fr)_6.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[38rem]/table:gap-x-4',
 )
 
 function LatelyTable({ f }: { f: ArrFacts }) {

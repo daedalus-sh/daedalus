@@ -157,8 +157,8 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
         </span>
         <p className={PHONE_SUB}>
           {[
-            i.protocol,
-            `${num(i.grabs)} grabs`,
+            i.protocol === '' ? null : i.protocol[0]?.toUpperCase() + i.protocol.slice(1),
+            `${num(i.grabs)} ${i.grabs === 1 ? 'grab' : 'grabs'}`,
             i.responseMs === null ? null : `${num(i.responseMs)} ms`,
             i.failedQueries > 0 ? `${num(i.failedQueries)} failed` : null,
           ]

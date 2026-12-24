@@ -30,8 +30,8 @@ import type { Data } from './media.wanted.data'
    to go. */
 const REQ_GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_5.5rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem]',
+  'grid-cols-[minmax(0,2fr)_6.5rem_4.5rem_minmax(0,1fr)_6.5rem]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto_6rem] @max-[38rem]/table:gap-x-3',
 )
 const WIDE = '@max-[38rem]/table:hidden'
 
