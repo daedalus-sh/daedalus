@@ -65,7 +65,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
         {/* Only when something is failing: a passing set of checks is the
             line under the head, not a board. */}
         {healthFailing(d.health, reachable) && (
-          <Board title="What it says is wrong" span={12}>
+          <Board title="What is wrong" span={12}>
             <HealthChecks checks={d.health} reachable={reachable} />
           </Board>
         )}
@@ -75,7 +75,7 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
           note={
             <>
               {num(d.counts.enabled)} on
-              {(d.counts.disabled ?? 0) > 0 && ` · ${num(d.counts.disabled)} off`}
+              {(d.counts.disabled ?? 0) > 0 && `, ${num(d.counts.disabled)} off`}
             </>
           }
           foot={
@@ -94,7 +94,9 @@ export function ProwlarrView({ d }: { d: Extract<MediaData, { tab: 'indexer' }> 
                 <span className="text-right">Queries</span>
                 <span className={cn(MID, 'text-right')}>Grabs</span>
                 <span className={cn(WIDE, 'text-right')}>Answers in</span>
-                <span className={cn(MID, 'text-right')}>Failed</span>
+                <span className={cn(MID, 'text-right')}>
+                  {d.indexers.some((i) => i.failedQueries > 0) && 'Failed'}
+                </span>
               </li>
             )}
             {d.indexers.length === 0 ? (
@@ -161,7 +163,7 @@ function IndexerRow({ i, max }: { i: Indexer; max: number }) {
             i.failedQueries > 0 ? `${num(i.failedQueries)} failed` : null,
           ]
             .filter((x) => x !== null)
-            .join(' · ')}
+            .join(', ')}
         </p>
       </div>
       <span className={cn(CELL_QUIET, WIDE)}>

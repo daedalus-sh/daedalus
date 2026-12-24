@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ago } from '../../../components/ago'
-import { SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
+import { SECTION_SPAN } from '../../../components/modules/parts'
 import {
   CELL_QUIET,
   TABLE,
@@ -9,7 +9,7 @@ import {
   TableMore,
 } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
-import { FOOT } from '../../../components/tokens'
+import { EMPTY, FOOT } from '../../../components/tokens'
 import { Chip } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
@@ -38,7 +38,7 @@ export function EventsTable({ events }: { events: BridgeEvent[] }) {
       className={SECTION_SPAN[12]}
     >
       {events.length === 0 ? (
-        <p className={TABLE_NONE}>Nothing has happened since Bridge started.</p>
+        <p className={EMPTY}>Nothing has happened since Bridge started.</p>
       ) : (
         <ul className={TABLE} aria-label="Bridge events">
           <li className={cn(EVENT_GRID, TABLE_HEAD)}>

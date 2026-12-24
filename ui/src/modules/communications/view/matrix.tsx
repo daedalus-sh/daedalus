@@ -261,11 +261,18 @@ function loginRows(l: BridgeLogin): Row[] {
   const st = stateOf(l.state)
   return [
     {
-      k: l.name === '' ? 'Account' : l.name,
-      v: st.tone === 'ok' ? st.label : <Chip tone={st.tone}>{st.label}</Chip>,
+      k: 'Account',
+      v: (
+        <>
+          {l.name !== '' && l.name}
+          {st.tone === 'ok' ? l.name === '' && st.label : <Chip tone={st.tone}>{st.label}</Chip>}
+        </>
+      ),
     },
-    ...(l.phone === '' ? [] : [{ k: 'Phone', v: <span className={MONO}>{l.phone}</span> }]),
-    ...(l.since === null ? [] : [{ k: 'Since', v: <Ago at={l.since * 1000} /> }]),
+    ...(l.phone === '' || l.phone === l.name
+      ? []
+      : [{ k: 'Phone', v: <span className={MONO}>{l.phone}</span> }]),
+    ...(l.since === null ? [] : [{ k: 'Connected', v: <Ago at={l.since * 1000} /> }]),
     ...(l.message === '' ? [] : [{ k: 'It says', v: l.message }]),
   ]
 }

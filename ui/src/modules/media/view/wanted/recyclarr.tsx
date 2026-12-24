@@ -5,7 +5,8 @@ import { Changelog } from '../../../../components/release-notes'
 import { compareOf, ServiceHead, SOURCE_NOTE, verdictOf } from '../../../../components/service-head'
 import { Board, BoardGrid, Chip, Measures } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
-import { DASH, num } from '../../../../lib/format'
+import { num } from '../../../../lib/format'
+import { dated } from '../../../../lib/home'
 import {
   CELL_NAME,
   CELL_QUIET,
@@ -29,6 +30,12 @@ const SYNC_GRID = cn(
   'grid-cols-[minmax(0,1fr)_12rem_9rem]',
   '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
+
+/** `sonarr-main` is the one Sonarr there is. */
+const named = (instance: string): string => {
+  const name = instance.replace(/-main$/, '')
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
 
 export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
   const recyclarr = d
@@ -71,7 +78,7 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
       <BoardGrid>
         <TableSection
           title="Last sync"
-          note={recyclarr.lastRun?.day ?? DASH}
+          note={recyclarr.lastRun === null ? undefined : dated(recyclarr.lastRun.day)}
           foot={
             <p className={FOOT}>
               The last run&rsquo;s numbers, not a total: a nightly job that changed two formats
@@ -98,7 +105,7 @@ export function RecyclarrPage({ d }: { d: Wanted['recyclarr'] }) {
               recyclarr.synced.map((s) => (
                 <li key={s.instance} className={cn(SYNC_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
-                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block')}>{s.instance}</span>
+                    <span className={cn(CELL_NAME, WRAP_PHONE, 'block')}>{named(s.instance)}</span>
                     <p className={PHONE_SUB}>{num(s.skipped)} already right</p>
                   </div>
                   {/* A change is the reading; nothing changed is the norm. */}

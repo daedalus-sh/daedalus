@@ -39,7 +39,7 @@ const UPNEXT_WHEN = 'whitespace-nowrap text-note'
    so the scanner sees them. */
 const EVENT_INK: Record<Wanted['sonarr']['history'][number]['tone'], string> = {
   ok: 'text-foreground',
-  warn: 'text-warning-ink',
+  warn: '',
   bad: 'text-danger-ink',
   muted: '',
 }
@@ -90,7 +90,7 @@ export function ArrPage({ d }: { d: Wanted['sonarr'] }) {
         {/* Its own health checks get a board only while one is failing; a
             passing set is the quiet line under the head. */}
         {healthFailing(d.health, reachable) && (
-          <Board title="What it says is wrong" span={12} aside="From its own checks">
+          <Board title="What is wrong" span={12} aside="From its own checks">
             <HealthChecks checks={d.health} reachable={reachable} />
           </Board>
         )}
@@ -196,12 +196,8 @@ function QueueTableSection({ f }: { f: ArrFacts }) {
           pct: q.pct,
           tone: q.issue !== null ? 'bad' : 'muted',
           active: q.issue === null && q.pct < 100,
-          detail: (
-            <>
-              {bytes(q.sizeBytes)}
-              {q.issue !== null && <span className="text-danger-ink"> · {q.issue}</span>}
-            </>
-          ),
+          issue: q.issue,
+          detail: bytes(q.sizeBytes),
         }))}
       />
     </TableSection>

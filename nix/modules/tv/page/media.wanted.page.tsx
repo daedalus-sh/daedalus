@@ -38,6 +38,15 @@ const BAZARR_NEIGHBOURS: readonly LogNeighbour[] = [
   },
 ]
 
+/** As they call themselves. */
+const NAMES: Record<string, string> = {
+  opensubtitlescom: 'OpenSubtitles',
+  subf2m: 'Subf2m',
+  subtitulamostv: 'SubtitulamosTV',
+  whisperai: 'Whisper, on this server',
+  yifysubtitles: 'YIFY Subtitles',
+}
+
 export function BazarrPage({ d }: { d: Data['bazarr'] }) {
   const throttled = d.providers.filter((p) => !p.ok)
 
@@ -91,9 +100,9 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
               d.providers.map((p) => (
                 <li key={p.name} className={cn(PROV_GRID, TABLE_ROW)}>
                   <div className="min-w-0">
-                    <span className={cn('block text-foreground', WRAP_PHONE)}>{p.name}</span>
+                    <span className={cn('block text-foreground', WRAP_PHONE)}>{NAMES[p.name] ?? p.name}</span>
                     {p.retry !== '-' && (
-                      <p className={cn(PHONE_SUB, 'text-warning-ink')}>retry {p.retry}</p>
+                      <p className={cn(PHONE_SUB, 'text-warning-ink')}>Asked again {p.retry}</p>
                     )}
                   </div>
                   {/* Answering is the norm: quiet. Throttled is the row to read. */}
@@ -143,7 +152,7 @@ export function BazarrPage({ d }: { d: Data['bazarr'] }) {
           span={8}
           aside={
             d.subgen === null ? (
-              <span className={NOTE}>github</span>
+              <span className={NOTE}>GitHub</span>
             ) : (
               <span className={NOTE}>
                 Subgen <span className={MONO}>{d.subgen}</span>

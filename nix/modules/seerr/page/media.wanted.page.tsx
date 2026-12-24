@@ -108,7 +108,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
                       {r.title}
                     </span>
                     <p className={PHONE_SUB}>
-                      {r.kind === 'tv' ? 'Show' : 'Film'} · {r.by}
+                      {r.kind === 'tv' ? 'Show' : 'Film'}, {r.by}
                     </p>
                   </div>
                   <RequestStatus status={r.status} tone={r.tone} />
@@ -168,7 +168,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
             d.selfBehind !== null && d.selfBehind > 0 ? (
               <span className={NOTE}>{num(d.selfBehind)} changes behind, it says</span>
             ) : (
-              <span className={NOTE}>github</span>
+              <span className={NOTE}>GitHub</span>
             )
           }
         />

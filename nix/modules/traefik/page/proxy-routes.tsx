@@ -97,7 +97,7 @@ export function Addresses({ d }: { d: ProxyData }) {
                   {r.disabled && <Chip tone="bad">Turned off</Chip>}
                 </span>
                 <span className={cn(CELL_SUB, 'hidden @max-[48rem]/table:block')}>
-                  {[r.remote ? 'Anyone' : 'At home', SIGN_IN[r.protection]].join(' · ')}
+                  {[r.remote ? 'Anyone' : 'At home', SIGN_IN[r.protection]].join(', ')}
                 </span>
               </span>
             </span>

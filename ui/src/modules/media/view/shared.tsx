@@ -79,7 +79,7 @@ export function HealthChecks({
             {c.url !== null && (
               <a href={c.url} target="_blank" rel="noreferrer">
                 {' '}
-                wiki <OutIcon />
+                What to do <OutIcon />
               </a>
             )}
           </span>
@@ -89,14 +89,16 @@ export function HealthChecks({
   )
 }
 
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** `IndexerLongTermStatusCheck`: words. */
-const plain = (source: string): string => {
-  const words = source
-    .replace(/Check$/, '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+const plain = (source: string): string =>
+  sentence(
+    source
+      .replace(/Check$/, '')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase(),
+  )
 
 /* Two columns rather than a paragraph per row: the source is the part you scan
    for (which subsystem), the message is the part you read once you have found
@@ -158,28 +160,23 @@ export const healthFailing = (checks: readonly unknown[], reachable: boolean) =>
 const HEALTH_LINE = '-mt-3 mb-6 ml-15 text-note text-muted-foreground max-[44rem]:ml-0'
 
 /* ── a table with a heading ────────────────────────────────────────────────
-   The house TableSection (components/table-section.tsx), with the two things
-   these pages add: the air a section keeps from the boards around it on the
-   board grid, and a `foot` slot so the prose under a table (FOOT folds behind
+   The house TableSection (components/table-section.tsx), with what
+   these pages add: a `foot` slot so the prose under a table (FOOT folds behind
    the title's ⓘ, CAPTION stays) is written beside its title rather than after
    a long table body. */
 
 export function TableSection({
   foot,
   children,
-  className,
   ...rest
 }: ComponentProps<typeof HouseTableSection> & { foot?: ReactNode }) {
   return (
-    <HouseTableSection {...rest} className={cn(SECTION_AIR, className)}>
+    <HouseTableSection {...rest}>
       {children}
       {foot}
     </HouseTableSection>
   )
 }
-
-/** Between a section and the boards around it: 24px, the grid gap included. */
-const SECTION_AIR = 'my-2 first:mt-0 last:mb-0'
 
 /* ── a queue ──────────────────────────────────────────────────────────────
    Something on its way — a torrent, an NZB, a book, an import — is the same
@@ -199,6 +196,8 @@ export type QueueRow = {
   pct: number | null
   tone: Tone
   active: boolean
+  /** Why it does not go on, under its name. */
+  issue?: string | null
   /** The figures on the right: a rate, a size, a time left, a state. */
   detail: ReactNode
 }
@@ -236,6 +235,11 @@ export function QueueTable({
               <p className={cn('m-0 truncate text-foreground', WRAP_PHONE)} title={r.name}>
                 {r.name}
               </p>
+              {r.issue != null && (
+                <p className="m-0 mt-0.5 text-danger-ink text-note [overflow-wrap:anywhere]">
+                  {sentence(r.issue)}
+                </p>
+              )}
               <p className={PHONE_SUB}>{r.detail}</p>
               <span className="mt-1.5 hidden @max-[38rem]/table:block">
                 <Progress pct={r.pct} tone={r.tone} active={r.active} />

@@ -1,10 +1,10 @@
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '@daedalus/ui/components/modules/parts'
+import { NUM_CELL, SECTION_SPAN } from '@daedalus/ui/components/modules/parts'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { compareOf, Open, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '@daedalus/ui/components/table'
 import { TableSection } from '@daedalus/ui/components/table-section'
-import { FOOT } from '@daedalus/ui/components/tokens'
+import { EMPTY, FOOT } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Measures, Parts } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
 import { bytes, num, pct } from '@daedalus/ui/lib/format'
@@ -77,7 +77,7 @@ export default function PhotosView({ data: d }: { data: Photos }) {
 
         <TableSection title="Who is backing up" className={SECTION_SPAN[12]}>
           {d.users.length === 0 ? (
-            <p className={TABLE_NONE}>The list could not be read.</p>
+            <p className={EMPTY}>The list could not be read.</p>
           ) : (
             <ul className={TABLE}>
               <li className={cn(USERS_GRID, TABLE_HEAD)}>

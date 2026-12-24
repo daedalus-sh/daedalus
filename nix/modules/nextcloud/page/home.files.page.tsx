@@ -89,7 +89,8 @@ export default function FilesView({ data: d }: { data: Files }) {
             rows={[
               {
                 k: 'Database',
-                v: d.db.type === null ? DASH : `${d.db.type} ${d.db.version ?? ''}`,
+                // `pgsql`, and a version that already says which database it is.
+                v: d.db.version ?? d.db.type ?? DASH,
               },
               { k: 'Database size', v: bytes(d.db.sizeBytes) },
               { k: 'PHP', v: d.php.version ?? DASH },
