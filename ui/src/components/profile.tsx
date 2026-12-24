@@ -14,7 +14,9 @@ import { SignIn, useSession } from './access/frame'
 import { OwnPassword } from './access/own-password'
 import { RecoveryRows } from './access/recovery'
 import { SessionNote } from './access/session-note'
+import { leaveField } from './focus-back'
 import { HAS_SESSION } from './in-browser'
+import { AskFirst } from './settings/ask-first'
 import { Letter, SettingRow, TextField } from './settings/parts'
 import { ERROR_NOTE, Mono, NOTE_SHOWN, SECTIONS } from './settings/shared'
 import { Disc, Bar as Grey } from './skeleton'
@@ -229,7 +231,8 @@ function Picture({
   const fileInput = useRef<HTMLInputElement>(null)
   // The picture's URL carries `pictureVersion`, which the server bumps on a change; the reload after
   // each call is what fetches it, here and in the bar.
-  const { run, busy, error: refused } = useAction()
+  const { run, busy, error: refused, what } = useAction()
+  const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const error = problem ?? refused
   // The version that would not load: the letter stands in until there is another.
@@ -240,10 +243,12 @@ function Picture({
     const bad = pictureFileError(file.type, file.size)
     setProblem(bad)
     if (bad !== null) return
-    run(async () =>
-      uploadProfilePictureFn({
-        data: { contentType: file.type as PictureType, base64: await toBase64(file) },
-      }),
+    run(
+      async () =>
+        uploadProfilePictureFn({
+          data: { contentType: file.type as PictureType, base64: await toBase64(file) },
+        }),
+      { what: 'upload' },
     )
   }
 
@@ -290,18 +295,26 @@ function Picture({
         )}
       </button>
       {!locked && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => {
-            setProblem(null)
-            run(() => resetProfilePictureFn())
-          }}
-        >
-          Remove
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking(true)}>
+          {busy ? (what === 'upload' ? 'Changing it' : 'Removing it') : 'Remove'}
         </Button>
       )}
+      <AskFirst
+        asked={
+          asking
+            ? {
+                title: 'Remove your picture?',
+                detail: 'Pocket ID shows your initials in its place, here and in every app.',
+                yes: 'Remove',
+                go: () => {
+                  setProblem(null)
+                  run(() => resetProfilePictureFn())
+                },
+              }
+            : null
+        }
+        onClose={() => setAsking(false)}
+      />
       {error !== null && (
         <p role="alert" className={`${ERROR_NOTE} text-center`}>
           {error}
@@ -350,7 +363,7 @@ function SavedInner({ field, value, validate, hint, ...rest }: SavedProps) {
       aria-invalid={error !== null}
       hint={
         error !== null ? (
-          <span role="alert" className="text-danger-ink">
+          <span role="alert" className="block text-danger-ink first-letter:uppercase">
             {error}
           </span>
         ) : saving ? (
@@ -361,7 +374,7 @@ function SavedInner({ field, value, validate, hint, ...rest }: SavedProps) {
       }
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Enter' && local === null) leaveField(e.currentTarget)
         if (e.key === 'Escape' && draft !== value) {
           e.preventDefault()
           setDraft(value)

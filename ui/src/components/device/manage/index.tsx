@@ -64,7 +64,7 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
             <LetAppIn
               app={app}
               joining={paired.list.joining}
-              onChanged={() => void paired.load()}
+              onChanged={paired.load}
               onByHand={() => setByHand(true)}
             />
           )}
@@ -90,7 +90,7 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
                 tunnels={paired.list.tunnels}
                 joining={paired.list.joining}
                 people={paired.people}
-                onChanged={() => void paired.load()}
+                onChanged={paired.load}
               />
             )}
           </section>
@@ -247,7 +247,7 @@ function Paired({ phones, paired }: { phones: Phone[]; paired: ReturnType<typeof
       <p className="m-0 text-body font-semibold">
         {p.name} <span className="font-normal text-muted-foreground">of {p.username}</span>
       </p>
-      <AccessRows p={p} name={p.name} onChanged={() => void paired.load()} />
+      <AccessRows p={p} name={p.name} onChanged={paired.load} />
     </div>
   ))
 }
@@ -266,7 +266,7 @@ function Ended({ n }: { n: NodeRow }) {
         disabled={busy}
         onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}
       >
-        Forget
+        {busy ? 'Forgetting it' : 'Forget'}
       </Button>
     </Setting>
   )

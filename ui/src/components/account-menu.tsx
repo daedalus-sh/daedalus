@@ -16,10 +16,13 @@ import { type ReactNode, useState } from 'react'
 import type { Account } from '../core/settings/types'
 import { client } from '../lib/client'
 import { hasOwnPage, thisDevice } from '../lib/client/device'
+import { cn } from '../lib/cn'
 import { useSettled } from '../lib/settled'
+import { useShown } from '../lib/shown'
 import { isScheme, type Scheme, type ThemeChoice } from '../lib/theme'
 import { saveTheme } from '../server/settings'
 import { Letter } from './settings/parts'
+import { ERROR_NOTE } from './settings/shared'
 import { Bar, Disc } from './skeleton'
 import {
   DropdownMenu,
@@ -86,8 +89,11 @@ function Menu({
   trailing,
   below = false,
 }: Omit<Props, 'account'> & { account: Account | null; loading: boolean }) {
-  const { run } = useAction()
+  const { run, busy, error } = useAction()
+  const [chosen, show] = useShown(theme.scheme, busy, error !== null)
   const pick = (scheme: Scheme) => {
+    if (busy) return
+    show(scheme)
     run(() => saveTheme({ data: { presetId: theme.presetId, scheme } }))
   }
   const label = account?.name ?? 'Account'
@@ -178,7 +184,8 @@ function Menu({
           Theme
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={theme.scheme}
+          value={chosen}
+          aria-busy={busy}
           onValueChange={(v) => {
             if (isScheme(v)) pick(v)
           }}
@@ -197,6 +204,11 @@ function Menu({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {error !== null && (
+          <p role="alert" className={cn(ERROR_NOTE, 'px-2.5 pt-1 pb-1.5')}>
+            {error}
+          </p>
+        )}
 
         <DropdownMenuSeparator />
         {account !== null && account.accountUrl !== '' && (

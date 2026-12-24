@@ -113,7 +113,7 @@ function SetupForm({ onDone }: { onDone: (key: string, to: string) => void }) {
         className="mt-2 w-full"
         disabled={busy || code === '' || username === '' || password === ''}
       >
-        Become the owner
+        {busy ? 'Checking' : 'Become the owner'}
       </Button>
     </form>
   )

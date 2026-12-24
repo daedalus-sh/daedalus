@@ -66,7 +66,7 @@ impl Gate {
             return Ok(fail(
                 StatusCode::NOT_FOUND,
                 "off",
-                "This box cannot add phones yet.",
+                "This server cannot add phones or tablets yet.",
             ));
         };
         if get && path == "phones" {

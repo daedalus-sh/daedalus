@@ -47,12 +47,11 @@ export function ProjectsBoard({ f }: { f: T3Facts }) {
         </ul>
       )}
       <p className={FOOT}>
-        Every workspace the control plane keeps is added to T3 Code automatically, unless its switch
-        is off. The switches are kept in site.json (
-        <span className={MONO}>modules.hiddenProjects.t3code</span>) and take effect on the next
-        Apply: a hidden project is then removed from T3, but only while it holds no thread, archived
-        ones included, so one with threads stays until they are deleted in T3. A project made by
-        hand is left alone. The number is the threads each one holds.
+        Every project Daedalus keeps a copy of is added to T3 Code by itself, unless its switch is
+        off. A switch counts from the next Apply (it is kept in{' '}
+        <span className={MONO}>modules.hiddenProjects.t3code</span>): a hidden project then leaves
+        T3 Code, but only while it holds no thread, archived ones included. A project made by hand
+        is left alone. The number is the threads each one holds.
       </p>
     </Board>
   )

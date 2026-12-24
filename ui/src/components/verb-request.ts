@@ -3,6 +3,7 @@ import type { ActionOutcome } from '../host/controller/generated'
 import { followRequest } from '../lib/follow-request'
 import { errorText } from '../lib/redact'
 import type { Result } from '../lib/result'
+import { useFocusBack } from './focus-back'
 
 /**
  * lib/follow-request.ts as a hook: one request at a time, followed to its
@@ -22,6 +23,7 @@ export function useVerbRequest(opts: {
 } {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ActionOutcome | null>(null)
+  const keepFocus = useFocusBack(busy)
   const latest = useRef(opts)
   latest.current = opts
   const gone = useRef(false)
@@ -36,6 +38,7 @@ export function useVerbRequest(opts: {
     busy,
     outcome,
     start: (send) => {
+      keepFocus()
       setBusy(true)
       setOutcome({ state: 'running', detail: '' })
       void (async () => {

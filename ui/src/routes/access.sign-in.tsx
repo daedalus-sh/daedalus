@@ -87,7 +87,7 @@ function SignInForm() {
         className="mt-2 w-full"
         disabled={busy || username === '' || password === ''}
       >
-        Sign in
+        {busy ? 'Signing in' : 'Sign in'}
       </Button>
     </form>
   )

@@ -151,9 +151,9 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
         <div className="mt-6 flex justify-end @max-[42rem]/page:justify-start">
           <AddSource
             sources={sources}
-            onAdded={(id) => {
+            onAdded={async (id) => {
+              await useSources.again()
               setOpen(id)
-              void useSources.again()
             }}
           />
         </div>
@@ -170,7 +170,7 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
               : (by) =>
                   setOpen(sources[(at + by + sources.length) % sources.length]?.id ?? shown.id)
           }
-          onChanged={() => void useSources.again()}
+          onChanged={useSources.again}
         />
       )}
       {gateway?.configured === true && (

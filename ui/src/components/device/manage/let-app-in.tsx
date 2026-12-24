@@ -27,7 +27,7 @@ export function LetAppIn({
 }: {
   app: string
   joining: Joining | null
-  onChanged: () => void
+  onChanged: () => Promise<void>
   /** The link did not open the app: the ordinary way, with a code. */
   onByHand: () => void
 }) {
@@ -48,7 +48,7 @@ export function LetAppIn({
       onDone: () => {
         setPassword('')
         setStep('in')
-        onChanged()
+        return onChanged()
       },
     })
 
@@ -85,7 +85,7 @@ export function LetAppIn({
           setSlow(false)
           setStep('opening')
           window.location.assign(v.link)
-          onChanged()
+          return onChanged()
         },
       },
     )
@@ -131,19 +131,21 @@ export function LetAppIn({
             Another device answered, called {mine?.phone?.name ?? 'something else'}. It was not
             signed in.
           </p>
+          {error !== null && <p className={ERROR_NOTE}>{error}</p>}
           <Button
             variant="outline"
+            disabled={busy}
             onClick={() =>
               run(() => post('phones/decline', { id: offer ?? '' }), {
                 invalidate: false,
-                onDone: () => {
+                onDone: async () => {
+                  await onChanged()
                   leave()
-                  onChanged()
                 },
               })
             }
           >
-            Close
+            {busy ? 'Closing' : 'Close'}
           </Button>
         </>
       ) : (
@@ -184,7 +186,7 @@ export function LetAppIn({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || password === ''}>
-              Sign in
+              {busy ? 'Signing in' : 'Sign in'}
             </Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={leave}>
               Not now

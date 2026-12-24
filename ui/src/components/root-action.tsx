@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { RootAnswer } from '../host/root'
-import { keepPlace } from '../lib/keep-place'
 import { errorText } from '../lib/redact'
+import { useFocusBack } from './focus-back'
 
 // A button that asks the root helper for one verb (host/root.ts) and shows its
 // word. No status file and no polling: the server function answers when the
@@ -17,15 +17,9 @@ export function useRootAction(opts: { onSettle?: (a: RootAnswer) => void } = {})
 } {
   const [running, setRunning] = useState(false)
   const [answer, setAnswer] = useState<RootAnswer | null>(null)
+  const keepFocus = useFocusBack(running)
   const latest = useRef(opts)
   latest.current = opts
-
-  const back = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    if (running) return
-    back.current?.()
-    back.current = null
-  }, [running])
 
   const settle = (a: RootAnswer) => {
     setRunning(false)
@@ -37,7 +31,7 @@ export function useRootAction(opts: { onSettle?: (a: RootAnswer) => void } = {})
     running,
     answer,
     start: (submit) => {
-      back.current = keepPlace(document.activeElement)
+      keepFocus()
       setRunning(true)
       setAnswer(null)
       void submit()

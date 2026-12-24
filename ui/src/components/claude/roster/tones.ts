@@ -30,3 +30,11 @@ export const STATE_GROUP: Record<SessionState, { title: string; note: string }> 
   dormant: { title: 'Left behind', note: 'An agent that ended without being removed' },
   resumable: { title: 'Can go on', note: 'Not running. Resume continues the same conversation.' },
 }
+
+/** The word a row says while its verb is at work. */
+export const DOING = {
+  resume: 'Resuming',
+  'stop-unit': 'Stopping',
+  'stop-agent': 'Stopping',
+  'remove-agent': 'Removing',
+}

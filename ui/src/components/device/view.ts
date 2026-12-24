@@ -80,10 +80,14 @@ export const disksOf = (t: Telemetry) => t.disks.filter((x) => (x.total_bytes ??
 
 export type Standing = { dot: DotState; words: string; sub?: string }
 
+/** Turned away: how it was last seen says nothing of how it is. */
+export const ENDED: Standing = { dot: 'off', words: 'Its access has ended' }
+
 /** How the computer is, in one sentence: the thing to act on first. */
 export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
   const { node: n, status: s, telemetry: t } = d
   const it = here === null ? 'It' : 'This computer'
+  if (n.state !== 'approved' && here === null) return ENDED
   if (n.connected === null && here === null)
     return { dot: 'off', words: 'Nobody can say how it is now' }
   if (s === null || (n.connected === false && here === null))

@@ -20,7 +20,7 @@ export function AddSource({
   onAdded,
 }: {
   sources: readonly Source[]
-  onAdded: (id: string) => void
+  onAdded: (id: string) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -33,9 +33,9 @@ export function AddSource({
         <AddDialog
           sources={sources}
           onClose={() => setOpen(false)}
-          onAdded={(id) => {
+          onAdded={async (id) => {
+            await onAdded(id)
             setOpen(false)
-            onAdded(id)
           }}
         />
       )}
@@ -50,7 +50,7 @@ function AddDialog({
 }: {
   sources: readonly Source[]
   onClose: () => void
-  onAdded: (id: string) => void
+  onAdded: (id: string) => Promise<void>
 }) {
   const [kind, setKind] = useState<SourceKind | null>(null)
   if (kind !== null)
@@ -106,7 +106,7 @@ function SourceForm({
 }: {
   kind: SourceKind
   onBack: () => void
-  onAdded: (id: string) => void
+  onAdded: (id: string) => Promise<void>
 }) {
   const info = infoOf(kind)
   const own = kind === 'compatible'

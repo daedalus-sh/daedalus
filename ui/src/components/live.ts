@@ -37,8 +37,9 @@ export function shared<T>(read: () => Promise<T>, ms: number) {
         asking = undefined
         if (late) {
           late = false
-          void ask(true)
+          return ask(true)
         }
+        return undefined
       })
     return asking
   }

@@ -84,7 +84,7 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
         <DialogFoot>
           <DialogCancel />
           <Button type="submit" disabled={busy || password === '' || newPassword === ''}>
-            Change it
+            {busy ? 'Changing it' : 'Change it'}
           </Button>
         </DialogFoot>
       </form>

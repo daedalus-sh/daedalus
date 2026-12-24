@@ -21,6 +21,7 @@ import { State } from '../overview'
 // after a second press.
 
 function targetWords(t: Target, names: Map<string, string>): string {
+  if (t.machine === 'outside') return `${t.model === '*' ? 'Any model' : t.model}, from outside`
   return `${t.model} on ${t.machine === 'box' ? 'the server' : (names.get(t.machine) ?? t.machine)}`
 }
 
@@ -31,7 +32,7 @@ const STATE: Record<AliasState, { dot: DotState; words: string }> = {
   conflict: { dot: 'warn', words: 'Two offer it: choose one' },
   unassigned: { dot: 'off', words: 'Nobody answers' },
   'pending-apply': { dot: 'warn', words: 'After Apply' },
-  'no-gateway': { dot: 'off', words: 'The gateway is off' },
+  'no-gateway': { dot: 'off', words: 'LiteLLM is off' },
 }
 
 export function AliasRow({
@@ -50,7 +51,10 @@ export function AliasRow({
   const [asked, setAsked] = useState<Target | 'withdraw' | null>(null)
   // One step back at a time: the question first, then the row.
   useEsc(open, () => (asked === null ? setOpen(false) : setAsked(null)))
-  const state = aliasState(view, placement.gateway, switches)
+  const outside = view.active?.target?.machine === 'outside'
+  const told = aliasState(view, placement.gateway, switches)
+  // What is served from outside waits for no computer.
+  const state = told === 'unavailable' && outside ? 'serving' : told
   const serving = servingOffer(view)
   const by = view.chosen ?? view.active?.target ?? null
   const choices = assignable(view)
@@ -64,7 +68,7 @@ export function AliasRow({
           : view.binding.machine === null
             ? 'Taken back'
             : targetWords({ ...view.binding, machine: view.binding.machine }, names),
-      ...(view.pending ? { sub: 'Waits for the gateway.' } : {}),
+      ...(view.pending ? { sub: 'Waits for LiteLLM.' } : {}),
     },
     {
       k: 'Requests go to',
@@ -157,6 +161,13 @@ export function AliasRow({
               )
             })}
           </ul>
+          {asked === null && !holds && choices.length === 0 && (
+            <p className="m-0 border-border border-t py-2.5 text-ui text-muted-foreground">
+              {outside
+                ? 'It is served from outside, so there is no computer to choose.'
+                : 'No other computer offers it now, so there is nothing to choose.'}
+            </p>
+          )}
           {asked === null && holds && (
             <div className="pt-1 pb-2.5">
               <Button size="sm" variant="outline" onClick={() => setAsked('withdraw')}>
@@ -190,7 +201,13 @@ export function AliasRow({
                     })
                   }
                 >
-                  {asked === 'withdraw' ? 'Stop answering' : 'Use this'}
+                  {asked === 'withdraw'
+                    ? busy
+                      ? 'Stopping'
+                      : 'Stop answering'
+                    : busy
+                      ? 'Moving it'
+                      : 'Use this'}
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(null)}>
                   Cancel

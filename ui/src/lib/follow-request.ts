@@ -36,6 +36,6 @@ export async function followRequest(
   }
   return {
     state: 'failed',
-    detail: `no outcome within ${String(Math.round(opts.waitMs / 1000))} s; the machine may still finish it`,
+    detail: 'It has not said how it went. It may still finish: look again in a minute.',
   }
 }

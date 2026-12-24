@@ -74,10 +74,10 @@ export function UpdateClaudeCodeControl({
       <div className={RESTART}>
         <p className={RESTART_STATE}>
           {status.phase === 'verifying'
-            ? 'Checking the release signature…'
+            ? 'Checking its signature'
             : status.phase === 'committing'
-              ? 'Pinning it in the engine…'
-              : `Pinning Claude Code… (${status.phase || 'starting'})`}
+              ? 'Writing the new version down'
+              : 'Getting the new version'}
         </p>
       </div>
     )
@@ -86,17 +86,17 @@ export function UpdateClaudeCodeControl({
   return (
     <div className={RESTART}>
       {status.state === 'done' && !moved && (
-        <p className={RESTART_STATE}>Already pinned to {status.to} — nothing to move.</p>
+        <p className={RESTART_STATE}>{status.to} was already the version here. Nothing changed.</p>
       )}
       {moved && (
         <p className={cn(RESTART_STATE, 'text-foreground')}>
-          Pinned {status.from} → {status.to}
-          {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. The rebuild
-          that installs it is running as an engine update —{' '}
+          {status.from} becomes {status.to}
+          {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. It is being
+          installed now:{' '}
           <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
             Server › Updates
           </Link>{' '}
-          narrates it. Every live session keeps the binary it started on until the server restarts.
+          shows how far it is. A session that is open keeps its version until Claude restarts.
         </p>
       )}
       {refusal !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}

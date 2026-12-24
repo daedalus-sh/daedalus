@@ -1,14 +1,12 @@
 import { Link, type NavigateOptions } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { DASH } from '../../lib/format'
-import { ARM_MS, ArmedConfirm } from '../armed-confirm'
 import { Copy } from '../copy'
+import { keepOrBack } from '../esc'
 import { MONO } from '../tokens'
-import { Button } from '../ui/button'
 import { Input } from '../ui/input'
-import { useArmed } from '../use-armed'
 
 // What a device's page is built from: a detail (its name in a column of its own, facts beside it),
 // and a group of settings (a name and a sentence, the control at the right).
@@ -262,59 +260,6 @@ export function Setting({
   )
 }
 
-/** A setting whose button says what it costs before it does it. */
-export function Costly({
-  name,
-  what,
-  label,
-  cost,
-  busy,
-  danger = false,
-  onConfirm,
-}: {
-  name: string
-  what?: ReactNode
-  label: string
-  cost: string
-  busy: boolean
-  danger?: boolean
-  onConfirm: () => void
-}) {
-  const [armed, arm, disarm] = useArmed(ARM_MS)
-  return (
-    <Setting
-      name={name}
-      what={what}
-      below={
-        armed && (
-          <ArmedConfirm
-            cost={cost}
-            confirm={label}
-            disabled={busy}
-            onCancel={disarm}
-            onConfirm={() => {
-              disarm()
-              onConfirm()
-            }}
-            className="mt-3 flex flex-col items-start gap-3 rounded-xl bg-raised p-4"
-          />
-        )
-      }
-    >
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={busy}
-        aria-expanded={armed}
-        onClick={armed ? disarm : arm}
-        className={danger ? 'text-danger-ink' : undefined}
-      >
-        {label}…
-      </Button>
-    </Setting>
-  )
-}
-
 /** Nothing to show, in one line. */
 export function Nothing({ children }: { children: ReactNode }) {
   return <p className="m-0 text-body text-muted-foreground">{children}</p>
@@ -325,10 +270,11 @@ export function Wrong({ children }: { children: ReactNode }) {
   return <p className="m-0 text-body text-danger-ink">{children}</p>
 }
 
-/** Saved on leaving the field, or with Enter. */
+/** Saved on leaving the field, or with Enter; Escape puts back what is kept. */
 export function Field({
   label,
   value,
+  saved,
   placeholder,
   maxLength,
   disabled,
@@ -339,6 +285,8 @@ export function Field({
 }: {
   label: string
   value: string
+  /** What is kept now. */
+  saved: string
   placeholder?: string
   maxLength?: number
   disabled: boolean
@@ -358,9 +306,7 @@ export function Field({
       aria-invalid={invalid}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onDone}
-      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-      }}
+      onKeyDown={keepOrBack(value, saved, onChange)}
     />
   )
 }

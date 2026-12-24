@@ -7,6 +7,7 @@ import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
 import { num, pct, release } from '../../lib/format'
 import { PLACES } from '../../lib/places'
+import { errorText } from '../../lib/redact'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveNodePolicyFn } from '../../server/nodes'
 import { Ago } from '../ago'
@@ -337,13 +338,15 @@ function Versions({
                   for (const t of all.targets)
                     await saveNodePolicyFn({
                       data: { id: t.id, set: { agentPin: all.version }, unset: [] },
+                    }).catch((e: unknown) => {
+                      throw new Error(`${t.name} was not asked. ${errorText(e)}`)
                     })
                 },
                 { notice: `Asked ${all.targets.map((t) => t.name).join(', ')}.` },
               )
             }
           >
-            Update all to {all.version}
+            {busy ? 'Asking them' : `Update all to ${all.version}`}
           </Button>
           <span className="text-ui text-muted-foreground">
             {all.targets.map((t) => t.name).join(', ')}

@@ -35,6 +35,7 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
     <Setting
       name={`Offer ${name}`}
       what="The port is where it answers on this computer."
+      wrong={ed.portBad(kind) ? 'A port is a number from 1 to 65535.' : ed.wrong('providers')}
       wide
       below={
         offer && (
@@ -44,6 +45,7 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
               kind={kind}
               busy={ed.busy}
               failed={ed.failed}
+              wrong={(id) => ed.wrong(`model ${id}`)}
               change={(id, patch) => ed.changeModel(kind, id, patch)}
             />
           </div>
@@ -54,7 +56,9 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
         label={`${name} port`}
         narrow
         value={ed.ports[kind] ?? String(DEFAULT_PORT[kind])}
+        saved={String(saved.port)}
         disabled={ed.busy}
+        invalid={ed.portBad(kind)}
         onChange={(x) => ed.setPort(kind, x)}
         onDone={() => ed.savePort(kind)}
       />

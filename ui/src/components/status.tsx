@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { keepPlace } from '../lib/keep-place'
 import { errorText } from '../lib/redact'
 import type { Result } from '../lib/result'
+import { useFocusBack } from './focus-back'
 
 // Polling a host-side status file, without being lied to by it.
 //
@@ -63,12 +63,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
   latest.current = opts
 
   const running = submitting || claim !== null || status.state === 'running'
-  const back = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    if (running) return
-    back.current?.()
-    back.current = null
-  }, [running])
+  const keepFocus = useFocusBack(running)
 
   useEffect(() => {
     if (!running) return
@@ -136,7 +131,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
     refusal,
     clear: () => setRefusal(null),
     start: (submit) => {
-      back.current = keepPlace(document.activeElement)
+      keepFocus()
       setSubmitting(true)
       setRefusal(null)
       void submit()

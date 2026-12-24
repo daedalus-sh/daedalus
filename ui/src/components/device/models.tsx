@@ -13,6 +13,7 @@ import {
   saveBoxProvidersFn,
 } from '../../server/nodes'
 import { Ago } from '../ago'
+import { keepOrBack } from '../esc'
 import { ASIDE, CONTROL_H, Mono, Stack } from '../settings/shared'
 import { Bar } from '../skeleton'
 import { Button } from '../ui/button'
@@ -37,11 +38,13 @@ function ModelRow({
   m,
   busy,
   failed,
+  wrong,
   onChange,
 }: {
   m: Row
   busy: boolean
   failed: boolean
+  wrong: string | undefined
   onChange: (p: ModelPolicy) => void
 }) {
   const [alias, setAlias] = useState(m.alias)
@@ -97,10 +100,13 @@ function ModelRow({
         className={cn(CONTROL_H, 'font-mono md:text-note')}
         onChange={(e) => setAlias(e.target.value)}
         onBlur={saveAlias}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        }}
+        onKeyDown={keepOrBack(alias, m.alias, setAlias)}
       />
+      {wrong !== undefined && (
+        <p role="alert" className="col-span-2 col-start-2 m-0 text-danger-ink">
+          {wrong}
+        </p>
+      )}
     </li>
   )
 }
@@ -115,16 +121,21 @@ export function ProviderModels({
   kind,
   busy,
   failed,
+  wrong,
   change,
 }: {
   nodeId: string
   kind: ProviderKind
   busy: boolean
   failed: boolean
+  /** Why this model's last change was not kept. */
+  wrong: (id: string) => string | undefined
   change: (id: string, patch: ModelPolicy) => void
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
+  // Read again after each change: what is offered, and as what, is the server's to say.
   useEffect(() => {
+    if (busy) return
     let live = true
     fetchProviderModelsFn({ data: { id: nodeId, kind } }).then(
       (c) => {
@@ -132,13 +143,16 @@ export function ProviderModels({
       },
       () => {
         if (live)
-          setCatalog({ reachable: false, error: 'could not read', version: null, models: [] })
+          setCatalog(
+            (was) =>
+              was ?? { reachable: false, error: 'could not read', version: null, models: [] },
+          )
       },
     )
     return () => {
       live = false
     }
-  }, [nodeId, kind])
+  }, [nodeId, kind, busy])
 
   if (catalog === null) {
     return (
@@ -169,6 +183,7 @@ export function ProviderModels({
             m={m}
             busy={busy}
             failed={failed}
+            wrong={wrong(m.id)}
             onChange={(p) => change(m.id, p)}
           />
         ))}
@@ -241,7 +256,7 @@ export function GatewaySync() {
         disabled={busy}
         onClick={() => run(() => runGatewaySyncFn(), { invalidate: false, onDone: setLast })}
       >
-        {busy ? 'Asking…' : 'Do it now'}
+        {busy ? 'Asking' : 'Do it now'}
       </Button>
     </Setting>
   )
@@ -292,10 +307,11 @@ export function BoxProvider() {
         disabled={busy || box === null}
         aria-label="The name apps use for it"
         onChange={(e) => setAlias(e.target.value)}
-        onBlur={() => save({ offer: offered, alias })}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        onBlur={() => {
+          if (alias.trim() !== (box?.policy.subgen?.models?.whisper?.alias ?? ''))
+            save({ offer: offered, alias })
         }}
+        onKeyDown={keepOrBack(alias, box?.policy.subgen?.models?.whisper?.alias ?? '', setAlias)}
       />
       <Switch
         checked={offer}

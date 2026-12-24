@@ -73,6 +73,8 @@ export function LifecycleControls({ m }: { m: ProviderMachine }) {
 function PowerButton({ m }: { m: ProviderMachine }) {
   const { busy, outcome, start } = useLifecycle(m, POWER_WITHIN_MS)
   const running = m.presence?.running === true
+  // The word stays of what was asked, though the computer's state turns under it.
+  const [asked, setAsked] = useState<'start' | 'stop'>('start')
   // Nothing to start before there is an install, and nothing the box can do
   // while one is under way.
   if (m.presence === null) return null
@@ -86,12 +88,17 @@ function PowerButton({ m }: { m: ProviderMachine }) {
         size="sm"
         disabled={busy || underWay(m.managed?.lifecycle?.phase)}
         onClick={() => {
+          setAsked(wanted)
           start(() => powerProviderFn({ data: { machine: m.machine, wanted } }))
         }}
       >
-        {busy ? (running ? 'Stopping…' : 'Starting…') : running ? 'Stop' : 'Start'}
+        {busy ? (asked === 'stop' ? 'Stopping' : 'Starting') : running ? 'Stop' : 'Start'}
       </Button>
-      {error !== null && <span className="text-note text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="text-note text-danger-ink">
+          {error}
+        </span>
+      )}
       {m.asked?.wanted != null && error === null && (
         <span className="text-note text-muted-foreground">
           {m.asked.wanted === 'start' ? 'Kept running' : 'Kept stopped'}
@@ -111,13 +118,18 @@ function AlwaysOn({ m }: { m: ProviderMachine }) {
       <Toggle
         checked={on}
         label="Start on its own"
-        hint={error ?? (m.os === 'windows' ? 'When someone signs in' : 'When the computer starts')}
+        hint={m.os === 'windows' ? 'When someone signs in' : 'When the computer starts'}
         disabled={busy}
         onChange={(v) => {
           show(v)
           run(() => setProviderAlwaysOnFn({ data: { machine: m.machine, on: v } }))
         }}
       />
+      {error !== null && (
+        <span role="alert" className="block text-note text-danger-ink">
+          {error}
+        </span>
+      )}
     </span>
   )
 }
@@ -160,7 +172,11 @@ function InstallControl({ m }: { m: ProviderMachine }) {
         </p>
       )}
       {installed && behind > 0 && <Notes installed={m.version} />}
-      {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
+      {error !== null && (
+        <p role="alert" className={cn(RESTART_STATE, 'text-danger-ink')}>
+          {error}
+        </p>
+      )}
       {offer &&
         (armed ? (
           <ArmedConfirm

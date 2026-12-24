@@ -1,11 +1,11 @@
 import { type NavigateOptions, useRouter } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useState, useTransition } from 'react'
 import { client } from '../lib/client'
 import { leaveBehind } from '../lib/gone'
 import { isRecord } from '../lib/is-record'
-import { keepPlace } from '../lib/keep-place'
 import { goFresh } from '../lib/known'
 import { errorText } from '../lib/redact'
+import { useFocusBack } from './focus-back'
 
 // The one life of a button that asks the server for something: clear the
 // last error and notice, run the call, then either show what went wrong or
@@ -35,6 +35,8 @@ type ActionOptions<T> = {
   leaveTo?: NavigateOptions
   /** Reload the page's loader afterwards. Default true. */
   invalidate?: boolean
+  /** Which of the caller's buttons this is, given back as `what`: for its word while it works, and for where the error goes. */
+  what?: string
 }
 
 const refusal = (v: unknown): string | null =>
@@ -45,21 +47,16 @@ export function useAction() {
   const [busy, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  // A button that cannot be pressed while it works drops the keyboard: it gets it back after.
-  const back = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    if (busy) return
-    back.current?.()
-    back.current = null
-  }, [busy])
-  // The button may go with the answer, and this with it.
-  useEffect(() => () => back.current?.(), [])
+  const [what, setWhat] = useState<string | null>(null)
+
+  const keepFocus = useFocusBack(busy)
 
   const run = useCallback(
     <T>(fn: () => Promise<T>, opts: ActionOptions<T> = {}) => {
       setError(null)
       setNotice(null)
-      back.current = keepPlace(document.activeElement)
+      setWhat(opts.what ?? null)
+      keepFocus()
       start(async () => {
         try {
           const out = await fn()
@@ -87,12 +84,12 @@ export function useAction() {
         }
       })
     },
-    [router],
+    [router, keepFocus],
   )
   const clear = useCallback(() => {
     setError(null)
     setNotice(null)
   }, [])
 
-  return { run, busy, error, notice, clear }
+  return { run, busy, error, notice, what, clear }
 }

@@ -51,7 +51,7 @@ function only<K extends keyof NodePolicy>(key: K, value: NodePolicy[K] | undefin
 }
 
 export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {}) {
-  const { run, busy, error } = useAction()
+  const { run, busy, error, what } = useAction()
   // The name is typed, so it is held here and saved on blur or Enter; the
   // switches save on click.
   const [name, setName] = useState(n.policy.displayName ?? '')
@@ -72,10 +72,19 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
   useEffect(() => {
     base.current = n.policy
   }, [n.policy])
-  const save = (patch: Patch) => {
+  // Not saved: what it was compared with is so again, and the same edit can be tried once more.
+  useEffect(() => {
+    if (error !== null) base.current = n.policy
+  }, [error, n.policy])
+  const save = (patch: Patch, of?: string) => {
     base.current = applied(base.current, patch)
-    run(() => saveNodePolicyFn({ data: { id: n.id, set: patch.set, unset: patch.unset } }))
+    run(() => saveNodePolicyFn({ data: { id: n.id, set: patch.set, unset: patch.unset } }), {
+      what: of ?? Object.keys(patch.set)[0] ?? patch.unset[0] ?? '',
+    })
   }
+  /** Why the last change of this one was not kept, to be said beside it. */
+  const wrong = (of: keyof NodePolicy | (string & {})) =>
+    error !== null && what === of ? error : undefined
   const saveName = () => {
     const trimmed = name.trim()
     if (trimmed === (base.current.displayName ?? '')) return
@@ -123,18 +132,20 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
         ...knownKinds(base.current.providers),
         [kind]: Object.keys(merged).length === 0 ? rest : { ...rest, models: merged },
       }),
+      `model ${id}`,
     )
   }
   const setPort = (kind: ProviderKind, v: string) => {
     setPorts((was) => ({ ...was, [kind]: v }))
   }
+  const portBad = (kind: ProviderKind) => {
+    const p = Number(ports[kind])
+    return !Number.isInteger(p) || p < 1 || p > 65535
+  }
   const savePort = (kind: ProviderKind) => {
+    if (portBad(kind)) return
     const current = providerOf(kind)
     const p = Number(ports[kind])
-    if (!Number.isInteger(p) || p < 1 || p > 65535) {
-      setPorts((was) => ({ ...was, [kind]: String(current.port) }))
-      return
-    }
     if (p !== current.port) saveProvider(kind, { ...current, port: p })
   }
   const saveWorkdir = () => {
@@ -175,7 +186,7 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     showAgentPin(v)
     save(only('agentPin', v ?? undefined))
   }
-  const [runners, showRunners] = useShown(n.policy.runners ?? POLICY_DEFAULTS.runners, busy)
+  const [runners, showRunners] = useShown(n.policy.runners ?? POLICY_DEFAULTS.runners, busy, failed)
   const setRunners = (v: boolean) => {
     showRunners(v)
     save(only('runners', v))
@@ -183,6 +194,7 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
   const [runnersParallel, showRunnersParallel] = useShown(
     parallelOf(n.policy.runnersParallel),
     busy,
+    failed,
   )
   const setRunnersParallel = (v: number) => {
     showRunnersParallel(v)
@@ -192,6 +204,11 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
   const [askingSantree, setAskingSantree] = useState(
     opts.askSantree === true && n.policy.santree !== true,
   )
+  // Granted: the question is over, so the switch turns it off again.
+  const granted = n.policy.santree === true
+  useEffect(() => {
+    if (granted) setAskingSantree(false)
+  }, [granted])
   const setSantree = (v: boolean) => {
     if (v) {
       setAskingSantree(true)
@@ -204,8 +221,8 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
 
   return {
     busy,
-    error,
     failed,
+    wrong,
     name,
     setName,
     saveName,
@@ -215,6 +232,7 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     saveNetName,
     ports,
     setPort,
+    portBad,
     savePort,
     providerOf,
     saveProvider,
