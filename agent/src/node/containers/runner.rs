@@ -1,4 +1,4 @@
-//! The runner (core/src/plan.rs `Runner`) that carries a plan out in rootless
+//! The runner (plan/src/document.rs `Runner`) that carries a plan out in rootless
 //! podman containers. Everything it does to the machine goes through
 //! `Machine`, so what follows is the same against a fake one (tests.rs).
 //!
@@ -15,7 +15,7 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
-use daedalus_core::plan::{App, Checked, Folder, Need, Observed, Plan, Probe, Runner, Source};
+use daedalus_plan::document::{App, Checked, Folder, Need, Observed, Plan, Probe, Runner, Source};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -229,7 +229,7 @@ impl<M: Machine> Containers<M> {
             (Look::Other(what), ..) => Some(format!("{path} {what}")),
             // A person's own: never made or handed over here, only asked for.
             (look, true, _) => {
-                let id = match self.m.host_id(f.owner) {
+                let id = match self.m.host_id(render::owner(f).0) {
                     Ok(id) => id,
                     Err(e) => return Some(e),
                 };

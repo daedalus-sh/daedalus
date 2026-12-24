@@ -417,7 +417,7 @@ impl Resolver<'_> {
             limits: r.get("limits").map(|l| Limits {
                 memory_mb: number(&l["memoryMb"]),
                 swap_mb: number(&l["swapMb"]),
-                cpus: number(&l["cpus"]),
+                cpus: l["cpus"].as_number().cloned(),
                 pids: number(&l["pids"]),
             }),
             waits_for: r.get("waitsFor").and_then(|w| self.wait(name, w)),

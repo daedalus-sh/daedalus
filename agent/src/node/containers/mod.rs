@@ -1,5 +1,5 @@
 //! Apps in containers on a machine that has only the agent (Daedalus 1.0
-//! wave 9.1): the plan NixOS builds from (core/src/plan.rs), carried out with
+//! wave 9.1): the plan NixOS builds from (plan/src/document.rs), carried out with
 //! rootless podman. Linux only (`os::containers`).
 //!
 //! **Off until someone at this machine turns it on**, on its own page or with
@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use daedalus_core::plan::{Plan, Runner};
+use daedalus_plan::document::{Plan, Runner};
 use serde::{Deserialize, Serialize};
 
 use crate::core::shared::Shared;

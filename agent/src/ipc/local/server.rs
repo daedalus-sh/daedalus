@@ -249,7 +249,7 @@ fn containers_plan(
     p: &PlanParams,
 ) -> Result<Value, ApiError> {
     use crate::node::containers::Ask;
-    let plan = daedalus_core::plan::Plan::read(&p.plan).map_err(bad)?;
+    let plan = daedalus_plan::document::Plan::read(&p.plan).map_err(bad)?;
     let ask = if p.apply {
         Ask::Apply(plan)
     } else {

@@ -143,7 +143,7 @@ pub struct SwitchParams {
     pub on: bool,
 }
 
-/// `containers.plan`'s parameters: a machine's plan (core/src/plan.rs), and
+/// `containers.plan`'s parameters: a machine's plan (plan/src/document.rs), and
 /// whether to run it or only say if it could.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

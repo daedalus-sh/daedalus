@@ -621,7 +621,7 @@ the `runners` capability). Nothing of the runner ships in the agent.
 
 ## Apps in containers
 
-`src/node/containers/` carries a machine's plan (`core/src/plan.rs`, what the
+`src/node/containers/` carries a machine's plan (`plan/src/document.rs`, what the
 box's own NixOS is built from) out in rootless podman, on a Linux machine
 with no Nix. Its header is the reference; Debian 12 and 13 and Fedora are
 what it was tried on.

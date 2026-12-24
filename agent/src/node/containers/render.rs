@@ -3,7 +3,7 @@
 //! machine.
 
 use super::state::State;
-use daedalus_core::plan::{App, Folder, Plan, Run};
+use daedalus_plan::document::{App, Folder, Plan, Run};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
@@ -76,8 +76,10 @@ pub fn image(reference: &str) -> Option<String> {
         .then(|| format!("{repository}@{digest}"))
 }
 
+/// Who a folder is: the container's root when the plan names nobody.
 pub fn owner(f: &Folder) -> (u32, u32) {
-    (f.owner, f.group.unwrap_or(f.owner))
+    let user = f.owner.unwrap_or(0);
+    (user, f.group.unwrap_or(user))
 }
 
 /// Where a file of the plan is kept, by what is in it: a new text is a new
@@ -253,7 +255,7 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         if let Some(mb) = l.swap_mb {
             put("memory-swap", format!("{mb}m"));
         }
-        if let Some(n) = l.cpus {
+        if let Some(n) = &l.cpus {
             put("cpus", n.to_string());
         }
         if let Some(n) = l.pids {

@@ -174,7 +174,8 @@ pub struct Limits {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub swap_mb: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cpus: Option<u32>,
+    /// As it was written: 2, or 1.5.
+    pub cpus: Option<serde_json::Number>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pids: Option<u32>,
 }

@@ -1,7 +1,7 @@
 //! What this machine was asked to run and what the runner made for it, on
 //! disk before any of it is done: a power cut finds here what was meant.
 
-use daedalus_core::plan::{Plan, VERSION};
+use daedalus_plan::document::{Plan, VERSION};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
