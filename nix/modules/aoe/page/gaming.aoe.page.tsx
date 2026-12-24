@@ -10,6 +10,7 @@ import {
   TABLE,
   TABLE_HEAD,
   TABLE_ROW_DENSE,
+  TableMore,
 } from '@daedalus/ui/components/table'
 import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Chip, Facts, type Tone } from '@daedalus/ui/components/viz'
@@ -112,13 +113,17 @@ function Who({ players }: { players: NonNullable<AoeListItem['summary']['players
     <span key={p.number} className="mr-4 inline-flex items-baseline gap-1.5">
       <span className={cn(p.me && 'font-semibold')}>{p.name === '' ? 'Computer' : p.name}</span>
       <span className="text-muted-foreground">{p.civ}</span>
-      {p.resigned && <span className="text-danger-ink">Resigned</span>}
+      {p.resigned && <span className="text-muted-foreground">Resigned</span>}
     </span>
   ))
 }
 
+/** Games drawn before one asks for all. */
+const FIRST = 10
+
 function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string | null }) {
   const [open, setOpen] = useState<AoeGame | null>(null)
+  const [all, setAll] = useState(false)
   const toggle = async (key: string) => {
     if (open?.key === key) {
       setOpen(null)
@@ -145,7 +150,7 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
             </tr>
           </thead>
           <tbody>
-            {games.map((g) => {
+            {(all ? games : games.slice(0, FIRST)).map((g) => {
               const s = g.summary
               const isOpen = open?.key === g.key
               return (
@@ -194,6 +199,16 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
           </tbody>
         </table>
       )}
+      {games.length > FIRST && (
+        <ul className="m-0 list-none p-0">
+          <TableMore
+            open={all}
+            onToggle={() => setAll(!all)}
+            more={`${String(games.length - FIRST)} older`}
+            less="Fewer"
+          />
+        </ul>
+      )}
     </Board>
   )
 }
@@ -220,7 +235,13 @@ function ReaderBoard({
               k: 'Recordings folder',
               v:
                 m.dirs.length > 0 ? (
-                  <span className={MONO}>{m.dirs.join(', ')}</span>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    {m.dirs.map((d) => (
+                      <span key={d} className={MONO}>
+                        {d}
+                      </span>
+                    ))}
+                  </span>
                 ) : (
                   <span className="text-muted-foreground">
                     None found under {m.looked.join(', ') || 'any known folder'}

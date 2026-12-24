@@ -88,7 +88,7 @@ export function RawBoard({
   }
   const kept = storage.reduce((t, s) => t + s.bytes, 0)
   return (
-    <Board title="All it reads" span={12} aside={`${num(m.keys.length)} readings`}>
+    <Board title="All it reads" span={12} aside={`${num(m.keys.length)} ${m.keys.length === 1 ? 'reading' : 'readings'}`}>
       <table className={TABLE}>
         <tbody>
           {grouped

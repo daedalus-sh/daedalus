@@ -67,13 +67,13 @@ export function FormBoard({
           { k: 'CS a minute', v: f.csPerMin === null ? '—' : num(f.csPerMin, 1) },
         ]}
       />
-      <div className="flex flex-wrap gap-1 py-2">
+      <div className="flex gap-1 py-2">
         {recent.map((g) => (
           <span
             key={g.gameId}
             title={`${champOf(g.summary, names)}, ${g.summary.result === 'win' ? 'won' : 'lost'}`}
             className={cn(
-              'size-3.5 rounded-sm',
+              'aspect-square min-w-0 max-w-3.5 flex-1 rounded-sm',
               g.summary.result === 'win' ? 'bg-foreground' : 'bg-input',
             )}
           />
@@ -176,8 +176,8 @@ export function GamesBoard({
                           name={s.champion ?? names[s.championId ?? -1] ?? null}
                           size={34}
                         />
-                        <span>
-                          <span className={`${CELL_NAME} flex items-center gap-1.5`}>
+                        <span className="min-w-0">
+                          <span className={`${CELL_NAME} flex flex-wrap items-center gap-x-1.5`}>
                             {champOf(s, names)}
                             {g.frames > 0 && (
                               <Chip tone="info" title="Kept second by second">

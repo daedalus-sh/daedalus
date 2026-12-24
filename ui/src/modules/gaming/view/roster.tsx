@@ -38,7 +38,7 @@ const HEAD_BLANK = cn(
   HEAD,
   'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
 )
-const INPUT = cn(INPUT_MONO, 'w-[13rem] max-w-full')
+const INPUT = cn(INPUT_MONO, 'w-[13rem] min-w-0 max-rail:flex-1')
 
 export function RosterBoard({
   rows,
@@ -112,9 +112,11 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
               </Chip>
             )}
           </div>
-          <p className="m-0 flex flex-wrap gap-x-2.5 text-note text-muted-foreground">
-            <span className="font-mono text-axis [overflow-wrap:anywhere]">{r.uuid}</span>
-            {r.renamed !== null && <span>now {r.renamed} on Mojang</span>}
+          <p className="m-0 flex min-w-0 gap-x-2.5 text-note text-muted-foreground">
+            <span className="truncate font-mono text-axis leading-5" title={r.uuid}>
+              {r.uuid}
+            </span>
+            {r.renamed !== null && <span className="flex-none">Now {r.renamed} on Mojang</span>}
           </p>
           {/* The columns that step away on a phone, said here so nothing is lost. */}
           <p className="m-0 hidden text-note text-muted-foreground @max-[44rem]/table:block">
@@ -122,10 +124,10 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
               missing
             ) : (
               <>
-                last joined <LocalTime at={r.lastSeen} opts={DAY} />
+                Last joined <LocalTime at={r.lastSeen} opts={DAY} />
               </>
             )}
-            {skin === '' ? '' : ` · ${skin}`}
+            {skin === '' ? '' : `, ${skin.toLowerCase()}`}
           </p>
           {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}
         </div>
@@ -205,7 +207,7 @@ function AddPlayer() {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2.5">
+    <form onSubmit={submit} className="flex items-center gap-2.5 max-rail:flex-wrap">
       <Input
         className={INPUT}
         value={name}

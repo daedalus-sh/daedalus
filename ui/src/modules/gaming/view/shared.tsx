@@ -23,17 +23,19 @@ type GameEvent = { at: number; who: string; kind: 'join' | 'leave' }
 export function NewerGame({ id, children }: { id: string; children: ReactNode }) {
   if (usePart() !== 'own') return null
   return (
-    <p className="m-0 mb-11 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+    <p className="m-0 mb-11 flex items-baseline gap-x-2.5">
       <Dot state="warn" />
-      <span>{children}</span>
-      <Link
-        to="/services/$id"
-        params={{ id }}
-        search={{ tab: 'changed' }}
-        className="font-semibold"
-      >
-        See what is new
-      </Link>
+      <span>
+        {children}{' '}
+        <Link
+          to="/services/$id"
+          params={{ id }}
+          search={{ tab: 'changed' }}
+          className="relative whitespace-nowrap font-semibold after:absolute after:-inset-3"
+        >
+          See what is new
+        </Link>
+      </span>
     </p>
   )
 }
