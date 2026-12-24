@@ -213,12 +213,12 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
   const { tab } = shown
   const at = { kind: 'device' as const, id: null, name, os, tab }
   const link = linkWords(c)
-  const letIn = c.device === null && !c.controller && (
+  const letIn = c.device === null && !c.controller && tab === 'overview' && (
     <section className="mb-10 max-w-[34rem] rounded-2xl bg-raised p-5" data-place="device/let in">
-      <h2 className="m-0 mb-1 text-detail">Let this app in</h2>
+      <h2 className="m-0 mb-1 text-detail">See your server here</h2>
       <p className="m-0 mb-4 text-ui text-muted-foreground">
-        This computer has joined. Let its app in too, and your whole server opens here. The browser
-        asks for your password once.
+        Until you sign in, this app shows only this computer. Sign in once, in the browser, and
+        Home, Apps and your other devices open here too.
       </p>
       <JoinForm here={here} />
     </section>

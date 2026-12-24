@@ -4,6 +4,7 @@ import { accessoryOf } from '../../../lib/agent/accessory'
 import type { Machine, MachinesData } from '../../../lib/dashboard/machines'
 import { num, release } from '../../../lib/format'
 import { osName } from '../../../lib/os-name'
+import type { Phone } from '../../../lib/phones'
 import type { NodeRow } from '../../../lib/repo/nodes'
 import { fetchMachinesFn, forgetNodeFn } from '../../../server/nodes'
 import { Ago } from '../../ago'
@@ -96,7 +97,7 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
         </div>
       )}
       {d.listError !== null && <Wrong>The list could not be read: {d.listError}</Wrong>}
-      <LetIn d={d} />
+      <Joined d={d} phones={paired.list?.phones ?? null} />
       <Rest d={d} paired={paired} />
       <Unanswered d={d} />
       <Door d={d} />
@@ -146,13 +147,25 @@ function Waiting({ m, d }: { m: Machine; d: MachinesData }) {
   )
 }
 
-function LetIn({ d }: { d: MachinesData }) {
+/** A name on the network, without what a Mac puts after it at home. */
+const plainName = (name: string) => name.toLowerCase().replace(/\.(local|lan|home)$/, '')
+
+/** A computer joins by its service; the app on it signs in for itself, with a key of its own. */
+function appOf(n: NodeRow, phones: Phone[] | null): string {
+  if (phones === null || n.light) return ''
+  const its = phones.find((p) => !p.leaving && plainName(p.name) === plainName(n.hostname))
+  return its === undefined
+    ? '. Its app is not signed in'
+    : `. Its app is signed in as ${its.username}`
+}
+
+function Joined({ d, phones }: { d: MachinesData; phones: Phone[] | null }) {
   const here = d.machines.flatMap((m) => (m.node?.state === 'approved' ? [m.node] : []))
   if (here.length === 0) return null
   return (
     <Details
-      title="Let in"
-      place="devices/manage#Let in"
+      title="Joined"
+      place="devices/manage#Joined"
       note={`${num(here.length)}, each with a key of its own`}
     >
       <ul className="m-0 list-none p-0">
@@ -167,7 +180,8 @@ function LetIn({ d }: { d: MachinesData }) {
                 <>
                   {osName(n.os)}
                   {watch !== null && `, with ${watch.name}`}
-                  {n.approvedBy !== null && `, let in by ${n.approvedBy}`}
+                  {n.approvedBy !== null && `, joined by ${n.approvedBy}`}
+                  {appOf(n, phones)}
                 </>
               }
               side={n.approvedAt !== null && <Ago at={n.approvedAt} />}
@@ -179,29 +193,35 @@ function LetIn({ d }: { d: MachinesData }) {
   )
 }
 
-/** Ended, or let in and not heard yet: they have no page to be ended on. */
+/** Ended, or joined and not heard yet: they have no page to be ended on. */
 function Rest({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePaired> }) {
   const ended = d.machines.flatMap((m) =>
     m.node !== null && m.node.state !== 'approved' ? [m.node] : [],
   )
   const known = new Set(d.machines.map((m) => m.node?.id))
-  const silent = (paired.list?.phones ?? []).filter((p) => p.leaving || !known.has(p.node))
+  const alone = (paired.list?.phones ?? []).filter((p) => p.leaving || !known.has(p.node))
+  const computers = new Set(d.machines.flatMap((m) => (m.node ? [plainName(m.node.hostname)] : [])))
+  const ofOne = (p: Phone) => !p.leaving && computers.has(plainName(p.name))
+  const apps = alone.filter(ofOne)
+  const silent = alone.filter((p) => !ofOne(p))
   return (
     <>
+      {apps.length > 0 && (
+        <Details
+          title="Signed in"
+          place="devices/manage#Signed in"
+          note="The app on a computer, with your whole server in it"
+        >
+          <Paired phones={apps} paired={paired} />
+        </Details>
+      )}
       {silent.length > 0 && (
         <Details
           title="Not used yet"
           place="devices/manage#Not used yet"
           note="Or on their way out"
         >
-          {silent.map((p) => (
-            <div key={p.id}>
-              <p className="m-0 text-body font-semibold">
-                {p.name} <span className="font-normal text-muted-foreground">of {p.username}</span>
-              </p>
-              <AccessRows p={p} name={p.name} onChanged={() => void paired.load()} />
-            </div>
-          ))}
+          <Paired phones={silent} paired={paired} />
         </Details>
       )}
       {ended.length > 0 && (
@@ -219,6 +239,17 @@ function Rest({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePai
       )}
     </>
   )
+}
+
+function Paired({ phones, paired }: { phones: Phone[]; paired: ReturnType<typeof usePaired> }) {
+  return phones.map((p) => (
+    <div key={p.id}>
+      <p className="m-0 text-body font-semibold">
+        {p.name} <span className="font-normal text-muted-foreground">of {p.username}</span>
+      </p>
+      <AccessRows p={p} name={p.name} onChanged={() => void paired.load()} />
+    </div>
+  ))
 }
 
 function Ended({ n }: { n: NodeRow }) {

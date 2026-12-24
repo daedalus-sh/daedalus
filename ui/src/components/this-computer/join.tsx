@@ -10,7 +10,7 @@ import { Switch } from '../ui/switch'
 import { OwnTheme } from './frame'
 import { Said } from './said'
 import { type Here, useComputer } from './use-computer'
-import { isJoined, linkWords } from './words'
+import { canSignIn, isJoined, linkWords } from './words'
 
 /** A computer that belongs to no server: joining is all there is to do on it. */
 export function Join() {
@@ -79,19 +79,15 @@ export function JoinForm({ here }: { here: Here }) {
         </div>
       </div>
     )
-  if (isJoined(c) && c.platform === 'macos' && c.boxUrl !== null && !byHand)
+  if (canSignIn(c) && !byHand)
     return (
       <div className="flex flex-col items-start gap-4">
-        <label htmlFor={away} className="flex items-center gap-3 text-body">
-          <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
-          Reach the server away from home too
-        </label>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={here.busy} onClick={() => here.ask({ do: 'let_in', tunnel })}>
-            Let this app in <ArrowUpRightIcon />
+          <Button disabled={here.busy} onClick={() => here.ask({ do: 'let_in', tunnel: false })}>
+            Sign in <ArrowUpRightIcon />
           </Button>
           <Button variant="ghost" onClick={() => setByHand(true)}>
-            I have a code
+            Use a code
           </Button>
         </div>
         {c.joining?.step === 'failed' && <p className={ERROR_NOTE}>{c.joining.why}</p>}
@@ -132,7 +128,7 @@ export function JoinForm({ here }: { here: Here }) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={here.busy || text.trim() === ''}>
-          {isJoined(c) ? 'Let this app in' : 'Join'}
+          {isJoined(c) ? 'Sign in' : 'Join'}
         </Button>
         <OpenManage here={here} />
       </div>

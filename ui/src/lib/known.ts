@@ -40,6 +40,18 @@ export function attachRouter(r: Router): void {
   }
 }
 
+/** Go where nothing is answered from memory: the page left behind may be of a thing just removed. */
+export async function goFresh(go: () => Promise<void>): Promise<void> {
+  fresh = true
+  try {
+    await go()
+  } finally {
+    fresh = false
+  }
+  // What was read ahead of the change, for a link under the pointer, too.
+  await router?.invalidate()
+}
+
 /**
  * A refusal of the caller rather than a failure of the read: the
  * controller client's `sign-in`, `denied` and `stale` (lib/operation.ts),

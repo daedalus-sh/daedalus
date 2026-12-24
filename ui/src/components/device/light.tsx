@@ -183,7 +183,7 @@ function LightSettings({ n }: { n: NodeRow }) {
         <Lines
           rows={[
             {
-              k: 'Let in',
+              k: 'Joined',
               v: (
                 <>
                   <Ago at={n.approvedAt} />

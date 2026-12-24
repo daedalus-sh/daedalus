@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { client } from '../../lib/client'
 import type { ThisComputer } from '../../lib/client/computer'
 import type { ThisPhone } from '../../lib/client/phone'
-import { isJoined } from './words'
+import { canSignIn, isJoined } from './words'
 
 // Who the app runs on, as its own service says: the bar and the devices list know it by this, with
 // the server or without it.
@@ -16,6 +16,8 @@ export type Own = {
   joined: boolean
   /** The server let this app in, so its pages can be asked for. */
   letIn: boolean
+  /** This app can ask for that in the browser, with one press. */
+  canSignIn: boolean
 }
 
 let own: Own | null = null
@@ -42,6 +44,7 @@ export function tellComputer(c: ThisComputer): Own {
     // A service that does not answer says nothing of whom it belongs to.
     joined: c.dashboard === null ? (own?.joined ?? true) : isJoined(c) || c.device !== null,
     letIn: c.device !== null,
+    canSignIn: canSignIn(c),
   })
 }
 
@@ -52,6 +55,7 @@ export const tellPhone = (p: ThisPhone): Own =>
     os: p.os.startsWith('iPad') ? 'ipados' : 'ios',
     joined: true,
     letIn: true,
+    canSignIn: false,
   })
 
 /** Ask it once. Null in a browser. */

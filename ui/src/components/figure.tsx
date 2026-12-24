@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
-import { num } from '../lib/format'
+import { hoursAgo, num } from '../lib/format'
 import { dayOf, timeOf } from '../lib/home'
 import { useNow } from './poll'
 import { Columns, Trend } from './viz'
@@ -84,11 +84,7 @@ export function Level({
             : `Peak ${show(Math.max(...values))}`
       }
       from={
-        last < 1 || now === null
-          ? undefined
-          : hours <= 24
-            ? `${String(hours)} hours ago`
-            : when(0).split(',')[0]
+        last < 1 || now === null ? undefined : hours <= 24 ? hoursAgo(hours) : when(0).split(',')[0]
       }
       to={last < 1 ? undefined : 'Now'}
     >

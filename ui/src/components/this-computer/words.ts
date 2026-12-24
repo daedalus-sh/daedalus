@@ -79,6 +79,10 @@ export const isJoined = (c: ThisComputer): boolean => {
   return c.controller || (l != null && l.state !== null && l.state !== 'unpaired')
 }
 
+/** Its app can ask for the server's pages in the browser: nothing to copy. */
+export const canSignIn = (c: ThisComputer): boolean =>
+  isJoined(c) && !c.controller && c.device === null && c.platform === 'macos' && c.boxUrl !== null
+
 /** WireGuard gives a session up after this long without a handshake. */
 const STALE_SECS = 180
 

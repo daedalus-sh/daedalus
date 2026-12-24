@@ -48,7 +48,7 @@ struct State {
     joining: Option<Joining>,
     /// Bumped by every start and cancel: an older join stops at its next look.
     turn: u64,
-    /// Somebody pressed "Let this app in" then, with the tunnel or without.
+    /// Somebody pressed "Sign in" then, with the tunnel or without.
     asked: Option<(Instant, bool)>,
 }
 
@@ -110,7 +110,7 @@ impl Device {
             .map_err(|e| e.to_string())
     }
 
-    /// "Let this app in": the box's page opens in the browser, and sends its
+    /// "Sign in": the box's page opens in the browser, and sends its
     /// link back here.
     pub fn expect(&self, tunnel: bool) {
         self.start(None);
@@ -126,7 +126,7 @@ impl Device {
             Some((at, tunnel)) if at.elapsed() < ASKED && from_home(link, home) => {
                 self.join(link, tunnel)
             }
-            _ => Err("That link was not asked for here. Press Let this app in, and answer in the browser it opens.".into()),
+            _ => Err("That link was not asked for here. Press Sign in, and answer in the browser it opens.".into()),
         };
         if let Err(why) = said {
             self.start(Some(Joining::Failed { why }));

@@ -263,7 +263,13 @@ function pictured(name: string, says: boolean | undefined): boolean {
   return PICTURED.get(name) ?? true
 }
 
-type Match = { routeId: string; params: unknown; search: unknown; loaderData?: unknown }
+type Match = {
+  routeId: string
+  params: unknown
+  search: unknown
+  loaderData?: unknown
+  status?: string
+}
 
 export function atOf(matches: readonly Match[]): At {
   const m = matches.at(-1)
@@ -286,6 +292,8 @@ export function atOf(matches: readonly Match[]): At {
       return { kind: 'page', key: '/devices' }
     case '/devices/$id':
     case '/this-computer': {
+      // Removed while its page was open: nothing of it is left to list.
+      if (m.status === 'notFound') return { kind: 'page', key: '/devices' }
       const d = m.loaderData as { name: string; os: string } | undefined
       const own = m.routeId === '/this-computer'
       return {
@@ -319,6 +327,7 @@ export function atOf(matches: readonly Match[]): At {
       return { kind: 'page', key: `settings:${search.tab ?? 'general'}` }
     case '/apps/$name':
     case '/apps_/$name/builds/$id': {
+      if (m.status === 'notFound') return { kind: 'page', key: 'apps:apps' }
       const d = m.loaderData as
         | { app: { postgres: boolean; egressContainer: string | null; hasIcon?: boolean } | null }
         | null

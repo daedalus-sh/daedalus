@@ -1,7 +1,8 @@
-import { useRouter } from '@tanstack/react-router'
+import { type NavigateOptions, useRouter } from '@tanstack/react-router'
 import { useCallback, useState, useTransition } from 'react'
 import { client } from '../lib/client'
 import { isRecord } from '../lib/is-record'
+import { goFresh } from '../lib/known'
 import { errorText } from '../lib/redact'
 
 // The one life of a button that asks the server for something: clear the
@@ -25,6 +26,11 @@ type ActionOptions<T> = {
   onDone?: (value: Exclude<T, Refused>) => unknown
   /** Said in `notice` once the call has succeeded. */
   notice?: string | ((value: Exclude<T, Refused>) => string)
+  /**
+   * The page this was pressed on is of what it removed: go to this one instead, and do not come
+   * back to it with the back button.
+   */
+  leaveTo?: NavigateOptions
   /** Reload the page's loader afterwards. Default true. */
   invalidate?: boolean
 }
@@ -53,6 +59,9 @@ export function useAction() {
             const value = out as Exclude<T, Refused>
             if (opts.invalidate !== false) client.phone?.tap('done')
             await opts.onDone?.(value)
+            const { leaveTo } = opts
+            if (leaveTo !== undefined)
+              return await goFresh(() => router.navigate({ ...leaveTo, replace: true }))
             if (opts.notice !== undefined) {
               setNotice(typeof opts.notice === 'string' ? opts.notice : opts.notice(value))
             }

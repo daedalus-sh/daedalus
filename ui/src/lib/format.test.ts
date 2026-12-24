@@ -7,6 +7,7 @@ import {
   daysAgo,
   duration,
   flag,
+  hoursAgo,
   ms,
   num,
   pct,
@@ -112,6 +113,15 @@ describe('since', () => {
     expect(since(2 * 3600)).toBe('2 h ago')
     expect(since(3 * 86400)).toBe('3 days ago')
     expect(since(2 * 31536000)).toBe('2 years ago')
+  })
+})
+
+describe('hoursAgo', () => {
+  it('says minutes under two hours, and never a fraction', () => {
+    expect(hoursAgo(0.16527777777777777)).toBe('10 min ago')
+    expect(hoursAgo(0)).toBe('1 min ago')
+    expect(hoursAgo(1.5)).toBe('90 min ago')
+    expect(hoursAgo(5.99)).toBe('6 hours ago')
   })
 })
 

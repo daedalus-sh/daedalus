@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Laptop, PanelLeft, Search, Settings } from 'lucide-react'
+import { Laptop, PanelLeft, Search, Server, Settings } from 'lucide-react'
 import {
   type CSSProperties,
   type ReactNode,
@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react'
 import type { Account } from '../../core/settings/types'
+import { client } from '../../lib/client'
 import { hasOwnPage, thisDevice } from '../../lib/client/device'
 import { SEARCH_KEY } from '../../lib/client/keys'
 import { cn } from '../../lib/cn'
@@ -158,6 +159,8 @@ export function Bar({
         </>
       )}
 
+      {alone && <ServerRow />}
+
       {inside !== null && <Inside key={inside.name} inside={inside} modules={modules} />}
 
       {!alone && (
@@ -173,6 +176,29 @@ export function Bar({
       )}
       <BarTip at={tip.at} />
     </nav>
+  )
+}
+
+/** The server, while this app is not signed in to it: it is there, and one press opens it. */
+function ServerRow() {
+  const can = useOwn()?.canSignIn === true
+  return (
+    <Link
+      {...deviceTo(null)}
+      activeProps={{}}
+      aria-label="Your server, sign in"
+      data-tip="Your server, sign in"
+      data-place="frame/bar#Your server"
+      className={cn(NAV, 'mt-2.5')}
+      onClick={() => {
+        // What goes wrong is said on the page this opens.
+        if (can) void client.computer?.ask({ do: 'let_in', tunnel: false }).catch(() => undefined)
+      }}
+    >
+      <Server />
+      <span className={LABEL}>Your server</span>
+      <span className="text-note font-semibold text-foreground nav-collapsed:hidden">Sign in</span>
+    </Link>
   )
 }
 

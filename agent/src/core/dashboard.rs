@@ -141,7 +141,14 @@ pub fn sample() -> Dashboard {
         telemetry: Some(telemetry),
         telemetry_level: Default::default(),
         traffic: TrafficView {
-            history: vec![Default::default(); 3],
+            history: vec![
+                crate::core::shared::Bucket {
+                    sent: 1000,
+                    games: 100,
+                    ..Default::default()
+                };
+                3
+            ],
             bucket_secs: 5,
             ..Default::default()
         },

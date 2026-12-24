@@ -56,10 +56,10 @@ export function OnlyHere({ here: { c, ask, busy } }: { here: Here }) {
       </Setting>
       {c.device !== null && (
         <Costly
-          name="Let in by"
+          name="Signed in to"
           what={c.device.host ?? 'Your server'}
           label="Forget"
-          cost="The server’s pages leave this app until it is let in again. The computer stays joined."
+          cost="The server’s pages leave this app until you sign in again. The computer stays joined."
           busy={busy}
           onConfirm={() => ask({ do: 'forget_device' })}
         />
@@ -120,7 +120,7 @@ export function Link({ v: { d, here } }: { v: View }) {
       ? []
       : [
           {
-            k: 'Let in',
+            k: 'Joined',
             v: (
               <>
                 <Ago at={n.approvedAt} />
@@ -327,7 +327,9 @@ export function EndAccess({ n }: { n: NodeRow }) {
             size="sm"
             variant="outline"
             disabled={busy}
-            onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}
+            onClick={() =>
+              run(() => forgetNodeFn({ data: { id: n.id } }), { leaveTo: { to: '/devices' } })
+            }
           >
             Forget
           </Button>

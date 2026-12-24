@@ -1,4 +1,3 @@
-import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { deleteAppFn } from '../../server/registry'
 import { TypedConfirm } from '../armed-confirm'
@@ -17,15 +16,11 @@ export function RemovePanel({
   postgres: boolean
   objectStorage: boolean
 }) {
-  const router = useRouter()
   const [confirm, setConfirm] = useState('')
   const { run, busy, error } = useAction()
 
   const remove = () => {
-    run(() => deleteAppFn({ data: { name } }), {
-      invalidate: false,
-      onDone: () => router.navigate({ to: '/apps' }),
-    })
+    run(() => deleteAppFn({ data: { name } }), { leaveTo: { to: '/apps' } })
   }
 
   return (

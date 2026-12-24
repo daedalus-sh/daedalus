@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { type Person, people, post, session } from '../../lib/browser-sign-in'
+import { client } from '../../lib/client'
 import { isRecord } from '../../lib/is-record'
 import {
   LEVEL_OPTIONS,
@@ -96,7 +97,7 @@ export function Access({ node, name }: { node: string; name: string }) {
           <Setting name="Whose it is" wide>
             <span className="text-body text-muted-foreground">{p.username}</span>
           </Setting>
-          <AccessRows p={p} name={name} onChanged={paired.load} />
+          <AccessRows p={p} name={name} onChanged={paired.load} own />
         </>
       )}
       {paired.list !== null && p === null && <Nothing>Its access has ended.</Nothing>}
@@ -108,10 +109,13 @@ export function AccessRows({
   p,
   name,
   onChanged,
+  own = false,
 }: {
   p: Phone
   name: string
   onChanged: () => void
+  /** On the device's own page, which goes with its access. */
+  own?: boolean
 }) {
   const id = useId()
   const { run, busy, error, notice } = useAction()
@@ -207,6 +211,7 @@ export function AccessRows({
                 ? 'Its access has ended.'
                 : 'Its access has ended. Its tunnel is still being removed.',
             onDone: onChanged,
+            ...(own && client.phone === null ? { leaveTo: { to: '/devices' } } : {}),
           })
         }
       />

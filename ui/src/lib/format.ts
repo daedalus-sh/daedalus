@@ -71,6 +71,12 @@ export function since(seconds: number | null | undefined): string {
   return seconds < 45 ? 'just now' : `${span(Math.max(60, seconds))} ago`
 }
 
+/** How far back a chart starts: `24 hours ago`, and under two hours in minutes. */
+export function hoursAgo(hours: number): string {
+  if (hours >= 2) return `${String(Math.round(hours))} hours ago`
+  return `${String(Math.max(1, Math.round(hours * 60)))} min ago`
+}
+
 /** A length in one unit, as it is said: `40 s`, `19 min`, `16 h`, `6 days`, `3 years`. */
 function span(seconds: number): string {
   if (seconds < 60) return `${String(Math.round(seconds))} s`

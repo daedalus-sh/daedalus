@@ -5,6 +5,7 @@ import { WatchPage } from '../components/device/light'
 import { Frame, FromServer } from '../components/device/page'
 import { Parts, Waiting } from '../components/device/waiting'
 import { GuardedAwait } from '../components/error'
+import { PlaceHead } from '../components/place-head'
 import { useLiveValue } from '../components/poll'
 import { deviceOf } from '../components/shell/open'
 import { ownNow } from '../components/this-computer/own'
@@ -60,6 +61,11 @@ export const Route = createFileRoute('/devices/$id')({
     }
   },
   component: DevicePage,
+  notFoundComponent: () => (
+    <PlaceHead page="/devices" sub="Not here any more">
+      It was removed, or its address has a mistake in it.
+    </PlaceHead>
+  ),
 })
 
 function DevicePage() {

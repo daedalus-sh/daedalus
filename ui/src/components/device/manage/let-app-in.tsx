@@ -10,7 +10,7 @@ import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 
-// "Let this app in", pressed in the app of this same computer, opens this. The page makes the link
+// "Sign in", pressed in the app of this same computer, opens this. The page makes the link
 // and hands it to the app itself, so there is nothing to copy and no digits to compare: the link
 // never leaves the computer, works once, and only for the app that has the name it asked with.
 
@@ -73,7 +73,8 @@ export function LetAppIn({
     run(
       async () => {
         const s = await session()
-        if (s.state !== 'signed-in') throw new Error('Sign in again, then let it in.')
+        if (s.state !== 'signed-in')
+          throw new Error('Your sign-in ended here. Sign in again, then come back.')
         return post('phones/add', { username: s.username, level })
       },
       {
@@ -93,7 +94,7 @@ export function LetAppIn({
 
   if (step === 'in')
     return (
-      <Card title={`Daedalus on ${app} is in`}>
+      <Card title={`The app on ${app} is signed in`}>
         <p className="m-0 text-body text-muted-foreground">
           Go back to the app: it opens by itself. You can close this page.
         </p>
@@ -104,16 +105,16 @@ export function LetAppIn({
     )
   const waiting = step === 'opening' && error === null && !other
   return (
-    <Card title={`Let Daedalus on ${app} in?`}>
+    <Card title={`Sign in the app on ${app}`}>
       <p className="m-0 max-w-[34rem] text-pretty text-body text-muted-foreground">
         {waiting
           ? 'If the browser asks, let it open Daedalus.'
-          : 'It asked from that computer. Once in, it shows your whole server there, with no sign-in.'}
+          : 'Your whole server opens in that app, and it stays signed in.'}
       </p>
       {waiting ? (
         <>
           <p className="m-0 text-body" role="status">
-            {mine?.state === 'waiting' ? 'Letting it in…' : 'Opening the app…'}
+            {mine?.state === 'waiting' ? 'Signing it in…' : 'Opening the app…'}
           </p>
           {slow && (
             <div className="flex flex-wrap items-center gap-3 text-ui text-muted-foreground">
@@ -127,8 +128,8 @@ export function LetAppIn({
       ) : other ? (
         <>
           <p className={ERROR_NOTE}>
-            Another device answered, called {mine?.phone?.name ?? 'something else'}. It was not let
-            in.
+            Another device answered, called {mine?.phone?.name ?? 'something else'}. It was not
+            signed in.
           </p>
           <Button
             variant="outline"
@@ -183,7 +184,7 @@ export function LetAppIn({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || password === ''}>
-              Let it in
+              Sign in
             </Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={leave}>
               Not now

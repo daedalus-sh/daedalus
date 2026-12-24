@@ -1,5 +1,5 @@
 import { createRouter as createTanStackRouter } from '@tanstack/react-router'
-import { ErrorPanel } from './components/error'
+import { ErrorPanel, NotFoundPanel } from './components/error'
 import { client } from './lib/client'
 import { linkNow, newPage, onLink } from './lib/client/link'
 import { attachRouter } from './lib/known'
@@ -23,6 +23,8 @@ export function getRouter() {
 
     // A page that failed is one page: the frame around it stays.
     defaultErrorComponent: ErrorPanel,
+    // And one that went away while it was open: the router's own is a bare line.
+    defaultNotFoundComponent: NotFoundPanel,
 
     // No `defaultPendingComponent`: a pending component REPLACES the whole
     // route. The pages return their slow work as an unawaited promise and
