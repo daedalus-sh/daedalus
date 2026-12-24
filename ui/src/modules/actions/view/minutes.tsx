@@ -71,11 +71,13 @@ export function MinutesView({ d }: { d: Minutes }) {
           <Section title="If they ran at home" aside={`${min(saved)} less`}>
             <div>
               <BarList
-                items={d.saving.map((s) => ({
-                  label: `${osWord(s.os)}, ${num(s.jobs)} jobs`,
-                  value: s.billed,
-                  display: min(s.billed),
-                }))}
+                items={[...d.saving]
+                  .sort((a, b) => b.billed - a.billed)
+                  .map((s) => ({
+                    label: `${osWord(s.os)}, ${num(s.jobs)} jobs`,
+                    value: s.billed,
+                    display: min(s.billed),
+                  }))}
                 empty="Nothing ran at GitHub"
               />
               <p className="explain">
