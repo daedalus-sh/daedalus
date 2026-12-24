@@ -48,6 +48,8 @@ export function usePolledStatus<S extends HostStatus>(opts: {
    * message becomes the reason.
    */
   start: (submit: () => Promise<Result<string>>) => void
+  /** Take the refusal off the screen: something else was pressed since. */
+  clear: () => void
 } {
   const [status, setStatus] = useState<S>(opts.initial)
   const [claim, setClaim] = useState<{ id: string; at: number } | null>(null)
@@ -68,47 +70,51 @@ export function usePolledStatus<S extends HostStatus>(opts: {
     if (submitting && claim === null) return
 
     const interval = setInterval(() => {
-      void latest.current.fetch().then((s) => {
-        const terminal = latest.current.isTerminal ?? ((x: S) => x.state !== 'running')
+      void latest.current
+        .fetch()
+        .then((s) => {
+          const terminal = latest.current.isTerminal ?? ((x: S) => x.state !== 'running')
 
-        if (claim === null) {
-          // Watching a flow somebody else started (a page opened mid-apply).
-          setStatus(s)
-          if (terminal(s)) {
-            setSubmitting(false)
-            latest.current.onSettle?.(s)
+          if (claim === null) {
+            // Watching a flow somebody else started (a page opened mid-apply).
+            setStatus(s)
+            if (terminal(s)) {
+              setSubmitting(false)
+              latest.current.onSettle?.(s)
+            }
+            return
           }
-          return
-        }
 
-        if (s.id === claim.id) {
-          setStatus(s)
-          if (terminal(s)) {
+          if (s.id === claim.id) {
+            setStatus(s)
+            if (terminal(s)) {
+              setClaim(null)
+              setSubmitting(false)
+              latest.current.onSettle?.(s)
+            }
+            return
+          }
+
+          if (Date.now() - claim.at > (latest.current.claimTimeoutMs ?? 60_000)) {
+            // Synthesized rather than read: the file never mentioned our id, so
+            // there is nothing true to show about this request except that the
+            // run never reported. Every status shape here carries
+            // state/error, which is all this writes.
+            const timedOut = {
+              ...s,
+              id: claim.id,
+              state: 'failed',
+              error: 'the host started this run but it never reported: the unit journal says why.',
+            } as S
             setClaim(null)
             setSubmitting(false)
-            latest.current.onSettle?.(s)
+            setStatus(timedOut)
+            latest.current.onSettle?.(timedOut)
           }
-          return
-        }
-
-        if (Date.now() - claim.at > (latest.current.claimTimeoutMs ?? 60_000)) {
-          // Synthesized rather than read: the file never mentioned our id, so
-          // there is nothing true to show about this request except that the
-          // run never reported. Every status shape here carries
-          // state/error, which is all this writes.
-          const timedOut = {
-            ...s,
-            id: claim.id,
-            state: 'failed',
-            error: 'the host started this run but it never reported: the unit journal says why.',
-          } as S
-          setClaim(null)
-          setSubmitting(false)
-          setStatus(timedOut)
-          latest.current.onSettle?.(timedOut)
-        }
-        // Still foreign, still inside the claim's window: keep waiting.
-      })
+          // Still foreign, still inside the claim's window: keep waiting.
+        })
+        // No answer is no news: an update restarts what answers. The next tick asks again.
+        .catch(() => undefined)
     }, latest.current.intervalMs ?? 2_000)
 
     return () => {
@@ -120,6 +126,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
     status,
     running,
     refusal,
+    clear: () => setRefusal(null),
     start: (submit) => {
       setSubmitting(true)
       setRefusal(null)

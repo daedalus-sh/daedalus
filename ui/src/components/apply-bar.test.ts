@@ -8,11 +8,13 @@ describe('what the bar says of the last Apply', () => {
   it('never claims a put back that did not happen', () => {
     const say = (outcome: Parameters<typeof failedTitle>[0]['outcome']) =>
       failedTitle({ outcome, phase: 'switching' })
-    expect(say('unchanged')).toBe('Apply stopped at switching.')
-    expect(say('put-back')).toBe('Apply failed at switching and was put back.')
-    expect(say('not-put-back')).toBe('Apply failed at switching and was not put back.')
+    expect(say('unchanged')).toBe('Apply stopped at “Starting what changed”.')
+    expect(say('put-back')).toBe('Apply failed at “Starting what changed” and was put back.')
+    expect(say('not-put-back')).toBe(
+      'Apply failed at “Starting what changed” and was not put back.',
+    )
     // The reaper's: the run was killed before it could say.
-    expect(say('')).toBe('Nobody saw how this Apply ended. It was last at switching.')
+    expect(say('')).toBe('Nobody saw how this Apply ended. It was last at “Starting what changed”.')
   })
 
   it('names something not well for an hour, and only after an Apply that worked', () => {

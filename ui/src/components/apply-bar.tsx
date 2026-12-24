@@ -12,7 +12,7 @@ import { RebootRequired } from './reboot-required'
 import { usePolledStatus } from './status'
 import { Button } from './ui/button'
 import { useAction } from './use-action'
-import { useArmed } from './use-armed'
+import { useArmed, useOpener } from './use-armed'
 
 // The commit bar. Appears when the database no longer describes what Nix
 // built, and stays until an apply reconciles them.
@@ -33,11 +33,18 @@ const PHASES = new Map([
   ['pushing', 'Sending a copy to GitHub'],
 ])
 
+// Built from the copy, the runner says `testing` where it would say `switching`. A phase this list
+// does not know is shown as it comes.
+const listed = (phase: string) => (phase === 'testing' ? 'switching' : phase)
+const phaseWords = (phase: string) => PHASES.get(listed(phase)) ?? (phase || 'Starting')
+
 /** How long the bar keeps saying that the last Apply left something not well. */
 const UNWELL_MS = 60 * 60_000
 
 /** What the bar says of a run that failed; its note and reason follow. */
-export function failedTitle({ outcome, phase }: Pick<ApplyStatus, 'outcome' | 'phase'>): string {
+export function failedTitle(s: Pick<ApplyStatus, 'outcome' | 'phase'>): string {
+  const { outcome } = s
+  const phase = `“${phaseWords(s.phase)}”`
   switch (outcome) {
     case 'unchanged':
       return `Apply stopped at ${phase}.`
@@ -68,11 +75,21 @@ const focus = (el: HTMLButtonElement | null) => el?.focus()
 
 export function ApplyBar({
   plan: { changed, digest },
+  said,
+  onSaid,
   onMoved,
+  closed,
+  onClose,
   initialStatus,
 }: {
   /** What is listed, and the digest that holds the Apply to it. */
   plan: ApplyPlan
+  /** What was just done with these changes: shown in their place until the plan is read again. */
+  said: string | null
+  onSaid: (what: string) => void
+  /** How the run it was drawn with ended was read, and closed. */
+  closed: boolean
+  onClose: (run: string | null) => void
   /** The Apply was refused because the plan moved: the one to show now. */
   onMoved: (now: ApplyPlan) => void
   initialStatus: ApplyStatus
@@ -82,13 +99,16 @@ export function ApplyBar({
   // the second does it, and it disarms itself if nobody confirms.
   const [armed, arm, disarm] = useArmed(ARM_MS)
   const discard = useAction()
+  const opener = useOpener(armed, !discard.busy)
   // `refusal` is why the host would not start (already running, nothing to
   // apply) — distinct from status.error, which is a run that started and
   // failed.
-  const { status, running, refusal, start } = usePolledStatus({
+  const { status, running, refusal, start, clear } = usePolledStatus({
     initial: initialStatus,
     fetch: () => fetchApplyStatus(),
-    onSettle: () => {
+    onSettle: (s) => {
+      if (s.state === 'done' && s.phase !== REBOOT_REQUIRED && s.outcome !== 'unhealthy')
+        onSaid('Applied.')
       // Pull fresh drift + status: a successful apply clears the bar.
       void router.invalidate()
     },
@@ -117,12 +137,13 @@ export function ApplyBar({
     return () => ro.disconnect()
   })
 
-  if (changed.length === 0 && !running && status.state !== 'failed' && !rebootPending && !unwell)
-    return null
+  const failed = !running && status.state === 'failed'
+  const read = closed && status.id === initialStatus.id && changed.length === 0
+  const ended = !read && (failed || rebootPending || unwell)
+  const waiting = !running && said === null && changed.length > 0
+  if (!running && !waiting && !ended && said === null) return null
 
-  // Built from the copy, the runner says `testing` where it would say `switching`. A phase this list
-  // does not know is shown as it comes.
-  const phase = status.phase === 'testing' ? 'switching' : status.phase
+  const phase = listed(status.phase)
   const lines = changeLines(changed)
   const at = [...PHASES.keys()].indexOf(phase)
 
@@ -139,7 +160,7 @@ export function ApplyBar({
         <div className="min-w-0 flex-[1_1_18rem] text-ui [&_strong]:font-bold">
           {running ? (
             <>
-              <strong aria-live="polite">{PHASES.get(phase) ?? (phase || 'Starting')}</strong>
+              <strong aria-live="polite">{phaseWords(phase)}</strong>
               {at !== -1 && (
                 <>
                   <span className="ml-2.5 text-muted-foreground">
@@ -161,34 +182,42 @@ export function ApplyBar({
                 </>
               )}
             </>
-          ) : status.state === 'failed' ? (
+          ) : said !== null ? (
+            <strong className="fade-in animate-in duration-150" aria-live="polite">
+              {said}
+            </strong>
+          ) : (
             <>
-              <strong>{failedTitle(status)}</strong>{' '}
-              <span className="break-words">{status.note}</span>
-              <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-rail:max-h-[34vh] whitespace-pre-wrap text-note text-danger-ink">
-                {status.error}
-              </pre>
-              {lines.length > 0 && (
-                <div className="mt-1.5">
+              {failed && (
+                <>
+                  <strong>{failedTitle(status)}</strong>{' '}
+                  <span className="break-words">{status.note}</span>
+                  {status.error !== '' && (
+                    <pre className="mt-1.5 mb-0 max-h-28 overflow-auto max-rail:max-h-[34vh] whitespace-pre-wrap text-note text-danger-ink">
+                      {status.error}
+                    </pre>
+                  )}
+                </>
+              )}
+              {unwell && (
+                <>
+                  <strong>The last Apply left something not well.</strong>{' '}
+                  <span className="break-words">{status.note}</span>
+                </>
+              )}
+              {rebootPending && (
+                <>
+                  <strong>The last Apply takes effect at the next restart of the server.</strong>
+                  <div className="mt-1.5">
+                    <RebootRequired note={status.error} />
+                  </div>
+                </>
+              )}
+              {waiting && (
+                <div className={cn(ended && 'mt-1.5')}>
                   <ChangeLines lines={lines} />
                 </div>
               )}
-            </>
-          ) : unwell && changed.length === 0 ? (
-            <>
-              <strong>The last Apply left something not well.</strong>{' '}
-              <span className="break-words">{status.note}</span>
-            </>
-          ) : rebootPending ? (
-            <>
-              <strong>The last Apply takes effect at the next boot.</strong>
-              <div className="mt-1.5">
-                <RebootRequired note={status.error} />
-              </div>
-            </>
-          ) : (
-            <>
-              <ChangeLines lines={lines} />
               {refusal !== null && <p className="m-0 mt-1 text-danger-ink">{refusal}</p>}
               {discard.error !== null && (
                 <p className="m-0 mt-1 text-danger-ink">{discard.error}</p>
@@ -198,7 +227,7 @@ export function ApplyBar({
               )}
             </>
           )}
-          {armed && (
+          {waiting && armed && (
             <p className="fade-in m-0 mt-1 animate-in text-muted-foreground duration-150">
               Discarding loses {lines.length === 1 ? 'it' : 'all of them'}.
             </p>
@@ -206,7 +235,7 @@ export function ApplyBar({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-rail:ml-0 max-rail:w-full max-rail:[&>button]:flex-1">
-          {!running && changed.length > 0 && armed && (
+          {waiting && armed && (
             <>
               <Button ref={focus} type="button" variant="ghost" onClick={disarm}>
                 Cancel
@@ -217,11 +246,14 @@ export function ApplyBar({
                 disabled={discard.busy}
                 onClick={() => {
                   disarm()
+                  clear()
                   discard.run(() => discardPending(), {
+                    // With nothing kept there is no bar left to say it in: it is said in its place.
+                    onDone: ({ value: v }) => {
+                      if (v.kept.length === 0) onSaid('Discarded.')
+                    },
                     notice: ({ value: v }) =>
-                      v.kept.length === 0
-                        ? 'Back to what the server runs.'
-                        : `Back to what the server runs, but for ${v.kept.join(', ')}: apply it, or undo it on its page.`,
+                      v.kept.length === 0 ? '' : `Still waiting: ${v.kept.join(', ')}.`,
                   })
                 }}
               >
@@ -229,25 +261,37 @@ export function ApplyBar({
               </Button>
             </>
           )}
-          {!running && changed.length > 0 && !armed && (
-            <Button type="button" variant="outline" disabled={discard.busy} onClick={arm}>
-              {discard.busy ? 'Discarding…' : 'Discard'}
-            </Button>
+          {waiting && !armed && (
+            <>
+              <Button
+                ref={opener}
+                type="button"
+                variant="outline"
+                disabled={discard.busy}
+                onClick={arm}
+              >
+                {discard.busy ? 'Discarding…' : 'Discard'}
+              </Button>
+              <Button
+                type="button"
+                disabled={discard.busy}
+                onClick={() => {
+                  discard.clear()
+                  start(async () => {
+                    const r = await applyRegistry({ data: { digest } })
+                    if (r.ok) return { ok: true, value: r.value.id }
+                    if (r.pending !== undefined) onMoved(r.pending)
+                    return r
+                  })
+                }}
+              >
+                Apply
+              </Button>
+            </>
           )}
-          {!armed && !running && (
-            <Button
-              type="button"
-              disabled={changed.length === 0 || discard.busy}
-              onClick={() => {
-                start(async () => {
-                  const r = await applyRegistry({ data: { digest } })
-                  if (r.ok) return { ok: true, value: r.value.id }
-                  if (r.pending !== undefined) onMoved(r.pending)
-                  return r
-                })
-              }}
-            >
-              Apply
+          {ended && !waiting && said === null && (
+            <Button type="button" variant="outline" onClick={() => onClose(status.id)}>
+              Close
             </Button>
           )}
         </div>

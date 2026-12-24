@@ -134,6 +134,23 @@ fn the_overlay_is_siteedit() {
 }
 
 #[test]
+fn a_removed_app_waits_for_an_apply() {
+    let mut f = Fixture::new();
+    f.manifest = json!([{"name":"gone","managedInNix":false},
+        {"name":"never","managedInNix":false,"awaitingImage":true},
+        {"name":"byhand","managedInNix":true}]);
+    let p = preview(&f.inputs(None)).unwrap().preview;
+    let [one] = &p.changed[..] else {
+        panic!("{:?}", p.changed.len())
+    };
+    assert_eq!(
+        (one.name.as_str(), &one.fields[..]),
+        ("gone", &["removed".to_owned()][..])
+    );
+    assert!(p.blocked.is_none());
+}
+
+#[test]
 fn the_preview_names_the_site_field() {
     let mut f = Fixture::new();
     f.draft = Some(mail_draft());

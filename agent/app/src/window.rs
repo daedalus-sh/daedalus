@@ -150,7 +150,10 @@ pub fn walk(app: &AppHandle) -> anyhow::Result<()> {
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(200));
             last = look(&w)?;
-            anyhow::ensure!(!last.starts_with("BROKE") && !last.starts_with("RAW"), "{COMPUTER}{page}: {last}");
+            anyhow::ensure!(
+                !last.starts_with("BROKE") && !last.starts_with("RAW"),
+                "{COMPUTER}{page}: {last}"
+            );
             good = if last.starts_with("SHOWN") {
                 good + 1
             } else {

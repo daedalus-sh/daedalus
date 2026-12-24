@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 // The first half of every two-step button: armed, and disarmed again on its
 // own after `ms` if nobody confirms. A press that costs something shows its
@@ -44,4 +44,23 @@ export function useArmed(ms: number): [boolean, () => void, () => void] {
     armKey(true)
   }, [armKey])
   return [armed !== null, arm, disarm]
+}
+
+/**
+ * The button a question takes the place of. When the question is gone and the keyboard with it, the
+ * keyboard is back on this button, as soon as it can be pressed.
+ */
+export function useOpener(armed: boolean, ready = true) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const owed = useRef(false)
+  useEffect(() => {
+    if (armed) {
+      owed.current = true
+      return
+    }
+    if (!owed.current || !ready) return
+    owed.current = false
+    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
+  }, [armed, ready])
+  return ref
 }
