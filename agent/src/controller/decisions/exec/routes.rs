@@ -153,7 +153,11 @@ fn settle(
             .iter()
             .filter(|r| r.db_model)
             .filter_map(|r| {
-                let t = r.tag.as_ref()?;
+                // One from outside the house is nobody's machine: not ours.
+                let t = r
+                    .tag
+                    .as_ref()
+                    .filter(|t| t.node != litellm::outside::NODE)?;
                 let provider = format!("{}/{}", t.node, t.kind);
                 Some(Held {
                     id: r.id.clone(),

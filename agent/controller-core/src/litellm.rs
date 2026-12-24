@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub mod outside;
+
 /// Reserve this much of a model's context for the reply.
 const REPLY_RESERVE: i64 = 16_384;
 
@@ -592,10 +594,20 @@ pub fn inventory(body: &Value) -> Result<Vec<Row>, String> {
         .get("data")
         .and_then(Value::as_array)
         .ok_or_else(invalid)?;
-    let rows = rows_of(body);
+    let mut rows = rows_of(body);
     if rows.len() != data.len() {
         return Err(invalid());
     }
+    // A source's row for all of its models is listed as each one LiteLLM
+    // knows (outside.rs): one row, by the name it was added with.
+    let mut whole = HashSet::new();
+    rows.retain_mut(|row| match row.tag.as_ref() {
+        Some(t) if t.node == outside::NODE && t.id == "*" => {
+            row.model_name = format!("{}/*", t.kind);
+            whole.insert(row.id.clone())
+        }
+        _ => true,
+    });
     // None: a managed id; Some: the external aliases on that id.
     let mut ids: HashMap<&str, Option<Vec<&str>>> = HashMap::new();
     for row in &rows {
@@ -727,7 +739,8 @@ fn desired_key(d: &Desired) -> String {
 /// added and read back before the old one goes), delete what the sync made
 /// for a model that is gone or a provider switched off, and keep what
 /// belongs to a provider that did not answer. Never touches a route without
-/// the sync's tag, nor one of an alias in `bound`. An error stops the run
+/// the sync's tag, one from outside the house (outside.rs), nor one of an
+/// alias in `bound`. An error stops the run
 /// where it is.
 pub fn reconcile(
     gw: &mut dyn Gateway,
@@ -762,6 +775,9 @@ pub fn reconcile(
     let mut revisions: HashMap<String, Vec<&Row>> = HashMap::new();
     for row in &existing {
         let Some(tag) = &row.tag else { continue };
+        if tag.node == outside::NODE {
+            continue;
+        }
         if !row.db_model {
             return Err("Gateway ownership tag on a static route. No writes attempted.".into());
         }
@@ -770,6 +786,9 @@ pub fn reconcile(
     let mut settled: HashSet<String> = HashSet::new();
     for have in &existing {
         let Some(tag) = &have.tag else { continue };
+        if tag.node == outside::NODE {
+            continue;
+        }
         let k = row_key(tag);
         if settled.contains(&k) {
             continue;

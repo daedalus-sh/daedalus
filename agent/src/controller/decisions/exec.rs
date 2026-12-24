@@ -401,6 +401,7 @@ pub fn reconcile(store: &mut Store, inspect: &mut dyn Inspect) -> Result<usize> 
 pub mod door;
 pub mod gateway;
 pub mod routes;
+pub mod sources;
 #[cfg(test)]
 mod tests;
 pub mod upkeep;

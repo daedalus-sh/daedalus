@@ -342,5 +342,6 @@ pub mod parts;
 pub mod people;
 pub mod preferences;
 pub mod reports;
+pub mod sources;
 #[cfg(any(test, feature = "testing"))]
 pub use migrate::V1;
