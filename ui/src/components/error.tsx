@@ -171,8 +171,8 @@ function Failure({ error, reset }: ErrorComponentProps) {
       className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 before:hidden"
     >
       <span>
-        This section failed to load.{' '}
-        <span className="font-mono text-note text-muted-foreground break-words">
+        This section failed to load.
+        <span className="block font-mono text-note text-muted-foreground break-words">
           {message(error)}
         </span>
       </span>
