@@ -501,7 +501,9 @@ fn hostname_error(
         return Some(format!("It needs a name in front of .{domain}."));
     }
     if label.contains('.') {
-        return Some(format!("Only one name in front of .{domain}, without a dot in it."));
+        return Some(format!(
+            "Only one name in front of .{domain}, without a dot in it."
+        ));
     }
     let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
     let bytes = label.as_bytes();

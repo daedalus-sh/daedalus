@@ -293,9 +293,7 @@ pub fn task_id_error(id: &str, taken: &[String]) -> Option<String> {
 pub fn task_schedule_error(schedule: &str) -> Option<String> {
     let s = js_trim(schedule);
     if s.is_empty() {
-        return Some(
-            "Say when first, as in “*-*-* 04:23:00”.".into(),
-        );
+        return Some("Say when first, as in “*-*-* 04:23:00”.".into());
     }
     if SHORTHANDS.contains(&s.to_lowercase().as_str()) {
         return Some(format!("“{s}” runs exactly on the hour, when much else does too. Write a time with other minutes, as in “*-*-* 04:23:00”, or pick a ready one."));
@@ -345,7 +343,10 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
             return throw(format!("Task “{id}”: Say what to run, one word in each box, as in node and scripts/digest.mjs."));
         }
         if let Some(blank) = command.iter().position(|a| js_trim(a).is_empty()) {
-            return throw(format!("Task “{id}”: Box {} is empty. Fill it in or take it away.", blank + 1));
+            return throw(format!(
+                "Task “{id}”: Box {} is empty. Fill it in or take it away.",
+                blank + 1
+            ));
         }
         let Some(secs) = t.get("timeoutSec").and_then(Value::as_f64) else {
             return throw(format!(
@@ -353,7 +354,9 @@ fn validate_tasks(v: &Value) -> Result<Vec<Task>, String> {
             ));
         };
         if secs.fract() != 0.0 || secs <= 0.0 || !secs.is_finite() {
-            return throw(format!("Task “{id}”: The longest it may run is a whole number of seconds above zero."));
+            return throw(format!(
+                "Task “{id}”: The longest it may run is a whole number of seconds above zero."
+            ));
         }
         out.push(Task {
             id,

@@ -37,13 +37,17 @@ impl Publishing<'_> {
         }
         let domain = self.base_domain;
         let Some(label) = h.strip_suffix(&format!(".{domain}")) else {
-            return Some(format!("It must end in .{domain}, the only domain this server answers at."));
+            return Some(format!(
+                "It must end in .{domain}, the only domain this server answers at."
+            ));
         };
         if label.is_empty() {
             return Some(format!("It needs a name in front of .{domain}."));
         }
         if label.contains('.') {
-            return Some(format!("Only one name in front of .{domain}, without a dot in it."));
+            return Some(format!(
+                "Only one name in front of .{domain}, without a dot in it."
+            ));
         }
         if label.starts_with('-')
             || label.ends_with('-')

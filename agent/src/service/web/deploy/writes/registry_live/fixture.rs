@@ -396,14 +396,34 @@ async fn mcp_writes(ledger: &Ledger) -> Result<()> {
         write("build.cancel", cancel, "cancel").await?,
         "No such build."
     );
-    for (key,args,reason) in [
-        ("type",patch(json!({"postgres":1})),"postgres must be a boolean"),
-        ("field",patch(json!({"actor":true})),"actor is not an editable field"),
-        ("off",patch(json!({"stage":"off","prometheus":true})),"Prometheus cannot reach an app that is off: turn its metrics off, or expose it"),
-        ("empty",json!({"app":"missing","patch":{}}),"no app named missing"),
-        ("collision",patch(json!({"hostname":"taken.example.test"})),"taken.example.test is already used by something else here."),
-    ]{
-        assert_eq!(write("app.update",args,key).await?,reason);
+    for (key, args, reason) in [
+        (
+            "type",
+            patch(json!({"postgres":1})),
+            "postgres must be a boolean",
+        ),
+        (
+            "field",
+            patch(json!({"actor":true})),
+            "actor is not an editable field",
+        ),
+        (
+            "off",
+            patch(json!({"stage":"off","prometheus":true})),
+            "Prometheus cannot reach an app that is off: turn its metrics off, or expose it",
+        ),
+        (
+            "empty",
+            json!({"app":"missing","patch":{}}),
+            "no app named missing",
+        ),
+        (
+            "collision",
+            patch(json!({"hostname":"taken.example.test"})),
+            "taken.example.test is already used by something else here.",
+        ),
+    ] {
+        assert_eq!(write("app.update", args, key).await?, reason);
     }
     assert_eq!(ledger.owned_apps()?[0].description, "after");
     assert_eq!(
