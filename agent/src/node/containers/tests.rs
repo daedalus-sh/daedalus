@@ -704,6 +704,7 @@ fn an_app_waits_for_the_disk_its_folder_is_on() {
     let mut a = app("a", 'a');
     a["folders"]["films"] = json!({"kind": "library", "owner": "person:alice"});
     a["runs"]["web"]["mounts"] = json!([{"folder": "films", "target": "/films"}]);
+    a["without"] = json!({"mail": "It sends nothing."});
     // Lent, by the same place.
     let mut c = app("c", 'c');
     c["folders"]["data"] = json!({"kind": "state", "owner": "b"});
@@ -736,6 +737,8 @@ fn an_app_waits_for_the_disk_its_folder_is_on() {
         let seen = report(&mut r, None);
         assert_eq!(seen.apps[0].waiting.as_ref(), Some(&r.waiting["a"]));
         assert!(!seen.well());
+        let says = format!("{} runs without mail. It sends nothing.", seen.apps[0].name);
+        assert_eq!(seen.apps[0].without, [says]);
     };
     // Away, with the folder's name left on the disk below; and another disk.
     disk("", true);

@@ -6,4 +6,8 @@ export type ContainerApp = { id: string, name: string,
 /**
  * What it waits for before it starts, in a person's words.
  */
-waiting: string | null, runs: Array<ContainerRun>, addresses: Array<ContainerAddress>, };
+waiting: string | null, 
+/**
+ * What it runs without here, one sentence for each.
+ */
+without: Array<string>, runs: Array<ContainerRun>, addresses: Array<ContainerAddress>, };

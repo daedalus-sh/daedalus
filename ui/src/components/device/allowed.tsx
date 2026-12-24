@@ -40,7 +40,10 @@ export function Allowed({ v: { d, here } }: { v: View }) {
     >
       {switches.map((x) => {
         const own = x.entry === 'apps' ? apps : null
-        const what = own?.doing == null ? x.what : `${own.doing}.`
+        const what =
+          own?.doing == null
+            ? [x.what, ...(own?.apps ?? []).flatMap((a) => a.without)].join(' ')
+            : `${own.doing}.`
         return (
           <Setting
             key={x.entry}
