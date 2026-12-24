@@ -90,7 +90,7 @@ function Notice({ words, link }: { words: Words; link: ServerLink }) {
       role="status"
       data-connection={link.trouble ?? link.at}
       className={cn(
-        'sticky top-[calc(var(--inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-float max-rail:top-[calc(var(--inset-top)+3.5rem)]',
+        'sticky top-[calc(var(--inset-top)+0.5rem)] z-30 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-popover px-4.5 py-3.5 text-ui shadow-[0_0_0_1px_var(--rim),0_4px_14px_color-mix(in_srgb,var(--overlay)_8%,transparent)] max-rail:top-[calc(var(--inset-top)+3.5rem)]',
         UNDER_TOP,
       )}
     >
@@ -154,9 +154,9 @@ export function NothingYet({ failure }: { failure: string | null }) {
           }
         >
           <h1 className="m-0 mt-6 text-sub">{words.title}</h1>
-          <p className="m-0 mt-1.5 text-state text-muted-foreground">{words.doing}</p>
+          <p className="m-0 mt-1.5 text-balance text-state text-muted-foreground">{words.doing}</p>
           {link.at === 'away' && !removed && failure === null && client.kept !== null && (
-            <p className="m-0 mt-3 text-ui text-muted-foreground">
+            <p className="m-0 mt-3 text-balance text-ui text-muted-foreground">
               Nothing is kept on this device yet. Once it has connected, it also opens without the
               server.
             </p>

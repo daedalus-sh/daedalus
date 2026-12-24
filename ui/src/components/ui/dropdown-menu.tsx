@@ -47,7 +47,7 @@ function DropdownMenuContent({
         className={cn(
           // Above the phone drawer (z-60) as well as the page under it.
           MENU_PANEL,
-          'origin-(--radix-dropdown-menu-content-transform-origin) max-rail:[&>[role^=menuitem]]:min-h-11',
+          'origin-(--radix-dropdown-menu-content-transform-origin) max-rail:[&_[role^=menuitem]]:min-h-11',
           MENU_OPENS,
           className,
         )}

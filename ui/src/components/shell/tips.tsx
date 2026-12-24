@@ -33,7 +33,7 @@ export function Tips() {
     }
     const over = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || !(e.target instanceof Element)) return
-      if (lent !== null && lent.el.contains(e.target)) {
+      if (lent?.el.contains(e.target)) {
         // A title inside what already says one speaks for itself.
         if (e.target.closest('[title]') === null || !lent.el.contains(e.target.closest('[title]')))
           return

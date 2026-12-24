@@ -69,7 +69,13 @@ export function Search({
       live = false
     }
   }, [open])
-  const items = useMemo(() => searchItems(modules, data, client.signOut), [modules, data])
+  const items = useMemo(() => {
+    // A phone has no bar to fold.
+    const phone = window.matchMedia('(width < 45rem)').matches
+    return searchItems(modules, data, client.signOut).filter(
+      (i) => !phone || !('verb' in i.go) || i.go.verb !== 'fold',
+    )
+  }, [modules, data])
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
