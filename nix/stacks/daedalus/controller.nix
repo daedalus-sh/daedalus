@@ -314,6 +314,13 @@ let
   deployDir = "/run/daedalus-deploy-ipc";
   deployBinding = "/run/daedalus-deploy-binding";
   deployUser = adapter "deploy";
+  # The sources reader (agent/edge/src/sources.rs), for AI › Outside the
+  # house: asks a service or an address which models it has, with the key just
+  # pasted. It holds no key and nothing of the box is mounted; its one way is
+  # out, and to an address in the house when one is given.
+  sourcesReader = config.fleet.daedalus.gatewayUrl != null;
+  sourcesDir = "/run/daedalus-sources-ipc";
+  sourcesUser = adapter "sources";
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -448,6 +455,7 @@ let
   ++ lib.optional cloudflareReader "daedalus-cloudflare"
   ++ lib.optional runnersReader "daedalus-runners"
   ++ lib.optional deployReader "daedalus-deploy-reader"
+  ++ lib.optional sourcesReader "daedalus-sources"
   ++ lib.optional deployReporter "daedalus-deploy-reporter"
   ++ lib.optional directHook "daedalus-webhook";
   currentWeb = config.fleet.webApps.daedalus;
@@ -691,6 +699,7 @@ in
         "vpn"
         "reporter"
         "webhook"
+        "sources"
       ]
       (
         name:
@@ -708,6 +717,7 @@ in
               vpn = 64011;
               reporter = 64012;
               webhook = 64013;
+              sources = 64014;
             }
             .${name};
           description = ''
@@ -868,6 +878,7 @@ in
     ++ lib.optional runnersReader (serverDir runnersUser runnersDir)
     ++ lib.optional runnersReader "d ${runnersBinding} 0711 root root -"
     ++ lib.optional deployReader (serverDir deployUser deployDir)
+    ++ lib.optional sourcesReader (serverDir sourcesUser sourcesDir)
     ++ lib.optional deployReporter (serverDir reportUser reportDir)
     ++ lib.optional directHook "d ${hookDir} 0710 ${config.fleet.operator.user} ${toString hookUser.host} -"
     # Root's alone to write; the reader traverses it to its one file.
@@ -991,6 +1002,7 @@ in
       (lib.mkIf cloudflareReader { daedalus-cloudflare = { }; })
       # Its one route out, to api.github.com.
       (lib.mkIf runnersReader { daedalus-runners = { }; })
+      (lib.mkIf sourcesReader { daedalus-sources = { }; })
       # traefik-net: the apps' icons at app-<name>:3000 and
       # the registry through traefik. Nothing listens on it.
       (lib.mkIf deployReporter { daedalus-deploy-reporter = { }; })
@@ -1155,6 +1167,18 @@ in
             "${deployBinding}:/run/binding:ro"
           ];
           extraOptions = edgeOptions "--check-deploy";
+        };
+      })
+      (lib.mkIf sourcesReader {
+        daedalus-sources = mkRootlessContainer {
+          inherit (sourcesUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--sources-reader" ];
+          # The controller, as this container's user namespace sees it.
+          environment.DAEDALUS_SOURCES_PEER_UID = "0";
+          volumes = [ "${sourcesDir}:/run/queries:rw" ];
+          extraOptions = edgeOptions "--check-sources";
         };
       })
       (lib.mkIf metricsReader {
@@ -1579,6 +1603,10 @@ in
         ++ lib.optionals deployReader [
           "DAEDALUS_DEPLOY_READER=${deployDir}/deploy.sock"
           "DAEDALUS_DEPLOY_READER_UID=${toString deployUser.host}"
+        ]
+        ++ lib.optionals sourcesReader [
+          "DAEDALUS_SOURCES_SOCKET=${sourcesDir}/sources.sock"
+          "DAEDALUS_SOURCES_UID=${toString sourcesUser.host}"
         ]
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
