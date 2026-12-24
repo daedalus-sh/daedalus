@@ -447,6 +447,15 @@ const HANDLERS: &[(&str, Handler)] = &[
     // The catalog and Devices › What each does (wave 6.6.6).
     ("catalog.list", super::infrastructure::catalog::list_entry),
     ("setup.steps", super::infrastructure::catalog::steps_entry),
+    ("sources.list", super::nodes::sources::list_entry),
+    ("sources.models", super::nodes::sources::models_entry),
+    ("sources.check", super::nodes::sources::check_entry),
+    ("sources.add", super::nodes::sources::add_entry),
+    ("sources.change", super::nodes::sources::change_entry),
+    ("sources.key", super::nodes::sources::key_entry),
+    ("sources.switch", super::nodes::sources::switch_entry),
+    ("sources.remove", super::nodes::sources::remove_entry),
+    ("sources.try", super::nodes::sources::try_entry),
     ("placement.get", super::nodes::placement::get_entry),
     ("placement.assign", super::nodes::placement::assign_entry),
     (

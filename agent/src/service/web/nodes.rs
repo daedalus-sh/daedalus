@@ -29,6 +29,7 @@ pub(super) mod head;
 mod models;
 /// Devices › What each does: per-machine features and model aliases (wave 6.6.6).
 pub(super) mod placement;
+pub(super) mod sources;
 /// The machine report, and the box's own Motherboard fill (daily/inputs/releases.rs).
 pub(super) mod system;
 

@@ -328,6 +328,11 @@ impl Http {
         ))
     }
 
+    /// The same gateway, given `timeout` for each answer.
+    pub(in crate::service::web) fn within(self, timeout: Duration) -> Self {
+        Self { timeout, ..self }
+    }
+
     fn new(base: String, key: String, timeout: Duration) -> Self {
         Self { base, key, timeout }
     }
