@@ -3,7 +3,7 @@
 use super::{count, rows, stream::labelled, Daily};
 use crate::scope::Name;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 pub const BODY: usize = 16 * 1024 * 1024;
 pub const LIMIT: usize = 192 * 1024;
 const MAX: usize = 5000;
@@ -194,6 +194,22 @@ struct Country {
 struct Geo {
     code: String,
     count: usize,
+    /// Different addresses.
+    clients: usize,
+    rejected: usize,
+    /// The newest one.
+    ms: u64,
+    /// What was asked for most.
+    path: String,
+}
+/// One country's requests, while they are counted.
+#[derive(Default)]
+struct From {
+    count: usize,
+    rejected: usize,
+    ms: u64,
+    clients: BTreeSet<String>,
+    paths: BTreeMap<String, usize>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -302,7 +318,7 @@ fn aggregate(
 ) -> Report {
     let sampled = records.len();
     let mut series = vec![0; buckets];
-    let mut countries = BTreeMap::new();
+    let mut countries = BTreeMap::<String, From>::new();
     let mut clients = BTreeMap::new();
     let mut paths = BTreeMap::new();
     let mut agents = BTreeMap::new();
@@ -311,7 +327,12 @@ fn aggregate(
     for (ms, mut e) in records {
         series[(((ms - start) / step) as usize).min(buckets - 1)] += 1;
         if !e.code.is_empty() {
-            *countries.entry(e.code.clone()).or_insert(0) += 1;
+            let from = countries.entry(e.code.clone()).or_default();
+            from.count += 1;
+            from.rejected += usize::from(e.bad());
+            from.ms = from.ms.max(ms);
+            from.clients.insert(e.ip.clone());
+            *from.paths.entry(e.path.clone()).or_insert(0) += 1;
         }
         if !e.ip.is_empty() {
             clients.entry(e.ip.clone()).or_insert((e.code.clone(), 0)).1 += 1;
@@ -340,15 +361,24 @@ fn aggregate(
         series,
         geo: countries
             .iter()
-            .map(|(code, &count)| Geo {
+            .map(|(code, from)| Geo {
                 code: code.clone(),
-                count,
+                count: from.count,
+                clients: from.clients.len(),
+                rejected: from.rejected,
+                ms: from.ms,
+                path: from
+                    .paths
+                    .iter()
+                    .max_by_key(|(_, &n)| n)
+                    .map(|(p, _)| p.clone())
+                    .unwrap_or_default(),
             })
             .collect(),
         by_country: top(
             countries
                 .into_iter()
-                .map(|(code, count)| Country {
+                .map(|(code, From { count, .. })| Country {
                     name: code.clone(),
                     flag: flag(&code),
                     code,
@@ -434,6 +464,9 @@ mod tests {
             assert_eq!(sample.series.last(), Some(&1));
             assert_eq!(sample.rejected, 1);
             assert_eq!(sample.by_country[0].flag, "🇩🇪");
+            let from = &sample.geo[0];
+            assert_eq!((from.clients, from.path.as_str()), (1, "/index"));
+            assert_eq!(from.rejected, from.count);
             let wire = b.project(sample, None).unwrap();
             assert!(!String::from_utf8_lossy(&wire).contains("never-disclose"));
             assert!(b.q.parse(&wire, "other.example.com").is_none());

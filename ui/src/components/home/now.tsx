@@ -7,6 +7,7 @@ import { ownerTo } from '../../lib/home'
 import { fetchScreenFn } from '../../server/modules'
 import { useNow, usePoll } from '../poll'
 import { useModules } from '../tab-status'
+import { useWait } from '../together'
 import { Dot, Section } from '../viz'
 import { usePlaying } from './reads'
 import { Face } from './rows'
@@ -20,7 +21,8 @@ const ICON: Record<Scene['kind'], LucideIcon> = {
 
 /** What is on at home: a game, a film, people on a server, work under way. Nothing when nothing is. */
 export function Now() {
-  const { value } = usePlaying()
+  const { value, failed } = usePlaying()
+  useWait(value === null && !failed)
   if (value === null || value.now.length === 0) return null
   return (
     <Section title="Now" place="home#Playing now">

@@ -16,7 +16,7 @@ import { Picture, useScene } from '../components/service/now-picture'
 import { type Part, PartOf } from '../components/service/parts'
 import { ServiceForm } from '../components/service/settings'
 import type { At } from '../components/shell/open'
-import { Together } from '../components/together'
+import { Coming, Together } from '../components/together'
 import { Button } from '../components/ui/button'
 import type { DotState } from '../components/viz'
 import type { Owner, Run } from '../host/controller/generated'
@@ -173,6 +173,7 @@ function Shown({ service: s, sw, boards, updates }: Data) {
       <>
         <ThingHead at={at} />
         <Together key={key}>
+          {copies.value === null && <Coming />}
           <Health key={s.id} asked={asked} runs={mine} copies={copied}>
             {own}
           </Health>
@@ -202,9 +203,12 @@ function Shown({ service: s, sw, boards, updates }: Data) {
   return (
     <>
       <ThingHead at={at} />
-      {s.logs !== undefined && <ServiceLogs source={s.logs} title={`${s.name} logs`} />}
-      {own}
-      <OtherLogs runs={mine} />
+      <Together key={key}>
+        {s.logs !== undefined && <ServiceLogs source={s.logs} title={`${s.name} logs`} />}
+        {own}
+        {mine === null && <Coming />}
+        <OtherLogs runs={mine} />
+      </Together>
     </>
   )
 }

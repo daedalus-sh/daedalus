@@ -121,7 +121,12 @@ export function Running() {
                 >
                   {runName(r)}
                 </button>
-                <span className={cn(CELL_QUIET, 'truncate max-rail:order-3 max-rail:col-span-2')}>
+                <span
+                  className={cn(
+                    CELL_QUIET,
+                    'truncate max-rail:order-3 max-rail:col-span-2 max-rail:whitespace-normal',
+                  )}
+                >
                   {runFor(r)}
                 </span>
                 <span className="text-right text-ui tabular-nums max-rail:hidden">

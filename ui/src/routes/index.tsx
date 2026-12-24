@@ -12,6 +12,7 @@ import { WaitingRows } from '../components/home/waiting'
 import { YourApps } from '../components/home/your-apps'
 import { PlaceHead } from '../components/place-head'
 import { useNow } from '../components/poll'
+import { Coming, Together } from '../components/together'
 import { EMPTY } from '../components/tokens'
 import { Section } from '../components/viz'
 import { useLink } from '../lib/client/link'
@@ -72,27 +73,30 @@ function Home() {
           </Link>
         )}
       </PlaceHead>
-      <div className="flex flex-col gap-11">
-        {verdict !== null && verdict.home.concerns.length > 0 && (
-          <div className="-mt-4" data-place="home#How everything is">
-            <ProblemBox verdict={verdict} />
+      <Together>
+        <div className="flex flex-col gap-11">
+          {verdict === null && !failed && <Coming />}
+          {verdict !== null && verdict.home.concerns.length > 0 && (
+            <div className="-mt-4" data-place="home#How everything is">
+              <ProblemBox verdict={verdict} />
+            </div>
+          )}
+          {!away && <Now />}
+          <GuardedAwait
+            resetKey="home"
+            slot="apps"
+            promise={apps}
+            fallback={<div className="h-[174px]" />}
+          >
+            {([list, switches]) => <YourApps list={list} switches={switches} />}
+          </GuardedAwait>
+          <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[56rem]/page:grid-cols-1">
+            <WaitingPart />
+            <LatelyPart />
           </div>
-        )}
-        {!away && <Now />}
-        <GuardedAwait
-          resetKey="home"
-          slot="apps"
-          promise={apps}
-          fallback={<div className="h-[174px]" />}
-        >
-          {([list, switches]) => <YourApps list={list} switches={switches} />}
-        </GuardedAwait>
-        <div className="grid grid-cols-2 gap-x-16 gap-y-11 @max-[56rem]/page:grid-cols-1">
-          <WaitingPart />
-          <LatelyPart />
+          {verdict !== null && <Computers computers={verdict.computers} />}
         </div>
-        {verdict !== null && <Computers computers={verdict.computers} />}
-      </div>
+      </Together>
     </>
   )
 }

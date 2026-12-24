@@ -22,6 +22,7 @@ import { useVerdict, useWaiting } from '../home/reads'
 import { Rows } from '../home/rows'
 import { ServerPage } from '../parts'
 import { useNow } from '../poll'
+import { useWait } from '../together'
 import { Dot, Progress, Section } from '../viz'
 import { MadeOf } from './made-of'
 import { Line, unread } from './overview-line'
@@ -72,6 +73,7 @@ const WIRES = [
 function Machine() {
   const asked = useHost()
   const host = asked.value
+  useWait(host === null && !asked.failed)
   const memory = useMemory()
   const disks = usePools()
   const pools = disks.value

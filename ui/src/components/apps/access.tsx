@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { ACCESS_WINDOWS, type AccessWindow, WINDOW_SPEC } from '../../lib/access-window'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
@@ -8,19 +9,14 @@ import { EMPTY, FOOT, SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../to
 import { Alert, AlertDescription } from '../ui/alert'
 import { Board, BoardGrid, Stat, StatStrip } from '../viz'
 import {
-  ACCESS_NOTE,
   AgentsBoard,
   ClientsBoard,
   CountriesBoard,
-  GeoPanel,
   PathsBoard,
   RejectsBoard,
 } from './access-boards'
+import { ACCESS_NOTE, GeoPanel } from './access-map'
 import { LEDE } from './shared'
-
-/** Two boards in one third-width column of the board grid, the last taking the slack. */
-const STACK =
-  'flex min-w-0 flex-col gap-11 [grid-column:span_4] max-[78rem]:[grid-column:span_12] [&>section:last-child]:flex-1'
 
 export type AccessData = Extract<AppTabData, { kind: 'access' }>['access']
 
@@ -51,6 +47,8 @@ export function Access({
   range: AccessWindow
 }) {
   const { grafanaUrl } = useSite()
+  // The country pointed at, on the map or in the list.
+  const [country, setCountry] = useState<string | null>(null)
   if (stage !== 'live') {
     return (
       <BoardGrid>
@@ -150,16 +148,15 @@ export function Access({
         </BoardGrid>
       ) : (
         <BoardGrid>
-          <GeoPanel access={access} hostname={hostname} range={range} />
-
-          {/* The two lists stacked beside the map: Countries is a couple of
-              rows, so alone it was a tall board with nothing in it. */}
-          <div className={STACK}>
-            <CountriesBoard access={access} />
-            <ClientsBoard access={access} />
-          </div>
-
-          {/* Wide: a path is the longest label on the page. */}
+          <GeoPanel
+            access={access}
+            hostname={hostname}
+            range={range}
+            lit={country}
+            onPoint={setCountry}
+          />
+          <CountriesBoard access={access} lit={country} onPoint={setCountry} />
+          <ClientsBoard access={access} />
           <PathsBoard access={access} />
 
           <AgentsBoard access={access} />

@@ -101,6 +101,19 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Under a finger a link in a list is larger than its words. In a sentence it is not: the lines
+     over and under it hold others. What draws its own area says so in its classes. */
+  @media (pointer: coarse) {
+    :where(main)
+      :where(a, button):where(:not([class*="before:"], [class*="after:"], p *, :has(.absolute))) {
+      position: relative;
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -9px -6px;
+      }
+    }
+  }
 }
 
 /* A note on what a figure means, wherever no panel folds it behind its ⓘ. */

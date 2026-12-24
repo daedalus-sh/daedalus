@@ -3,11 +3,8 @@ import { OutIcon } from '../out-icon'
 // The Access tab's boards: where requests came from, who sent them, what
 // they asked for, and what was refused.
 
-import { useEffect, useState } from 'react'
 import type { AccessWindow } from '../../lib/access-window'
 import { cn } from '../../lib/cn'
-import { num } from '../../lib/format'
-import { useSite } from '../../lib/site-context'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { FOOT } from '../tokens'
 import { Button } from '../ui/button'
@@ -15,10 +12,20 @@ import { Board } from '../viz'
 import type { AccessData } from './access'
 import { Bars } from './access-bars'
 
-export function CountriesBoard({ access }: { access: AccessData }) {
+export function CountriesBoard({
+  access,
+  lit,
+  onPoint,
+}: {
+  access: AccessData
+  lit: string | null
+  onPoint: (code: string | null) => void
+}) {
   return (
-    <Board title="Countries" span={4}>
+    <Board title="Countries" span={6}>
       <Bars
+        lit={lit}
+        onPoint={onPoint}
         rows={access.byCountry.map((c) => ({
           key: c.code,
           label: (
@@ -67,7 +74,7 @@ export function ClientsBoard({ access }: { access: AccessData }) {
 
 export function PathsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="What they asked for" span={8}>
+    <Board title="What they asked for" span={6}>
       <Bars
         rows={access.byPath.map((p) => ({
           key: `${p.path}-${p.status}`,
@@ -88,7 +95,7 @@ export function PathsBoard({ access }: { access: AccessData }) {
 
 export function AgentsBoard({ access }: { access: AccessData }) {
   return (
-    <Board title="Browsers and bots" span={12}>
+    <Board title="Browsers and bots" span={6}>
       <Bars
         rows={access.byAgent.map((a) => ({
           key: a.key,
@@ -171,122 +178,6 @@ export function RejectsBoard({
     )
   )
 }
-
-/**
- * Where this host's remote requests came from, drawn here.
- *
- * Shaded from `access.geo`, the same Cf-Ipcountry counts the Countries board
- * lists, over Natural Earth outlines baked into world-map.json
- * (scripts/world-map.mjs). It used to be the App access dashboard's Grafana
- * geomap in an iframe, which came back as Pocket ID's refusal to be framed
- * whenever the browser held no Grafana session, i.e. most of the time.
- *
- * The outlines are a lazy chunk (~120 kB), so the frame holds its size until
- * they arrive. Shade is log-scaled: one country usually dominates, and a linear
- * scale would leave every other country at the floor.
- */
-export function GeoPanel({
-  access,
-  hostname,
-  range,
-}: {
-  access: AccessData
-  hostname: string
-  range: AccessWindow
-}) {
-  const { grafanaUrl } = useSite()
-  const [map, setMap] = useState<WorldMap | null>(null)
-  useEffect(() => {
-    let live = true
-    void import('./world-map.json').then((m) => {
-      if (live) setMap(m.default as WorldMap)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
-  const counts = new Map(access.geo.map((g) => [g.code, g.count]))
-  const max = Math.max(1, ...counts.values())
-  const shade = (n: number) => 0.25 + 0.75 * (Math.log(n + 1) / Math.log(max + 1))
-  const label = (name: string, n: number | undefined) =>
-    n === undefined ? name : `${name}: ${num(n)} request${n === 1 ? '' : 's'}`
-
-  return (
-    <Board
-      title="Where from"
-      span={8}
-      aside={
-        <Button asChild variant="outline" size="sm">
-          <a
-            href={`${grafanaUrl}/d/s2-app-access/app-access?var-host=${encodeURIComponent(hostname)}&from=now-${range}&to=now`}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:no-underline"
-          >
-            Grafana <OutIcon />
-          </a>
-        </Button>
-      }
-    >
-      <div className="aspect-[1000/487] w-full">
-        {map !== null && (
-          <svg
-            viewBox={map.viewBox}
-            className="block h-full w-full select-none"
-            role="img"
-            aria-label={`Remote requests to ${hostname} by country`}
-          >
-            {Object.entries(map.countries).map(([code, c]) => {
-              const n = counts.get(code)
-              return (
-                <path
-                  key={code}
-                  d={c.d}
-                  className={cn(
-                    'stroke-background [stroke-width:0.5]',
-                    n === undefined ? 'fill-raised' : 'fill-primary',
-                  )}
-                  fillOpacity={n === undefined ? undefined : shade(n)}
-                >
-                  <title>{label(c.name, n)}</title>
-                </path>
-              )
-            })}
-            {Object.entries(map.dots).map(([code, c]) => {
-              const n = counts.get(code)
-              if (n === undefined) return null
-              return (
-                <circle
-                  key={code}
-                  cx={c.x}
-                  cy={c.y}
-                  r={3.5}
-                  className="fill-primary stroke-background [stroke-width:1]"
-                  fillOpacity={shade(n)}
-                >
-                  <title>{label(c.name, n)}</title>
-                </circle>
-              )
-            })}
-          </svg>
-        )}
-      </div>
-      <p className={FOOT}>{ACCESS_NOTE}</p>
-    </Board>
-  )
-}
-
-type WorldMap = {
-  viewBox: string
-  countries: Record<string, { name: string; d: string }>
-  dots: Record<string, { name: string; x: number; y: number }>
-}
-
-/** What this tab counts and where its map comes from. Folds behind the map's ⓘ, and the
-    empty board's when there is nothing to map. */
-export const ACCESS_NOTE =
-  'Only tunnel traffic is counted. Loki keeps 30 days, so that is the longest window there is. The map counts the same Cf-Ipcountry header as the Countries board, and its Grafana link opens the App access dashboard filtered to this host; the link on the rejected-requests board opens the fleet-wide Security dashboard instead.'
 
 /** Status code, coloured by class. Keyed on the first digit so a code the
     dashboard has never seen still lands in the right bucket. */

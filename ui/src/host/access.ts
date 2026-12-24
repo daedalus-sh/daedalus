@@ -45,7 +45,16 @@ export type AppAccess = {
   series: number[]
   byCountry: CountryRow[]
   /** Every country in the window, uncapped, for the map. */
-  geo: { code: string; count: number }[]
+  geo: {
+    code: string
+    count: number
+    /** Different addresses. */
+    clients: number
+    rejected: number
+    /** The newest request, and what was asked for most. */
+    ms: number
+    path: string
+  }[]
   byClient: ClientRow[]
   byPath: PathRow[]
   byAgent: CountRow[]

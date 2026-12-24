@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs'
  *
  * Source: Natural Earth 1:110m admin-0 countries, plus 1:50m label points
  * for the states too small for 1:110m (public domain), projected
- * with Equal Earth. ISO_A2_EH rather than ISO_A2, which is -99 for France and
+ * with Miller, cut in the Bering Strait: it fills its box, and no country is in two pieces. ISO_A2_EH rather than ISO_A2, which is -99 for France and
  * Norway. Run in a throwaway container; the output is committed:
  *
  *   podman run --rm --dns 8.8.8.8 -v "$PWD":/w -w /w node:24 sh -c \
@@ -17,11 +17,10 @@ import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(`${process.env.NODE_PATH}/`)
-const { geoEqualEarth, geoPath } = require('d3-geo')
+const { geoPath, geoProjection } = require('d3-geo')
 
 const BASE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/'
 const WIDTH = 1000
-const HEIGHT = 487
 
 const load = async (scale) => (await fetch(`${BASE}ne_${scale}_admin_0_countries.geojson`)).json()
 const geo = await load('110m')
@@ -29,8 +28,10 @@ const fine = await load('50m')
 // Antarctica only takes room: no request comes from it.
 geo.features = geo.features.filter((f) => f.properties.ISO_A2_EH !== 'AQ')
 
-const projection = geoEqualEarth().fitSize([WIDTH, HEIGHT], geo)
+const miller = (x, y) => [x, 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * y))]
+const projection = geoProjection(miller).rotate([-11, 0]).fitWidth(WIDTH, geo)
 const path = geoPath(projection).digits(1)
+const HEIGHT = Math.ceil(path.bounds(geo)[1][1])
 
 const countries = {}
 for (const f of geo.features) {

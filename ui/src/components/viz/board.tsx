@@ -11,7 +11,7 @@ import { across } from './across'
 /** The page's sections side by side. Twelve columns of the page's own column (`@container/page`), not
     of the window: a folded bar gives the same page more room. */
 export const BOARD_GRID =
-  'grid grid-cols-12 empty:hidden gap-x-6 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
+  'grid grid-cols-12 empty:hidden gap-x-10 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
 
 /** A section's cell in `BOARD_GRID`: its span, then half or all, then all. */
 export const BOARD = cn(

@@ -6,6 +6,7 @@ import { cn } from '../../lib/cn'
 import { markOf } from '../../lib/marks'
 import { AppIcon } from '../controls'
 import { IconTile } from '../icon-tile'
+import { Coming } from '../together'
 
 /** The picture of a service, or an icon for what has none. */
 export function Face({
@@ -127,6 +128,7 @@ export function NoRows({ failed, n = 3 }: { failed: boolean; n?: number }) {
     return <p className="m-0 py-3 text-muted-foreground text-ui">This could not be read now.</p>
   return (
     <div aria-hidden="true">
+      <Coming />
       {Array.from({ length: n }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: they are all the same.
         <div key={i} className="flex min-h-12 items-center gap-3.5 max-rail:min-h-[58px]">

@@ -24,7 +24,7 @@ export function PageHead({
   sub?: boolean
   /** A place's first page: on a phone Search and the person stand beside its title. */
   place?: boolean
-  /** The page ends in its Parts and logs (`id="everything"`): a way down to it. */
+  /** The page ends in its Parts and logs (`id="everything"`): a way down to it, but on a phone. */
   everything?: boolean
   /** The line under the title. */
   children?: ReactNode
@@ -65,6 +65,8 @@ export function PageHead({
           className={cn(
             mark === undefined ? 'col-span-full' : 'col-start-1 max-rail:col-span-full',
             place && 'max-rail:-mr-[100px]',
+            // Its line is there before its words are.
+            everything && 'min-h-[1lh]',
             'mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-pretty text-state text-muted-foreground',
             // A state in two lines has its dot at the first.
             '[&_span>span:empty:first-child]:mt-[calc((1lh-0.5rem)/2)] [&_span>span:empty:first-child]:self-start',
@@ -74,7 +76,7 @@ export function PageHead({
           {everything && (
             <a
               href="#everything"
-              className="relative inline-flex items-center gap-1 font-medium before:absolute before:-inset-x-2 before:-inset-y-2.5 text-muted-foreground hover:text-foreground hover:no-underline [:root:not(:has(#everything_li))_&]:hidden"
+              className="relative inline-flex items-center gap-1 font-medium before:absolute before:-inset-x-2 before:-inset-y-2.5 text-muted-foreground hover:text-foreground hover:no-underline [:root:not(:has(#everything_li))_&]:hidden max-rail:hidden"
             >
               Parts and logs
               <ArrowDownIcon className="size-3.5" />

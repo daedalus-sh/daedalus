@@ -68,11 +68,13 @@ export function Together({
     }
   }, [])
   return (
-    <Waiting.Provider value={begin}>
+    <>
       {!shown && fallback}
-      <div className={shown ? 'contents' : 'invisible h-0 overflow-clip'} inert={!shown}>
-        {children}
-      </div>
-    </Waiting.Provider>
+      <Waiting.Provider value={begin}>
+        <div className={shown ? 'contents' : 'invisible h-0 overflow-clip'} inert={!shown}>
+          {children}
+        </div>
+      </Waiting.Provider>
+    </>
   )
 }

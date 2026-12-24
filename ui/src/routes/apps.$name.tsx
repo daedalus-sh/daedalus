@@ -6,6 +6,7 @@ import { SetupLine } from '../components/apps/setup-line'
 import { later } from '../components/later'
 import { Inside, PlaceHead, ThingHead } from '../components/place-head'
 import type { At } from '../components/shell/open'
+import { Together } from '../components/together'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { useAction } from '../components/use-action'
 // lib/access-window, NOT host/access. The window table is a value the picker
@@ -159,7 +160,7 @@ function AppDetail() {
       <AppHero at={at} frame={loaded}>
         <Inside at={at} />
         {notices}
-        {body}
+        <Together key={`${app.name}:${sectionKey}`}>{body}</Together>
       </AppHero>
     )
   return (
@@ -180,7 +181,7 @@ function AppDetail() {
           : {})}
       />
       {notices}
-      {body}
+      <Together key={`${app.name}:${sectionKey}`}>{body}</Together>
     </>
   )
 }
