@@ -11,7 +11,7 @@ import {
   SunIcon,
   UserIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import type { Account } from '../core/settings/types'
 import { client } from '../lib/client'
@@ -19,6 +19,7 @@ import { hasOwnPage, thisDevice } from '../lib/client/device'
 import { useSettled } from '../lib/settled'
 import { isScheme, type Scheme, type ThemeChoice } from '../lib/theme'
 import { saveTheme } from '../server/settings'
+import { Letter } from './settings/parts'
 import { Bar, Disc } from './skeleton'
 import {
   DropdownMenu,
@@ -60,9 +61,12 @@ export function AccountMenu({ account, ...rest }: Props) {
 }
 
 function Avatar({ account, size }: { account: Account | null; size: number }) {
+  const [broken, setBroken] = useState<number>()
   if (account === null) return <UserIcon />
+  if (broken === account.pictureVersion) return <Letter name={account.name} size={size} />
   return (
     <img
+      onError={() => setBroken(account.pictureVersion)}
       src={client.picture(`profile-picture?v=${String(account.pictureVersion)}`)}
       alt=""
       width={size}

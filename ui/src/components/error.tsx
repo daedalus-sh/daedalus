@@ -66,13 +66,13 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
   useReturn(error, retry)
   if (isAway(error))
     return (
-      <PageHead title="Not kept on this device">
-        {message(error)} This page opens by itself when the connection is back.
+      <PageHead sub title="Not kept on this device">
+        This page opens by itself when the connection is back.
       </PageHead>
     )
   return (
     <>
-      <PageHead title="Something broke">
+      <PageHead sub title="Something broke">
         This page could not be shown. Reload it; if it breaks again, save a report and send it to
         whoever looks after Daedalus.
       </PageHead>
@@ -88,7 +88,7 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
         </Button>
         <SaveReport error={error} />
       </div>
-      <p className="mt-3 max-w-[34rem] text-muted-foreground text-ui">{REPORT_IS}</p>
+      <p className="mt-3 max-w-[34rem] text-pretty text-muted-foreground text-ui">{REPORT_IS}</p>
     </>
   )
 }
@@ -120,13 +120,13 @@ export function NotFoundPanel() {
   })
   if (newer && (client.computer !== null || client.phone !== null))
     return (
-      <PageHead title="Update the app">
+      <PageHead sub title="Update the app">
         The server has this page, and this app is too old to show it.
       </PageHead>
     )
   return (
     <>
-      <PageHead title="Nothing here">
+      <PageHead sub title="Nothing here">
         There is no page at this address. It may have a new name, or the link has a mistake in it.
       </PageHead>
       <p>
