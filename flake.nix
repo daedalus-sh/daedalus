@@ -174,6 +174,11 @@
         vmtest-observe = import ./nix/tests/observe-vm.nix { inherit pkgs; };
         vmtest-exit-move = import ./nix/tests/exit-move-vm.nix { inherit pkgs; };
         vmtest-exit = import ./nix/tests/exit-vm { inherit pkgs; };
+        vmtest-folder-disk = import ./nix/tests/folder-disk-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+          agent = self.packages.${system}.daedalus-agent;
+        };
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;

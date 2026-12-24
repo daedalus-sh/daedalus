@@ -11,7 +11,7 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.all-modules` | The same host with every catalog module on still evaluates, and its webhook, builds and deploys stay on without a database of the control plane's own | `example-host/` + `all-modules/leaves.nix`, `deploy-platform.nix` |
 | `checks.daedalus-minimal` | What `init` writes for a new machine, with its default answers, evaluates as a whole host: the files come from the command itself, and only the modules the control plane does not start without are on, so nothing reaches into one a host may leave off | `agent/init/` + `daedalus-minimal/` |
 | `checks.enrollment` | Joining is on wherever the control plane is, with nothing set for it: the authority, the first start, the MCP token family. The VPN broker comes with wg-easy alone, LAN discovery only where the box is the LAN's DNS and DHCP server; the host commands pass shellcheck | the three hosts above (`enrollment.nix`) |
-| `checks.plan` | The plan: from `plan.json` (which the resolver's own test writes and the agent reads), a field or version a runner does not support is refused, NixOS renders secrets and limits, and a whole host runs the resolver and builds what its plan says or stops | `nix/lib/plan/`, `nix/platform/runner/` (`plan.nix`) |
+| `checks.plan` | The plan: from `plan.json` (which the resolver's own test writes and the agent reads), a field or version a runner does not support is refused, NixOS renders secrets and limits, a folder is where `places.json` says (the agent reads the same cases), a person's folder is never made, and a whole host runs the resolver and builds what its plan says or stops | `nix/lib/plan/`, `nix/platform/runner/` (`plan.nix`) |
 | `checks.host-scripts` | The root verbs' scripts, run in the sandbox against temp git repos with nix, nixos-rebuild, curl and gpg stubbed: `site_commit` commits only the files it names; an Apply whose build fails restores its files and never switches; `as_operator` under a unit that is not root runs the command itself, never setpriv | `nix/stacks/daedalus/host/` (`host-scripts/test.sh`) |
 | `checks.agent-scripts` | Every host agent script mkAgent assembles from `nix/stacks/daedalus/host/` (and each app's deploy script) passes shellcheck: the scripts are BUILT, which is when `writeShellApplication` runs it. Only the scripts; their runtime inputs come from the binary cache | `example-host/` with the builder on (`agent-scripts/`) |
 
@@ -36,6 +36,10 @@ Each uses its own rootless Podman instance.
 - `nix build --no-link -L .#vmtest-first-start` starts the real controller unit over
   empty directories: a first owner, an authority record and a working MCP token with
   no command run by hand, then each missing part and an older database refused.
+- `nix build --no-link -L .#vmtest-folder-disk` keeps an app's folder on a
+  throwaway disk (an image file and a loop device in the VM), once under NixOS and
+  once under the agent. The app waits while the disk is away, is another one or has
+  lost the folder; nothing is made in its place, and it starts when the disk is back.
 - `nix build --no-link -L .#vmtest-observe` checks routed IPv4 accounting, traffic
   outside the list, same-bridge exclusion and sampling gaps.
 - `nix build --no-link -L .#vmtest-exit` boots a disposable WireGuard peer
