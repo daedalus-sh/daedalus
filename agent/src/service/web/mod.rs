@@ -566,12 +566,16 @@ impl Web {
     }
     async fn page(&self, path: &str, head: bool) -> Result<Response<Body>> {
         // Assets are a read-only Nix output. Reject links escaping the root
-        // and never return the app shell for missing scripts.
+        // and never return the app shell for a missing file. Files are at the
+        // root or under assets/; a deeper address is a page, dots and all
+        // (`/devices/<phone>.watch`).
         let relative = path.trim_start_matches('/');
         let candidate = self.assets.join(relative);
         let file = match tokio::fs::canonicalize(&candidate).await {
             Ok(p) if p.starts_with(&self.assets) && tokio::fs::metadata(&p).await?.is_file() => p,
-            _ if relative.starts_with("assets/") || Path::new(relative).extension().is_some() => {
+            _ if relative.starts_with("assets/")
+                || (!relative.contains('/') && Path::new(relative).extension().is_some()) =>
+            {
                 return Ok(refuse(StatusCode::NOT_FOUND))
             }
             _ => self.assets.join("index.html"),

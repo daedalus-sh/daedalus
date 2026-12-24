@@ -156,10 +156,19 @@ fn plain_http_is_for_loopback_only() {
 #[tokio::test]
 async fn the_pages_are_the_app_s() {
     let f = fixture("pages", HOST, ORIGIN);
-    for page in ["/access", "/access/sign-in", "/access/setup"] {
+    for page in [
+        "/access",
+        "/access/sign-in",
+        "/access/setup",
+        "/devices/0123456789abcdef.watch",
+    ] {
         let res = send(f.web.clone(), get(HOST, page, None)).await;
         assert_eq!(res.status(), 200, "{page}");
         assert_eq!(text(res).await, "shell", "{page}");
+    }
+    for missing in ["/nope.js", "/assets/nope.js"] {
+        let res = send(f.web.clone(), get(HOST, missing, None)).await;
+        assert_eq!(res.status(), 404, "{missing}");
     }
 }
 
