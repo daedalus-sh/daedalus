@@ -225,28 +225,24 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         put("env", format!("{k}={v}"));
     }
     for m in &r.mounts {
-        let (source, given) = match (&m.folder, &m.file) {
+        let source = match (&m.folder, &m.file) {
             (Some(f), None) => {
                 let f = a
                     .folders
                     .get(f)
                     .ok_or_else(|| format!("{at}: no folder {f}"))?;
-                (f.path.clone(), f.given)
+                f.path.clone()
             }
             (None, Some(f)) => {
                 let text = a.files.get(f).and_then(|f| f.text.as_deref());
                 let text = text.ok_or_else(|| format!("{at}: no text for the file {f}"))?;
-                (file(here.files, app, text), false)
+                file(here.files, app, text)
             }
             _ => return Err(format!("{at}: {} is not one thing", m.target)),
         };
         let mut mount = format!("type=bind,source={source},destination={}", m.target);
         if m.read_only || m.file.is_some() {
             mount.push_str(",ro=true");
-        }
-        // The label SELinux reads (Fedora). Never on somebody else's folder.
-        if !given {
-            mount.push_str(",relabel=shared");
         }
         put("mount", mount);
     }

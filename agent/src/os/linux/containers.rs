@@ -64,9 +64,10 @@ fn tool(name: &str, args: &[&str]) -> Result<String, String> {
 fn accounts(name: &str, args: &[&str]) -> Result<String, String> {
     let path = locate(name).ok_or_else(|| format!("no `{name}` on this machine"))?;
     let path = path.display().to_string();
-    let mut all = vec!["--quiet", "--pipe", "--wait", "--collect", "--", &path];
+    // No `--pipe`: SELinux lets no service hand its own to the system.
+    let mut all = vec!["--quiet", "--wait", "--collect", "--", &path];
     all.extend(args);
-    tool("systemd-run", &all).map_err(|e| format!("{name}: {e}"))
+    tool("systemd-run", &all).map_err(|e| format!("{name}: {e} (the journal has why)"))
 }
 
 /// `USER`, from the text of /etc/passwd.
@@ -255,15 +256,19 @@ impl Podman {
         directory(DATA, (a.uid, a.gid), 0o700)?;
         directory(FILES, (0, a.gid), 0o750)?;
         directory(HANDOVER, (0, a.gid), 0o750)?;
+        // What is made in them later takes the same label.
+        if Path::new("/sys/fs/selinux/enforce").exists() {
+            tool("chcon", &["--type=container_file_t", DATA, FILES])?;
+        }
         // Left to choose, podman may take the store that copies every layer.
-        let store = Path::new(HOME).join(".config/containers/storage.conf");
-        if !store.exists() {
-            std::fs::create_dir_all(store.parent().unwrap_or(&store))
-                .and_then(|()| {
-                    let lines = b"[storage]\ndriver = \"overlay\"\n";
-                    write_atomic(&store, lines, Access::Mode(0o644))
-                })
-                .map_err(|e| format!("{}: {e}", store.display()))?;
+        let config = format!("{HOME}/.config");
+        directory(&config, (a.uid, a.gid), 0o700)?;
+        directory(&format!("{config}/containers"), (a.uid, a.gid), 0o700)?;
+        let store = format!("{config}/containers/storage.conf");
+        if !Path::new(&store).exists() {
+            let lines = b"[storage]\ndriver = \"overlay\"\n";
+            write_atomic(Path::new(&store), lines, Access::Mode(0o644))
+                .map_err(|e| format!("{store}: {e}"))?;
         }
         if !Path::new(CNI).exists() {
             directory(CNI, (0, 0), 0o755)?;
@@ -422,7 +427,7 @@ impl Machine for Podman {
         }
         let info = self
             .podman(&["info".into(), "--format=json".into()], None, TOOL)
-            .map_err(|e| fix(&format!("podman does not run rootless here ({e})")))?;
+            .map_err(|e| format!("podman does not run rootless here: {e}"))?;
         let id = self.account.ok_or("the apps' user is not there")?.uid;
         let manager = format!("/sys/fs/cgroup/user.slice/user-{id}.slice/user@{id}.service");
         let controllers = std::fs::read_to_string(format!("{manager}/cgroup.controllers"));

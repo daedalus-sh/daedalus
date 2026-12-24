@@ -331,7 +331,7 @@ fn only_what_changed_is_started_again() {
         "--publish=127.0.0.1:20000:80",
         "--network=daedalus-a",
         "--restart=always",
-        "--mount=type=bind,source=/apps/data/a/data,destination=/data,relabel=shared",
+        "--mount=type=bind,source=/apps/data/a/data,destination=/data",
         "--label=daedalus.machine=desk",
     ] {
         assert!(args.iter().any(|x| x == has), "{has} in {args:?}");
