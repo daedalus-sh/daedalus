@@ -16,10 +16,8 @@ import { Board } from './viz'
    does not provide. */
 const SUBLOG = 'group mt-2 border-hairline border-t pt-3 [&+&]:mt-0 [&>summary+div]:mt-3'
 const SUBLOG_SUMMARY = cn(
-  'flex cursor-pointer list-none items-center gap-1.5 text-note text-muted-foreground transition-colors',
+  'flex cursor-pointer list-none items-center gap-1.5 text-note text-muted-foreground transition-colors before:mr-0',
   'hover:text-foreground [&::-webkit-details-marker]:hidden',
-  "before:text-note before:transition-transform before:duration-[0.12s] before:content-['▸']",
-  'group-open:before:rotate-90',
 )
 
 const label = (s: Stream) =>

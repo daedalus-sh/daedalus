@@ -108,6 +108,7 @@ export function Toggle({
       <Switch
         id={id}
         className="disabled:opacity-100"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}

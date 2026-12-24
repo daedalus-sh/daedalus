@@ -15,6 +15,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import type { CommitGap, VersionGap } from '../lib/dashboard/github'
+import { dated } from '../lib/home'
 import { OutIcon } from './out-icon'
 import { ChangesPart, useFolds } from './parts'
 import { In } from './service/parts'
@@ -29,10 +30,8 @@ import { Board, Chip } from './viz'
 // a card, and a box in a card is one frame too many.
 const REL = 'group border-hairline border-t first:border-t-0'
 const REL_SUMMARY = cn(
-  'flex min-w-0 cursor-pointer list-none flex-wrap items-baseline gap-x-2.5 gap-y-1 px-0.5 py-2.5',
+  'flex min-w-0 cursor-pointer list-none flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md py-2.5 before:mr-0',
   'hover:bg-raised [&::-webkit-details-marker]:hidden',
-  "before:text-axis before:text-muted-foreground before:transition-transform before:duration-[0.12s] before:content-['▸']",
-  'group-open:before:rotate-90',
 )
 const REL_BODY = 'px-0.5 pt-0 pb-3 pl-5'
 const REL_H5 = 'mt-3 mb-1 text-note text-foreground font-semibold'
@@ -68,6 +67,13 @@ export function VersionAside({ version, behind }: { version: string | null; behi
   )
 }
 
+/** A heading of someone else's notes, without its pictures. */
+const wordsOf = (s: string) =>
+  s
+    .replace(/\p{Extended_Pictographic}|\u{fe0f}|\u{200d}/gu, '')
+    .replace(/:[\w+-]+:/g, '')
+    .trim() || s
+
 export type Release = {
   version: string
   date: string
@@ -100,10 +106,10 @@ export function ReleaseNotes({
                 installed version upward reads as "all of this is pending". */}
             {rel.version === running && <Chip tone="ok">Running</Chip>}
             <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
-              {rel.date}
+              {dated(rel.date)}
             </span>
             <span className="ml-auto truncate text-note text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-4">
-              {rel.sections.map((s) => s.name).join(' · ')}
+              {[...new Set(rel.sections.map((s) => wordsOf(s.name)))].join(', ')}
             </span>
           </summary>
           <div className={REL_BODY}>
@@ -114,7 +120,7 @@ export function ReleaseNotes({
                 // A heading can repeat within one release (railpack 0.40.0 has
                 // two "Fixed"), so the name alone is not a key.
                 <section key={`${String(i)}-${s.name}`}>
-                  <h5 className={REL_H5}>{s.name}</h5>
+                  <h5 className={REL_H5}>{wordsOf(s.name)}</h5>
                   <ul className="flex list-disc flex-col gap-0.5 pl-4 marker:text-muted-foreground">
                     {s.items.map((it, n) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: release notes are a static list — items never reorder or update in place.
@@ -187,7 +193,13 @@ export function Changelog({
 }) {
   const behind = gap?.behind.length ?? build?.behind.length ?? 0
   const unit =
-    gap !== null ? 'newer' : behind === 1 ? 'commit since this build' : 'commits since this build'
+    gap !== null
+      ? behind === 1
+        ? 'newer version'
+        : 'newer versions'
+      : behind === 1
+        ? 'commit since this build'
+        : 'commits since this build'
 
   const folds = useFolds()
   const notes = (
@@ -232,7 +244,7 @@ export function Changelog({
                 {c.subject}
               </span>
               <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
-                {c.date}
+                {dated(c.date)}
               </span>
             </li>
           ))}
