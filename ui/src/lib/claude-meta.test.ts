@@ -73,7 +73,7 @@ describe('factGroups', () => {
     const g = byKey(
       row({ modifiedAt: NOW - 4 * 86_400_000, meta: meta({ spanMs: 3 * 3_600_000 }) }),
     )
-    expect(g.time).toBe('3h, idle 4d')
+    expect(g.time).toBe('3 h, idle 4 days')
   })
 
   // ── the three real shapes ───────────────────────────────────────────────
@@ -280,17 +280,17 @@ describe('the time group across the hydration boundary', () => {
       factGroups(row({ modifiedAt: NOW - ms, meta: meta({ spanMs: 4 * 86_400_000 }) }), NOW).find(
         (g) => g.key === 'time',
       )?.text
-    expect(at(1_000)).toBe('4d, idle <1m')
+    expect(at(1_000)).toBe('4 days, idle under 1 min')
     expect(at(30_000)).toBe(at(1_000))
     expect(at(44_000)).toBe(at(1_000))
-    expect(at(120_000)).toBe('4d, idle 2m')
+    expect(at(120_000)).toBe('4 days, idle 2 min')
   })
 
   it('does not report a negative idle when the clocks disagree', () => {
     const g = factGroups(row({ modifiedAt: NOW + 5_000, meta: NO_META }), NOW).find(
       (x) => x.key === 'time',
     )
-    expect(g?.text).toBe('idle <1m')
+    expect(g?.text).toBe('idle under 1 min')
   })
 })
 
@@ -311,7 +311,7 @@ const live = (over: Partial<LiveFacts> = {}): LiveFacts => ({
 
 describe('a row with a process behind it', () => {
   it('groups the process into one fact instead of three', () => {
-    expect(byKey(row({ live: live() })).proc).toBe('up 3h, 560 MB, 6m 47s cpu')
+    expect(byKey(row({ live: live() })).proc).toBe('up 3 h, 560 MB, 6 min 47 s cpu')
   })
 
   it('reads the session’s own clock rather than the transcript’s mtime', () => {
@@ -322,18 +322,18 @@ describe('a row with a process behind it', () => {
     const g = byKey(
       row({ modifiedAt: NOW - 60_000, live: live(), meta: meta({ spanMs: 4 * 86_400_000 }) }),
     )
-    expect(g.time).toBe('4d, last seen 9m')
+    expect(g.time).toBe('4 days, last seen 9 min')
     expect(g.time).not.toContain('idle')
   })
 
   it('leaves every row without one on the transcript’s own clock', () => {
     const g = byKey(row({ meta: meta({ spanMs: 4 * 86_400_000 }) }))
-    expect(g.time).toBe('4d, idle 1m')
+    expect(g.time).toBe('4 days, idle 1 min')
     expect(g.proc).toBeUndefined()
   })
 
   it('omits a figure the snapshot did not carry rather than drawing a zero', () => {
-    expect(byKey(row({ live: live({ rss_bytes: null, cpu_ms: null }) })).proc).toBe('up 3h')
+    expect(byKey(row({ live: live({ rss_bytes: null, cpu_ms: null }) })).proc).toBe('up 3 h')
     // And a block with nothing measurable in it draws no group at all — the
     // same rule the counts follow, applied to the process.
     expect(
@@ -352,25 +352,25 @@ describe('every reading measured from now sits in a band', () => {
 
   it('flattens the seconds a connected session would tick through', () => {
     const at = (msAgo: number) => timeOf(row({ live: live({ last_activity_at: NOW - msAgo }) }))
-    expect(at(3_000)).toBe('last seen <1m')
+    expect(at(3_000)).toBe('last seen under 1 min')
     expect(at(44_000)).toBe(at(3_000))
     // The 45–90s window, where `span` alone would still be printing seconds.
-    expect(at(46_000)).toBe('last seen 1m')
+    expect(at(46_000)).toBe('last seen 1 min')
     expect(at(89_000)).toBe(at(46_000))
-    expect(at(120_000)).toBe('last seen 2m')
+    expect(at(120_000)).toBe('last seen 2 min')
   })
 
   it('flattens the same window on the idle reading it was always on', () => {
     const at = (msAgo: number) => timeOf(row({ modifiedAt: NOW - msAgo }))
-    expect(at(46_000)).toBe('idle 1m')
+    expect(at(46_000)).toBe('idle 1 min')
     expect(at(89_000)).toBe(at(46_000))
   })
 
   it('flattens the process uptime, which is measured from now as well', () => {
     const upAt = (msAgo: number) =>
       byKey(row({ live: live({ started_at: NOW - msAgo, rss_bytes: null, cpu_ms: null }) })).proc
-    expect(upAt(10_000)).toBe('up <1m')
-    expect(upAt(60_000)).toBe('up 1m')
-    expect(upAt(3 * 3_600_000)).toBe('up 3h')
+    expect(upAt(10_000)).toBe('up under 1 min')
+    expect(upAt(60_000)).toBe('up 1 min')
+    expect(upAt(3 * 3_600_000)).toBe('up 3 h')
   })
 })
