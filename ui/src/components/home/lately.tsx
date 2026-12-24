@@ -63,7 +63,7 @@ export function LatelyRows({
               ? {}
               : {
                   more: more.map((l) => (
-                    <span key={l} className="block">
+                    <span key={l} className="block text-balance">
                       {l}
                     </span>
                   )),
