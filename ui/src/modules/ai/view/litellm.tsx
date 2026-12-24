@@ -34,7 +34,7 @@ export function LitellmView({ data }: { data: LitellmData }) {
           ...comparePinned(gap, 'by its digest, the moving tag is main-stable'),
           ...freshnessRow(data.freshness),
         ]}
-        lede="Sends each request to the model that can answer it"
+        lede="Sends each request to its model"
         actions={
           <Button asChild size="sm" variant="outline">
             <a href={`${data.url}/ui`} target="_blank" rel="noreferrer">

@@ -37,7 +37,9 @@ export function BuildView({ d }: { d: Build }) {
           <Dot state={spin.length > 0 || d.fans.length === 0 ? 'ok' : 'bad'} />
           {[
             d.cpu.tempC === null ? null : `Processor ${temp(d.cpu.tempC)}`,
-            d.gpu.packageWatts === null ? null : `uses ${num(Math.round(d.gpu.packageWatts))} W`,
+            d.gpu.packageWatts === null
+              ? null
+              : `uses ${num(Math.round(d.gpu.packageWatts))}\u00a0W`,
             d.fans.length === 0
               ? null
               : spin.length === 0
