@@ -98,6 +98,20 @@ in
     '';
   };
 
+  options.fleet.daedalus.follow = lib.mkOption {
+    type = lib.types.enum [
+      "releases"
+      "main"
+    ];
+    default = "releases";
+    description = ''
+      Which Daedalus the update moves this server to. `releases`: the newest
+      published release, never an older one; the `daedalus` input is
+      `github:<owner>/<repo>`. `main`: the newest commit of the branch the
+      input names, for a server that builds Daedalus from its own clone.
+    '';
+  };
+
   options.fleet.daedalus.modulePages = lib.mkOption {
     type = lib.types.attrsOf lib.types.path;
     default = { };

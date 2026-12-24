@@ -173,6 +173,7 @@ nonisolated enum PageAction {
         "tab.read",
         "tab_status.tab_status",
         "updates.changelog",
+        "updates.check",
         "updates.engine_update_status",
         "updates.image_update_status",
         "updates.nixos_release",

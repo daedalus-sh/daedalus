@@ -904,6 +904,7 @@ fn engine_facts() -> engine::Facts {
             reference: None,
             clone_is_git: true,
         }),
+        follow: engine::Follow::Main,
     }
 }
 
@@ -915,6 +916,7 @@ fn engine_script() -> Script {
         Effect::FlakeUpdate { .. } => Reply::Locked(engine::Locked {
             rev: "b".repeat(40),
             lock_changed: true,
+            release: None,
         }),
         Effect::Commit {
             repo: Repo::Config, ..
@@ -961,10 +963,12 @@ fn engine_failures(e: &Effect) -> Vec<Reply> {
             Reply::Locked(engine::Locked {
                 rev: "b".repeat(40),
                 lock_changed: false,
+                release: None,
             }),
             Reply::Locked(engine::Locked {
                 rev: "a".repeat(40),
                 lock_changed: true,
+                release: None,
             }),
         ],
         Effect::RebootCheck => vec![Reply::Reboot(Some("initrd changed".into()))],
@@ -1164,6 +1168,34 @@ fn engine_plan_and_refusals() {
             "flake-update"
         ]
     );
+    // Following releases: the same steps, and the commit names the release.
+    let released = || engine::Facts {
+        follow: engine::Follow::Releases,
+        node: Some(engine::InputNode {
+            kind: "github".into(),
+            url: String::new(),
+            ..engine_facts().node.unwrap()
+        }),
+        ..engine_facts()
+    };
+    let mut f = Fake::new(Box::new(move |e| match e {
+        Effect::InspectEngineInput => Reply::Engine(released()),
+        Effect::FlakeUpdate { .. } => Reply::Locked(engine::Locked {
+            rev: "b".repeat(40),
+            lock_changed: true,
+            release: Some("agent-v0.47.0".into()),
+        }),
+        other => engine_script()(other),
+    }));
+    drive(engine_make(), &mut f);
+    let subject = f.log.iter().find_map(|e| match e {
+        Effect::Commit { message, .. } => Some(message[0].clone()),
+        _ => None,
+    });
+    assert_eq!(
+        subject.as_deref(),
+        Some("engine: daedalus aaaaaaa → agent-v0.47.0")
+    );
     // The validation sentences.
     let validate = |facts: engine::Facts| {
         let mut f = Fake::new(Box::new(move |_| Reply::Engine(facts.clone())));
@@ -1203,6 +1235,11 @@ fn engine_plan_and_refusals() {
         validate(engine::Facts { node: Some(engine::InputNode { kind: "path".into(), ..node }), ..engine_facts() }),
         failed("the 'daedalus' input is of type 'path'; this agent moves a git+file clone or a github: input")
     );
+    // A repository of one's own holds commits, not releases: never guessed at.
+    assert!(matches!(
+        validate(engine::Facts { follow: engine::Follow::Releases, ..engine_facts() }),
+        Outcome::Failed { phase: Phase::Validating, error } if error.starts_with("this server follows releases")
+    ));
     let mut over = site();
     over.engine_override = true;
     assert_eq!(engine::check(&over).unwrap_err(), "clear the engine override first — the running system is built from the engine clone, not from the pinned engine");

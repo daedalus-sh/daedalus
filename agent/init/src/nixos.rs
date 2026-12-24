@@ -132,7 +132,7 @@ creation_rules:
     }};
     config.repo = "{FOLDER}";
     # Daedalus is updated from its own pages, when you say so.
-    autoupgrade.enable = false;
+    autoupgrade.enable = false;{follow}
   }};
 
   users.users.{owner} = {{
@@ -157,6 +157,13 @@ creation_rules:
 "#,
             owner = answers.owner,
             uid = machine.uid,
+            // Releases are what a published Daedalus is followed by; a copy of
+            // one's own has none.
+            follow = if machine.engine == ENGINE {
+                ""
+            } else {
+                "\n    # It is built from your own copy, and follows that.\n    daedalus.follow = \"main\";"
+            },
         ),
     );
     add(

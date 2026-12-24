@@ -1,9 +1,14 @@
+import { useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { num } from '../../lib/format'
 import { dayOf, timeOf } from '../../lib/home'
 import type { UpdatesData } from '../../modules/system/data/updates'
+import { checkUpdatesFn } from '../../server/updates'
 import { useWaiting } from '../home/reads'
 import { useNow } from '../poll'
+import { useRootAction } from '../root-action'
 import { Soon } from '../skeleton'
+import { Button } from '../ui/button'
 
 /** How many updates wait, the count Home says too, and when the server last looked. */
 export function UpdatesLine({ d }: { d: UpdatesData | null }) {
@@ -25,4 +30,50 @@ export function UpdatesLine({ d }: { d: UpdatesData | null }) {
         ? ', never looked'
         : `, looked ${/^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : day} at ${timeOf(at)}`
   return `${says}${looked}`
+}
+
+/** How often the page reads what the look found, and how long it goes on. */
+const EVERY_MS = 15_000
+const AT_MOST_MS = 30 * 60_000
+
+/** Looks now for what the daily look would find. It asks every registry in turn, which takes minutes. */
+export function CheckNow({ at }: { at: string | null }) {
+  const router = useRouter()
+  // When the last look was, as the press found it: a later one is this one's end.
+  const [since, setSince] = useState<{ at: string | null } | null>(null)
+  const { running, answer, start } = useRootAction({
+    onSettle: (a) => {
+      if (a.outcome !== 'done') setSince(null)
+    },
+  })
+  const looking = since !== null && since.at === at
+  useEffect(() => {
+    if (!looking || running) return
+    const read = setInterval(() => void router.invalidate(), EVERY_MS)
+    const stop = setTimeout(() => setSince(null), AT_MOST_MS)
+    return () => {
+      clearInterval(read)
+      clearTimeout(stop)
+    }
+  }, [looking, running, router])
+  return (
+    <span className="ml-2 inline-flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={looking}
+        onClick={() => {
+          setSince({ at })
+          start(() => checkUpdatesFn())
+        }}
+      >
+        {looking ? 'Looking, a few minutes' : 'Check now'}
+      </Button>
+      {answer !== null && answer.outcome !== 'done' && (
+        <span role="alert" className="text-danger-ink">
+          {answer.detail || 'It could not be asked.'}
+        </span>
+      )}
+    </span>
+  )
 }

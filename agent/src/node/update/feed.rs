@@ -296,14 +296,7 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
             .with_context(|| format!("{TAG_PREFIX}{pin}, the pinned release"))?;
         return Ok(Some(release));
     }
-    let url = format!(
-        "https://api.github.com/repos/{}/releases?per_page=20",
-        crate::core::config::DEFAULT_REPO
-    );
-    let releases: Vec<ApiRelease> =
-        serde_json::from_slice(&fetch_capped(&url, 4 << 20).context("asking GitHub for releases")?)
-            .context("reading the release list")?;
-    for (_, r) in candidates(releases, &running, refused.as_ref()) {
+    for (_, r) in candidates(listed()?, &running, refused.as_ref()) {
         match fetched(&r, &keys, &running, want, refused.as_ref(), installed) {
             Ok(release) => return Ok(Some(release)),
             Err(e) => tracing::warn!(
@@ -316,6 +309,71 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
     Ok(None)
 }
 
+/// GitHub's last releases, as it lists them.
+fn listed() -> Result<Vec<ApiRelease>> {
+    let url = format!(
+        "https://api.github.com/repos/{}/releases?per_page=20",
+        crate::core::config::DEFAULT_REPO
+    );
+    serde_json::from_slice(&fetch_capped(&url, 4 << 20).context("asking GitHub for releases")?)
+        .context("reading the release list")
+}
+
+/// The newest release newer than this build, for a server that builds Daedalus
+/// from the source its tag names (nix/stacks/daedalus/host/engine-run.sh): its
+/// manifest is signed like any other, and no file of it is wanted.
+pub fn newest_source() -> Result<Option<Release>> {
+    let keys = verifying_keys()?;
+    let running = running_version();
+    for (_, r) in candidates(listed()?, &running, None) {
+        let read = || {
+            let (manifest, sig) = manifest_of(&r)?;
+            let m = signed_for(&r, &manifest, &sig, &keys)?;
+            let version = checked_version(&m, &r, &running, &Want::Newest, None)?;
+            Ok::<_, anyhow::Error>(Release {
+                name: called(&manifest, &r, &version),
+                tag: r.tag_name.clone(),
+                version,
+                assets: vec![],
+            })
+        };
+        match read() {
+            Ok(release) => return Ok(Some(release)),
+            Err(e) => tracing::warn!(
+                tag = r.tag_name,
+                error = format!("{e:#}"),
+                "release skipped"
+            ),
+        }
+    }
+    Ok(None)
+}
+
+/// A release's manifest and its signature, downloaded and not yet trusted.
+fn manifest_of(r: &ApiRelease) -> Result<(Vec<u8>, Vec<u8>)> {
+    let url_of = |name: &str| {
+        r.assets
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.browser_download_url.clone())
+            .with_context(|| format!("no {name}"))
+    };
+    Ok((
+        fetch_capped(&url_of(MANIFEST)?, MAX_MANIFEST)?,
+        fetch_capped(&url_of(MANIFEST_SIG)?, MAX_MANIFEST)?,
+    ))
+}
+
+/// What a verified manifest's release is called. Only words: a release that
+/// does not say is installed all the same.
+fn called(manifest: &[u8], r: &ApiRelease, version: &semver::Version) -> Option<String> {
+    let about = about_of(manifest, r)?;
+    fetch_capped(&about.url, MAX_ABOUT)
+        .and_then(|bytes| name_in(&bytes, &about, version))
+        .inspect_err(|e| tracing::warn!(error = format!("{e:#}"), "release not named"))
+        .ok()
+}
+
 /// One release GitHub listed, its manifest and signature downloaded and
 /// handed to `verified`.
 fn fetched(
@@ -326,28 +384,12 @@ fn fetched(
     refused: Option<&semver::Version>,
     installed: impl Fn(&str) -> bool,
 ) -> Result<Release> {
-    let url_of = |name: &str| {
-        r.assets
-            .iter()
-            .find(|a| a.name == name)
-            .map(|a| a.browser_download_url.clone())
-            .with_context(|| format!("no {name}"))
-    };
-    let manifest = fetch_capped(&url_of(MANIFEST)?, MAX_MANIFEST)?;
-    let sig = fetch_capped(&url_of(MANIFEST_SIG)?, MAX_MANIFEST)?;
+    let (manifest, sig) = manifest_of(r)?;
     let (version, assets) = verified(r, &manifest, &sig, keys, running, want, refused, installed)?;
-    // Only words: a release that does not say its name is installed all the same.
-    let name = match about_of(&manifest, r) {
-        None => None,
-        Some(about) => fetch_capped(&about.url, MAX_ABOUT)
-            .and_then(|bytes| name_in(&bytes, &about, &version))
-            .inspect_err(|e| tracing::warn!(error = format!("{e:#}"), "release not named"))
-            .ok(),
-    };
     Ok(Release {
         tag: r.tag_name.clone(),
+        name: called(&manifest, r, &version),
         version,
-        name,
         assets,
     })
 }
@@ -399,12 +441,22 @@ pub(super) fn verified(
     refused: Option<&semver::Version>,
     installed: impl Fn(&str) -> bool,
 ) -> Result<(semver::Version, Vec<Asset>)> {
+    let m = signed_for(r, manifest, sig, keys)?;
+    assets_of(&m, r, running, want, refused, installed)
+}
+
+/// A published release's manifest, once its signature holds.
+fn signed_for(
+    r: &ApiRelease,
+    manifest: &[u8],
+    sig: &[u8],
+    keys: &[ed25519_dalek::VerifyingKey],
+) -> Result<Manifest> {
     if r.draft || r.prerelease {
         bail!("{} is not a published release", r.tag_name);
     }
     verify_manifest(manifest, sig, keys)?;
-    let m: Manifest = serde_json::from_slice(manifest).context("the manifest")?;
-    assets_of(&m, r, running, want, refused, installed)
+    serde_json::from_slice(manifest).context("the manifest")
 }
 
 /// A small download, whole, refused past `cap` bytes.

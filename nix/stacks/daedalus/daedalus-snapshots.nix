@@ -26,6 +26,7 @@ let
     envSnapshotScript
     imageSnapshotScript
     imageFreshnessScript
+    engineReleaseScript
     systemSnapshotScript
     builderSnapshotScript
     repoSnapshotScript
@@ -172,12 +173,16 @@ in
     # never gate its start — the reader treats an absent file as "not
     # checked yet" and the pages simply show no freshness verdict.
     systemd.services.daedalus-image-freshness = {
-      description = "Check digest-pinned images against where their tags point now";
+      description = "Look for newer versions of the pinned images, and of Daedalus";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       serviceConfig = sandboxedOperator [ imageDir ] // {
         Type = "oneshot";
-        ExecStart = "${imageFreshnessScript}/bin/daedalus-image-freshness";
+        # Daedalus first: it is one request, and the images take minutes. A
+        # server on `main` has no release to look for.
+        ExecStart =
+          lib.optional (config.fleet.daedalus.follow == "releases") (lib.getExe engineReleaseScript)
+          ++ [ (lib.getExe imageFreshnessScript) ];
         # Anonymous reads, as when it ran as root: skopeo would otherwise look
         # for its auth file under /run/containers/<uid>, which only root may
         # open, and fail every ref. A path in the private /tmp that never
@@ -222,6 +227,14 @@ in
         OnBootSec = "15min";
         Unit = "daedalus-image-freshness.service";
       };
+    };
+
+    # "Check now" on the Updates page: the same run, now. Minutes long, so the
+    # controller asks and does not wait.
+    fleet.daedalus.rootVerbs.updates-check = {
+      unit = "daedalus-image-freshness.service";
+      description = "Look for newer versions now";
+      timeoutSec = 31 * 60;
     };
 
     # Same argument as its siblings: the failure mode is silent from the

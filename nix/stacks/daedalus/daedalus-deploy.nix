@@ -97,6 +97,9 @@ in
           DAEDALUS_DEPLOY_REPO_FACTS = "${repoDir}/repo.json";
           # Apps › Builder: the image-freshness probe and the builder snapshot.
           DAEDALUS_DEPLOY_IMAGE_FRESHNESS = "${imageDir}/freshness.json";
+          # Which Daedalus this server follows, and the newest release.
+          DAEDALUS_ENGINE_FOLLOW = config.fleet.daedalus.follow;
+          DAEDALUS_ENGINE_RELEASE = "${imageDir}/engine-release.json";
           DAEDALUS_DEPLOY_BUILDER_FACTS = "${builderDir}/builder.json";
         };
         serviceConfig = {

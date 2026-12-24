@@ -61,7 +61,7 @@ pub fn run(flags: &Flags) -> Done {
     step("Writing the configuration in /etc/nixos");
     write(&nixos::files(&begun.answers, &machine)?)?;
     secrets(&machine)?;
-    commit()?;
+    commit(&begun.engine)?;
     step("Building the system. This takes a while the first time");
     let system = build(&begun.answers.name)?;
     if !activate(&system, &begun.answers.name)? {
@@ -398,13 +398,35 @@ fn nix(program: &str) -> Command {
     nix
 }
 
+/// The newest published release's tag. A new server starts on it, and its
+/// updates go from release to release (nix `fleet.daedalus.follow`).
+fn newest() -> Done<String> {
+    let ask = format!(
+        "(builtins.fromJSON (builtins.readFile (builtins.fetchurl \"https://api.github.com/repos/{}/releases/latest\"))).tag_name",
+        daedalus_names::REPO
+    );
+    let said = run_quiet(nix("nix").args(["eval", "--impure", "--raw", "--expr", &ask]))?;
+    let tag = said.trim();
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '.';
+    if tag.is_empty() || !tag.chars().all(plain) {
+        return Err("The newest release of Daedalus could not be found.".into());
+    }
+    Ok(tag.to_owned())
+}
+
 /// Nix reads the folder through git: what is not added is not there.
-fn commit() -> Done {
+fn commit(engine: &str) -> Done {
     if !Path::new(nixos::FOLDER).join(".git").exists() {
         run_quiet(git().args(["init", "--quiet", "--initial-branch=main"]))?;
     }
     run_quiet(git().args(["add", "--all"]))?;
-    run_quiet(nix("nix").args(["flake", "lock", nixos::FOLDER]))?;
+    let mut lock = nix("nix");
+    lock.args(["flake", "lock", nixos::FOLDER]);
+    if engine == nixos::ENGINE && !Path::new(nixos::FOLDER).join("flake.lock").exists() {
+        let release = format!("{engine}/{}", newest()?);
+        lock.args(["--override-input", "daedalus", &release]);
+    }
+    run_quiet(&mut lock)?;
     run_quiet(git().args(["add", "--all"]))?;
     if run_quiet(git().args(["status", "--porcelain"]))?.is_empty() {
         return Ok(());

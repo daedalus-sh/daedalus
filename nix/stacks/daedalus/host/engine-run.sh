@@ -33,24 +33,55 @@ engine_inspect() {
   node="$(read_as_operator "$FLAKE/flake.lock" | jq -c '.nodes[.nodes.root.inputs.daedalus // ""]')"
   clone="$(jq -r '.original.url // ""' <<<"$node")"
   case "$clone" in file:///*) [ ! -d "${clone#file://}/.git" ] || git=true ;; esac
-  jq -cn --argjson n "$node" --argjson g "$git" --argjson c "$clean" \
-    '{reply:"engine",value:{lock_exists:true,lock_clean:$c,node:($n|if .==null then null else
+  jq -cn --argjson n "$node" --argjson g "$git" --argjson c "$clean" --arg f "$ENGINE_FOLLOW" \
+    '{reply:"engine",value:{follow:$f,lock_exists:true,lock_clean:$c,node:($n|if .==null then null else
        {rev:(.locked.rev//""),kind:(.original.type//""),url:(.original.url//""),reference:.original.ref,clone_is_git:$g} end)}}'
+}
+
+# The newest release's tag for the lock at $1, or nothing when the build that
+# runs is the newest. The agent holds it to the release's signature.
+engine_release() {
+  local newest
+  newest="$(as_operator daedalus-agent engine-release)" || return 1
+  [ "$newest" != null ] || return 0
+  jq -er '.tag | select(test("^agent-v[0-9]+[.][0-9]+[.][0-9]+$"))' <<<"$newest"
+}
+
+# The input's `github:owner/repo`, as the configuration wrote it.
+engine_github() {
+  read_as_operator "$1" | jq -er '.nodes[.nodes.root.inputs.daedalus].original
+    | select(.type == "github") | "github:\(.owner)/\(.repo)"'
+}
+
+# Follow `main`: the input as the configuration writes it. Follow releases: the
+# same input held at the release's tag; nix keeps the lock there until it is
+# moved again.
+engine_move() {
+  local input
+  if [ "$ENGINE_FOLLOW" = main ]; then
+    log_run "$LOGFILE" engine_nix flake update daedalus --flake "$STAGE"
+    return
+  fi
+  [ -n "$1" ] || return 0
+  input="$(engine_github "$STAGE/flake.lock")" || return 1
+  log_run "$LOGFILE" engine_nix flake lock "$STAGE" --override-input daedalus "$input/$1"
 }
 
 # The pinned input alone is updated. Keep the reviewed lock and site files
 # outside the checkout until the copy builds. No migration code is sourced.
 engine_resolve() {
-  local node old rev changed=false
+  local node old rev tag="" changed=false
   engine_base || return 1
   git_op "$FLAKE" archive --format=tar "$(<"$WORK/base")" | as_operator tar -xf - -C "$STAGE" || return 1
   [ "$(engine_fingerprint "$STAGE")" = "$(<"$WORK/before")" ] || return 1
-  log_run "$LOGFILE" engine_nix flake update daedalus --flake "$STAGE" || return 1
+  if [ "$ENGINE_FOLLOW" = releases ]; then tag="$(engine_release)" || return 1; fi
+  engine_move "$tag" || return 1
   node="$(read_as_operator "$STAGE/flake.lock" | jq -cer '.nodes[.nodes.root.inputs.daedalus]')" || return 1
   rev="$(jq -er '.locked.rev | select(test("^[0-9a-f]{40}$"))' <<<"$node")" || return 1
   old="$(read_as_operator "$FLAKE/flake.lock" | jq -er '.nodes[.nodes.root.inputs.daedalus].locked.rev')" || return 1
   if [ "$old" != "$rev" ]; then changed=true; fi
-  jq -cn --arg rev "$rev" --argjson c "$changed" '{reply:"locked",value:{rev:$rev,lock_changed:$c}}'
+  jq -cn --arg rev "$rev" --argjson c "$changed" --arg tag "$tag" \
+    '{reply:"locked",value:{rev:$rev,lock_changed:$c,release:($tag|if .=="" then null else . end)}}'
 }
 
 engine_build() {

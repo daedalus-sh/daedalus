@@ -327,6 +327,7 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::mcp::browser::queue_clear_entry,
     ),
     ("engine.update", super::mcp::browser::engine_update_entry),
+    ("updates.check", super::mcp::browser::check_entry),
     (
         "claude_code.update",
         super::mcp::browser::claude_code_update_entry,

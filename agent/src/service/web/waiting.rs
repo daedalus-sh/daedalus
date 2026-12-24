@@ -112,7 +112,7 @@ fn behind(pending: &Value, games: &Value, own: Option<&Ownership>) -> Vec<String
     }
     let ahead = matches!(
         pending["engine"]["verdict"].as_str(),
-        Some("behind-origin" | "unpinned")
+        Some("behind-origin" | "unpinned" | "released")
     );
     if ahead {
         names.push("Daedalus".into());

@@ -150,6 +150,22 @@ let
     ];
   };
 
+  # The newest release of Daedalus itself, where this server follows releases.
+  engineReleaseScript = mkAgent {
+    name = "daedalus-engine-release";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    vars = operatorVars // {
+      OUT_DIR = imageDir;
+    };
+    files = [
+      ./host/lib.sh
+      ./host/engine-release.sh
+    ];
+  };
+
   systemSnapshotScript = mkAgent {
     name = "daedalus-system-snapshot";
     # SC2016 is "expressions don't expand in single quotes", which is exactly
@@ -304,6 +320,7 @@ in
     envSnapshotScript
     imageSnapshotScript
     imageFreshnessScript
+    engineReleaseScript
     systemSnapshotScript
     builderSnapshotScript
     repoSnapshotScript

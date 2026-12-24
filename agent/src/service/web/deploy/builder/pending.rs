@@ -206,40 +206,121 @@ fn engine_reads() -> (Option<OJson>, Option<OJson>, bool) {
     )
 }
 
+/// The newest release, on a server that follows releases (nix
+/// `fleet.daedalus.follow`); None on one that follows `main`.
+fn engine_release() -> Option<Newest> {
+    if std::env::var("DAEDALUS_ENGINE_FOLLOW").as_deref() != Ok("releases") {
+        return None;
+    }
+    // Three days, as the registries' answers beside it.
+    let read = files::read_snapshot(
+        files::path("DAEDALUS_ENGINE_RELEASE"),
+        &[1.],
+        Some(3 * 86_400_000),
+        |doc| match doc.get("newest")? {
+            OJson::Null => Some(OJson::Null),
+            newest => files::obj(
+                newest,
+                &[("tag", F::S), ("build", F::S), ("release", F::Ons)],
+            ),
+        },
+    );
+    Some(Newest {
+        at: read.generated_at,
+        release: read.data.filter(|_| !read.stale),
+    })
+}
+
+/// What the daily look at the release feed wrote (host/engine-release.sh).
+struct Newest {
+    /// When it was asked.
+    at: Option<String>,
+    /// `{tag, build, release}`, Null when nothing was newer, None when nobody
+    /// asked or it was too long ago.
+    release: Option<OJson>,
+}
+
+impl Newest {
+    /// The release that would be installed: newer than the build that runs,
+    /// which may have moved since the feed was asked.
+    fn ahead(&self) -> Option<&OJson> {
+        let newest = self.release.as_ref()?;
+        let build = semver::Version::parse(text(newest, "build")?).ok()?;
+        (build > semver::Version::parse(env!("CARGO_PKG_VERSION")).ok()?).then_some(newest)
+    }
+
+    fn verdict(&self) -> &'static str {
+        match &self.release {
+            None => "unknown",
+            Some(_) if self.ahead().is_some() => "released",
+            Some(_) => "current",
+        }
+    }
+}
+
 fn engine() -> OJson {
     let (lock, clone, enabled) = engine_reads();
     engine_facts(
         lock.as_ref().and_then(|l| text(l, "rev")),
         clone.as_ref(),
         enabled,
+        engine_release().as_ref(),
     )
 }
 
 /// `loadEngine` but its status, as compact JSON `{ pinned, clone, verdict,
-/// override }`: Server › Updates (web/boards/system.rs).
+/// override, follow, release, checkedAt }`: Server › Updates (web/boards/system.rs).
 pub(in crate::service::web) fn engine_board() -> String {
     let (lock, clone, enabled) = engine_reads();
+    let newest = engine_release();
     let facts = engine_facts(
         lock.as_ref().and_then(|l| text(l, "rev")),
         clone.as_ref(),
         enabled,
+        newest.as_ref(),
     );
     OJson::obj(vec![
         ("pinned", lock.unwrap_or(OJson::Null)),
         ("clone", clone.unwrap_or(OJson::Null)),
         ("verdict", field(&facts, "verdict")),
         ("override", OJson::Bool(enabled)),
+        (
+            "follow",
+            OJson::str(if newest.is_some() { "releases" } else { "main" }),
+        ),
+        (
+            "release",
+            newest
+                .as_ref()
+                .and_then(Newest::ahead)
+                .cloned()
+                .unwrap_or(OJson::Null),
+        ),
+        (
+            "checkedAt",
+            newest.and_then(|n| n.at).map_or(OJson::Null, OJson::str),
+        ),
     ])
     .compact()
 }
 
-fn engine_facts(pin: Option<&str>, clone: Option<&OJson>, enabled: bool) -> OJson {
+fn engine_facts(
+    pin: Option<&str>,
+    clone: Option<&OJson>,
+    enabled: bool,
+    newest: Option<&Newest>,
+) -> OJson {
     let behind = clone.map_or(OJson::Null, |w| field(w, "behind"));
-    let verdict = match (pin, clone.and_then(|w| text(w, "head"))) {
-        (Some(_), Some(_)) if behind.value().as_f64().is_some_and(|n| n > 0.) => "behind-origin",
-        (Some(rev), Some(head)) if !rev.starts_with(head) => "unpinned",
-        (Some(_), Some(_)) => "current",
-        _ => "unknown",
+    let verdict = match newest {
+        Some(newest) => newest.verdict(),
+        None => match (pin, clone.and_then(|w| text(w, "head"))) {
+            (Some(_), Some(_)) if behind.value().as_f64().is_some_and(|n| n > 0.) => {
+                "behind-origin"
+            }
+            (Some(rev), Some(head)) if !rev.starts_with(head) => "unpinned",
+            (Some(_), Some(_)) => "current",
+            _ => "unknown",
+        },
     };
     OJson::obj(vec![
         ("verdict", OJson::str(verdict)),
@@ -461,21 +542,32 @@ mod tests {
         assert!(repo_revision(&obj(json!({"engine":{"rev":rev},"head":{}}))).is_none());
         let clone = obj(json!({"head":"0123456789ab","behind":0}));
         assert_eq!(
-            engine_facts(Some(rev), Some(&clone), true).compact(),
+            engine_facts(Some(rev), Some(&clone), true, None).compact(),
             r#"{"verdict":"current","pinned":"0123456789ab","behindOrigin":0,"override":true}"#
         );
         assert_eq!(
-            engine_facts(None, Some(&clone), false).value()["verdict"],
+            engine_facts(None, Some(&clone), false, None).value()["verdict"],
             "unknown"
         );
         assert_eq!(
-            engine_facts(Some("other"), Some(&clone), false).value()["verdict"],
+            engine_facts(Some("other"), Some(&clone), false, None).value()["verdict"],
             "unpinned"
         );
         let clone = obj(json!({"head":"other","behind":2}));
         assert_eq!(
-            engine_facts(Some(rev), Some(&clone), false).value()["verdict"],
+            engine_facts(Some(rev), Some(&clone), false, None).value()["verdict"],
             "behind-origin"
         );
+        // A server that follows releases: the clone says nothing of them.
+        let said = |release| {
+            let newest = Newest { at: None, release };
+            engine_facts(Some(rev), Some(&clone), false, Some(&newest)).value()["verdict"].clone()
+        };
+        let of = |build: &str| Some(obj(json!({"tag":"t","build":build,"release":"9.9"})));
+        assert_eq!(said(None), "unknown");
+        assert_eq!(said(Some(OJson::Null)), "current");
+        assert_eq!(said(of("999.0.0")), "released");
+        // The one the feed named is the one that runs by now.
+        assert_eq!(said(of(env!("CARGO_PKG_VERSION"))), "current");
     }
 }

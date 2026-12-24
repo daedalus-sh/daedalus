@@ -64,6 +64,7 @@ fn main() {
         #[cfg(feature = "controller")]
         "apply-run" => on_nixos(daedalus_agent::controller::apply_run::run, rest),
         "update" => update_cmd(rest),
+        "engine-release" => engine_release_cmd(),
         "session" => daedalus_agent::session::run(),
         // One connection of the box's root helper (root/): systemd starts
         // it per connection to its socket, never a person.
@@ -492,6 +493,19 @@ fn status_cmd() -> Result<()> {
             eprintln!("\n{said}");
         }
     }
+    Ok(())
+}
+
+/// `engine-release`: the newest release newer than this build as one JSON line,
+/// `{"tag","build","release"}`, or `null`. What a server that follows releases
+/// is moved to (nix/stacks/daedalus/host/{engine-run,engine-release}.sh).
+fn engine_release_cmd() -> Result<()> {
+    let newest = update::newest_source()?.map(|r| {
+        serde_json::json!({
+            "tag": r.tag, "build": r.version.to_string(), "release": r.name,
+        })
+    });
+    println!("{}", serde_json::json!(newest));
     Ok(())
 }
 

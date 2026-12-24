@@ -123,6 +123,7 @@ let
       // grafanaVars
       // {
         UPDATE_KIND = "engine";
+        ENGINE_FOLLOW = config.fleet.daedalus.follow;
         MAINTENANCE_MODE = "update";
         DAEDALUS_ENGINE_READY = "${controllerDir}/engine-ready";
         SITE_LOCK = siteLock;

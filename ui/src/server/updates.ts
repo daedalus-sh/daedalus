@@ -6,6 +6,7 @@ import type {
   NixosRelease,
   PinOutcome,
   QueueItem,
+  RootAnswer,
   UpdateNotes,
   UpdateOutcome,
 } from '../lib/operation-types'
@@ -24,6 +25,11 @@ export const fetchUpdateNotes = operation<
   { container: string },
   UpdateNotes
 >('updates.changelog', 'R')
+
+export const checkUpdatesFn = operation<
+  undefined,
+  RootAnswer
+>('updates.check', 'W')
 
 export const fetchEngineUpdateStatus = operation<
   undefined,

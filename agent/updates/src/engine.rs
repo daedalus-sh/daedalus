@@ -53,6 +53,17 @@ pub struct Facts {
     /// `git diff --quiet -- flake.lock`.
     pub lock_clean: bool,
     pub node: Option<InputNode>,
+    pub follow: Follow,
+}
+
+/// What the configuration says this server follows (`fleet.daedalus.follow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Follow {
+    /// The newest published release, never an older one.
+    Releases,
+    /// The newest commit of the input's branch.
+    Main,
 }
 
 /// What `nix flake update` left: the input's rev, and whether the lock file
@@ -61,6 +72,9 @@ pub struct Facts {
 pub struct Locked {
     pub rev: String,
     pub lock_changed: bool,
+    /// The release's tag, where this server follows releases.
+    #[serde(default)]
+    pub release: Option<String>,
 }
 
 /// Root's watchdog, as planned by `core`: what to probe, what to revert.
@@ -129,6 +143,7 @@ pub struct EngineUpdate {
     reference: String,
     from: String,
     to: String,
+    release: Option<String>,
     commit: Option<String>,
     stage: Stage,
 }
@@ -148,6 +163,7 @@ impl EngineUpdate {
             reference: "main".into(),
             from: String::new(),
             to: String::new(),
+            release: None,
             commit: None,
             stage,
         }
@@ -182,6 +198,9 @@ impl EngineUpdate {
         self.from = node.rev.clone();
         self.reference = node.reference.clone().unwrap_or_else(|| "main".into());
         match node.kind.as_str() {
+            "git" if facts.follow == Follow::Releases => {
+                return Err(format!("this server follows releases, and its '{INPUT}' input is a git repository ({}): point the input at github:, or set fleet.daedalus.follow = \"main\" to build what that repository holds", node.url))
+            }
             "git" => {
                 let Some(clone) = node.url.strip_prefix("file://") else {
                     return Err(format!("the '{INPUT}' input is a git url this agent does not fast-forward ({}); only a local clone (file://) or a github: input", node.url));
@@ -203,12 +222,9 @@ impl EngineUpdate {
 
     pub fn message(&self) -> Vec<String> {
         let short = |r: &str| r.chars().take(7).collect::<String>();
+        let to = self.release.clone().unwrap_or_else(|| short(&self.to));
         vec![
-            format!(
-                "engine: {INPUT} {} → {}",
-                short(&self.from),
-                short(&self.to)
-            ),
+            format!("engine: {INPUT} {} → {to}", short(&self.from)),
             format!("flake.lock: '{INPUT}' {} → {}", self.from, self.to),
             format!(
                 "Applied from daedalus by {}.",
@@ -323,6 +339,7 @@ impl Machine for EngineUpdate {
                     Stage::Restore(Outcome::done(Done::NoChange))
                 } else {
                     self.to = l.rev;
+                    self.release = l.release;
                     Stage::Build
                 }
             }

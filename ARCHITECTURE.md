@@ -197,6 +197,7 @@ command, name a path, or choose a unit to start.
 | `task-run {task}` | `app-<app>-task-<id>` | an app's scheduled task now; the value is `<app>-task-<id>`, one token per unit |
 | `github-token` | `daedalus-github-token` | mint the installation token now; refuses inside its one-mint-a-minute throttle |
 | `session-host-restart` | `daedalus-session-host-restart` | restart the session host: how a new build takes over, ending every live terminal |
+| `updates-check`, detached | `daedalus-image-freshness` | look for newer versions of the pinned images, and of Daedalus where it follows releases, now rather than at the daily run |
 | `build-cancel {app}` | `daedalus-build-cancel@<run>` | stop the build in flight, only when it is that app's; the app is a pattern, since a new app's first build runs before any rebuild could list it |
 | `workspace-clone {repo, actor}` | `daedalus-workspace-clone@<run>` | clone, or fast-forward an existing clone, over the operator's SSH identity |
 | `secret-set {app, action, key, actor}` + payload | `daedalus-secret-set@<run>` | merge or drop one key in `vault/apps/<app>-env.sops` and commit; the payload is the value sealed by the controller |

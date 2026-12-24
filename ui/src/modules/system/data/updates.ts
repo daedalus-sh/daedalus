@@ -87,7 +87,9 @@ export type EngineVerdict =
   | 'behind-origin'
   /** The clone's main is past the lock — commits landed locally and were never pinned. */
   | 'unpinned'
-  /** The lock, the clone, or both are not published. */
+  /** This server follows releases, and a newer one is out (`release`). */
+  | 'released'
+  /** The lock, the clone, or both are not published; or the release feed was not asked of late. */
   | 'unknown'
 
 export type EngineFacts = {
@@ -98,5 +100,11 @@ export type EngineFacts = {
   verdict: EngineVerdict
   /** site.json's `developer.engineOverride` — the update is refused while it is on. */
   override: boolean
+  /** What the update goes by (nix `fleet.daedalus.follow`): the newest release, or `main`'s newest commit. */
+  follow: 'releases' | 'main'
+  /** Following releases: the newer one that is out, by its build and what people call it. */
+  release: { tag: string; build: string; release: string | null } | null
+  /** Following releases: when the feed was last asked. */
+  checkedAt: string | null
   status: EngineUpdateStatus
 }

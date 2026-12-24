@@ -176,6 +176,7 @@
   "tab.read": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "tab_status.tab_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "updates.changelog": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "updates.check": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "updates.engine_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "updates.image_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "updates.nixos_release": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},

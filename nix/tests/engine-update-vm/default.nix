@@ -49,6 +49,7 @@ let
     modules.monitoring.enable = false;
     daedalus = {
       claudeCheckOnly = false;
+      follow = "main";
     };
     config.repo = "/srv/fixture";
     site.path = "/srv/fixture/site";

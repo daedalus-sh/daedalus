@@ -209,6 +209,35 @@ pub(in crate::service::web) fn engine_update_entry(_: &Context, _: Value) -> Ent
         reply(&outcome(writes::pin_flow(PinRun::Engine, actor).await?)?)
     })
 }
+/// `updates.check`: the daily look for newer versions, now. It takes minutes, so
+/// this answers once it started; the page's own `checkedAt` says when it is done.
+pub(in crate::service::web) fn check_entry(_: &Context, _: Value) -> Entry<'_> {
+    Box::pin(async move {
+        let actor = writer("updates.check")?;
+        tracing::info!("[updates] a look for newer versions asked by {actor}");
+        let answer = machines::call(ApiRequest::RootRun(RootRun {
+            verb: "updates-check".into(),
+            selectors: Default::default(),
+            payload: None,
+            detach: Some(true),
+        }))
+        .await?;
+        reply(&check_answer(answer))
+    })
+}
+/// `RootAnswer`: a run that started has no outcome yet, and is `done` here.
+fn check_answer(answer: Result<Box<RawValue>, crate::ipc::rpc::ApiError>) -> J {
+    let said =
+        |outcome: &str, detail: &str| obj(vec![("outcome", s(outcome)), ("detail", s(detail))]);
+    match answer {
+        Err(e) => said("failed", &e.msg),
+        Ok(raw) => {
+            let v: Value = serde_json::from_str(raw.get()).unwrap_or_default();
+            let word = |k: &str, or| v[k].as_str().unwrap_or(or).to_owned();
+            said(&word("outcome", "done"), &word("detail", ""))
+        }
+    }
+}
 pub(in crate::service::web) fn claude_code_update_entry(_: &Context, _: Value) -> Entry<'_> {
     Box::pin(async move {
         let actor = writer("claude_code.update")?;

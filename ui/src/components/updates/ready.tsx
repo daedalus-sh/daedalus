@@ -30,7 +30,7 @@ import { UpdateGroup, UpdateRow } from './list'
 import { QueueBar } from './queue'
 import { PinReader, ReaderHead } from './reader'
 import { ranSays, Steps, Wrote } from './run'
-import { UpdatesLine } from './state'
+import { CheckNow, UpdatesLine } from './state'
 
 // What can be updated: the list at the left, and at the right what is new in the one that is open.
 //
@@ -75,7 +75,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   const withOther = carried(pins)
   const ready = pins.filter((p) => p.behind && !p.held && !withOther.has(p.row.container))
   const held = pins.filter((p) => p.behind && p.held)
-  const engine = d.engine.verdict === 'behind-origin' || d.engine.verdict === 'unpinned'
+  const engine = d.engine.verdict !== 'current' && d.engine.verdict !== 'unknown'
   const elsewhere = useElsewhere(new Set([...ready.map((p) => p.name), 'Daedalus']), modules)
 
   const first = ready[0]?.key ?? (engine ? DAEDALUS : (held[0]?.key ?? null))
@@ -173,6 +173,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     <>
       <PageState>
         <UpdatesLine d={d} />
+        <CheckNow at={d.checkedAt} />
       </PageState>
       <MadeOf of="updates" />
       <div className="grid grid-cols-[288px_minmax(0,1fr)] gap-x-14 @max-[52rem]/page:grid-cols-1">
