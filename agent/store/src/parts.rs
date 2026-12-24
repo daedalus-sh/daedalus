@@ -324,24 +324,6 @@ impl Store {
             Ok(())
         })
     }
-
-    /// One time, at a start: `chosen` for a store that never held a part.
-    /// False when it has.
-    pub fn first_server_parts(&mut self, chosen: &BTreeMap<String, String>) -> Result<bool> {
-        if installed(&self.0)? {
-            return Ok(false);
-        }
-        for (kind, id) in chosen {
-            ensure!(
-                CHOSEN.contains(&kind.as_str()) && valid_id(id),
-                "not a build of the server"
-            );
-        }
-        for (kind, id) in chosen {
-            self.choose_server_part(kind, Some(id), "first start")?;
-        }
-        Ok(!chosen.is_empty())
-    }
 }
 
 #[cfg(test)]
@@ -494,23 +476,6 @@ mod tests {
         }
         assert!(s.save_part(&part("one-more"), "op").is_err());
         s.save_part(&part("own-0"), "op").unwrap();
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_first_build_is_taken_once() {
-        let (dir, mut s) = store("first");
-        let build = BTreeMap::from([("case".to_owned(), "a-case".to_owned())]);
-        let bad = BTreeMap::from([("disk".to_owned(), "a-disk".to_owned())]);
-        assert!(s.first_server_parts(&bad).is_err());
-        assert!(!s.first_server_parts(&BTreeMap::new()).unwrap());
-        assert!(s.first_server_parts(&build).unwrap());
-        s.choose_server_part("case", None, "op").unwrap();
-        assert!(
-            !s.first_server_parts(&build).unwrap(),
-            "what was taken away stays away"
-        );
-        assert!(s.parts().unwrap().server.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }
