@@ -60,6 +60,13 @@ in
   # Declared here (not in platform/podman.nix) per the owning-module convention:
   # every mail-sending consumer reads these; this module owns the relay.
   options.fleet.mail = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      readOnly = true;
+      default = config.fleet.mail.smtpHost != "";
+      defaultText = lib.literalExpression "config.fleet.mail.smtpHost != \"\"";
+      description = "Whether this box can send mail: it has a relay. Without one nothing here is set up and a failed job is only in its own log.";
+    };
     sender = lib.mkOption {
       type = lib.types.str;
       description = "From address every mail-sending service uses (the relay account).";
@@ -70,7 +77,8 @@ in
     };
     smtpHost = lib.mkOption {
       type = lib.types.str;
-      description = "SMTP relay host shared by all mail-sending services.";
+      default = "";
+      description = "SMTP relay host shared by all mail-sending services. Empty: this box sends no mail.";
     };
     smtpPort = lib.mkOption {
       type = lib.types.port;
@@ -113,76 +121,79 @@ in
     );
   };
 
-  config = {
-    sops.secrets."mail-relay-password" = {
-      sopsFile = config.fleet.site.moduleVault + "/mail/smtp-app-password.sops";
-      format = "binary";
-      owner = config.fleet.operator.user;
-      mode = "0400";
-    };
-
-    programs.msmtp = {
-      enable = true;
-      setSendmail = true;
-      defaults = {
-        tls = true;
-        tls_starttls = true;
-        tls_trust_file = "/etc/ssl/certs/ca-certificates.crt";
-        # journald is the box's single log source — no flat logfile.
-        syslog = "on";
+  config = lib.mkMerge [
+    {
+      # A typo'd unit name in monitoredJobs would DEFINE a hollow unit
+      # (only OnFailure/ping hooks, no ExecStart) that systemd rejects at
+      # load — the registration would be a silent no-op. attrNames/
+      # serviceConfig reads don't feed back into the definitions below,
+      # so this is recursion-safe.
+      assertions = lib.mapAttrsToList (u: _: {
+        assertion =
+          (config.systemd.services ? ${u}) && config.systemd.services.${u}.serviceConfig ? ExecStart;
+        message = "fleet.monitoredJobs.${u}: no unit '${u}.service' with an ExecStart exists — typo'd registration?";
+      }) config.fleet.monitoredJobs;
+    }
+    (lib.mkIf config.fleet.mail.enable {
+      sops.secrets."mail-relay-password" = {
+        sopsFile = config.fleet.site.moduleVault + "/mail/smtp-app-password.sops";
+        format = "binary";
+        owner = config.fleet.operator.user;
+        mode = "0400";
       };
-      accounts.default = {
-        host = config.fleet.mail.smtpHost;
-        port = config.fleet.mail.smtpPort;
-        auth = true;
-        from = sender;
-        user = sender;
-        passwordeval = "${pkgs.coreutils}/bin/cat ${pwPath}";
-      };
-    };
 
-    # smartd → email on a disk that reports pre-failure/failure.
-    services.smartd.notifications.mail = {
-      enable = true;
-      inherit sender;
-      recipient = alertTo;
-      mailer = "/run/wrappers/bin/sendmail";
-    };
-
-    # ZFS ZED → email on pool faults / errors (verbose off = problems only).
-    services.zfs.zed.settings = {
-      ZED_EMAIL_ADDR = [ alertTo ];
-      ZED_EMAIL_PROG = "${pkgs.msmtp}/bin/msmtp";
-      ZED_EMAIL_OPTS = "--account=default @ADDRESS@";
-      ZED_NOTIFY_VERBOSE = false;
-    };
-
-    # A typo'd unit name in monitoredJobs would DEFINE a hollow unit
-    # (only OnFailure/ping hooks, no ExecStart) that systemd rejects at
-    # load — the registration would be a silent no-op. attrNames/
-    # serviceConfig reads don't feed back into the definitions below,
-    # so this is recursion-safe.
-    assertions = lib.mapAttrsToList (u: _: {
-      assertion =
-        (config.systemd.services ? ${u}) && config.systemd.services.${u}.serviceConfig ? ExecStart;
-      message = "fleet.monitoredJobs.${u}: no unit '${u}.service' with an ExecStart exists — typo'd registration?";
-    }) config.fleet.monitoredJobs;
-
-    # Reusable failure-notifier: OnFailure=notify-email@%N.service on a
-    # unit emails its status + recent journal. Units opt in via the
-    # monitoredJobs registry (self-registered by their owning module) —
-    # mail.nix never reaches into units it doesn't own.
-    systemd.services = {
-      "notify-email@" = {
-        description = "Email ${alertTo} when %i fails";
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${notifyEmail} %i";
+      programs.msmtp = {
+        enable = true;
+        setSendmail = true;
+        defaults = {
+          tls = true;
+          tls_starttls = true;
+          tls_trust_file = "/etc/ssl/certs/ca-certificates.crt";
+          # journald is the box's single log source — no flat logfile.
+          syslog = "on";
+        };
+        accounts.default = {
+          host = config.fleet.mail.smtpHost;
+          port = config.fleet.mail.smtpPort;
+          auth = true;
+          from = sender;
+          user = sender;
+          passwordeval = "${pkgs.coreutils}/bin/cat ${pwPath}";
         };
       };
-    }
-    // lib.mapAttrs (_: _: {
-      onFailure = [ "notify-email@%N.service" ];
-    }) (lib.filterAttrs (_: j: j.email) config.fleet.monitoredJobs);
-  };
+
+      # smartd → email on a disk that reports pre-failure/failure.
+      services.smartd.notifications.mail = {
+        enable = true;
+        inherit sender;
+        recipient = alertTo;
+        mailer = "/run/wrappers/bin/sendmail";
+      };
+
+      # ZFS ZED → email on pool faults / errors (verbose off = problems only).
+      services.zfs.zed.settings = {
+        ZED_EMAIL_ADDR = [ alertTo ];
+        ZED_EMAIL_PROG = "${pkgs.msmtp}/bin/msmtp";
+        ZED_EMAIL_OPTS = "--account=default @ADDRESS@";
+        ZED_NOTIFY_VERBOSE = false;
+      };
+
+      # Reusable failure-notifier: OnFailure=notify-email@%N.service on a
+      # unit emails its status + recent journal. Units opt in via the
+      # monitoredJobs registry (self-registered by their owning module) —
+      # mail.nix never reaches into units it doesn't own.
+      systemd.services = {
+        "notify-email@" = {
+          description = "Email ${alertTo} when %i fails";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${notifyEmail} %i";
+          };
+        };
+      }
+      // lib.mapAttrs (_: _: {
+        onFailure = [ "notify-email@%N.service" ];
+      }) (lib.filterAttrs (_: j: j.email) config.fleet.monitoredJobs);
+    })
+  ];
 }

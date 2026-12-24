@@ -1,8 +1,6 @@
-# REPLACE THIS FILE with the output of `nixos-generate-config` on the machine.
-# What is here is the least a NixOS evaluation needs — a root filesystem and a
-# boot loader — so the template evaluates as written (the engine's CI does
-# exactly that). The root is on ZFS, hence the hostId: eight hex digits,
-# unique per machine (`head -c4 /dev/urandom | od -A none -t x4`).
+# What NixOS found on the machine when it was installed. This one is the least
+# an evaluation needs: a disk and a boot loader. The root is on ZFS, hence the
+# hostId.
 {
   fileSystems."/" = {
     device = "tank/root";

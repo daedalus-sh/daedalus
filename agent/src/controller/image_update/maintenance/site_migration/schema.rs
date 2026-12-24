@@ -1,4 +1,4 @@
-//! Structural checks available before evaluating the candidate flake.
+//! Structural checks aailable before ealuating the candidate flake.
 //! Delegate the existing documents to the same readers as Apply.
 use super::*;
 use daedalus_controller_core::render;
@@ -386,6 +386,14 @@ fn storage(body: &Object) -> Result<()> {
         "invalid storage root"
     );
     let datasets = object(&body["datasets"], "datasets")?;
+    // The memory ZFS may keep: a machine with no dataset states none.
+    ensure!(
+        match body.get("arcMaxBytes") {
+            Some(v) => v.as_u64().is_some_and(|v| v > 0),
+            None => datasets.is_empty(),
+        },
+        "invalid arcMaxBytes"
+    );
     for row in datasets.values() {
         fields(row, "datasets", "properties mount mountOptions")?;
         ensure!(

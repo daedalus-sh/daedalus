@@ -62,7 +62,8 @@ lib.nixosSystem {
     {
       fleet.moduleDefinitions = lib.mapAttrs (_: entry: entry.manifest) private.catalog;
       fleet.site.source = site;
-      networking.hostName = hostName;
+      # Over the one the installer wrote in configuration.nix.
+      networking.hostName = lib.mkOverride 90 hostName;
       system.configurationRevision = revision;
       fleet.daedalus.engineRevision = engine.rev or null;
       # Each private module's own page (D19), built into a `local` image.

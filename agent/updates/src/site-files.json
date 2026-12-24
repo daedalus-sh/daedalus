@@ -24,7 +24,7 @@
     },
     "storage.json": {
       "min": 1, "max": 1, "legacy": [], "steps": [],
-      "required": {"roots": "object", "datasets": "object", "replications": "object", "arcMaxBytes": "integer"}, "optional": {}
+      "required": {"roots": "object", "datasets": "object", "replications": "object"}, "optional": {"arcMaxBytes": "integer"}
     },
     "images.lock.json": {
       "min": 1, "max": 1, "legacy": [], "steps": [],

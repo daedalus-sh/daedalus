@@ -241,8 +241,11 @@ in
         '';
       };
       tokenEnvFile = lib.mkOption {
-        type = lib.types.str;
+        type = lib.types.nullOr lib.types.str;
         description = ''
+          Null while the site has no token (no Cloudflare account): the
+          proxy then asks for no certificate and serves its own.
+
           A dotenv file carrying `CF_DNS_API_TOKEN=<token>` (the variable
           name lego reads), the one path every consumer takes: traefik's
           env file, route-sync's EnvironmentFile, the ddclient and daedalus

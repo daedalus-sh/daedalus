@@ -176,6 +176,12 @@ assert rejects (
 );
 assert (doc scoped).hostPort "web" "tcp" 0 == 8080;
 assert rejects ((doc scoped).hostPort "udp" "tcp" 0);
+# An ID nobody reserved takes the catalog's value, unless something else has it.
+assert (doc scoped).subnet "new" "10.99.0.0/24" == "10.99.0.0/24";
+assert rejects ((doc scoped).subnet "new" scoped.lan.subnet);
+assert rejects ((doc scoped).subnet "new" null);
+assert (doc scoped).hostPort "new" "tcp" 9999 == 9999;
+assert rejects ((doc scoped).hostPort "new" "tcp" 8080);
 assert
   next == {
     api = two;

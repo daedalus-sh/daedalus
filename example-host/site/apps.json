@@ -1,5 +1,6 @@
 {
-  "_why": "Example value, apps.json (the app registry) at schemaVersion 2 — one entry with every field the version defines, at the values the writer emits for a fresh app, still awaiting its first image. Also the sample both halves of the file-format contract are held to: the app's vitest parses it through the real registry reader and re-renders it (app/src/host/contract/site-files.test.ts), and nix flake check maps every entry through platform/lib/registry-lib.nix (the example-host check).",
+  "_generated": "GENERATED FILE — do not edit by hand. This is the Nix-facing contract of the daedalus app registry (stacks/daedalus). The authoritative copy lives in daedalus’s `apps` table; this file is exported from it by the Apply flow, committed, and read by declarations.nix. Editing it here will be overwritten on the next Apply, and daedalus will show the app as drifted until then.",
+  "_why": "Nix eval is pure and a flake only sees git-tracked files, so nixos-rebuild cannot query Postgres. Exporting to a committed file is what keeps `the repo IS the system` true: a fresh checkout rebuilds this exact box with no database in the loop.",
   "schemaVersion": 2,
   "apps": {
     "example": {
@@ -23,22 +24,19 @@
           "note": "a documented variable"
         }
       ],
+      "tasks": [],
       "auth": {
         "mode": "proxy",
-        "healthPath": "/healthz",
-        "isolated": false,
-        "allowedGroups": null,
-        "bypassRule": null
+        "healthPath": "/healthz"
       },
       "presentation": {
-        "description": "A documentation app: every field of the v2 entry, once."
+        "description": "A documentation app: every field of an entry, once."
       },
       "resources": {
         "cpus": null,
         "memoryMb": null,
         "pids": null
       },
-      "tasks": [],
       "notes": {}
     }
   }

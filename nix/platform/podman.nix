@@ -294,7 +294,7 @@ in
     allocations = lib.mkOption {
       readOnly = true;
       type = lib.types.raw;
-      description = "Validated network reservations. Hosts without a ledger retain catalog defaults; a VPN exit, its peers and its listeners exist only in a ledger.";
+      description = "Validated network reservations. An ID the ledger does not hold keeps the catalog's value; a VPN exit, its peers and its listeners exist only in a ledger.";
       default =
         if cfg.networkLedger != null then
           (import ./lib/allocations.nix { inherit lib; }).read (builtins.readFile cfg.networkLedger)

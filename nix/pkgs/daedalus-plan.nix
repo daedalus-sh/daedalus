@@ -4,44 +4,7 @@
 { lib, rustPlatform }:
 let
   crate = ../../agent/plan;
-  # The workspace's lock, cut to what this crate reaches.
-  lock = builtins.fromTOML (builtins.readFile ../../agent/Cargo.lock);
-  packages = lib.groupBy (p: p.name) lock.package;
-  # A dependency is `name`, or `name version` where the lock holds several.
-  find =
-    dependency:
-    let
-      words = lib.splitString " " dependency;
-      named = packages.${lib.head words};
-    in
-    if lib.length words == 1 then
-      lib.head named
-    else
-      lib.findFirst (p: p.version == lib.elemAt words 1) null named;
-  reached = builtins.genericClosure {
-    startSet = [
-      {
-        key = "daedalus-plan";
-        package = find "daedalus-plan";
-      }
-    ];
-    operator =
-      { package, ... }:
-      map (dependency: {
-        key = dependency;
-        package = find dependency;
-      }) (package.dependencies or [ ]);
-  };
-  lockFile = builtins.toFile "Cargo.lock" (
-    lib.concatStringsSep "\n" (
-      [ "version = ${toString lock.version}" ]
-      ++ map (
-        { package, ... }:
-        "[[package]]\n"
-        + lib.concatStrings (lib.mapAttrsToList (k: v: "${k} = ${builtins.toJSON v}\n") package)
-      ) reached
-    )
-  );
+  lockFile = import ./crate-lock.nix { inherit lib; } "daedalus-plan";
 in
 rustPlatform.buildRustPackage {
   pname = "daedalus-plan";

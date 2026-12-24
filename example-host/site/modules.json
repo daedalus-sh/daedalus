@@ -1,0 +1,48 @@
+{"managedBy":"daedalus","version":1,
+  "modules": {
+    "app-db": {
+      "enabled": true
+    },
+    "apps": {
+      "enabled": true
+    },
+    "cloudflared": {
+      "enabled": true
+    },
+    "daedalus": {
+      "enabled": true
+    },
+    "gatus": {
+      "enabled": true,
+      "settings": {
+        "allowedSubjects": [
+          "00000000-0000-0000-0000-000000000000"
+        ]
+      }
+    },
+    "healthchecks": {
+      "enabled": true
+    },
+    "logging": {
+      "enabled": true
+    },
+    "monitoring": {
+      "enabled": true
+    },
+    "pihole": {
+      "enabled": true
+    },
+    "pocket-id": {
+      "enabled": true
+    },
+    "registry": {
+      "enabled": true
+    },
+    "stirling-pdf": {
+      "enabled": true
+    },
+    "traefik": {
+      "enabled": true
+    }
+  }
+}

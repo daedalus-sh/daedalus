@@ -1,0 +1,33 @@
+{
+  "identity": {
+    "baseDomain": "example.org",
+    "controlPlane": "daedalus-app",
+    "controlPlanePrevious": null,
+    "owner": "alice"
+  },
+  "network": {
+    "gateway": "10.0.0.1",
+    "wanHost": "box.example.org",
+    "ddns": { "host": "box.example.org" },
+    "dhcp": { "router": "10.0.0.1", "start": "10.0.0.100", "end": "10.0.0.200" },
+    "dnsUpstreams": ["192.0.2.53"]
+  },
+  "mail": { "sender": "box@example.org", "alertTo": "alice@example.org" },
+  "cloudflare": {
+    "accountId": "00000000000000000000000000000000",
+    "zoneId": "00000000000000000000000000000000",
+    "tunnelId": "00000000-0000-0000-0000-000000000000"
+  },
+  "auth": { "localLogin": false },
+  "modules": { "web": { "gatus": { "label": "uptime", "public": false } } },
+  "github": {
+    "app": {
+      "id": 1,
+      "slug": "box-daedalus",
+      "clientId": "Iv1.0000000000000000",
+      "htmlUrl": "https://github.com/apps/box-daedalus",
+      "owner": "alice",
+      "ownerId": 1
+    }
+  }
+}

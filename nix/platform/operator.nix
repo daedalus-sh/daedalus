@@ -30,16 +30,21 @@ in
 
     email = lib.mkOption {
       type = lib.types.str;
+      default = "";
       description = "The operator's e-mail as the identity provider asserts it (the OIDC `email` claim) — what an app that names its admin by e-mail, like the registry, matches on. Not the alert mailbox (`fleet.mail.alertTo`), even when the two coincide.";
     };
 
     gitName = lib.mkOption {
       type = lib.types.str;
+      default = cfg.user;
+      defaultText = lib.literalExpression "config.fleet.operator.user";
       description = "Author name on the commits this box makes as the operator: the weekly lock bump always, and every commit daedalus makes (Apply, secrets, updates) while site.json `commits.author` is `operator`.";
     };
 
     gitEmail = lib.mkOption {
       type = lib.types.str;
+      default = "${cfg.user}@${config.networking.hostName}";
+      defaultText = lib.literalExpression ''"''${config.fleet.operator.user}@''${config.networking.hostName}"'';
       description = "Author e-mail on those commits. Its own fact: a forge's commit address is often neither the login e-mail nor the alert mailbox.";
     };
 
@@ -87,7 +92,8 @@ in
   options.fleet.github = {
     owner = lib.mkOption {
       type = lib.types.str;
-      description = "GitHub account the app repos and CI live under. The host defines it.";
+      default = "";
+      description = "GitHub account the app repos and CI live under. The host defines it; empty until there is one.";
     };
 
     # The daedalus GitHub App — who it is, never its secrets (those are
@@ -171,7 +177,8 @@ in
     # must not steer the token minter or the build agent to another account's
     # installation. platform/site.nix holds site.json's copy to it.
     expectedOwnerId = lib.mkOption {
-      type = lib.types.ints.positive;
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
       description = "Numeric GitHub account id that must own the daedalus GitHub App and the repositories it builds. The HOST defines it, in nix: the one copy the control plane cannot rewrite.";
     };
   };

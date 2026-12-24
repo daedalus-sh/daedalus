@@ -18,6 +18,7 @@ let
     keys
     object
     field
+    optional
     ;
   table =
     name: check:
@@ -59,14 +60,18 @@ let
       slug = string "${path}.slug" (pair.slug or null);
     }
   );
-  arc = field "arcMaxBytes";
+  # The ZFS memory cap: a host with no dataset has none to state.
+  arc = if datasets == { } then optional "arcMaxBytes" else field "arcMaxBytes";
 in
 {
   data = table "roots" absolute;
   zfs = {
     inherit datasets;
     arcMaxBytes =
-      if builtins.isInt arc && arc > 0 then arc else fail "arcMaxBytes" "expected a positive integer";
+      if (arc == null && datasets == { }) || builtins.isInt arc && arc > 0 then
+        arc
+      else
+        fail "arcMaxBytes" "expected a positive integer";
   };
   backup.replications = lib.mapAttrs (
     src: pair:

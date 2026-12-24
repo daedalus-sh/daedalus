@@ -40,11 +40,15 @@
 
 { config, lib, ... }:
 
+let
+  key = config.fleet.site.moduleVault + "/git/github-key.sops";
+  haveKey = builtins.pathExists key;
+in
 {
 
   config = {
-    sops.secrets."github-ssh-key" = {
-      sopsFile = config.fleet.site.moduleVault + "/git/github-key.sops";
+    sops.secrets."github-ssh-key" = lib.mkIf haveKey {
+      sopsFile = key;
       format = "binary";
       owner = config.fleet.operator.user;
       mode = "0400";
@@ -81,7 +85,8 @@
       publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
     };
 
-    programs.ssh.extraConfig = ''
+    # A new site has no key: its owner pushes nowhere yet.
+    programs.ssh.extraConfig = lib.mkIf haveKey ''
       Host github.com
         User git
         IdentityFile ${config.sops.secrets."github-ssh-key".path}
