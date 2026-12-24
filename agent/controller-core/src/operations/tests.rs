@@ -35,6 +35,9 @@ fn every_action_is_declared_once_and_well() {
         if a.phone.is_some() || a.ai.is_some() {
             assert_eq!(a.who, Access::Owner, "{id}");
         }
+        // An assistant has no way to ask a person yet (13.6): a tool that must
+        // ask would be one it can only be refused.
+        assert!(a.mode != Mode::Ask || a.ai.is_none(), "{id}");
         assert!(!a.secret || (a.mode == Mode::Read && a.ai.is_none() && a.phone.is_none()));
         // The first command brings the door that runs it.
         assert!(
@@ -46,6 +49,40 @@ fn every_action_is_declared_once_and_well() {
         (all().count(), functions.len(), routes.len()),
         (200, 180, 1)
     );
+}
+
+/// Moving an action in or out of this list changes what an assistant may do.
+#[test]
+fn what_asks_first() {
+    let asks: Vec<_> = all()
+        .filter(|a| a.mode == Mode::Ask)
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(
+        asks,
+        [
+            "host.request_reboot",
+            "integrations.forget",
+            "nodes.forget_node",
+            "nodes.revoke_node",
+            "nodes.rotate_controller_key",
+            "registry.delete_app",
+            "registry.remove_app_secret",
+            "registry.set_app_secret",
+            "settings.mint_mcp_token",
+            "settings.paste_app_key",
+            "settings.replace_cloudflare_token",
+            "settings.replace_vercel_token",
+            "settings.revoke_mcp_token",
+            "settings.trust_account",
+            "settings.trust_installation",
+            "settings.untrust_account",
+            "sources.key",
+            "sources.remove",
+        ]
+    );
+    let of = |m| all().filter(|a| a.mode == m).count();
+    assert_eq!((of(Mode::Read), of(Mode::Write)), (114, 68));
 }
 
 #[test]

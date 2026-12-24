@@ -17,7 +17,7 @@ const ROLES: [(Role, &str); 3] = [
 
 fn row(action: &Action) -> Value {
     let id = action.id;
-    let mut row = json!({ "who": action.who.label(), "writes": action.mode == Mode::Write });
+    let mut row = json!({ "who": action.who.label(), "level": action.mode.label() });
     let mut browser = vec![];
     if admits(action, Caller::Stranger) {
         browser.push("anyone");
@@ -65,17 +65,25 @@ fn row(action: &Action) -> Value {
         row["phone"] = json!(format!("{method} /api/v1{path}"));
     }
 
-    let tokens: Vec<&str> = [("read", false), ("write", true)]
-        .into_iter()
-        .filter(|(_, writes)| admits(action, Caller::Token { writes: *writes }))
-        .map(|(scope, _)| scope)
-        .collect();
+    let holds = |group| -> Vec<&str> {
+        [("read", false), ("write", true)]
+            .into_iter()
+            .filter(|(_, writes)| {
+                let writes = *writes;
+                admits(action, Caller::Token { group, writes })
+            })
+            .map(|(scope, _)| scope)
+            .collect()
+    };
+    for group in mcp::groups() {
+        let own = action.ai.as_ref().is_some_and(|t| t.path == group);
+        assert!(own || holds(group).is_empty(), "{id} at {group}");
+    }
     if let Some(tool) = &action.ai {
+        let tokens = holds(tool.path);
         assert!(mcp::names(tool.path).contains(&id.to_owned()), "{id}");
         assert!(mcp::handler(id).is_some(), "{id}");
         row["ai"] = json!([{ "endpoint": tool.path, "tokens": tokens }]);
-    } else {
-        assert!(tokens.is_empty(), "{id}");
     }
     row
 }

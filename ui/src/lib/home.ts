@@ -309,6 +309,10 @@ export const whoSaid = (name: string): string =>
       ? 'Claude'
       : (name.split('@')[0] ?? name)
 
+/** Who asked, and for an assistant which group of tools it used. */
+export const askedBy = (who: NonNullable<Happened['who']>): string =>
+  who.through ? `${whoSaid(who.name)}, through the ${who.through} tools` : whoSaid(who.name)
+
 /** The names on a certificate without the ones another of them holds: `*.home.me` is `home.me`. */
 export const plainNames = (names: string): string =>
   [...new Set(names.split(', ').map((n) => n.replace(/^\*\./, '')))].join(', ')

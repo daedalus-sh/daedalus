@@ -235,7 +235,7 @@ async fn mcp_deploy() -> Result<()> {
         let reply = GRANT
             .scope(
                 Grant::own(Some(label.into()), id),
-                mcp::answer(&operations::Context::configured(), call, scope),
+                mcp::answer(&operations::Context::configured(), call, scope, "fixture"),
             )
             .await;
         let bytes = reply.into_body().collect().await.unwrap().to_bytes();
@@ -285,7 +285,12 @@ async fn mcp_deploy() -> Result<()> {
     let reply = GRANT
         .scope(
             Grant::own(Some("mcp:fixture".into()), "batch"),
-            mcp::answer(&operations::Context::configured(), batch, "write"),
+            mcp::answer(
+                &operations::Context::configured(),
+                batch,
+                "write",
+                "fixture",
+            ),
         )
         .await;
     let bytes = reply.into_body().collect().await.unwrap().to_bytes();
@@ -317,7 +322,7 @@ async fn tool(name: &str, args: Value, scope: &str, key: &str) -> Result<Value> 
     let reply = GRANT
         .scope(
             Grant::own(Some("mcp:fixture".into()), key),
-            mcp::answer(&operations::Context::configured(), call, scope),
+            mcp::answer(&operations::Context::configured(), call, scope, "fixture"),
         )
         .await;
     let bytes = reply.into_body().collect().await.unwrap().to_bytes();

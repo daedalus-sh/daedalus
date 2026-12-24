@@ -363,8 +363,19 @@ same 401, and with no token minted the endpoint refuses everything rather than
 becoming open. The token value exists once, at mint, in Settings › Developer;
 the store never holds it.
 
-**Two scopes.** `read` reaches the eleven loaders; `write` reaches those plus
-the five mutations. Every tool is registered for both, so a read token can still
+**Three levels, on the action itself.** Each action is declared with the word
+that says what it does (`agent/controller-core/src/operations.rs`): `read`
+changes nothing, `write` changes something, `asks` needs a person to say yes to
+each use (it deletes for good, gives or takes access, handles a secret, or
+stops the server). There is no action without one. A person at a screen just
+said yes; an assistant has no way to ask yet, so it is refused what asks first,
+whatever its token.
+
+**Tools come in groups.** `/mcp` holds the server's own and `/mcp/<id>` an
+integration's. A call reaches the tools of the address it came to and no other.
+
+**Two scopes.** A `read` token reaches the tools that read; a `write` token
+those that change something too. Every tool is registered for both, so a read token can still
 *see* what a write token would reach and the refusal happens at the call rather
 than hiding inside "unknown tool".
 
@@ -376,7 +387,13 @@ names to the one write path, which records it.
 
 **What a write is recorded as** is the token's LABEL, namespaced: a build queued
 through `/mcp` says `mcp:claude-code`, never "unknown operator". Naming the
-holder at mint time is what makes that trail worth having.
+holder at mint time is what makes that trail worth having. One made through an
+integration's tools says `mcp/<id>:<label>`, and Activity names the group.
+
+**Every call is written down**, reads too, in the controller's log
+(`service/web/audit.rs`): who, through which group, the tool, its level, how it
+went, how long and how much. Never the arguments or the answer. What a person or
+a device changes is written the same way.
 
 **The ceremony survives.** `fleet.imageUpdates.<c>.ceremony` names what else an
 update takes down (`majorCeremony`: what a move to a new major takes), and the
@@ -388,10 +405,12 @@ agent is precisely the caller that gate exists for. `version.update` asks the sa
 **Two ways in.** `/mcp` itself is LAN-only: daedalus is `stage = "lab"`, with no
 Cloudflare tunnel route and no public name, and the token is checked before
 any work whoever dials it. A host may also put the tools on its LLM
-gateway, behind a sign-in, which presents one write-scoped token the box
-generates (`MCP_GATEWAY_TOKEN`, recorded as `mcp:gateway`). A virtual key
+gateway, behind a sign-in, which presents tokens the box generates: a
+write-scoped one for `/mcp` alone (`MCP_GATEWAY_TOKEN`, recorded as
+`mcp:gateway`), and one for each integration (`MCP_<ID>_TOKEN`) that opens its
+own address alone and changes nothing unless it has a tool that does. A virtual key
 reaches a gateway server only when granted, so that is the host's decision per
-key, and it never hands a client this token.
+key, and it never hands a client these tokens.
 
 ---
 

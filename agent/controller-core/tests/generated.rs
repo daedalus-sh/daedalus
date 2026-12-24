@@ -46,7 +46,7 @@ fn browser() -> BTreeMap<String, String> {
         };
         let mode = match action.mode {
             Mode::Read => 'R',
-            Mode::Write => 'W',
+            Mode::Write | Mode::Ask => 'W',
         };
         let (types, body) = modules.entry(module).or_default();
         types.extend(named(takes));
@@ -90,7 +90,7 @@ fn tools() -> String {
     for (action, _) in offered("/mcp") {
         let scope = match action.mode {
             Mode::Read => "read",
-            Mode::Write => "write",
+            Mode::Write | Mode::Ask => "write",
         };
         text += &format!("  {{ name: '{}', scope: '{scope}' }},\n", action.id);
     }

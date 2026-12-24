@@ -64,7 +64,7 @@ async fn reply(ctx: &operations::Context, sent: &Sent) -> Response<Body> {
     }
     match plan(&sent.path, &headers(sent), sent.body.as_bytes()) {
         Plan::Reply(status, body) => Plan::reply(status, body),
-        Plan::Rust(call) => answer(ctx, call, "read").await,
+        Plan::Rust(call) => answer(ctx, call, "read", "test").await,
     }
 }
 
@@ -216,13 +216,40 @@ fn a_plan_needs_no_rows() {
 #[tokio::test]
 async fn a_read_token_cannot_write() {
     let ctx = operations::Context::configured();
-    let outcome = run(&ctx, "build.now", J::Obj(vec![]), "read")
+    let outcome = run(&ctx, "/mcp", "build.now", J::Obj(vec![]), "read")
         .await
         .unwrap();
     assert_eq!(
         outcome.result(),
         r#"{"content":[{"type":"text","text":"build.now needs a write token; this token is read-only, so nothing was done."}],"isError":true}"#
     );
+}
+
+/// What asks first is refused to an assistant whatever its token may do, and
+/// so is another group's tool, before any handler.
+#[tokio::test]
+async fn an_assistant_is_refused_what_asks_first_and_another_groups_tools() {
+    let ctx = operations::Context::configured();
+    for action in declared::all() {
+        for group in groups() {
+            let own = action.ai.as_ref().is_some_and(|t| t.path == group);
+            if own && action.mode != Mode::Ask {
+                continue;
+            }
+            for scope in ["read", "write"] {
+                let out = run(&ctx, group, action.id, J::Obj(vec![]), scope)
+                    .await
+                    .unwrap();
+                assert!(out.error, "{} at {group}", action.id);
+                let said = out.result();
+                assert_eq!(
+                    said.contains("needs a person to say yes"),
+                    action.mode == Mode::Ask,
+                    "{said}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -262,14 +289,14 @@ async fn site_tools_keep_the_existing_endpoint_and_write_scope() {
         assert!(DOOR["/mcp"].schemas.contains_key(name));
         assert!(handler(name).is_some());
     }
-    let refused = run(&ctx, "apply.discard", J::Obj(vec![]), "read")
+    let refused = run(&ctx, "/mcp", "apply.discard", J::Obj(vec![]), "read")
         .await
         .unwrap();
     assert!(refused
         .result()
         .contains("apply.discard needs a write token"));
     // Scope by itself cannot bypass the request-scoped actor and nonce.
-    assert!(run(&ctx, "apply.discard", J::Obj(vec![]), "write")
+    assert!(run(&ctx, "/mcp", "apply.discard", J::Obj(vec![]), "write")
         .await
         .is_err());
 }
@@ -285,7 +312,8 @@ pub(in crate::service::web) async fn refused_to_a_read_token(
     ctx: &operations::Context,
     tool: &str,
 ) -> String {
-    let out = run(ctx, tool, J::Obj(vec![]), "read").await.unwrap();
+    let group = declared::find(tool).unwrap().ai.as_ref().unwrap().path;
+    let out = run(ctx, group, tool, J::Obj(vec![]), "read").await.unwrap();
     assert!(out.error);
     match out.content.as_slice() {
         [Content::Text(text)] => text.clone(),

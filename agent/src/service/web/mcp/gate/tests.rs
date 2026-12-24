@@ -51,10 +51,21 @@ fn tree(rows: Vec<Token>) -> Tree {
         }
     }
     std::fs::write(dir.join("gateway.env"), "MCP_GATEWAY_TOKEN=dmcp_gateway\n").unwrap();
+    // The gateway's token for each integration, in a file of its own.
+    let files: std::collections::BTreeMap<&str, PathBuf> = ["aoe", "league", "sample"]
+        .into_iter()
+        .map(|id| {
+            let file = dir.join(format!("{id}.env"));
+            let var = id.to_uppercase();
+            std::fs::write(&file, format!("MCP_{var}_TOKEN=dmcp_{id}\n")).unwrap();
+            (id, file)
+        })
+        .collect();
     let env = HashMap::from([
         ("DAEDALUS_CONTROLLER_STORE", file.display().to_string()),
         (WITNESS, witness.display().to_string()),
         (GATEWAY, dir.join("gateway.env").display().to_string()),
+        (GROUPS, serde_json::to_string(&files).unwrap()),
     ]);
     Tree { dir, env }
 }
@@ -84,7 +95,7 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     let t = tree(vec![live_row, read_row, gone_row]);
     scoped(&t, async {
         assert_eq!(ready().await, Ok(()));
-        let who = identify(&headers(&format!("Bearer {live}")))
+        let who = identify("/mcp", &headers(&format!("Bearer {live}")))
             .await
             .ok()
             .unwrap();
@@ -92,20 +103,24 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
             (who.scope, who.actor().as_deref()),
             ("write", Some("mcp:label 1"))
         );
-        let who = identify(&headers(&format!("Bearer {read}")))
+        let who = identify("/mcp", &headers(&format!("Bearer {read}")))
             .await
             .ok()
             .unwrap();
         assert_eq!(who.actor(), None);
         assert_eq!(
-            identify(&headers(&format!("Bearer {gone}"))).await.err(),
+            identify("/mcp", &headers(&format!("Bearer {gone}")))
+                .await
+                .err(),
             Some(Refusal::Unauthorized)
         );
         assert_eq!(
-            identify(&headers("Bearer dmcp_unknown")).await.err(),
+            identify("/mcp", &headers("Bearer dmcp_unknown"))
+                .await
+                .err(),
             Some(Refusal::Unauthorized)
         );
-        let gw = identify(&headers("Bearer dmcp_gateway"))
+        let gw = identify("/mcp", &headers("Bearer dmcp_gateway"))
             .await
             .ok()
             .unwrap();
@@ -121,14 +136,18 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
             id,
             "newest first"
         );
-        assert!(identify(&headers(&format!("Bearer {fresh}"))).await.is_ok());
+        assert!(identify("/mcp", &headers(&format!("Bearer {fresh}")))
+            .await
+            .is_ok());
         assert_eq!(
             revoke("00000000-0000-4000-8000-000000000099".into(), 9).await,
             Ok(false)
         );
         assert_eq!(revoke(id.clone(), 9).await, Ok(true));
         assert_eq!(
-            identify(&headers(&format!("Bearer {fresh}"))).await.err(),
+            identify("/mcp", &headers(&format!("Bearer {fresh}")))
+                .await
+                .err(),
             Some(Refusal::Unauthorized)
         );
         assert!(witness::read(&PathBuf::from(&t.env[WITNESS]))
@@ -138,7 +157,8 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
             principal_now(Who {
                 id: id.clone(),
                 label: "x".into(),
-                scope: "read"
+                scope: "read",
+                group: "server".into()
             })
             .await,
             None
@@ -160,18 +180,65 @@ async fn the_store_authenticates_and_the_witness_outlives_a_restore() {
     };
     scoped(&t2, async {
         assert_eq!(
-            identify(&headers(&format!("Bearer {again}"))).await.err(),
+            identify("/mcp", &headers(&format!("Bearer {again}")))
+                .await
+                .err(),
             Some(Refusal::Unauthorized)
         );
         // No witness at all: fail closed.
         let mut env = t2.env.clone();
         env.insert(WITNESS, t2.dir.join("absent").display().to_string());
         let out = ENV
-            .scope(env, identify(&headers(&format!("Bearer {again}"))))
+            .scope(env, identify("/mcp", &headers(&format!("Bearer {again}"))))
             .await;
         assert_eq!(out.err(), Some(Refusal::Unavailable));
     })
     .await;
+}
+
+/// The gateway's key for a game opens that game alone, and one whose tools only
+/// read can change nothing; the key that changes things opens no game.
+#[tokio::test]
+async fn each_group_has_its_own_gateway_key() {
+    let _one = SERIAL.lock().await;
+    let (own, row) = token(1, "write", false);
+    let t = tree(vec![row]);
+    scoped(&t, async {
+        let ask = |path: &'static str, key: &str| {
+            let sent = headers(&format!("Bearer {key}"));
+            async move { identify(path, &sent).await.map(|w| (w.scope, w.actor())) }
+        };
+        let doors = [
+            ("/mcp", "dmcp_gateway", "write", Some("mcp:gateway")),
+            ("/mcp/league", "dmcp_league", "read", None),
+            ("/mcp/aoe", "dmcp_aoe", "write", Some("mcp/aoe:gateway")),
+        ];
+        for (path, _, scope, actor) in doors {
+            for (own, key, ..) in doors {
+                let got = ask(path, key).await;
+                let want = if own == path {
+                    Ok((scope, actor.map(String::from)))
+                } else {
+                    Err(Refusal::Unauthorized)
+                };
+                assert_eq!(got, want, "{key} at {path}");
+            }
+            // A token made in Settings opens every group, by its own scope.
+            assert_eq!(ask(path, &own).await.unwrap().0, "write");
+        }
+    })
+    .await;
+    // Without the list, or with one that does not read, no game opens.
+    for files in [None, Some("{"), Some(r#"{"league":"league.env"}"#)] {
+        let mut env = t.env.clone();
+        env.remove(GROUPS);
+        env.extend(files.map(|f| (GROUPS, f.to_owned())));
+        *STORE.lock().unwrap() = None;
+        let sent = headers("Bearer dmcp_league");
+        let out = ENV.scope(env, identify("/mcp/league", &sent)).await;
+        assert_eq!(out.err(), Some(Refusal::Unauthorized), "{files:?}");
+    }
+    *STORE.lock().unwrap() = None;
 }
 
 #[tokio::test]
@@ -193,7 +260,7 @@ async fn without_a_family_no_token_passes() {
             assert_eq!(ready().await, Err(()));
             assert!(list().await.is_err());
             for token in [live.as_str(), "dmcp_gateway"] {
-                assert!(authenticate(&headers(&format!("Bearer {token}")))
+                assert!(authenticate("/mcp", &headers(&format!("Bearer {token}")))
                     .await
                     .is_err_and(|r| r.status() == StatusCode::SERVICE_UNAVAILABLE));
             }

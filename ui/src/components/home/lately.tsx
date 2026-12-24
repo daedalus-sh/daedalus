@@ -8,7 +8,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import type { Happened, HappenedKind } from '../../host/controller/generated'
-import { happenedTo, lineOf, serviceNamed, whoSaid } from '../../lib/home'
+import { askedBy, happenedTo, lineOf, serviceNamed } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { shortOf } from '../../lib/updates'
 import { useModules } from '../tab-status'
@@ -84,7 +84,7 @@ function rest(e: Happened, modules: readonly ModuleManifest[]): string[] {
           .map((a) => `${serviceNamed(a, modules)}${a.to === null ? '' : ` ${shortOf(a.to)}`}`)
           .join(', ')
       : ''
-  const who = e.who === null ? '' : `Asked by ${whoSaid(e.who.name)}`
+  const who = e.who === null ? '' : `Asked by ${askedBy(e.who)}`
   return [(e.why ?? '').replace(/^[a-z]/, (c) => c.toUpperCase()), many, who].filter(
     (l) => l !== '',
   )

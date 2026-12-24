@@ -95,6 +95,7 @@ pub(super) async fn answer(
     ctx: &operations::Context,
     calls: Vec<Call>,
     scope: &str,
+    who: &str,
 ) -> Response<Body> {
     let grant = GRANT.try_with(Clone::clone).ok();
     if scope == "write"
@@ -102,15 +103,15 @@ pub(super) async fn answer(
             g.request.is_empty()
                 || g.actor
                     .as_ref()
-                    .and_then(|a| a.strip_prefix("mcp:"))
-                    .is_none_or(|label| label.trim().is_empty())
+                    .and_then(|a| gate::token_of(a))
+                    .is_none_or(|(_, label)| label.trim().is_empty())
         })
     {
         return refused();
     }
     let mut replies = Vec::with_capacity(calls.len());
     for (index, call) in calls.into_iter().enumerate() {
-        let answer = one_answer(ctx, call, scope);
+        let answer = one_answer(ctx, call, scope, who);
         replies.push(if let Some(g) = &grant {
             GRANT
                 .scope(
@@ -246,7 +247,8 @@ mod tests {
                 panic!("batch not owned")
             };
             let reply =
-                super::super::answer(&operations::Context::configured(), call, "read").await;
+                super::super::answer(&operations::Context::configured(), call, "read", "test")
+                    .await;
             let bytes = reply.into_body().collect().await.unwrap().to_bytes();
             assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), want);
         }
@@ -275,7 +277,8 @@ mod reads {
         let Plan::Rust(call) = plan_for(body) else {
             panic!("read escaped Rust")
         };
-        let response = super::super::answer(&operations::Context::configured(), call, "read").await;
+        let response =
+            super::super::answer(&operations::Context::configured(), call, "read", "test").await;
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
         serde_json::from_slice(&bytes).unwrap()
     }

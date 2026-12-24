@@ -1,8 +1,8 @@
-use super::{read, write, Access::Owner, Action};
+use super::{asks, read, write, Access::Owner, Action};
 
 pub(super) const ACTIONS: &[Action] = &[
     // Ask the box to restart: the root helper's `reboot`.
-    write("host.request_reboot", Owner)
+    asks("host.request_reboot", Owner)
         .answers("RebootAnswer")
         .browser("host", "requestRebootFn"),
     // One instruction to one machine: `claude_update` interrupts nothing.
@@ -47,7 +47,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("{ present: boolean; policy: BoxProviderPolicy }")
         .browser("nodes", "fetchBoxProvidersFn")
         .keep(),
-    write("nodes.forget_node", Owner)
+    asks("nodes.forget_node", Owner)
         .takes("{ id: string }")
         .answers("{ ok: boolean }")
         .browser("nodes", "forgetNodeFn"),
@@ -77,13 +77,13 @@ pub(super) const ACTIONS: &[Action] = &[
     write("nodes.restart_session_host", Owner)
         .answers("RootAnswer")
         .browser("nodes", "restartSessionHostFn"),
-    write("nodes.revoke_node", Owner)
+    asks("nodes.revoke_node", Owner)
         .takes("{ id: string }")
         .answers("{ ok: boolean }")
         .browser("nodes", "revokeNodeFn"),
     // Rotate the controller's key: both served for the grace, the old one retired after
     // it.
-    write("nodes.rotate_controller_key", Owner)
+    asks("nodes.rotate_controller_key", Owner)
         .takes("{ grace: '1d' | '7d' | '30d' }")
         .answers("{ fingerprint: string; retiresAt: string | null }")
         .browser("nodes", "rotateControllerKeyFn"),

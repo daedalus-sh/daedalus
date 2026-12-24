@@ -7,7 +7,9 @@
 //! The rules are those of the app's retired `host/mcp/http.ts` and
 //! `tokens.ts`: a `Bearer` header, JavaScript-trimmed; `ddevice_` and empty
 //! refused; the gateway's token by constant-time digest; a table token by
-//! its SHA-256 and only while live. Two more: a token whose id the
+//! its SHA-256 and only while live. The gateway holds one token for each group
+//! of tools: the server's, which may change things, opens `/mcp` alone, and an
+//! integration's own opens `/mcp/<id>` alone. Two more: a token whose id the
 //! revocation witness lists is refused even when the row says live (a
 //! restored store), and a store that cannot be read refuses, never opens.
 use super::super::machines::js_space;
@@ -17,12 +19,16 @@ use daedalus_store::Store;
 use http_body_util::BodyExt;
 use hyper::{header, HeaderMap, Response, StatusCode};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use subtle::ConstantTimeEq;
 
 /// The gateway's env file (`MCP_GATEWAY_TOKEN=…`).
 pub(super) const GATEWAY: &str = "DAEDALUS_MCP_GATEWAY_TOKEN_FILE";
+/// The env file of each integration's own token, as `{"<id>":"<file>"}`: each
+/// holds `MCP_<ID>_TOKEN=…`.
+pub(super) const GROUPS: &str = "DAEDALUS_MCP_GROUP_TOKEN_FILES";
 /// The revocation witness (`store/src/ownership/mcp/witness.rs`).
 pub(super) const WITNESS: &str = "DAEDALUS_MCP_TOKEN_WITNESS";
 
@@ -81,12 +87,31 @@ pub(in crate::service::web) struct Who {
     pub(super) id: String,
     pub(super) label: String,
     pub(in crate::service::web) scope: &'static str,
+    /// The group of tools it came through (`mcp::group`).
+    pub(super) group: String,
+}
+/// The group and the token's label in the actor of a change an assistant made:
+/// `mcp:<label>` through the server's own tools, `mcp/<id>:<label>` through an
+/// integration's.
+pub(in crate::service::web) fn token_of(actor: &str) -> Option<(&str, &str)> {
+    let (door, label) = actor.split_once(':')?;
+    match door.strip_prefix("mcp")? {
+        "" => Some(("server", label)),
+        rest => Some((rest.strip_prefix('/')?, label)),
+    }
 }
 impl Who {
-    /// The grant's actor: `mcp:<label>` for a write token, as
-    /// `x-controller-actor` carries it from http.ts; none for a read one.
+    /// The grant's actor for a write token, in [`token_of`]'s form; none for a
+    /// read one.
     pub(in crate::service::web) fn actor(&self) -> Option<String> {
-        (self.scope == "write").then(|| format!("mcp:{}", js_trim(&self.label)))
+        let name = self.name();
+        (self.scope == "write").then(|| match self.group.as_str() {
+            "server" => format!("mcp:{name}"),
+            group => format!("mcp/{group}:{name}"),
+        })
+    }
+    pub(in crate::service::web) fn name(&self) -> &str {
+        js_trim(&self.label)
     }
     /// The diagnostics principal (`diagnostics.ts`):
     /// `sha256(JSON.stringify(["mcp", id, scope]))`.
@@ -162,17 +187,42 @@ fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-/// The gateway's token.
-fn gateway(presented: &str) -> bool {
-    held(GATEWAY, "MCP_GATEWAY_TOKEN=", presented)
-}
-/// Whether `presented` is the token the env file `name` points at holds under
-/// `key` (`KEY=`), compared by constant-time digest. Read on each call: such a
-/// file is rotated by deletion and a rebuild.
-pub(in crate::service::web) fn held(name: &'static str, key: &str, presented: &str) -> bool {
-    let Some(file) = path(name) else {
+/// The gateway's token for `group`, and for no other.
+fn gateway(group: &str, presented: &str) -> bool {
+    if group == "server" {
+        return held(GATEWAY, "MCP_GATEWAY_TOKEN=", presented);
+    }
+    let Some(file) = env(GROUPS)
+        .and_then(|v| serde_json::from_str::<BTreeMap<String, PathBuf>>(&v).ok())
+        .and_then(|mut files| files.remove(group))
+    else {
         return false;
     };
+    let key = format!(
+        "MCP_{}_TOKEN=",
+        group.to_ascii_uppercase().replace('-', "_")
+    );
+    file.is_absolute() && holds(&file, &key, presented)
+}
+/// What the gateway's token for the endpoint `path` may do: change things only
+/// where the group itself has something to change.
+fn gateway_scope(path: &str) -> &'static str {
+    use daedalus_controller_core::operations::{offered, Mode};
+    let changes = offered(path).iter().any(|(a, _)| a.mode != Mode::Read);
+    if changes {
+        "write"
+    } else {
+        "read"
+    }
+}
+/// Whether `presented` is the token the env file `name` points at holds under
+/// `key` (`KEY=`).
+pub(in crate::service::web) fn held(name: &'static str, key: &str, presented: &str) -> bool {
+    path(name).is_some_and(|file| holds(&file, key, presented))
+}
+/// Compared by constant-time digest. Read on each call: such a file is rotated
+/// by deletion and a rebuild.
+fn holds(file: &Path, key: &str, presented: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(file) else {
         return false;
     };
@@ -197,14 +247,16 @@ pub(super) fn now_us() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
 }
 
-/// The identity behind `headers`.
-pub(super) async fn identify(headers: &HeaderMap) -> Result<Who, Refusal> {
+/// The identity behind `headers`, at the endpoint `path`.
+pub(super) async fn identify(path: &str, headers: &HeaderMap) -> Result<Who, Refusal> {
     let token = bearer(headers).ok_or(Refusal::Unauthorized)?;
-    if gateway(&token) {
+    let group = super::group(path).to_owned();
+    if gateway(&group, &token) {
         return Ok(Who {
             id: "gateway".into(),
             label: "gateway".into(),
-            scope: "write",
+            scope: gateway_scope(path),
+            group,
         });
     }
     let digest = digest(&token);
@@ -212,7 +264,7 @@ pub(super) async fn identify(headers: &HeaderMap) -> Result<Who, Refusal> {
         .await
         .map_err(|_| Refusal::Unavailable)?
         .ok_or(Refusal::Unauthorized)?;
-    let witness = path(WITNESS).ok_or(Refusal::Unavailable)?;
+    let witness = self::path(WITNESS).ok_or(Refusal::Unavailable)?;
     let id = found.id.clone();
     let listed =
         tokio::task::spawn_blocking(move || witness::read(&witness).map(|w| w.contains(&id)))
@@ -234,6 +286,7 @@ pub(super) async fn identify(headers: &HeaderMap) -> Result<Who, Refusal> {
         id: found.id,
         label: found.label,
         scope,
+        group,
     })
 }
 
@@ -266,12 +319,13 @@ pub(super) async fn principal_now(who: Who) -> Option<String> {
 
 /// The identity behind one /mcp POST, or the refusal as sent.
 pub(in crate::service::web) async fn authenticate(
+    path: &str,
     headers: &HeaderMap,
 ) -> Result<Who, Response<Body>> {
     if ready().await.is_err() {
         return Err(Refusal::Unavailable.response());
     }
-    identify(headers).await.map_err(|r| r.response())
+    identify(path, headers).await.map_err(|r| r.response())
 }
 impl Who {
     /// Diagnostics' confirmation of this token, on both sides of a read.
@@ -350,6 +404,7 @@ mod bearers {
             id: "gateway".into(),
             label: "gateway".into(),
             scope: "write",
+            group: "server".into(),
         };
         assert_eq!(who.actor().as_deref(), Some("mcp:gateway"));
         // sha256('["mcp","gateway","write"]'), as diagnostics.ts writes it.
@@ -361,7 +416,23 @@ mod bearers {
             id: "x".into(),
             label: " a ".into(),
             scope: "read",
+            group: "server".into(),
         };
         assert_eq!(read.actor(), None);
+
+        // The actor says the group, and reads back.
+        let game = Who {
+            id: "gateway".into(),
+            label: "a: b".into(),
+            scope: "write",
+            group: "sample".into(),
+        };
+        let actor = game.actor().unwrap();
+        assert_eq!(actor, "mcp/sample:a: b");
+        assert_eq!(token_of(&actor), Some(("sample", "a: b")));
+        assert_eq!(token_of("mcp:gateway"), Some(("server", "gateway")));
+        for other in ["ana", "node:mcp", "mcpx:a", "mcp"] {
+            assert_eq!(token_of(other), None, "{other}");
+        }
     }
 }

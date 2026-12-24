@@ -10,10 +10,14 @@
 //!     .ai(2, "One app: …", &[APP])
 //! ```
 //!
-//! `read` or `write` says whether it changes anything. Both ask who may use it,
-//! so an action nobody gave a role does not compile. A place it does not name
-//! does not offer it: the browser, the phone (`.phone`), an AI (`.ai`,
-//! `.game`), the command line (`.command`).
+//! Its level is the word it starts with (D36), and there is no action without
+//! one: `read` changes nothing; `write` changes something; `asks` deletes for
+//! good, gives or takes somebody's access, handles a secret or stops the whole
+//! server, so a person says yes to each use of it. A person at a screen just
+//! did; an assistant has no way to ask yet and is refused. Each word asks who
+//! may use the action too, so one nobody gave a role does not compile. A place
+//! it does not name does not offer it: the browser, the phone (`.phone`), an AI
+//! (`.ai`, `.game`), the command line (`.command`).
 //!
 //! What follows from the declaration and is written nowhere else:
 //! - what an app may keep on its device (`.keep`): nothing it does not say;
@@ -70,10 +74,22 @@ const DOMAINS: &[&[Action]] = &[
     league::ACTIONS,
 ];
 
+/// The three levels, on the action itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Read,
     Write,
+    /// A person says yes to each use of it.
+    Ask,
+}
+impl Mode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Read => "reads",
+            Self::Write => "changes",
+            Self::Ask => "asks first",
+        }
+    }
 }
 /// Who may use an action. It proves nobody's identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +110,7 @@ impl Access {
     }
 }
 
-/// One action. Built by [`read`] or [`write`], never by hand.
+/// One action. Built by [`read`], [`write`] or [`asks`], never by hand.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Action {
@@ -177,7 +193,7 @@ pub struct Arg {
 /// const LIST: daedalus_controller_core::operations::Action = read("apps.list");
 /// ```
 ///
-/// Nor can one be written around it:
+/// Nor can one be written around it, and so without a level:
 ///
 /// ```compile_fail,E0639
 /// use daedalus_controller_core::operations::{Access, Action, Mode};
@@ -205,6 +221,13 @@ pub const fn read(id: &'static str, who: Access) -> Action {
 pub const fn write(id: &'static str, who: Access) -> Action {
     Action {
         mode: Mode::Write,
+        ..read(id, who)
+    }
+}
+/// An action a person says yes to, each time.
+pub const fn asks(id: &'static str, who: Access) -> Action {
+    Action {
+        mode: Mode::Ask,
         ..read(id, who)
     }
 }

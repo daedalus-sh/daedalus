@@ -96,6 +96,9 @@ pub enum Went {
 pub struct Who {
     pub kind: WhoKind,
     pub name: String,
+    /// The group of tools an assistant used: `server`, or an integration's
+    /// name. Null for anybody else.
+    pub through: Option<String>,
 }
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -127,13 +130,21 @@ fn itself() -> Who {
     Who {
         kind: WhoKind::Daedalus,
         name: "Daedalus".into(),
+        through: None,
     }
 }
-/// The actor a write was recorded under (`mcp:<token>`, `node:<device>`, or a
-/// person's name).
+/// The actor a write was recorded under (`mcp:<token>`, `mcp/<id>:<token>`,
+/// `node:<device>`, or a person's name).
 fn who(actor: &str) -> Who {
+    if let Some((group, label)) = super::mcp::gate::token_of(actor) {
+        let name = crate::integrations::find(group).map(|i| i.declared().name.clone());
+        return Who {
+            kind: WhoKind::Token,
+            name: label.into(),
+            through: Some(name.unwrap_or_else(|| group.into())),
+        };
+    }
     let (kind, name) = match actor.split_once(':') {
-        Some(("mcp", label)) => (WhoKind::Token, label),
         Some(("node", device)) => (WhoKind::Device, device),
         _ if matches!(actor, "" | "app" | "controller" | "daedalus") => return itself(),
         _ => (WhoKind::Person, actor),
@@ -141,6 +152,7 @@ fn who(actor: &str) -> Who {
     Who {
         kind,
         name: name.into(),
+        through: None,
     }
 }
 fn builder(b: &BuildRow) -> Who {
@@ -149,6 +161,7 @@ fn builder(b: &BuildRow) -> Who {
         (Requester::Webhook, Some(login)) => Who {
             kind: WhoKind::Github,
             name: login.into(),
+            through: None,
         },
         _ => itself(),
     }
@@ -639,6 +652,13 @@ mod tests {
             (WhoKind::Device, "ana's phone".into())
         );
         assert_eq!(of("app"), (WhoKind::Daedalus, "Daedalus".into()));
+        // And an assistant with the group of tools it used.
+        let through = |actor| who(actor).through;
+        assert_eq!(through("mcp:helper").as_deref(), Some("server"));
+        assert_eq!(of("mcp/sample:helper"), of("mcp:helper"));
+        let sample = &crate::integrations::sample::INTEGRATION.declared().name;
+        assert_eq!(through("mcp/sample:helper").as_ref(), Some(sample));
+        assert_eq!(through("ana"), None);
     }
 
     #[test]

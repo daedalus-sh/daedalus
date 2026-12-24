@@ -50,6 +50,16 @@ const SUPPORTED: [&str; 5] = [
     "2024-10-07",
 ];
 pub(super) const PATHS: [&str; 1] = ["/mcp"];
+/// The group of tools behind an endpoint, as a record names it: `server`, or
+/// the integration's id.
+pub(super) fn group(path: &str) -> &str {
+    path.strip_prefix("/mcp/").unwrap_or("server")
+}
+/// Every endpoint, each one group.
+#[cfg(test)]
+pub(super) fn groups() -> impl Iterator<Item = &'static str> {
+    DOOR.keys().copied()
+}
 
 struct Server {
     /// `capabilities`, `serverInfo` and `instructions`, as JSON text.
@@ -237,15 +247,20 @@ pub(super) fn handler(tool: &str) -> Option<Tool> {
         .map(|(_, handler)| *handler)
         .or_else(|| integrations::tool(tool))
 }
-/// The reply to a call, for a token the gate proved with `scope` (`read` or
-/// `write`).
-pub(super) async fn answer(ctx: &operations::Context, call: Call, scope: &str) -> Response<Body> {
+/// The reply to a call, for the token `who` names, which the gate proved with
+/// `scope` (`read` or `write`).
+pub(super) async fn answer(
+    ctx: &operations::Context,
+    call: Call,
+    scope: &str,
+    who: &str,
+) -> Response<Body> {
     match call.kind {
-        Kind::Batch(calls) => batch::answer(ctx, calls, scope).await,
-        _ => json(&one_answer(ctx, call, scope).await),
+        Kind::Batch(calls) => batch::answer(ctx, calls, scope, who).await,
+        _ => json(&one_answer(ctx, call, scope, who).await),
     }
 }
-async fn one_answer(ctx: &operations::Context, call: Call, scope: &str) -> String {
+async fn one_answer(ctx: &operations::Context, call: Call, scope: &str, who: &str) -> String {
     let server = &DOOR[call.path];
     let result = match call.kind {
         Kind::Batch(_) => unreachable!("only individual requests have a reply"),
@@ -273,10 +288,24 @@ async fn one_answer(ctx: &operations::Context, call: Call, scope: &str) -> Strin
             "MCP error -32602: Input validation error: Invalid arguments for tool {name}: {issues}"
         ))
         .result(),
-        Kind::Tool { name, args } => run(ctx, &name, args, scope)
-            .await
-            .unwrap_or_else(|e| Outcome::refuse(e.reason()))
-            .result(),
+        Kind::Tool { name, args } => {
+            let began = std::time::Instant::now();
+            let outcome = run(ctx, call.path, &name, args, scope)
+                .await
+                .unwrap_or_else(|e| Outcome::refuse(e.reason()));
+            let result = outcome.result();
+            if let Some(action) = declared::find(&name) {
+                super::audit::asked(&super::audit::Asked {
+                    who: &format!("mcp:{who}"),
+                    through: group(call.path),
+                    action,
+                    went: !outcome.error,
+                    took: began.elapsed(),
+                    bytes: Some(result.len() as u64),
+                });
+            }
+            result
+        }
     };
     format!(
         "{{\"result\":{result},\"jsonrpc\":\"2.0\",\"id\":{}}}",
@@ -287,13 +316,25 @@ async fn one_answer(ctx: &operations::Context, call: Call, scope: &str) -> Strin
 /// token before any work, in the app's words (`lib/mcp.ts` `scopeRefusal`).
 async fn run(
     ctx: &operations::Context,
+    group: &'static str,
     name: &str,
     args: J,
     scope: &str,
 ) -> Result<Outcome, operations::OpError> {
     let write = scope == "write";
     let action = declared::find(name).ok_or(operations::OpError::Failed)?;
-    if !admits(action, Caller::Token { writes: write }) {
+    let writes = write;
+    if !admits(action, Caller::Token { group, writes }) {
+        if action.mode == declared::Mode::Ask {
+            return Ok(Outcome::refuse(format!(
+                "{name} needs a person to say yes, and an assistant cannot ask for that yet. Nothing was done: a person can do it in Daedalus."
+            )));
+        }
+        if action.ai.as_ref().is_none_or(|t| t.path != group) {
+            return Ok(Outcome::refuse(format!(
+                "{name} is not one of the tools at this address, so nothing was done."
+            )));
+        }
         return Ok(Outcome::refuse(format!(
             "{name} needs a write token; this token is read-only, so nothing was done."
         )));

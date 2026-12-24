@@ -1,4 +1,4 @@
-use super::{may, need, read, write, Access::Owner, Action, Arg};
+use super::{asks, may, need, read, write, Access::Owner, Action, Arg};
 
 const APP: Arg = need(
     "app",
@@ -90,7 +90,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ app: Record<string, unknown> }")
         .answers("CreatedApp")
         .browser("registry", "createAppFn"),
-    write("registry.delete_app", Owner)
+    asks("registry.delete_app", Owner)
         .takes("{ name: string }")
         .answers("{ ok: true }")
         .browser("registry", "deleteAppFn"),
@@ -114,7 +114,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("PackagesData")
         .browser("registry", "fetchPackagesTab")
         .keep(),
-    write("registry.remove_app_secret", Owner)
+    asks("registry.remove_app_secret", Owner)
         .takes("{ key: string; name: string }")
         .answers("RootAnswer")
         .browser("registry", "removeAppSecretFn"),
@@ -133,7 +133,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ patch: Record<string, unknown>; name: string }")
         .answers("{ ok: true }")
         .browser("registry", "saveApp"),
-    write("registry.set_app_secret", Owner)
+    asks("registry.set_app_secret", Owner)
         .takes("{ key: string; value: string; name: string }")
         .answers("RootAnswer")
         .browser("registry", "setAppSecretFn"),

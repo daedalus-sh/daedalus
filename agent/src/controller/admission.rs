@@ -16,8 +16,9 @@ pub(crate) enum Caller {
     /// A paired device, a phone or a computer's app: its person's role, and
     /// the level an owner gave it. It has the phone's actions and the pages'.
     Device { role: Role, level: Option<Level> },
-    /// An AI's token.
-    Token { writes: bool },
+    /// An AI's token, at the address of one group of tools: it reaches that
+    /// group's and no other's.
+    Token { group: &'static str, writes: bool },
 }
 
 pub(crate) fn admits(action: &Action, caller: Caller) -> bool {
@@ -35,6 +36,15 @@ pub(crate) fn admits(action: &Action, caller: Caller) -> bool {
                     None => false,
                 }
         }
-        Caller::Token { writes } => action.ai.is_some() && (reads || writes),
+        // An assistant has no way to ask a person yet, so what asks first is
+        // refused to it whatever its token may do.
+        Caller::Token { group, writes } => {
+            action.ai.as_ref().is_some_and(|t| t.path == group)
+                && match action.mode {
+                    Mode::Read => true,
+                    Mode::Write => writes,
+                    Mode::Ask => false,
+                }
+        }
     }
 }

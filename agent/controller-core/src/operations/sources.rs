@@ -1,4 +1,4 @@
-use super::{read, write, Access::Owner, Action};
+use super::{asks, read, write, Access::Owner, Action};
 
 // The models from outside the house (wave 7.10). A key goes in and never
 // comes out: no answer here carries one.
@@ -16,7 +16,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ id: string; name: string; every: boolean; chosen: string[] }")
         .answers("Result<null>")
         .browser("sources", "changeSourceFn"),
-    write("sources.key", Owner)
+    asks("sources.key", Owner)
         .takes("{ id: string; key: string }")
         .answers("Result<null>")
         .browser("sources", "replaceSourceKeyFn"),
@@ -30,7 +30,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("SourceModel[]")
         .browser("sources", "fetchSourceModels"),
     // Its models, its key in LiteLLM and its record, in that order.
-    write("sources.remove", Owner)
+    asks("sources.remove", Owner)
         .takes("{ id: string }")
         .answers("Result<null>")
         .browser("sources", "removeSourceFn"),

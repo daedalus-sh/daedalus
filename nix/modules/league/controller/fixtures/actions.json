@@ -1,8 +1,8 @@
 {
-  "league.history": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.league_key": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.match": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.now": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"who":"owner","writes":false},
-  "league.screen": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"device":[],"who":"owner","writes":false},
+  "league.history": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "league.league_key": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "league.match": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "league.now": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "league.screen": {"ai":[{"endpoint":"/mcp/league","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
   "tools of /mcp/league": "d574c2e466777ab56a097c1e878f82231f565189ce103cd509a48f4670cb5840"
 }

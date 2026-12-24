@@ -1,4 +1,4 @@
-use super::{need, read, write, Access::Owner, Action};
+use super::{asks, need, read, write, Access::Owner, Action};
 
 pub(super) const ACTIONS: &[Action] = &[
     // Publish an apply request, recorded under the operator who pressed it, for the plan
@@ -74,22 +74,22 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("McpTokenRow[]")
         .browser("settings", "fetchMcpTokens"),
     // Mint a token.
-    write("settings.mint_mcp_token", Owner)
+    asks("settings.mint_mcp_token", Owner)
         .takes("{ label: string; scope: 'read' | 'write' }")
         .answers("Result<{ row: McpTokenRow; token: string }>")
         .browser("settings", "mintMcpTokenFn"),
-    write("settings.paste_app_key", Owner)
+    asks("settings.paste_app_key", Owner)
         .takes("{ pem: string; webhookSecret: string; clientSecret: string }")
         .answers("GithubAppApply")
         .browser("settings", "pasteAppKeyFn"),
     // Settings › Accounts › Cloudflare › Replace token.
-    write("settings.replace_cloudflare_token", Owner)
+    asks("settings.replace_cloudflare_token", Owner)
         .takes("{ token: string }")
         .answers("TokenReplaceOutcome")
         .browser("settings", "replaceCloudflareTokenFn"),
     // Settings › Accounts › Vercel: the token the off-box list reads Vercel with,
     // checked then sealed for site/vault/ by the controller.
-    write("settings.replace_vercel_token", Owner)
+    asks("settings.replace_vercel_token", Owner)
         .takes("{ token: string }")
         .answers("VercelTokenOutcome")
         .browser("settings", "replaceVercelTokenFn"),
@@ -97,7 +97,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("GithubAppApply")
         .browser("settings", "retryGithubApplyFn"),
     // Revoke a token.
-    write("settings.revoke_mcp_token", Owner)
+    asks("settings.revoke_mcp_token", Owner)
         .takes("{ id: string }")
         .answers("Result<null>")
         .browser("settings", "revokeMcpTokenFn"),
@@ -122,15 +122,15 @@ pub(super) const ACTIONS: &[Action] = &[
     read("settings.timezones", Owner)
         .answers("string[]")
         .browser("settings", "fetchTimezones"),
-    write("settings.trust_account", Owner)
+    asks("settings.trust_account", Owner)
         .takes("{ login: string }")
         .answers("TrustOutcome")
         .browser("settings", "trustAccountFn"),
-    write("settings.trust_installation", Owner)
+    asks("settings.trust_installation", Owner)
         .takes("{ installationId: number }")
         .answers("TrustOutcome")
         .browser("settings", "trustInstallationFn"),
-    write("settings.untrust_account", Owner)
+    asks("settings.untrust_account", Owner)
         .takes("{ id: number }")
         .answers("TrustOutcome")
         .browser("settings", "untrustAccountFn"),

@@ -4,7 +4,8 @@
 # The controller alone answers /mcp and each integration's /mcp/<id> (6.9.5).
 # It checks a presented token against the family in its own store
 # (agent/store/src/ownership/mcp.rs); Settings › MCP tokens mint and revoke
-# there, and the gateway's token (`gatewayTokenFile`) passes beside them. The
+# there, and the gateway's tokens (`gatewayTokenFile` for /mcp alone, one of
+# `groupTokenFiles` for each /mcp/<id>) pass beside them. The
 # family starts empty with the site (enrollment.nix, first start).
 #
 # The witness lists every revoked token outside every snapshotted tree, so one
@@ -58,7 +59,18 @@ in
       description = ''
         The env file holding `MCP_GATEWAY_TOKEN`, the gateway's token. The
         controller accepts it as the `gateway` identity with the write scope,
-        reading the file on each call. Null: the gateway's token is refused.
+        at `/mcp` alone, reading the file on each call. Null: the gateway's
+        token is refused.
+      '';
+    };
+    groupTokenFiles = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = ''
+        By integration, the env file holding `MCP_<ID>_TOKEN`, the gateway's
+        token for that integration's tools. The controller accepts it as
+        `gateway` at `/mcp/<id>` alone, to change something only when the
+        integration has a tool that does. One not named here is refused.
       '';
     };
   };
@@ -75,6 +87,9 @@ in
         }
         // lib.optionalAttrs (cfg.gatewayTokenFile != null) {
           DAEDALUS_MCP_GATEWAY_TOKEN_FILE = cfg.gatewayTokenFile;
+        }
+        // lib.optionalAttrs (cfg.groupTokenFiles != { }) {
+          DAEDALUS_MCP_GROUP_TOKEN_FILES = builtins.toJSON cfg.groupTokenFiles;
         };
       serviceConfig.ReadWritePaths = [ mcpWitnessDir ];
     };

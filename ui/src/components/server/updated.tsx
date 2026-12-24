@@ -5,7 +5,7 @@ import type { About, Happened } from '../../host/controller/generated'
 import { called } from '../../lib/called'
 import { cn } from '../../lib/cn'
 import { duration } from '../../lib/format'
-import { dayOf, ownerTo, timeOf } from '../../lib/home'
+import { askedBy, dayOf, ownerTo, timeOf } from '../../lib/home'
 import { plain } from '../../lib/updates'
 import { fetchActivity } from '../../server/runs'
 import { Find } from '../cut'
@@ -234,7 +234,7 @@ function UpdatedPanel({
     ['To', version(a?.to)],
     ['Began', when(e.at)],
     ['Took', e.endedAt === null ? null : duration(e.endedAt - e.at)],
-    ['Asked by', e.who?.name ?? 'Nobody, it went by itself'],
+    ['Asked by', e.who === null ? 'Nobody, it went by itself' : askedBy(e.who)],
     ['Moved together with', others.length === 0 ? null : others.join(', ')],
   ]
   return (

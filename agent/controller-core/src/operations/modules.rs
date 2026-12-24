@@ -1,4 +1,4 @@
-use super::{read, write, Access::Owner, Action};
+use super::{asks, read, write, Access::Owner, Action};
 
 /// The pages a device may keep: how the server and its services are. Not the ones
 /// with log lines, events, requests, sessions, mail, chats, health or a person's own files.
@@ -43,7 +43,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("MatrixReport")
         .browser("communications", "fetchMatrixReportFn"),
     // Everything an integration kept, deleted: on or off.
-    write("integrations.forget", Owner)
+    asks("integrations.forget", Owner)
         .takes("{ id: string }")
         .answers("{ ok: true }")
         .browser("modules", "forgetIntegrationFn"),

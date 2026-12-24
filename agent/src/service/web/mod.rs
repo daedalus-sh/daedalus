@@ -2,6 +2,7 @@
 //! connection. No TCP bind, DNS, redirect following or write retries.
 mod access;
 pub(crate) mod activity;
+mod audit;
 mod boards;
 pub(crate) mod broke;
 mod compose;
@@ -354,12 +355,7 @@ impl Web {
                     if !admits(action, device.caller) {
                         return Ok(refuse(StatusCode::FORBIDDEN));
                     }
-                    let actor =
-                        (action.mode == Mode::Write).then(|| format!("node:{}", device.name));
-                    if let Some(actor) = &actor {
-                        tracing::info!("[audit] {actor} {}", action.id);
-                    }
-                    actor
+                    (action.mode != Mode::Read).then(|| format!("node:{}", device.name))
                 } else {
                     match gate.decide(headers, action).await? {
                         access::Decision::Allowed { actor } => actor,
@@ -369,6 +365,9 @@ impl Web {
                         access::Decision::Denied => return Ok(refuse(StatusCode::FORBIDDEN)),
                     }
                 };
+                let asker = actor.clone().filter(|_| action.mode != Mode::Read);
+                let through = if person.is_some() { "device" } else { "screen" };
+                let began = std::time::Instant::now();
                 // Its owner is the grant.
                 let grant = machine_writes::Grant::own(actor, &msg.request_id);
                 // The Profile operations' account: the person's Pocket ID
@@ -379,12 +378,25 @@ impl Web {
                     site::Who::Nobody
                 };
                 let selection = daily::Selection::own(&self.metrics, &msg, headers);
-                machine_writes::GRANT
+                let reply = machine_writes::GRANT
                     .scope(
                         grant,
                         site::PROFILE_WHO.scope(who, self.answer(msg, selection)),
                     )
-                    .await
+                    .await;
+                if let Some(who) = asker {
+                    use hyper::body::Body as _;
+                    let ok = reply.as_ref().ok();
+                    audit::asked(&audit::Asked {
+                        who: &who,
+                        through,
+                        action,
+                        went: ok.is_some_and(|r| r.status().is_success()),
+                        took: began.elapsed(),
+                        bytes: ok.and_then(|r| r.body().size_hint().exact()),
+                    });
+                }
+                reply
             }
         }
     }
@@ -454,7 +466,7 @@ impl Web {
             // The token first: a stranger's body is not kept, only a
             // small one read so that dropping it cannot reset the
             // connection ahead of the refusal (as in viewer.rs).
-            let who = match mcp::gate::authenticate(headers).await {
+            let who = match mcp::gate::authenticate(path, headers).await {
                 Ok(who) => who,
                 Err(refusal) => {
                     let _ = Limited::new(body, 64 * 1024).collect().await;
@@ -521,7 +533,10 @@ impl Web {
         daily::diagnostics::MCP
             .scope(
                 pending,
-                machine_writes::GRANT.scope(grant, mcp::answer(&self.handlers, call, who.scope)),
+                machine_writes::GRANT.scope(
+                    grant,
+                    mcp::answer(&self.handlers, call, who.scope, who.name()),
+                ),
             )
             .await
     }

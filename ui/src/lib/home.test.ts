@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Concern, Happened, Owner, Verdict } from '../host/controller/generated'
 import type { AppListRow } from './apps/replies'
 import {
+  askedBy,
   concernTo,
   dayOf,
   happenedTo,
@@ -160,5 +161,14 @@ describe('your apps', () => {
       MODULES,
     )
     expect(t).toEqual([{ owner: own('a'), href: null, down: false }])
+  })
+})
+
+describe('who asked', () => {
+  it('names the group of tools an assistant used, and nothing more of anybody else', () => {
+    expect(askedBy({ kind: 'token', name: 'gateway', through: 'server' })).toBe(
+      'Claude, through the server tools',
+    )
+    expect(askedBy({ kind: 'person', name: 'ana@home.me', through: null })).toBe('ana')
   })
 })
