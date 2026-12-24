@@ -142,7 +142,6 @@ fn a_site_needs_no_nixos() {
 fn the_first_plan_resolves() {
     let files = files();
     let site: Value = serde_json::from_str(&files["site/site.json"]).unwrap();
-    let storage = body(&files["site/storage.json"]);
     let manifest = |id: &str| -> Value {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../nix/modules")
@@ -163,8 +162,6 @@ fn the_first_plan_resolves() {
                 "issuer": "https://id.home.arpa",
                 "databaseHost": "pg",
                 "mail": {"host": "", "port": 587, "sender": site["mail"]["sender"]},
-                "stateRoot": "/home/alice/selfhost",
-                "data": storage["roots"],
                 "images": {"stirling-pdf": "docker.io/stirlingtools/stirling-pdf:1@sha256:00"},
             },
             "modules": modules,
