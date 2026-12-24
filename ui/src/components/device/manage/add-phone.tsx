@@ -60,9 +60,11 @@ export function AddPhone({
               ? `${joining.phone?.name ?? 'The device'} has joined.`
               : 'Declined. That device did not join.'}
           </p>
-          <Button size="sm" variant="outline" onClick={() => setSeen(joining.id)}>
-            Done
-          </Button>
+          <div>
+            <Button size="sm" variant="outline" onClick={() => setSeen(joining.id)}>
+              Done
+            </Button>
+          </div>
         </Band>
       )}
       <Ask
