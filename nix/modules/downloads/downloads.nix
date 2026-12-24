@@ -33,6 +33,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   inherit
     (import (enginePath + "/providers/vpn") {
       inherit
@@ -158,7 +159,8 @@ in
                 lib.mkOrder 1700 [ r.bridge ]
               );
             }) readers;
-            # Preserve saved URLs in these apps without publishing a host port.
+            # An app whose own file does not name the ones it calls was told by a
+            # person, as a port of the host: that saved address keeps working.
             virtualisation.oci-containers.containers =
               lib.mapAttrs
                 (id: r: {
@@ -169,10 +171,13 @@ in
                 (
                   lib.filterAttrs (
                     id: _:
-                    builtins.elem id [
-                      "seerr"
-                      "cleanuparr"
-                    ]
+                    let
+                      m = config.fleet.moduleDefinitions.${id} or { };
+                    in
+                    lib.any (
+                      n: n ? role && offers ? ${n.role} && lib.any (t: t.name == offers.${n.role}.run or null) tenants
+                    ) (lib.attrValues (m.needs or { }))
+                    && !lib.any (r: r ? peers) (lib.attrValues (m.resources or { }))
                   ) readers
                 );
           };

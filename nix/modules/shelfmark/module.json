@@ -5,18 +5,9 @@
   "name": "Shelfmark",
   "icon": "icon-shelfmark.webp",
   "needs": {
-    "downloads": {
-      "module": "downloads",
-      "version": 1,
-      "missing": "block",
-      "reason": "Shelfmark uses Downloads."
-    },
-    "tv": {
-      "module": "tv",
-      "version": 1,
-      "missing": "degrade",
-      "reason": "Shelfmark uses TV and films."
-    }
+    "vpn": {"role": "vpn-egress", "version": 1, "missing": "block", "reason": "Shelfmark downloads through the VPN."},
+    "indexers": {"role": "indexers", "version": 1, "missing": "degrade", "reason": "It cannot search for torrents."},
+    "torrents": {"role": "torrents", "version": 1, "missing": "degrade", "reason": "It cannot download torrents."}
   },
   "components": {
     "shelfmark": {
@@ -44,9 +35,7 @@
         "OPENLIBRARY_ENABLED": "true",
         "METADATA_PROVIDER": "openlibrary"
       },
-      "dependsOn": [
-        "gluetun"
-      ]
+      "dependsOn": ["vpn"]
     }
   },
   "resources": {
@@ -93,7 +82,7 @@
     "routes": {},
     "listeners": {
       "shelfmark": {
-        "exit": "gluetun",
+        "exit": "vpn",
         "probe": "/api/health"
       }
     }

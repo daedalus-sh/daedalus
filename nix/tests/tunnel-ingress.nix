@@ -23,7 +23,7 @@ let
     ingress {
       inherit routes;
       proxyIngress = true;
-      traefikEnabled = true;
+      proxy = service;
     };
   deny = {
     service = "http_status:404";
@@ -36,7 +36,7 @@ assert
   !(builtins.tryEval (ingress {
     routes = one;
     proxyIngress = true;
-    traefikEnabled = false;
+    proxy = null;
   })).success;
 assert
   ingress {
@@ -44,7 +44,7 @@ assert
       inherit direct;
     };
     proxyIngress = false;
-    traefikEnabled = false;
+    proxy = null;
   } == [
     one.a
     direct

@@ -56,6 +56,7 @@
 }:
 
 let
+  db = config.fleet.appDatabases.gatus;
   cfg = config.fleet.modules.gatus;
 
   haveEnv = builtins.pathExists (config.fleet.site.moduleVault + "/gatus/env.sops");
@@ -95,7 +96,7 @@ let
       # placeholder expands from the app-db bootstrap env file.
       storage = {
         type = "postgres";
-        path = "postgres://gatus:\${POSTGRES_PASSWORD}@pg:5432/gatus?sslmode=disable";
+        path = "postgres://gatus:\${POSTGRES_PASSWORD}@${db.dbHost}:${toString db.dbPort}/gatus?sslmode=disable";
       };
       metrics = true;
       ui.title = "${config.networking.hostName} · status";

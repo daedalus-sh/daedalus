@@ -5,11 +5,6 @@
   "name": "Intel GPU exporter",
   "icon": "icon-prometheus.svg",
   "needs": {
-    "monitoring": {
-      "module": "monitoring",
-      "version": 1,
-      "missing": "block",
-      "reason": "Intel GPU exporter uses Prometheus and Grafana."
-    }
+    "monitoring": {"role": "monitoring", "version": 1, "missing": "block", "reason": "Its figures are kept and drawn by monitoring."}
   }
 }

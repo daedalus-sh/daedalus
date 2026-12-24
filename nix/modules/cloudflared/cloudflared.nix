@@ -42,6 +42,7 @@
 }:
 
 let
+  door = config.fleet.offers.ingress;
   cfg = config.fleet;
 
   # Tunnel + account identifiers, read from site/site.json with the zone
@@ -57,7 +58,7 @@ let
     ingress = import ./ingress.nix {
       routes = cfg.cloudflareRoutes;
       inherit (cfg.modules.cloudflared) proxyIngress;
-      traefikEnabled = cfg.modules.traefik.enable;
+      proxy = "http://${door.run}:${toString door.port}";
     };
   };
 
@@ -154,7 +155,7 @@ in
 
     virtualisation.oci-containers.containers.cloudflared = mkRootlessContainer {
       image = pinnedImage "cloudflared" "docker.io/cloudflare/cloudflared";
-      dependsOn = [ "traefik" ];
+      dependsOn = [ door.run ];
 
       volumes = [
         "${configYml}:/etc/cloudflared/config.yml:ro"

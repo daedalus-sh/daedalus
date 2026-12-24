@@ -5,12 +5,8 @@
   "name": "Recyclarr",
   "icon": "icon-recyclarr.svg",
   "needs": {
-    "tv": {
-      "module": "tv",
-      "version": 1,
-      "missing": "block",
-      "reason": "Recyclarr uses TV and films."
-    }
+    "films": {"role": "films", "version": 1, "missing": "block", "reason": "Recyclarr writes its quality rules into Radarr."},
+    "series": {"role": "series", "version": 1, "missing": "block", "reason": "Recyclarr writes its quality rules into Sonarr."}
   },
   "components": {
     "recyclarr": {
@@ -35,7 +31,7 @@
     "config": {"kind": "state", "uid": 1000, "target": "/config"},
     "settings": {
       "asset": "assets/recyclarr.yml",
-      "peers": ["sonarr", "radarr"],
+      "peers": ["series", "films"],
       "target": "/config/recyclarr.yml"
     }
   },

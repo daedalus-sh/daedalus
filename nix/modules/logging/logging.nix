@@ -63,6 +63,13 @@
 }:
 
 let
+  # Where the pushed metrics end; nowhere, on a computer that keeps none.
+  metrics =
+    if offers ? monitoring then
+      "${offers.monitoring.run}:${toString offers.monitoring.port}"
+    else
+      "localhost";
+  inherit (config.fleet) offers;
   logStacks = lib.filterAttrs (_: names: names != [ ]) config.fleet.logStacks;
 
   # Container names are [a-z0-9-] so escaping is a no-op today; keep it
@@ -536,7 +543,7 @@ let
 
     otelcol.exporter.otlphttp "prometheus" {
       client {
-        endpoint = "http://prometheus:9090/api/v1/otlp"
+        endpoint = "http://${metrics}/api/v1/otlp"
         tls {
           insecure = true
         }

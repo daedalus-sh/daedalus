@@ -60,6 +60,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   gateway = import (enginePath + "/providers/litellm") { inherit pkgs mkRootlessContainer; };
 in
 
@@ -144,7 +145,7 @@ in
     # Gates prometheus: podman bind-mounts the token file at container start.
     systemd.services."litellm-prom-token" = mkSecretRender {
       description = "Render litellm master key as a bare bearer token for the prometheus scrape";
-      gates = [ "podman-prometheus.service" ];
+      gates = lib.optional (offers ? monitoring) "podman-${offers.monitoring.run}.service";
       dir = "/run/litellm-prom-token";
       file = "/run/litellm-prom-token/token";
       prep = "TOKEN=$(grep '^LITELLM_MASTER_KEY=' /run/secrets/litellm-env | head -1 | cut -d= -f2-)";
@@ -156,13 +157,11 @@ in
     # monitoring hardcoding a path into another stack's /run dir. The DIR
     # is mounted (not the file) so a re-render/rotation is picked up
     # without a prometheus restart — a single-file bind pins the old
-    # inode until the container restarts. Gated on monitoring's switch: a
-    # volume on a container nobody declares is an eval error, not a no-op.
-    virtualisation.oci-containers.containers.prometheus =
-      lib.mkIf config.fleet.modules.monitoring.enable
-        {
-          volumes = [ "/run/litellm-prom-token:/run/secrets/litellm-prom-token:ro" ];
-        };
+    # inode until the container restarts. Without
+    # monitoring there is nothing to mount it in.
+    virtualisation.oci-containers.containers.${offers.monitoring.run or null}.volumes = [
+      "/run/litellm-prom-token:/run/secrets/litellm-prom-token:ro"
+    ];
 
     # The same key, for the control plane — rendered HERE, by the stack that
     # owns it, as one variable (LITELLM_API_KEY). env.sops itself is a full

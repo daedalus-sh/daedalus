@@ -331,6 +331,10 @@ let
   # pinned in the managed config AND is the only model its gateway key allows.
   inherit (cfg) model;
 
+  # Who runs its models and its searches here.
+  gateway = config.fleet.offers.ai-gateway;
+  search = config.fleet.offers.web-search;
+
   bridge = "hermes-agent";
   subnet = config.fleet.allocations.subnets."hermes-agent";
   litellmIp = config.fleet.allocations.peer "hermes-agent" "litellm";
@@ -339,7 +343,7 @@ let
   # resolves to a second address the fence rejects. This alias exists on the
   # agent bridge only.
   litellmAlias = "litellm-fenced";
-  litellmUrl = "http://${litellmAlias}:4000";
+  litellmUrl = "http://${litellmAlias}:${toString gateway.port}";
   dashboardPort = 9119;
 
   stateDir = appFolder "hermes-agent" "data";
@@ -376,8 +380,8 @@ let
         -A OUTPUT -d ${g} -p udp --dport 53 -j ACCEPT
         -A OUTPUT -d ${g} -p tcp --dport 53 -j ACCEPT
       '') dnsGateways
-    }-A OUTPUT -d ${litellmIp} -p tcp --dport 4000 -j ACCEPT
-    -A OUTPUT -d ${searxngIp} -p tcp --dport 8080 -j ACCEPT
+    }-A OUTPUT -d ${litellmIp} -p tcp --dport ${toString gateway.port} -j ACCEPT
+    -A OUTPUT -d ${searxngIp} -p tcp --dport ${toString search.port} -j ACCEPT
     ${
       lib.concatMapStrings (r: ''
         -A OUTPUT -d ${r} -j REJECT
@@ -932,14 +936,10 @@ in
     (lib.mkIf cfg.enable {
       assertions = [
         {
-          assertion = config.fleet.modules.litellm.enable;
-          message = "hermes-agent reaches its model through the LiteLLM gateway; enable fleet.modules.litellm.";
-        }
-        {
           assertion =
             bridgeMembers == lib.sort lib.lessThan [
-              "litellm"
-              "searxng"
+              gateway.run
+              search.run
               "hermes-agent"
             ];
           message = ''
@@ -959,8 +959,8 @@ in
         ];
         # Fixed addresses so the firewall can name them (appended to the
         # lists the litellm stack already declares).
-        litellm.attachments = [ "${bridge}:ip=${litellmIp},alias=${litellmAlias}" ];
-        searxng.attachments = [ "${bridge}:ip=${searxngIp}" ];
+        ${gateway.run}.attachments = [ "${bridge}:ip=${litellmIp},alias=${litellmAlias}" ];
+        ${search.run}.attachments = [ "${bridge}:ip=${searxngIp}" ];
       };
 
       fleet.statePaths = {
@@ -1059,12 +1059,12 @@ in
         # Ordering only narrows the window; waitKey is the guarantee. mkAfter:
         # after mkRootlessContainer's own pre-start.
         after = [
-          "podman-litellm.service"
+          "podman-${gateway.run}.service"
           "litellm-keys-sync.service"
           "litellm-key-hermes-agent-render.service"
         ];
         wants = [
-          "podman-litellm.service"
+          "podman-${gateway.run}.service"
           "litellm-keys-sync.service"
         ];
         serviceConfig = {
@@ -1169,7 +1169,7 @@ in
           HERMES_DASHBOARD_PORT = toString dashboardPort;
           HERMES_DASHBOARD_PUBLIC_URL = "https://${hostname}";
           HERMES_DASHBOARD_OIDC_ISSUER = config.fleet.sso.issuerUrl;
-          SEARXNG_URL = "http://searxng:8080";
+          SEARXNG_URL = "http://${search.run}:${toString search.port}";
           STT_OPENAI_BASE_URL = "${litellmUrl}/v1";
           HERMES_LOCAL_STT_COMMAND = "sh /opt/stt-command.sh {input_path} {output_dir}";
           # Also pinned in the overlay; the environment wins over config, and

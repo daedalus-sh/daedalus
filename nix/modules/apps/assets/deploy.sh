@@ -106,7 +106,7 @@ if ! podman_ pull --retry 3 --retry-delay 5s --quiet "$IMAGE" >/dev/null; then
   if [ "$fails" -eq "$PULL_ALERT_AFTER" ]; then
     send_alert "[$HOSTNAME] DEPLOY PULL FAILED: app-$APP" <<EOF
 podman pull $IMAGE has failed $fails ticks running (past a transient blip).
-The image lives on the box's own zot: check podman-zot / registry-config-render.
+The image lives on the box's own registry: check its container and registry-config-render.
 Deploys for app-$APP are stalled until the pull succeeds; this alerts once.
 Investigate: journalctl -u app-$APP-deploy
 EOF

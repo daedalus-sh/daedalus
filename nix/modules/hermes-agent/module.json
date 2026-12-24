@@ -4,6 +4,10 @@
   "kind": "app",
   "name": "Hermes Agent",
   "icon": "icon-hermes-agent.webp",
+  "needs": {
+    "model": {"role": "ai-gateway", "version": 1, "missing": "block", "reason": "Hermes Agent talks to models through the gateway."},
+    "web-search": {"role": "web-search", "version": 1, "missing": "block", "reason": "Its network holds the gateway and the search engine, and nothing else."}
+  },
   "components": {"hermes-agent": {"pin": "hermes-agent"}},
   "runs": {
     "hermes-agent": {

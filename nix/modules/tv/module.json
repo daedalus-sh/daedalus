@@ -4,13 +4,17 @@
   "kind": "app",
   "name": "TV and films",
   "icon": "icon-jellyfin.svg",
+  "provides": {
+    "films": {"run": "radarr", "port": 7878},
+    "series": {"run": "sonarr", "port": 8989},
+    "subtitles": {"run": "bazarr", "port": 6767},
+    "player": {"run": "jellyfin", "port": 8096},
+    "torrents": {"run": "qbittorrent", "port": 8090},
+    "indexers": {"run": "prowlarr", "port": 9696}
+  },
   "needs": {
-    "downloads": {
-      "module": "downloads",
-      "version": 1,
-      "missing": "block",
-      "reason": "TV and films uses Downloads."
-    }
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Radarr, Sonarr, Prowlarr and Bazarr keep their data in a database."},
+    "vpn": {"role": "vpn-egress", "version": 1, "missing": "block", "reason": "Everything that downloads goes through the VPN."}
   },
   "components": {
     "bazarr": {"pin": "bazarr"},
@@ -27,7 +31,7 @@
       "component": "bazarr",
       "mounts": ["bazarr-config", "bazarr-data-media"],
       "environment": {"POSTGRES_ENABLED": "true", "POSTGRES_DATABASE": "bazarr"},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "jellyfin": {
       "component": "jellyfin",
@@ -38,31 +42,31 @@
       "component": "nzbget",
       "mounts": ["nzbget-config", "nzbget-data-usenet"],
       "environment": {},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "prowlarr": {
       "component": "prowlarr",
       "mounts": ["prowlarr-config"],
       "environment": {},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "qbittorrent": {
       "component": "qbittorrent",
       "mounts": ["qbittorrent-config", "qbittorrent-data-torrents", "qbittorrent-data-books"],
       "environment": {},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "radarr": {
       "component": "radarr",
       "mounts": ["radarr-config", "radarr-data"],
       "environment": {},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "sonarr": {
       "component": "sonarr",
       "mounts": ["sonarr-config", "sonarr-data"],
       "environment": {},
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     },
     "subgen": {
       "component": "subgen",
@@ -75,7 +79,7 @@
         "MODEL_CLEANUP_DELAY": "86400",
         "DEBUG": "False"
       },
-      "dependsOn": ["gluetun"]
+      "dependsOn": ["vpn"]
     }
   },
   "resources": {
@@ -125,13 +129,13 @@
       "jellyfin": {"run": "jellyfin", "probe": "default", "auth": "none", "port": 8096, "reach": "home"}
     },
     "listeners": {
-      "qbittorrent": {"exit": "gluetun", "probe": "/api/v2/app/version"},
-      "nzbget": {"exit": "gluetun", "probe": "/jsonrpc"},
-      "prowlarr": {"exit": "gluetun", "probe": "/ping"},
-      "radarr": {"exit": "gluetun", "probe": "/ping"},
-      "sonarr": {"exit": "gluetun", "probe": "/ping"},
-      "bazarr": {"exit": "gluetun", "probe": "/api/system/status"},
-      "subgen": {"exit": "gluetun", "probe": "default"}
+      "qbittorrent": {"exit": "vpn", "probe": "/api/v2/app/version"},
+      "nzbget": {"exit": "vpn", "probe": "/jsonrpc"},
+      "prowlarr": {"exit": "vpn", "probe": "/ping"},
+      "radarr": {"exit": "vpn", "probe": "/ping"},
+      "sonarr": {"exit": "vpn", "probe": "/ping"},
+      "bazarr": {"exit": "vpn", "probe": "/api/system/status"},
+      "subgen": {"exit": "vpn", "probe": "default"}
     }
   },
   "reads": {

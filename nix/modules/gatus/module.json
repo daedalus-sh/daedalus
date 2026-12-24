@@ -5,7 +5,10 @@
   "name": "Gatus",
   "icon": "icon-gatus.svg",
   "provides": {
-    "probes": "gatus"
+    "probes": {"run": "gatus"}
+  },
+  "needs": {
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Gatus keeps every answer in a database."}
   },
   "faces": {"pages": {
     "probes": {"category": "monitoring", "order": 20, "probes": ["gatus"]}

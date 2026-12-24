@@ -5,12 +5,10 @@
   "name": "Open WebUI",
   "icon": "icon-open-webui.svg",
   "needs": {
-    "litellm": {
-      "module": "litellm",
-      "version": 1,
-      "missing": "block",
-      "reason": "Open WebUI uses LiteLLM."
-    }
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Open WebUI keeps its chats in a database."},
+    "model": {"role": "ai-gateway", "version": 1, "missing": "block", "reason": "Open WebUI talks to models through the gateway."},
+    "web-search": {"role": "web-search", "version": 1, "missing": "degrade", "reason": "It cannot search the web."},
+    "logs": {"role": "logs", "version": 1, "missing": "degrade", "reason": "Its own metrics are not kept."}
   },
   "components": {"open-webui": {"pin": "open-webui"}},
   "runs": {
@@ -54,7 +52,6 @@
         "ENABLE_OTEL": "true",
         "ENABLE_OTEL_METRICS": "true",
         "OTEL_SERVICE_NAME": "open-webui",
-        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://alloy:4317",
         "OTEL_EXPORTER_OTLP_INSECURE": "true",
         "OTEL_METRICS_EXPORT_INTERVAL_MILLIS": "10000",
         "SCARF_NO_ANALYTICS": "true",

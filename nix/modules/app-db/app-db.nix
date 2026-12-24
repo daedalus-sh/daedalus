@@ -80,6 +80,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   cfg = config.fleet.appDatabases;
 
   activeApps = lib.attrNames cfg;
@@ -359,7 +360,7 @@ in
       "app-db"
       "pg-wire"
     ];
-    fleet.networkRuns.traefik.attachments = lib.mkOrder 1200 [ "pg-wire" ];
+    fleet.networkRuns.${offers.ingress.run or null}.attachments = lib.mkOrder 1200 [ "pg-wire" ];
 
     fleet.logStacks.app-db = [
       "pg"

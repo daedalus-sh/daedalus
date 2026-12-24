@@ -138,6 +138,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   hostname = "homeassistant.${config.fleet.baseDomain}";
   url = "https://${hostname}";
 
@@ -382,7 +383,7 @@ in
     # (mkSecretRender).
     systemd.services.home-assistant-prom-token = mkSecretRender {
       description = "Render the Home Assistant long-lived token as a bare bearer token";
-      gates = [ "podman-prometheus.service" ];
+      gates = lib.optional (offers ? monitoring) "podman-${offers.monitoring.run}.service";
       dir = promTokenDir;
       file = "${promTokenDir}/token";
       prep = ''
@@ -396,14 +397,11 @@ in
     # This stack owns the token, so it contributes the mount rather than
     # monitoring.nix reaching into another stack's /run dir. The DIR is
     # mounted, not the file: a single-file bind pins the old inode, so a
-    # rotation would not be seen until prometheus restarted. Gated on
-    # monitoring's switch: a volume on a container nobody declares is an
-    # eval error, not a no-op.
-    virtualisation.oci-containers.containers.prometheus =
-      lib.mkIf config.fleet.modules.monitoring.enable
-        {
-          volumes = [ "${promTokenDir}:/run/secrets/home-assistant-prom-token:ro" ];
-        };
+    # rotation would not be seen until prometheus restarted. Without
+    # monitoring there is nothing to mount it in.
+    virtualisation.oci-containers.containers.${offers.monitoring.run or null}.volumes = [
+      "${promTokenDir}:/run/secrets/home-assistant-prom-token:ro"
+    ];
 
     # Not `webApps.metrics.enable` — that shortcut scrapes
     # `<serviceName>:<port>` over traefik-net, and this stack is host-netns

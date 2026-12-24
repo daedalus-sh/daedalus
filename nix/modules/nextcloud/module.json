@@ -4,6 +4,9 @@
   "kind": "app",
   "name": "Nextcloud",
   "icon": "icon-nextcloud.svg",
+  "needs": {
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Nextcloud keeps its accounts and file list in a database."}
+  },
   "components": {
     "nextcloud-ffmpeg": {"build": "nextcloud-ffmpeg"},
     "nextcloud-redis": {"pin": "nextcloud-redis"}

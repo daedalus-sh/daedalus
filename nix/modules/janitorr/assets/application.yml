@@ -58,23 +58,23 @@ application:
 clients:
   sonarr:
     enabled: true
-    url: "@sonarr@"
+    url: "@series@"
     api-key: "${SONARR_API_KEY}"
     delete-empty-shows: true
     import-exclusions: false
   radarr:
     enabled: true
-    url: "@radarr@"
+    url: "@films@"
     api-key: "${RADARR_API_KEY}"
     only-delete-files: false
     import-exclusions: false
   bazarr:
     enabled: false
-    url: "@bazarr@"
+    url: "@subtitles@"
     api-key: ""
   jellyfin:
     enabled: true
-    url: "http://jellyfin:8096"
+    url: "@player@"
     api-key: "${JELLYFIN_API_KEY}"
     username: ""
     password: ""
@@ -88,7 +88,7 @@ clients:
     enabled: false
   jellyseerr:
     enabled: true
-    url: "http://seerr:5055"
+    url: "@requests@"
     api-key: "${SEERR_API_KEY}"
     match-server: false
   jellystat:

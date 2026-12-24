@@ -5,12 +5,11 @@
   "name": "Janitorr",
   "icon": "icon-janitorr.webp",
   "needs": {
-    "tv": {
-      "module": "tv",
-      "version": 1,
-      "missing": "block",
-      "reason": "Janitorr uses TV and films."
-    }
+    "films": {"role": "films", "version": 1, "missing": "block", "reason": "Janitorr removes films through Radarr."},
+    "series": {"role": "series", "version": 1, "missing": "block", "reason": "Janitorr removes shows through Sonarr."},
+    "subtitles": {"role": "subtitles", "version": 1, "missing": "block", "reason": "Janitorr removes subtitles through Bazarr."},
+    "player": {"role": "player", "version": 1, "missing": "block", "reason": "Janitorr asks the player what was watched."},
+    "requests": {"role": "requests", "version": 1, "missing": "block", "reason": "Janitorr stops when nothing answers for requests."}
   },
   "components": {
     "janitorr": {
@@ -27,14 +26,14 @@
       "environment": {"JAVA_TOOL_OPTIONS": "-Xlog:class+path=off"},
       "secrets": ["env"],
       "limits": {"memoryMb": 768},
-      "waitsFor": {"module": "seerr", "path": "/api/v1/status"}
+      "waitsFor": "requests"
     }
   },
   "resources": {
     "home": {"kind": "state", "uid": 0},
     "config-application-yml": {
       "asset": "assets/application.yml",
-      "peers": ["sonarr", "radarr", "bazarr"],
+      "peers": ["series", "films", "subtitles", "player", "requests"],
       "target": "/config/application.yml"
     },
     "logs": {"kind": "cache", "uid": 1002, "gid": 1001, "target": "/logs"},

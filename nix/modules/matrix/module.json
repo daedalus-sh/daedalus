@@ -5,12 +5,8 @@
   "name": "Matrix",
   "icon": "icon-matrix.svg",
   "needs": {
-    "app-db": {
-      "module": "app-db",
-      "version": 1,
-      "missing": "block",
-      "reason": "Matrix uses PostgreSQL."
-    }
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Matrix keeps its messages in a database."},
+    "model": {"role": "ai-gateway", "version": 1, "missing": "block", "reason": "Its tools are reached through the gateway, and voice notes are transcribed there."}
   },
   "components": {
     "daedalus-netns": {"build": "daedalus-netns"},

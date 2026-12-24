@@ -5,6 +5,6 @@
   "name": "Application hosting",
   "icon": "icon-github.svg",
   "provides": {
-    "deployment": "apps"
+    "deployment": {}
   }
 }

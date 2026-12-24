@@ -65,8 +65,24 @@ let
     "bazarr"
     "subgen"
   ];
-  # Readers a host adds to one listener (tv.listenerReaders).
-  readers = name: config.fleet.modules.tv.listenerReaders.${name} or [ ];
+  # Who dials one listener: the apps that need what it does (what sits behind
+  # the exit itself needs no link), and what the host adds.
+  inherit (config.fleet.moduleDefinitions.tv) provides;
+  readers =
+    name:
+    lib.concatMap
+      (
+        m:
+        lib.optionals (lib.any (n: provides.${n.role or ""}.run or null == name) (lib.attrValues m.needs)) (
+          lib.attrNames (removeAttrs m.runs (lib.attrNames (m.native.listeners or { })))
+        )
+      )
+      (
+        lib.filter (m: config.fleet.modules.${m.id}.enable or false) (
+          lib.attrValues config.fleet.moduleDefinitions
+        )
+      )
+    ++ config.fleet.modules.tv.listenerReaders.${name} or [ ];
 in
 {
   options.fleet.modules.tv.enable = lib.mkOption {
@@ -98,7 +114,6 @@ in
         name = "qbittorrent";
         port = config.fleet.allocations.tcp "qbittorrent";
         readers = [
-          "cleanuparr"
           "daedalus-modules"
         ]
         ++ readers "qbittorrent";
@@ -130,10 +145,6 @@ in
         port = config.fleet.allocations.tcp "radarr";
         readers = [
           "daedalus-modules"
-          "janitorr"
-          "seerr"
-          "cleanuparr"
-          "recyclarr"
         ]
         ++ readers "radarr";
         authBypassRule = arrApiBypass;
@@ -144,10 +155,6 @@ in
         port = config.fleet.allocations.tcp "sonarr";
         readers = [
           "daedalus-modules"
-          "janitorr"
-          "seerr"
-          "cleanuparr"
-          "recyclarr"
         ]
         ++ readers "sonarr";
         authBypassRule = arrApiBypass;
@@ -157,7 +164,6 @@ in
         name = "bazarr";
         port = config.fleet.allocations.tcp "bazarr";
         readers = [
-          "janitorr"
           "daedalus-modules"
         ]
         ++ readers "bazarr";

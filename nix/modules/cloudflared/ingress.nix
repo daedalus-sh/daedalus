@@ -3,15 +3,15 @@
 {
   routes,
   proxyIngress,
-  traefikEnabled,
+  # The proxy's door for the tunnel, null where there is none.
+  proxy,
 }:
 let
-  proxy = "http://traefik:8888";
   entries = builtins.attrValues routes;
 in
 if proxyIngress then
-  if !traefikEnabled || !(builtins.all (route: route.service == proxy) entries) then
-    throw "cloudflared.proxyIngress requires Traefik and every public route to use ${proxy}"
+  if proxy == null || !(builtins.all (route: route.service == proxy) entries) then
+    throw "cloudflared.proxyIngress requires a proxy here and every public route to go through it"
   else
     [ { service = proxy; } ]
 else

@@ -81,6 +81,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   cfg = config.fleet.ssoClients;
 
   # `POCKET_OIDC_<NAME>_CLIENT_ID` / `SSO_SECRET_<NAME>` — the same
@@ -328,7 +329,7 @@ in
       (lib.mkIf (forwardAuthClients != { }) {
         systemd.services.sso-traefik-env-render = mkSecretRender {
           description = "Render Pocket ID forward-auth client creds for traefik";
-          gates = [ "podman-traefik.service" ];
+          gates = [ "podman-${offers.ingress.run}.service" ];
           dir = renderDir;
           file = traefikEnvFile;
           # Unlike a /run/secrets path, this one is written by a unit rather

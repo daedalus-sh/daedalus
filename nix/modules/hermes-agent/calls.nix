@@ -1,10 +1,11 @@
 # The Hermes Agent card reads its own gateway key's policy through the
 # modules reader (D19), with a read-only virtual key of the reader's own:
 # one row, by alias, and never the token.
+{ config, lib, ... }:
 {
-  fleet.daedalus.calls.hermes-agent = {
+  fleet.daedalus.calls.hermes-agent = lib.mkIf (config.fleet.offers ? ai-gateway) {
     services.gateway = {
-      app = "litellm";
+      app = config.fleet.offers.ai-gateway.module;
       gatewayKey = "daedalus-hermes-agent";
       auth.kind = "bearer";
     };

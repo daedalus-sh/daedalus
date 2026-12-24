@@ -5,7 +5,7 @@
   "name": "Verdaccio",
   "icon": "icon-verdaccio.svg",
   "provides": {
-    "package-mirror": "verdaccio"
+    "package-mirror": {"run": "verdaccio"}
   },
   "reads": {
     "stats": {"operation": "registry.packages.verdaccio.v1", "binding": "web:verdaccio", "path": "/-/cached-packages/stats", "fields": ["published", "cached", "versions", "withTarball", "multiVersion", "reachable"]}

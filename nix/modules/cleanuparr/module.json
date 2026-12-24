@@ -5,12 +5,9 @@
   "name": "Cleanuparr",
   "icon": "icon-cleanuparr.webp",
   "needs": {
-    "tv": {
-      "module": "tv",
-      "version": 1,
-      "missing": "block",
-      "reason": "Cleanuparr uses TV and films."
-    }
+    "films": {"role": "films", "version": 1, "missing": "block", "reason": "Cleanuparr removes stuck downloads from Radarr's queue."},
+    "series": {"role": "series", "version": 1, "missing": "block", "reason": "Cleanuparr removes stuck downloads from Sonarr's queue."},
+    "torrents": {"role": "torrents", "version": 1, "missing": "block", "reason": "Cleanuparr reads and clears the torrents themselves."}
   },
   "components": {
     "cleanuparr": {"pin": "cleanuparr", "repository": "ghcr.io/cleanuparr/cleanuparr", "project": "Cleanuparr/Cleanuparr"}

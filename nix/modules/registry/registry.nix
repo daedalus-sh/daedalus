@@ -105,6 +105,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   cfg = config.fleet.modules.registry;
 
   dataDir = "${config.fleet.stateRoot}/registry";
@@ -321,7 +322,7 @@ in
     # secret live there).
     systemd.services.registry-prom-password = mkSecretRender {
       description = "Render zot scrape password for prometheus";
-      gates = [ "podman-prometheus.service" ];
+      gates = lib.optional (offers ? monitoring) "podman-${offers.monitoring.run}.service";
       dir = "/run/registry-prom";
       file = "/run/registry-prom/password";
       # Parsed, not sourced: registry-env is the operator's, this runs as root.
@@ -337,13 +338,10 @@ in
       content = "\${REGISTRY_PROM_PASSWORD}";
     };
 
-    # Gated on monitoring's switch: a volume on a container nobody declares is
-    # an eval error, not a no-op.
-    virtualisation.oci-containers.containers.prometheus =
-      lib.mkIf config.fleet.modules.monitoring.enable
-        {
-          volumes = [ "/run/registry-prom:/run/secrets/registry-prom:ro" ];
-        };
+    # Without monitoring there is nothing to mount it in.
+    virtualisation.oci-containers.containers.${offers.monitoring.run or null}.volumes = [
+      "/run/registry-prom:/run/secrets/registry-prom:ro"
+    ];
 
     # What this stack hands the control plane: the registry's name, for the
     # site identity and the pages' image links.

@@ -4,6 +4,10 @@
   "kind": "app",
   "name": "Home Assistant",
   "icon": "icon-home-assistant.svg",
+  "needs": {
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Home Assistant keeps its history in a database."},
+    "monitoring": {"role": "monitoring", "version": 1, "missing": "degrade", "reason": "Its figures are not kept."}
+  },
   "components": {"home-assistant-llm": {"build": "home-assistant-llm"}},
   "runs": {
     "home-assistant": {

@@ -49,6 +49,8 @@
 }:
 
 let
+  inherit (config.fleet) offers;
+  db = config.fleet.appDatabases.grafana;
   cfg = config.fleet.modules.monitoring;
 
   # ── Container liveness metric ─────────────────────────
@@ -370,6 +372,21 @@ let
     ''
   );
 
+  # The log store stays a datasource with nothing behind it: alert rules name it.
+  datasourcesDir = pkgs.runCommand "grafana-datasources" { } ''
+    mkdir -p $out
+    cp ${./assets/provisioning/datasources/prometheus.yaml} $out/prometheus.yaml
+    cp ${
+      pkgs.replaceVars ./assets/provisioning/datasources/loki.yaml {
+        logs =
+          if offers ? log-store then
+            "${offers.log-store.run}:${toString offers.log-store.port}"
+          else
+            "localhost";
+      }
+    } $out/loki.yaml
+  '';
+
   # Alerting provisioning: rules + policies are static assets; the
   # contact point is GENERATED so the recipient derives from
   # fleet.mail.alertTo instead of a second hardcoded copy.
@@ -610,9 +627,10 @@ in
 
       volumes = [
         "${config.fleet.stateRoot}/monitoring/grafana/data:/var/lib/grafana"
-        # The relay password for GF_SMTP_PASSWORD__FILE (the platform's mail secret).
-        "${config.sops.secrets."mail-relay-password".path}:/run/secrets/mail-relay-password:ro"
-        "${./assets/provisioning/datasources}:/etc/grafana/provisioning/datasources:ro"
+      ]
+      ++ lib.optional config.fleet.mail.enable "${config.sops.secrets."mail-relay-password".path}:/run/secrets/mail-relay-password:ro"
+      ++ [
+        "${datasourcesDir}:/etc/grafana/provisioning/datasources:ro"
         "${./assets/provisioning/dashboards}:/etc/grafana/provisioning/dashboards:ro"
         "${alertingDir}:/etc/grafana/provisioning/alerting:ro"
         "${dashboardsDir}:/var/lib/grafana/dashboards:ro"
@@ -622,7 +640,7 @@ in
         # Database on the shared app-db cluster; GF_DATABASE_PASSWORD
         # rides the app-db bootstrap env file (environmentFiles below).
         GF_DATABASE_TYPE = "postgres";
-        GF_DATABASE_HOST = "pg:5432";
+        GF_DATABASE_HOST = "${db.dbHost}:${toString db.dbPort}";
         GF_DATABASE_NAME = "grafana";
         GF_DATABASE_USER = "grafana";
         GF_DATABASE_SSL_MODE = "disable";
@@ -654,10 +672,10 @@ in
         # SMTP alert delivery via the same relay msmtp uses. Password
         # read from the bind-mounted mail secret through Grafana's __FILE
         # convention (grafana runs --user=0:0 → the operator, who owns it).
-        GF_SMTP_ENABLED = "true";
+        GF_SMTP_ENABLED = lib.boolToString config.fleet.mail.enable;
         GF_SMTP_HOST = "${config.fleet.mail.smtpHost}:${toString config.fleet.mail.smtpPort}";
         GF_SMTP_USER = config.fleet.mail.sender;
-        GF_SMTP_PASSWORD__FILE = "/run/secrets/mail-relay-password";
+        GF_SMTP_PASSWORD__FILE = lib.mkIf config.fleet.mail.enable "/run/secrets/mail-relay-password";
         GF_SMTP_FROM_ADDRESS = config.fleet.mail.sender;
         GF_SMTP_FROM_NAME = "${config.networking.hostName} Grafana";
         GF_SMTP_STARTTLS_POLICY = "MandatoryStartTLS";

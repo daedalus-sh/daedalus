@@ -56,6 +56,7 @@
 }:
 
 let
+  inherit (config.fleet) offers;
   cfg = config.fleet.modules.pocket-id;
 
   # `id` is the conventional label for a provider. From the site's label and
@@ -165,10 +166,10 @@ in
           before = [ "podman-pocket-id.service" ];
           wantedBy = [ "podman-pocket-id.service" ];
           after = [
-            "podman-pg.service"
+            "podman-${offers.database.run}.service"
             "app-db-pocket_id-bootstrap.service"
           ];
-          wants = [ "podman-pg.service" ];
+          wants = [ "podman-${offers.database.run}.service" ];
           path = [
             pkgs.coreutils
             pkgs.gnugrep
@@ -288,11 +289,11 @@ in
             name:
             lib.nameValuePair "podman-${name}" {
               after = [
-                "podman-traefik.service"
+                "podman-${offers.ingress.run}.service"
                 "podman-pocket-id.service"
               ];
               wants = [
-                "podman-traefik.service"
+                "podman-${offers.ingress.run}.service"
                 "podman-pocket-id.service"
               ];
               # mkAfter: must run after mkRootlessContainer's own pre-start.

@@ -4,6 +4,10 @@
   "kind": "app",
   "name": "Ryot",
   "icon": "icon-ryot.svg",
+  "needs": {
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Ryot keeps everything in a database."},
+    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot send reminders by mail."}
+  },
   "settings": {
     "authGroups": {
       "type": "stringList",

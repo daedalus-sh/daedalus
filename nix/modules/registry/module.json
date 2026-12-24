@@ -5,7 +5,10 @@
   "name": "Zot",
   "icon": "icon-zot.svg",
   "provides": {
-    "registry": "registry"
+    "registry": {"run": "zot"}
+  },
+  "needs": {
+    "monitoring": {"role": "monitoring", "version": 1, "missing": "degrade", "reason": "Its figures are not kept."}
   },
   "reads": {
     "catalog": {"operation": "registry.images.zot.v1", "binding": "web:registry", "path": "/v2/_catalog", "fields": ["repositories", "cachedRepos", "reachable"]}

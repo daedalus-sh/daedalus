@@ -4,8 +4,14 @@
   "kind": "app",
   "name": "Seerr",
   "icon": "icon-seerr.svg",
+  "provides": {
+    "requests": {"run": "seerr", "port": 5055, "path": "/api/v1/status"}
+  },
   "needs": {
-    "tv": {"module": "tv", "version": 1, "missing": "block", "reason": "Seerr uses TV and films."}
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Seerr keeps its requests in a database."},
+    "films": {"role": "films", "version": 1, "missing": "block", "reason": "Seerr sends film requests to Radarr."},
+    "series": {"role": "series", "version": 1, "missing": "block", "reason": "Seerr sends show requests to Sonarr."},
+    "player": {"role": "player", "version": 1, "missing": "block", "reason": "Seerr reads the library from the player."}
   },
   "components": {
     "seerr": {

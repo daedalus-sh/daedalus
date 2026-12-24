@@ -162,7 +162,7 @@ in
         "nextcloud"
         "app-db"
         "traefik"
-      ]; # config.php dials pg:5432
+      ]; # config.php dials the cluster
     };
 
     fleet.logStacks.nextcloud = [

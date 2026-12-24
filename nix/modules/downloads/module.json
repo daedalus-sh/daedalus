@@ -5,7 +5,7 @@
   "name": "Downloads",
   "icon": "icon-gluetun.svg",
   "provides": {
-    "vpn-egress": "downloads"
+    "vpn-egress": {"run": "gluetun"}
   },
   "reads": {
     "tunnel-ip": {"operation": "media.downloads.tunnel.v1", "binding": "tunnel:qbittorrent", "path": "/v1/publicip/ip", "fields": ["country"]},

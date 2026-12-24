@@ -5,7 +5,11 @@
   "name": "Garage",
   "icon": "icon-garage.svg",
   "provides": {
-    "object-storage": "garage"
+    "object-storage": {"run": "garage", "port": 3900}
+  },
+  "needs": {
+    "monitoring": {"role": "monitoring", "version": 1, "missing": "degrade", "reason": "Its figures are not kept."},
+    "ingress": {"role": "ingress", "version": 1, "missing": "degrade", "reason": "Only apps on this computer reach it."}
   },
   "faces": {"pages": {
     "garage": {"category": "database", "order": 20}

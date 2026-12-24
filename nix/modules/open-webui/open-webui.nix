@@ -49,6 +49,9 @@
 }:
 
 let
+  inherit (config.fleet) offers;
+  at = o: "http://${o.run}:${toString o.port}";
+  gateway = at offers.ai-gateway;
   # ai/ group, beside litellm (the gateway it fronts).
   dataDir = appFolder "open-webui" "data";
   secretsDir = "${config.fleet.stateRoot}/ai/open-webui/secrets";
@@ -74,7 +77,7 @@ let
   toolServerConnections = builtins.toJSON (
     map (alias: {
       type = "mcp";
-      url = "http://litellm:4000/${alias}/mcp";
+      url = "${gateway}/${alias}/mcp";
       spec_type = "url";
       spec = "";
       path = "openapi.json";
@@ -109,8 +112,8 @@ in
     fleet.networkRuns.open-webui.attachments = [
       "app-db"
       "traefik"
-      "websearch" # dial searxng:8080 (searxng lives in the litellm stack)
-      "monitoring" # push OTLP metrics to alloy:4317 (the box's collector)
+      "websearch" # the search engine is on it
+      "monitoring" # push OTLP metrics to the collector
     ];
 
     fleet.statePaths."${dataDir}".uid = 0; # container root → the operator
@@ -278,9 +281,9 @@ in
         # allowlist of just the two chat models. The RAG/AUDIO/IMAGES
         # settings reach their models by their own base-URL config, so this
         # filter doesn't affect them.
-        OPENAI_API_BASE_URL = "http://litellm:4000/v1";
+        OPENAI_API_BASE_URL = "${gateway}/v1";
         OPENAI_API_CONFIGS = builtins.toJSON {
-          "http://litellm:4000/v1" = {
+          "${gateway}/v1" = {
             enable = true;
             model_ids = [
               "smart"
@@ -292,20 +295,20 @@ in
 
         # Audio in (STT) → gateway `stt` → Lemonade Whisper-Large-v3-Turbo
         # on the GPU (the litellm entry was repointed off a CPU Whisper).
-        AUDIO_STT_OPENAI_API_BASE_URL = "http://litellm:4000/v1";
+        AUDIO_STT_OPENAI_API_BASE_URL = "${gateway}/v1";
 
         # Audio out (TTS) → gateway `tts` → Lemonade kokoro.
-        AUDIO_TTS_OPENAI_API_BASE_URL = "http://litellm:4000/v1";
+        AUDIO_TTS_OPENAI_API_BASE_URL = "${gateway}/v1";
 
         # Web search via SearXNG (searxng:8080, in the litellm stack, over
         # the shared websearch bridge).
-        SEARXNG_QUERY_URL = "http://searxng:8080/search?q=<query>";
+        SEARXNG_QUERY_URL = lib.mkIf (offers ? web-search) "${at offers.web-search}/search?q=<query>";
 
         # RAG/PDF embeddings → gateway `embeddings` → Lemonade
         # Qwen3-Embedding-0.6B (1024-dim). Renaming the alias is free; MOVING
         # `embeddings` to another model needs a knowledge-base re-index
         # (Admin › Settings › Documents), vectors of two models do not mix.
-        RAG_OPENAI_API_BASE_URL = "http://litellm:4000/v1";
+        RAG_OPENAI_API_BASE_URL = "${gateway}/v1";
 
         # Vector store: pgvector on the shared cluster (Open WebUI's own
         # tables in the open_webui db — PGVECTOR_DB_URL defaults to
@@ -325,7 +328,7 @@ in
         # {model,query,documents,top_n} with its virtual key (above) to the
         # URL as given and reads results[].relevance_score — LiteLLM's /rerank
         # shape, served by the synced `reranking` route (Lemonade).
-        RAG_EXTERNAL_RERANKER_URL = "http://litellm:4000/v1/rerank";
+        RAG_EXTERNAL_RERANKER_URL = "${gateway}/v1/rerank";
         RAG_TOP_K_RERANKER = "10"; # fetch 10 candidates, rerank down to TOP_K
         # Chunks fed to the model after reranking. Default 3 is tight for a
         # real knowledge base; `smart` serves a 64k window, so keep more
@@ -334,7 +337,7 @@ in
         # Image generation → gateway `image` → Lemonade Z-Image-Turbo (GPU).
         # `image` is the fast model: few steps, reliable prompt adherence.
         # `image-hq` (slower, higher quality) is reachable per request.
-        IMAGES_OPENAI_API_BASE_URL = "http://litellm:4000/v1";
+        IMAGES_OPENAI_API_BASE_URL = "${gateway}/v1";
 
         # Native OIDC SSO via Pocket ID (docs/features/.../auth/sso). The
         # client id/secret ride env.sops; issuer is the fleet SSO URL.
@@ -372,6 +375,7 @@ in
         # monitoring-net. Open WebUI's exporter is OTLP/gRPC-only and
         # Prometheus's OTLP receiver is HTTP-only, so alloy bridges gRPC→HTTP
         # (see the logging module). Feeds the "AI" Grafana dashboard.
+        OTEL_EXPORTER_OTLP_ENDPOINT = lib.mkIf (offers ? logs) (at offers.logs);
 
         # Don't phone home.
       };

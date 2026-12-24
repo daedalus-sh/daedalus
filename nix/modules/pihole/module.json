@@ -5,7 +5,7 @@
   "name": "Pi-hole",
   "icon": "icon-pihole.svg",
   "provides": {
-    "dns": "pihole"
+    "dns": {}
   },
   "faces": {"pages": {
     "dns": {"category": "network", "order": 40, "probes": ["pihole"]},

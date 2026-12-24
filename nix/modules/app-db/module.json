@@ -5,7 +5,10 @@
   "name": "PostgreSQL",
   "icon": "icon-postgres.svg",
   "provides": {
-    "database": "app-db"
+    "database": {"run": "pg", "port": 5432}
+  },
+  "needs": {
+    "ingress": {"role": "ingress", "version": 1, "missing": "degrade", "reason": "Only containers reach it."}
   },
   "faces": {"pages": {
     "postgres": {"category": "database", "order": 10}

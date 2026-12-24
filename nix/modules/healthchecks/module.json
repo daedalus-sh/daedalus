@@ -4,8 +4,12 @@
   "kind": "infrastructure",
   "name": "Healthchecks",
   "icon": "icon-healthchecks.svg",
+  "needs": {
+    "database": {"role": "database", "version": 1, "missing": "block", "reason": "Healthchecks keeps its checks in a database."},
+    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot mail when a job goes quiet."}
+  },
   "provides": {
-    "heartbeats": "healthchecks"
+    "heartbeats": {"run": "healthchecks"}
   },
   "settings": {
     "authGroups": {

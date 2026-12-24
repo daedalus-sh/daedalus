@@ -29,7 +29,7 @@
 
 radarr:
   radarr-main:
-    base_url: @radarr@
+    base_url: @films@
     api_key: !env_var RADARR_API_KEY
     quality_definition:
       type: movie
@@ -70,7 +70,7 @@ radarr:
 
 sonarr:
   sonarr-main:
-    base_url: @sonarr@
+    base_url: @series@
     api_key: !env_var SONARR_API_KEY
     quality_definition:
       type: series

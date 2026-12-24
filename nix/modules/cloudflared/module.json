@@ -5,15 +5,10 @@
   "name": "Cloudflare Tunnel",
   "icon": "icon-cloudflare.svg",
   "provides": {
-    "publication": "cloudflared"
+    "publication": {"run": "cloudflared"}
   },
   "needs": {
-    "traefik": {
-      "module": "traefik",
-      "version": 1,
-      "missing": "block",
-      "reason": "Cloudflare Tunnel uses Traefik."
-    }
+    "ingress": {"role": "ingress", "version": 1, "missing": "block", "reason": "The tunnel hands every visit to the proxy."}
   },
   "faces": {"pages": {
     "wireguard": {"category": "network", "join": true}

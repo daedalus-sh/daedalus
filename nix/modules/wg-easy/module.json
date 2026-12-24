@@ -5,7 +5,7 @@
   "name": "WireGuard",
   "icon": "icon-wireguard.svg",
   "provides": {
-    "remote-access": "wg-easy"
+    "remote-access": {"run": "wg-easy"}
   },
   "faces": {"pages": {
     "wireguard": {"category": "network", "order": 20, "probes": ["wg-easy"]}
