@@ -1,7 +1,8 @@
-import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type PointerEvent, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import type { Bar } from '../../lib/log-lines'
+import { useEsc } from '../esc'
 import { clockAt } from './times'
 
 /** Something that happened in this time: an update, a deploy, a restart. */
@@ -56,21 +57,7 @@ export function Volume({
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const [over, setOver] = useState<number | Mark | null>(null)
   const dragging = drag !== null
-  useEffect(() => {
-    if (!dragging && picked === null) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (e.target instanceof Element && e.target.closest('input,textarea,[role=dialog]')) return
-      // A panel or a list that is open takes the key first.
-      if (!dragging && document.querySelector('[role=dialog],[role=menu],[role=listbox]')) return
-      // The frame's own Esc goes a page up; here it lets go of what is taken.
-      e.preventDefault()
-      if (dragging) setDrag(null)
-      else onPick(null)
-    }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [dragging, picked, onPick])
+  useEsc(dragging || picked !== null, () => (dragging ? setDrag(null) : onPick(null)))
   const first = bars[0]
   const last = bars.at(-1)
   if (first === undefined || last === undefined) return null

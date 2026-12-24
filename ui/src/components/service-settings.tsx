@@ -1,6 +1,7 @@
 import { SettingsIcon, XIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { called } from '../lib/called'
 import { cn } from '../lib/cn'
 import { hostnameError } from '../lib/hostname'
 import {
@@ -78,8 +79,8 @@ export function ServiceSettingsButton({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={`Settings for ${ids.join(', ')}`}
-            title={`Settings for ${ids.join(', ')}`}
+            aria-label={`Settings of ${ids.map(called).join(', ')}`}
+            title={`Settings of ${ids.map(called).join(', ')}`}
           >
             <SettingsIcon className={size === 'xs' ? 'size-[0.95rem]' : 'size-[1.05rem]'} />
           </Button>

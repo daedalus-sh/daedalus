@@ -19,7 +19,7 @@ describe('the last thirty days', () => {
     expect(month.filter((d) => d.times.length > 0).map((d) => d.day)).toEqual(['2026-12-20'])
   })
   it('says how long, and that it goes on', () => {
-    expect(howLong(time(NOW - 3_600_000, NOW - 3_000_000), NOW)).toBe('Did not answer for 10 min')
+    expect(howLong(time(NOW - 3_600_000, NOW - 3_000_000), NOW)).toBe('No answer for 10 min')
     expect(howLong(time(NOW - 600_000, null), NOW)).toBe('Does not answer, for 10 min')
     expect(badly(time(NOW - 600_000, null), NOW)).toBe(false)
   })

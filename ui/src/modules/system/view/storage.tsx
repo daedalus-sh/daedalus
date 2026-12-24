@@ -40,6 +40,13 @@ export const holds = (dataset: string): string => {
   return HOLDS[last] ?? `${last.charAt(0).toUpperCase()}${last.slice(1).replace(/[-_]/g, ' ')}`
 }
 
+/** "Copy of your folders", but "Copy of Minecraft": a name keeps its capital. */
+export const copyOf = (dataset: string): string => {
+  const what = holds(dataset)
+  const known = HOLDS[dataset.split('/').pop() ?? dataset] !== undefined
+  return `Copy of ${known ? what.charAt(0).toLowerCase() + what.slice(1) : what}`
+}
+
 /** When every pair was last copied: the oldest of them. */
 export function useCopied(): { at: number | null; late: boolean; any: boolean } {
   const now = useNow(true)
@@ -99,7 +106,7 @@ const SHADE = [
 
 export function Fills({ d }: { d: Pools }) {
   return (
-    <div className="flex flex-col gap-9">
+    <div className="flex flex-col gap-11">
       {d.pools.map((p) => {
         const own = d.datasets
           .filter((x) => x.name.startsWith(`${p.name}/`) && x.name.split('/').length === 2)
@@ -214,7 +221,7 @@ export function KeptAndLately({ d }: { d: Pools }) {
                 ? 'Not set up'
                 : copied.late
                   ? 'It is late'
-                  : `${bytes(backups?.totalReplicatedBytes ?? null)} on the other disk`
+                  : `${bytes(backups?.totalReplicatedBytes ?? null)} copied`
             }
             value={copied.at !== null && now !== null ? whenOf(copied.at, now) : undefined}
           />

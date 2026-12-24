@@ -4,7 +4,7 @@ import { fetchImagesTab, fetchPackagesTab } from '../../server/registry'
 import { BuilderView } from '../apps/builder'
 import { NoRows } from '../home/rows'
 import { type Live, live } from '../live'
-import { ServerPage } from '../parts'
+import { PageStateSoon, ServerPage } from '../parts'
 import { ImagesView, PackagesView } from '../registries'
 import { MadeOf } from './made-of'
 
@@ -15,7 +15,13 @@ const useImages = live(fetchImagesTab, 60_000)
 const usePackages = live(fetchPackagesTab, 60_000)
 
 function Read<T>({ of, children }: { of: Live<T>; children: (d: T) => ReactNode }) {
-  return of.value === null ? <NoRows failed={of.failed} n={6} /> : children(of.value)
+  if (of.value !== null) return children(of.value)
+  return (
+    <>
+      {!of.failed && <PageStateSoon />}
+      <NoRows failed={of.failed} n={6} />
+    </>
+  )
 }
 
 export function Builds() {

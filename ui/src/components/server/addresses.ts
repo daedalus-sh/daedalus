@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { Owner } from '../../host/controller/generated'
+import { markOf } from '../../lib/marks'
 import { useRuns } from './reads'
 
 /** Addresses that are not called after what answers them. */
@@ -26,6 +27,23 @@ const OWN_MARK =
   /^(bazarr|flaresolverr|jellyfin|nzbget|prowlarr|qbittorrent|radarr|recyclarr|shelfmark|sonarr|grafana|prometheus|lemonade)/
 
 export type Who = { name: string; owner: Owner | null }
+
+/** The picture of one program: its own mark before that of the module that holds it. */
+export function ownerOf(name: string, owner: Owner | null): Owner | null {
+  const id = name.replace(/\.service$/, '').replace(/^podman-/, '')
+  if (id === 'claude-code') return { kind: 'module', id: 'claude', name: 'Claude' }
+  if (owner?.kind === 'app') return owner
+  // "getbased-kb" and "nextcloud-ffmpeg" are parts of what their first words name.
+  const words = id.split('-')
+  for (let n = words.length; n > 0; n--) {
+    if (n < words.length && owner !== null) break
+    const own = words.slice(0, n).join('-')
+    if (own !== 'daedalus' && markOf(own) !== null) return { kind: 'module', id: own, name: own }
+  }
+  return id === 'daedalus' || owner?.kind === 'daedalus'
+    ? { kind: 'app', id: 'daedalus', name: 'Daedalus' }
+    : owner
+}
 
 /** What answers at an address, or runs in a container: whose it is, and what it is called. */
 export function useAddress(): (name: string) => Who {

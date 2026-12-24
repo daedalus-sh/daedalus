@@ -8,6 +8,7 @@ import { Changelog } from '../../../components/release-notes'
 import { useAddress } from '../../../components/server/addresses'
 import { LinkRow, ServiceHead } from '../../../components/service-head'
 import { Days, Dot, Facts, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { DASH, num, pct } from '../../../lib/format'
 import { dated, dayOf } from '../../../lib/home'
 import type { NetworkData } from '../data'
@@ -51,7 +52,7 @@ export function OutboundView({ data: d }: { data: Outbound }) {
       </PageState>
       <ServiceHead
         logo="/icon-gluetun.svg"
-        name="gluetun"
+        name="Gluetun"
         version={d.gluetun.running}
         versionNote={
           d.gluetun.builtOn === null
@@ -69,7 +70,7 @@ export function OutboundView({ data: d }: { data: Outbound }) {
       />
       <LinkRow
         links={[
-          { label: 'gluetun', href: `https://github.com/${feeds.gluetun.repo}` },
+          { label: 'Gluetun', href: `https://github.com/${feeds.gluetun.repo}` },
           { label: 'Proton VPN account', href: 'https://account.protonvpn.com/downloads' },
         ]}
       />
@@ -89,7 +90,7 @@ export function OutboundView({ data: d }: { data: Outbound }) {
       />
       <Changelog
         gap={d.exporter}
-        title="gluetun-exporter"
+        title={called('gluetun-exporter')}
         foot={
           <p className="explain">
             What was published. It does not say which version runs here: it is in none of its
@@ -106,14 +107,14 @@ export function OutboundView({ data: d }: { data: Outbound }) {
             : [
                 {
                   source: { container: t.container },
-                  label: t.container,
+                  label: called(t.container),
                   role: `The VPN of ${nameOf(t)}`,
                   note: 'When it cannot connect it starts again and again, and still counts as running: this is where that is seen.',
                 },
               ]),
           {
             source: { container: t.exporter },
-            label: t.exporter,
+            label: called(t.exporter),
             role: `Measures the VPN of ${nameOf(t)}`,
             note: 'Asks the VPN every 30 seconds if it is connected. The days above and the alert come from it.',
           },
@@ -165,7 +166,7 @@ function Exit({ t }: { t: Tunnel }) {
                 return (
                   <li key={c.name} className="inline-flex items-center gap-2 text-ui">
                     <Face owner={owner} icon={Container} size={24} />
-                    {name}
+                    {owner?.kind === 'app' ? name : called(name)}
                     {c.up !== true && (
                       <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                         <Dot state={c.up === null ? 'off' : 'bad'} />
@@ -196,11 +197,14 @@ function Exit({ t }: { t: Tunnel }) {
             },
             { k: 'Seen from outside as', v: t.exit.ip ?? 'Not known' },
             { k: 'Company', v: t.exit.org ?? 'Not known' },
-            { k: 'Time zone', v: t.exit.timezone ?? 'Not known' },
+            {
+              k: 'Time zone',
+              v: t.exit.timezone?.split('/').pop()?.replace(/_/g, ' ') ?? 'Not known',
+            },
             {
               k: 'VPN from',
               v: (
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-2 align-top">
                   {t.provider === 'ProtonVPN' ? (
                     <img src="/icon-protonvpn.svg" alt="" width={16} height={16} />
                   ) : (

@@ -30,7 +30,7 @@ export function DisksView({ d }: { d: Disks }) {
             ? 'The disks were not read yet'
             : failing.length > 0
               ? `${failing.map((x) => x.device).join(' and ')} ${failing.length === 1 ? 'is' : 'are'} failing`
-              : `${num(d.disks.length)} disks, all healthy, the warmest ${num(hottest)} °C`}
+              : `${num(d.disks.length)} disks, all healthy, the warmest ${num(hottest)}°`}
         </span>
       </PageState>
       <div className="flex flex-col gap-11">
@@ -43,17 +43,14 @@ export function DisksView({ d }: { d: Disks }) {
             rows={[
               { k: 'Short test', v: 'Every Saturday at 02:00' },
               { k: 'Long test', v: 'The 1st of each month at 03:00' },
-              {
-                k: 'What runs them',
-                v:
-                  d.smartdActive === false ? (
-                    <Chip tone="bad">Not running</Chip>
-                  ) : d.smartdActive === null ? (
-                    'Not known'
-                  ) : (
-                    'Running'
-                  ),
-              },
+              ...(d.smartdActive === null
+                ? []
+                : [
+                    {
+                      k: 'What runs them',
+                      v: d.smartdActive ? 'Running' : <Chip tone="bad">Not running</Chip>,
+                    },
+                  ]),
             ]}
           />
           <p className="explain">
@@ -152,7 +149,7 @@ function DiskPart({ disk, io }: { disk: Disk; io: Io | undefined }) {
         <Facts
           list
           rows={[
-            { k: 'Warmth', v: disk.temperature === null ? DASH : `${num(disk.temperature)} °C` },
+            { k: 'Warmth', v: disk.temperature === null ? DASH : `${num(disk.temperature)}°` },
             { k: 'On for', v: spelled(disk.powerOnHours) },
             { k: 'Started', v: `${num(disk.powerCycles)} times` },
             { k: 'Reads now', v: rate(io?.readBytes) },

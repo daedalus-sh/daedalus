@@ -1,4 +1,5 @@
 import type { BrokeTime } from '../host/controller/generated'
+import { called } from './called'
 import { duration, localDay } from './format'
 
 // What broke, by the day it broke on, in this browser's own days.
@@ -21,14 +22,15 @@ export function monthOf(times: readonly BrokeTime[], now: number): BrokeDay[] {
   })
 }
 
-/** "Did not answer for 12 min". */
+/** "No answer for 12 min". */
 export const howLong = (t: BrokeTime, now: number): string =>
   t.to === null
     ? `Does not answer, for ${duration(now / 1000 - t.from)}`
-    : `Did not answer for ${duration(t.to - t.from)}`
+    : `No answer for ${duration(t.to - t.from)}`
 
 /** A service that was away for half an hour is worse than a blink. */
 export const badly = (t: BrokeTime, now: number): boolean => (t.to ?? now / 1000) - t.from >= 1800
 
+/** By its own name: one module can hold several services. */
 export const nameOf = (t: { name: string; owner: BrokeTime['owner'] }): string =>
-  t.owner?.kind === 'module' ? t.owner.name : t.name
+  t.owner?.kind === 'app' ? t.owner.name : called(t.name)

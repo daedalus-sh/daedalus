@@ -27,8 +27,10 @@ export function Level({
   const most = line.length === 0 ? null : Math.max(...line)
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
-    const i = Math.round(((e.clientX - box.left) / box.width) * (line.length - 1))
-    setAt(Math.min(Math.max(i, 0), line.length - 1))
+    const over = Math.round(((e.clientX - box.left) / box.width) * (line.length - 1))
+    const i = Math.min(Math.max(over, 0), line.length - 1)
+    // A finger lets go of a reading by pressing it again.
+    setAt(e.type === 'pointerdown' && e.pointerType !== 'mouse' && i === at ? null : i)
   }
   const read = at === null ? undefined : line[at]
   const when =
@@ -47,9 +49,10 @@ export function Level({
         {read !== undefined ? `${when}: ${say(read)}` : most !== null ? `Peak ${say(most)}` : ' '}
       </p>
       <div
-        className="relative select-none"
+        className="relative touch-pan-y select-none"
+        onPointerDown={line.length > 1 ? move : undefined}
         onPointerMove={line.length > 1 ? move : undefined}
-        onPointerLeave={() => setAt(null)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}
       >
         {values === null ? (
           <div className="h-[72px] border-input border-b" />

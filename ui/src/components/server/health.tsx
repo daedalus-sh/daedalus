@@ -11,6 +11,7 @@ import { useNow } from '../poll'
 import { useModules } from '../tab-status'
 import { AXIS, EMPTY } from '../tokens'
 import { Days, Dot, Section } from '../viz'
+import { ownerOf } from './addresses'
 import { Level } from './level'
 import { MadeOf } from './made-of'
 import { amount, page } from './overview'
@@ -94,7 +95,7 @@ function Vitals() {
     </Section>
   )
 }
-const mbit = (v: number): string => `${num(v, v < 10 ? 1 : 0)} Mbit/s`
+const mbit = (v: number): string => `${num(v, v < 10 ? 1 : 0)} Mbps`
 
 /** Thirty days in a row, and on how many something broke. */
 export function Month() {
@@ -114,7 +115,7 @@ export function Month() {
             d.times.length === 0 ? 'nothing broke' : [...new Set(d.times.map(nameOf))].join(', '),
         }))}
       />
-      <p className={`${AXIS} mt-1.5`}>
+      <p className={AXIS}>
         <span>{dayOf((month[0]?.at ?? now) / 1000, now)}</span>
         <span>
           {off === 0 ? 'Nothing broke in 30 days' : `Something broke on ${num(off)} of 30 days`}
@@ -148,7 +149,7 @@ export function HealthHistory() {
                 <Row
                   key={`${t.name} ${String(t.from)}`}
                   to={ownerTo(t.owner, modules)}
-                  face={<Face owner={t.owner} icon={TriangleAlert} />}
+                  face={<Face owner={ownerOf(t.name, t.owner)} icon={TriangleAlert} />}
                   name={nameOf(t)}
                   what={howLong(t, now)}
                   value={

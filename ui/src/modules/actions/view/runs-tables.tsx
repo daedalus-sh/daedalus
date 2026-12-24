@@ -20,8 +20,8 @@ import { type Runs, startedBy } from './runs'
 import { Ended, took } from './shared'
 
 const RUN_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,10rem)_minmax(0,1fr)_7.5rem_minmax(0,9rem)_5rem_6rem]',
+  'grid items-center gap-x-6 @max-[60rem]/table:gap-x-4',
+  'grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_6rem_minmax(0,1.4fr)_4.5rem_6rem]',
   '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[46rem]/table:gap-y-0.5',
 )
 const WIDE = '@max-[46rem]/table:hidden'
@@ -104,7 +104,7 @@ function Run({ r }: { r: RunRow }) {
       <span className="@max-[46rem]/table:order-2 @max-[46rem]/table:text-right">
         <Ended status={r.status} conclusion={r.conclusion} />
       </span>
-      <span className={cn(CELL_QUIET, 'truncate', WIDE)} title={r.ranOn.join(', ')}>
+      <span className={cn(CELL_QUIET, WIDE)} title={r.ranOn.join(', ')}>
         {placesOf(r.ranOn).join(', ') || DASH}
       </span>
       <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{took(r.seconds)}</span>

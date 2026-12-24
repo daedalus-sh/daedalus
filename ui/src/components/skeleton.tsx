@@ -37,6 +37,18 @@ export function Bar({ w = '100%', h = 12 }: { w?: string; h?: number }) {
   return <span className={SK} style={{ width: w, height: h }} />
 }
 
+/** Words not read yet, in a line of text: as high as their letters, so nothing moves when they come. */
+export function Soon({ w = 112 }: { w?: number }) {
+  return (
+    <span
+      role="img"
+      aria-label="Not read yet"
+      className="inline-block h-2.5 max-w-full rounded-full bg-raised"
+      style={{ width: w }}
+    />
+  )
+}
+
 /** A grey disc, where a picture will be. */
 export function Disc({ size }: { size: number }) {
   return <span className={cn(SK, 'flex-none rounded-full')} style={{ width: size, height: size }} />

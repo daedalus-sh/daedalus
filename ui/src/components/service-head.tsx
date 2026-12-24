@@ -184,7 +184,7 @@ export function verdictOf(
   }
   if (gap.behind.length === 0) return { label: 'Up to date', tone: 'ok' }
   return {
-    label: `${String(gap.behind.length)} ${gap.behind.length === 1 ? 'release' : 'releases'} behind`,
+    label: `${String(gap.behind.length)} behind`,
     tone: 'warn',
   }
 }

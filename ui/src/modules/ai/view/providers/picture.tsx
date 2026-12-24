@@ -47,7 +47,7 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
   return (
     <>
       <div
-        className="grid grid-cols-[290px_minmax(60px,1fr)_minmax(0,300px)] gap-x-4 @max-[52rem]/page:grid-cols-[250px_minmax(40px,1fr)_230px] @max-[38rem]/page:hidden"
+        className="grid grid-cols-[290px_minmax(60px,1fr)_minmax(0,300px)] gap-x-4 @max-[56rem]/page:grid-cols-[272px_minmax(40px,1fr)_280px] @max-[42rem]/page:hidden"
         style={{ height }}
       >
         <ul className="relative m-0 list-none p-0" aria-label="What AI does">
@@ -100,7 +100,7 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
       </div>
 
       {/* On a phone each computer comes first, then what it does. */}
-      <div className="hidden flex-col gap-8 @max-[38rem]/page:flex">
+      <div className="hidden flex-col gap-8 @max-[42rem]/page:flex">
         {of.map((a) => (
           <section key={a.key} aria-label={a.name}>
             <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
@@ -164,7 +164,10 @@ function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
             width={photo.width}
             height={photo.height}
             alt=""
-            className={cn('h-auto max-h-24 w-auto max-w-full', !a.awake && 'opacity-45 grayscale')}
+            className={cn(
+              'h-auto max-h-24 w-auto max-w-full',
+              !a.awake && 'opacity-45 grayscale dark:opacity-80 dark:brightness-200',
+            )}
           />
         ) : (
           <Icon

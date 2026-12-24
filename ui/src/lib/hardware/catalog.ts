@@ -153,7 +153,7 @@ const CATALOG: readonly Part[] = [
       { k: 'M.2', v: '2' },
       { k: 'Form', v: 'mATX' },
     ],
-    photo: { src: '/part-board-msi-b760m-p.png', width: 900, height: 720 },
+    photo: { src: '/part-board-msi-b760m-p.png', width: 570, height: 583 },
     match: ['B760M-P', 'MS-7E02'],
   },
   {
@@ -185,7 +185,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Boost', v: '4.9 GHz' },
       { k: 'Graphics', v: 'UHD 770' },
     ],
-    photo: { src: '/part-cpu-i5-12600k.png', width: 786, height: 587 },
+    photo: { src: '/part-cpu-i5-12600k.png', width: 458, height: 482 },
     match: ['i5-12600K'],
   },
   {

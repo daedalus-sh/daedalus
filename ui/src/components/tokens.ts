@@ -68,3 +68,7 @@ export const BOX = 'rounded-2xl bg-raised'
 export const DIALOG_OVERLAY = 'fade-in fixed inset-0 z-[70] animate-in bg-veil duration-150'
 export const DIALOG_PANEL =
   'fade-in zoom-in-[0.98] animate-in duration-150 ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[71] max-h-[88vh] w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-popover p-5 text-foreground shadow-float outline-none max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(20px+env(safe-area-inset-bottom))]'
+
+/** The arrow of a summary that folds (its details is `group`): right when closed, down when open. */
+export const FOLD_MARK =
+  "[&::-webkit-details-marker]:hidden before:mr-2 before:inline-block before:size-[6px] before:flex-none before:-translate-y-px before:-rotate-45 before:border-current before:border-r-[1.5px] before:border-b-[1.5px] before:opacity-70 before:transition-transform before:duration-[120ms] before:content-[''] motion-reduce:before:transition-none group-open:before:rotate-45"

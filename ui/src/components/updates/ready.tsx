@@ -1,10 +1,12 @@
 import { useRouter } from '@tanstack/react-router'
 import { Boxes, Code, Package } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { called } from '../../lib/called'
 import { cn } from '../../lib/cn'
 import { ceremonyFor } from '../../lib/image-ceremony'
 import { markOf } from '../../lib/marks'
 import { allPages, type Page } from '../../lib/places'
+import { errorText } from '../../lib/redact'
 import { type QueueItem, withItem, withoutItem } from '../../lib/update-queue'
 import { carried, type Pin, pinsOf } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
@@ -15,6 +17,7 @@ import {
   requestImageUpdateFn,
   unqueueUpdateFn,
 } from '../../server/updates'
+import { useEsc } from '../esc'
 import { useWaiting } from '../home/reads'
 import { IconTile } from '../icon-tile'
 import { PageState } from '../parts'
@@ -47,6 +50,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   const [queue, setQueue] = useState<QueueItem[]>(d.queue)
   useEffect(() => setQueue(d.queue), [d.queue])
   const [picked, setPicked] = useState<string | null>(null)
+  useEsc(picked !== null, () => setPicked(null))
   const [tags, setTags] = useState<Record<string, string>>({})
   // What this browser asked for, so its end is told here and an old one is not.
   const [asked, setAsked] = useState<QueueItem[] | null>(null)
@@ -90,14 +94,23 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     }
   }
   const isTicked = (x: Pin) => queue.some((q) => q.container === x.row.container)
-  const put = (q: QueueItem) => {
-    setQueue((was) => withItem(was, q))
-    void queueUpdateFn({ data: q })
+  // It is shown at once; when the server says no, it is as it was, and the reason is told.
+  const [refused, setRefused] = useState<string | null>(null)
+  const ask = (next: QueueItem[], answer: Promise<unknown>) => {
+    setQueue(next)
+    setRefused(null)
+    answer.catch((e: unknown) => {
+      setQueue(queue)
+      setRefused(errorText(e))
+    })
   }
+  const put = (q: QueueItem) => ask(withItem(queue, q), queueUpdateFn({ data: q }))
   const tick = (x: Pin) => {
     if (!isTicked(x)) return put(item(x))
-    setQueue((q) => withoutItem(q, x.row.container))
-    void unqueueUpdateFn({ data: { container: x.row.container } })
+    ask(
+      withoutItem(queue, x.row.container),
+      unqueueUpdateFn({ data: { container: x.row.container } }),
+    )
   }
   const choose = (x: Pin, tag: string) => {
     setTags((t) => ({ ...t, [x.key]: tag }))
@@ -126,7 +139,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       {...(x.held ? {} : { onTick: () => tick(x) })}
       tickable={!poll.running}
       onOpen={() => {
-        setPicked(x.key)
+        setPicked(picked === x.key ? null : x.key)
         setAsked(null)
       }}
     />
@@ -143,6 +156,11 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       <MadeOf of="updates" />
       <div className="grid grid-cols-[288px_minmax(0,1fr)] gap-x-14 @max-[52rem]/page:grid-cols-1">
         <div className={cn('flex flex-col gap-6 self-start', open && '@max-[52rem]/page:hidden')}>
+          {refused !== null && (
+            <p role="alert" className="m-0 text-danger-ink text-note">
+              {refused}
+            </p>
+          )}
           {none && (
             <p className="m-0 text-body text-muted-foreground">
               Everything runs its newest version.
@@ -160,7 +178,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
                   Fallback={Code}
                   on={at === DAEDALUS}
                   onOpen={() => {
-                    setPicked(DAEDALUS)
+                    setPicked(picked === DAEDALUS ? null : DAEDALUS)
                     setAsked(null)
                   }}
                 />
@@ -222,11 +240,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
           queue={queue}
           nameOf={nameOf}
           busy={poll.running}
-          onClear={() => {
-            const all = queue
-            setQueue([])
-            void clearUpdateQueueFn({ data: { completed: all } })
-          }}
+          onClear={() => ask([], clearUpdateQueueFn({ data: { completed: queue } }))}
           onRun={run}
         />
       )}
@@ -239,7 +253,7 @@ function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useM
   const names = useWaiting().value?.things.find((t) => t.kind === 'updates')?.names ?? []
   const pages = allPages(modules)
   return names
-    .filter((n) => !mine.has(n))
+    .filter((n) => !mine.has(called(n)))
     .map((name): { name: string; page: Page | undefined; icon: string | null } => {
       const id = name.toLowerCase().replace(/\s+/g, '-')
       const claude = id === 'claude-code'
@@ -248,7 +262,7 @@ function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useM
         icon: markOf(claude ? 'claude' : id),
         page:
           pages.find((x) => x.label === name || x.key.endsWith(`/${id}`)) ??
-          pages.find((x) => claude && x.key === 'system/claude'),
+          pages.find((x) => claude && (x.tab ?? x.key) === 'system/claude'),
       }
     })
     .filter((x) => x.page !== undefined)

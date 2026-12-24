@@ -19,7 +19,7 @@ import type { ZpoolFacts } from '../../../lib/dashboard/host-facts'
 import { bytes, DASH, duration, num, pct } from '../../../lib/format'
 import { poolName } from '../../../lib/pools'
 import { SYSTEM_SNAPSHOT } from './shared'
-import { Fills, holds, KeptAndLately, type Pools, StorageState } from './storage'
+import { copyOf, Fills, holds, KeptAndLately, type Pools, StorageState } from './storage'
 import { StoragePicture } from './storage-picture'
 
 // Server › Storage: where everything is and what fills it, then each folder and each disk in full.
@@ -91,9 +91,7 @@ function Folders({ d }: { d: Pools }) {
           <li key={x.name} className={cn(GRID, TABLE_ROW)}>
             <span className="min-w-0">
               <span className={cn(CELL_NAME, 'block')}>
-                {x.name.split('/').length > 2
-                  ? `Copy of ${holds(x.name).toLowerCase()}`
-                  : holds(x.name)}
+                {x.name.split('/').length > 2 ? copyOf(x.name) : holds(x.name)}
               </span>
               <span className={cn(CELL_MONO, 'block')} title={x.name}>
                 {x.name}

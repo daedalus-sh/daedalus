@@ -135,8 +135,12 @@ function MachineHead({ m }: { m: ProviderMachine }) {
           {m.error !== null && !absent && m.reported && `. It said: ${m.error}`}
           {absent &&
             `. Install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and share it in Devices, Add and manage`}
-          {'. '}
-          <span className={MONO}>{m.base}</span>
+          {m.base !== null && m.base !== '' && (
+            <>
+              {', at '}
+              <span className={MONO}>{m.base.replace(/^https?:\/\//, '')}</span>
+            </>
+          )}
         </>
       }
     />

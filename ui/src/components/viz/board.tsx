@@ -69,7 +69,9 @@ export function Section({
           <ExplainToggle className="-my-1 hidden group-has-[.explain]/board:inline-flex" />
         </h2>
         {aside !== undefined && (
-          <div className="min-w-0 text-ui text-muted-foreground tabular-nums">{aside}</div>
+          <div className="min-w-0 text-muted-foreground text-ui tabular-nums max-rail:has-[input]:order-last max-rail:has-[input]:mt-2 max-rail:has-[input]:w-full">
+            {aside}
+          </div>
         )}
         {note !== undefined && (
           <div className="basis-full text-subdued text-ui">
@@ -160,9 +162,9 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
     return (
       <dl className="-my-2 m-0 block">
         {rows.map((r) => (
-          <div key={r.k} className={FACT}>
-            <dt className="flex-none text-ui text-muted-foreground">{r.k}</dt>
-            <dd className="m-0 ml-auto min-w-0 text-right text-ui tabular-nums [overflow-wrap:anywhere]">
+          <div key={r.k} className={cn(FACT, 'flex-nowrap')}>
+            <dt className="max-w-[62%] flex-none text-muted-foreground text-ui">{r.k}</dt>
+            <dd className="m-0 ml-auto min-w-0 text-balance text-right text-ui tabular-nums [overflow-wrap:anywhere]">
               {r.v}
             </dd>
           </div>

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Blocks } from 'lucide-react'
 import { useState } from 'react'
+import { called } from '../../lib/called'
 import { num } from '../../lib/format'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import { providerOf, type SwitchPreview, switchPreview } from '../../lib/modules/infrastructure'
@@ -142,6 +143,9 @@ function useJob({ job, roles, switches }: Of) {
   return { found, sw, running, desired, needs, may, required: role?.required === true }
 }
 
+/** Many programs of one module: the picture is of the one that does this job. */
+const markFor = (job: string, id: string): string => (job === 'vpn-egress' ? 'gluetun' : id)
+
 function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
   const { found, running, desired, needs } = useJob(of)
   const [name, does] = jobOf(of.job)
@@ -151,7 +155,9 @@ function Job({ onOpen, ...of }: Of & { onOpen: () => void }) {
       face={
         <Face
           owner={
-            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+            found === null
+              ? null
+              : { kind: 'module', id: markFor(of.job, found.id), name: found.provider.name }
           }
           icon={Blocks}
         />
@@ -191,7 +197,9 @@ function JobPanel({
         <Face
           size={40}
           owner={
-            found === null ? null : { kind: 'module', id: found.id, name: found.provider.name }
+            found === null
+              ? null
+              : { kind: 'module', id: markFor(of.job, found.id), name: found.provider.name }
           }
           icon={Blocks}
         />
@@ -244,7 +252,10 @@ function JobPanel({
               <Facts
                 list
                 rows={[
-                  { k: 'Containers', v: found.provider.impact.runs.join(', ') || 'None' },
+                  {
+                    k: 'Containers',
+                    v: found.provider.impact.runs.map(called).join(', ') || 'None',
+                  },
                   { k: 'Helpers', v: num(found.provider.impact.units.length) },
                 ]}
               />
@@ -304,7 +315,7 @@ function Before({ p, on }: { p: SwitchPreview; on: boolean }) {
       <Facts
         list
         rows={[
-          { k: on ? 'Starts' : 'Stops', v: p.runs.join(', ') || 'No container' },
+          { k: on ? 'Starts' : 'Stops', v: p.runs.map(called).join(', ') || 'No container' },
           { k: 'Helpers with it', v: p.units.length === 0 ? 'None' : num(p.units.length) },
           ...p.degrading.map((d) => ({ k: `${d.module} goes on`, v: d.reason })),
         ]}

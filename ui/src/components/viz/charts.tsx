@@ -59,11 +59,12 @@ export function Parts({
     `color-mix(in srgb, var(--foreground) ${String(ink[Math.min(i, ink.length - 1)])}%, transparent)`
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex h-7 gap-0.5 overflow-hidden rounded-lg bg-lifted">
+      <div className="flex h-7 select-none gap-0.5 overflow-hidden rounded-lg bg-lifted">
         {parts.map((p, i) => (
           <span
             key={p.label}
-            className="min-w-[3px] first:rounded-l-lg"
+            data-tip-now=""
+            className="min-w-[3px] transition-opacity duration-[120ms] hover:opacity-80 motion-reduce:transition-none"
             style={{ width: `${String((p.value / whole) * 100)}%`, background: shade(i) }}
             title={`${p.label}: ${p.display}`}
           />
@@ -96,7 +97,7 @@ export function BarList({
   max,
   empty = 'Nothing yet',
 }: {
-  items: BarItem[]
+  items: readonly BarItem[]
   tone?: Tone
   /** The scale, for bars compared across lists. */
   max?: number
@@ -275,16 +276,20 @@ export type Day = { label: string; state: 'ok' | 'warn' | 'bad' | 'none'; note?:
 export function Days({ days, inline = false }: { days: Day[]; inline?: boolean }) {
   return (
     <div
-      className={cn('flex gap-[3px]', inline ? 'h-[18px] w-[170px] gap-0.5' : 'h-7 w-full')}
+      className={cn(
+        'flex select-none gap-[3px]',
+        inline ? 'h-[18px] w-[170px] gap-0.5' : 'h-7 w-full',
+      )}
       role="img"
       aria-label={dayWords(days)}
     >
       {days.map((d) => (
         <span
           key={d.label}
+          data-tip-now=""
           title={d.note === undefined ? d.label : `${d.label}: ${d.note}`}
           className={cn(
-            'min-w-0 flex-1 rounded-[3px]',
+            'min-w-0 flex-1 rounded-[3px] transition-opacity duration-[120ms] hover:opacity-75 motion-reduce:transition-none',
             d.state === 'ok' && 'bg-chart-1',
             d.state === 'warn' && 'bg-warning',
             d.state === 'bad' && 'bg-danger',

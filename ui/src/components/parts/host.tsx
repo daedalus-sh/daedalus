@@ -41,7 +41,7 @@ function useSlot(slot: Slot) {
 
 /** One part of the state line: a dot stands after it only when it says something and more follows. */
 export const STATE =
-  "inline-flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden after:text-faint [:root:has(#everything_li)_&:not(:empty)]:after:content-['·'] max-rail:mr-1 max-rail:after:hidden!"
+  "inline-flex min-w-0 flex-wrap items-center gap-x-2 text-balance empty:hidden after:text-faint [:root:has(#everything_li)_&:not(:empty)]:after:content-['·'] max-rail:mr-1 max-rail:after:hidden!"
 
 /** Where the state line lands: a child of the page's head. */
 export function StateSlot() {
@@ -86,6 +86,18 @@ export const PartRows = ({ of, children }: { of: PartGroup; children: ReactNode 
 /** How the page's subject is, in the head. */
 export const PageState = ({ children }: { children: ReactNode }) => (
   <Into slot="state">{children}</Into>
+)
+/** Before it is known: a grey bar as high as the line, so the tabs under it stay where they are. */
+export const PageStateSoon = () => (
+  <PageState>
+    <span className="inline-flex h-[1lh] items-center">
+      <span
+        role="img"
+        aria-label="Not read yet"
+        className="h-2.5 w-[180px] rounded-full bg-raised"
+      />
+    </span>
+  </PageState>
 )
 export const PageAction = ({ children }: { children: ReactNode }) => (
   <Into slot="action">{children}</Into>

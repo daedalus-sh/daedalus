@@ -23,15 +23,15 @@ export const TABLE = '@container/table m-0 list-none p-0'
 
 /** The labels row. `items-center` is its own: a table whose rows wrap sets `items-start` on the GRID. */
 export const TABLE_HEAD =
-  'h-8 items-center border-border border-b text-note font-normal text-muted-foreground'
+  'thead h-8 items-center border-border border-b text-note font-normal text-muted-foreground'
 
 /** A row: a line above all but the first, and one after the last. */
 export const TABLE_ROW =
-  'group/row relative isolate min-h-11 border-border border-t py-2 text-ui first:border-t-0 last:border-b [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0'
+  'group/row relative isolate min-h-11 border-border border-t py-2 text-ui first:border-t-0 last:border-b [.thead+&]:border-t-0 [[data-group]+&]:border-t-0'
 
 /** A row that is a link (stretch an anchor inside with TABLE_LINK). The fill goes past both edges. */
 export const TABLE_ROW_LINK =
-  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
+  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[:is(a,button):focus-visible]:before:bg-raised has-[:is(a,button):focus-visible]:before:ring-2 has-[:is(a,button):focus-visible]:before:ring-ring'
 
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =

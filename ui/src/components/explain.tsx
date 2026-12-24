@@ -51,6 +51,8 @@ export function ExplainToggle({
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [html, setHtml] = useState('')
+  // Whether it was open when the press began: the press itself, outside the bubble, closes it.
+  const was = useRef(false)
   const show = (next: boolean) => {
     if (next && content === undefined) setHtml(collect(ref.current))
     setOpen(next)
@@ -61,8 +63,13 @@ export function ExplainToggle({
         <button
           ref={ref}
           type="button"
-          // A tap on a touch screen has no hover to open it.
-          onClick={() => show(!open)}
+          onPointerDownCapture={() => {
+            was.current = open
+          }}
+          // A press that takes the focus would open it again.
+          onMouseDown={(e) => e.preventDefault()}
+          // A key press has no pointer before it.
+          onClick={(e) => show(!(e.detail === 0 ? open : was.current))}
           aria-expanded={open}
           aria-label={label}
           className={cn(

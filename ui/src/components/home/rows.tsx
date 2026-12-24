@@ -31,7 +31,7 @@ export function Face({
 }
 
 const ROW =
-  'relative isolate flex min-h-12 w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent p-0 text-left text-body text-foreground no-underline outline-none before:absolute before:-inset-x-3 before:-inset-y-px before:-z-10 before:rounded-[10px] before:bg-raised before:opacity-0 hover:no-underline hover:before:opacity-100 focus-visible:before:opacity-100 max-rail:min-h-[58px] max-rail:py-2'
+  'relative isolate flex min-h-12 w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent p-0 text-left text-body text-foreground no-underline outline-none before:absolute before:-inset-x-3 before:-inset-y-px before:-z-10 before:rounded-[10px] before:bg-raised before:opacity-0 hover:no-underline hover:before:opacity-100 focus-visible:before:opacity-100 focus-visible:before:ring-2 focus-visible:before:ring-ring max-rail:min-h-[58px] max-rail:py-2'
 
 /** One row: what, what of it, a value, and where it leads. On a phone in two lines. */
 export function Row({
@@ -56,51 +56,68 @@ export function Row({
   /** The names of its list are short: the rest gets the room. */
   tight?: boolean
 }) {
+  // With a second line everything stands on the first.
+  const row = cn(ROW, more !== undefined && 'items-start py-2')
   const inner = (
     <>
       {face}
-      <span className={cn('min-w-0 flex-1', more !== undefined && 'py-2 max-rail:py-0')}>
+      <span className={cn('min-w-0 flex-1', more !== undefined && 'pt-[5px] max-rail:pt-0')}>
         <span className="flex min-w-0 items-baseline gap-3.5 max-rail:block">
           <b
             className={cn(
               'flex-none truncate font-semibold max-rail:block max-rail:w-auto',
-              tight ? 'w-[88px]' : 'w-[136px] @min-[44rem]/board:w-[220px]',
+              tight ? 'w-[72px]' : 'w-[136px] @min-[44rem]/board:w-[220px]',
             )}
           >
             {name}
           </b>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground max-rail:block max-rail:text-ui">
+          <span className="min-w-0 flex-1 truncate text-muted-foreground max-rail:line-clamp-2 max-rail:whitespace-normal max-rail:text-pretty max-rail:text-ui">
             {what}
           </span>
         </span>
         {more !== undefined && (
-          <span className="block pl-[150px] @min-[44rem]/board:pl-[234px] text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pl-0">
+          <span
+            className={cn(
+              'block text-muted-foreground text-ui [overflow-wrap:anywhere] max-rail:pl-0',
+              tight ? 'pl-[86px]' : 'pl-[150px] @min-[44rem]/board:pl-[234px]',
+            )}
+          >
             {more}
           </span>
         )}
       </span>
       {value !== undefined && value !== null && (
-        <span className="flex flex-none items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums max-rail:text-ui">
+        <span
+          className={cn(
+            'flex flex-none items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums max-rail:text-ui',
+            more !== undefined && 'mt-[5px] max-rail:mt-0',
+          )}
+        >
           {value}
         </span>
       )}
     </>
   )
-  const leads = <ChevronRight aria-hidden="true" className="-ml-1 size-4 flex-none text-faint" />
+  const leads = (
+    <ChevronRight
+      aria-hidden="true"
+      className={cn('-ml-1 size-4 flex-none text-faint', more !== undefined && 'mt-2')}
+    />
+  )
   return (
     <li className="border-border border-t first:border-t-0">
       {to != null ? (
-        <Link {...to} activeProps={{}} data-row="" className={ROW}>
+        <Link {...to} activeProps={{}} data-row="" className={row}>
           {inner}
           {leads}
         </Link>
       ) : onClick !== undefined ? (
-        <button type="button" data-row="" className={ROW} onClick={onClick}>
+        <button type="button" data-row="" className={row} onClick={onClick}>
           {inner}
           {leads}
         </button>
       ) : (
-        <div className={cn(ROW, 'cursor-default before:hidden')}>{inner}</div>
+        <div className={cn(row, 'cursor-default before:hidden')}>{inner}</div>
       )}
     </li>
   )

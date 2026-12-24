@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import type { About, Happened } from '../../host/controller/generated'
+import { called } from '../../lib/called'
 import { cn } from '../../lib/cn'
 import { duration } from '../../lib/format'
 import { dayOf, ownerTo, timeOf } from '../../lib/home'
@@ -27,6 +28,7 @@ import { Button } from '../ui/button'
 import { UpdatesLine } from '../updates/state'
 import { useAction } from '../use-action'
 import { Dot, Facts } from '../viz'
+import { ownerOf } from './addresses'
 import { MadeOf } from './made-of'
 import { useManyEvents, useUpdates } from './reads'
 
@@ -48,8 +50,12 @@ const linesOf = (events: readonly Happened[]): Line[] =>
     )
 
 const version = (v: string | null | undefined) =>
-  v == null ? null : plain(/^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : (v.split('@')[0] ?? v))
-const nameOf = (l: Line) => l.a?.owner?.name ?? l.a?.name ?? 'The system'
+  v == null
+    ? null
+    : plain(/^[0-9a-z]{30,}$|^[0-9a-f]{12,}$/.test(v) ? v.slice(0, 7) : (v.split('@')[0] ?? v))
+/** One module can hold several services: then which of them it was. */
+const nameOf = (l: Line) => (l.a === null ? 'The system' : called(l.a.name))
+const faceOf = (l: Line) => (l.a === null ? null : ownerOf(l.a.name, l.a.owner))
 
 function Went({ e }: { e: Happened }) {
   if (e.went === 'done') return <span>Done</span>
@@ -69,7 +75,7 @@ function Went({ e }: { e: Happened }) {
 }
 function Change({ a }: { a: About | null }) {
   const [from, to] = [version(a?.from), version(a?.to)]
-  if (to === null) return null
+  if (to === null) return <span className="text-muted-foreground max-rail:hidden">Not said</span>
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums [overflow-wrap:anywhere]">
       {from !== null && from !== to && (
@@ -137,7 +143,7 @@ export function Updated() {
                     'flex min-w-0 cursor-pointer items-center gap-[11px] border-0 bg-transparent p-0 text-left',
                   )}
                 >
-                  <Face owner={l.a?.owner ?? null} icon={ArrowDownToLine} size={26} />
+                  <Face owner={faceOf(l)} icon={ArrowDownToLine} size={26} />
                   <span className="min-w-0">
                     <span className={cn(CELL_NAME, 'block leading-[17px]')}>{nameOf(l)}</span>
                     <span className={cn(CELL_SUB, 'block leading-[17px]')}>{when(l.e.at)}</span>
@@ -174,7 +180,7 @@ export function Updated() {
                 })
               }
             >
-              {busy ? 'Reading…' : 'Show earlier'}
+              Show earlier
             </Button>
           )}
           {error !== null && <p className="m-0 mt-3 text-danger-ink text-ui">{error}</p>}
@@ -208,7 +214,7 @@ function UpdatedPanel({
 }) {
   const to = ownerTo(l.a?.owner ?? null, useModules())
   const { e, a } = l
-  const others = e.about.filter((x) => x !== a).map((x) => x.owner?.name ?? x.name)
+  const others = e.about.filter((x) => x !== a).map((x) => called(x.name))
   const facts: [string, string | null][] = [
     ['From', version(a?.from)],
     ['To', version(a?.to)],
@@ -220,7 +226,7 @@ function UpdatedPanel({
   return (
     <SidePanel
       title={nameOf(l)}
-      face={<Face owner={a?.owner ?? null} icon={ArrowDownToLine} size={40} />}
+      face={<Face owner={faceOf(l)} icon={ArrowDownToLine} size={40} />}
       state={<Went e={e} />}
       onClose={onClose}
       onStep={onStep}

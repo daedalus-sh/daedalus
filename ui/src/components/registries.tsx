@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ImagesData, PackagesData } from '../lib/apps/registries'
 import { bytes, DASH, num } from '../lib/format'
@@ -25,12 +26,12 @@ function Answers({ on, children }: { on: boolean; children: ReactNode }) {
     </PageState>
   )
 }
-function Open({ url, module }: { url: string; module: string }) {
+function Open({ url, name, module }: { url: string; name: string; module: string }) {
   return (
     <>
       <Button asChild variant="outline" size="sm">
         <a href={url} target="_blank" rel="noreferrer">
-          Open ↗
+          Open {name} <ArrowUpRightIcon />
         </a>
       </Button>
       <ServiceSettingsButton ids={[module]} label="Settings" />
@@ -77,12 +78,12 @@ export function ImagesView({ d }: { d: ImagesData }) {
       <ServiceHead
         logo="/icon-zot.png"
         name="Zot"
-        version={d.version}
+        version={d.version?.replace(/^v/, '') ?? null}
         versionNote="from what it says of itself"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the commit it names')}
-        lede="Keeps every image built here, and a copy of the ones they start from"
-        actions={<Open url={d.url} module="registry" />}
+        lede="Keeps what is built here and what it starts from"
+        actions={<Open url={d.url} name="Zot" module="registry" />}
       />
       <StatStrip>
         <Stat label="Built here" value={num(d.repositories.length)} sub="apps" />
@@ -103,7 +104,11 @@ export function ImagesView({ d }: { d: ImagesData }) {
         <Section title="What takes the room" aside={bytes(d.storageBytes)}>
           <div>
             <BarList
-              items={kept.shown.map((r) => ({ ...r, display: bytes(r.value) }))}
+              items={kept.shown.map((r) => ({
+                ...r,
+                label: repo(r.label),
+                display: bytes(r.value),
+              }))}
               empty="Nothing is stored"
             />
             {kept.more}
@@ -111,7 +116,10 @@ export function ImagesView({ d }: { d: ImagesData }) {
         </Section>
         <Section title="Taken most" aside="Since it started">
           <div>
-            <BarList items={pulled.shown} empty="Nothing was taken yet" />
+            <BarList
+              items={pulled.shown.map((p) => ({ ...p, label: repo(p.label) }))}
+              empty="Nothing was taken yet"
+            />
             {pulled.more}
             <p className="explain m-0 mt-3 text-muted-foreground text-note">
               Every app asks for its image every two minutes, so these climb on a quiet day too.
@@ -143,8 +151,15 @@ export function ImagesView({ d }: { d: ImagesData }) {
   )
 }
 
+/** "cache/iris" holds the layers the next build of iris starts from. */
+const repo = (name: string): string =>
+  name.startsWith('cache/') ? `${name.slice(6)}, kept layers` : name
+
 function Names({ here, copies, failed }: { here: string[]; copies: string[]; failed: boolean }) {
-  const all = [...here.map((n) => [n, 'Built here']), ...copies.map((n) => [n, 'A copy'])]
+  const all = [
+    ...here.map((n) => [n, 'Built here'] as const),
+    ...copies.map((n) => [n, 'A copy'] as const),
+  ]
   const { shown, more } = useCut(all, 8)
   if (all.length === 0)
     return (
@@ -160,7 +175,7 @@ function Names({ here, copies, failed }: { here: string[]; copies: string[]; fai
             key={name}
             className="flex min-h-9 items-center justify-between gap-4 border-border border-b text-ui last:border-b-0"
           >
-            <span className="min-w-0 font-mono text-note [overflow-wrap:anywhere]">{name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{repo(name)}</span>
             <span className="flex-none text-muted-foreground">{what}</span>
           </li>
         ))}
@@ -200,8 +215,8 @@ export function PackagesView({ d }: { d: PackagesData }) {
         versionNote="from the version its image was built on"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the version its image was built on')}
-        lede="A copy of npm at home. Every build takes its packages from here"
-        actions={<Open url={d.url} module="verdaccio" />}
+        lede="A copy of npm at home, for every build"
+        actions={<Open url={d.url} name="Verdaccio" module="verdaccio" />}
       />
       <StatStrip>
         <Stat
@@ -213,9 +228,7 @@ export function PackagesView({ d }: { d: PackagesData }) {
           label="Versions kept"
           value={d.versions === null ? DASH : num(d.versions)}
           sub={
-            d.multiVersion === null
-              ? 'of those packages'
-              : `${num(d.multiVersion)} packages have several`
+            d.multiVersion === null ? 'of those packages' : `${num(d.multiVersion)} with several`
           }
         />
         <Stat

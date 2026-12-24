@@ -1,5 +1,6 @@
 import { GitCommitHorizontal, Hammer, Images as Pictures, Webhook, Wrench } from 'lucide-react'
 import type { BuilderData } from '../../lib/apps/replies'
+import { called } from '../../lib/called'
 import { bytes, num } from '../../lib/format'
 import { Face, Row } from '../home/rows'
 import { ImageRow } from '../image-row'
@@ -99,7 +100,7 @@ function Tools({ d }: { d: Builder }) {
       what={
         rows.length === 0
           ? 'Their versions are not published'
-          : rows.map((r) => r.container.replace(/^build-/, '')).join(', ')
+          : rows.map((r) => called(r.container)).join(', ')
       }
       state="They move with Daedalus itself"
     >

@@ -1,5 +1,5 @@
 import type { PageSpec } from '../lib/modules/manifest'
-import { useFolds } from './parts/host'
+import { PageStateSoon, useFolds } from './parts/host'
 import { BoardsSkeleton, ServiceHeadSkeleton } from './skeleton'
 
 /**
@@ -22,6 +22,7 @@ export function BoardsPlaceholder({ spec, tab }: { spec: PageSpec; tab: string }
   return (
     <>
       {t?.head !== false && !folds && <ServiceHeadSkeleton />}
+      <PageStateSoon />
       <BoardsSkeleton spans={t?.boardSpans ?? spec.boardSpans} />
     </>
   )

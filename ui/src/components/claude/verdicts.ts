@@ -53,7 +53,7 @@ export function versionVerdict(data: ClaudeData): Verdict {
   return behind === 0
     ? { label: 'current', tone: 'ok', note: 'Nothing has been published above this one.' }
     : {
-        label: behind === 1 ? '1 release behind' : `${String(behind)} releases behind`,
+        label: behind === 1 ? '1 behind' : `${String(behind)} behind`,
         tone: 'warn',
         note: '',
       }
@@ -79,7 +79,7 @@ export function shotterVerdict(gap: VersionGap): Verdict {
   return behind === 0
     ? { label: 'current', tone: 'ok', note: 'Nothing has been published above this one.' }
     : {
-        label: behind === 1 ? '1 release behind' : `${String(behind)} releases behind`,
+        label: behind === 1 ? '1 behind' : `${String(behind)} behind`,
         tone: 'warn',
         note: '',
       }

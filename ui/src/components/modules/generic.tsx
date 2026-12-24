@@ -1,4 +1,7 @@
+import { FilePenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { called } from '../../lib/called'
+import { cn } from '../../lib/cn'
 import type { UpdateNotes } from '../../lib/dashboard/update-rows'
 import { DASH } from '../../lib/format'
 import { pageLogs } from '../../lib/modules/page-logs'
@@ -7,6 +10,7 @@ import { errorText } from '../../lib/redact'
 import { fetchProbeHealth } from '../../server/modules'
 import { fetchUpdateNotes } from '../../server/updates'
 import { TWO } from '../figure'
+import { Face, Row } from '../home/rows'
 import { type Notes, NotesPanel } from '../image-row-parts'
 import { LogBoard } from '../logs'
 import { PageState, PartRows } from '../parts'
@@ -143,7 +147,12 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         </div>
         {s.setup.length > 0 && (
           <Section title="To set it up">
-            <ol className="m-0 flex flex-col gap-2 pl-5">
+            <ol
+              className={cn(
+                'm-0 flex flex-col gap-2 text-ui',
+                s.setup.length === 1 ? 'list-none p-0' : 'pl-5',
+              )}
+            >
               {s.setup.map((step) => (
                 <li key={step}>{step}</li>
               ))}
@@ -158,13 +167,17 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         if (data !== null && hasSource(data)) return <NotesPanel key={run} notes={n} hasNotes />
         return (
           <PartRows key={run} of="changed">
-            <li className="py-3 text-muted-foreground text-ui">
-              {n?.error != null
-                ? `What changed in ${run} could not be read: ${n.error}`
-                : n === null || n.loading
-                  ? `Reading what changed in ${run}`
-                  : `Nobody publishes what changes in ${run}`}
-            </li>
+            <Row
+              face={<Face icon={FilePenLine} />}
+              name={s.runs.length > 1 ? `What changed, ${called(run)}` : 'What changed'}
+              what={
+                n?.error != null
+                  ? `Could not be read: ${n.error}`
+                  : n === null || n.loading
+                    ? 'Reading'
+                    : 'Nobody publishes it'
+              }
+            />
           </PartRows>
         )
       })}

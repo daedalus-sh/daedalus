@@ -18,6 +18,17 @@ export {
   TableGroup,
 } from '../../../components/table'
 
+/** Tools are named in one word there: "AgeOfEmpires", "AppDb". */
+export const toolsOf = (server: string): string =>
+  server === 'AppDb'
+    ? 'Databases'
+    : server
+        .replace(/([a-z])([A-Z])(?=[a-z])/g, '$1 $2')
+        .replace(/ Of /g, ' of ')
+        .replace(/^Tick Tick$/, 'TickTick')
+        .replace(/^Whats App$/, 'WhatsApp')
+        .replace(/^Linked In$/, 'LinkedIn')
+
 /**
  * The latest release, paired with the PIN rather than with the running version.
  *

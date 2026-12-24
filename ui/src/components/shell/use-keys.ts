@@ -49,6 +49,12 @@ export function useKeys({
         return
       }
       if (key === 'escape') {
+        // A fold that was just opened closes first.
+        const fold = at.closest<HTMLDetailsElement>('main details[open]')
+        if (fold !== null) {
+          fold.open = false
+          return
+        }
         const up = s.open.up.at(-1)
         if (s.peek) s.unpeek()
         else if (up !== undefined) void router.navigate(up.to)

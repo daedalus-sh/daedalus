@@ -1,8 +1,10 @@
 import type { UpdatesData } from '../modules/system/data/updates'
+import { called } from './called'
 import type { ReleaseNote, VersionGap } from './dashboard/github'
 import { rowKey } from './dashboard/service-groups'
 import type { UpdateRow } from './dashboard/update-rows'
 import { ceremonyFor } from './image-ceremony'
+import { markOf } from './marks'
 
 // The versions of what runs, in words: what each is called, what is newer, what to read first.
 
@@ -44,8 +46,9 @@ function pinOf(row: UpdateRow, name: string, of: string | null, icon: string | n
     row,
     name,
     of,
-    icon,
-    from: short ? numberOf(from) : from,
+    icon: markOf(row.container) ?? icon,
+    // `19.0-alpine` is version 19.0: what follows the number is how it was built.
+    from: short ? numberOf(from) : from.replace(/^(\d[\d.]*)-.*$/, '$1'),
     to: same
       ? (row.freshness?.remoteVersion ?? 'a new build')
       : short
@@ -68,7 +71,9 @@ export function pinsOf(d: UpdatesData): Pin[] {
     const own = all.filter((r) => r.kind === 'container')
     const main = own.find((r) => r.container === g.id) ?? own[0]
     return all.map((r) =>
-      r === main ? pinOf(r, g.label, null, g.icon) : pinOf(r, r.container, g.label, g.icon),
+      r === main
+        ? pinOf(r, called(g.label), null, g.icon)
+        : pinOf(r, called(r.container), g.label, g.icon),
     )
   })
   const rank = (p: Pin) => (p.behind ? (p.held ? 1 : 0) : 2)

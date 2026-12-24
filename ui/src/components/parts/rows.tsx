@@ -5,6 +5,7 @@ import { dated } from '../../lib/home'
 import { type LogSource, logSearch } from '../../lib/log-source'
 import { Face, Row } from '../home/rows'
 import { IconTile } from '../icon-tile'
+import { OutIcon } from '../out-icon'
 import { PageAction, type PartGroup, PartRows } from './host'
 import { SidePanel } from './panel'
 
@@ -137,7 +138,7 @@ export function ChangesPart({
   const newest = gap?.releases.at(0)
   const what =
     behind === 0
-      ? 'What this version brought'
+      ? 'In this version'
       : gap === null
         ? `${String(behind)} ${behind === 1 ? 'change' : 'changes'} since this was built`
         : `${String(behind)} newer ${behind === 1 ? 'version' : 'versions'}`
@@ -171,9 +172,10 @@ export function LinksPart({ links }: { links: { label: string; href: string }[] 
               href={l.href}
               target="_blank"
               rel="noreferrer"
-              className="flex min-h-11 items-center font-medium text-foreground text-ui"
+              className="flex min-h-11 items-center gap-3 font-medium text-foreground text-ui hover:underline"
             >
-              {l.label} ↗
+              {l.label}
+              <OutIcon className="ml-auto" />
             </a>
           </li>
         ))}

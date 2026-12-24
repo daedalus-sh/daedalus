@@ -10,10 +10,13 @@ import {
 import { Level, THREE, TWO } from '../../../components/figure'
 import { Face, Row, Rows } from '../../../components/home/rows'
 import { LogBoard, type LogNeighbour } from '../../../components/logs'
+import { OutIcon } from '../../../components/out-icon'
 import { PageState } from '../../../components/parts'
 import { MONO } from '../../../components/tokens'
 import { Dot, Facts, Section } from '../../../components/viz'
+import { cn } from '../../../lib/cn'
 import { bytes, compact, DASH, num } from '../../../lib/format'
+import { dated } from '../../../lib/home'
 import type { NetworkData } from '../data'
 import { AskedNames, Movers } from './general-tables'
 import { House, useProxy, useVpn } from './house'
@@ -21,7 +24,7 @@ import { House, useProxy, useVpn } from './house'
 export type General = Extract<NetworkData, { tab: 'general' }>
 
 const OUT =
-  'font-medium text-muted-foreground no-underline hover:text-foreground hover:no-underline'
+  'relative font-medium text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground hover:no-underline'
 
 /** Under a thousandth of a second at home, single digits to the internet: decimals or nothing. */
 const rtt = (v: number | null) => (v === null ? DASH : `${num(v, v < 10 ? 1 : 0)} ms`)
@@ -62,7 +65,7 @@ export function GeneralView({ data }: { data: General }) {
             'Measured every hour'
           ) : (
             <a href={line.url} target="_blank" rel="noreferrer" className={OUT}>
-              Measured every hour in MySpeed ↗
+              Measured every hour in MySpeed <OutIcon />
             </a>
           )
         }
@@ -80,7 +83,7 @@ export function GeneralView({ data }: { data: General }) {
         aside={wire.linkMbps === null ? undefined : `It can carry ${mbps(wire.linkMbps)}`}
         className="mt-11"
       >
-        <p className="explain m-0 max-w-[72ch] text-muted-foreground text-note">
+        <p className="explain m-0 max-w-[72ch] text-pretty text-muted-foreground text-note">
           Everything the server sends and receives. Most of it stays at home: a film to the TV fills
           the cable and never leaves the house, so this can be more than the line carries.
         </p>
@@ -181,7 +184,7 @@ function TheRouter({ data }: { data: General }) {
       className="mt-11"
       aside={
         <a href={router.adminUrl} target="_blank" rel="noreferrer" className={OUT}>
-          Its own page ↗
+          Its own page <OutIcon />
         </a>
       }
     >
@@ -201,7 +204,7 @@ function TheRouter({ data }: { data: General }) {
               <Router className="size-4" aria-hidden="true" />
               {router.firmware === null
                 ? 'Its version is not known'
-                : `Version ${router.firmware}${router.built === null ? '' : `, of ${router.built}`}`}
+                : `Version ${router.firmware}${router.built === null ? '' : `, of ${dated(router.built.slice(0, 10))}`}`}
             </span>
           </div>
         </div>
@@ -235,7 +238,7 @@ function TheRouter({ data }: { data: General }) {
           ]}
         />
       </div>
-      <div className={`${TWO} mt-6`}>
+      <div className={cn(hops.length > 2 ? THREE : TWO, 'mt-11')}>
         {hops.map((h) => (
           <Level
             key={h.id}

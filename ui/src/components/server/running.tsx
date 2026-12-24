@@ -12,15 +12,17 @@ import {
   isRun,
   RUN_FILTERS,
   type RunFilter,
+  runFor,
   runName,
   runWhen,
   STATE,
 } from '../../lib/runs'
 import { Segmented } from '../controls'
-import { Find, More } from '../cut'
+import { Find, useCut } from '../cut'
 import { Face, NoRows } from '../home/rows'
 import { ServerPage, SidePanel } from '../parts'
 import { useNow } from '../poll'
+import { Soon } from '../skeleton'
 import { useModules } from '../tab-status'
 import {
   CELL_NAME,
@@ -48,7 +50,7 @@ const bad = (r: Run) => r.state === 'failed' || r.state === 'restarting'
 
 export function RunsLine() {
   const { value, failed } = useRuns()
-  if (value === null) return failed ? 'What runs could not be read now' : 'Reading what runs…'
+  if (value === null) return failed ? 'What runs could not be read now' : <Soon w={180} />
   const off = value.runs.filter(bad).length
   const on = value.runs.filter((r) => r.state === 'running' || r.state === 'working').length
   return (
@@ -64,11 +66,10 @@ export function Running() {
   const now = useNow(true) ?? Date.now()
   const [kind, setKind] = useState<RunFilter>('all')
   const [q, setQ] = useState('')
-  const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const runs = value?.runs ?? []
   const found = runs.filter((r) => isRun(r, kind) && finds(r, q)).sort(byNeed)
-  const list = all || q !== '' ? found : found.slice(0, MANY)
+  const { shown: list, more } = useCut(found, MANY, q !== '')
   const at = list.findIndex((r) => key(r) === open)
   const run = list[at]
   return (
@@ -121,7 +122,7 @@ export function Running() {
                   {runName(r)}
                 </button>
                 <span className={cn(CELL_QUIET, 'truncate max-rail:order-3 max-rail:col-span-2')}>
-                  {r.says}
+                  {runFor(r)}
                 </span>
                 <span className="text-right text-ui tabular-nums max-rail:hidden">
                   {runWhen(r, now)}
@@ -130,7 +131,7 @@ export function Running() {
               </li>
             ))}
           </ul>
-          <More shown={list.length} total={found.length} onAll={() => setAll(true)} />
+          {more}
         </>
       )}
       {run !== undefined && (
@@ -150,7 +151,7 @@ export function Running() {
 const key = (r: Run) => `${r.server} ${r.scope} ${r.id}`
 
 function Now({ r }: { r: Run }) {
-  const quiet = r.state === 'done' || r.state === 'idle' || r.state === 'off'
+  const quiet = !bad(r) && r.state !== 'working'
   return (
     <span
       className={cn('inline-flex items-center gap-2 text-ui', quiet && 'text-muted-foreground')}
@@ -218,7 +219,7 @@ function RunPanel({
         </>
       }
     >
-      <p className="m-0 text-body">{r.says}</p>
+      <p className="m-0 text-body">{runFor(r)}</p>
       {r.why !== null && <p className="m-0 text-body text-danger-ink">{r.why}</p>}
       <Facts
         list

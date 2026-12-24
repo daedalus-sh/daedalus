@@ -62,13 +62,15 @@ export function PageHead({
             mark === undefined ? 'col-span-full' : 'col-start-1 max-rail:col-span-full',
             place && 'max-rail:-mr-[100px]',
             'mt-2 flex min-w-0 max-w-[44rem] flex-wrap items-center gap-x-2 text-pretty text-state text-muted-foreground',
+            // A state in two lines has its dot at the first.
+            '[&_span>span:empty:first-child]:mt-[calc((1lh-0.5rem)/2)] [&_span>span:empty:first-child]:self-start',
           )}
         >
           {children}
           {everything && (
             <a
               href="#everything"
-              className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:no-underline [:root:not(:has(#everything_li))_&]:hidden"
+              className="relative inline-flex items-center gap-1 font-medium before:absolute before:-inset-x-2 before:-inset-y-2.5 text-muted-foreground hover:text-foreground hover:no-underline [:root:not(:has(#everything_li))_&]:hidden"
             >
               Parts and logs
               <ArrowDownIcon className="size-3.5" />

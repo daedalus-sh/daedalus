@@ -31,8 +31,8 @@ export function Tips() {
       shown = false
       setTip(null)
     }
-    const over = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || !(e.target instanceof Element)) return
+    const over = (e: PointerEvent, touch = false) => {
+      if ((e.pointerType !== 'mouse' && !touch) || !(e.target instanceof Element)) return
       if (lent?.el.contains(e.target)) {
         // A title inside what already says one speaks for itself.
         if (e.target.closest('[title]') === null || !lent.el.contains(e.target.closest('[title]')))
@@ -54,7 +54,16 @@ export function Tips() {
         now ? 0 : WAIT_MS,
       )
     }
-    const out = (e: PointerEvent) => e.relatedTarget === null && back()
+    const enter = (e: PointerEvent) => over(e)
+    const out = (e: PointerEvent) => e.pointerType === 'mouse' && e.relatedTarget === null && back()
+    // A finger has no hover: a press on a bar says it, and a second press lets go.
+    const down = (e: PointerEvent) => {
+      const was = shown ? lent?.el : undefined
+      back()
+      if (e.pointerType === 'mouse' || !(e.target instanceof Element)) return
+      const bar = e.target.closest('[data-tip-now]')
+      if (bar !== null && !(was?.contains(e.target) ?? false)) over(e, true)
+    }
     const slide = () => {
       back()
       slid = true
@@ -65,17 +74,17 @@ export function Tips() {
       over(e)
     }
     const on = { capture: true, passive: true }
-    document.addEventListener('pointerover', over)
+    document.addEventListener('pointerover', enter)
     document.addEventListener('pointerout', out)
-    document.addEventListener('pointerdown', back, on)
+    document.addEventListener('pointerdown', down, on)
     document.addEventListener('keydown', back, on)
     document.addEventListener('scroll', slide, on)
     document.addEventListener('pointermove', move, on)
     return () => {
       back()
-      document.removeEventListener('pointerover', over)
+      document.removeEventListener('pointerover', enter)
       document.removeEventListener('pointerout', out)
-      document.removeEventListener('pointerdown', back, on)
+      document.removeEventListener('pointerdown', down, on)
       document.removeEventListener('keydown', back, on)
       document.removeEventListener('scroll', slide, on)
       document.removeEventListener('pointermove', move, on)

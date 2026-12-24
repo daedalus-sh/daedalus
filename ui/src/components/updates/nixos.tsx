@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { NixosRelease } from '../../core/settings/types'
 import type { NixosFacts } from '../../host/contract/domains/site'
 import { num } from '../../lib/format'
 import { builtOn } from '../../lib/nixos'
 import { dateOf } from '../../lib/updates'
 import { fetchNixosRelease } from '../../server/updates'
+import { Soon } from '../skeleton'
 import { MONO } from '../tokens'
 import { Dot, Facts } from '../viz'
 import { Version } from './notes'
@@ -35,8 +36,8 @@ export function useNixosRelease(): NixosAnswer {
 }
 
 /** Until when this release gets fixes. */
-export function supportSays(a: NixosAnswer): { says: string; late: boolean } {
-  if (a.state === 'asking') return { says: 'Reading…', late: false }
+export function supportSays(a: NixosAnswer): { says: ReactNode; late: boolean } {
+  if (a.state === 'asking') return { says: <Soon />, late: false }
   const s = a.state === 'answered' ? a.release.support : null
   if (s === null) return { says: 'Not known now', late: false }
   if (s.state === 'ended') return { says: `No fixes since ${dateOf(s.eol)}`, late: true }
@@ -67,15 +68,19 @@ export function NixosAbout({ facts, answer }: { facts: NixosFacts; answer: Nixos
           {
             k: 'Newest release',
             v:
-              r === null
-                ? answer.state === 'asking'
-                  ? 'Reading…'
-                  : 'Not known now'
-                : latest === null
-                  ? 'Not known now'
-                  : newer === null
-                    ? 'This one'
-                    : `${newer.cycle} ${newer.codename}, out ${dateOf(newer.releaseDate)}${r.latestSupport == null ? '' : `, fixes until ${dateOf(r.latestSupport.eol)}`}`,
+              r === null ? (
+                answer.state === 'asking' ? (
+                  <Soon />
+                ) : (
+                  'Not known now'
+                )
+              ) : latest === null ? (
+                'Not known now'
+              ) : newer === null ? (
+                'This one'
+              ) : (
+                `${newer.cycle} ${newer.codename}, out ${dateOf(newer.releaseDate)}${r.latestSupport == null ? '' : `, fixes until ${dateOf(r.latestSupport.eol)}`}`
+              ),
           },
           { k: 'Kernel', v: facts.kernel },
           {
@@ -100,11 +105,15 @@ export function NixosAbout({ facts, answer }: { facts: NixosFacts; answer: Nixos
           {
             k: 'Newer changes',
             v:
-              r === null || r.channel.newer === null
-                ? 'Not known now'
-                : r.channel.newer === 0
-                  ? 'None'
-                  : `${num(r.channel.newer)}${r.channel.head === null ? '' : `, the last ${dateOf(r.channel.head.date)}`}`,
+              answer.state === 'asking' ? (
+                <Soon />
+              ) : r === null || r.channel.newer === null ? (
+                'Not known now'
+              ) : r.channel.newer === 0 ? (
+                'None'
+              ) : (
+                `${num(r.channel.newer)}${r.channel.head === null ? '' : `, the last ${dateOf(r.channel.head.date)}`}`
+              ),
           },
           ...(r === null
             ? []

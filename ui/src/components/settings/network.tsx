@@ -18,7 +18,7 @@ import { SiteList, SiteSwitch, SiteText, SiteUnwritten } from './site-fields'
 const gatewayError = (v: string) => (v.trim() === '' ? null : ipv4Error(v))
 
 /** `300s` in words; what is not seconds stays as it is written. */
-const every = (v: string) => (/^\d+s$/.test(v) ? duration(Number.parseInt(v, 10)) : v)
+const every = (v: string) => (/^\d+s?$/.test(v) ? duration(Number.parseInt(v, 10)) : v)
 
 export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteEdit }) {
   const n = settings.network

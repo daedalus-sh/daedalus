@@ -10,6 +10,7 @@ import { Changelog } from '../../../components/release-notes'
 import { useAddress } from '../../../components/server/addresses'
 import { compareOf, Open, ServiceHead, verdictOf } from '../../../components/service-head'
 import { BarList, Chip, Columns, Dot, Facts, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { bytes, ms, num } from '../../../lib/format'
 import { dated, whenOf } from '../../../lib/home'
 import type { NetworkData } from '../data'
@@ -21,7 +22,7 @@ type Intercept = Extract<NetworkData, { tab: 'intercept' }>
 type D = { d: Intercept }
 
 export function InterceptView({ data: d }: { data: Intercept }) {
-  const names = d.tenants.map((t) => t.name)
+  const names = d.tenants.map((t) => called(t.name))
   const hosts = useCut(d.hosts, 8)
   return (
     <>
@@ -142,7 +143,7 @@ function Who({ d }: D) {
             <Row
               key={t.name}
               face={<Face owner={who(t.name).owner} icon={Container} />}
-              name={t.name}
+              name={called(t.name)}
               what={
                 t.lastSeen === null ? (
                   'Asked for nothing since it started'
@@ -153,10 +154,10 @@ function Who({ d }: D) {
                 )
               }
               more={[
-                ...(t.note === '' ? [] : [t.note]),
+                ...(t.note === '' ? [] : [t.note.charAt(0).toUpperCase() + t.note.slice(1)]),
                 ...(t.avgMs === null ? [] : [`${ms(t.avgMs)} for an answer`]),
                 `${bytes(t.sent)} sent, ${bytes(t.received)} received`,
-              ].join(' · ')}
+              ].join(', ')}
               value={
                 <>
                   {!t.declared && <Chip tone="warn">Not in the site files</Chip>}
@@ -215,11 +216,16 @@ function Certificate({ d }: D) {
       <Facts
         list
         rows={[
-          { k: 'Name', v: d.ca?.subject ?? 'Not known' },
+          { k: 'Name', v: /CN=([^,]+)/.exec(d.ca?.subject ?? '')?.[1] ?? 'Not known' },
           { k: 'Ends', v: d.caExpires === null ? 'Not known' : dated(d.caExpires.slice(0, 10)) },
           {
             k: 'Fingerprint',
-            v: <span className="font-mono text-note">{d.ca?.fingerprint ?? 'Not known'}</span>,
+            v: (
+              // Breaks after a colon, never inside a pair.
+              <span className="font-mono text-note">
+                {d.ca?.fingerprint.replace(/:/g, ':\u200b') ?? 'Not known'}
+              </span>
+            ),
           },
         ]}
       />

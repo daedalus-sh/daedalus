@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { OutIcon } from '../../../components/out-icon'
 import { useNow } from '../../../components/poll'
 import { Dot, Section } from '../../../components/viz'
 import { DASH, duration, num } from '../../../lib/format'
@@ -19,7 +20,7 @@ export function Ended({ status, conclusion }: { status: string; conclusion: stri
 export function Out({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className="text-foreground hover:underline">
-      {children} ↗
+      {children} <OutIcon />
     </a>
   )
 }

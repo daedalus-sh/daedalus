@@ -1,6 +1,7 @@
 import { Daily, TWO } from '../../../components/figure'
 import { PageState } from '../../../components/parts'
 import { BarList, Dot, Facts, Section } from '../../../components/viz'
+import { cn } from '../../../lib/cn'
 import { num, pct } from '../../../lib/format'
 import type { ActionsData } from '../data'
 import { Lately, Tally } from './runs-tables'
@@ -108,4 +109,7 @@ export function RunsView({ d }: { d: Runs }) {
   )
 }
 
-const PAIR = 'grid grid-cols-2 gap-x-12 gap-y-4 @max-[52rem]/page:grid-cols-1'
+const PAIR = cn(
+  'grid grid-cols-2 gap-x-12 gap-y-4',
+  '@max-[52rem]/page:grid-cols-1 @max-[52rem]/page:[&>:first-child>:last-child]:border-b',
+)

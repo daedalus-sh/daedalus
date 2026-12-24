@@ -52,8 +52,8 @@ describe('versions', () => {
   it('puts what is ready first, then what is held, then the rest', () => {
     expect(pins.map((p) => [p.name, p.of, p.from, p.to, p.held])).toEqual([
       ['Immich', null, '3.4.3', '4.0.1', false],
-      ['immich-ml', 'Immich', '3.4.3', '4.0.1', false],
-      ['immich-db', 'Immich', '19', 'a new build', true],
+      ['Immich ml', 'Immich', '3.4.3', '4.0.1', false],
+      ['Immich db', 'Immich', '19', 'a new build', true],
       ['Alloy', null, '1.0.0', 'a new build', false],
     ])
   })

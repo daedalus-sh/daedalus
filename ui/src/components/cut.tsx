@@ -1,6 +1,8 @@
 import { Search } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { cn } from '../lib/cn'
+import { num } from '../lib/format'
+import { useEsc } from './esc'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -34,32 +36,38 @@ export function Find({
   )
 }
 
-/** The end of a list that is cut: how much of it this is, and the rest. */
-export function More({ shown, total, onAll }: { shown: number; total: number; onAll: () => void }) {
-  if (shown >= total) return null
+/** The end of a list that is cut: how much of it this is, and the way to the rest and back. */
+function More({ shown, total, onToggle }: { shown: number; total: number; onToggle: () => void }) {
   return (
     <p className="m-0 mt-2.5 flex items-center gap-3.5 text-note text-muted-foreground tabular-nums">
-      {`${String(shown)} of ${String(total)}`}
+      {shown < total ? `${num(shown)} of ${num(total)}` : `All ${num(total)}`}
       <Button
         type="button"
         variant="ghost"
         size="sm"
+        aria-expanded={shown >= total}
         className="-ml-2 text-foreground"
-        onClick={onAll}
+        onClick={onToggle}
       >
-        Show all
+        {shown < total ? 'Show all' : 'Show fewer'}
       </Button>
     </p>
   )
 }
 
 /** The first `n` of a list and the way to the rest. A list that is searched is whole. */
-export function useCut<T>(list: T[], n: number, whole = false): { shown: T[]; more: ReactNode } {
+export function useCut<T>(
+  list: readonly T[],
+  n: number,
+  whole = false,
+): { shown: readonly T[]; more: ReactNode } {
   const [all, setAll] = useState(false)
+  useEsc(all && !whole, () => setAll(false))
   // One or two more than fit are simply shown.
-  const shown = all || whole || list.length <= n + 2 ? list : list.slice(0, n)
+  if (whole || list.length <= n + 2) return { shown: list, more: null }
+  const shown = all ? list : list.slice(0, n)
   return {
     shown,
-    more: <More shown={shown.length} total={list.length} onAll={() => setAll(true)} />,
+    more: <More shown={shown.length} total={list.length} onToggle={() => setAll(!all)} />,
   }
 }

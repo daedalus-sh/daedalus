@@ -5,8 +5,10 @@ import { LogBoard } from '../../../components/logs'
 import { PageState } from '../../../components/parts'
 import { useAddress } from '../../../components/server/addresses'
 import { useBroke } from '../../../components/server/reads'
+import { RunsLine } from '../../../components/server/running'
 import { MONO } from '../../../components/tokens'
-import { BarList, Chip, Dot, Facts, Section } from '../../../components/viz'
+import { BarList, Chip, Facts, Section } from '../../../components/viz'
+import { called } from '../../../lib/called'
 import { bytes, DASH, duration, num, pct } from '../../../lib/format'
 import type { Tone } from '../../../lib/tone'
 import type { SystemData } from '../data'
@@ -26,8 +28,10 @@ function heat(c: number): Tone {
 function sensor(label: string): string {
   const core = /^coretemp \d+ temp(\d+)$/.exec(label)
   if (core !== null) return core[1] === '1' ? 'Processor' : `Processor, sensor ${core[1] ?? ''}`
-  const [chip = label] = label.split(' ')
-  return /^nct/.test(chip) ? 'Motherboard' : chip === 'nvme' ? 'SSD' : label
+  const [chip = label, ...rest] = label.split(' ')
+  const at = /(\d+)$/.exec(rest.join(' '))?.[1]
+  if (/^nct/.test(chip)) return at === undefined ? 'Motherboard' : `Motherboard, sensor ${at}`
+  return chip === 'nvme' ? 'SSD' : label
 }
 
 export function HostView({ d }: { d: Host }) {
@@ -38,14 +42,7 @@ export function HostView({ d }: { d: Host }) {
   return (
     <>
       <PageState>
-        <span className="inline-flex items-center gap-2">
-          <Dot state={failed || d.containers.down.length > 0 ? 'bad' : 'ok'} />
-          {`${num(d.containers.total)} running, ${
-            failed
-              ? `${num(Math.max(d.failedUnitsList.length, d.failedUnits ?? 0))} failed`
-              : 'none failed'
-          }`}
-        </span>
+        <RunsLine />
       </PageState>
       <div className="flex flex-col gap-11">
         {(failed || d.containers.down.length > 0) && <Failed d={d} />}
@@ -74,7 +71,7 @@ export function HostView({ d }: { d: Host }) {
               title="In and out, 24 hours"
               values={of(day?.network)}
               hours={24}
-              show={(v) => `${num(v, v < 10 ? 1 : 0)} Mbit/s`}
+              show={(v) => `${num(v, v < 10 ? 1 : 0)} Mbps`}
             />
           </Section>
         </div>
@@ -172,8 +169,8 @@ function Failed({ d }: { d: Host }) {
           <Row
             key={u.unit}
             face={<Face owner={null} icon={CircleX} />}
-            name={u.description ?? u.unit}
-            what={u.unit}
+            name={called(u.unit.replace(/\.service$/, ''))}
+            what={u.description ?? u.unit}
             value={<Chip tone="bad">{u.subState === 'failed' ? 'Failed' : u.subState}</Chip>}
           />
         ))}
@@ -209,7 +206,14 @@ function Daedalus({ c }: { c: Host['controller'] }) {
       <Facts
         list
         rows={[
-          { k: 'Version', v: <span className={MONO}>{c.version}</span> },
+          {
+            k: 'Version',
+            v: (
+              <span className={MONO} title={c.version}>
+                {c.version.split('+')[0]}
+              </span>
+            ),
+          },
           { k: 'On for', v: duration(c.uptimeSecs) },
           {
             k: 'Claude',

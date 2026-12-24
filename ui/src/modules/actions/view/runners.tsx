@@ -111,7 +111,7 @@ function Computers({ d }: { d: Runners }) {
                   ? osWord(m.os)
                   : [
                       osWord(m.os),
-                      t.parallel === 1 ? 'one job at a time' : `${num(t.parallel)} jobs at a time`,
+                      t.parallel === 1 ? 'one at a time' : `${num(t.parallel)} at a time`,
                       t.report?.user == null ? null : `as ${t.report.user}`,
                       t.report?.version == null
                         ? null
@@ -220,7 +220,7 @@ function HowToAsk({ d }: { d: Runners }) {
             <>
               <span className={cn(MONO, 'block')}>{m.labels.join(', ')}</span>
               <span className="block text-muted-foreground text-note">
-                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion}`}`}
+                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion.split('+')[0] ?? ''}`}`}
               </span>
             </>
           ),
@@ -256,7 +256,7 @@ function Known({ d }: { d: Runners }) {
         </p>
       )}
       <details className="mt-2 text-ui">
-        <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground hover:text-foreground">
+        <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground max-rail:min-h-11 hover:text-foreground">
           {`${num(d.registered.length)} projects asked`}
         </summary>
         <Facts list rows={d.registered.map((r) => ({ k: r.repo, v: accessWord(r.access) }))} />

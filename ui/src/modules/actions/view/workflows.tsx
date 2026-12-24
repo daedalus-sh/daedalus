@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Ago } from '../../../components/ago'
 import { Find, useCut } from '../../../components/cut'
 import { THREE } from '../../../components/figure'
+import { OutIcon } from '../../../components/out-icon'
 import { PageState, SidePanel } from '../../../components/parts'
 import {
   CELL_QUIET,
@@ -29,8 +30,8 @@ type Repo = Workflows['repos'][number]
 type Workflow = Repo['workflows'][number] & { repo: string }
 
 const WF_GRID = cn(
-  'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1.3fr)_minmax(0,9rem)_minmax(0,1.4fr)_minmax(0,1fr)_7.5rem_6rem]',
+  'grid items-center gap-x-6 @max-[60rem]/table:gap-x-4',
+  'grid-cols-[minmax(0,1.4fr)_minmax(0,6.75rem)_minmax(0,1.6fr)_minmax(0,1.2fr)_5.75rem_5.5rem]',
   '@max-[46rem]/table:grid-cols-[minmax(0,1fr)_auto] @max-[46rem]/table:gap-y-0.5',
 )
 const WIDE = '@max-[46rem]/table:hidden'
@@ -44,8 +45,10 @@ const asks = (w: Workflow): string => {
   const named = [...new Set(labels.map((l) => systemOf(l) ?? l))]
   return named.length === 0 ? DASH : named.join(', ')
 }
+const inWords = (l: string[]): string =>
+  l.map((s, i) => (i === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1))).join(', ')
 const starts = (w: Workflow): string =>
-  w.triggers.length === 0 ? DASH : w.triggers.map(startedBy).join(', ')
+  w.triggers.length === 0 ? DASH : inWords(w.triggers.map(startedBy))
 
 const seen = (r: Repo) => r.access.files === 'app' || r.access.files === 'public'
 
@@ -108,7 +111,7 @@ export function WorkflowsView({ d }: { d: Workflows }) {
                     onClick={() => setOpen(open === w.id ? null : w.id)}
                     className={cn(
                       TABLE_LINK,
-                      'min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-semibold text-foreground',
+                      'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-foreground',
                     )}
                   >
                     {w.name}
@@ -116,8 +119,8 @@ export function WorkflowsView({ d }: { d: Workflows }) {
                   <span className={cn(CELL_QUIET, 'truncate @max-[46rem]/table:order-3')}>
                     {w.repo}
                   </span>
-                  <span className={cn(CELL_QUIET, 'truncate', WIDE)}>{starts(w)}</span>
-                  <span className={cn(CELL_QUIET, 'truncate', WIDE)}>{asks(w)}</span>
+                  <span className={cn(CELL_QUIET, WIDE)}>{starts(w)}</span>
+                  <span className={cn(CELL_QUIET, WIDE)}>{asks(w)}</span>
                   <span className="@max-[46rem]/table:order-2 @max-[46rem]/table:text-right">
                     <Last w={w} />
                   </span>
@@ -220,13 +223,13 @@ function Panel({
           {w.lastRun !== null && (
             <Button asChild>
               <a href={w.lastRun.url} target="_blank" rel="noreferrer">
-                Open the last run ↗
+                Open the last run <OutIcon />
               </a>
             </Button>
           )}
           <Button asChild variant="outline">
             <a href={w.url} target="_blank" rel="noreferrer">
-              Open the file ↗
+              Open the file <OutIcon />
             </a>
           </Button>
         </>

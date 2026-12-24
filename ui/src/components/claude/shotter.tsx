@@ -34,7 +34,7 @@ function wrong(c: ShotCounts): string | null {
     x === 0 ? [] : [`${num(x)} ${x === 1 ? one : many}`]
   const parts = [
     ...n(c.consoleError + c.pageError, 'error', 'errors'),
-    ...n(c.requestFailed, 'request got no answer', 'requests got no answer'),
+    ...n(c.requestFailed, 'unanswered', 'unanswered'),
     ...n(c.http5xx, 'answer 5xx', 'answers 5xx'),
     ...n(c.http4xx, 'answer 4xx', 'answers 4xx'),
   ]
@@ -68,7 +68,7 @@ export function ShotterView({ data }: { data: ShotterTab }) {
           ...compareOf(gap, 'the version in the image'),
           { k: 'Built on', v: 'playwright:noble', note: 'from Microsoft, with the browser inside' },
         ]}
-        lede="A browser without a screen. It looks at a page after a change"
+        lede="Looks at a page after a change"
       />
       <StatStrip>
         <Stat label="Runs" value={num(sh.totalRuns)} sub="since it is here" />
@@ -100,7 +100,7 @@ export function ShotterView({ data }: { data: ShotterTab }) {
       />
       <LogBoard
         source={{ unit: 'shotter-image.service' }}
-        title="Its build wrote"
+        title="What its build wrote"
         foot={
           <p className="explain">
             Quiet unless the browser moved. A run does not write here: each keeps its own log beside
@@ -133,6 +133,8 @@ function Latest({ latest }: { latest: ShotterTab['shotter']['latest'] }) {
                 href={shotUrl(latest.id, f)}
                 target="_blank"
                 rel="noreferrer"
+                title="Open the picture"
+                aria-label={`${nameOf(latest.id)}, ${f}`}
                 className="flex-none"
               >
                 <img
@@ -147,7 +149,7 @@ function Latest({ latest }: { latest: ShotterTab['shotter']['latest'] }) {
         )}
         {latest.log.length > 0 && (
           <pre className="m-0 max-h-44 overflow-auto rounded-[10px] bg-raised px-3.5 py-2.5 font-mono text-note text-muted-foreground whitespace-pre-wrap">
-            {latest.log.join('\n')}
+            {latest.log.map((l) => l.replace(/^\[\d{4}-\d\d-\d\dT[\d:.]+Z\] /, '')).join('\n')}
           </pre>
         )}
         <p className="explain">
