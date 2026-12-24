@@ -12,7 +12,11 @@ export function CancelBuildButton({ app, id }: { app: string; id: string }) {
   const { run, busy, error } = useAction()
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
-      {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="max-w-[28rem] text-right text-danger-ink">
+          {error}
+        </span>
+      )}
       <SureButton
         label="Stop"
         working="Stopping…"
@@ -39,7 +43,11 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={run}>
         {busy ? 'Sending…' : 'Tell GitHub again'}
       </Button>
-      {error !== null && <span className="text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="text-danger-ink">
+          {error}
+        </span>
+      )}
     </span>
   )
 }

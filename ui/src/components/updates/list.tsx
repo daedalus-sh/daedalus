@@ -18,6 +18,7 @@ export function UpdateRow({
   tickable = true,
   onTick,
   onOpen,
+  refused = null,
   to,
 }: {
   name: string
@@ -32,6 +33,8 @@ export function UpdateRow({
   tickable?: boolean
   onTick?: () => void
   onOpen?: () => void
+  /** Why the tick did not stay. */
+  refused?: string | null
   /** It is updated on a page of its own. */
   to?: NavigateOptions
 }) {
@@ -61,7 +64,7 @@ export function UpdateRow({
     'flex min-h-[50px] min-w-0 flex-1 cursor-pointer items-center gap-[11px] rounded-[10px] border-0 bg-transparent px-2.5 py-1.5 text-left no-underline outline-none hover:bg-raised hover:no-underline focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-lifted @max-[52rem]/page:aria-[current]:bg-transparent',
   )
   return (
-    <li className="flex items-center gap-2">
+    <li className="flex flex-wrap items-center gap-2">
       {onTick === undefined ? (
         <span className="w-[18px] flex-none" />
       ) : (
@@ -93,6 +96,11 @@ export function UpdateRow({
           {inner}
           <ChevronRight aria-hidden="true" className="size-4 flex-none text-faint" />
         </Link>
+      )}
+      {refused !== null && (
+        <p role="alert" className="m-0 w-full pb-2 pl-9 text-danger-ink text-note">
+          {refused}
+        </p>
       )}
     </li>
   )

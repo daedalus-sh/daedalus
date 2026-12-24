@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShown } from '../../lib/shown'
 import {
   Select,
@@ -78,6 +78,14 @@ export function Picker({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [value, pick] = useShown(saved, busy, failed)
+  // It cannot be opened while its save runs, which drops the keyboard: it gets it back after.
+  const trigger = useRef<HTMLButtonElement>(null)
+  const picked = useRef(false)
+  useEffect(() => {
+    if (busy || !picked.current) return
+    picked.current = false
+    if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true })
+  }, [busy])
   const groups = grouped(options)
   const chosen = groups.flatMap((g) => g.options).find((o) => o.value === value)
   const shown =
@@ -94,11 +102,18 @@ export function Picker({
       disabled={disabled}
       onValueChange={(v) => {
         if (v === value) return
+        picked.current = true
         pick(v)
         onChange(v)
       }}
     >
-      <SelectTrigger id={id} look={look} aria-label={aria['aria-label']} className={className}>
+      <SelectTrigger
+        ref={trigger}
+        id={id}
+        look={look}
+        aria-label={aria['aria-label']}
+        className={className}
+      >
         <SelectValue placeholder={placeholder}>
           {value === '' ? undefined : <span className={itemClass}>{chosen?.label ?? value}</span>}
         </SelectValue>

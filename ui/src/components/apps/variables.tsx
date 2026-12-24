@@ -103,7 +103,7 @@ export function Variables({
     <TabSection
       first
       title="Plain values"
-      note="Anyone who can read the configuration can read these. A change takes effect at the next Apply."
+      note="Anyone who can read the configuration can read these. A change waits for Apply."
       aside={
         <>
           {!readOnly && (

@@ -38,6 +38,8 @@ import { UpdatesLine } from './state'
 // as one change, and go back together when one of them does not come up.
 
 const DAEDALUS = 'daedalus'
+/** All the ticked ones, for a no to the bar. */
+const ALL = '*'
 const andAll = (names: readonly string[]) =>
   names.length < 2
     ? (names[0] ?? 'It')
@@ -54,6 +56,8 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   const [tags, setTags] = useState<Record<string, string>>({})
   // What this browser asked for, so its end is told here and an old one is not.
   const [asked, setAsked] = useState<QueueItem[] | null>(null)
+  // Pressed in the bar of the ticked ones, so a no is said there.
+  const [together, setTogether] = useState(false)
 
   const poll = usePolledStatus({
     initial: d.status,
@@ -94,9 +98,10 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     }
   }
   const isTicked = (x: Pin) => queue.some((q) => q.container === x.row.container)
-  // It is shown at once; when the server says no, it is as it was, and the reason is told.
-  const [refused, setRefused] = useState<string | null>(null)
+  // It is shown at once; when the server says no, it is as it was, and the reason is told there.
+  const [refused, setRefused] = useState<{ of: string; says: string } | null>(null)
   const ask = (
+    of: string,
     change: (q: QueueItem[]) => QueueItem[],
     back: (q: QueueItem[]) => QueueItem[],
     answer: Promise<unknown>,
@@ -105,7 +110,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     setRefused(null)
     answer.catch((e: unknown) => {
       setQueue(back)
-      setRefused(errorText(e))
+      setRefused({ of, says: errorText(e) })
     })
   }
   /** One as it stood, whatever was ticked since. */
@@ -114,11 +119,12 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     return (q: QueueItem[]) => (was === undefined ? withoutItem(q, container) : withItem(q, was))
   }
   const put = (it: QueueItem) =>
-    ask((q) => withItem(q, it), asWas(it.container), queueUpdateFn({ data: it }))
+    ask(it.container, (q) => withItem(q, it), asWas(it.container), queueUpdateFn({ data: it }))
   const tick = (x: Pin) => {
     const { container } = x.row
     if (!isTicked(x)) return put(item(x))
     ask(
+      container,
       (q) => withoutItem(q, container),
       asWas(container),
       unqueueUpdateFn({ data: { container } }),
@@ -129,7 +135,9 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     if (isTicked(x)) put(item(x, tag))
   }
 
-  const run = (reviewed: QueueItem[]) => {
+  const run = (reviewed: QueueItem[], bar: boolean) => {
+    setTogether(bar)
+    setRefused(null)
     setAsked(reviewed)
     window.scrollTo({ top: 0 })
     poll.start(async () => {
@@ -150,6 +158,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       ticked={isTicked(x)}
       {...(x.held ? {} : { onTick: () => tick(x) })}
       tickable={!poll.running}
+      refused={refused?.of === x.row.container ? refused.says : null}
       onOpen={() => {
         setPicked(picked === x.key ? null : x.key)
         setAsked(null)
@@ -168,11 +177,6 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       <MadeOf of="updates" />
       <div className="grid grid-cols-[288px_minmax(0,1fr)] gap-x-14 @max-[52rem]/page:grid-cols-1">
         <div className={cn('flex flex-col gap-6 self-start', open && '@max-[52rem]/page:hidden')}>
-          {refused !== null && (
-            <p role="alert" className="m-0 text-danger-ink text-note">
-              {refused}
-            </p>
-          )}
           {none && (
             <p className="m-0 text-body text-muted-foreground">
               Everything runs its newest version.
@@ -238,9 +242,13 @@ export function ReadyView({ d }: { d: UpdatesData }) {
                 chosen={tags[p.key] ?? null}
                 onChoose={(t) => choose(p, t)}
                 busy={poll.running}
-                refusal={poll.refusal}
+                refusal={
+                  asked?.some((q) => q.container === p.row.container) === true && !together
+                    ? poll.refusal
+                    : null
+                }
                 quiet={queue.length > 0}
-                onUpdate={(toTag, typed) => run([{ ...item(p, toTag), typed }])}
+                onUpdate={(toTag, typed) => run([{ ...item(p, toTag), typed }], false)}
                 onBack={() => setPicked(null)}
               />
             )
@@ -254,12 +262,14 @@ export function ReadyView({ d }: { d: UpdatesData }) {
           busy={poll.running}
           onClear={() =>
             ask(
+              ALL,
               () => [],
               () => queue,
               clearUpdateQueueFn({ data: { completed: queue } }),
             )
           }
-          onRun={run}
+          refusal={refused?.of === ALL ? refused.says : together ? poll.refusal : null}
+          onRun={(q) => run(q, true)}
         />
       )}
     </>

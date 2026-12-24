@@ -1,8 +1,9 @@
 import { type NavigateOptions, useRouter } from '@tanstack/react-router'
-import { useCallback, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { client } from '../lib/client'
 import { leaveBehind } from '../lib/gone'
 import { isRecord } from '../lib/is-record'
+import { keepPlace } from '../lib/keep-place'
 import { goFresh } from '../lib/known'
 import { errorText } from '../lib/redact'
 
@@ -44,11 +45,21 @@ export function useAction() {
   const [busy, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // A button that cannot be pressed while it works drops the keyboard: it gets it back after.
+  const back = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (busy) return
+    back.current?.()
+    back.current = null
+  }, [busy])
+  // The button may go with the answer, and this with it.
+  useEffect(() => () => back.current?.(), [])
 
   const run = useCallback(
     <T>(fn: () => Promise<T>, opts: ActionOptions<T> = {}) => {
       setError(null)
       setNotice(null)
+      back.current = keepPlace(document.activeElement)
       start(async () => {
         try {
           const out = await fn()

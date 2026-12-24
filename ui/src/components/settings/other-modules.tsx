@@ -74,7 +74,13 @@ function Other({ m }: { m: ModuleSwitch }) {
       name={name}
       what={at}
       {...(error !== null
-        ? { more: error }
+        ? {
+            more: (
+              <span role="alert" className="text-danger-ink">
+                {error}
+              </span>
+            ),
+          }
         : m.desired !== m.running
           ? { more: m.desired ? 'On after Apply' : 'Off after Apply' }
           : {})}

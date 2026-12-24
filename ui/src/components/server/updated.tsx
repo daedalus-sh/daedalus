@@ -190,7 +190,14 @@ export function Updated() {
               {busy ? 'Reading…' : 'Show earlier'}
             </Button>
           )}
-          {error !== null && <p className="m-0 mt-3 text-danger-ink text-ui">{error}</p>}
+          {older !== null && next === null && (
+            <p className="m-0 mt-5 text-muted-foreground text-ui">Nothing earlier is kept.</p>
+          )}
+          {error !== null && (
+            <p role="alert" className="m-0 mt-3 text-danger-ink text-ui">
+              {error}
+            </p>
+          )}
         </>
       )}
       {at !== undefined && (

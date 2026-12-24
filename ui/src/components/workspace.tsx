@@ -25,8 +25,8 @@ export function CloneButton({ repo, cloned }: { repo: string; cloned: boolean })
   return (
     <span className="inline-flex items-center gap-2">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-note text-danger-ink" title={answer.detail || undefined}>
-          {answer.outcome === 'refused' ? answer.detail : 'failed'}
+        <span role="alert" className="text-note text-danger-ink">
+          {answer.detail || 'It did not work.'}
         </span>
       )}
       <Button

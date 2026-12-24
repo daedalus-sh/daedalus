@@ -83,7 +83,11 @@ function Days({ first }: { first: Activity }) {
           <Button type="button" variant="outline" disabled={busy} onClick={earlier}>
             {busy ? 'Reading…' : 'Show earlier'}
           </Button>
-          {error !== null && <span className="text-danger-ink text-ui">{error}</span>}
+          {error !== null && (
+            <span role="alert" className="text-danger-ink text-ui">
+              {error}
+            </span>
+          )}
         </div>
       )}
     </div>

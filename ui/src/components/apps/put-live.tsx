@@ -71,7 +71,11 @@ export function PutLive({ app, deploys }: { app: AppRecord; deploys: readonly De
       aside={
         held ? (
           <>
-            {error !== null && at === null && <span className="text-danger-ink">{error}</span>}
+            {error !== null && at === null && (
+              <span role="alert" className="text-danger-ink">
+                {error}
+              </span>
+            )}
             <Button
               type="button"
               size="sm"

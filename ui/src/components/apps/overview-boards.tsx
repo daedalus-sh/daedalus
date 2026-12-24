@@ -211,9 +211,12 @@ function RedeployButton({ name }: { name: string }) {
 
   return (
     <span className="inline-flex items-center gap-2.5 text-note">
-      {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-danger-ink" title={answer.detail || undefined}>
-          {answer.outcome === 'refused' ? answer.detail : 'It did not work'}
+      {answer !== null && (
+        <span
+          role={answer.outcome === 'done' ? 'status' : 'alert'}
+          className={answer.outcome === 'done' ? 'text-muted-foreground' : 'text-danger-ink'}
+        >
+          {answer.outcome === 'done' ? 'Looked just now' : answer.detail || 'It did not work.'}
         </span>
       )}
       <Button

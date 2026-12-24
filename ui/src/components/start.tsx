@@ -36,6 +36,15 @@ async function soon(router: Router) {
   ])
 }
 
+/** An address that has moved leads on before its page is drawn, and that page is read then. */
+async function arrive(router: Router) {
+  for (let turn = 0; turn < 4; turn++) {
+    await router.load()
+    const root = router.state.matches[0]
+    if (root?.loaderData || root?.error) return
+  }
+}
+
 /** Its frame was drawn without the server (routes/__root.tsx). */
 const isBare = (router: Router): boolean =>
   (router.state.matches[0]?.loaderData as { bare?: boolean } | undefined)?.bare === true
@@ -76,7 +85,7 @@ export function Start() {
     let live = true
     const { returns } = linkNow()
     const next = getRouter()
-    void next.load().then(async () => {
+    void arrive(next).then(async () => {
       await soon(next)
       if (!live) return
       const root = next.state.matches[0]

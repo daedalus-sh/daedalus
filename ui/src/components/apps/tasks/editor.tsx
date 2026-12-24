@@ -265,7 +265,7 @@ export function TaskEditor({
             Cancel
           </Button>
           <span className="text-note text-muted-foreground">
-            Saved here now. It runs from the next Apply.
+            Saved here now. It runs after Apply.
           </span>
           {error !== null && (
             <span role="alert" className="basis-full text-danger-ink text-ui">

@@ -83,7 +83,7 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
         // The sentence that keeps this tab honest. Everything below is a
         // registry row; the timer is generated from site/apps.json, which only
         // an Apply writes.
-        note={<>A change here takes effect at the next Apply.</>}
+        note={'A change here waits for Apply.'}
         aside={
           !readOnly && editor === null && tasks.length > 0 ? (
             <Button

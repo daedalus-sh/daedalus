@@ -37,7 +37,7 @@ type Search = { tab?: ServiceTab }
 
 export const Route = createFileRoute('/services/$id')({
   validateSearch: (s: Record<string, unknown>): Search =>
-    isServiceTab(s.tab) && s.tab !== 'overview' ? { tab: s.tab } : {},
+    isServiceTab(s.tab) && s.tab !== 'overview' ? { tab: s.tab } : { tab: undefined },
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'overview' }),
   loader: async ({ params, deps, parentMatchPromise }) => {
     const { loaderData } = await parentMatchPromise

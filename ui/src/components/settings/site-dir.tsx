@@ -177,7 +177,9 @@ export function Saving({
             name="Save each change to Git"
             note={
               error !== null ? (
-                <span className={ERROR_NOTE}>{error}</span>
+                <span role="alert" className={ERROR_NOTE}>
+                  {error}
+                </span>
               ) : commit ? (
                 'Every change is a commit of its own, sent to GitHub, so you can always go back.'
               ) : (

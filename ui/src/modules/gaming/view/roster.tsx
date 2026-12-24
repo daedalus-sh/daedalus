@@ -29,11 +29,11 @@ type Row = Extract<GamingData, { tab: 'minecraft' }>['roster'][number]
    Last joined and the skin step away first; op and the action never do. */
 const GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1.6fr)_8rem_7rem_3rem_5rem]',
-  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_3rem_5rem]',
+  'grid-cols-[minmax(0,1.6fr)_8rem_7rem_3rem_6rem]',
+  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_2.5rem_5.5rem] @max-[44rem]/table:gap-x-3',
 )
 const HIDE_NARROW = '@max-[44rem]/table:hidden'
-const HEAD = 'size-8 rounded-md [image-rendering:pixelated]'
+const HEAD = 'size-8 flex-none rounded-md [image-rendering:pixelated]'
 const HEAD_BLANK = cn(
   HEAD,
   'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
@@ -106,7 +106,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             <span className={cn(CELL_NAME, removing && 'line-through')}>{r.name}</span>
             {r.state === 'adding' && <Chip tone="info">Joins after Apply</Chip>}
             {removing && <Chip tone="warn">Leaves after Apply</Chip>}
-            {r.opPending && (
+            {r.opPending && !removing && (
               <Chip tone="info">
                 {r.op ? 'Runs it after Apply' : 'No longer runs it after Apply'}
               </Chip>
@@ -179,7 +179,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             disabled={busy}
             onClick={() => run(() => removePlayerFn({ data: { id: 'minecraft', uuid: r.uuid } }))}
           >
-            Remove
+            {busy ? 'Removing…' : 'Remove'}
           </Button>
         )}
       </span>
