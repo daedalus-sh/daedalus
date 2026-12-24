@@ -29,11 +29,15 @@ function tell(next: Own): Own {
   return next
 }
 
+/** A Mac's name on the network is its own one, spelled for a machine. */
+const called = (hostname: string, os: string) =>
+  os === 'macos' ? hostname.replace(/\.(local|lan|home)$/i, '').replaceAll('-', ' ') : hostname
+
 export function tellComputer(c: ThisComputer): Own {
   const s = c.dashboard?.status
   return tell({
     id: s?.settings.node ?? own?.id ?? null,
-    name: s?.hostname ?? own?.name ?? 'This computer',
+    name: (s && called(s.hostname, c.platform)) ?? own?.name ?? 'This computer',
     os: c.platform,
     // A service that does not answer says nothing of whom it belongs to.
     joined: c.dashboard === null ? (own?.joined ?? true) : isJoined(c) || c.device !== null,
@@ -61,6 +65,9 @@ export async function readOwn(): Promise<Own | null> {
 }
 
 export const ownNow = (): Own | null => own
+
+/** The app of a computer whose server did not let it in: this device's page is all there is. */
+export const isAlone = (o: Own | null): boolean => client.computer !== null && o?.letIn === false
 
 export const useOwn = (): Own | null =>
   useSyncExternalStore(

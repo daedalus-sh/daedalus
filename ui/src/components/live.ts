@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLink } from '../lib/client/link'
 import { usePoll } from './poll'
+import { useWait } from './together'
 
 /** `value` is the last answer, null before the first; `failed` says the newest read did not work. */
 export type Live<T> = { value: T | null; failed: boolean }
@@ -62,6 +63,8 @@ export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
       void ask(back)
     }, [returns])
     usePoll(() => ask(false), ms, true)
-    return useSyncExternalStore(subscribe, now, now)
+    const last = useSyncExternalStore(subscribe, now, now)
+    useWait(last.value === null && !last.failed)
+    return last
   }
 }

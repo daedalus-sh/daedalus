@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Check, Copy, EyeOff, ListFilter, Search } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { cn } from '../../lib/cn'
+import { copyText } from '../../lib/copy-text'
 import { num } from '../../lib/format'
 import { ownerTo } from '../../lib/home'
 import { fieldsOf, LEVELS } from '../../lib/log-format'
@@ -314,7 +315,7 @@ function useCopied(text: string): [boolean, () => void] {
   return [
     done === text,
     () =>
-      void navigator.clipboard.writeText(text).then(
+      void copyText(text).then(
         () => set(text),
         () => set(null),
       ),

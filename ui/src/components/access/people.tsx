@@ -3,16 +3,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { type Person, people, post, type Role, type Session } from '../../lib/browser-sign-in'
 import { cn } from '../../lib/cn'
 import { DAY, LocalTime } from '../ago'
+import { SidePanel } from '../parts/panel'
 import { Letter, SettingRow, TextField } from '../settings/parts'
 import { ERROR_NOTE, NOTE_SHOWN } from '../settings/shared'
-import {
-  AskDialog,
-  DialogCancel,
-  DialogFoot,
-  PanelFacts,
-  PanelPart,
-  SidePanel,
-} from '../settings/side-panel'
+import { AskDialog, DialogCancel, DialogFoot, PanelFacts, PanelPart } from '../settings/side-panel'
 import { Bar } from '../skeleton'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Button } from '../ui/button'
@@ -161,10 +155,10 @@ function PersonPanel({
       over="Person"
       face={<Letter name={p.username} size={48} />}
       title={p.username}
-      detail={p.disabled ? 'May not sign in' : roleOf(p.role).label}
+      state={p.disabled ? 'May not sign in' : roleOf(p.role).label}
       onClose={onClose}
       onStep={onStep}
-      foot={
+      actions={
         <>
           {p.pocketId === null ? (
             <Button variant="outline" disabled={busy} onClick={() => setLinking(true)}>

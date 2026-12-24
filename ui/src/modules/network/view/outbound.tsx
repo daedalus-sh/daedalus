@@ -10,7 +10,7 @@ import { LinkRow, ServiceHead } from '../../../components/service-head'
 import { EMPTY } from '../../../components/tokens'
 import { Days, Dot, Facts, Section } from '../../../components/viz'
 import { called } from '../../../lib/called'
-import { DASH, num, pct } from '../../../lib/format'
+import { DASH, flagOf, num, pct } from '../../../lib/format'
 import { dated, dayOf } from '../../../lib/home'
 import type { NetworkData } from '../data'
 import feeds from '../feeds.json'
@@ -129,6 +129,12 @@ export function OutboundView({ data: d }: { data: Outbound }) {
 const nameOf = (t: Tunnel | undefined): string =>
   t?.container.replace(/^gluetun-?/, '') || 'downloads'
 
+/** `🇨🇭 Zurich, Switzerland`. */
+const comesOut = (where: string, country: string | null): string => {
+  const said = [where, country].filter((x) => x !== null && x !== DASH).join(', ')
+  return said === '' ? DASH : [flagOf(country), said].filter((x) => x !== null).join(' ')
+}
+
 function Exit({ t }: { t: Tunnel }) {
   const now = useNow(true)
   const who = useAddress()
@@ -137,7 +143,14 @@ function Exit({ t }: { t: Tunnel }) {
   const where = place(t.exit.city, t.exit.region)
   const riders = t.tenants.filter((c) => c.name !== t.exporter)
   return (
-    <Section title={`For ${nameOf(t)}`} aside={where === DASH ? undefined : where}>
+    <Section
+      title={`For ${nameOf(t)}`}
+      aside={
+        where === DASH
+          ? undefined
+          : [flagOf(t.exit.country), where].filter((x) => x !== null).join(' ')
+      }
+    >
       <div className={TWO}>
         <div className="flex min-w-0 flex-col gap-6">
           <Figure
@@ -194,7 +207,7 @@ function Exit({ t }: { t: Tunnel }) {
             },
             {
               k: 'Comes out in',
-              v: [where, t.exit.country].filter((x) => x !== null && x !== DASH).join(', ') || DASH,
+              v: comesOut(where, t.exit.country),
             },
             { k: 'Seen from outside as', v: t.exit.ip ?? 'Not known' },
             { k: 'Company', v: t.exit.org ?? 'Not known' },

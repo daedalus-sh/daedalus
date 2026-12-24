@@ -95,7 +95,11 @@ export function findsPin(p: Pin, q: string): boolean {
     .every((w) => all.includes(w))
 }
 
-const sameVersion = (a: string, b: string) => numberOf(a) === numberOf(b)
+/** `12.4` and `12.4.0` are one. */
+export const sameVersion = (a: string, b: string) => {
+  const short = (v: string) => numberOf(v).replace(/(\.0)+$/, '')
+  return short(a) === short(b)
+}
 
 /** A gap as it is read: the versions up to the chosen one, newest first, and the one that runs. */
 export function readGap(

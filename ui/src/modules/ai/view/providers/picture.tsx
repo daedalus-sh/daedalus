@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { Globe, Monitor } from 'lucide-react'
-import { DEVICE_ICON } from '../../../../components/shell/open'
+import { Globe } from 'lucide-react'
+import { useState } from 'react'
+import { PLATFORM_ICONS } from '../../../../components/apps/platform-icons'
+import { OS_MARK } from '../../../../components/machine-head'
 import { Dot } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import { num } from '../../../../lib/format'
@@ -12,6 +14,8 @@ import type { Answerer, Job } from './jobs'
 // thicker the line; a dashed one leads to a computer that is asleep.
 
 const ROW = 46
+const STEP = 'transition-opacity duration-[120ms] motion-reduce:transition-none'
+const FAR = 'opacity-25'
 /** The least room a computer takes. */
 const SPOT = 118
 
@@ -43,6 +47,14 @@ function places(of: Answerer[]) {
 
 export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string, Seen> }) {
   const { at, height } = places(of)
+  // What the pointer is on: a job, or a computer with all of its jobs. The rest steps back.
+  const [lit, setLit] = useState<{ a: string; j?: string } | null>(null)
+  const off = (a: string, j?: string) =>
+    lit !== null && (lit.a !== a || (lit.j !== undefined && j !== undefined && lit.j !== j))
+  const on = (a: string, j?: string) => ({
+    onPointerEnter: () => setLit(j === undefined ? { a } : { a, j }),
+    onPointerLeave: () => setLit(null),
+  })
   const most = Math.max(1, ...of.flatMap((a) => a.jobs.map((j) => j.asked ?? 0)))
   return (
     <>
@@ -55,8 +67,13 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
             a.jobs.map((j, i) => (
               <li
                 key={`${a.key} ${j.key}`}
-                className="absolute inset-x-0 flex h-[46px] items-center"
+                className={cn(
+                  'absolute inset-x-0 flex h-[46px] items-center',
+                  STEP,
+                  off(a.key, j.key) && FAR,
+                )}
                 style={{ top: first + i * ROW }}
+                {...on(a.key, j.key)}
               >
                 <JobLine job={j} awake={a.awake} />
               </li>
@@ -72,16 +89,30 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
           {at.flatMap(({ a, first, mid }) =>
             a.jobs.map((j, i) => {
               const y = first + (i + 0.5) * ROW
+              const d = `M0 ${String(y)} C55 ${String(y)} 45 ${String(mid)} 100 ${String(mid)}`
+              const near = lit !== null && !off(a.key, j.key)
               return (
-                <path
-                  key={`${a.key} ${j.key}`}
-                  d={`M0 ${String(y)} C55 ${String(y)} 45 ${String(mid)} 100 ${String(mid)}`}
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinecap="round"
-                  className={a.awake ? 'stroke-(--chart-1)' : 'stroke-faint'}
-                  strokeWidth={a.awake ? 1.5 + ((j.asked ?? 0) / most) * 5 : 1}
-                  strokeDasharray={a.awake ? undefined : '3 4'}
-                />
+                <g key={`${a.key} ${j.key}`} {...on(a.key, j.key)}>
+                  <path
+                    d={d}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    className={cn(
+                      STEP,
+                      a.awake ? 'stroke-(--chart-1)' : near ? 'stroke-foreground' : 'stroke-faint',
+                      off(a.key, j.key) && FAR,
+                    )}
+                    strokeWidth={a.awake ? 1.5 + ((j.asked ?? 0) / most) * 5 : near ? 1.5 : 1}
+                    strokeDasharray={a.awake ? undefined : '3 4'}
+                  />
+                  {/* Wide enough for a pointer to stay on. */}
+                  <path
+                    d={d}
+                    vectorEffect="non-scaling-stroke"
+                    strokeWidth={14}
+                    className="stroke-transparent [pointer-events:stroke]"
+                  />
+                </g>
               )
             }),
           )}
@@ -90,8 +121,13 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
           {at.map(({ a, mid }) => (
             <div
               key={a.key}
-              className="absolute inset-x-0 flex -translate-y-1/2 items-center"
+              className={cn(
+                'absolute inset-x-0 flex -translate-y-1/2 items-center',
+                STEP,
+                off(a.key) && FAR,
+              )}
               style={{ top: mid }}
+              {...on(a.key)}
             >
               <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
             </div>
@@ -153,7 +189,7 @@ function photoOf(a: Answerer, seen: Seen | undefined): Part['photo'] {
 function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
   const m = a.machine
   const photo = photoOf(a, seen)
-  const Icon = m === null ? Globe : (DEVICE_ICON[m.os] ?? Monitor)
+  const os = m === null ? undefined : OS_MARK[m.os]
   const loaded = m?.models.filter((x) => x.loaded !== null) ?? []
   const gb = loaded.reduce((n, x) => n + (x.sizeGb ?? 0), 0)
   return (
@@ -170,14 +206,25 @@ function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
               !a.awake && 'opacity-45 grayscale dark:opacity-80 dark:brightness-200',
             )}
           />
+        ) : os !== undefined ? (
+          <img
+            src={os.src}
+            alt=""
+            className={cn(
+              'size-14 max-rail:size-11',
+              os.invert && 'dark:invert',
+              !a.awake && 'opacity-45',
+            )}
+          />
+        ) : a.name.startsWith('Vercel') ? (
+          <span className="grid size-14 place-items-center text-foreground max-rail:size-11 [&_svg]:size-full">
+            {PLATFORM_ICONS.Vercel}
+          </span>
         ) : (
-          <Icon
+          <Globe
             strokeWidth={1}
             aria-hidden="true"
-            className={cn(
-              'size-[72px] max-rail:size-14',
-              a.awake ? 'text-foreground' : 'text-faint',
-            )}
+            className="size-14 text-foreground max-rail:size-11"
           />
         )}
       </span>

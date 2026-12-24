@@ -96,7 +96,7 @@ function Activity({ td }: { td: Data }) {
           {lines.map((l) => (
             <div
               key={l.key}
-              className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3.5 py-1"
+              className="grid grid-cols-[7.25rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3.5 py-1"
             >
               <time className="whitespace-nowrap text-muted-foreground" dateTime={l.ts}>
                 {l.at.replace(/\.\d+$/, '')}

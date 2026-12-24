@@ -17,6 +17,7 @@ const ROWS = 'main [data-row], main tbody a, main li > a, main nav a:not([data-t
 export function useKeys({
   open,
   modules,
+  alone,
   peek,
   fold,
   unpeek,
@@ -24,14 +25,16 @@ export function useKeys({
 }: {
   open: Open
   modules: readonly ModuleManifest[]
+  /** No Search and no places: nothing of the server's can be opened. */
+  alone: boolean
   peek: boolean
   fold: () => void
   unpeek: () => void
   search: (open: (was: boolean) => boolean) => void
 }) {
   const router = useRouter()
-  const now = useRef({ open, modules, peek, fold, unpeek, search })
-  now.current = { open, modules, peek, fold, unpeek, search }
+  const now = useRef({ open, modules, alone, peek, fold, unpeek, search })
+  now.current = { open, modules, alone, peek, fold, unpeek, search }
   useEffect(() => {
     let g = 0
     const onKey = (e: KeyboardEvent) => {
@@ -39,7 +42,7 @@ export function useKeys({
       const key = e.key.toLowerCase()
       if ((e.metaKey || e.ctrlKey) && key === 'k') {
         e.preventDefault()
-        s.search((o) => !o)
+        if (!s.alone) s.search((o) => !o)
         return
       }
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
@@ -66,8 +69,8 @@ export function useKeys({
       if (key === '/') {
         e.preventDefault()
         const find = document.querySelector<HTMLElement>('main input[type=search]')
-        if (find === null) s.search(() => true)
-        else find.focus()
+        if (find !== null) find.focus()
+        else if (!s.alone) s.search(() => true)
         return
       }
       if (Date.now() - g < 900) {
@@ -75,7 +78,7 @@ export function useKeys({
         const place = PLACES.find((p) => p.id.startsWith(key))
         if (place !== undefined) return void router.navigate(rootOf(place, s.modules).to)
       }
-      if (key === 'g') {
+      if (key === 'g' && !s.alone) {
         g = Date.now()
         return
       }

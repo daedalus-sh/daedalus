@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '../../lib/cn'
+import { copyText } from '../../lib/copy-text'
 import type { McpScope, McpTokenRow } from '../../lib/mcp'
 import { MCP_TOOLS } from '../../server/mcp-tools'
 import { mintMcpTokenFn, revokeMcpTokenFn } from '../../server/settings'
@@ -224,8 +225,7 @@ function TokenOnce({ value }: { value: string }) {
         size="sm"
         aria-label="Copy the token"
         onClick={() =>
-          navigator.clipboard
-            .writeText(value)
+          copyText(value)
             .then(() => setCopied(true))
             .catch(() => setCopied(false))
         }

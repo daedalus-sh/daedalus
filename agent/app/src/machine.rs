@@ -109,6 +109,10 @@ pub enum Asked {
     Uninstall,
     /// The box's screens leave this app.
     ForgetDevice,
+    /// The box's page that lets this app in, in the browser.
+    LetIn {
+        tunnel: bool,
+    },
     CancelJoin,
     Quit,
 }
@@ -161,6 +165,13 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
         }
         Asked::Uninstall => return os::uninstall(),
         Asked::ForgetDevice => app.device.forget()?,
+        Asked::LetIn { tunnel } => {
+            app.device.expect(tunnel && cfg!(unix));
+            let mut to = tauri::Url::parse("https://box/devices/manage").expect("a fixed address");
+            to.query_pairs_mut()
+                .append_pair("app", &daedalus_agent::core::facts::hostname());
+            app.open_box(&format!("{}?{}", to.path(), to.query().unwrap_or_default()));
+        }
         Asked::CancelJoin => app.device.cancel(),
         Asked::Quit => crate::quit(handle),
     }

@@ -8,10 +8,6 @@ import { Dot, type DotState } from '../viz'
 // What the pages of Settings are built from: a setting and its control, a row that opens a panel, a
 // state and its word, a labelled field.
 
-/** The page beside an open panel: from 1240 on it gives the panel its room, below that it lies over. */
-export const BESIDE =
-  'transition-[padding] duration-[180ms] motion-reduce:transition-none min-[77.5rem]:[body:has([data-side-panel])_&]:pr-[448px]'
-
 /** One setting: its name and a quiet line at the left, the control at the right. */
 export function SettingRow({
   name,

@@ -7,7 +7,7 @@ import { Chip, Dot, Facts, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { bytes, DASH, num, pct } from '../../../lib/format'
 import type { SystemData } from '../data'
-import { decodeSeagate, diskPhoto, ModelDecode, shortStatus } from './disk-model'
+import { DiskDrawing, decodeSeagate, diskPhoto, ModelDecode, shortStatus } from './disk-model'
 import { SYSTEM_SNAPSHOT } from './shared'
 
 // Server › Storage › Disks: each drive with its picture, what it does now, what would fail first, and its
@@ -113,7 +113,9 @@ function DiskPart({ disk, io }: { disk: Disk; io: Io | undefined }) {
       }
     >
       <div className="mb-5 flex items-center gap-5">
-        {photo !== null && (
+        {photo === null ? (
+          <DiskDrawing turns={!solid} className={solid ? 'w-[130px] max-rail:w-24' : 'w-[70px]'} />
+        ) : (
           <img
             src={photo.src}
             width={photo.width}

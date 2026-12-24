@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import { TWO } from '../../../../components/figure'
 import { AllLink } from '../../../../components/home/rows'
 import { type MachineItem, MachineSwitcher } from '../../../../components/machine-picker'
-import { PageState } from '../../../../components/parts'
+import { PageState, PageStateSoon } from '../../../../components/parts'
 import { MadeOf } from '../../../../components/server/made-of'
 import { page } from '../../../../components/server/overview'
 import { useGateway } from '../../../../components/server/reads'
+import { useWait } from '../../../../components/together'
 import { Dot, Section } from '../../../../components/viz'
 import { duration, num } from '../../../../lib/format'
 import { known } from '../../../../lib/known'
@@ -62,9 +63,12 @@ const asleepFor = (s: number | null): string =>
       ? `Asleep for ${duration(s)}`
       : `Asleep for ${num(Math.round(s / 86_400))} days`
 
+const NOBODY: ReadonlyMap<string, Seen> = new Map()
+
 /** Each computer's photo, and since when it sleeps. */
 function useSeen(): ReadonlyMap<string, Seen> {
-  const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map())
+  const [seen, setSeen] = useState<ReadonlyMap<string, Seen> | null>(null)
+  useWait(seen === null)
   useEffect(() => {
     known('machines', fetchMachineNodesFn).then(
       (nodes) =>
@@ -79,10 +83,10 @@ function useSeen(): ReadonlyMap<string, Seen> {
             ]),
           ),
         ),
-      () => undefined,
+      () => setSeen(new Map()),
     )
   }, [])
-  return seen
+  return seen ?? NOBODY
 }
 
 export function ProvidersView({ data }: { data: ProvidersData }) {
@@ -91,23 +95,28 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
   const seen = useSeen()
   const who = answerers(data.machines, gateway?.routing.routes ?? [])
   const g = data.chain.gateway
+  const known = gateway !== null || !g.configured || g.error !== null
   const asleep = who.filter((a) => !a.awake)
   const failed = gateway === null ? 0 : gateway.window.failed / Math.max(gateway.window.requests, 1)
 
   return (
     <>
-      <PageState>
-        <span className="inline-flex items-center gap-2">
-          <Dot state={g.error !== null ? 'bad' : asleep.length > 0 ? 'off' : 'ok'} />
-          {g.error !== null
-            ? 'LiteLLM does not answer'
-            : !g.configured
-              ? 'Nothing asks for a model here'
-              : asleep.length > 0
-                ? `${asleep.map((a) => a.name).join(' and ')} ${asleep.length === 1 ? 'is' : 'are'} asleep`
-                : 'Every model answers'}
-        </span>
-      </PageState>
+      {known ? (
+        <PageState>
+          <span className="inline-flex items-center gap-2">
+            <Dot state={g.error !== null ? 'bad' : asleep.length > 0 ? 'off' : 'ok'} />
+            {g.error !== null
+              ? 'LiteLLM does not answer'
+              : !g.configured
+                ? 'Nothing asks for a model here'
+                : asleep.length > 0
+                  ? `${asleep.map((a) => a.name).join(' and ')} ${asleep.length === 1 ? 'is' : 'are'} asleep`
+                  : 'Every model answers'}
+          </span>
+        </PageState>
+      ) : (
+        <PageStateSoon />
+      )}
       {g.error !== null && <p className="m-0 mb-6 text-danger-ink text-ui">{g.error}</p>}
       {who.length > 0 && (gateway !== null || !g.configured) && (
         <div className="mb-11">

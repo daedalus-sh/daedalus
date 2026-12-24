@@ -172,11 +172,15 @@ export function Updated() {
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  const more = await fetchActivity({ data: { limit: 200, before: next } })
-                  setOlder((o) => ({
-                    events: [...(o?.events ?? []), ...more.events],
-                    next: more.next,
-                  }))
+                  // Most of what happened is no update: on until one turns up.
+                  let events: Happened[] = []
+                  let from: number | null = next
+                  while (from !== null && linesOf(events).length === 0) {
+                    const more = await fetchActivity({ data: { limit: 200, before: from } })
+                    events = [...events, ...more.events]
+                    from = more.next
+                  }
+                  setOlder((o) => ({ events: [...(o?.events ?? []), ...events], next: from }))
                 })
               }
             >

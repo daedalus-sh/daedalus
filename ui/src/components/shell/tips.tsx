@@ -7,25 +7,42 @@ const WAIT_MS = 450
 const WARM_MS = 300
 const EDGE = 8
 
-type Tip = { text: string; of: DOMRect }
+/** Wider than this it is a row: its label stands where the pointer is, not at the row's middle. */
+const WIDE = 200
+
+type Tip = { text: string; of: DOMRect; x: number }
+
+/** What is under the pointer and too long for its place, which nothing else says whole. */
+function cutAt(at: Element): HTMLElement | null {
+  let el: Element | null = at
+  for (let i = 0; el !== null && i < 3; i++, el = el.parentElement)
+    if (
+      el instanceof HTMLElement &&
+      ((el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis') ||
+        (el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).webkitLineClamp !== 'none'))
+    )
+      return el
+  return null
+}
 
 /**
  * Every `title` of the pages, in the app's own look: sooner than the browser's, never past the
  * window's edge, and at once for a chart's bars (`data-tip-now`). While one shows, its element's title
- * is lent to it, so that the browser does not say it a second time.
+ * is lent to it, so that the browser does not say it a second time. Text cut short says itself whole.
  */
 export function Tips() {
   const [tip, setTip] = useState<Tip | null>(null)
   useEffect(() => {
-    let lent: { el: Element; text: string } | null = null
+    let lent: { el: Element; text: string; title: boolean } | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
     let gone = 0
     let shown = false
+    let x = 0
     // The page went by under the pointer: what is under it now speaks at the next move.
     let slid = false
     const back = () => {
       clearTimeout(timer)
-      if (lent !== null && !lent.el.hasAttribute('title')) lent.el.setAttribute('title', lent.text)
+      if (lent?.title && !lent.el.hasAttribute('title')) lent.el.setAttribute('title', lent.text)
       lent = null
       if (shown) gone = performance.now()
       shown = false
@@ -33,23 +50,26 @@ export function Tips() {
     }
     const over = (e: PointerEvent, touch = false) => {
       if ((e.pointerType !== 'mouse' && !touch) || !(e.target instanceof Element)) return
+      x = e.clientX
       if (lent?.el.contains(e.target)) {
         // A title inside what already says one speaks for itself.
         if (e.target.closest('[title]') === null || !lent.el.contains(e.target.closest('[title]')))
           return
       }
-      const el = e.target.closest('[title]')
+      const titled = e.target.closest('[title]')
+      const el = titled ?? cutAt(e.target)
       if (lent === null && el === null) return
       back()
-      const text = el?.getAttribute('title') ?? ''
+      const text =
+        titled?.getAttribute('title') ?? (el as HTMLElement | null)?.innerText.trim() ?? ''
       if (el === null || text === '' || el instanceof HTMLIFrameElement) return
       el.removeAttribute('title')
-      lent = { el, text }
+      lent = { el, text, title: titled !== null }
       const now = el.hasAttribute('data-tip-now') || performance.now() - gone < WARM_MS
       timer = setTimeout(
         () => {
           shown = true
-          if (el.isConnected) setTip({ text, of: el.getBoundingClientRect() })
+          if (el.isConnected) setTip({ text, of: el.getBoundingClientRect(), x })
         },
         now ? 0 : WAIT_MS,
       )
@@ -69,6 +89,7 @@ export function Tips() {
       slid = true
     }
     const move = (e: PointerEvent) => {
+      x = e.clientX
       if (!slid) return
       slid = false
       over(e)
@@ -100,11 +121,13 @@ function Said({ tip }: { tip: Tip }) {
   useLayoutEffect(() => {
     const r = box.current?.getBoundingClientRect()
     if (r === undefined) return
-    const middle = tip.of.left + tip.of.width / 2 - r.width / 2
-    const top = tip.of.top - r.height - 6
+    const middle = (tip.of.width > WIDE ? tip.x : tip.of.left + tip.of.width / 2) - r.width / 2
+    const room = document.documentElement.clientHeight - r.height - EDGE
+    const over = tip.of.top - r.height - 6
+    const top = over >= EDGE ? over : Math.max(EDGE, Math.min(tip.of.bottom + 6, room))
     setAt({
       left: Math.max(EDGE, Math.min(middle, document.documentElement.clientWidth - r.width - EDGE)),
-      top: top < EDGE ? tip.of.bottom + 6 : top,
+      top,
     })
   }, [tip])
   return (
@@ -112,7 +135,7 @@ function Said({ tip }: { tip: Tip }) {
       ref={box}
       aria-hidden="true"
       style={at ?? { left: 0, top: 0, visibility: 'hidden' }}
-      className={`${TIP} z-[96] w-max max-w-80 whitespace-pre-line [overflow-wrap:anywhere]`}
+      className={`${TIP} z-[96] w-max ${tip.text.length > 240 ? 'max-w-[32rem]' : 'max-w-80'} whitespace-pre-line [overflow-wrap:anywhere]`}
     >
       {tip.text}
     </div>

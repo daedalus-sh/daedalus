@@ -9,6 +9,7 @@ import { ControllerBanner } from '../controller-banner'
 import { EngineOverrideBanner } from '../engine-override-banner'
 import { useVerdict } from '../home/reads'
 import { PendingApplyBar } from '../pending-apply-bar'
+import { isAlone, useOwn } from '../this-computer/own'
 import { Bar } from './bar'
 import { useOpen } from './open'
 import { PhonePlaces, PhoneTop } from './phone'
@@ -37,12 +38,13 @@ export function Shell({
 }) {
   const path = useRouterState({ select: (s) => s.location.href })
   const open = useOpen(modules)
+  const alone = isAlone(useOwn())
   const { peek, toggle, close } = useBar(path)
   const { value: verdict } = useVerdict()
   const dots = useMemo(() => placeDots(verdict, modules), [verdict, modules])
   const [searching, setSearching] = useState(false)
   const search = useCallback(() => setSearching(true), [])
-  useKeys({ open, modules, peek, fold: toggle, unpeek: close, search: setSearching })
+  useKeys({ open, modules, alone, peek, fold: toggle, unpeek: close, search: setSearching })
   const person = { account, theme }
 
   return (
@@ -64,16 +66,18 @@ export function Shell({
         dots={dots}
         {...person}
         peek={peek}
+        alone={alone}
         onFold={toggle}
         onClose={close}
         onSearch={search}
       />
-      <main className="relative ml-(--sidebar-w) min-h-dvh bg-background max-rail:ml-0">
+      {/* A side panel gets a column of its own where there is room, and lies over the page where not. */}
+      <main className="relative ml-(--sidebar-w) min-h-dvh bg-background transition-[padding] duration-[180ms] ease-(--glide) motion-reduce:transition-none max-rail:ml-0 min-[77.5rem]:[body:has([data-side-panel])_&]:pr-[448px]">
         <div
           aria-hidden="true"
           className="fixed inset-x-0 top-0 z-20 hidden h-(--inset-top) bg-background/88 backdrop-blur-xl max-rail:block"
         />
-        <PhoneTop open={open} {...person} onSearch={search} />
+        <PhoneTop open={open} alone={alone} {...person} onSearch={search} />
         <div className="pt-[calc(56px+var(--inset-top))] pr-[calc(56px+env(safe-area-inset-right))] pb-24 pl-14 max-[62.5rem]:px-8 max-rail:pt-[calc(16px+var(--inset-top))] max-rail:pr-[calc(20px+env(safe-area-inset-right))] max-rail:pb-[calc(112px+env(safe-area-inset-bottom))] max-rail:pl-[calc(20px+env(safe-area-inset-left))] max-rail:[[data-phone-bar]+&]:pt-3">
           <div className="@container/page relative mx-auto max-w-[1072px] min-[106.25rem]:max-w-[1320px]">
             <ConnectionNotice />
@@ -85,7 +89,7 @@ export function Shell({
         <PendingApplyBar />
       </main>
       <Tips />
-      <PhonePlaces open={open} modules={modules} dots={dots} />
+      {!alone && <PhonePlaces open={open} modules={modules} dots={dots} />}
     </>
   )
 }

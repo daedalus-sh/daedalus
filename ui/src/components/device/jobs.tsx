@@ -7,7 +7,7 @@ import { RUN } from '../this-computer/words'
 import { Dot } from '../viz'
 import { Details, Nothing, Wrong } from './kit'
 import { State } from './overview'
-import { dotOf, isLive } from './runs'
+import { dotOf, isLive, stepSaid } from './runs'
 import type { View } from './view'
 
 /** What a finished job says, or what a live one does. */
@@ -22,14 +22,15 @@ function Run({ run }: { run: RunnerRun }) {
           {run.job ?? 'A job from GitHub'}
         </b>
         <span className="flex-none text-ui text-muted-foreground">
-          {live ? (run.step ?? 'Starting') : state}
+          {live ? stepSaid(run.step) : state}
         </span>
       </div>
       <p className="m-0 mt-0.5 ml-5 text-ui text-muted-foreground tabular-nums">
         {run.repo}
         {live ? (
           <>
-            , started <Ago at={run.started_at} />. {pct(run.cpu_percent)} of a processor,{' '}
+            {run.repo === '' ? 'Started' : ', started'} <Ago at={run.started_at} />.{' '}
+            {run.cpu_percent !== null && `${pct(run.cpu_percent)} of a processor, `}
             {bytes(run.memory_bytes)}
           </>
         ) : (

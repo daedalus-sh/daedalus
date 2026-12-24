@@ -60,11 +60,8 @@ export function Access({
             visitors to show.
           </p>
           <p className={FOOT}>
-            Client IP and country come from the headers Cloudflare adds at the edge, which only
-            exist on requests that arrive through the tunnel. LAN requests reach traefik through
-            rootlessport, which replaces the source address: every phone, laptop and WireGuard peer
-            in the house shows up as the same bridge IP. Set exposure to <strong>Public</strong>{' '}
-            above to start collecting this.
+            Only visits from the internet can be told apart: at home, every device reaches the
+            server the same way. To count visitors, open {name} to the internet in its settings.
           </p>
         </Board>
       </BoardGrid>

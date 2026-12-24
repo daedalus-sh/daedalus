@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import type { VercelStatus } from '../../core/settings/types'
 import { vercelTokenShapeError } from '../../lib/vercel-token'
 import { replaceVercelTokenFn } from '../../server/settings'
+import { SidePanel } from '../parts/panel'
 import { TokenState } from './account-bits'
 import { Out } from './parts'
 import { NOTE_SHOWN, Pending } from './shared'
-import { PanelFacts, SidePanel } from './side-panel'
+import { PanelFacts } from './side-panel'
 import { TokenButton, tokenEnd } from './token-form'
 
 export function VercelPanel({
@@ -28,10 +29,10 @@ export function VercelPanel({
       over="Account"
       face={face}
       title="Vercel"
-      detail="Shows the sites you have there"
+      state="Shows the sites you have there"
       onClose={onClose}
       onStep={onStep}
-      foot={
+      actions={
         <TokenButton
           opener={configured ? 'Replace the token' : 'Add a token'}
           main={!configured}

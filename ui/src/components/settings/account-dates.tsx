@@ -3,13 +3,14 @@ import { useState } from 'react'
 import { cn } from '../../lib/cn'
 import type { EndingList } from '../../lib/operation-types'
 import { LocalTime, Until } from '../ago'
+import { SidePanel } from '../parts/panel'
 import { useNow } from '../poll'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW, TableMore } from '../table'
 import { Button } from '../ui/button'
 import { Dot, Section } from '../viz'
 import { More } from './parts'
 import { NOTE_SHOWN, Pending } from './shared'
-import { PanelFacts, PanelPart, SidePanel } from './side-panel'
+import { PanelFacts, PanelPart } from './side-panel'
 
 // What ends one day: the address, certificates, keys and tokens, and how each is renewed. The server
 // says only what it can see; the rest is named, not guessed.
@@ -144,14 +145,14 @@ export function Ends({
         <SidePanel
           over={KIND[d.kind]}
           title={d.name}
-          detail={d.owner?.name === d.name ? undefined : d.owner?.name}
+          state={d.owner?.name === d.name ? undefined : d.owner?.name}
           onClose={() => setOpen(null)}
           onStep={
             shown.length < 2
               ? undefined
               : (by) => setOpen(shown[(at + by + shown.length) % shown.length]?.name ?? null)
           }
-          foot={
+          actions={
             ACCOUNT[d.name] !== undefined ? (
               <Button
                 variant="outline"

@@ -19,11 +19,13 @@ const ROUND =
 
 export function PhoneTop({
   open,
+  alone,
   account,
   theme,
   onSearch,
 }: {
   open: Open
+  alone: boolean
   account: Promise<Account | null>
   theme: ThemeChoice
   onSearch: () => void
@@ -31,7 +33,7 @@ export function PhoneTop({
   const past = usePast(44)
   const up = open.up.at(-1)
   if (up === undefined)
-    return (
+    return alone ? null : (
       <div className="absolute top-[calc(16px+var(--inset-top))] right-[calc(20px+env(safe-area-inset-right))] z-10 hidden gap-2 max-rail:flex">
         <button type="button" className={ROUND} aria-label="Search" onClick={onSearch}>
           <Search className="size-[18px]" />

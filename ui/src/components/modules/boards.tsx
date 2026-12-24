@@ -22,6 +22,7 @@ import {
 import { moduleById } from '../../lib/modules/registry'
 import { ServiceBar, tone } from '../service-bar'
 import { ServiceSettingsButton } from '../service-settings'
+import { Coming } from '../together'
 import { BOX, MONO } from '../tokens'
 
 // The browser half of the module registry: every module's `views` record,
@@ -226,7 +227,14 @@ export function ModuleBoards({
   if (payload.off === true) return <OffPanel module={payload.kind} tab={payload.data.tab} />
   const View = moduleView(payload.kind, payload.data.tab)
   return (
-    <Suspense fallback={fallback}>
+    <Suspense
+      fallback={
+        <>
+          <Coming />
+          {fallback}
+        </>
+      }
+    >
       <View tab={payload.data.tab} data={payload.data} pages={payload.pages} option={option} />
     </Suspense>
   )

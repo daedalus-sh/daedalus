@@ -1,7 +1,6 @@
 import { OutIcon } from '@daedalus/ui/components/out-icon'
 import { Changelog } from '@daedalus/ui/components/release-notes'
 import { LinkRow, ServiceHead, verdictOf } from '@daedalus/ui/components/service-head'
-import { BESIDE } from '@daedalus/ui/components/settings/parts'
 import { SignInCheck } from '@daedalus/ui/components/settings/sign-in-check'
 import { Button } from '@daedalus/ui/components/ui/button'
 import type { IdpData } from '@daedalus/ui/modules/home/data/signin'
@@ -16,7 +15,7 @@ import { AccountsSection, DevicesSection, GroupsSection } from './idp-who'
 export default function IdpView({ data: d }: { data: IdpData }) {
   const behind = d.gap.behind.length
   return (
-    <div className={BESIDE}>
+    <div>
       <ServiceHead
         logo="/icon-pocket-id.svg"
         name="Pocket ID"

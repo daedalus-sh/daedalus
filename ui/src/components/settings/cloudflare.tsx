@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import type { BoxSettings, CloudflareStatus } from '../../core/settings/types'
 import { tokenShapeError } from '../../lib/cloudflare-token'
 import { replaceCloudflareTokenFn } from '../../server/settings'
+import { SidePanel } from '../parts/panel'
 import { AccountFace, TokenState } from './account-bits'
 import { StateWord } from './parts'
 import { Mono, Pending } from './shared'
-import { PanelFacts, PanelPart, SidePanel } from './side-panel'
+import { PanelFacts, PanelPart } from './side-panel'
 import { TokenButton, tokenEnd } from './token-form'
 
 /** What the token must be allowed to do, by the names Cloudflare has for it. */
@@ -68,10 +69,10 @@ export function CloudflarePanel({
       over="Account"
       face={<AccountFace icon="/icon-cloudflare.svg" />}
       title="Cloudflare"
-      detail="Your address, and the way in from outside"
+      state="Your address, and the way in from outside"
       onClose={onClose}
       onStep={onStep}
-      foot={
+      actions={
         <TokenButton
           opener="Replace the token"
           title="New Cloudflare token"

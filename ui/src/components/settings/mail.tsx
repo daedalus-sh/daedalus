@@ -2,9 +2,10 @@ import type { IntegrationStatus } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
 import { mailAddressError } from '../../lib/site-fields'
 import { Ago, DAY_TIME, LocalTime } from '../ago'
+import { SidePanel } from '../parts/panel'
 import { AccountFace } from './account-bits'
 import { NOTE_SHOWN, Pending } from './shared'
-import { PanelFacts, PanelPart, SidePanel } from './side-panel'
+import { PanelFacts, PanelPart } from './side-panel'
 import { SiteText } from './site-fields'
 
 // The mail relay: who the server's mail is from, who gets it, and the last one that went.
@@ -49,7 +50,7 @@ export function MailPanel({
       over="Account"
       face={<AccountFace icon="/icon-gmail.svg" />}
       title="Mail"
-      detail="Sends every alert, through Gmail"
+      state="Sends every alert, through Gmail"
       onClose={onClose}
       onStep={onStep}
     >

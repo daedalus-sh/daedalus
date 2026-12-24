@@ -5,6 +5,7 @@
 
 import { CircleAlertIcon } from 'lucide-react'
 import { Ago } from '../../../../components/ago'
+import { known } from '../../../../components/device/kit'
 import { TWO } from '../../../../components/figure'
 import { MONO, MONO_FACE } from '../../../../components/tokens'
 import { Alert, AlertDescription } from '../../../../components/ui/alert'
@@ -71,7 +72,12 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
 
   return (
     <Section
-      title={m.kindName}
+      title={
+        <span className="inline-flex items-center gap-2.5">
+          <img src="/icon-lemonade.png" alt="" width={22} height={22} className="size-[22px]" />
+          {m.kindName}
+        </span>
+      }
       aside={
         <span className="inline-flex items-center gap-2">
           <Dot state={state} />
@@ -82,7 +88,7 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
       <div className={TWO}>
         <Facts
           list
-          rows={[
+          rows={known([
             {
               k: 'Installed',
               v:
@@ -114,7 +120,7 @@ export function LifecycleBoard({ m }: { m: ProviderMachine }) {
                     ? 'This version'
                     : m.asked.pin,
             },
-          ]}
+          ])}
         />
         <div className="flex min-w-0 flex-col gap-4">
           <Notices m={m} />

@@ -1,6 +1,7 @@
 // Signing in: the apps that ask Pocket ID who you are, and who opened each.
 
-import { PanelFacts, PanelPart, SidePanel } from '@daedalus/ui/components/settings/side-panel'
+import { SidePanel } from '@daedalus/ui/components/parts'
+import { PanelFacts, PanelPart } from '@daedalus/ui/components/settings/side-panel'
 import {
   CELL_NAME,
   CELL_QUIET,
@@ -144,7 +145,7 @@ function AppPanel({
     <SidePanel
       over="Asks who you are"
       title={c.name}
-      {...(c.host === null ? {} : { detail: c.host })}
+      {...(c.host === null ? {} : { state: c.host })}
       onClose={onClose}
       onStep={onStep}
     >

@@ -3,13 +3,16 @@
 //! and the tunnel's key never reach the page.
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use daedalus_agent::core::paths;
 use daedalus_agent::net::Dialer;
 use daedalus_agent::util::{write_atomic, Access, LockExt};
-use daedalus_core::joining::talk::{Next, Talk};
+use daedalus_core::joining::{
+    talk::{Next, Talk},
+    Ticket,
+};
 use daedalus_core::wireguard::WireguardConfig;
 use serde::{Deserialize, Serialize};
 use tauri::Url;
@@ -45,7 +48,12 @@ struct State {
     joining: Option<Joining>,
     /// Bumped by every start and cancel: an older join stops at its next look.
     turn: u64,
+    /// Somebody pressed "Let this app in" then, with the tunnel or without.
+    asked: Option<(Instant, bool)>,
 }
+
+/// How long the browser has to send its link back.
+const ASKED: Duration = Duration::from_secs(600);
 
 #[derive(Clone)]
 pub struct Device {
@@ -100,6 +108,29 @@ impl Device {
             })
             .map(drop)
             .map_err(|e| e.to_string())
+    }
+
+    /// "Let this app in": the box's page opens in the browser, and sends its
+    /// link back here.
+    pub fn expect(&self, tunnel: bool) {
+        self.start(None);
+        self.state.lock_ok().asked = Some((Instant::now(), tunnel));
+    }
+
+    /// A link the browser opened this app with. Any page can open one, so it
+    /// counts once, soon after the press, and only from the box this computer
+    /// belongs to.
+    pub fn opened(&self, link: &str, home: Option<&str>) {
+        let asked = self.state.lock_ok().asked.take();
+        let said = match asked {
+            Some((at, tunnel)) if at.elapsed() < ASKED && from_home(link, home) => {
+                self.join(link, tunnel)
+            }
+            _ => Err("That link was not asked for here. Press Let this app in, and answer in the browser it opens.".into()),
+        };
+        if let Err(why) = said {
+            self.start(Some(Joining::Failed { why }));
+        }
     }
 
     pub fn cancel(&self) {
@@ -174,6 +205,14 @@ impl Device {
     }
 }
 
+fn from_home(link: &str, home: Option<&str>) -> bool {
+    let origin = |u: &str| Url::parse(u).ok().map(|u| u.origin());
+    match (Ticket::parse(link), home) {
+        (Ok(ticket), Some(home)) => origin(&ticket.app) == origin(home),
+        _ => false,
+    }
+}
+
 fn read() -> Result<Option<Kept>> {
     let sealed = match std::fs::read(path()) {
         Ok(b) => b,
@@ -224,4 +263,36 @@ fn dial(config: WireguardConfig) -> Dialer {
 #[cfg(not(unix))]
 fn dial(_: WireguardConfig) -> Dialer {
     Dialer::Refused("this OS has no tunnel of its own".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use daedalus_core::identity::Identity;
+
+    #[test]
+    fn a_link_counts_only_after_the_press_and_from_home() {
+        let link = |app: &str| {
+            let box_ = Identity::generate();
+            Ticket::new(app, &box_).unwrap().link().unwrap()
+        };
+        let home = Some("https://box.example.org");
+        assert!(from_home(&link("https://box.example.org"), home));
+        assert!(!from_home(&link("https://box.example.com"), home));
+        assert!(!from_home(&link("https://box.example.org:8443"), home));
+        assert!(!from_home(&link("https://box.example.org"), None));
+        assert!(!from_home("daedalus://pair?p=e30", home));
+
+        let device = Device {
+            state: Arc::default(),
+            kept: Arc::new(Keeper::at(std::env::temp_dir().join("daedalus-no-kept"))),
+        };
+        let refused = |d: &Device| matches!(d.joining(), Some(Joining::Failed { .. }));
+        device.opened(&link("https://box.example.org"), home);
+        assert!(refused(&device), "nobody pressed");
+        device.expect(false);
+        assert!(!refused(&device));
+        device.opened(&link("https://evil.example.org"), home);
+        assert!(refused(&device), "another box");
+    }
 }

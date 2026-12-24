@@ -1,4 +1,4 @@
-import { DASH } from '../../lib/format'
+import { DASH, flag } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { FOOT } from '../tokens'
 import { Board, BoardGrid, Facts, Stat, StatStrip } from '../viz'
@@ -41,7 +41,7 @@ export function Vpn({
               : `${data.uptime24h.toFixed(2)}% of the last day`
           }
         />
-        <Stat label="Exit" value={data.country ?? DASH} sub={data.city ?? 'Place not known'} />
+        <Stat label="Exit" value={flag(data.country)} sub={data.city ?? 'Place not known'} />
         <Stat label="Address" value={data.ip ?? DASH} sub="What the internet sees" />
         <Stat
           label="Forwarded port"

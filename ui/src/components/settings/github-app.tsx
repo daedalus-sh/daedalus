@@ -8,6 +8,7 @@ import type {
 } from '../../core/settings/types'
 import type { SiteGithubApp } from '../../core/site/file'
 import { Ago, Until } from '../ago'
+import { SidePanel } from '../parts/panel'
 import { useNow } from '../poll'
 import { Button } from '../ui/button'
 import type { DotState } from '../viz'
@@ -18,7 +19,7 @@ import { PasteKey } from './github-paste-key'
 import { Installations } from './installations'
 import { StateWord } from './parts'
 import { ExtLink, Mono, NOTE_SHOWN, Pending } from './shared'
-import { PanelFacts, PanelPart, SidePanel } from './side-panel'
+import { PanelFacts, PanelPart } from './side-panel'
 
 // GitHub, in its panel: this home's own GitHub App from its making to the accounts it reads. One state
 // machine (`GithubAppStatus.state`: none, created, installed); the notice says how the last step went,
@@ -62,10 +63,10 @@ export function GithubPanel({
       over="Account"
       face={<AccountFace icon="/icon-github.svg" />}
       title="GitHub"
-      detail="Builds your apps, and reads their code"
+      state="Builds your apps, and reads their code"
       onClose={onClose}
       onStep={onStep}
-      foot={
+      actions={
         app !== null && identity !== undefined ? (
           <>
             {app.state === 'created' && app.installUrl !== undefined && (

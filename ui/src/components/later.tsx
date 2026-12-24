@@ -1,5 +1,6 @@
 import { type AsyncRouteComponent, lazyRouteComponent } from '@tanstack/react-router'
 import { type ComponentProps, type ComponentType, type ReactNode, Suspense } from 'react'
+import { Coming } from './together'
 
 // Parts the first page does not need: their code is read once that page is up,
 // so opening one later waits for nothing.
@@ -23,7 +24,14 @@ export function later<
   ) as unknown as AsyncRouteComponent<object>
   waiting.push(() => Part.preload?.() ?? Promise.resolve())
   return (props) => (
-    <Suspense fallback={fallback}>
+    <Suspense
+      fallback={
+        <>
+          <Coming />
+          {fallback}
+        </>
+      }
+    >
       <Part {...(props as object)} />
     </Suspense>
   )

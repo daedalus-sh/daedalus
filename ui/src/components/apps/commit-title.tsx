@@ -45,7 +45,9 @@ export function CommitTitle({ app, sha }: { app: string; sha: string }) {
   const title = useCommitTitle(app, sha)
   if (title === undefined)
     return (
-      <span aria-hidden="true" className="inline-block h-3 w-40 max-w-full rounded bg-raised" />
+      <span className="inline-block h-3 w-40 max-w-full rounded bg-raised">
+        <span className="sr-only">Commit {sha7(sha)}</span>
+      </span>
     )
   return <>{title ?? `Commit ${sha7(sha)}`}</>
 }

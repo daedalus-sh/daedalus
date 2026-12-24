@@ -33,6 +33,14 @@ const WIDE = '@max-[60rem]/table:hidden'
 const MID = '@max-[40rem]/table:hidden'
 const FOLDED = 6
 
+/** What tells a row from the one before it, when both are of the same code. */
+const againOf = (d: Deploy, before: Deploy | undefined): string | null =>
+  before === undefined || d.revision == null || d.revision !== before.revision
+    ? null
+    : d.digest === before.digest
+      ? 'The same version, started again'
+      : 'The same code, built again'
+
 /** Each time a new version went live, and the way back to an earlier one. */
 export function PutLive({
   app,
@@ -79,97 +87,106 @@ export function PutLive({
           <span className={cn('text-right', MID)}>When</span>
           <span />
         </li>
-        {(all ? deploys : deploys.slice(0, FOLDED)).map((d, i) => (
-          <li key={d.id} className={cn(GRID, TABLE_ROW)}>
-            <span className="min-w-0">
-              <span className={cn(CELL_NAME, 'block')}>
-                {d.commitUrl === null || d.commitUrl === undefined ? (
-                  (d.shortRevision ?? 'A version from before this was kept')
+        {(all ? deploys : deploys.slice(0, FOLDED)).map((d, i) => {
+          const again = againOf(d, deploys[i + 1])
+          return (
+            <li key={d.id} className={cn(GRID, TABLE_ROW)}>
+              <span className="min-w-0">
+                <span className={cn(CELL_NAME, 'block')}>
+                  {d.commitUrl === null || d.commitUrl === undefined ? (
+                    (d.shortRevision ?? 'A version from before this was kept')
+                  ) : (
+                    <a
+                      href={d.commitUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-inherit"
+                      title="See the code on GitHub"
+                    >
+                      {d.revision == null ? (
+                        d.shortRevision
+                      ) : (
+                        <CommitTitle app={app.name} sha={d.revision} />
+                      )}{' '}
+                      <OutIcon />
+                    </a>
+                  )}
+                </span>
+                {again !== null && <span className={cn(CELL_SUB, 'block')}>{again}</span>}
+                <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
+                  {d.result === 'ok' ? '' : 'Failed, '}
+                  <Ago at={d.startedAt} />
+                </span>
+              </span>
+              <span
+                className={cn('inline-flex items-center gap-2 text-ui', MID)}
+                title={d.httpCode === null ? undefined : `Its page answered ${d.httpCode}`}
+              >
+                {d.result !== 'ok' ? (
+                  <>
+                    <Dot state="bad" /> Failed
+                  </>
+                ) : d === current ? (
+                  <>
+                    <Dot state="ok" /> Live
+                  </>
                 ) : (
-                  <a
-                    href={d.commitUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-inherit"
-                    title="See the code on GitHub"
-                  >
-                    {d.revision == null ? (
-                      d.shortRevision
-                    ) : (
-                      <CommitTitle app={app.name} sha={d.revision} />
-                    )}{' '}
-                    <OutIcon />
-                  </a>
+                  <span className="text-muted-foreground">Went well</span>
+                )}
+                {d.httpCode !== null && !d.httpCode.startsWith('2') && (
+                  <span className="text-danger-ink">{d.httpCode}</span>
                 )}
               </span>
-              <span className={cn(CELL_SUB, 'hidden @max-[40rem]/table:block')}>
-                {d.result === 'ok' ? '' : 'Failed, '}
+              <span className={cn(CELL_MONO, WIDE)} title={d.digest}>
+                {d.digest.replace('sha256:', '').slice(0, 12)}
+              </span>
+              <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{ms(d.durationMs)}</span>
+              <span className={cn(CELL_QUIET, 'text-right', MID)}>
                 <Ago at={d.startedAt} />
               </span>
-            </span>
-            <span
-              className={cn('inline-flex items-center gap-2 text-ui', MID)}
-              title={d.httpCode === null ? undefined : `Its page answered ${d.httpCode}`}
-            >
-              {d.result !== 'ok' ? (
-                <>
-                  <Dot state="bad" /> Failed
-                </>
-              ) : d === current ? (
-                <>
-                  <Dot state="ok" /> Live
-                </>
-              ) : (
-                <span className="text-muted-foreground">Went well</span>
-              )}
-              {d.httpCode !== null && !d.httpCode.startsWith('2') && (
-                <span className="text-danger-ink">{d.httpCode}</span>
-              )}
-            </span>
-            <span className={cn(CELL_MONO, WIDE)} title={d.digest}>
-              {d.digest.slice(0, 12)}
-            </span>
-            <span className={cn(CELL_QUIET, 'text-right', WIDE)}>{ms(d.durationMs)}</span>
-            <span className={cn(CELL_QUIET, 'text-right', MID)}>
-              <Ago at={d.startedAt} />
-            </span>
-            <span className="text-right">
-              {!app.managedInNix &&
-                d.result === 'ok' &&
-                d.digest !== current?.digest &&
-                // The newest time it was live is enough.
-                deploys.findIndex((x) => x.digest === d.digest) === i && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAsked(d.id)}>
-                    Go back to this
+              <span className="text-right">
+                {!app.managedInNix &&
+                  d.result === 'ok' &&
+                  d.digest !== current?.digest &&
+                  // The newest time it was live is enough.
+                  deploys.findIndex((x) => x.digest === d.digest) === i && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAsked(d.id)}
+                    >
+                      Go back to this
+                    </Button>
+                  )}
+              </span>
+              {asked === d.id && (
+                <div className="col-span-full mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-raised p-3.5">
+                  <span className="min-w-0 flex-1">
+                    It starts this version when you apply, and new builds wait until you follow them
+                    again. Its data stays as it is.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setAsked(null)
+                      patch({
+                        image: `${site.registryHost}/${app.name}@sha256:${d.digest.replace('sha256:', '')}`,
+                        deployEnable: false,
+                      })
+                    }}
+                  >
+                    Go back
                   </Button>
-                )}
-            </span>
-            {asked === d.id && (
-              <div className="col-span-full mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-raised p-3.5">
-                <span className="min-w-0 flex-1">
-                  It starts this version when you apply, and new builds wait until you follow them
-                  again. Its data stays as it is.
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    setAsked(null)
-                    patch({
-                      image: `${site.registryHost}/${app.name}@sha256:${d.digest.replace('sha256:', '')}`,
-                      deployEnable: false,
-                    })
-                  }}
-                >
-                  Go back
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setAsked(null)}>
-                  Not now
-                </Button>
-              </div>
-            )}
-          </li>
-        ))}
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setAsked(null)}>
+                    Not now
+                  </Button>
+                </div>
+              )}
+            </li>
+          )
+        })}
         {deploys.length > FOLDED && (
           <TableMore
             open={all}

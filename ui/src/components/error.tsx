@@ -1,4 +1,5 @@
 import { errorText } from '../lib/redact'
+import { Coming } from './together'
 // The error surface, at its two sizes.
 //
 // `ErrorPanel` is a whole page: the root route's errorComponent, reached when
@@ -288,7 +289,12 @@ function Settled<T>({
   return (
     <Await
       promise={remembered ? fulfilled(settled.get(cacheKey) as T) : promise}
-      fallback={fallback}
+      fallback={
+        <>
+          <Coming />
+          {fallback}
+        </>
+      }
     >
       {(value) => {
         // Written during render, which is safe for an idempotent map write, and

@@ -73,6 +73,7 @@ export function MachineSwitcher({
               to={it.link.to}
               params={it.link.params}
               search={it.link.search}
+              resetScroll={false}
               aria-current={it.selected ? 'page' : undefined}
               title={it.title}
               className={cn(

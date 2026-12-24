@@ -92,6 +92,14 @@
   ::backdrop,
   ::file-selector-button {
     border-color: var(--border);
+    /* The browser's own is `all`: a bare `duration-*` would then slide whatever the layout moves. */
+    transition-property: none;
+  }
+  /* Where the keyboard is. What draws its own ring says so in its classes. */
+  :focus-visible {
+    border-radius: 8px;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 

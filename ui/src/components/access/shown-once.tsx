@@ -1,5 +1,6 @@
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useId, useState } from 'react'
+import { copyText } from '../../lib/copy-text'
 import { Button } from '../ui/button'
 
 // A recovery key, shown the one time the controller hands it out: after a setup, a new one or a
@@ -19,8 +20,7 @@ export function ShownOnce({
   const [stored, setStored] = useState(false)
   const [copied, setCopied] = useState(false)
   const copy = () =>
-    navigator.clipboard
-      .writeText(value)
+    copyText(value)
       .then(() => setCopied(true))
       .catch(() => setCopied(false))
 

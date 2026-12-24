@@ -217,8 +217,8 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
     <section className="mb-10 max-w-[34rem] rounded-2xl bg-raised p-5" data-place="device/let in">
       <h2 className="m-0 mb-1 text-detail">Let this app in</h2>
       <p className="m-0 mb-4 text-ui text-muted-foreground">
-        This computer has joined. To see the rest of Daedalus here, add this app too, in Devices ›
-        Add and manage on another device.
+        This computer has joined. Let its app in too, and your whole server opens here. The browser
+        asks for your password once.
       </p>
       <JoinForm here={here} />
     </section>

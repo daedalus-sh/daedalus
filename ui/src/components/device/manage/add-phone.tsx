@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
-
 import { type Person, post, session } from '../../../lib/browser-sign-in'
+import { copyText } from '../../../lib/copy-text'
 import { isRecord } from '../../../lib/is-record'
 import { type Joining, LEVEL_OPTIONS, type Level, qrPath } from '../../../lib/phones'
 import { FIELD } from '../../access/frame'
@@ -203,7 +203,7 @@ function Code({
               variant="outline"
               disabled={busy}
               onClick={() =>
-                run(() => navigator.clipboard.writeText(link), {
+                run(() => copyText(link), {
                   invalidate: false,
                   notice: 'Copied. Send it only to the device it is for.',
                 })

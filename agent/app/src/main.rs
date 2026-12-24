@@ -155,6 +155,16 @@ fn run() -> Result<()> {
             }
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => window::show(app),
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                let state = app.state::<App>();
+                if let Some(link) = urls.iter().find(|u| u.scheme() == "daedalus") {
+                    state
+                        .device
+                        .opened(link.as_str(), state.box_url().as_deref());
+                }
+                window::show(app);
+            }
             _ => {}
         });
     Ok(())

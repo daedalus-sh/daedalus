@@ -1,5 +1,5 @@
 // The charts (rules in ./index.ts). Ink on the page: colour is only for what failed or is refused.
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import { type Tone, toneStyle } from '../../lib/tone'
@@ -48,13 +48,23 @@ export function Progress({
 export function Parts({
   parts,
   total,
+  rest,
 }: {
   parts: { label: string; value: number; display: string }[]
   /** The whole, when it is more than the parts: the rest stays empty. */
   total?: number
+  /** What the empty part is, by name. */
+  rest?: { label: string; display: string }
 }) {
   const whole = Math.max(total ?? 0, ...[parts.reduce((n, p) => n + p.value, 0)], 0.0001)
   const ink = [68, 52, 40, 30, 22, 16]
+  // The part pointed at, on the bar or by its name: the others step back.
+  const [lit, setLit] = useState<string | null>(null)
+  const step = (label: string) =>
+    cn(
+      'transition-opacity duration-[120ms] motion-reduce:transition-none',
+      lit !== null && lit !== label && 'opacity-30',
+    )
   const shade = (i: number) =>
     `color-mix(in srgb, var(--foreground) ${String(ink[Math.min(i, ink.length - 1)])}%, transparent)`
   return (
@@ -64,16 +74,26 @@ export function Parts({
           <span
             key={p.label}
             data-tip-now=""
-            className="min-w-[3px] transition-opacity duration-[120ms] hover:opacity-80 motion-reduce:transition-none"
+            className={cn('min-w-[3px]', step(p.label))}
+            onPointerEnter={() => setLit(p.label)}
+            onPointerLeave={() => setLit(null)}
             style={{ width: `${String((p.value / whole) * 100)}%`, background: shade(i) }}
             title={`${p.label}: ${p.display}`}
           />
         ))}
       </div>
       <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0 text-ui">
-        {parts.map((p, i) => (
-          <li key={p.label} className="inline-flex items-center gap-2">
-            <span className="size-2.5 flex-none rounded-[3px]" style={{ background: shade(i) }} />
+        {[...parts, ...(rest === undefined ? [] : [rest])].map((p, i) => (
+          <li
+            key={p.label}
+            className={cn('inline-flex cursor-default items-center gap-2', step(p.label))}
+            onPointerEnter={() => setLit(p.label)}
+            onPointerLeave={() => setLit(null)}
+          >
+            <span
+              className="size-2.5 flex-none rounded-[3px] bg-lifted"
+              style={i < parts.length ? { background: shade(i) } : undefined}
+            />
             <span className="text-muted-foreground">{p.label}</span>
             <span className="tabular-nums">{p.display}</span>
           </li>

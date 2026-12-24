@@ -21,6 +21,7 @@ import { AccountMenu } from '../account-menu'
 import { AppIcon } from '../controls'
 import { IconTile } from '../icon-tile'
 import { useDown } from '../tab-status'
+import { THIS_COMPUTER } from '../this-computer/frame'
 import { useOwn } from '../this-computer/own'
 import { Dot } from '../viz'
 import { DEVICE_ICON, deviceTo, type Open, type Row, rootOf } from './open'
@@ -51,6 +52,7 @@ export function Bar({
   account,
   theme,
   peek,
+  alone,
   onFold,
   onClose,
   onSearch,
@@ -61,6 +63,8 @@ export function Bar({
   account: Promise<Account | null>
   theme: ThemeChoice
   peek: boolean
+  /** Nothing of the server's can be opened. */
+  alone: boolean
   onFold: () => void
   onClose: () => void
   onSearch: () => void
@@ -94,7 +98,7 @@ export function Bar({
     >
       <div className="mb-2.5 flex h-8 flex-none items-center pl-2.5 nav-collapsed:mb-1.5 nav-collapsed:h-auto nav-collapsed:flex-col nav-collapsed:gap-3 nav-collapsed:p-0 nav-collapsed:pt-2.5 lights:pl-[76px] lights:nav-collapsed:pt-9 lights:nav-collapsed:pl-0">
         <Link
-          to="/"
+          to={alone ? THIS_COMPUTER : '/'}
           className="flex min-w-0 flex-1 items-center gap-[9px] text-ui font-bold text-foreground no-underline hover:no-underline"
           aria-label="Daedalus"
         >
@@ -113,53 +117,60 @@ export function Bar({
         </button>
       </div>
 
-      <button
-        type="button"
-        className={NAV}
-        onClick={onSearch}
-        aria-label="Search"
-        data-tip={`Search  ${SEARCH_KEY}`}
-      >
-        <Search />
-        <span className={LABEL}>Search</span>
-        <kbd className="font-sans text-note font-normal nav-collapsed:hidden">{SEARCH_KEY}</kbd>
-      </button>
-      {hasOwnPage && <OwnRow on={open.own} />}
+      {!alone && (
+        <>
+          <button
+            type="button"
+            className={NAV}
+            onClick={onSearch}
+            aria-label="Search"
+            data-tip={`Search  ${SEARCH_KEY}`}
+          >
+            <Search />
+            <span className={LABEL}>Search</span>
+            <kbd className="font-sans text-note font-normal nav-collapsed:hidden">{SEARCH_KEY}</kbd>
+          </button>
+          {hasOwnPage && <OwnRow on={open.own} />}
 
-      <div className="h-5 flex-none" />
-      <div className="relative flex-none">
-        <Fill at={place} />
-        {PLACES.map((p) => {
-          const here = p === open.place && !open.lost
-          const dot = dots[p.id]
-          return (
-            <Link
-              key={p.id}
-              {...rootOf(p, modules).to}
-              activeProps={{}}
-              aria-current={here && inside === null ? 'page' : undefined}
-              className={cn(NAV, here && 'text-foreground', here && inside === null && NAV_ON)}
-              data-tip={dot === undefined ? p.label : `${p.label}, ${dot.label}`}
-            >
-              <p.icon />
-              <span className={LABEL}>{p.label}</span>
-              {dot !== undefined && <Dot state={dot.tone} label={dot.label} className={DOT} />}
-            </Link>
-          )
-        })}
-      </div>
+          <div className="h-5 flex-none" />
+          <div className="relative flex-none">
+            <Fill at={place} />
+            {PLACES.map((p) => {
+              const here = p === open.place && !open.lost
+              const dot = dots[p.id]
+              return (
+                <Link
+                  key={p.id}
+                  {...rootOf(p, modules).to}
+                  activeProps={{}}
+                  aria-current={here && inside === null ? 'page' : undefined}
+                  className={cn(NAV, here && 'text-foreground', here && inside === null && NAV_ON)}
+                  aria-label={p.label}
+                  data-tip={dot === undefined ? p.label : `${p.label}, ${dot.label}`}
+                >
+                  <p.icon />
+                  <span className={LABEL}>{p.label}</span>
+                  {dot !== undefined && <Dot state={dot.tone} label={dot.label} className={DOT} />}
+                </Link>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       {inside !== null && <Inside key={inside.name} inside={inside} modules={modules} />}
 
-      <div className="mt-auto flex-none pt-2.5" data-place="frame/account#Menu">
-        <AccountMenu
-          account={account}
-          theme={theme}
-          triggerClassName={cn(NAV, 'mb-0', open.place.id === 'settings' && 'text-foreground')}
-          labelClassName={LABEL}
-          trailing={<Settings className="nav-collapsed:hidden" />}
-        />
-      </div>
+      {!alone && (
+        <div className="mt-auto flex-none pt-2.5" data-place="frame/account#Menu">
+          <AccountMenu
+            account={account}
+            theme={theme}
+            triggerClassName={cn(NAV, 'mb-0', open.place.id === 'settings' && 'text-foreground')}
+            labelClassName={LABEL}
+            trailing={<Settings className="nav-collapsed:hidden" />}
+          />
+        </div>
+      )}
       <BarTip at={tip.at} />
     </nav>
   )
@@ -173,6 +184,7 @@ function OwnRow({ on }: { on: boolean }) {
     <Link
       {...deviceTo(null)}
       activeProps={{}}
+      aria-label={thisDevice()}
       data-tip={thisDevice()}
       className={cn(NAV, on && 'text-foreground')}
     >
@@ -214,6 +226,7 @@ function Inside({
             data-tab={tabOf(r)}
             aria-current={r.on ? 'page' : undefined}
             className={cn(NAV, r.on && NAV_ON)}
+            aria-label={r.label}
             data-tip={r.label}
           >
             <r.icon />

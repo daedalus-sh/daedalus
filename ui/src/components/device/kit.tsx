@@ -2,6 +2,7 @@ import { Link, type NavigateOptions } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import { DASH } from '../../lib/format'
 import { ARM_MS, ArmedConfirm } from '../armed-confirm'
 import { Copy } from '../copy'
 import { MONO } from '../tokens'
@@ -67,11 +68,15 @@ export type LineRow = {
 /** Past this a key or an address no longer fits beside its name. */
 const LONG = 34
 
-/** Facts one a row: the name left, the value right. */
+/** Those with an answer: a dash says nothing. */
+export const known = <T extends { v?: ReactNode }>(rows: T[]): T[] =>
+  rows.filter((r) => r.v !== DASH)
+
+/** Facts one a row: the name left, the value right. One nobody knows is left out. */
 export function Lines({ rows }: { rows: LineRow[] }) {
   return (
     <dl className="m-0">
-      {rows.map((r, i) => (
+      {known(rows).map((r, i) => (
         <div
           key={r.id ?? (typeof r.k === 'string' ? r.k : String(i))}
           className="flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-0.5 border-border border-b py-2 last:border-b-0"
@@ -131,8 +136,8 @@ export function OpenRow({
           )}
         </span>
         {side !== undefined && (
-          <span className="flex flex-none items-center gap-2 text-ui text-muted-foreground">
-            {side}
+          <span className="flex max-w-[45%] flex-none items-center gap-2 text-ui text-muted-foreground">
+            {typeof side === 'string' ? <span className="truncate">{side}</span> : side}
           </span>
         )}
         <ChevronRight className="size-4 flex-none text-faint" />

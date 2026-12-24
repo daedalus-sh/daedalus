@@ -54,6 +54,7 @@ export function JoinForm({ here }: { here: Here }) {
   const away = useId()
   const [text, setText] = useState('')
   const [tunnel, setTunnel] = useState(false)
+  const [byHand, setByHand] = useState(false)
   const link = linkWords(c)
 
   if (c.joining?.step === 'asking' || c.joining?.step === 'waiting')
@@ -76,6 +77,24 @@ export function JoinForm({ here }: { here: Here }) {
             Cancel the request
           </Button>
         </div>
+      </div>
+    )
+  if (isJoined(c) && c.platform === 'macos' && c.boxUrl !== null && !byHand)
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <label htmlFor={away} className="flex items-center gap-3 text-body">
+          <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
+          Reach the server away from home too
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={here.busy} onClick={() => here.ask({ do: 'let_in', tunnel })}>
+            Let this app in <ArrowUpRightIcon />
+          </Button>
+          <Button variant="ghost" onClick={() => setByHand(true)}>
+            I have a code
+          </Button>
+        </div>
+        {c.joining?.step === 'failed' && <p className={ERROR_NOTE}>{c.joining.why}</p>}
       </div>
     )
   return (

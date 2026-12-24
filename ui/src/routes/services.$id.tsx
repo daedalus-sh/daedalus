@@ -1,4 +1,4 @@
-import { Await, createFileRoute, notFound, useRouter } from '@tanstack/react-router'
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { ServiceFace } from '../components/apps/tiles'
@@ -16,6 +16,7 @@ import { Picture, useScene } from '../components/service/now-picture'
 import { type Part, PartOf } from '../components/service/parts'
 import { ServiceForm } from '../components/service/settings'
 import type { At } from '../components/shell/open'
+import { Together } from '../components/together'
 import { Button } from '../components/ui/button'
 import type { DotState } from '../components/viz'
 import type { Owner, Run } from '../host/controller/generated'
@@ -25,6 +26,7 @@ import type { ModuleSwitch } from '../lib/module-switch'
 import { moduleById } from '../lib/modules/registry'
 import { servicesOf } from '../lib/places'
 import { SERVICES, type Service } from '../lib/services'
+import { useSettled } from '../lib/settled'
 import type { UpdatesData } from '../modules/system/data/updates'
 import { fetchModuleBoards, fetchModuleSwitchFn } from '../server/modules'
 
@@ -137,29 +139,26 @@ function Shown({ service: s, sw, boards, updates }: Data) {
   const copied =
     copies.value?.services.find((c) => c.owner.kind === 'module' && c.owner.id === s.module) ?? null
   const asked = { probe: web[0]?.name ?? null, containers }
-  const brief = (u: UpdatesData | null) => (
-    <Brief
-      key={s.id}
-      s={s}
-      owner={owner}
-      asked={asked}
-      state={state}
-      runs={mine}
-      copies={copied}
-      web={web}
-      updates={u}
-    />
-  )
+  const said = useSettled('updates', updates ?? NONE) as ModulePayload | null | undefined
+  const news = (said?.data as UpdatesData | undefined) ?? null
   if (tab === 'overview')
     return (
       <ServiceHero s={s} at={at} owner={owner} sw={sw} state={state}>
         <Inside at={at} />
-        {own}
-        <Await promise={updates ?? NONE} fallback={brief(null)}>
-          {(p: ModulePayload | null) =>
-            brief(p === null ? null : (p.data as unknown as UpdatesData))
-          }
-        </Await>
+        <Together key={key} fallback={waits}>
+          {own}
+          <Brief
+            key={s.id}
+            s={s}
+            owner={owner}
+            asked={asked}
+            state={state}
+            runs={mine}
+            copies={copied}
+            web={web}
+            updates={news}
+          />
+        </Together>
       </ServiceHero>
     )
   if (tab === 'settings')
@@ -173,27 +172,31 @@ function Shown({ service: s, sw, boards, updates }: Data) {
     return (
       <>
         <ThingHead at={at} />
-        <Health key={s.id} asked={asked} runs={mine} copies={copied}>
-          {own}
-        </Health>
+        <Together key={key}>
+          <Health key={s.id} asked={asked} runs={mine} copies={copied}>
+            {own}
+          </Health>
+        </Together>
       </>
     )
   if (tab === 'changed')
     return (
       <>
         <ThingHead at={at} />
-        <div className="flex flex-col gap-11">
-          {updates !== null && (
-            <GuardedAwait resetKey={key} slot="versions" promise={updates} fallback={null}>
-              {(p: ModulePayload) => (
-                <Versions d={p.data as unknown as UpdatesData} containers={containers} />
-              )}
-            </GuardedAwait>
-          )}
-          {/* Two parts of one service, each with its notes: a section's gap between them. */}
-          <div className="empty:hidden [&>.grid+*]:mt-11">{own}</div>
-          <Past owner={owner} containers={s.runs ?? null} />
-        </div>
+        <Together key={key}>
+          <div className="flex flex-col gap-11">
+            {updates !== null && (
+              <GuardedAwait resetKey={key} slot="versions" promise={updates} fallback={null}>
+                {(p: ModulePayload) => (
+                  <Versions d={p.data as unknown as UpdatesData} containers={containers} />
+                )}
+              </GuardedAwait>
+            )}
+            {/* Two parts of one service, each with its notes: a section's gap between them. */}
+            <div className="empty:hidden [&>.grid+*]:mt-11">{own}</div>
+            <Past owner={owner} containers={s.runs ?? null} />
+          </div>
+        </Together>
       </>
     )
   return (

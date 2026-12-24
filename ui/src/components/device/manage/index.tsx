@@ -1,4 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 import { accessoryOf } from '../../../lib/agent/accessory'
 import type { Machine, MachinesData } from '../../../lib/dashboard/machines'
 import { num, release } from '../../../lib/format'
@@ -17,6 +18,7 @@ import { DevicePhoto } from '../photo'
 import { AddPhone } from './add-phone'
 import { Approve } from './approve'
 import { Install } from './install'
+import { LetAppIn } from './let-app-in'
 import { RotateKey, RotationState } from './rotate'
 import { SessionHostRestart, sessionHostRow } from './session-host'
 
@@ -36,7 +38,7 @@ const standing = (d: MachinesData) =>
 
 const PATH = '/devices/manage'
 
-export function Manage({ d }: { d: MachinesData }) {
+export function Manage({ d, app = null }: { d: MachinesData; app?: string | null }) {
   const router = useRouter()
   // Read again only when somebody came or went, so an open form is left be.
   usePoll(
@@ -48,33 +50,51 @@ export function Manage({ d }: { d: MachinesData }) {
     true,
   )
   const paired = usePaired()
+  // An app of this computer asks to be let in; `byHand` once its link did not open it.
+  const [byHand, setByHand] = useState(false)
+  const asking = app !== null && !byHand
   const waiting = d.machines.filter((m) => m.pending !== null)
   return (
     <>
+      {asking && (
+        <>
+          <NoList why={paired.why} path={`${PATH}?app=${encodeURIComponent(app)}`} />
+          {paired.list !== null && (
+            <LetAppIn
+              app={app}
+              joining={paired.list.joining}
+              onChanged={() => void paired.load()}
+              onByHand={() => setByHand(true)}
+            />
+          )}
+        </>
+      )}
       {waiting.map((m) => (
         <Waiting key={m.pending?.id} m={m} d={d} />
       ))}
-      <div className="mb-11 grid gap-x-14 gap-y-11 @min-[56rem]/page:grid-cols-2">
-        <section data-place="devices/manage#A computer" className="min-w-0">
-          <h2 className="m-0 mb-1 text-section">A computer</h2>
-          <Install controller={d.controller} />
-        </section>
-        <section data-place="devices/manage#A phone or tablet" className="min-w-0">
-          <h2 className="m-0 mb-1 text-section">A phone, or the app</h2>
-          <p className="m-0 mb-4 text-body text-muted-foreground">
-            Its key is made on it and never leaves it.
-          </p>
-          <NoList why={paired.why} path={PATH} />
-          {paired.list !== null && (
-            <AddPhone
-              tunnels={paired.list.tunnels}
-              joining={paired.list.joining}
-              people={paired.people}
-              onChanged={() => void paired.load()}
-            />
-          )}
-        </section>
-      </div>
+      {!asking && (
+        <div className="mb-11 grid gap-x-14 gap-y-11 @min-[56rem]/page:grid-cols-2">
+          <section data-place="devices/manage#A computer" className="min-w-0">
+            <h2 className="m-0 mb-1 text-section">A computer</h2>
+            <Install controller={d.controller} />
+          </section>
+          <section data-place="devices/manage#A phone or tablet" className="min-w-0">
+            <h2 className="m-0 mb-1 text-section">A phone, or the app</h2>
+            <p className="m-0 mb-4 text-body text-muted-foreground">
+              Its key is made on it and never leaves it.
+            </p>
+            <NoList why={paired.why} path={PATH} />
+            {paired.list !== null && (
+              <AddPhone
+                tunnels={paired.list.tunnels}
+                joining={paired.list.joining}
+                people={paired.people}
+                onChanged={() => void paired.load()}
+              />
+            )}
+          </section>
+        </div>
+      )}
       {d.listError !== null && <Wrong>The list could not be read: {d.listError}</Wrong>}
       <LetIn d={d} />
       <Rest d={d} paired={paired} />

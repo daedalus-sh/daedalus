@@ -12,7 +12,7 @@ import { gameWords, linkWords, tunnelWords } from '../this-computer/words'
 import { Dot, type DotState, Section } from '../viz'
 import { Code, Face, type LineRow, Lines, Nothing, OpenRow } from './kit'
 import { Level, LevelList } from './level'
-import { isLive } from './runs'
+import { isLive, stepSaid } from './runs'
 import { disksOf, type View } from './view'
 
 /** A computer's first page: what works on it now, how full it is, and how it is connected. */
@@ -83,7 +83,7 @@ function WorkingNow({ v, to }: { v: View; to: To }) {
         face={<Face src="/icon-github.svg" invert />}
         name={r.job ?? 'A job from GitHub'}
         sub={r.repo}
-        side={r.step ?? 'Starting'}
+        side={stepSaid(r.step)}
       />,
     )
   for (const [id, g] of Object.entries(here?.c.dashboard?.games ?? {}))
@@ -175,26 +175,31 @@ function RightNow({ v, to }: { v: View; to: To }) {
   const disks = disksOf(t).sort((a, b) => (fullness(b) ?? 0) - (fullness(a) ?? 0))
   const disk = disks[0]
   const b = t.battery
+  const used = shareOf(t.memory.used_bytes, t.memory.total_bytes)
   return (
     <Section
       title={v.here === null && v.d.node.connected === false ? 'When last seen' : 'Right now'}
       place="device/overview#Right now"
     >
       <LevelList>
-        <Level
-          name="Processor"
-          value={pct(t.cpu.usage_pct)}
-          share={t.cpu.usage_pct}
-          low={hot(t.cpu.usage_pct)}
-          to={to('machine')}
-        />
-        <Level
-          name="Memory"
-          value={`${bytes(t.memory.used_bytes)} of ${bytes(t.memory.total_bytes)}`}
-          share={shareOf(t.memory.used_bytes, t.memory.total_bytes)}
-          low={hot(shareOf(t.memory.used_bytes, t.memory.total_bytes))}
-          to={to('machine', 'memory')}
-        />
+        {t.cpu.usage_pct !== null && (
+          <Level
+            name="Processor"
+            value={pct(t.cpu.usage_pct)}
+            share={t.cpu.usage_pct}
+            low={hot(t.cpu.usage_pct)}
+            to={to('machine')}
+          />
+        )}
+        {used !== null && (
+          <Level
+            name="Memory"
+            value={`${bytes(t.memory.used_bytes)} of ${bytes(t.memory.total_bytes)}`}
+            share={used}
+            low={hot(used)}
+            to={to('machine', 'memory')}
+          />
+        )}
         {disk !== undefined && (
           <Level
             name={disks.length === 1 ? 'Storage' : (disk.name ?? disk.mount)}
@@ -204,7 +209,7 @@ function RightNow({ v, to }: { v: View; to: To }) {
             to={to('machine', 'storage')}
           />
         )}
-        {b !== null && (
+        {b !== null && b.percent !== null && (
           <Level
             name="Battery"
             value={`${pct(b.percent, 0)}${b.charging === true ? ', charging' : ''}`}

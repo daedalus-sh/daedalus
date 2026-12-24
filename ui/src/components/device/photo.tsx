@@ -1,8 +1,9 @@
 import type { NodePolicy } from '../../host/node-policy'
 import { cn } from '../../lib/cn'
 import { type Part, partById, partMatching, partsOfKind } from '../../lib/hardware/catalog'
+import { OS_MARK } from '../machine-head'
 
-// A device's picture: its photo when the catalog has one, else a drawing of its kind.
+// A device's picture: its photo when the catalog has one, else its system's mark or a drawing.
 
 /** The photo of what the device says it is, or of the case chosen for it. */
 export function photoOf(
@@ -12,7 +13,8 @@ export function photoOf(
   name?: string,
 ): Part['photo'] {
   // A Mac is asleep more than it is awake, and says its model only awake. macOS names it after one.
-  const model = said ?? (os === 'macos' && /macbook pro/i.test(name ?? '') ? 'MacBook Pro' : null)
+  const model =
+    said ?? (os === 'macos' && /macbook[- ]pro/i.test(name ?? '') ? 'MacBook Pro' : null)
   const whole = partMatching('machine', model, hardware?.finish)?.photo
   if (whole != null) return whole
   // A Mac may say no more than "MacBook Pro", and one that never reported says nothing: the colour
@@ -52,6 +54,18 @@ export function DevicePhoto({
         className={cn('object-contain', dim, className)}
       />
     )
+  // A computer without one is its system's mark; a phone, a tablet and a watch have one shape each.
+  const mark = os === 'macos' || os === 'windows' || os === 'linux' ? OS_MARK[os] : undefined
+  if (mark !== undefined)
+    return (
+      <span className={cn('grid place-items-center', dim, className)}>
+        <img
+          src={mark.src}
+          alt=""
+          className={cn('size-[62%] object-contain', mark.invert && 'dark:invert')}
+        />
+      </span>
+    )
   return <Drawing os={os} className={cn(dim, className)} />
 }
 
@@ -63,7 +77,6 @@ const FRAME: Record<string, string> = {
   watchos: '31 13 40 74',
   ios: '28 7 44 86',
   ipados: '17 8 66 84',
-  macos: '6 23 88 53',
 }
 
 function Drawing({ os, className }: { os: string; className?: string }) {
@@ -85,12 +98,6 @@ function Drawing({ os, className }: { os: string; className?: string }) {
       <>
         <rect x="18" y="9" width="64" height="82" rx="6" strokeWidth="1" className={BODY} />
         <rect x="22" y="13" width="56" height="74" rx="3" className={GLASS} />
-      </>
-    ) : os === 'macos' ? (
-      <>
-        <rect x="16" y="24" width="68" height="46" rx="3.5" strokeWidth="1" className={BODY} />
-        <rect x="19" y="27" width="62" height="40" rx="1.5" className={GLASS} />
-        <path d="M7 70h86v2.5a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" className="fill-[#8a8a8e]" />
       </>
     ) : (
       <>

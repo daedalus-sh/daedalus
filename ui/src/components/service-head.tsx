@@ -6,6 +6,7 @@ import type { ImageFreshness, RunningVersion } from '../lib/dashboard/images'
 import { DASH } from '../lib/format'
 import { useSite } from '../lib/site-context'
 import type { Tone } from '../lib/tone'
+import { sameVersion } from '../lib/updates'
 import { IconTile } from './icon-tile'
 import { LinksPart, ServicePart, useFolds } from './parts'
 import { In, InHero, useOpens, usePart } from './service/parts'
@@ -243,7 +244,8 @@ export function freshnessRow(f: ImageFreshness | null): CompareRow[] {
  * thing a version panel must never do.
  */
 export function latestRow(gap: VersionGap): CompareRow {
-  const ahead = gap.installed !== null && gap.installed !== gap.latest
+  const ahead =
+    gap.installed !== null && (gap.latest === null || !sameVersion(gap.installed, gap.latest))
 
   return {
     k: 'Latest',

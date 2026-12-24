@@ -1,5 +1,3 @@
-import { XIcon } from 'lucide-react'
-import { Dialog } from 'radix-ui'
 import { type ReactNode, useEffect, useState } from 'react'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import {
@@ -13,6 +11,7 @@ import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../lib/oper
 import { fetchSetupSteps } from '../../server/catalog'
 import { setModuleEnabledFn } from '../../server/modules'
 import { OutIcon } from '../out-icon'
+import { SidePanel } from '../parts/panel'
 import { ServiceSettingsButton } from '../service-settings'
 import { MONO } from '../tokens'
 import { Button } from '../ui/button'
@@ -23,9 +22,6 @@ import { lineOf, nameOf, needWords } from './words'
 
 // One thing of the catalog, beside the page: what it needs, what is left to the reader, what adding
 // or removing it changes, and the button that does it at the next Apply.
-
-const PANEL =
-  'fixed inset-y-2.5 right-2.5 z-[71] flex w-[440px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-2xl bg-popover text-foreground shadow-float outline-none max-rail:inset-x-0 max-rail:top-auto max-rail:bottom-0 max-rail:max-h-[88dvh] max-rail:w-full max-rail:max-w-none max-rail:rounded-b-none'
 
 export function EntryPanel({
   shelf,
@@ -39,17 +35,9 @@ export function EntryPanel({
   onClose: () => void
 }) {
   return (
-    <Dialog.Root open={shelf !== null} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        {/* Beside the page, which stays readable; over it on a phone. */}
-        <Dialog.Overlay className="fixed inset-0 z-[70] max-rail:bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]" />
-        <Dialog.Content className={PANEL} aria-describedby={undefined}>
-          {shelf !== null && (
-            <Entry key={shelf.id} shelf={shelf} catalog={catalog} switches={switches} />
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    shelf !== null && (
+      <Entry key={shelf.id} shelf={shelf} catalog={catalog} switches={switches} onClose={onClose} />
+    )
   )
 }
 
@@ -57,10 +45,12 @@ function Entry({
   shelf,
   catalog,
   switches,
+  onClose,
 }: {
   shelf: Shelf
   catalog: Catalog
   switches: ModuleSwitch[]
+  onClose: () => void
 }) {
   const { id, entry } = shelf
   const { running, desired, structural } = stateOf(id, entry, switches)
@@ -104,55 +94,24 @@ function Entry({
     })
 
   return (
-    <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
-        <header className="mb-7 flex items-start gap-3.5">
-          <EntryFace s={shelf} size={40} />
-          <div className="min-w-0 flex-1">
-            <Dialog.Title className="m-0 text-section">{nameOf(shelf)}</Dialog.Title>
-            <p className="m-0 text-muted-foreground text-ui">
-              {pending
-                ? desired
-                  ? 'Added when you apply'
-                  : 'Removed when you apply'
-                : running
-                  ? structural
-                    ? 'Always here'
-                    : 'Here already'
-                  : lineOf(shelf) || 'Not here yet'}
-            </p>
-          </div>
-          {!pkg && <ServiceSettingsButton ids={[id]} size="xs" />}
-          <Dialog.Close asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Close">
-              <XIcon className="size-4" />
-            </Button>
-          </Dialog.Close>
-        </header>
-        <div className="flex flex-col gap-7">
-          {needs.length > 0 && (
-            <Part title="What it needs">
-              <ul className="m-0 list-none p-0">
-                {needs.map((n) => (
-                  <Need key={n.need} n={n} />
-                ))}
-              </ul>
-            </Part>
-          )}
-          {setup.length > 0 && (
-            <Part title="Your part">
-              <Setup steps={setup} />
-            </Part>
-          )}
-          {pkg ? (
-            <Together id={id} catalog={catalog} switches={switches} enable={next} />
-          ) : (
-            <Changes shelf={shelf} catalog={catalog} switches={switches} adding={!running} />
-          )}
-        </div>
-      </div>
-      <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t px-5 py-3 max-rail:pb-[calc(12px+env(safe-area-inset-bottom))]">
-        {structural ? (
+    <SidePanel
+      title={nameOf(shelf)}
+      face={<EntryFace s={shelf} size={40} />}
+      state={
+        pending
+          ? desired
+            ? 'Added when you apply'
+            : 'Removed when you apply'
+          : running
+            ? structural
+              ? 'Always here'
+              : 'Here already'
+            : lineOf(shelf) || 'Not here yet'
+      }
+      {...(pkg ? {} : { beside: <ServiceSettingsButton ids={[id]} size="xs" /> })}
+      onClose={onClose}
+      actions={
+        structural ? (
           <p className="m-0 text-muted-foreground text-ui">
             {structuralWhy(switches.find((s) => s.id === id) ?? {})}
           </p>
@@ -177,9 +136,31 @@ function Entry({
               )}
             </span>
           </>
+        )
+      }
+    >
+      <div className="flex flex-col gap-7">
+        {needs.length > 0 && (
+          <Part title="What it needs">
+            <ul className="m-0 list-none p-0">
+              {needs.map((n) => (
+                <Need key={n.need} n={n} />
+              ))}
+            </ul>
+          </Part>
         )}
-      </footer>
-    </>
+        {setup.length > 0 && (
+          <Part title="Your part">
+            <Setup steps={setup} />
+          </Part>
+        )}
+        {pkg ? (
+          <Together id={id} catalog={catalog} switches={switches} enable={next} />
+        ) : (
+          <Changes shelf={shelf} catalog={catalog} switches={switches} adding={!running} />
+        )}
+      </div>
+    </SidePanel>
   )
 }
 

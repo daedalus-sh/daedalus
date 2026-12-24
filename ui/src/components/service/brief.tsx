@@ -15,6 +15,7 @@ import { NoRows } from '../home/rows'
 import { useLines } from '../log/read'
 import { useNow } from '../poll'
 import { serviceTo } from '../shell/open'
+import { useWait } from '../together'
 import { Chip, Dot, type DotState } from '../viz'
 import { ownPart, useLong, versionsOf } from './changed'
 import { DETAIL_ROW, Detail, DetailRow, Details, Reading } from './detail'
@@ -42,7 +43,7 @@ export function Brief({
 }) {
   const logs = s.logs ?? runs?.find((r) => r.container !== null && r.logs !== null)?.logs ?? null
   return (
-    <div className="mt-11 [header+&]:mt-0 [header+div:empty+&]:mt-0">
+    <div className="mt-11 first:mt-0 [div:empty+&]:mt-0">
       <Details>
         <Changed s={s} owner={owner} containers={asked.containers} updates={updates} />
         <How s={s} asked={asked} state={state} copies={copies} />
@@ -80,6 +81,7 @@ function Changed({
   updates: UpdatesData | null
 }) {
   const { value, failed } = useLong()
+  useWait(updates === null)
   const now = useNow(false) ?? Date.now()
   const versions = updates === null ? [] : versionsOf(updates, containers).slice(0, 3)
   const past = value?.events.flatMap((e) => ownPart(e, owner, s.runs ?? null) ?? []).slice(0, 2)

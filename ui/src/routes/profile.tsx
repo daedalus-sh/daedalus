@@ -3,6 +3,7 @@ import { GuardedAwait } from '../components/error'
 import { later } from '../components/later'
 import { Measure } from '../components/page'
 import { PlaceHead } from '../components/place-head'
+import { Together } from '../components/together'
 import { Button } from '../components/ui/button'
 import { client } from '../lib/client'
 import { known } from '../lib/known'
@@ -36,15 +37,17 @@ function Page() {
           )
         }
       />
-      <Measure>
-        <GuardedAwait
-          resetKey="profile"
-          promise={profile}
-          fallback={<ProfilePage operator={operator} profile={null} />}
-        >
-          {(p) => <ProfilePage operator={operator} profile={p} />}
-        </GuardedAwait>
-      </Measure>
+      <Together>
+        <Measure>
+          <GuardedAwait
+            resetKey="profile"
+            promise={profile}
+            fallback={<ProfilePage operator={operator} profile={null} />}
+          >
+            {(p) => <ProfilePage operator={operator} profile={p} />}
+          </GuardedAwait>
+        </Measure>
+      </Together>
     </>
   )
 }

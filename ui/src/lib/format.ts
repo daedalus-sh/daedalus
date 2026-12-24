@@ -172,38 +172,34 @@ export function shortVendor(v: string | null | undefined): string {
     .replace(/, (Inc|LLC|Ltd)\.?$/i, '')
 }
 
-/** Country name → flag, for the VPN exit readouts. */
-export function flag(country: string | undefined | null): string {
-  const F: Record<string, string> = {
-    Switzerland: '🇨🇭',
-    'United States': '🇺🇸',
-    'United Kingdom': '🇬🇧',
-    Netherlands: '🇳🇱',
-    Germany: '🇩🇪',
-    France: '🇫🇷',
-    Spain: '🇪🇸',
-    Italy: '🇮🇹',
-    Sweden: '🇸🇪',
-    Norway: '🇳🇴',
-    Finland: '🇫🇮',
-    Denmark: '🇩🇰',
-    Iceland: '🇮🇸',
-    Ireland: '🇮🇪',
-    Austria: '🇦🇹',
-    Belgium: '🇧🇪',
-    Poland: '🇵🇱',
-    Romania: '🇷🇴',
-    Portugal: '🇵🇹',
-    Canada: '🇨🇦',
-    Japan: '🇯🇵',
-    Singapore: '🇸🇬',
-    'Hong Kong': '🇭🇰',
-    Australia: '🇦🇺',
-    Argentina: '🇦🇷',
-    Brazil: '🇧🇷',
+let byName: Map<string, string> | undefined
+/** Every country's English name with its two letters, read once from what the browser knows. */
+function codes(): Map<string, string> {
+  if (byName !== undefined) return byName
+  byName = new Map([['Hong Kong', 'HK']])
+  const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
+  const A = 65
+  for (let i = 0; i < 26 * 26; i++) {
+    const code = String.fromCharCode(A + Math.floor(i / 26), A + (i % 26))
+    const name = names.of(code)
+    // A country no longer there (`DD`) carries the name of today's, which has letters of its own.
+    if (name !== undefined && new Intl.Locale(`und-${code}`).region === code) byName.set(name, code)
   }
+  return byName
+}
+
+/** A country's flag, from its name or its two letters. Null when it is not one we know. */
+export function flagOf(country: string | undefined | null): string | null {
+  if (country === undefined || country === null) return null
+  const code = /^[A-Z]{2}$/.test(country) ? country : codes().get(country)
+  if (code === undefined) return null
+  return [...code].map((c) => String.fromCodePoint(0x1f1a5 + c.charCodeAt(0))).join('')
+}
+
+/** A country with its flag before it, for where a VPN comes out. */
+export function flag(country: string | undefined | null): string {
   if (country === undefined || country === null || country === '') return DASH
-  return `${F[country] ?? '🌐'} ${country}`
+  return `${flagOf(country) ?? '🌐'} ${country}`
 }
 
 /**

@@ -28,7 +28,7 @@ import type { ModuleManifest } from '../../lib/modules/manifest'
 import { itemsOf, type Page, PLACES, type Place, placeOf, servicesOf } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { SERVICES } from '../../lib/services'
-import { ownNow } from '../this-computer/own'
+import { isAlone, ownNow, useOwn } from '../this-computer/own'
 
 // What is open: its place, and below the places the thing the page is inside of, with that thing's
 // items. The bar, the phone's title and the keys draw from this one answer.
@@ -138,7 +138,8 @@ export function rootOf(place: Place, modules: readonly ModuleManifest[]): Page {
 
 const placed = (id: string) => PLACES.find((p) => p.id === id) as Place
 
-export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
+/** `alone`: only the device's own page can be opened, so nothing is above it. */
+export function openOf(at: At, modules: readonly ModuleManifest[], alone = false): Open {
   if (at.kind === 'page') {
     const [place, item] = placeOf(at.key)
     const rows = itemsOf(place, modules).map(
@@ -235,7 +236,7 @@ export function openOf(at: At, modules: readonly ModuleManifest[]): Open {
   // A watch is one page: nothing to list.
   const rows = all.length < 2 ? [] : all
   const root = at.tab === items[0]?.id
-  const up: Up[] = [{ label: place.label, to: rootOf(place, modules).to }]
+  const up: Up[] = alone ? [] : [{ label: place.label, to: rootOf(place, modules).to }]
   if (!root) up.push({ label: at.name, to })
   const build = app ? at.build : undefined
   if (build !== undefined) up.push({ label: 'What changed', to: appTo(at.name, 'deployments') })
@@ -361,5 +362,6 @@ export function deviceOf(
 
 export function useOpen(modules: readonly ModuleManifest[]): Open {
   const at = useMatches({ select: (m) => atOf(m as readonly Match[]), structuralSharing: true })
-  return useMemo(() => openOf(at, modules), [at, modules])
+  const alone = isAlone(useOwn())
+  return useMemo(() => openOf(at, modules, alone), [at, modules, alone])
 }

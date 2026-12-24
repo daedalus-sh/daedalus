@@ -7,7 +7,7 @@ import { cn } from '../../../lib/cn'
 import type { ZpoolFacts } from '../../../lib/dashboard/host-facts'
 import { bytes } from '../../../lib/format'
 import { FULL, poolName } from '../../../lib/pools'
-import { diskPhoto } from './disk-model'
+import { DiskDrawing, diskPhoto } from './disk-model'
 import { agoOf, holds, type Pools, useCopied } from './storage'
 
 // Where everything is and where its copy goes: each disk, the way between them, and the one that is missing.
@@ -21,7 +21,7 @@ function photosOf(
   const plain = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toLowerCase()
   const named = disks.filter((x) => x.model !== null && plain(names).includes(plain(x.model)))
   const mine = named.length > 0 ? named : disks.filter((x) => (x.rotationRate ?? 0) > 0)
-  return mine.map((x) => diskPhoto(x.model)).filter((p) => p !== null)
+  return mine.map((x) => ({ photo: diskPhoto(x.model), turns: (x.rotationRate ?? 0) > 0 }))
 }
 
 export function StoragePicture({ d }: { d: Pools }) {
@@ -111,23 +111,36 @@ function Pool({
       name={poolName(p, d.datasets)}
       picture={
         <span className="flex items-center">
-          {photos.map((x, i) => (
-            <img
-              // biome-ignore lint/suspicious/noArrayIndexKey: two of one model are the same picture.
-              key={i}
-              src={x.src}
-              width={x.width}
-              height={x.height}
-              alt=""
-              className={cn(
-                'h-auto w-auto object-contain',
-                x.shape === 'platter'
-                  ? 'max-h-32 @max-[60rem]/page:max-h-20'
-                  : 'max-w-[150px] @max-[60rem]/page:max-w-28',
-                i > 0 && '-ml-10 @max-[60rem]/page:-ml-8',
-              )}
-            />
-          ))}
+          {photos.map(({ photo, turns }, i) => {
+            const over = i > 0 && '-ml-10 @max-[60rem]/page:-ml-8'
+            return photo === null ? (
+              <DiskDrawing
+                // biome-ignore lint/suspicious/noArrayIndexKey: two of one model are the same picture.
+                key={i}
+                turns={turns}
+                className={cn(
+                  turns ? 'h-32 w-auto @max-[60rem]/page:h-20' : 'w-[150px] @max-[60rem]/page:w-28',
+                  over,
+                )}
+              />
+            ) : (
+              <img
+                // biome-ignore lint/suspicious/noArrayIndexKey: two of one model are the same picture.
+                key={i}
+                src={photo.src}
+                width={photo.width}
+                height={photo.height}
+                alt=""
+                className={cn(
+                  'h-auto w-auto object-contain',
+                  photo.shape === 'platter'
+                    ? 'max-h-32 @max-[60rem]/page:max-h-20'
+                    : 'max-w-[150px] @max-[60rem]/page:max-w-28',
+                  over,
+                )}
+              />
+            )
+          })}
         </span>
       }
     >

@@ -9,7 +9,7 @@ import { useAddress, type Who } from '../../../components/server/addresses'
 import { Soon } from '../../../components/skeleton'
 import { useModules } from '../../../components/tab-status'
 import { cn } from '../../../lib/cn'
-import { num } from '../../../lib/format'
+import { flagOf, num } from '../../../lib/format'
 import { ownerTo } from '../../../lib/home'
 import { fetchModuleBoards } from '../../../server/modules'
 import type { OutboundData } from '../data/outbound'
@@ -35,6 +35,7 @@ type DoorState = 'open' | 'shut' | 'out' | 'broken'
 
 function Door({
   who,
+  flag,
   sub,
   through,
   rate,
@@ -44,6 +45,7 @@ function Door({
   children,
 }: {
   who: string
+  flag?: string | null
   sub?: string | undefined
   through: string
   rate?: string | undefined
@@ -56,7 +58,10 @@ function Door({
   return (
     <li className={cn(GRID, 'relative min-h-[84px]')}>
       <div className="self-center pr-2 max-rail:pt-2.5 max-rail:pb-9">
-        <b className="block font-bold text-[1.0625rem] leading-6 tracking-[-0.008em]">{who}</b>
+        <b className="block font-bold text-[1.0625rem] leading-6 tracking-[-0.008em]">
+          {who}
+          {flag != null && ` ${flag}`}
+        </b>
         <span className="block text-muted-foreground text-ui max-rail:hidden">{sub}</span>
       </div>
       <div className="relative self-center text-center text-note max-rail:absolute max-rail:top-[calc(50%+12px)] max-rail:left-0 max-rail:w-[108px] max-rail:text-left">
@@ -249,6 +254,7 @@ export function House() {
           <Door
             key={t.key}
             who={t.exit?.city ?? t.exit?.country ?? 'An exit'}
+            flag={flagOf(t.exit?.country)}
             sub="a rented exit"
             through={t.provider ?? 'VPN'}
             state={t.up === false ? 'broken' : 'out'}

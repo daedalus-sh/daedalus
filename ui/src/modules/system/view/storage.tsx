@@ -5,7 +5,7 @@ import { PageState } from '../../../components/parts'
 import { useNow } from '../../../components/poll'
 import { page } from '../../../components/server/overview'
 import { useBackups, useDatabases, useDisks, useFiles } from '../../../components/server/reads'
-import { Dot, Section } from '../../../components/viz'
+import { Dot, Parts, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import type { ZpoolFacts } from '../../../lib/dashboard/host-facts'
 import { bytes, num } from '../../../lib/format'
@@ -94,16 +94,6 @@ export function StorageState({ d }: { d: Pools }) {
 
 /* ── what fills them ──────────────────────────────────────────────────── */
 
-/** Five greys, the darkest for the largest. */
-const SHADE = [
-  'opacity-90',
-  'opacity-70',
-  'opacity-50',
-  'opacity-35',
-  'opacity-25',
-  'opacity-15',
-] as const
-
 export function Fills({ d }: { d: Pools }) {
   return (
     <div className="flex flex-col gap-11">
@@ -122,34 +112,11 @@ export function Fills({ d }: { d: Pools }) {
         )
         return (
           <Section key={p.name} title={`What fills the ${poolName(p, d.datasets).toLowerCase()}`}>
-            <div
-              className="flex h-7 gap-0.5 overflow-hidden rounded-lg bg-raised"
-              aria-hidden="true"
-            >
-              {parts.map((x, i) => (
-                <span
-                  key={x.name}
-                  title={`${x.name}: ${bytes(x.bytes)}`}
-                  className={cn('block h-full min-w-px bg-foreground', SHADE[i])}
-                  style={{ width: `${String((x.bytes / total) * 100)}%` }}
-                />
-              ))}
-            </div>
-            <ul className="m-0 mt-3 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-ui tabular-nums">
-              {[...parts, { name: 'Free', bytes: p.freeBytes }].map((x, i) => (
-                <li key={x.name} className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'size-2.5 rounded-[3px]',
-                      x.name === 'Free' ? 'bg-raised' : cn('bg-foreground', SHADE[i]),
-                    )}
-                  />
-                  {x.name}
-                  <span className="text-muted-foreground">{bytes(x.bytes)}</span>
-                </li>
-              ))}
-            </ul>
+            <Parts
+              parts={parts.map((x) => ({ label: x.name, value: x.bytes, display: bytes(x.bytes) }))}
+              total={total}
+              rest={{ label: 'Free', display: bytes(p.freeBytes) }}
+            />
           </Section>
         )
       })}

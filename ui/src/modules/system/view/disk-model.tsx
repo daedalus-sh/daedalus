@@ -36,6 +36,42 @@ export function diskPhoto(model: string | null): DiskPhoto | null {
   return DISK_PHOTOS.find((d) => model.includes(d.model))?.photo ?? null
 }
 
+/** A disk without a photo: the outline of its kind, a hard disk or a stick. */
+export function DiskDrawing({ turns, className }: { turns: boolean; className?: string }) {
+  return (
+    <svg
+      viewBox={turns ? '0 0 70 100' : '0 0 130 40'}
+      aria-hidden="true"
+      className={cn(
+        'flex-none fill-none stroke-faint [&_*]:[vector-effect:non-scaling-stroke]',
+        className,
+      )}
+      strokeWidth="1.5"
+    >
+      {turns ? (
+        <>
+          <rect x="1" y="1" width="68" height="98" rx="6" className="fill-raised" />
+          <circle cx="35" cy="39" r="27" />
+          <circle cx="35" cy="39" r="7" />
+          <path d="M56 86 37 47" strokeLinecap="round" />
+          <circle cx="56" cy="86" r="5" className="fill-raised" />
+        </>
+      ) : (
+        <>
+          <path
+            d="M7 1h116a6 6 0 0 1 6 6v8a5 5 0 0 0 0 10v8a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z"
+            className="fill-raised"
+          />
+          <rect x="18" y="10" width="24" height="20" rx="2" />
+          <rect x="50" y="10" width="28" height="20" rx="2" />
+          <rect x="86" y="10" width="28" height="20" rx="2" />
+          <path d="M8 8v24" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 /**
  * What Seagate's class code says the drive is.
  *

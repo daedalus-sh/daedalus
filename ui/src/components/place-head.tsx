@@ -8,6 +8,7 @@ import { ItemRows } from './shell/item-rows'
 import { type At, openOf } from './shell/open'
 import { useDown, useModules } from './tab-status'
 import { TabBar } from './tabs'
+import { isAlone, useOwn } from './this-computer/own'
 import { Dot } from './viz'
 
 type Rest = {
@@ -21,9 +22,10 @@ type Rest = {
 
 const useOpenAt = (at: At) => {
   const modules = useModules()
+  const alone = isAlone(useOwn())
   const key = JSON.stringify(at)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is what `at` says.
-  return useMemo(() => openOf(at, modules), [key, modules])
+  return useMemo(() => openOf(at, modules, alone), [key, modules, alone])
 }
 
 /** The way up, from the map: `‹ Server`. */

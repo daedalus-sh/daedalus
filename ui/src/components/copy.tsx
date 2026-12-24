@@ -1,30 +1,34 @@
-import { Check, Copy as CopyIcon } from 'lucide-react'
+import { Check, Copy as CopyIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { copyText } from '../lib/copy-text'
 import { Button } from './ui/button'
 
-/** Copies the text it stands beside, and says so for a moment. */
+const SAYS = { no: 'Could not copy. Select it instead.', yes: 'Copied' } as const
+
+/** Copies the text it stands beside, and says for a moment how that went. */
 export function Copy({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
+  const [went, setWent] = useState<'yes' | 'no' | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true)
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), 2000)
-      },
-      () => undefined,
-    )
+  const say = (how: 'yes' | 'no') => {
+    setWent(how)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setWent(null), 2000)
+  }
   return (
     <Button
       size="icon-sm"
       variant="ghost"
-      aria-label={copied ? 'Copied' : `Copy ${text}`}
-      title={copied ? 'Copied' : 'Copy'}
-      onClick={() => void copy()}
+      aria-label={went === null ? `Copy ${text}` : SAYS[went]}
+      title={went === null ? 'Copy' : SAYS[went]}
+      onClick={() =>
+        void copyText(text).then(
+          () => say('yes'),
+          () => say('no'),
+        )
+      }
     >
-      {copied ? <Check /> : <CopyIcon />}
+      {went === 'yes' ? <Check /> : went === 'no' ? <X /> : <CopyIcon />}
     </Button>
   )
 }

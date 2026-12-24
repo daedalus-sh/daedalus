@@ -12,7 +12,7 @@ import { cpuName, DASH, num, pct, shortVendor, temp } from '../../../lib/format'
 import { partMatching } from '../../../lib/hardware/catalog'
 import { dated } from '../../../lib/home'
 import type { SystemData } from '../data'
-import { diskName, diskPhoto } from './disk-model'
+import { DiskDrawing, diskName, diskPhoto } from './disk-model'
 import { HOST_READERS, PARTS } from './shared'
 
 // Server › System › Hardware: every part with its picture, and what each says of itself now.
@@ -79,6 +79,12 @@ export function BuildView({ d }: { d: Build }) {
               <Tile
                 key={m ?? 'disk'}
                 photo={diskPhoto(m)}
+                drawing={
+                  <DiskDrawing
+                    turns={(mine[0]?.rotationRate ?? 0) > 0}
+                    className="h-full max-w-full"
+                  />
+                }
                 name={`${mine.length > 1 ? `${num(mine.length)} ` : ''}${diskName(m)}`}
                 what={warm === 0 ? 'Disk' : `${num(warm)}°`}
               />
@@ -248,12 +254,23 @@ const clients = (n: number | null) =>
   n === null ? DASH : n === 1 ? '1 program' : `${num(n)} programs`
 
 /** One part: its picture on a quiet ground, its name, and one line. */
-function Tile({ photo, name, what }: { photo: Photo; name: string; what: ReactNode }) {
+function Tile({
+  photo,
+  drawing,
+  name,
+  what,
+}: {
+  photo: Photo
+  /** What stands there without a photo. */
+  drawing?: ReactNode
+  name: string
+  what: ReactNode
+}) {
   return (
     <li className="min-w-0">
       <div className="flex h-36 items-center justify-center rounded-xl bg-raised p-5 max-rail:h-28 max-rail:p-3">
         {photo === null ? (
-          <Plug aria-hidden="true" strokeWidth={1.25} className="size-10 text-faint" />
+          (drawing ?? <Plug aria-hidden="true" strokeWidth={1.25} className="size-10 text-faint" />)
         ) : (
           <img
             src={photo.src}

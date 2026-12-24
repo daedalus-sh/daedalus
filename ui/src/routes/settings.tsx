@@ -7,7 +7,6 @@ import { later } from '../components/later'
 import { Measure } from '../components/page'
 import { ServerPage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
-import { BESIDE } from '../components/settings/parts'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
 import type { GithubCallbackNotice } from '../core/settings/types'
@@ -199,7 +198,7 @@ function SettingsPage() {
   // Two of these tabs are pages of the Server place, with its head and its width.
   if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{body}</ServerPage>
   return (
-    <div className={BESIDE}>
+    <div>
       <PlaceHead
         page={page}
         aside={

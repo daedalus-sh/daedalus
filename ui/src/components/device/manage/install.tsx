@@ -1,8 +1,8 @@
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-
 import { type InstallOs, installLines, pairLines } from '../../../lib/agent/install'
 import { cn } from '../../../lib/cn'
+import { copyText } from '../../../lib/copy-text'
 import type { ControllerView } from '../../../lib/dashboard/machines'
 import { MONO } from '../../settings/shared'
 import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../../tokens'
@@ -21,7 +21,7 @@ function CopyLine({ command, label }: { command: string; label: string }) {
   const copy = async () => {
     clearTimeout(timer.current)
     try {
-      await navigator.clipboard.writeText(command)
+      await copyText(command)
       setCopied(true)
       timer.current = setTimeout(() => setCopied(false), 2000)
     } catch {

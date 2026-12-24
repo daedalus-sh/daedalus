@@ -9,6 +9,7 @@ import {
 } from '../../lib/log-counts'
 import { type Entry, LEVELS, type Line } from '../../lib/log-format'
 import { secondsOf } from '../../lib/log-lines'
+import { useWait } from '../together'
 
 /** Lines in one answer. */
 const PAGE = 200
@@ -109,6 +110,7 @@ export function useLines(a: LogAsk, live: boolean): Lines {
   const [before, setBefore] = useState<Lines['before']>('none')
   const [gap, setGap] = useState(false)
   const [attempt, again] = useState(0)
+  useWait(state === 'reading')
   const [hidden, setHidden] = useState(() => document.hidden)
   const more = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -192,6 +194,7 @@ export function useLines(a: LogAsk, live: boolean): Lines {
 /** How many lines there are of what is asked; 'failed' where that is too much to count. */
 export function useCounts(a: LogAsk, live: boolean): Counts | 'failed' | null {
   const [counts, set] = useState<Counts | 'failed' | null>(null)
+  useWait(counts === null)
   const key = JSON.stringify(a)
   useEffect(() => {
     const abort = new AbortController()

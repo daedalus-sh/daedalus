@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { PlaceHead } from '../place-head'
+import { Together } from '../together'
 import { ActionSlot, PartsBlock, PartsPage, STATE, StateSlot } from './host'
 
 /** A page of the Server place: its head, what it shows, and last what it is made of. */
@@ -35,8 +36,10 @@ export function ServerPage({
         {state !== undefined && <span className={STATE}>{state}</span>}
         <StateSlot />
       </PlaceHead>
-      {children}
-      <PartsBlock />
+      <Together>
+        {children}
+        <PartsBlock />
+      </Together>
     </PartsPage>
   )
 }

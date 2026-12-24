@@ -1,6 +1,7 @@
 import { ArrowUpRight, Check, Ellipsis, Link2, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '../../lib/cn'
+import { copyText } from '../../lib/copy-text'
 import { grafanaLogs } from '../../lib/grafana-logs'
 import { type LogSource, logSearch } from '../../lib/log-source'
 import { useSite } from '../../lib/site-context'
@@ -63,7 +64,7 @@ export function LogMenu({ source, look }: { source: LogSource; look: Look }) {
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault()
-            void navigator.clipboard.writeText(link()).then(() => setCopied(true))
+            void copyText(link()).then(() => setCopied(true))
           }}
         >
           <Say icon={copied ? Check : Link2}>
