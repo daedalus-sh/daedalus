@@ -173,7 +173,7 @@ function Notices({ m }: { m: ProviderMachine }) {
 
 /* The installer's log: a disclosure, like a release entry. */
 const LOG_SUMMARY =
-  "cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']"
+  'cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden'
 const LOG =
   'mt-2 max-h-[18rem] overflow-auto rounded-lg bg-raised p-3 text-note text-subdued whitespace-pre-wrap'
 

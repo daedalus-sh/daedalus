@@ -214,7 +214,7 @@ function Notes({ installed }: { installed: string | null }) {
           })
       }}
     >
-      <summary className="cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden before:mr-1.5 before:content-['▸'] group-open:before:content-['▾']">
+      <summary className="cursor-pointer list-none text-note text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
         What changed
       </summary>
       <div className="mt-2">

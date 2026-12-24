@@ -166,8 +166,10 @@ function T3Stats({ f }: { f: T3Facts }) {
           !listed
             ? unlisted
             : live.counts.failed > 0
-              ? `${num(live.counts.failed)} failed, ${num(live.counts.archived)} archived`
-              : `${num(live.counts.archived)} archived`
+              ? `${num(live.counts.failed)} failed`
+              : live.counts.archived > 0
+                ? `${num(live.counts.archived)} archived`
+                : undefined
         }
       />
       <Stat

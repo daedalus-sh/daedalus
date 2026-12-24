@@ -50,7 +50,6 @@ export function RestartButton({ r, pending }: { r: T3Restart; pending: boolean }
   return (
     <Button
       type="button"
-      size="sm"
       variant={pending ? 'default' : 'outline'}
       disabled={r.running || r.armed}
       onClick={r.arm}

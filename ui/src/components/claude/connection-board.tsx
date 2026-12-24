@@ -17,17 +17,17 @@ const EVENT_TONE: Record<RcEvent['kind'], Tone> = {
 }
 
 const EVENT_LABEL: Record<RcEvent['kind'], string> = {
-  session: 'session',
-  drop: 'drop',
-  reconnect: 'reconnect',
-  refresh: 'token',
-  other: 'note',
+  session: 'Session',
+  drop: 'Lost',
+  reconnect: 'Back',
+  refresh: 'Sign-in',
+  other: 'Note',
 }
 
 export function ConnectionBoard({ events }: { events: RcEvent[] }) {
   return (
     // A feed of lines, so a table under an out-of-card heading.
-    <TableSection className="mt-6" title="Connection" aside="last 14 days">
+    <TableSection title="Connection" aside="Last 14 days">
       {events.length === 0 ? (
         <p className={EMPTY}>
           Nothing in the window. Either the server has been up and connected throughout, or its

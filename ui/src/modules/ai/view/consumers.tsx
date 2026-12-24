@@ -34,7 +34,7 @@ export function ConsumersView({ data }: { data: ConsumersData }) {
       <TableSection
         title="Apps holding a gateway key"
         note={`${num(data.apps.length)} of the box's apps${
-          data.agents.length === 0 ? '' : ` · ${num(data.agents.length)} on a page of its own`
+          data.agents.length === 0 ? '' : `, ${num(data.agents.length)} on a page of its own`
         }`}
         foot={
           <p className={FOOT}>

@@ -135,7 +135,7 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
         g.configured ? (
           <span className={CAPTION}>{`last ${String(g.days)} days`}</span>
         ) : (
-          <Chip tone="muted">no gateway</Chip>
+          <Chip tone="muted">No gateway</Chip>
         )
       }
     >
@@ -244,7 +244,7 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
                       k.maxBudget === null ? null : `$${k.maxBudget.toFixed(2)} budget`,
                     ]
                       .filter((x) => x !== null)
-                      .join(' · '),
+                      .join(', '),
             },
             { k: 'Last used', v: since(k.lastActiveAgo) },
           ]}

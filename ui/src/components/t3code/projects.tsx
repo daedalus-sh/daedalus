@@ -87,8 +87,8 @@ function ProjectLine({ r }: { r: ProjectRow }) {
       <span className={cn(ROW_SIDE, 'max-rail:hidden')}>
         {r.threads === null ? 'Not in T3' : (r.repository ?? 'No repository')}
       </span>
-      <span className={ROW_N} title="Threads in this project">
-        {r.threads === null ? '' : num(r.threads)}
+      <span className={cn(ROW_N, 'w-20 text-right')}>
+        {r.threads === null ? '' : r.threads === 1 ? '1 thread' : `${num(r.threads)} threads`}
       </span>
       {error !== null && <p className={cn(NOTE, 'm-0 w-full text-danger-ink')}>{error}</p>}
     </li>

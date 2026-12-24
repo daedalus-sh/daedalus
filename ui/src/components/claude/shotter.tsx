@@ -71,14 +71,14 @@ export function ShotterView({ data }: { data: ShotterTab }) {
         lede="A browser without a screen. It looks at a page after a change"
       />
       <StatStrip>
-        <Stat label="Runs" value={num(sh.totalRuns)} sub="since it is here" />
+        <Stat label="Runs" value={num(sh.totalRuns)} sub="Since it is here" />
         <Stat
           label="Broke off"
           value={num(sh.failedRuns)}
           tone={sh.failedRuns * 4 > sh.totalRuns ? 'warn' : undefined}
-          sub="before they were done"
+          sub="Before they were done"
         />
-        <Stat label="Kept" value={num(sh.archived)} sub="with their pictures" />
+        <Stat label="Kept" value={num(sh.archived)} sub="With their pictures" />
         <Stat label="They take" value={sh.runsBytes === null ? DASH : bytes(sh.runsBytes)} />
       </StatStrip>
 
