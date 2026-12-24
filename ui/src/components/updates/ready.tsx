@@ -17,6 +17,7 @@ import {
   requestImageUpdateFn,
   unqueueUpdateFn,
 } from '../../server/updates'
+import { useEsc } from '../esc'
 import { useWaiting } from '../home/reads'
 import { IconTile } from '../icon-tile'
 import { PageState } from '../parts'
@@ -49,6 +50,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   const [queue, setQueue] = useState<QueueItem[]>(d.queue)
   useEffect(() => setQueue(d.queue), [d.queue])
   const [picked, setPicked] = useState<string | null>(null)
+  useEsc(picked !== null, () => setPicked(null))
   const [tags, setTags] = useState<Record<string, string>>({})
   // What this browser asked for, so its end is told here and an old one is not.
   const [asked, setAsked] = useState<QueueItem[] | null>(null)
@@ -137,7 +139,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       {...(x.held ? {} : { onTick: () => tick(x) })}
       tickable={!poll.running}
       onOpen={() => {
-        setPicked(x.key)
+        setPicked(picked === x.key ? null : x.key)
         setAsked(null)
       }}
     />
@@ -176,7 +178,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
                   Fallback={Code}
                   on={at === DAEDALUS}
                   onOpen={() => {
-                    setPicked(DAEDALUS)
+                    setPicked(picked === DAEDALUS ? null : DAEDALUS)
                     setAsked(null)
                   }}
                 />
