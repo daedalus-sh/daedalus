@@ -78,11 +78,11 @@ export function ImagesView({ d }: { d: ImagesData }) {
       <ServiceHead
         logo="/icon-zot.png"
         name="Zot"
-        version={d.version}
+        version={d.version?.replace(/^v/, '') ?? null}
         versionNote="from what it says of itself"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the commit it names')}
-        lede="Keeps every image built here, and a copy of the ones they start from"
+        lede="Keeps what is built here and what it starts from"
         actions={<Open url={d.url} name="Zot" module="registry" />}
       />
       <StatStrip>

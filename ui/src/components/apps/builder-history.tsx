@@ -174,7 +174,7 @@ export function FailedBuilds({ h }: { h: History }) {
                 <code className={CELL_MONO}>{sha7(f.sha)}</code>
               </Link>
               <span className={cn('text-ui', WIDE)}>{stepName(f.phase)}</span>
-              <span className="min-w-0 text-muted-foreground text-ui @max-[46rem]/table:order-3 @max-[46rem]/table:col-span-2">
+              <span className="min-w-0 text-muted-foreground text-ui @max-[46rem]/table:order-3 @max-[46rem]/table:col-span-2 @max-[46rem]/table:pl-9">
                 <span
                   className="line-clamp-2 [overflow-wrap:anywhere]"
                   title={f.error ?? undefined}

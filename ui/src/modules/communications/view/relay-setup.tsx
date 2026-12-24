@@ -98,7 +98,7 @@ export function WhoMay({ d, at }: { d: Relay; at: (ms: number) => string }) {
       )}
       {system.onFailure.length > 0 && (
         <details className="mt-2 text-ui">
-          <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground hover:text-foreground">
+          <summary className="flex min-h-9 cursor-pointer items-center text-muted-foreground max-rail:min-h-11 hover:text-foreground">
             {`${num(system.onFailure.length)} jobs, when they fail`}
           </summary>
           <ul className="m-0 mt-1 list-none columns-2 gap-x-8 p-0 max-rail:columns-1">

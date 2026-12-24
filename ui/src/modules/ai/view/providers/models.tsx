@@ -138,8 +138,9 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
         m.models.length === 0 ? undefined : (
           <>
             {num(m.models.length)} known, {num(onDisk.length)} on its disk
-            {diskGb > 0 && ` (${num(diskGb, 1)} GB)`}, {num(m.offerableCount)} shared, {num(routed)}{' '}
-            asked for by name
+            {diskGb > 0 && ` (${num(diskGb, 1)} GB)`}
+            {m.offerableCount === 0 ? ', not shared' : `, ${num(m.offerableCount)} shared`}
+            {routed > 0 && `, ${num(routed)} asked for by name`}
           </>
         )
       }
