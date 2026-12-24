@@ -96,7 +96,7 @@ fn what_an_app_may_keep_is_a_read_that_says_so() {
             assert!(named || find(id).unwrap().kept.is_none(), "{id}");
         }
     }
-    assert_eq!(kept.len(), 48);
+    assert_eq!(kept.len(), 49);
 }
 
 #[test]

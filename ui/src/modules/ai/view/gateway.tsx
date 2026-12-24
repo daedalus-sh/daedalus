@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { Find, useCut } from '../../../components/cut'
 import { PageState } from '../../../components/parts'
+import { useSources } from '../../../components/server/reads'
 import { Dot, Section } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import { num } from '../../../lib/format'
 import type { GatewayData } from '../data/gateway'
 import { LitellmView } from './litellm'
+import { OUTSIDE } from './providers/jobs'
+import { nameOfPrefix } from './providers/sources'
 import {
   CELL_MONO,
   CELL_NAME,
@@ -61,13 +64,15 @@ export function GatewayView({ data }: { data: GatewayData }) {
 function Models({ data }: { data: GatewayData }) {
   const { routing, machineNames } = data
   const [find, setFind] = useState('')
+  const sources = useSources().value
+  const whose = (d: { node: string; kind: string }) =>
+    d.node === OUTSIDE
+      ? (sources?.find((s) => s.id === d.kind)?.name ?? nameOfPrefix(d.kind))
+      : (machineNames[d.node] ?? d.node)
   const rows = routing.routes
     .map((r) => ({
       ...r,
-      who:
-        r.daedalus === null
-          ? (r.host ?? 'Outside the house')
-          : (machineNames[r.daedalus.node] ?? r.daedalus.node),
+      who: r.daedalus === null ? (r.host ?? 'Outside the house') : whose(r.daedalus),
     }))
     .sort((a, b) => Number(a.daedalus === null) - Number(b.daedalus === null))
   const word = find.trim().toLowerCase()
@@ -78,12 +83,18 @@ function Models({ data }: { data: GatewayData }) {
           `${r.alias} ${r.upstream} ${r.who} ${modeWord(r.mode)}`.toLowerCase().includes(word),
         )
   const { shown, more } = useCut(found, 12)
-  const here = rows.filter((r) => r.daedalus !== null).length
+  const out = rows.filter((r) => r.daedalus?.node === OUTSIDE).length
+  const set = rows.filter((r) => r.daedalus === null).length
+  const parts = [
+    { n: rows.length - out - set, says: 'at home' },
+    { n: out, says: 'from outside the house' },
+    { n: set, says: "from the server's configuration" },
+  ].filter((p) => p.n > 0)
   return (
     <Section
       id="models"
       title="Models"
-      note={`${num(rows.length)} can be asked for. ${num(here)} at home, written by Daedalus, and ${num(rows.length - here)} from the server's configuration`}
+      note={`${num(rows.length)} can be asked for: ${parts.map((p) => `${num(p.n)} ${p.says}`).join(', ')}`}
       aside={<Find value={find} onChange={setFind} label="Find a model" />}
       className="mt-11"
     >
@@ -128,8 +139,9 @@ function Models({ data }: { data: GatewayData }) {
       </ul>
       {more}
       <p className="explain">
-        A model of a computer at home comes and goes with that computer's own list. The others are
-        in the configuration of the server.
+        A model of a computer at home comes and goes with that computer's own list, and one from
+        outside with what its source is set to have. The others are in the configuration of the
+        server.
       </p>
     </Section>
   )

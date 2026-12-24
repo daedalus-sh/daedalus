@@ -13,8 +13,10 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
+import type { Source } from '../../../../lib/providers/sources'
 import type { GatewayData } from '../../data/gateway'
 import type { ProviderMachine } from '../../data/providers'
+import { modelsOf, nameOfPrefix } from './sources'
 
 // What AI does here, in words: each published name is a job, and a computer or an outside service
 // that answers it.
@@ -41,12 +43,9 @@ const BY_MODE: Record<string, Kind> = {
   audio_speech: { name: 'Text to speech', icon: AudioLines },
   image_generation: { name: 'Draw a picture', icon: Image },
 }
-const OUTSIDE: Record<string, string> = {
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  openrouter: 'OpenRouter',
-  vercel_ai_gateway: 'Vercel AI Gateway',
-}
+
+/** Where LiteLLM's rows of a source say they come from: no computer is called this. */
+export const OUTSIDE = 'outside'
 
 const kindOf = (alias: string, mode: string | null): Kind =>
   BY_ALIAS[alias] ?? BY_MODE[mode ?? 'chat'] ?? { name: alias, icon: Ellipsis }
@@ -72,16 +71,32 @@ export type Job = {
 export type Answerer = {
   key: string
   name: string
-  /** Null for a service outside the house. */
+  /** Null for a source outside the house. */
   machine: ProviderMachine | null
+  /** What Daedalus keeps of that source; null for one it only sees in LiteLLM. */
+  source: Source | null
   awake: boolean
   jobs: Job[]
 }
 
-/** Who answers what: the computers with a job, then what is outside. */
+/** What is outside does all the rest, asked for by its full name. */
+const rest = (key: string, model: string): Job => ({
+  key,
+  name: 'Anything else',
+  icon: Ellipsis,
+  model,
+  title: 'Asked for by its full name',
+  asked: null,
+})
+
+/**
+ * Who answers what: the computers with a job, then what is outside. `sources` is null while it is not
+ * known, or for someone who may not see it: LiteLLM's own rows then say what there is.
+ */
 export function answerers(
   machines: ProviderMachine[],
   routes: GatewayData['routing']['routes'],
+  sources: readonly Source[] | null,
 ): Answerer[] {
   const order = Object.keys(BY_ALIAS)
   const rank = (alias: string) => (order.includes(alias) ? order.indexOf(alias) : order.length)
@@ -123,34 +138,45 @@ export function answerers(
         key: m.id,
         name: m.machine === 'box' ? 'Server' : m.name,
         machine: m,
+        source: null,
         awake: m.reachable,
         jobs: [...jobs, ...own],
       }
     })
     .filter((a) => a.jobs.length > 0)
-  const outside = new Map<string, number>()
+  const kept = (sources ?? []).map((s): Answerer => {
+    const key = `out:${s.id}`
+    return {
+      key,
+      name: s.name,
+      machine: null,
+      source: s,
+      awake: s.on && !s.leaving,
+      jobs: [rest(key, modelsOf(s))],
+    }
+  })
+  const others = new Map<string, number>()
   for (const r of routes) {
-    if (r.daedalus !== null) continue
-    const who = r.upstream.split('/')[0] ?? r.upstream
-    outside.set(who, (outside.get(who) ?? 0) + 1)
+    const own = r.daedalus?.node === OUTSIDE ? r.daedalus.kind : null
+    if (r.daedalus !== null && (own === null || sources !== null)) continue
+    const who = own ?? r.upstream.split('/')[0] ?? r.upstream
+    // Its rows until the next sync: the source has them already.
+    if (sources?.some((s) => s.id === who) === true) continue
+    others.set(who, (others.get(who) ?? 0) + 1)
   }
   return [
     ...here,
-    ...[...outside].map(([who, n]) => ({
-      key: `out:${who}`,
-      name: OUTSIDE[who] ?? who,
-      machine: null,
-      awake: true,
-      jobs: [
-        {
-          key: `out:${who}`,
-          name: 'Anything else',
-          icon: Ellipsis,
-          model: n === 1 ? '1 model' : `${String(n)} models`,
-          title: 'Asked for by its full name',
-          asked: null,
-        },
-      ],
-    })),
+    ...kept,
+    ...[...others].map(([who, n]): Answerer => {
+      const key = `out:${who}`
+      return {
+        key,
+        name: nameOfPrefix(who),
+        machine: null,
+        source: null,
+        awake: true,
+        jobs: [rest(key, n === 1 ? '1 model' : `${String(n)} models`)],
+      }
+    }),
   ]
 }

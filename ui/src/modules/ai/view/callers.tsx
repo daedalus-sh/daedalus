@@ -119,7 +119,10 @@ export function WhoAsks({
   )
 }
 
-function CallerFace({ name }: { name: string }) {
+/** Who holds a key, as a person says it. */
+export const callerName = (key: string): string => CALLED[key] ?? key
+
+export function CallerFace({ name }: { name: string }) {
   const who = useAddress()(name)
   if (name.startsWith('claude')) return <IconTile src="/icon-claude.svg" size={26} />
   if (name === 'health check') return <IconTile src="/icon-litellm.png" size={26} />
@@ -135,7 +138,7 @@ function CallerRow({ c, today }: { c: Caller; today: string }) {
         <CallerFace name={c.name} />
         <div className="min-w-0">
           <span className="flex min-w-0 items-center gap-2">
-            <span className={CELL_NAME}>{CALLED[c.name] ?? c.name}</span>
+            <span className={CELL_NAME}>{callerName(c.name)}</span>
             {!c.live && <Chip tone="warn">Taken away</Chip>}
           </span>
           <p className={PHONE_SUB}>

@@ -1,7 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Globe } from 'lucide-react'
-import { useState } from 'react'
-import { PLATFORM_ICONS } from '../../../../components/apps/platform-icons'
+import { useEffect, useRef, useState } from 'react'
 import { photoOf } from '../../../../components/device/photo'
 import { useParts } from '../../../../components/hardware/use-parts'
 import { OS_MARK } from '../../../../components/machine-head'
@@ -10,6 +8,8 @@ import { cn } from '../../../../lib/cn'
 import { num } from '../../../../lib/format'
 import type { NodeRow } from '../../../../lib/repo/nodes'
 import type { Answerer, Job } from './jobs'
+import { SourceMark } from './source-mark'
+import { kindOfPrefix, stateOf } from './sources'
 
 // Who does what: each job with a line to the computer that answers it. The more it is asked, the
 // thicker the line; a dashed one leads to a computer that is asleep.
@@ -17,6 +17,8 @@ import type { Answerer, Job } from './jobs'
 const ROW = 46
 const STEP = 'transition-opacity duration-[120ms] motion-reduce:transition-none'
 const FAR = 'opacity-25'
+/** The page has made room for a panel by then. */
+const SETTLED_MS = 220
 /** The least room a computer takes. */
 const SPOT = 118
 
@@ -46,7 +48,18 @@ function places(of: Answerer[]) {
   return { at, height }
 }
 
-export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string, Seen> }) {
+export function Picture({
+  of,
+  seen,
+  open,
+  onOpen,
+}: {
+  of: Answerer[]
+  seen: ReadonlyMap<string, Seen>
+  /** The source whose panel is open. */
+  open: string | null
+  onOpen: (source: string) => void
+}) {
   const { at, height } = places(of)
   // What the pointer is on: a job, or a computer with all of its jobs. The rest steps back.
   const [lit, setLit] = useState<{ a: string; j?: string } | null>(null)
@@ -130,7 +143,7 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
               style={{ top: mid }}
               {...on(a.key)}
             >
-              <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
+              <Spot a={a} seen={seen.get(a.machine?.machine ?? '')} open={open} onOpen={onOpen} />
             </div>
           ))}
         </div>
@@ -140,7 +153,7 @@ export function Picture({ of, seen }: { of: Answerer[]; seen: ReadonlyMap<string
       <div className="hidden flex-col gap-8 @max-[42rem]/page:flex">
         {of.map((a) => (
           <section key={a.key} aria-label={a.name}>
-            <Computer a={a} seen={seen.get(a.machine?.machine ?? '')} />
+            <Spot a={a} seen={seen.get(a.machine?.machine ?? '')} open={open} onOpen={onOpen} />
             <ul className="m-0 mt-3 list-none p-0">
               {a.jobs.map((j) => (
                 <li
@@ -181,6 +194,62 @@ function JobLine({ job: j, awake }: { job: Job; awake: boolean }) {
   )
 }
 
+/* All of it is pressed: a computer leads to its models below, a source opens beside the page. */
+const PRESSED =
+  'relative isolate block w-full min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-inherit no-underline outline-none hover:no-underline before:absolute before:-inset-x-3 before:-inset-y-2.5 before:-z-10 before:rounded-xl before:transition-colors before:duration-[120ms] hover:before:bg-raised active:before:bg-press focus-visible:before:ring-2 focus-visible:before:ring-ring'
+
+function Spot({
+  a,
+  seen,
+  open,
+  onOpen,
+}: {
+  a: Answerer
+  seen: Seen | undefined
+  open: string | null
+  onOpen: (source: string) => void
+}) {
+  const { machine, source } = a
+  const spot = useRef<HTMLButtonElement>(null)
+  const opened = source !== null && open === source.id
+  // The panel makes the page narrower, and the picture then stands in another order: what was
+  // pressed stays in sight.
+  useEffect(() => {
+    if (!opened) return
+    const t = setTimeout(() => spot.current?.scrollIntoView({ block: 'nearest' }), SETTLED_MS)
+    return () => clearTimeout(t)
+  }, [opened])
+  if (machine !== null)
+    return (
+      <Link
+        to="/c/$category"
+        params={{ category: 'ai' }}
+        search={{ tab: 'providers', machine: machine.id }}
+        hash="models"
+        className={PRESSED}
+      >
+        <Computer a={a} seen={seen} />
+      </Link>
+    )
+  if (source === null) return <Computer a={a} seen={seen} />
+  return (
+    <button
+      ref={spot}
+      type="button"
+      aria-expanded={opened}
+      className={cn(
+        PRESSED,
+        'scroll-my-8',
+        opened && 'before:bg-selected hover:before:bg-selected',
+      )}
+      onClick={() => onOpen(source.id)}
+    >
+      <Computer a={a} seen={seen} />
+    </button>
+  )
+}
+
+/** Only phrasing inside: it stands in a link or a button. */
 function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
   const m = a.machine
   const parts = useParts()
@@ -191,11 +260,12 @@ function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
       : n === undefined
         ? null
         : photoOf(parts, n.os, n.device?.model, n.policy.hardware, n.name)
+  const state = a.source === null ? null : stateOf(a.source)
   const os = m === null ? undefined : OS_MARK[m.os]
   const loaded = m?.models.filter((x) => x.loaded !== null) ?? []
   const gb = loaded.reduce((n, x) => n + (x.sizeGb ?? 0), 0)
   return (
-    <div className="flex min-w-0 items-center gap-5">
+    <span className="flex min-w-0 items-center gap-5">
       <span className="grid w-[96px] flex-none place-items-center max-rail:w-16">
         {photo !== null ? (
           <img
@@ -218,53 +288,41 @@ function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
               !a.awake && 'opacity-45',
             )}
           />
-        ) : a.name.startsWith('Vercel') ? (
-          <span className="grid size-14 place-items-center text-foreground max-rail:size-11 [&_svg]:size-full">
-            {PLATFORM_ICONS.Vercel}
-          </span>
         ) : (
-          <Globe
-            strokeWidth={1}
-            aria-hidden="true"
-            className="size-14 text-foreground max-rail:size-11"
+          <SourceMark
+            kind={a.source?.kind ?? kindOfPrefix(a.key.replace(/^out:/, ''))}
+            className={cn('size-12 max-rail:size-10', !a.awake && 'opacity-45')}
           />
         )}
       </span>
-      <div className="min-w-0">
-        <p className="m-0 truncate text-[1.0625rem] font-semibold text-foreground">
-          {m === null ? (
-            a.name
-          ) : (
-            <Link
-              to="/c/$category"
-              params={{ category: 'ai' }}
-              search={{ tab: 'providers', machine: m.id }}
-              hash="models"
-              className="text-inherit no-underline hover:underline"
-            >
-              {a.name}
-            </Link>
-          )}
-        </p>
-        <p className="m-0 mt-0.5 flex items-center gap-2 text-muted-foreground text-ui">
-          {m === null ? (
-            'Outside the house'
-          ) : (
+      <span className="min-w-0">
+        <span className="block truncate text-[1.0625rem] font-semibold text-foreground">
+          {a.name}
+        </span>
+        <span className="mt-0.5 flex items-center gap-2 text-muted-foreground text-ui">
+          {m !== null ? (
             <>
               <Dot state={a.awake ? 'ok' : 'off'} />
               <span className="min-w-0">
                 {a.awake ? 'Awake' : (seen?.says ?? 'Asleep').replace(/\.$/, '')}
               </span>
             </>
+          ) : state === null || state.dot === 'ok' ? (
+            'Outside the house'
+          ) : (
+            <>
+              <Dot state={state.dot} />
+              {state.says}
+            </>
           )}
-        </p>
+        </span>
         {loaded.length > 0 && (
-          <p className="m-0 mt-0.5 text-muted-foreground text-note tabular-nums">
+          <span className="mt-0.5 block text-muted-foreground text-note tabular-nums">
             {loaded.length === 1 ? '1 model ready' : `${num(loaded.length)} models ready`}
             {gb > 0 && `, ${num(gb, 1)} GB`}
-          </p>
+          </span>
         )}
-      </div>
-    </div>
+      </span>
+    </span>
   )
 }

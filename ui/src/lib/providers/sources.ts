@@ -26,6 +26,7 @@ export type Source = {
   keyedAt: number | null
   /** Why LiteLLM does not serve it as asked. */
   problem: string | null
+  /** When LiteLLM was last brought to this; null while it has not followed the last change. */
   followedAt: number | null
   /** The keys that may ask for its models; null when LiteLLM did not say. */
   users: { key: string; models: string[] }[] | null

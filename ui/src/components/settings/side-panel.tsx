@@ -55,7 +55,7 @@ export function PanelFacts({ rows }: { rows: { k: string; v: ReactNode }[] }) {
   )
 }
 
-/** A question in the middle of the page: a form, or what a red button costs. */
+/** A question in the middle of the page, over the panel that asks it too: a form, or what a red button costs. */
 export function AskDialog({
   title,
   detail,
@@ -72,12 +72,12 @@ export function AskDialog({
     <Dialog.Root {...leaving}>
       <Dialog.Portal>
         <Dialog.Overlay
-          className={cn('fade-in fixed inset-0 z-[44] animate-in bg-veil duration-150', LEAVES)}
+          className={cn('fade-in fixed inset-0 z-[74] animate-in bg-veil duration-150', LEAVES)}
         />
         <Dialog.Content
           {...(detail === undefined ? { 'aria-describedby': undefined } : {})}
           className={cn(
-            'fade-in zoom-in-[0.98] ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[45] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
+            'fade-in zoom-in-[0.98] ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[75] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',
             LEAVES,
             'max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(24px+env(safe-area-inset-bottom))]',
           )}

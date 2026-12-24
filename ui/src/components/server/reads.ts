@@ -10,6 +10,7 @@ import type { UpdatesData } from '../../modules/system/data/updates'
 import { fetchBuilderNow } from '../../server/builds'
 import { fetchModuleBoards } from '../../server/modules'
 import { fetchActivity, fetchBroke, fetchRuns } from '../../server/runs'
+import { fetchSources } from '../../server/sources'
 import { live } from '../live'
 
 // What the pages of Server read together: each once for all the parts that show it.
@@ -42,6 +43,8 @@ export const useLastHour = live(
   60_000,
 )
 export const useGateway = tab<GatewayData>('ai', 'gateway')
+/** The sources of models outside the house; null where there is no LiteLLM. */
+export const useSources = live(fetchSources, 60_000)
 /** The month behind: what did not answer, each address's days, the machine's last day. */
 export const useBroke = live(fetchBroke, 300_000)
 export const useUpdates = tab<UpdatesData>('system', 'updates', 60_000)

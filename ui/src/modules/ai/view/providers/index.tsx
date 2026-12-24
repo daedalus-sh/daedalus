@@ -6,7 +6,7 @@ import { type MachineItem, MachineSwitcher } from '../../../../components/machin
 import { PageState, PageStateSoon } from '../../../../components/parts'
 import { MadeOf } from '../../../../components/server/made-of'
 import { page } from '../../../../components/server/overview'
-import { useGateway } from '../../../../components/server/reads'
+import { useGateway, useSources } from '../../../../components/server/reads'
 import { useWait } from '../../../../components/together'
 import { Dot, Section } from '../../../../components/viz'
 import { duration, num } from '../../../../lib/format'
@@ -18,6 +18,9 @@ import { RequestDays, TokenDays } from '../litellm-boards'
 import { answerers } from './jobs'
 import { MachineView, standingOf } from './machine'
 import { Picture, type Seen } from './picture'
+import { AddSource } from './source-add'
+import { SourcePanel } from './source-panel'
+import { isSettling } from './sources'
 
 // Server › AI: which computer answers what, how much it is asked and by whom, then the computers with
 // their models. Every computer is in the one answer, so a pick only draws again; the address keeps it.
@@ -93,10 +96,22 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
   const active = useActiveMachine(data)
   const gateway = useGateway().value
   const seen = useSeen()
-  const who = answerers(data.machines, gateway?.routing.routes ?? [])
+  const sources = useSources().value
+  const [open, setOpen] = useState<string | null>(null)
+  const at = sources?.findIndex((s) => s.id === open) ?? -1
+  const shown = sources?.[at]
+  const settling = sources?.some(isSettling) === true
+  // LiteLLM follows within seconds; until it has, ask again.
+  useEffect(() => {
+    if (!settling) return
+    const t = setInterval(() => void useSources.again(), 3_000)
+    return () => clearInterval(t)
+  }, [settling])
+  const who = answerers(data.machines, gateway?.routing.routes ?? [], sources)
   const g = data.chain.gateway
   const known = gateway !== null || !g.configured || g.error !== null
-  const asleep = who.filter((a) => !a.awake)
+  const asleep = who.filter((a) => a.machine !== null && !a.awake)
+  const broken = who.filter((a) => a.source !== null && a.source.problem !== null)
   const failed = gateway === null ? 0 : gateway.window.failed / Math.max(gateway.window.requests, 1)
 
   return (
@@ -104,14 +119,20 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
       {known ? (
         <PageState>
           <span className="inline-flex items-center gap-2">
-            <Dot state={g.error !== null ? 'bad' : asleep.length > 0 ? 'off' : 'ok'} />
+            <Dot
+              state={
+                g.error !== null || broken.length > 0 ? 'bad' : asleep.length > 0 ? 'off' : 'ok'
+              }
+            />
             {g.error !== null
               ? 'LiteLLM does not answer'
               : !g.configured
                 ? 'Nothing asks for a model here'
-                : asleep.length > 0
-                  ? `${asleep.map((a) => a.name).join(' and ')} ${asleep.length === 1 ? 'is' : 'are'} asleep`
-                  : 'Every model answers'}
+                : broken.length > 0
+                  ? `Something is wrong with ${broken.map((a) => a.name).join(' and ')}`
+                  : asleep.length > 0
+                    ? `${asleep.map((a) => a.name).join(' and ')} ${asleep.length === 1 ? 'is' : 'are'} asleep`
+                    : 'Every model answers'}
           </span>
         </PageState>
       ) : (
@@ -119,9 +140,38 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
       )}
       {g.error !== null && <p className="m-0 mb-6 text-danger-ink text-ui">{g.error}</p>}
       {who.length > 0 && (gateway !== null || !g.configured) && (
-        <div className="mb-11">
-          <Picture of={who} seen={seen} />
+        <Picture
+          of={who}
+          seen={seen}
+          open={open}
+          onOpen={(id) => setOpen(open === id ? null : id)}
+        />
+      )}
+      {sources !== null && (
+        <div className="mt-6 flex justify-end @max-[42rem]/page:justify-start">
+          <AddSource
+            sources={sources}
+            onAdded={(id) => {
+              setOpen(id)
+              void useSources.again()
+            }}
+          />
         </div>
+      )}
+      {(who.length > 0 || sources !== null) && <div className="mb-11" />}
+      {shown !== undefined && sources !== null && (
+        <SourcePanel
+          key={shown.id}
+          source={shown}
+          onClose={() => setOpen(null)}
+          onStep={
+            sources.length < 2
+              ? undefined
+              : (by) =>
+                  setOpen(sources[(at + by + sources.length) % sources.length]?.id ?? shown.id)
+          }
+          onChanged={() => void useSources.again()}
+        />
       )}
       {gateway?.configured === true && (
         <>
