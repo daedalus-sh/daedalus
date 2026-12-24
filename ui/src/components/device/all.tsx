@@ -76,11 +76,13 @@ export function Devices({
                   also: (
                     <Link
                       {...deviceTo(watch.id)}
-                      className="relative z-10 ml-4 truncate text-ui text-muted-foreground hover:text-foreground max-rail:after:absolute max-rail:after:-inset-x-2 max-rail:after:-top-1 max-rail:after:h-11"
+                      className="relative z-10 ml-4 flex min-w-0 text-ui text-muted-foreground hover:text-foreground max-rail:after:absolute max-rail:after:-inset-x-2 max-rail:after:-top-1 max-rail:after:h-11"
                     >
-                      {watch.name}
-                      {watch.facts.battery?.percent != null &&
-                        `, ${pct(watch.facts.battery.percent, 0)}`}
+                      <span className="truncate">
+                        {watch.name}
+                        {watch.facts.battery?.percent != null &&
+                          `, ${pct(watch.facts.battery.percent, 0)}`}
+                      </span>
                     </Link>
                   ),
                 })}
@@ -210,7 +212,7 @@ function Tile({
       <Link
         {...to}
         data-row=""
-        className="line-clamp-2 text-body font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl hover:no-underline"
+        className="line-clamp-2 text-balance text-body font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl hover:no-underline"
       >
         {name}
       </Link>
