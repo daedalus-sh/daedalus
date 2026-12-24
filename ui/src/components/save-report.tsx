@@ -30,7 +30,13 @@ export function SaveReport({ error, end = false }: { error?: unknown; end?: bool
         end ? 'items-end text-right' : 'items-start',
       )}
     >
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void save()}>
+      <Button
+        type="button"
+        size={end ? 'sm' : 'default'}
+        variant="outline"
+        disabled={busy}
+        onClick={() => void save()}
+      >
         {busy ? 'Saving…' : 'Save a report'}
       </Button>
       <span role="status" className="text-muted-foreground text-ui empty:hidden">
