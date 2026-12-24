@@ -1,9 +1,10 @@
 import { Link, type NavigateOptions } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { DASH } from '../../lib/format'
 import { Copy } from '../copy'
+import { keepOrBack } from '../esc'
 import { MONO } from '../tokens'
 import { Input } from '../ui/input'
 
@@ -269,10 +270,11 @@ export function Wrong({ children }: { children: ReactNode }) {
   return <p className="m-0 text-body text-danger-ink">{children}</p>
 }
 
-/** Saved on leaving the field, or with Enter. */
+/** Saved on leaving the field, or with Enter; Escape puts back what is kept. */
 export function Field({
   label,
   value,
+  saved,
   placeholder,
   maxLength,
   disabled,
@@ -283,6 +285,8 @@ export function Field({
 }: {
   label: string
   value: string
+  /** What is kept now. */
+  saved: string
   placeholder?: string
   maxLength?: number
   disabled: boolean
@@ -302,9 +306,7 @@ export function Field({
       aria-invalid={invalid}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onDone}
-      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-      }}
+      onKeyDown={keepOrBack(value, saved, onChange)}
     />
   )
 }

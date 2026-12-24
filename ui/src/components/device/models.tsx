@@ -13,6 +13,7 @@ import {
   saveBoxProvidersFn,
 } from '../../server/nodes'
 import { Ago } from '../ago'
+import { keepOrBack } from '../esc'
 import { ASIDE, CONTROL_H, Mono, Stack } from '../settings/shared'
 import { Bar } from '../skeleton'
 import { Button } from '../ui/button'
@@ -99,9 +100,7 @@ function ModelRow({
         className={cn(CONTROL_H, 'font-mono md:text-note')}
         onChange={(e) => setAlias(e.target.value)}
         onBlur={saveAlias}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        }}
+        onKeyDown={keepOrBack(alias, m.alias, setAlias)}
       />
       {wrong !== undefined && (
         <p role="alert" className="col-span-2 col-start-2 m-0 text-danger-ink">
@@ -257,7 +256,7 @@ export function GatewaySync() {
         disabled={busy}
         onClick={() => run(() => runGatewaySyncFn(), { invalidate: false, onDone: setLast })}
       >
-        {busy ? 'Asking…' : 'Do it now'}
+        {busy ? 'Asking' : 'Do it now'}
       </Button>
     </Setting>
   )
@@ -312,9 +311,7 @@ export function BoxProvider() {
           if (alias.trim() !== (box?.policy.subgen?.models?.whisper?.alias ?? ''))
             save({ offer: offered, alias })
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        }}
+        onKeyDown={keepOrBack(alias, box?.policy.subgen?.models?.whisper?.alias ?? '', setAlias)}
       />
       <Switch
         checked={offer}

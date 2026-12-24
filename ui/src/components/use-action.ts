@@ -1,5 +1,5 @@
 import { type NavigateOptions, useRouter } from '@tanstack/react-router'
-import { useCallback, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { client } from '../lib/client'
 import { isRecord } from '../lib/is-record'
 import { goFresh } from '../lib/known'
@@ -47,11 +47,22 @@ export function useAction() {
   const [notice, setNotice] = useState<string | null>(null)
   const [what, setWhat] = useState<string | null>(null)
 
+  // A button that waits cannot hold the focus: once it is over, the one that was pressed has it again.
+  const from = useRef<Element | null>(null)
+  useEffect(() => {
+    if (busy || from.current === null) return
+    const pressed = from.current
+    from.current = null
+    if (document.activeElement === document.body && pressed instanceof HTMLElement)
+      pressed.focus({ preventScroll: true })
+  }, [busy])
+
   const run = useCallback(
     <T>(fn: () => Promise<T>, opts: ActionOptions<T> = {}) => {
       setError(null)
       setNotice(null)
       setWhat(opts.what ?? null)
+      from.current = document.activeElement
       start(async () => {
         try {
           const out = await fn()

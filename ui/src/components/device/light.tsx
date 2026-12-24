@@ -215,6 +215,7 @@ function Called({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
         <Field
           label="Called"
           value={ed.name}
+          saved={n.policy.displayName ?? ''}
           placeholder={n.hostname}
           maxLength={40}
           disabled={ed.busy}
@@ -290,6 +291,7 @@ function WatchName({ d }: { d: AccessorySystemData }) {
           <Field
             label="Called"
             value={name}
+            saved={set}
             placeholder={reported}
             maxLength={40}
             disabled={busy}

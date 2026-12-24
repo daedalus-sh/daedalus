@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef } from 'react'
+import { cn } from '../../lib/cn'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { grantSantreeFn } from '../../server/nodes'
 import { useEsc } from '../esc'
-import { ERROR_NOTE, INSET, Mono, NOTE_SHOWN, Rows } from '../settings/shared'
+import { ERROR_NOTE, INSET, NOTE_SHOWN } from '../settings/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { Lines } from './kit'
 
 // The one way santree is turned on for a computer: from its settings, or from the computer and from
 // santree itself, which open this page at `?tab=settings&santree=on` (agent settings.rs
@@ -40,16 +42,16 @@ export function SantreeGrant({
   }
 
   return (
-    <section ref={box} aria-labelledby={titleId} className={INSET}>
+    <section ref={box} aria-labelledby={titleId} className={cn(INSET, 'mt-3')}>
       <h4 id={titleId} className="m-0 text-ui font-semibold">
         Turn on Santree for {n.name}
       </h4>
-      <Rows
+      <Lines
         rows={[
-          { k: 'Computer', v: <span>{n.name}</span> },
-          { k: 'System', v: <span>{`${os}, Daedalus ${agentVersion}`}</span> },
-          { k: 'Its key', v: <Mono>{n.fingerprint}</Mono> },
-          { k: 'Its number', v: <Mono>{n.id}</Mono> },
+          { k: 'Computer', v: n.name },
+          { k: 'System', v: `${os}, Daedalus ${agentVersion}` },
+          { k: 'Its key', code: n.fingerprint },
+          { k: 'Its id', code: n.id },
         ]}
       />
       <p className={NOTE_SHOWN}>

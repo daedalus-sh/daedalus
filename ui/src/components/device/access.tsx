@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { type Person, people, post, session } from '../../lib/browser-sign-in'
 import { client } from '../../lib/client'
 import { isRecord } from '../../lib/is-record'
@@ -129,6 +129,13 @@ export function AccessRows({
     clear()
   }
   useEsc(raising, drop)
+  // The picker takes the focus back as it closes; the password is what is wanted next.
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!raising) return
+    const t = setTimeout(() => field.current?.focus(), 60)
+    return () => clearTimeout(t)
+  }, [raising])
 
   const level = (to: Level, secret?: string) =>
     run(
@@ -169,11 +176,11 @@ export function AccessRows({
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
+                  ref={field}
                   id={id}
                   type="password"
                   value={password}
                   autoComplete="current-password"
-                  autoFocus
                   className="w-64 max-w-full"
                   onChange={(e) => setPassword(e.target.value)}
                 />

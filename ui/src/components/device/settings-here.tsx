@@ -79,7 +79,9 @@ const FOUND = {
 /** Everything about how it reaches the server. */
 export function Link({ v: { d, here } }: { v: View }) {
   const s = d.status
-  const l = s?.controller ?? null
+  // Turned away, how it reached home is no longer so: what it is known by stays.
+  const ended = here === null && d.node.state !== 'approved'
+  const l = ended ? null : (s?.controller ?? null)
   const n = d.node
   // Away, what it last said of its connection is no longer so.
   const now = here !== null || n.connected === true

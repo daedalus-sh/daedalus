@@ -28,3 +28,13 @@ export const escOut = (act: () => void) => (e: Pressed) => {
   e.stopPropagation()
   act()
 }
+
+/** A field saved on leaving it: Enter leaves it, and Esc puts back what is kept, so nothing is saved. */
+export const keepOrBack =
+  (value: string, saved: string, set: (v: string) => void) => (e: Pressed<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur()
+    if (e.key !== 'Escape' || value === saved) return
+    e.preventDefault()
+    e.stopPropagation()
+    set(saved)
+  }

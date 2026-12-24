@@ -72,6 +72,7 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
               <Field
                 label="Claude works in"
                 value={ed.workdir}
+                saved={n.policy.claudeWorkdir ?? ''}
                 placeholder="The last project used"
                 maxLength={260}
                 disabled={ed.busy}
@@ -139,6 +140,7 @@ function Names({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
         <Field
           label="Called"
           value={ed.name}
+          saved={n.policy.displayName ?? ''}
           placeholder={n.hostname}
           maxLength={40}
           disabled={ed.busy}
@@ -163,6 +165,7 @@ function Names({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
         <Field
           label="Name on the network"
           value={ed.netName}
+          saved={n.policy.name ?? ''}
           placeholder={slugOf(n.hostname)}
           maxLength={32}
           disabled={ed.busy}
@@ -290,6 +293,7 @@ function Runners({ ed, n }: { ed: PolicyEditor; n: NodeRow }) {
         />
       )}
       <Switch
+        className="ml-auto"
         checked={ed.runners}
         disabled={ed.busy}
         onCheckedChange={ed.setRunners}

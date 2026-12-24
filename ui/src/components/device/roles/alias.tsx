@@ -31,7 +31,7 @@ const STATE: Record<AliasState, { dot: DotState; words: string }> = {
   conflict: { dot: 'warn', words: 'Two offer it: choose one' },
   unassigned: { dot: 'off', words: 'Nobody answers' },
   'pending-apply': { dot: 'warn', words: 'After Apply' },
-  'no-gateway': { dot: 'off', words: 'The gateway is off' },
+  'no-gateway': { dot: 'off', words: 'LiteLLM is off' },
 }
 
 export function AliasRow({
@@ -64,7 +64,7 @@ export function AliasRow({
           : view.binding.machine === null
             ? 'Taken back'
             : targetWords({ ...view.binding, machine: view.binding.machine }, names),
-      ...(view.pending ? { sub: 'Waits for the gateway.' } : {}),
+      ...(view.pending ? { sub: 'Waits for LiteLLM.' } : {}),
     },
     {
       k: 'Requests go to',

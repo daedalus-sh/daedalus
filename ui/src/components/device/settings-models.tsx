@@ -56,6 +56,7 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
         label={`${name} port`}
         narrow
         value={ed.ports[kind] ?? String(DEFAULT_PORT[kind])}
+        saved={String(saved.port)}
         disabled={ed.busy}
         invalid={ed.portBad(kind)}
         onChange={(x) => ed.setPort(kind, x)}
