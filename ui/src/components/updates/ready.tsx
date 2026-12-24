@@ -6,6 +6,7 @@ import { cn } from '../../lib/cn'
 import { ceremonyFor } from '../../lib/image-ceremony'
 import { markOf } from '../../lib/marks'
 import { allPages, type Page } from '../../lib/places'
+import { errorText } from '../../lib/redact'
 import { type QueueItem, withItem, withoutItem } from '../../lib/update-queue'
 import { carried, type Pin, pinsOf } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
@@ -91,14 +92,23 @@ export function ReadyView({ d }: { d: UpdatesData }) {
     }
   }
   const isTicked = (x: Pin) => queue.some((q) => q.container === x.row.container)
-  const put = (q: QueueItem) => {
-    setQueue((was) => withItem(was, q))
-    void queueUpdateFn({ data: q })
+  // It is shown at once; when the server says no, it is as it was, and the reason is told.
+  const [refused, setRefused] = useState<string | null>(null)
+  const ask = (next: QueueItem[], answer: Promise<unknown>) => {
+    setQueue(next)
+    setRefused(null)
+    answer.catch((e: unknown) => {
+      setQueue(queue)
+      setRefused(errorText(e))
+    })
   }
+  const put = (q: QueueItem) => ask(withItem(queue, q), queueUpdateFn({ data: q }))
   const tick = (x: Pin) => {
     if (!isTicked(x)) return put(item(x))
-    setQueue((q) => withoutItem(q, x.row.container))
-    void unqueueUpdateFn({ data: { container: x.row.container } })
+    ask(
+      withoutItem(queue, x.row.container),
+      unqueueUpdateFn({ data: { container: x.row.container } }),
+    )
   }
   const choose = (x: Pin, tag: string) => {
     setTags((t) => ({ ...t, [x.key]: tag }))
@@ -144,6 +154,11 @@ export function ReadyView({ d }: { d: UpdatesData }) {
       <MadeOf of="updates" />
       <div className="grid grid-cols-[288px_minmax(0,1fr)] gap-x-14 @max-[52rem]/page:grid-cols-1">
         <div className={cn('flex flex-col gap-6 self-start', open && '@max-[52rem]/page:hidden')}>
+          {refused !== null && (
+            <p role="alert" className="m-0 text-danger-ink text-note">
+              {refused}
+            </p>
+          )}
           {none && (
             <p className="m-0 text-body text-muted-foreground">
               Everything runs its newest version.
@@ -223,11 +238,7 @@ export function ReadyView({ d }: { d: UpdatesData }) {
           queue={queue}
           nameOf={nameOf}
           busy={poll.running}
-          onClear={() => {
-            const all = queue
-            setQueue([])
-            void clearUpdateQueueFn({ data: { completed: all } })
-          }}
+          onClear={() => ask([], clearUpdateQueueFn({ data: { completed: queue } }))}
           onRun={run}
         />
       )}
