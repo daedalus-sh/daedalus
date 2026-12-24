@@ -378,10 +378,6 @@ pub(super) fn managed(
 fn storage(body: &Object) -> Result<()> {
     let absolute = |v: &Value| v.as_str().is_some_and(|s| s.starts_with('/'));
     ensure!(
-        body["arcMaxBytes"].as_u64().is_some_and(|v| v > 0),
-        "invalid arcMaxBytes"
-    );
-    ensure!(
         object(&body["roots"], "roots")?.values().all(absolute),
         "invalid storage root"
     );
