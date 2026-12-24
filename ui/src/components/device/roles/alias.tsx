@@ -10,6 +10,7 @@ import {
 import type { AliasView, Placement, Target } from '../../../lib/operation-types'
 import { assignPlacementFn, withdrawPlacementFn } from '../../../server/placement'
 import { Ago } from '../../ago'
+import { useEsc } from '../../esc'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
 import type { DotState } from '../../viz'
@@ -47,6 +48,8 @@ export function AliasRow({
   const { run, busy, error } = useAction()
   const [open, setOpen] = useState(false)
   const [asked, setAsked] = useState<Target | 'withdraw' | null>(null)
+  // One step back at a time: the question first, then the row.
+  useEsc(open, () => (asked === null ? setOpen(false) : setAsked(null)))
   const state = aliasState(view, placement.gateway, switches)
   const serving = servingOffer(view)
   const by = view.chosen ?? view.active?.target ?? null
@@ -103,12 +106,13 @@ export function AliasRow({
               : targetWords(by, names)}
           </p>
         </div>
-        <span className="max-rail:flex-1">
+        <span className="text-body text-muted-foreground max-rail:flex-1">
           <State dot={STATE[state].dot}>{STATE[state].words}</State>
         </span>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
+          className="min-w-[4.75rem]"
           aria-expanded={open}
           onClick={() => {
             setOpen(!open)
@@ -119,9 +123,9 @@ export function AliasRow({
         </Button>
       </div>
       {open && (
-        <div className="mt-3 flex flex-col gap-4 rounded-xl bg-raised p-4">
+        <div className="mt-3 rounded-xl bg-raised px-4 py-1.5">
           <Lines rows={rows} />
-          <ul className="m-0 flex list-none flex-col p-0">
+          <ul className="m-0 list-none border-border border-t p-0 empty:hidden">
             {view.offers.map((o) => {
               const why = whyNot(o)
               const can = choices.some(
@@ -154,14 +158,14 @@ export function AliasRow({
             })}
           </ul>
           {asked === null && holds && (
-            <div>
+            <div className="pt-1 pb-2.5">
               <Button size="sm" variant="outline" onClick={() => setAsked('withdraw')}>
                 Stop answering…
               </Button>
             </div>
           )}
           {asked !== null && (
-            <div className="flex flex-col gap-3 text-body">
+            <div className="flex flex-col gap-3 pt-2 pb-2.5 text-body">
               <span>
                 {asked === 'withdraw'
                   ? `Nobody answers for ${view.alias} until you give it to a computer again.`

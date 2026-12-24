@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { accessoryOf } from '../../../lib/agent/accessory'
 import type { Machine, MachinesData } from '../../../lib/dashboard/machines'
-import { num } from '../../../lib/format'
+import { num, release } from '../../../lib/format'
 import { osName } from '../../../lib/os-name'
 import type { NodeRow } from '../../../lib/repo/nodes'
 import { fetchMachinesFn, forgetNodeFn } from '../../../server/nodes'
@@ -11,14 +11,14 @@ import { deviceTo } from '../../shell/open'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
 import { AccessRows, NoList, usePaired } from '../access'
-import { Code, Details, type LineRow, Lines, Nothing, OpenRow, Setting, Wrong } from '../kit'
+import { Details, type LineRow, Lines, Nothing, OpenRow, Setting, Wrong } from '../kit'
 import { State } from '../overview'
 import { DevicePhoto } from '../photo'
 import { AddPhone } from './add-phone'
 import { Approve } from './approve'
 import { Install } from './install'
 import { RotateKey, RotationState } from './rotate'
-import { SessionHost, SessionHostRestart } from './session-host'
+import { SessionHostRestart, sessionHostRow } from './session-host'
 
 // Who may come in and how. A computer asks with one line and waits here with six digits; a phone,
 // or the app on a computer, uses a code. Both are let in with an owner's password.
@@ -115,8 +115,8 @@ function Waiting({ m, d }: { m: Machine; d: MachinesData }) {
         {p.pairing_code === null ? (
           <Lines
             rows={[
-              { k: 'Its key', v: <Code>{p.fingerprint}</Code> },
-              { k: 'The server’s key', v: <Code>{key}</Code> },
+              { k: 'Its key', code: p.fingerprint },
+              { k: 'The server’s key', code: key },
             ]}
           />
         ) : null}
@@ -210,6 +210,7 @@ function Ended({ n }: { n: NodeRow }) {
       wrong={error ?? undefined}
     >
       <Button
+        size="sm"
         variant="outline"
         disabled={busy}
         onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}
@@ -270,24 +271,24 @@ function Door({ d }: { d: MachinesData }) {
   const rows: LineRow[] = [
     {
       k: 'Devices connect to',
-      v: c.address === null ? 'Nothing listens' : <Code copy>{c.address}</Code>,
+      ...(c.address === null ? { v: 'Nothing listens' } : { code: c.address }),
     },
-    { k: 'Its key', v: <Code copy>{c.fingerprint}</Code> },
+    { k: 'Its key', code: c.fingerprint },
     ...(c.rotation === null
       ? []
       : [{ k: 'Its key is changing', v: <RotationState r={c.rotation} /> }]),
-    { k: 'Daedalus', v: c.version },
-    ...(sessionHost === null ? [] : [{ k: 'Terminals', v: <SessionHost line={sessionHost} /> }]),
+    { k: 'Daedalus', v: release(c.version) },
+    ...(sessionHost === null ? [] : [sessionHostRow(sessionHost)]),
     {
-      k: 'Who is let in',
+      k: 'Devices it lets in',
       v:
         sync === null ? (
-          'Not passed on since it started'
+          'Not told since it started'
         ) : sync.error !== null ? (
-          <State dot="bad">Not passed on</State>
+          <State dot="bad">Not told</State>
         ) : (
           <>
-            {num(sync.sent.length)} passed on <Ago at={sync.at} />
+            {num(sync.sent.length)}, told <Ago at={sync.at} />
           </>
         ),
       ...(sync?.error != null

@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Roles } from '../components/device/roles'
+import { RolesWaiting } from '../components/device/waiting'
 import { GuardedAwait } from '../components/error'
 import { PlaceHead } from '../components/place-head'
-import { BoardsSkeleton } from '../components/skeleton'
 import { fetchModuleSwitches } from '../server/modules'
 import { fetchMachinesFn } from '../server/nodes'
 import { fetchPlacement } from '../server/placement'
@@ -24,7 +24,7 @@ export const Route = createFileRoute('/devices/roles')({
       <GuardedAwait
         resetKey="/devices/roles"
         promise={Route.useLoaderData().roles}
-        fallback={<BoardsSkeleton spans={[12, 12]} />}
+        fallback={<RolesWaiting />}
       >
         {([placement, switches, machines]) => (
           <Roles placement={placement} switches={switches} machines={machines} />

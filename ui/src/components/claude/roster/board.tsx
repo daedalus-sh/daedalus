@@ -20,6 +20,7 @@ import { countByState, type RosterEntry, sessionRows } from '../../../lib/claude
 import { num } from '../../../lib/format'
 import { claudeSessionFn, fetchClaudeActionFn } from '../../../server/claude'
 import { ARM_MS } from '../../armed-confirm'
+import { useEsc } from '../../esc'
 import { TABLE, TableGroup } from '../../table'
 import { TableSection } from '../../table-section'
 import { CAPTION, EMPTY } from '../../tokens'
@@ -70,6 +71,7 @@ export function RosterBoard({
   // what to say.
   const stale = sessions.filter((s) => !s.alive).length
   const [all, setAll] = useState(false)
+  useEsc(all, () => setAll(false))
   const shown = rows.slice(0, all ? ROSTER_ROWS : FIRST)
   const counts = countByState(rows)
 
@@ -153,17 +155,18 @@ export function RosterBoard({
         </ul>
       )}
 
-      {!all && rows.length > FIRST && (
+      {rows.length > FIRST && (
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="mt-4 w-fit self-start"
+          aria-expanded={all}
           onClick={() => {
-            setAll(true)
+            setAll(!all)
           }}
         >
-          Show {num(Math.min(rows.length, ROSTER_ROWS))}
+          {all ? 'Fewer' : `Show ${num(Math.min(rows.length, ROSTER_ROWS))}`}
         </Button>
       )}
 

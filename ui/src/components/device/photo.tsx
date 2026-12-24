@@ -51,6 +51,14 @@ export function DevicePhoto({
 const BODY = 'fill-[#1d1d1f] stroke-[#8a8a8e] dark:fill-[#2c2c2e]'
 const GLASS = 'fill-[#48484a] dark:fill-[#0f0f10]'
 
+/** Each drawing with no room around it, so that two stand as close as two photos. */
+const FRAME: Record<string, string> = {
+  watchos: '31 13 40 74',
+  ios: '28 7 44 86',
+  ipados: '17 8 66 84',
+  macos: '6 23 88 53',
+}
+
 function Drawing({ os, className }: { os: string; className?: string }) {
   const shape =
     os === 'watchos' ? (
@@ -85,7 +93,11 @@ function Drawing({ os, className }: { os: string; className?: string }) {
       </>
     )
   return (
-    <svg viewBox="0 0 100 100" aria-hidden="true" className={cn('flex-none', className)}>
+    <svg
+      viewBox={FRAME[os] ?? '26 8 48 84'}
+      aria-hidden="true"
+      className={cn('flex-none', className)}
+    >
       {shape}
     </svg>
   )

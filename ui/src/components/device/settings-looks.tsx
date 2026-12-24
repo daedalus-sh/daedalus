@@ -38,6 +38,7 @@ function Provider({ kind, ed, n }: { kind: ProviderKind; ed: PolicyEditor; n: No
     <Setting
       name={`Offer ${name}`}
       what="The port is where it answers on this computer."
+      wide
       below={
         offer && (
           <div className="mt-3">
@@ -87,7 +88,7 @@ export function Looks({ ed, v: { d } }: { ed: PolicyEditor; v: View }) {
   ) => (
     <Setting key={key} name={name} wide>
       <Picker
-        className="w-[17rem] max-w-full @max-[36rem]/page:w-full"
+        className="w-80 max-w-full @max-[36rem]/page:w-full"
         value={n.policy.hardware?.[key] ?? NONE}
         busy={ed.busy}
         failed={ed.failed}

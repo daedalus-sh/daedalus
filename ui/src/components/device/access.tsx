@@ -8,6 +8,7 @@ import {
   type Phones as PhoneList,
   phones,
 } from '../../lib/phones'
+import { useEsc } from '../esc'
 import { HAS_SESSION, InBrowser } from '../in-browser'
 import { usePoll } from '../poll'
 import { Button } from '../ui/button'
@@ -116,6 +117,11 @@ export function AccessRows({
   const { run, busy, error, notice } = useAction()
   const [raising, setRaising] = useState(false)
   const [password, setPassword] = useState('')
+  const drop = () => {
+    setRaising(false)
+    setPassword('')
+  }
+  useEsc(raising, drop)
 
   const level = (to: Level, secret?: string) =>
     run(
@@ -165,14 +171,7 @@ export function AccessRows({
                 <Button type="submit" disabled={busy || password === ''}>
                   Let it act
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setRaising(false)
-                    setPassword('')
-                  }}
-                >
+                <Button type="button" variant="ghost" onClick={drop}>
                   Cancel
                 </Button>
               </div>

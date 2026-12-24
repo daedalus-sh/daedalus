@@ -57,7 +57,11 @@ export function PhoneTop({
       <Link
         {...up.to}
         activeProps={{}}
-        className="flex h-11 min-w-0 items-center gap-0.5 justify-self-start pr-2 text-state font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:no-underline active:text-foreground"
+        className={cn(
+          'flex h-11 min-w-0 items-center gap-0.5 justify-self-start pr-2 text-state font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:no-underline active:text-foreground',
+          // The whole name while it stands alone, its own third once the title is beside it.
+          past && 'max-w-full',
+        )}
       >
         <ChevronLeft className="size-[22px] flex-none" />
         <span className="truncate">{up.label}</span>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { appleModel } from '../../lib/apple-models'
 import { client } from '../../lib/client'
 import { type Link, useLink } from '../../lib/client/link'
 import type { Phone, ThisPhone } from '../../lib/client/phone'
@@ -13,7 +14,7 @@ import { phoneWords, wayHome } from '../this-computer/words'
 import { Button } from '../ui/button'
 import { Section } from '../viz'
 import { Access } from './access'
-import { Code, Group, type LineRow, Lines, Nothing, Setting, Wrong } from './kit'
+import { Group, type LineRow, Lines, Nothing, Setting, Wrong } from './kit'
 import { Columns, Levels, systemOf } from './light'
 import { State } from './overview'
 
@@ -82,6 +83,7 @@ export function OwnPhone({
         <Group title="Leave" place="device/settings#Leave">
           <Setting name="Unpair" what="This app forgets your server. It asks you first.">
             <Button
+              size="sm"
               variant="outline"
               className="text-danger-ink"
               onClick={() => void phone.unpair()}
@@ -106,7 +108,7 @@ export function OwnPhone({
         <Section title="About it" place="device/overview#About it">
           <Lines
             rows={[
-              { k: 'Model', v: p.model },
+              { k: 'Model', v: appleModel(p.model) },
               { k: systemOf(os), v: p.os.replace(/^iPadOS |^iOS /, '') },
               { k: 'Memory', v: bytes(p.memory) },
               { k: 'Daedalus', v: p.app },
@@ -146,13 +148,14 @@ function Home({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
   const [busy, setBusy] = useState(false)
   const rows: LineRow[] = [
     ...wayHome(p, link),
-    { k: 'Its id', v: p.node === null ? DASH : <Code copy>{p.node}</Code> },
+    { k: 'Its id', ...(p.node === null ? { v: DASH } : { code: p.node }) },
   ]
   return (
     <Group title="Connection to home" place="device/settings#Connection to home">
       <Lines rows={rows} />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button
+          size="sm"
           variant="outline"
           aria-busy={busy}
           onClick={() => {
@@ -163,7 +166,7 @@ function Home({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
         >
           {busy ? 'Connecting…' : 'Connect again'}
         </Button>
-        <Button variant="outline" onClick={() => client.openWeb('/')}>
+        <Button size="sm" variant="outline" onClick={() => client.openWeb('/')}>
           Open in Safari
         </Button>
       </div>

@@ -1,11 +1,12 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { Nothing } from '../components/device/kit'
 import { WatchPage } from '../components/device/light'
 import { Frame, FromServer } from '../components/device/page'
+import { Parts, Waiting } from '../components/device/waiting'
 import { GuardedAwait } from '../components/error'
 import { useLiveValue } from '../components/poll'
 import { deviceOf } from '../components/shell/open'
-import { BoardsSkeleton } from '../components/skeleton'
 import { ownNow } from '../components/this-computer/own'
 import { isAccessoryId, parseMachineId } from '../lib/agent/accessory'
 import type { AccessorySystemData } from '../lib/dashboard/accessory-system'
@@ -68,14 +69,20 @@ function DevicePage() {
   const at = { kind: 'device' as const, id, name, os, tab }
   const wait = (
     <Frame at={at} state={null}>
-      <BoardsSkeleton spans={[6, 6, 12]} />
+      <Waiting id={id} os={os} tab={tab} part={part} />
+    </Frame>
+  )
+  const failed = (failure: ReactNode) => (
+    <Frame at={at} state={{ dot: 'off', words: 'Not known right now' }}>
+      {tab === 'machine' && <Parts id={id} os={os} part={part} />}
+      {failure}
     </Frame>
   )
   // What each page of it asks for differs, so each is remembered on its own.
   const key = `${id}/${tab}/${tab === 'machine' ? part : ''}`
   if (watch !== null)
     return (
-      <GuardedAwait resetKey={key} slot="watch" promise={watch} fallback={wait}>
+      <GuardedAwait resetKey={key} slot="watch" promise={watch} fallback={wait} failed={failed}>
         {(d) =>
           d === null ? (
             <Gone />
@@ -93,7 +100,7 @@ function DevicePage() {
     )
   if (device === null) return null
   return (
-    <GuardedAwait resetKey={key} slot="device" promise={device} fallback={wait}>
+    <GuardedAwait resetKey={key} slot="device" promise={device} fallback={wait} failed={failed}>
       {([d, claude]) =>
         d === null ? (
           <Gone />

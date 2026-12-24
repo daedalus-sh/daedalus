@@ -58,11 +58,16 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
     <Group title="Updates" place={PLACE('Updates')}>
       <Setting name={`Daedalus ${s.version}`} {...versionWords(s, here === null ? asked : null)}>
         {ready !== null ? (
-          <Button disabled={!may || here?.busy === true || ed?.busy === true} onClick={press}>
+          <Button
+            size="sm"
+            disabled={!may || here?.busy === true || ed?.busy === true}
+            onClick={press}
+          >
             Update to {ready}
           </Button>
         ) : here !== null ? (
           <Button
+            size="sm"
             variant="outline"
             disabled={here.busy || s.restart_pending}
             onClick={() => here.ask({ do: 'check_updates' })}

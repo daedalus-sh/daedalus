@@ -6,11 +6,11 @@ import { cn } from '../../../lib/cn'
 import { fetchSessionHostFn, restartSessionHostFn } from '../../../server/nodes'
 import { ArmedConfirm } from '../../armed-confirm'
 import { useRootAction } from '../../root-action'
-import { ASIDE, ERROR_NOTE, INSET, Line, Mono, NOTE_SHOWN } from '../../settings/shared'
+import { ASIDE, ERROR_NOTE, INSET, NOTE_SHOWN } from '../../settings/shared'
 import { plain } from '../../this-computer/words'
 import { Button } from '../../ui/button'
 import { useArmed } from '../../use-armed'
-import { Chip } from '../../viz'
+import type { LineRow } from '../kit'
 import { State } from '../overview'
 import { dotOf } from '../runs'
 
@@ -22,20 +22,20 @@ import { dotOf } from '../runs'
 /** Long enough to read the count; disarms on its own after. */
 const ARM_MS = 30_000
 
-/** How the session host stands: its verdict, the build that runs, what it holds. A row value. */
-export function SessionHost({ line }: { line: SessionHostLine }) {
-  return (
-    <span className="inline-flex flex-col items-start gap-1">
-      <Line>
-        <State dot={dotOf(line.tone)}>{plain(line.chip)}</State>
-        {line.restartPending && <Chip tone="warn">A new version waits for a restart</Chip>}
-        {line.version !== null && <Mono>{line.version}</Mono>}
-        {line.facts.length > 0 && <span className={ASIDE}>{line.facts.join(', ')}</span>}
-      </Line>
-      {line.error !== null && <span className={ERROR_NOTE}>{line.error}</span>}
-    </span>
-  )
-}
+/** How the session host stands, and under it the build that runs and what it holds. */
+export const sessionHostRow = (line: SessionHostLine): LineRow => ({
+  k: 'Terminals',
+  v: <State dot={dotOf(line.tone)}>{plain(line.chip)}</State>,
+  sub: (
+    <>
+      {[line.version === null ? null : `Version ${line.version}`, ...line.facts]
+        .filter((x) => x !== null)
+        .join(', ')}
+      {line.restartPending && '. A new version waits for a restart'}
+      {line.error !== null && <span className="block text-danger-ink">{line.error}</span>}
+    </>
+  ),
+})
 
 /**
  * The restart, armed first. It sits with the section's other actions in its

@@ -1,19 +1,21 @@
 import { type ReactNode, useState } from 'react'
 import { accessoryOf, WATCH_NAME_DEFAULT } from '../../lib/agent/accessory'
 import { type DeviceFacts, deviceFactsFrom } from '../../lib/agent/light'
+import { appleModel } from '../../lib/apple-models'
 import type { AccessorySystemData } from '../../lib/dashboard/accessory-system'
 import type { NodeSystemData } from '../../lib/dashboard/node-system'
 import type { DeviceTab } from '../../lib/devices'
-import { bytes, DASH, pct } from '../../lib/format'
+import { bytes, DASH, pct, release } from '../../lib/format'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveAccessoryNameFn } from '../../server/nodes'
 import { Ago } from '../ago'
 import { later } from '../later'
 import { deviceTo } from '../shell/open'
 import { useAction } from '../use-action'
-import { Progress, Section } from '../viz'
+import { Section } from '../viz'
 import { Access } from './access'
-import { Code, Field, Group, Lines, Nothing, OpenRow, Setting } from './kit'
+import { Field, Group, Lines, Nothing, OpenRow, Setting } from './kit'
+import { Level, LevelList } from './level'
 import { DevicePhoto } from './photo'
 import { type PolicyEditor, usePolicyEditor } from './policy'
 import { EndAccess } from './settings-here'
@@ -35,28 +37,6 @@ export function factsOf(d: NodeSystemData): DeviceFacts | null {
   )
 }
 
-export function LevelRow({
-  name,
-  value,
-  share,
-}: {
-  name: string
-  value: string
-  share: number | null
-}) {
-  return (
-    <li className="grid min-h-12 grid-cols-[115px_minmax(60px,1fr)_auto] items-center gap-x-4 border-border border-t py-2 first:border-t-0 max-rail:grid-cols-[minmax(0,1fr)_auto] max-rail:gap-y-1.5">
-      <b className="text-body font-semibold">{name}</b>
-      <Progress
-        pct={share}
-        tone={share !== null && share >= 90 && name === 'Storage' ? 'bad' : undefined}
-        className="max-rail:order-4 max-rail:col-span-2"
-      />
-      <span className="text-right text-body text-muted-foreground tabular-nums">{value}</span>
-    </li>
-  )
-}
-
 export function Levels({
   battery,
   storage,
@@ -69,10 +49,11 @@ export function Levels({
 }) {
   const total = storage?.totalBytes ?? null
   const free = storage?.freeBytes ?? null
+  const share = total === null || free === null ? null : ((total - free) / total) * 100
   return (
     <Section title={live ? 'Right now' : 'When last read'} place="device/overview#Right now">
-      <ul className="m-0 list-none p-0">
-        <LevelRow
+      <LevelList>
+        <Level
           name="Battery"
           value={
             battery?.percent == null
@@ -81,16 +62,17 @@ export function Levels({
           }
           share={battery?.percent ?? null}
         />
-        <LevelRow
+        <Level
           name="Storage"
           value={
             total === null
               ? 'Not said'
               : `${free === null ? '' : `${bytes(free)} free of `}${bytes(total)}`
           }
-          share={total === null || free === null ? null : ((total - free) / total) * 100}
+          share={share}
+          low={share !== null && share >= 90}
         />
-      </ul>
+      </LevelList>
     </Section>
   )
 }
@@ -119,10 +101,10 @@ export function LightPage({ d, tab }: { d: NodeSystemData; tab: DeviceTab }) {
         <Section title="About it" place="device/overview#About it">
           <Lines
             rows={[
-              { k: 'Model', v: f.model ?? DASH },
+              { k: 'Model', v: f.model === null ? DASH : appleModel(f.model) },
               { k: systemOf(n.os), v: f.osVersion ?? DASH },
               { k: 'Memory', v: bytes(f.memoryBytes) },
-              { k: 'Daedalus', v: f.appVersion ?? n.agentVersion },
+              { k: 'Daedalus', v: release(f.appVersion ?? n.agentVersion) },
               { k: 'Last read', v: <Ago at={f.at} /> },
             ]}
           />
@@ -183,9 +165,9 @@ function LightSettings({ n }: { n: NodeRow }) {
                 </>
               ),
             },
-            { k: 'On the network', v: <Code copy>{n.lanIp}</Code> },
-            { k: 'Its id', v: <Code copy>{n.id}</Code> },
-            { k: 'Its key', v: <Code copy>{n.fingerprint}</Code> },
+            { k: 'On the network', code: n.lanIp },
+            { k: 'Its id', code: n.id },
+            { k: 'Its key', code: n.fingerprint },
           ]}
         />
       </Group>
@@ -226,7 +208,7 @@ export function WatchPage({ d }: { d: AccessorySystemData }) {
         <Section title="About it" place="device/overview#About it">
           <Lines
             rows={[
-              { k: 'Model', v: a.model ?? DASH },
+              { k: 'Model', v: a.model === null ? DASH : appleModel(a.model) },
               {
                 k: 'watchOS',
                 v: `${a.osVersion ?? DASH}${a.osBuild === null ? '' : ` (${a.osBuild})`}`,

@@ -68,7 +68,7 @@ export function LogTab({ lines }: { lines: Line[] }) {
           aria-label="Find in the log"
           placeholder="Find"
           value={find}
-          className={cn(INPUT_FORM, 'max-w-[16rem]')}
+          className={cn(INPUT_FORM, 'min-w-40 max-w-[16rem] flex-1')}
           onChange={(e) => setFind(e.target.value)}
         />
         <Button

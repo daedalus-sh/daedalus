@@ -20,7 +20,15 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { client } from '../lib/client'
 import { isAway } from '../lib/client/error'
 import { useLink } from '../lib/client/link'
@@ -138,7 +146,16 @@ export function NotFoundPanel() {
   )
 }
 
-function AwaitError({ error, reset }: ErrorComponentProps) {
+/** What stands around a failed section, when the section is the whole page. */
+type Around = (failure: ReactNode) => ReactNode
+const bare: Around = (failure) => failure
+const AroundError = createContext(bare)
+
+function AwaitError(props: ErrorComponentProps) {
+  return useContext(AroundError)(<Failure {...props} />)
+}
+
+function Failure({ error, reset }: ErrorComponentProps) {
   const retry = useRetry(reset)
   useReturn(error, retry)
   if (isAway(error))
@@ -154,8 +171,8 @@ function AwaitError({ error, reset }: ErrorComponentProps) {
       className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 before:hidden"
     >
       <span>
-        This section failed to load.{' '}
-        <span className="font-mono text-note text-muted-foreground break-words">
+        This section failed to load.
+        <span className="block font-mono text-note text-muted-foreground break-words">
           {message(error)}
         </span>
       </span>
@@ -196,6 +213,7 @@ export function GuardedAwait<T>({
   slot = 'main',
   promise,
   fallback,
+  failed = bare,
   children,
 }: {
   resetKey: string
@@ -203,14 +221,18 @@ export function GuardedAwait<T>({
   slot?: string
   promise: Promise<T>
   fallback?: ReactNode
+  /** Draws the page around a failure, where the title is part of what was asked for. */
+  failed?: Around
   children: (result: T) => ReactNode
 }) {
   return (
-    <CatchBoundary getResetKey={() => resetKey} errorComponent={AwaitError}>
-      <Settled cacheKey={`${resetKey}#${slot}`} promise={promise} fallback={fallback}>
-        {children}
-      </Settled>
-    </CatchBoundary>
+    <AroundError value={failed}>
+      <CatchBoundary getResetKey={() => resetKey} errorComponent={AwaitError}>
+        <Settled cacheKey={`${resetKey}#${slot}`} promise={promise} fallback={fallback}>
+          {children}
+        </Settled>
+      </CatchBoundary>
+    </AroundError>
   )
 }
 

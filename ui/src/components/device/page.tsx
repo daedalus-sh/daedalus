@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { NodePolicy } from '../../host/node-policy'
+import { appleModel } from '../../lib/apple-models'
 import { client } from '../../lib/client'
 import type { Computer } from '../../lib/client/computer'
 import type { Phone } from '../../lib/client/phone'
@@ -11,6 +12,7 @@ import { later } from '../later'
 import { PageHead } from '../page'
 import { Inside, WayUp } from '../place-head'
 import type { At } from '../shell/open'
+import { Bar } from '../skeleton'
 import { JoinForm } from '../this-computer/join'
 import { LogTab } from '../this-computer/log'
 import { Said } from '../this-computer/said'
@@ -26,9 +28,10 @@ import { DevicePhoto } from './photo'
 import { Settings } from './settings'
 import { Leave, OnlyHere, WhenWrong } from './settings-here'
 import { liveData, type Standing, specs, standing, type View } from './view'
+import { Parts, Subjects } from './waiting'
 
-const Work = later(() => import('./work'), 'Work')
-const Machine = later(() => import('./machine'), 'Machine')
+const Work = later(() => import('./work'), 'Work', <Subjects of={[4, 5]} />)
+const Machine = later(() => import('./machine'), 'Machine', <Subjects of={[4, 5]} />)
 
 // One device's page. The same parts whether the server says how it is or, on the device itself, its
 // own service does: then it is read live, stands without the server, and has what only it can do.
@@ -52,16 +55,26 @@ export function Frame({
   children: ReactNode
 }) {
   const first = at.tab === 'overview'
-  const how = state !== null && (
-    <span className="flex flex-col gap-1">
-      <span className="flex items-center gap-2.5 text-state text-foreground">
-        <Dot state={state.dot} />
-        {state.words}
+  const how =
+    state === null ? (
+      <span aria-busy="true" className="flex flex-col gap-1">
+        <span className="flex h-6 items-center">
+          <Bar w="9rem" />
+        </span>
+        <span className="flex h-6 items-center">
+          <Bar w="16rem" />
+        </span>
       </span>
-      {state.sub !== undefined && <span className="text-ui">{state.sub}</span>}
-      {facts.length > 0 && <span className="text-body">{facts.join(', ')}</span>}
-    </span>
-  )
+    ) : (
+      <span className="flex flex-col gap-1">
+        <span className="flex items-center gap-2.5 text-state text-foreground">
+          <Dot state={state.dot} />
+          {state.words}
+        </span>
+        {state.sub !== undefined && <span className="text-ui">{state.sub}</span>}
+        {facts.length > 0 && <span className="text-body">{facts.join(', ')}</span>}
+      </span>
+    )
   return (
     <>
       <WayUp at={at} />
@@ -123,9 +136,10 @@ export function FromServer({
       <Frame
         at={at}
         state={lightStanding(d)}
-        facts={[f?.model, f?.osVersion == null ? null : `${systemOf(n.os)} ${f.osVersion}`].filter(
-          (x): x is string => x != null,
-        )}
+        facts={[
+          f?.model == null ? null : appleModel(f.model),
+          f?.osVersion == null ? null : `${systemOf(n.os)} ${f.osVersion}`,
+        ].filter((x): x is string => x != null)}
         photo={photoFrom(d)}
       >
         <LightPage d={d} tab={tab} />
@@ -152,7 +166,12 @@ function Body({ v, tab, part, askSantree }: Shown & { v: View }) {
     case 'work':
       return <Work v={v} />
     case 'machine':
-      return <Machine v={v} part={part} />
+      return (
+        <>
+          <Parts id={v.here === null ? v.d.node.id : null} os={v.d.node.os} part={part} />
+          <Machine v={v} part={part} />
+        </>
+      )
     case 'settings':
       return <Settings key={v.d.node.id} v={v} askSantree={askSantree} />
     case 'log':
@@ -225,8 +244,8 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
           </div>
         ) : (
           <Nothing>
-            Daedalus’s service on this computer tells this page everything. The log and the settings
-            still work.
+            This page waits for Daedalus’s service on this computer. The log and the settings still
+            work.
           </Nothing>
         )}
       </Frame>
@@ -264,7 +283,7 @@ function OwnPhonePage({ phone, name, os, tab, server }: OwnProps & { phone: Phon
               sub: words.sub,
             }
       }
-      facts={p === null ? [] : [p.model, p.os]}
+      facts={p === null ? [] : [appleModel(p.model), p.os]}
       aside={
         link.trouble === 'removed' ? (
           <Button onClick={() => void phone.unpair()}>Pair again</Button>

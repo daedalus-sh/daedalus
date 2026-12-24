@@ -21,6 +21,7 @@ export function Copy({ text }: { text: string }) {
       size="icon-sm"
       variant="ghost"
       aria-label={copied ? 'Copied' : `Copy ${text}`}
+      title={copied ? 'Copied' : 'Copy'}
       onClick={() => void copy()}
     >
       {copied ? <Check /> : <CopyIcon />}

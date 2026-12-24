@@ -1,21 +1,22 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { ProviderReport, RunnerRun } from '../../host/controller/generated'
+import type { ProviderReport } from '../../host/controller/generated'
 import { withStats } from '../../lib/agent/roster'
-import { bytes, DASH, num, pct } from '../../lib/format'
+import { DASH, num, pct } from '../../lib/format'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
 import { Ago, Until } from '../ago'
 import { later } from '../later'
 import { NodeCommandButton } from '../node-command'
 import { OutIcon } from '../out-icon'
 import { deviceTo } from '../shell/open'
-import { CLAUDE, plain, RUN } from '../this-computer/words'
+import { CLAUDE, plain } from '../this-computer/words'
 import { Button } from '../ui/button'
-import { Chip, Dot, type DotState } from '../viz'
+import { Chip, type DotState } from '../viz'
 import { Games } from './games'
+import { Runners } from './jobs'
 import { Code, Details, type LineRow, Lines, Nothing, Wrong } from './kit'
 import { State } from './overview'
-import { dotOf, isLive } from './runs'
+import { dotOf } from './runs'
 import type { View } from './view'
 
 const RosterBoard = later(() => import('../claude/roster/board'), 'RosterBoard')
@@ -31,6 +32,13 @@ export function Work({ v }: { v: View }) {
     </>
   )
 }
+
+/** "opus[1m]" is Opus with a memory of a million words' parts. */
+const modelWords = (m: string): string =>
+  plain(m.replace(/\[1m\]$/i, '')) + (/\[1m\]$/i.test(m) ? ', long memory' : '')
+
+/** A line of its own, as a sentence: code marks belong to a terminal. */
+const said = (s: string): string => s.replaceAll('`', '').replace(/^./, (x) => x.toUpperCase())
 
 function Claude({ v }: { v: View }) {
   const { d, here, claude } = v
@@ -98,7 +106,9 @@ function Claude({ v }: { v: View }) {
           ...(login?.store === 'keychain'
             ? [{ k: 'Its sign-in', v: 'In the Mac’s Keychain, which keeps the dates to itself' }]
             : []),
-          ...(r.settings.model === null ? [] : [{ k: 'Usual model', v: r.settings.model }]),
+          ...(r.settings.model === null
+            ? []
+            : [{ k: 'Usual model', v: modelWords(r.settings.model) }]),
           ...(r.settings.effort_level === null
             ? []
             : [{ k: 'Usual effort', v: plain(r.settings.effort_level) }]),
@@ -117,7 +127,7 @@ function Claude({ v }: { v: View }) {
             v: <Code>{r.path}</Code>,
             ...(r.install_method === null ? {} : { sub: `The ${r.install_method} install.` }),
           },
-          ...(env === null ? [] : [{ k: 'At claude.ai', v: <Code copy>{env}</Code> }]),
+          ...(env === null ? [] : [{ k: 'At claude.ai', code: env }]),
           ...(r.log === null ? [] : [{ k: 'Its log', v: <Code>{r.log}</Code> }]),
           ...(r.pid === null ? [] : [{ k: 'Process', v: num(r.pid) }]),
           ...(r.last_update === null
@@ -152,9 +162,15 @@ function Claude({ v }: { v: View }) {
           </Nothing>
         ) : (
           <>
-            {c.detail !== null && <Wrong>{plain(c.detail)}</Wrong>}
+            {c.detail !== null &&
+              // Asleep, it is what it last said and not a fault of now.
+              (here === null && d.node.connected === false ? (
+                <Nothing>{said(c.detail)}, when last seen.</Nothing>
+              ) : (
+                <Wrong>{said(c.detail)}</Wrong>
+              ))}
             {r?.last_line != null && c.state !== 'running' && (
-              <p className="m-0 text-ui text-muted-foreground">It last said: {r.last_line}</p>
+              <p className="m-0 text-ui text-muted-foreground">It last said: {said(r.last_line)}</p>
             )}
             {claude?.reportError != null && here === null && (
               <Nothing>The rest was not read: {claude.reportError}</Nothing>
@@ -162,7 +178,7 @@ function Claude({ v }: { v: View }) {
             <Lines rows={rows} />
             <div className="flex flex-wrap items-center gap-2">
               {env !== null && (
-                <Button asChild variant="outline">
+                <Button asChild size="sm" variant="outline">
                   <a
                     href={`https://claude.ai/code?environment=${env}`}
                     target="_blank"
@@ -185,6 +201,7 @@ function Claude({ v }: { v: View }) {
               ) : (
                 <>
                   <Button
+                    size="sm"
                     variant="outline"
                     disabled={here.busy}
                     onClick={() => here.ask({ do: 'update_claude' })}
@@ -192,13 +209,18 @@ function Claude({ v }: { v: View }) {
                     Update Claude
                   </Button>
                   <Button
+                    size="sm"
                     variant="outline"
                     disabled={here.busy}
                     onClick={() => here.ask({ do: 'restart_claude' })}
                   >
                     Restart
                   </Button>
-                  <Button variant="ghost" onClick={() => here.ask({ do: 'open_claude_log' })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => here.ask({ do: 'open_claude_log' })}
+                  >
                     Open its log
                   </Button>
                   <span className="text-ui text-muted-foreground">
@@ -211,7 +233,7 @@ function Claude({ v }: { v: View }) {
         )}
       </Details>
       {claude !== null && on && (
-        <div className="border-border border-t pt-6 pb-8" data-place="device/work#Sessions">
+        <div className="border-border border-t pb-6" data-place="device/work#Sessions">
           <RosterBoard
             roster={claude.roster}
             sessions={withStats(r?.sessions ?? [], claude.roster?.session_stats ?? [])}
@@ -229,94 +251,11 @@ function Claude({ v }: { v: View }) {
 /** "exit 1 after 1 s at <time>", with the time as an age. */
 function LastExit({ text }: { text: string }) {
   const [, what, at] = /^(.*) at (\d{4}-\d\d-\d\dT\S+)$/.exec(text) ?? []
-  if (what === undefined || at === undefined) return `The last one ended: ${text}`
+  if (what === undefined || at === undefined) return `The last one ended: ${said(text)}`
   return (
     <>
       The last one ended <Ago at={at} />: {what}
     </>
-  )
-}
-
-/** What a finished job says, or what a live one does. */
-function Run({ run }: { run: RunnerRun }) {
-  const [tone, state] = RUN[run.phase]
-  const live = isLive(run)
-  return (
-    <li className="border-border border-t py-3 first:border-t-0 first:pt-0">
-      <div className="flex items-center gap-3">
-        <Dot state={live ? 'run' : dotOf(tone)} />
-        <b className="min-w-0 flex-1 truncate text-body font-semibold">{run.job ?? run.name}</b>
-        <span className="flex-none text-ui text-muted-foreground">
-          {live ? (run.step ?? 'Starting') : state}
-        </span>
-      </div>
-      <p className="m-0 mt-0.5 ml-5 text-ui text-muted-foreground tabular-nums">
-        {run.repo}
-        {live ? (
-          <>
-            , started <Ago at={run.started_at} />. {pct(run.cpu_percent)} of a processor,{' '}
-            {bytes(run.memory_bytes)}
-          </>
-        ) : (
-          run.ended_at !== null && (
-            <>
-              , <Ago at={run.ended_at} />
-            </>
-          )
-        )}
-        {!live && run.message !== '' && `. ${run.message}`}
-      </p>
-      {live && run.log_tail.length > 0 && (
-        <pre className="m-0 mt-2.5 ml-5 max-h-44 overflow-auto rounded-lg bg-raised p-3 font-mono text-axis [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {run.log_tail.slice(-8).join('\n')}
-        </pre>
-      )}
-    </li>
-  )
-}
-
-function Runners({ v }: { v: View }) {
-  const { d, here } = v
-  const r = d.status?.runners ?? null
-  // Only a Mac takes jobs.
-  if (d.node.os !== 'macos') return null
-  const settings = deviceTo(here === null ? d.node.id : null, 'settings')
-  if (r === null || !r.enabled)
-    return (
-      <Details
-        title="Jobs from GitHub"
-        place="device/work#Jobs from GitHub"
-        aside={<State dot="off">Off</State>}
-      >
-        <Nothing>
-          Turned on, builds that ask for a Mac run here. <Link {...settings}>Settings</Link>
-        </Nothing>
-      </Details>
-    )
-  const wrong = r.release === 'failed' ? r.release_message : r.blocked
-  const live = r.runs.filter(isLive).length
-  return (
-    <Details
-      title="Jobs from GitHub"
-      place="device/work#Jobs from GitHub"
-      aside={`${num(live)} of ${num(r.slots)} running`}
-    >
-      {wrong !== null && <Wrong>{wrong}</Wrong>}
-      {r.runs.length === 0 ? (
-        <Nothing>No jobs yet. GitHub hands them to this computer.</Nothing>
-      ) : (
-        <ul className="m-0 list-none p-0">
-          {[...r.runs].reverse().map((run) => (
-            <Run key={run.name + run.started_at} run={run} />
-          ))}
-        </ul>
-      )}
-      <p className="m-0 text-ui text-muted-foreground">
-        {r.version === null ? 'GitHub’s runner is not here yet' : `GitHub’s runner ${r.version}`}
-        {r.user !== null && `, as ${r.user}`}.{' '}
-        {r.release !== 'failed' && r.release_message !== '' && r.release_message}
-      </p>
-    </Details>
   )
 }
 

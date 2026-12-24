@@ -59,8 +59,7 @@ const CATALOG: readonly Part[] = [
     id: 'jonsbo-n4',
     kind: 'case',
     name: 'Jonsbo N4',
-    detail:
-      'Steel and wood, six 3.5" bays. That is why this box is a NAS shape rather than a tower.',
+    detail: 'Steel and wood, six 3.5" bays: the shape of a NAS, not of a tower.',
     specs: [
       { k: 'Bays', v: '6 × 3.5" + 2 × 2.5"' },
       { k: 'Board', v: 'ITX / mATX' },
@@ -122,7 +121,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Power', v: '650 W' },
       { k: 'Form', v: 'SFX' },
       { k: 'Rating', v: '80+ Gold' },
-      { k: 'Cables', v: 'fully modular' },
+      { k: 'Cables', v: 'Fully modular' },
     ],
     // scan.co.uk refuses this house; the photo waits for a source that answers.
     photo: null,
@@ -136,7 +135,7 @@ const CATALOG: readonly Part[] = [
       { k: 'Power', v: '1000 W' },
       { k: 'Form', v: 'ATX 3.0' },
       { k: 'Rating', v: '80+ Gold' },
-      { k: 'Cables', v: 'fully modular, 12VHPWR' },
+      { k: 'Cables', v: 'Fully modular, 12VHPWR' },
     ],
     photo: { src: '/part-psu-msi-mpg-a1000g.png', width: 875, height: 700 },
   },
@@ -207,7 +206,7 @@ const CATALOG: readonly Part[] = [
     id: 'amd-radeon-rx-7900-xtx',
     kind: 'gpu',
     name: 'AMD Radeon RX 7900 XTX',
-    detail: '24 GB of memory on a reference card, which is also the model server Lemonade runs on.',
+    detail: '24 GB of memory on a reference card, the one Lemonade runs its models on.',
     specs: [
       { k: 'Memory', v: '24 GB GDDR6' },
       { k: 'Compute units', v: '96' },
@@ -248,7 +247,7 @@ const CATALOG: readonly Part[] = [
     id: 'crucial-t700-4tb',
     kind: 'disk',
     name: 'Crucial T700 4 TB',
-    detail: 'A PCIe 5 drive under its own heatsink; the only drive in the machine.',
+    detail: 'A PCIe 5 drive under its own heatsink; the only drive in the computer.',
     specs: [
       { k: 'Interface', v: 'PCIe 5.0 x4' },
       { k: 'Read', v: '12,400 MB/s' },

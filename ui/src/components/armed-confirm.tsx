@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { cn } from '../lib/cn'
 import { INPUT_MONO, MONO } from './tokens'
 import { Button, type buttonVariants } from './ui/button'
@@ -54,8 +54,13 @@ export function ArmedConfirm({
   costClassName?: string
   noteClassName?: string
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Where the question took its button's place, the keyboard goes on from the question.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+  }, [])
   return (
-    <div className={className}>
+    <div ref={box} tabIndex={-1} className={cn('outline-none', className)}>
       <p className={costClassName}>{cost}</p>
       {children}
       <div className="flex flex-wrap items-center gap-2">

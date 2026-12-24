@@ -11,7 +11,7 @@ import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
-import { Code, Costly, Group, type LineRow, Lines, PLACE, Setting, Wrong } from './kit'
+import { Costly, Fold, Group, type LineRow, Lines, PLACE, Setting, Wrong } from './kit'
 import { State } from './overview'
 import type { View } from './view'
 
@@ -68,6 +68,12 @@ export function OnlyHere({ here: { c, ask, busy } }: { here: Here }) {
   )
 }
 
+const FOUND = {
+  config: 'The address in its settings',
+  dns: 'Its name on the network',
+  unknown: 'Not known',
+} as const
+
 /** Everything about how it reaches the server. */
 export function Link({ v: { d, here } }: { v: View }) {
   const s = d.status
@@ -104,9 +110,9 @@ export function Link({ v: { d, here } }: { v: View }) {
     ...(l === null
       ? []
       : [
-          { k: 'Server', v: <Code copy>{l.address}</Code> },
-          ...(l.found_via === null ? [] : [{ k: 'Found by', v: plain(l.found_via) }]),
-          ...(l.since === null || !now ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
+          { k: 'Server', code: l.address },
+          ...(l.found_via === null ? [] : [{ k: 'Found by', v: FOUND[l.found_via] }]),
+          ...(l.since === null || !now ? [] : [{ k: 'Connected', v: <Ago at={l.since} /> }]),
           ...(l.error === null ? [] : [{ k: 'Last error', v: l.error }]),
           ...(l.rotated === null ? [] : [{ k: 'The server’s key changed', v: l.rotated }]),
         ]),
@@ -123,14 +129,14 @@ export function Link({ v: { d, here } }: { v: View }) {
             ),
           },
         ]),
-    { k: 'Its id', v: <Code copy>{s?.settings.node ?? n.id}</Code> },
+    { k: 'Its id', code: s?.settings.node ?? n.id },
     {
       k: 'Its key',
-      v: <Code copy>{l?.fingerprint ?? s?.settings.fingerprint ?? n.fingerprint}</Code>,
+      code: l?.fingerprint ?? s?.settings.fingerprint ?? n.fingerprint,
     },
     ...(l?.controller_fingerprint == null
       ? []
-      : [{ k: 'The server’s key', v: <Code copy>{l.controller_fingerprint}</Code> }]),
+      : [{ k: 'The server’s key', code: l.controller_fingerprint }]),
     ...(t === null
       ? []
       : [
@@ -149,11 +155,11 @@ export function Link({ v: { d, here } }: { v: View }) {
             ),
             sub: 'A private tunnel to your home, over any network.',
           },
-          { k: 'It goes to', v: <Code copy>{t.endpoint}</Code> },
+          { k: 'It goes to', code: t.endpoint },
           ...(t.resolved === null || t.resolved === t.endpoint
             ? []
-            : [{ k: 'Which is', v: <Code copy>{t.resolved}</Code> }]),
-          { k: 'Its address inside', v: <Code copy>{t.address}</Code> },
+            : [{ k: 'Found now at', code: t.resolved }]),
+          { k: 'Its address there', code: t.address },
           ...(now
             ? [
                 {
@@ -171,13 +177,13 @@ export function Link({ v: { d, here } }: { v: View }) {
       ? []
       : [
           {
-            k: 'The app on it',
+            k: 'Its app',
             v: s.tray.reporting ? 'Open' : 'Closed, or nobody is logged in',
           },
         ]),
     ...(s?.santree == null || !now
       ? []
-      : [{ k: 'santree terminals', v: `${num(s.santree.open)} of ${num(s.santree.max)}` }]),
+      : [{ k: 'Santree terminals', v: `${num(s.santree.open)} of ${num(s.santree.max)}` }]),
     ...(refused.length === 0
       ? []
       : [
@@ -197,6 +203,7 @@ export function Link({ v: { d, here } }: { v: View }) {
           what="Sets up a private tunnel, on this computer only."
         >
           <Button
+            size="sm"
             variant="outline"
             disabled={here.busy || !here.c.mayChange}
             onClick={() => here.ask({ do: 'tunnel' })}
@@ -216,10 +223,7 @@ function Messages({ here }: { here: Here }) {
   if (d === null) return null
   const memory = (d.service.memory_bytes ?? 0) + (here.c.app.usage.memory_bytes ?? 0)
   return (
-    <details className="mt-2 text-ui">
-      <summary className="cursor-pointer py-2 text-muted-foreground hover:text-foreground">
-        What it sends, and what it uses
-      </summary>
+    <Fold title="What it sends, and what it uses" className="mt-2">
       <Lines
         rows={[
           {
@@ -235,7 +239,7 @@ function Messages({ here }: { here: Here }) {
           })),
         ]}
       />
-    </details>
+    </Fold>
   )
 }
 
@@ -246,12 +250,12 @@ export function WhenWrong({ here }: { here: Here }) {
         <SaveReport end />
       </Setting>
       <Setting name="Log files" what="What Daedalus wrote, on this computer.">
-        <Button variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
+        <Button size="sm" variant="outline" onClick={() => here.ask({ do: 'open_logs' })}>
           Open
         </Button>
       </Setting>
       <Setting name="State" what="All its service says of itself, as text.">
-        <Button variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
+        <Button size="sm" variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
           Show
         </Button>
       </Setting>
@@ -292,7 +296,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
         />
       ) : (
         <Setting name="Uninstall" what="Daedalus and its settings leave this computer.">
-          <Button variant="outline" onClick={() => ask({ do: 'uninstall' })}>
+          <Button size="sm" variant="outline" onClick={() => ask({ do: 'uninstall' })}>
             How to
           </Button>
         </Setting>
@@ -320,6 +324,7 @@ export function EndAccess({ n }: { n: NodeRow }) {
       ) : (
         <Setting name="Its access has ended" what="Forget it, and it can ask to join again.">
           <Button
+            size="sm"
             variant="outline"
             disabled={busy}
             onClick={() => run(() => forgetNodeFn({ data: { id: n.id } }))}

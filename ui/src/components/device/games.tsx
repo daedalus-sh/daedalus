@@ -1,6 +1,8 @@
+import { rate } from '../../lib/format'
 import { Ago } from '../ago'
+import { Level } from '../figure'
 import { gameWords } from '../this-computer/words'
-import { Trend } from '../viz'
+
 import { Details, Face } from './kit'
 import { gameIcon, State } from './overview'
 import { dotOf } from './runs'
@@ -11,7 +13,9 @@ export function Games({ v }: { v: View }) {
   if (d === null) return null
   const games = Object.entries(d.games)
   if (games.length === 0) return null
-  const sent = d.traffic?.history.map((b) => b.games) ?? []
+  const per = d.traffic?.bucket_secs ?? 1
+  // The last one is still filling.
+  const sent = d.traffic?.history.slice(0, -1).map((b) => b.games / per) ?? []
   return (
     <Details title="Games" place="device/work#Games" note="Read while you play">
       <ul className="m-0 list-none p-0">
@@ -20,7 +24,7 @@ export function Games({ v }: { v: View }) {
           return (
             <li
               key={id}
-              className="flex min-h-13 items-center gap-3.5 border-border border-t py-2 first:border-t-0"
+              className="flex items-center gap-3.5 border-border border-t py-2.5 first:border-t-0 first:pt-0 last:pb-0"
             >
               <Face src={gameIcon(id)} />
               <span className="flex min-w-0 flex-1 flex-col">
@@ -44,10 +48,13 @@ export function Games({ v }: { v: View }) {
         })}
       </ul>
       {sent.some((x) => x > 0) && (
-        <div>
-          <p className="m-0 mb-1.5 text-ui text-muted-foreground">Sent to the server</p>
-          <Trend values={sent} height={48} />
-        </div>
+        <Level
+          title="Sent to the server"
+          values={sent}
+          hours={(sent.length * per) / 3600}
+          show={rate}
+          height={48}
+        />
       )}
     </Details>
   )
