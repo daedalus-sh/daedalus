@@ -8,7 +8,6 @@ import { useWaiting } from '../home/reads'
 import { useNow } from '../poll'
 import { useRootAction } from '../root-action'
 import { Soon } from '../skeleton'
-import { Button } from '../ui/button'
 
 /** How many updates wait, the count Home says too, and when the server last looked. */
 export function UpdatesLine({ d }: { d: UpdatesData | null }) {
@@ -57,10 +56,10 @@ export function CheckNow({ at }: { at: string | null }) {
     }
   }, [looking, running, router])
   return (
-    <span className="ml-2 inline-flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant="ghost"
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="relative cursor-pointer font-medium before:absolute before:-inset-x-2 before:-inset-y-2.5 hover:text-foreground disabled:cursor-default disabled:font-normal disabled:hover:text-muted-foreground"
         disabled={looking}
         onClick={() => {
           setSince({ at })
@@ -68,7 +67,7 @@ export function CheckNow({ at }: { at: string | null }) {
         }}
       >
         {looking ? 'Looking, a few minutes' : 'Check now'}
-      </Button>
+      </button>
       {answer !== null && answer.outcome !== 'done' && (
         <span role="alert" className="text-danger-ink">
           {answer.detail || 'It could not be asked.'}
