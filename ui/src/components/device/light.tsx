@@ -1,14 +1,17 @@
 import { type ReactNode, useState } from 'react'
 import { accessoryOf, WATCH_NAME_DEFAULT } from '../../lib/agent/accessory'
 import { type DeviceFacts, deviceFactsFrom } from '../../lib/agent/light'
-import { appleModel } from '../../lib/apple-models'
 import type { AccessorySystemData } from '../../lib/dashboard/accessory-system'
 import type { NodeSystemData } from '../../lib/dashboard/node-system'
 import type { DeviceTab } from '../../lib/devices'
 import { bytes, DASH, pct, release } from '../../lib/format'
+import { appleModel } from '../../lib/hardware/apple'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveAccessoryNameFn } from '../../server/nodes'
 import { Ago } from '../ago'
+import { Build } from '../hardware/build'
+import { lightPieces } from '../hardware/node-pieces'
+import { useParts } from '../hardware/use-parts'
 import { later } from '../later'
 import { deviceTo } from '../shell/open'
 import { useAction } from '../use-action'
@@ -103,13 +106,18 @@ export function LightPage({ d, tab }: { d: NodeSystemData; tab: DeviceTab }) {
             rows={[
               { k: 'Model', v: f.model === null ? DASH : appleModel(f.model) },
               { k: systemOf(n.os), v: f.osVersion ?? DASH },
-              { k: 'Memory', v: bytes(f.memoryBytes) },
               { k: 'Daedalus', v: release(f.appVersion ?? n.agentVersion) },
               { k: 'Last read', v: <Ago at={f.at} /> },
             ]}
           />
         </Section>
       </Columns>
+      <BuiltOf
+        n={n}
+        model={f.model}
+        memory={f.memoryBytes}
+        storage={f.storage?.totalBytes ?? null}
+      />
       {watch !== null && (
         <Section title="With it" place="device/overview#With it">
           <ul className="m-0 list-none p-0">
@@ -118,6 +126,24 @@ export function LightPage({ d, tab }: { d: NodeSystemData; tab: DeviceTab }) {
         </Section>
       )}
     </div>
+  )
+}
+
+/** A phone, a tablet or a watch, and what is in it. */
+export function BuiltOf({
+  n,
+  ...of
+}: {
+  n: NodeRow
+  model: string | null
+  memory: number | null
+  storage: number | null
+}) {
+  const parts = useParts()
+  return (
+    <Section title="What it is built of" place="device/overview#What it is built of">
+      <Build of={lightPieces(parts, n, of)} />
+    </Section>
   )
 }
 
@@ -219,6 +245,12 @@ export function WatchPage({ d }: { d: AccessorySystemData }) {
           />
         </Section>
       </Columns>
+      <BuiltOf
+        n={{ ...d.phone, os: 'watchos', name: d.name, policy: {} }}
+        model={a.model}
+        memory={null}
+        storage={a.storage?.totalBytes ?? null}
+      />
       <Section title="Through its iPhone" place="device/overview#Through its iPhone">
         <ul className="m-0 list-none p-0">
           <OpenRow

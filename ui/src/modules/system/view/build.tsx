@@ -1,7 +1,8 @@
-import { Plug } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { useCut } from '../../../components/cut'
 import { TWO } from '../../../components/figure'
+import { Build } from '../../../components/hardware/build'
+import { chosenPiece, several } from '../../../components/hardware/node-pieces'
+import { useParts } from '../../../components/hardware/use-parts'
 import { AllLink } from '../../../components/home/rows'
 import { LogBoard } from '../../../components/logs'
 import { PageState } from '../../../components/parts'
@@ -9,18 +10,21 @@ import { useDisks } from '../../../components/server/reads'
 import { MONO } from '../../../components/tokens'
 import { BarList, Dot, Facts, Section } from '../../../components/viz'
 import { cpuName, DASH, num, pct, shortVendor, temp } from '../../../lib/format'
-import { partMatching } from '../../../lib/hardware/catalog'
+import type { ChosenKind } from '../../../lib/hardware/kept'
+import type { Parts } from '../../../lib/hardware/parts'
+import type { Piece } from '../../../lib/hardware/piece'
 import { dated } from '../../../lib/home'
+import { chooseServerPartFn } from '../../../server/parts'
 import type { SystemData } from '../data'
-import { DiskDrawing, diskName, diskPhoto } from './disk-model'
-import { HOST_READERS, PARTS } from './shared'
+import { diskName } from './disk-model'
+import { HOST_READERS } from './shared'
 
 // Server › System › Hardware: every part with its picture, and what each says of itself now.
 
-type Build = Extract<SystemData, { tab: 'build' }>
-type Photo = { src: string; width: number; height: number } | null
+type Hardware = Extract<SystemData, { tab: 'build' }>
+type Disk = { model: string | null; temperature: number | null; rotationRate: number | null }
 
-export function BuildView({ d }: { d: Build }) {
+export function BuildView({ d }: { d: Hardware }) {
   const hw = d.hardware
   const board = hw.board
   const spin = d.fans.filter((f) => f.rpm > 0)
@@ -29,7 +33,9 @@ export function BuildView({ d }: { d: Build }) {
   const first = slot.modules[0]
   const disks = useDisks().value?.disks ?? []
   const volts = useCut(d.volts, 5)
-  const models = [...new Set(disks.map((x) => x.model))]
+  const parts = useParts()
+  const pieces = serverPieces(parts, d, disks)
+  const graphics = parts.matching('cpu', hw.cpu.model)?.specs.find((x) => x.k === 'Graphics')?.v
   return (
     <>
       <PageState>
@@ -51,52 +57,7 @@ export function BuildView({ d }: { d: Build }) {
         </span>
       </PageState>
       <div className="flex flex-col gap-11">
-        <ul className="m-0 grid list-none grid-cols-3 gap-x-5 gap-y-7 p-0 @max-[44rem]/page:grid-cols-2 max-rail:gap-x-3">
-          <Tile
-            photo={partMatching('cpu', hw.cpu.model)?.photo ?? null}
-            name={partMatching('cpu', hw.cpu.model)?.name ?? cpuName(hw.cpu.model)}
-            what={`${num(hw.cpu.cores)} cores, ${temp(d.cpu.tempC)}`}
-          />
-          <Tile
-            photo={PARTS.memory.photo}
-            name={`${num(slot.totalGb)} GB ${PARTS.memory.name}`}
-            what={`${first?.type ?? 'Memory'}, ${num(slot.populated)} of ${num(slot.slots)} slots`}
-          />
-          <Tile
-            photo={partMatching('board', board.model)?.photo ?? null}
-            name={partMatching('board', board.model)?.name ?? board.model ?? 'Motherboard'}
-            what={`Firmware ${board.bios.version ?? DASH}`}
-          />
-          <Tile
-            photo={PARTS.cooler.photo}
-            name={PARTS.cooler.name}
-            what={spin.length === 0 ? 'Does not turn' : `${num(spin[0]?.rpm)} rpm`}
-          />
-          {models.map((m) => {
-            const mine = disks.filter((x) => x.model === m)
-            const warm = Math.max(0, ...mine.map((x) => x.temperature ?? 0))
-            return (
-              <Tile
-                key={m ?? 'disk'}
-                photo={diskPhoto(m)}
-                drawing={
-                  <DiskDrawing
-                    turns={(mine[0]?.rotationRate ?? 0) > 0}
-                    className="h-full max-w-full"
-                  />
-                }
-                name={`${mine.length > 1 ? `${num(mine.length)} ` : ''}${diskName(m)}`}
-                what={warm === 0 ? 'Disk' : `${num(warm)}°`}
-              />
-            )
-          })}
-          <Tile photo={PARTS.case.photo} name={PARTS.case.name} what="The case" />
-          <Tile
-            photo={PARTS.psu.photo}
-            name={PARTS.psu.name}
-            what={`Power supply, ${PARTS.psu.specs[0]?.v ?? ''}`}
-          />
-        </ul>
+        <Build of={pieces} />
         <div className={TWO}>
           <Section title="Processor">
             <Facts
@@ -117,7 +78,7 @@ export function BuildView({ d }: { d: Build }) {
             <Facts
               list
               rows={[
-                { k: 'Chip', v: 'Intel UHD 770, in the processor' },
+                { k: 'Chip', v: graphics === undefined ? DASH : `${graphics}, in the processor` },
                 { k: 'Used by', v: clients(d.gpu.clients) },
                 {
                   k: 'Busiest part',
@@ -228,15 +189,14 @@ export function BuildView({ d }: { d: Build }) {
               ]}
             />
           </Section>
-          <Section title="Case">
-            <Facts list rows={PARTS.case.specs} />
-          </Section>
-          <Section title="Cooler">
-            <Facts list rows={PARTS.cooler.specs} />
-          </Section>
-          <Section title="Power supply">
-            <Facts list rows={PARTS.psu.specs} />
-          </Section>
+          {CHOSEN.map((kind) => {
+            const part = parts.server(kind)
+            return part === null || part.specs.length === 0 ? null : (
+              <Section key={kind} title={kind === 'case' ? 'Case' : NAMES[kind]}>
+                <Facts list rows={part.specs} />
+              </Section>
+            )
+          })}
         </div>
       </div>
       <LogBoard
@@ -253,41 +213,74 @@ const watts = (w: number | null) => (w === null ? DASH : w === 0 ? 'Nothing' : `
 const clients = (n: number | null) =>
   n === null ? DASH : n === 1 ? '1 program' : `${num(n)} programs`
 
-/** One part: its picture on a quiet ground, its name, and one line. */
-function Tile({
-  photo,
-  drawing,
-  name,
-  what,
-}: {
-  photo: Photo
-  /** What stands there without a photo. */
-  drawing?: ReactNode
-  name: string
-  what: ReactNode
-}) {
-  return (
-    <li className="min-w-0">
-      <div className="flex h-36 items-center justify-center rounded-xl bg-raised p-5 max-rail:h-28 max-rail:p-3">
-        {photo === null ? (
-          (drawing ?? <Plug aria-hidden="true" strokeWidth={1.25} className="size-10 text-faint" />)
-        ) : (
-          <img
-            src={photo.src}
-            alt=""
-            width={photo.width}
-            height={photo.height}
-            className="h-auto max-h-full w-auto max-w-full object-contain"
-          />
-        )}
-      </div>
-      <p
-        className="m-0 mt-2.5 truncate font-semibold text-body max-rail:line-clamp-2 max-rail:whitespace-normal"
-        title={name}
-      >
-        {name}
-      </p>
-      <p className="m-0 truncate text-muted-foreground text-note tabular-nums">{what}</p>
-    </li>
-  )
+const CHOSEN = ['case', 'cooler', 'psu'] as const
+const NAMES = { case: 'Case', cooler: 'Cooler', psu: 'Power supply' } as const
+
+/** Every part of the server, by what it reports, and by what was chosen for what nothing reports. */
+function serverPieces(parts: Parts, d: Hardware, disks: readonly Disk[]): Piece[] {
+  const hw = d.hardware
+  const first = hw.memory.modules[0]
+  const cpu = parts.matching('cpu', hw.cpu.model)
+  const board = parts.matching('board', hw.board.model)
+  const memory = parts.matching('memory', first?.partNumber)
+  const turning = d.fans.find((f) => f.rpm > 0)
+  const chosen = (kind: ChosenKind, what: string) =>
+    chosenPiece(
+      parts,
+      kind,
+      parts.server(kind)?.id ?? null,
+      (id) => chooseServerPartFn({ data: { kind, id } }),
+      what,
+    )
+  const power = parts.server('psu')?.specs.find((x) => x.k === 'Power')?.v
+  return [
+    {
+      id: 'cpu',
+      kind: 'cpu',
+      title: 'Processor',
+      part: cpu,
+      said: hw.cpu.model,
+      name: cpu?.name ?? cpuName(hw.cpu.model),
+      what: `${num(hw.cpu.cores)} cores, ${temp(d.cpu.tempC)}`,
+    },
+    {
+      id: 'memory',
+      kind: 'memory',
+      title: 'Memory',
+      part: memory,
+      said: first?.partNumber ?? null,
+      name: memory?.name ?? first?.type ?? 'Memory',
+      shown: `${num(hw.memory.totalGb)} GB ${memory?.name ?? 'of memory'}`,
+      what: `${first?.type ?? 'Memory'}, ${num(hw.memory.populated)} of ${num(hw.memory.slots)} slots`,
+    },
+    {
+      id: 'board',
+      kind: 'board',
+      title: 'Motherboard',
+      part: board,
+      said: hw.board.model,
+      name: board?.name ?? hw.board.model ?? 'Motherboard',
+      what: `Firmware ${hw.board.bios.version ?? DASH}`,
+    },
+    chosen('cooler', turning === undefined ? 'Does not turn' : `${num(turning.rpm)} rpm`),
+    ...[...new Set(disks.map((x) => x.model))].map((m): Piece => {
+      const mine = disks.filter((x) => x.model === m)
+      const warm = Math.max(0, ...mine.map((x) => x.temperature ?? 0))
+      const part = parts.matching('disk', m)
+      const name = part?.name ?? diskName(m)
+      return {
+        id: `disk ${m ?? ''}`,
+        kind: 'disk',
+        title: 'Disk',
+        part,
+        said: m,
+        name,
+        ...several(mine.length, name),
+        what: warm === 0 ? 'Disk' : `${num(warm)}°`,
+        turns: (mine[0]?.rotationRate ?? 0) > 0,
+      }
+    }),
+    chosen('case', 'The case'),
+    chosen('psu', power === undefined ? 'Power supply' : `Power supply, ${power}`),
+  ]
 }

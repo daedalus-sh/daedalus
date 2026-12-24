@@ -78,7 +78,7 @@ function useSeen(): ReadonlyMap<string, Seen> {
               n.id,
               {
                 says: asleepFor(n.lastSeenAgo),
-                policy: n.policy,
+                node: n,
               },
             ]),
           ),

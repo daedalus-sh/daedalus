@@ -1,13 +1,13 @@
 import { TWO } from '../../../components/figure'
+import { PartPicture } from '../../../components/hardware/part-picture'
+import { useParts } from '../../../components/hardware/use-parts'
 import { LogBoard } from '../../../components/logs'
-import { DISK_MODEL } from '../../../components/part'
 import { PageState } from '../../../components/parts'
 import { MONO } from '../../../components/tokens'
 import { Chip, Dot, Facts, Section } from '../../../components/viz'
-import { cn } from '../../../lib/cn'
 import { bytes, DASH, num, pct } from '../../../lib/format'
 import type { SystemData } from '../data'
-import { DiskDrawing, decodeSeagate, diskPhoto, ModelDecode, shortStatus } from './disk-model'
+import { DISK_MODEL, decodeSeagate, diskName, ModelDecode, shortStatus } from './disk-model'
 import { SYSTEM_SNAPSHOT } from './shared'
 
 // Server › Storage › Disks: each drive with its picture, what it does now, what would fail first, and its
@@ -85,7 +85,8 @@ const ended = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 function DiskPart({ disk, io }: { disk: Disk; io: Io | undefined }) {
   const solid = disk.percentageUsed !== null
-  const photo = diskPhoto(disk.model)
+  const parts = useParts()
+  const part = parts.matching('disk', disk.model)
   const decoded = decodeSeagate(disk.model)
   const rate = (n: number | null | undefined) => (n == null ? DASH : `${bytes(n)}/s`)
   const worn = solid ? (disk.percentageUsed ?? 0) >= 80 : (disk.reallocated ?? 0) > 0
@@ -101,6 +102,8 @@ function DiskPart({ disk, io }: { disk: Disk; io: Io | undefined }) {
   return (
     <Section
       title={
+        // What the person called it, before what its maker does.
+        (part !== null && parts.own(part.id).said ? part.name : null) ??
         disk.family ??
         (solid ? (disk.model?.split(' with ')[0] ?? 'Solid state disk') : 'Hard disk')
       }
@@ -113,20 +116,18 @@ function DiskPart({ disk, io }: { disk: Disk; io: Io | undefined }) {
       }
     >
       <div className="mb-5 flex items-center gap-5">
-        {photo === null ? (
-          <DiskDrawing turns={!solid} className={solid ? 'w-[130px] max-rail:w-24' : 'w-[70px]'} />
-        ) : (
-          <img
-            src={photo.src}
-            width={photo.width}
-            height={photo.height}
-            alt=""
-            className={cn(
-              'h-auto flex-none object-contain',
-              photo.shape === 'platter' ? 'w-[70px]' : 'w-[130px] max-rail:w-24',
-            )}
-          />
-        )}
+        <PartPicture
+          p={{
+            id: disk.device,
+            kind: 'disk',
+            title: 'Disk',
+            part,
+            said: disk.model,
+            name: part?.name ?? diskName(disk.model),
+            turns: !solid,
+          }}
+          className="flex h-[104px] w-[150px] flex-none items-center justify-center rounded-xl bg-raised p-3 max-rail:w-28"
+        />
         <div className="flex min-w-0 flex-col items-start gap-1 text-muted-foreground text-ui">
           {decoded === null ? (
             <strong className={DISK_MODEL}>{disk.model ?? 'Not known'}</strong>

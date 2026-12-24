@@ -187,7 +187,7 @@ function Computers({
               <DevicePhoto
                 os={m.os}
                 name={m.name}
-                model={shape?.shape?.model ?? null}
+                model={shape?.shape?.model ?? shape?.node?.device?.model ?? null}
                 hardware={shape?.node?.policy.hardware}
                 asleep={!m.connected}
                 className="h-16 w-28"

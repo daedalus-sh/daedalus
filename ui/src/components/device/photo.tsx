@@ -1,28 +1,37 @@
 import type { NodePolicy } from '../../host/node-policy'
 import { cn } from '../../lib/cn'
-import { type Part, partById, partMatching, partsOfKind } from '../../lib/hardware/catalog'
+import type { Photo } from '../../lib/hardware/catalog'
+import type { Parts } from '../../lib/hardware/parts'
+import { PartDrawing } from '../hardware/drawing'
+import { useParts } from '../hardware/use-parts'
 import { OS_MARK } from '../machine-head'
 
-// A device's picture: its photo when the catalog has one, else its system's mark or a drawing.
+// A device's picture: its photo when there is one, else a drawing of it, else its system's mark.
+
+const PC = (os: string) => os === 'windows' || os === 'linux'
+
+/** Whether a Mac folds: by what it says it is, or by what macOS named it after. Null is not known. */
+function folds(parts: Parts, model: string | null | undefined, name: string): boolean | null {
+  const called = parts.matching('machine', model)?.name ?? model ?? ''
+  if (/mac/i.test(called)) return /macbook/i.test(called)
+  return /macbook/i.test(name) ? true : /imac|mac (mini|studio|pro)/i.test(name) ? false : null
+}
 
 /** The photo of what the device says it is, or of the case chosen for it. */
 export function photoOf(
+  parts: Parts,
   os: string,
-  said: string | null | undefined,
+  model: string | null | undefined,
   hardware: NodePolicy['hardware'],
-  name?: string,
-): Part['photo'] {
-  // A Mac is asleep more than it is awake, and says its model only awake. macOS names it after one.
-  const model =
-    said ?? (os === 'macos' && /macbook[- ]pro/i.test(name ?? '') ? 'MacBook Pro' : null)
-  const whole = partMatching('machine', model, hardware?.finish)?.photo
-  if (whole != null) return whole
-  // A Mac may say no more than "MacBook Pro", and one that never reported says nothing: the colour
-  // chosen for it names the picture, black until one is.
-  const chosen = hardware?.finish ?? (model === 'MacBook Pro' ? 'space-black' : null)
-  if ((model == null || model === 'MacBook Pro') && chosen !== null)
-    return partsOfKind('machine').find((p) => p.finish?.id === chosen)?.photo ?? null
-  return os === 'windows' || os === 'linux' ? (partById(hardware?.case)?.photo ?? null) : null
+  name = '',
+): Photo | null {
+  const whole = parts.matching('machine', model, hardware?.finish)
+  if (whole !== null) return whole.photo
+  if (PC(os)) return parts.byId(hardware?.case)?.photo ?? null
+  // A Mac older than its first report says nothing of itself: macOS names it after what it is.
+  if (os === 'macos' && model == null && /macbook[- ]pro/i.test(name))
+    return parts.matching('machine', 'Mac15,7', hardware?.finish)?.photo ?? null
+  return null
 }
 
 export function DevicePhoto({
@@ -42,7 +51,8 @@ export function DevicePhoto({
   /** Its size: the picture fills it, uncropped. */
   className?: string
 }) {
-  const photo = photoOf(os, model, hardware, name)
+  const parts = useParts()
+  const photo = photoOf(parts, os, model, hardware, name)
   const dim = asleep && 'opacity-45 grayscale'
   if (photo !== null)
     return (
@@ -54,8 +64,10 @@ export function DevicePhoto({
         className={cn('object-contain', dim, className)}
       />
     )
-  // A computer without one is its system's mark; a phone, a tablet and a watch have one shape each.
-  const mark = os === 'macos' || os === 'windows' || os === 'linux' ? OS_MARK[os] : undefined
+  const bends = os === 'macos' ? folds(parts, model, name ?? '') : null
+  const chosen = PC(os) && hardware?.case !== undefined
+  // Nobody said what it looks like: its system's mark says more than a drawing.
+  const mark = (os === 'macos' && bends === null) || (PC(os) && !chosen) ? OS_MARK[os] : undefined
   if (mark !== undefined)
     return (
       <span className={cn('grid place-items-center', dim, className)}>
@@ -66,53 +78,21 @@ export function DevicePhoto({
         />
       </span>
     )
-  return <Drawing os={os} className={cn(dim, className)} />
-}
-
-const BODY = 'fill-[#1d1d1f] stroke-[#8a8a8e] dark:fill-[#2c2c2e]'
-const GLASS = 'fill-[#48484a] dark:fill-[#0f0f10]'
-
-/** Each drawing with no room around it, so that two stand as close as two photos. */
-const FRAME: Record<string, string> = {
-  watchos: '31 13 40 74',
-  ios: '28 7 44 86',
-  ipados: '17 8 66 84',
-}
-
-function Drawing({ os, className }: { os: string; className?: string }) {
-  const shape =
-    os === 'watchos' ? (
-      <>
-        <path d="M42 14h16l3 20H39zM39 66h22l-3 20H42z" className="fill-[#8a8a8e]" />
-        <rect x="33" y="29" width="34" height="42" rx="11" strokeWidth="1" className={BODY} />
-        <rect x="37" y="33" width="26" height="34" rx="7.5" className={GLASS} />
-        <rect x="67" y="42" width="2.5" height="9" rx="1.2" className="fill-[#8a8a8e]" />
-      </>
-    ) : os === 'ios' ? (
-      <>
-        <rect x="29" y="8" width="42" height="84" rx="9" strokeWidth="1" className={BODY} />
-        <rect x="31.5" y="10.5" width="37" height="79" rx="7" className={GLASS} />
-        <rect x="43.5" y="14" width="13" height="3.6" rx="1.8" className="fill-[#1d1d1f]" />
-      </>
-    ) : os === 'ipados' ? (
-      <>
-        <rect x="18" y="9" width="64" height="82" rx="6" strokeWidth="1" className={BODY} />
-        <rect x="22" y="13" width="56" height="74" rx="3" className={GLASS} />
-      </>
-    ) : (
-      <>
-        <rect x="28" y="10" width="44" height="80" rx="3.5" strokeWidth="1" className={BODY} />
-        <rect x="32" y="22" width="36" height="58" rx="1.5" className={GLASS} />
-        <circle cx="34" cy="16" r="1.6" className="fill-[#8a8a8e]" />
-      </>
-    )
   return (
-    <svg
-      viewBox={FRAME[os] ?? '26 8 48 84'}
-      aria-hidden="true"
-      className={cn('flex-none', className)}
-    >
-      {shape}
-    </svg>
+    <PartDrawing
+      kind={chosen ? 'case' : 'machine'}
+      os={os}
+      folds={bends !== false}
+      className={cn(dim, className)}
+    />
   )
+}
+
+/** The server's own: its case, as it was chosen on its page. */
+export function ServerPhoto({ className }: { className?: string }) {
+  const parts = useParts()
+  const box = parts.server('case')
+  // Until the answer its place is kept.
+  if (!parts.known) return <span className={className} />
+  return <DevicePhoto os="linux" hardware={{ case: box?.id ?? '' }} className={className ?? ''} />
 }

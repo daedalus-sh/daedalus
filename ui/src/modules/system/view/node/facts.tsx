@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from 'react'
 import { Details, type LineRow, Lines } from '../../../../components/device/kit'
 import { useEsc } from '../../../../components/esc'
+import { PartPicture } from '../../../../components/hardware/part-picture'
 import { Button } from '../../../../components/ui/button'
+import { cn } from '../../../../lib/cn'
 import { DASH, num } from '../../../../lib/format'
-import type { Part } from '../../../../lib/hardware/catalog'
+import type { Piece } from '../../../../lib/hardware/piece'
 
 // What the parts of a computer's page are built from: a subject with its name at the left, a picture
 // of the part, and its facts one a row.
@@ -37,53 +39,28 @@ export const Subjects = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col">{children}</div>
 )
 
-/** What a part is: its picture when there is one, its name, and a line on it. */
+/** What a part is: its picture, its name, and a line on it. */
 export function Named({
-  part = null,
-  picture,
-  name,
+  p,
   detail,
   large = false,
 }: {
-  part?: Part | null
-  /** In place of a photo there is none of. */
-  picture?: ReactNode
-  name: string
-  detail?: ReactNode
+  p: Piece
+  detail: ReactNode
   large?: boolean
 }) {
-  const photo = part?.photo ?? null
-  const shown =
-    photo === null ? (
-      picture
-    ) : (
-      <img
-        src={photo.src}
-        alt=""
-        width={photo.width}
-        height={photo.height}
-        className="min-h-0 min-w-0 object-contain"
-      />
-    )
   return (
-    <div
-      data-tall={shown == null ? undefined : ''}
-      className="flex min-w-0 items-center gap-5 max-rail:gap-4"
-    >
-      {shown != null && (
-        <span
-          className={
-            large
-              ? 'grid h-40 w-52 flex-none grid-cols-1 grid-rows-1 place-items-center max-rail:h-28 max-rail:w-32 [&>*]:size-full'
-              : 'grid size-20 flex-none grid-cols-1 grid-rows-1 place-items-center [&>*]:size-full'
-          }
-        >
-          {shown}
-        </span>
-      )}
+    <div data-tall="" className="flex min-w-0 items-center gap-5 max-rail:gap-4">
+      <PartPicture
+        p={p}
+        className={cn(
+          'flex flex-none items-center justify-center rounded-xl bg-raised p-3',
+          large ? 'h-40 w-52 max-rail:h-28 max-rail:w-32' : 'h-24 w-28',
+        )}
+      />
       <span className="flex min-w-0 flex-col">
-        <b className="text-balance text-body font-semibold wrap-anywhere">{name}</b>
-        {detail !== undefined && detail !== '' && (
+        <b className="text-balance text-body font-semibold wrap-anywhere">{p.name}</b>
+        {detail !== '' && (
           <span className="text-pretty text-ui text-muted-foreground">{detail}</span>
         )}
       </span>

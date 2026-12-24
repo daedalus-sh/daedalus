@@ -1,10 +1,10 @@
 import { Ago } from '../../../../components/ago'
 import { Nothing } from '../../../../components/device/kit'
 import { Level, LevelList } from '../../../../components/device/level'
+import { useParts } from '../../../../components/hardware/use-parts'
 import type { Telemetry } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, cpuName, DASH, pct, temp } from '../../../../lib/format'
-import { partMatching } from '../../../../lib/hardware/catalog'
 import { Facts, Named, Subject, Subjects } from './facts'
 import { hot, ofTotal, share } from './shared'
 
@@ -31,16 +31,22 @@ export function NodeGraphicsView({ d }: { d: NodeSystemData }) {
 }
 
 function Card({ g, title }: { g: Telemetry['gpus'][number]; title: string }) {
-  const part = partMatching('gpu', g.name)
+  const part = useParts().matching('gpu', g.name)
   const used = share(g.vram_used_bytes, g.vram_total_bytes)
   return (
     <Subject title={title} {...(g.vendor === null ? {} : { note: g.vendor })}>
       <Named
         large
-        part={part}
-        name={cpuName(g.name)}
+        p={{
+          id: g.name,
+          kind: 'gpu',
+          title: 'Graphics',
+          part,
+          said: g.name,
+          name: part?.name ?? cpuName(g.name),
+        }}
         detail={
-          part?.detail ??
+          (part?.detail ?? '') ||
           (g.vram_total_bytes === null
             ? 'It shares the computer’s memory'
             : `${bytes(g.vram_total_bytes)} of its own`)

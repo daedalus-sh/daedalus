@@ -17,7 +17,8 @@ import { bytes, duration, num, pct, since } from '../../lib/format'
 import { timeOf } from '../../lib/home'
 import { sum } from '../../lib/log-counts'
 import { FULL, poolName } from '../../lib/pools'
-import { PARTS } from '../../modules/system/view/shared'
+import { PartDrawing } from '../hardware/drawing'
+import { useParts } from '../hardware/use-parts'
 import { useVerdict, useWaiting } from '../home/reads'
 import { Rows } from '../home/rows'
 import { ServerPage } from '../parts'
@@ -70,6 +71,10 @@ const WIRES = [
   { line: '896,206 736,206 622,222', x: 622, y: 222 },
 ]
 
+/** Where the server itself stands: in the middle of its figures, or above them. */
+const MACHINE =
+  'absolute top-2 left-[calc(50%-170px)] w-[340px] @max-[60rem]/page:static @max-[60rem]/page:col-span-2 @max-[60rem]/page:w-[270px] @max-[60rem]/page:justify-self-center max-rail:w-[240px]!'
+
 function Machine() {
   const asked = useHost()
   const host = asked.value
@@ -86,17 +91,20 @@ function Machine() {
   }))
   const system = named.find((p) => p.says === 'System disk') ?? named[0]
   const other = named.find((p) => p !== system)
-  const photo = PARTS.case.photo
+  const parts = useParts()
+  const box = parts.server('case')?.photo ?? null
   return (
     <div className="relative h-[312px] @max-[60rem]/page:grid @max-[60rem]/page:h-auto @max-[60rem]/page:grid-cols-2 @max-[60rem]/page:gap-x-10 @max-[60rem]/page:gap-y-5 max-rail:gap-x-3.5!">
-      {photo !== null && (
+      {box !== null ? (
         <img
-          src={photo.src}
-          width={photo.width}
-          height={photo.height}
+          src={box.src}
+          width={box.width}
+          height={box.height}
           alt="The server"
-          className="absolute top-2 left-[calc(50%-170px)] h-auto w-[340px] @max-[60rem]/page:static @max-[60rem]/page:col-span-2 @max-[60rem]/page:w-[270px] @max-[60rem]/page:justify-self-center max-rail:w-[240px]!"
+          className={cn(MACHINE, 'h-auto max-h-[304px] object-contain')}
         />
+      ) : (
+        parts.known && <PartDrawing kind="case" className={cn(MACHINE, 'h-[290px] p-4')} />
       )}
       <div
         aria-hidden="true"

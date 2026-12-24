@@ -51,11 +51,14 @@ export function shared<T>(read: () => Promise<T>, ms: number) {
   return { ask, subscribe, now: () => now }
 }
 
-/** That read as a hook, for every part that shows it. */
-export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
+/** That read as a hook, for every part that shows it; `again` asks at once, after a change. */
+export function live<T>(
+  read: () => Promise<T>,
+  ms: number,
+): (() => Live<T>) & { again: () => Promise<void> } {
   const { ask, subscribe, now } = shared(read, ms)
   let returned = 0
-  return () => {
+  const useLast = () => {
     const { returns } = useLink()
     useEffect(() => {
       const back = returned !== returns
@@ -67,4 +70,5 @@ export function live<T>(read: () => Promise<T>, ms: number): () => Live<T> {
     useWait(last.value === null && !last.failed)
     return last
   }
+  return Object.assign(useLast, { again: () => ask(true) })
 }

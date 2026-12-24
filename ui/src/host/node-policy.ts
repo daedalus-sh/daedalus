@@ -91,9 +91,8 @@ export type NodePolicy = {
    */
   agentPin?: string
   /**
-   * The parts nothing in the machine reports — case, cooler, power supply —
-   * chosen from lib/hardware/catalog.ts by id. Only the pages read these;
-   * the agent never hears them.
+   * The parts nothing in the machine reports, by id: one of lib/hardware/catalog.ts or one
+   * the person added (`parts.list`). Only the pages read these; the agent never hears them.
    */
   hardware?: { case?: string; cooler?: string; psu?: string; finish?: string }
   /**

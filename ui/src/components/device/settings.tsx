@@ -13,7 +13,7 @@ import { Field, Group, PLACE, Setting, Wrong } from './kit'
 import { type PolicyEditor, usePolicyEditor } from './policy'
 import { SantreeGrant } from './santree-grant'
 import { EndAccess, Leave, Link, OnlyHere, WhenWrong } from './settings-here'
-import { Looks, Models } from './settings-looks'
+import { Models } from './settings-models'
 import { Updates } from './settings-updates'
 import type { View } from './view'
 
@@ -77,7 +77,6 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
       </Group>
       {ed !== null && <Models ed={ed} n={n} />}
       <Updates v={v} ed={ed} />
-      {ed !== null && <Looks ed={ed} v={v} />}
       {here !== null && <OnlyHere here={here} />}
       <Link v={v} />
       {here !== null && <WhenWrong here={here} />}

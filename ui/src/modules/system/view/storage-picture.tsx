@@ -1,19 +1,22 @@
 import { House } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { PartDrawing } from '../../../components/hardware/drawing'
+import { useParts } from '../../../components/hardware/use-parts'
 import { useNow } from '../../../components/poll'
 import { useBackups, useDisks } from '../../../components/server/reads'
 import { Progress } from '../../../components/viz'
 import { cn } from '../../../lib/cn'
 import type { ZpoolFacts } from '../../../lib/dashboard/host-facts'
 import { bytes } from '../../../lib/format'
+import type { Parts } from '../../../lib/hardware/parts'
 import { FULL, poolName } from '../../../lib/pools'
-import { DiskDrawing, diskPhoto } from './disk-model'
 import { agoOf, holds, type Pools, useCopied } from './storage'
 
 // Where everything is and where its copy goes: each disk, the way between them, and the one that is missing.
 
 /** The disks of a pool: the drives its parts name, or those that go round for a mirror. */
 function photosOf(
+  parts: Parts,
   pool: ZpoolFacts,
   disks: { model: string | null; rotationRate: number | null }[],
 ) {
@@ -21,7 +24,10 @@ function photosOf(
   const plain = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toLowerCase()
   const named = disks.filter((x) => x.model !== null && plain(names).includes(plain(x.model)))
   const mine = named.length > 0 ? named : disks.filter((x) => (x.rotationRate ?? 0) > 0)
-  return mine.map((x) => ({ photo: diskPhoto(x.model), turns: (x.rotationRate ?? 0) > 0 }))
+  return mine.map((x) => ({
+    photo: parts.matching('disk', x.model)?.photo ?? null,
+    turns: (x.rotationRate ?? 0) > 0,
+  }))
 }
 
 export function StoragePicture({ d }: { d: Pools }) {
@@ -100,7 +106,7 @@ function Pool({
   d: Pools
   disks: { model: string | null; rotationRate: number | null }[]
 }) {
-  const photos = photosOf(p, disks)
+  const photos = photosOf(useParts(), p, disks)
   const biggest = d.datasets
     .filter((x) => x.name.split('/').length === 2 && x.name.startsWith(`${p.name}/`))
     .slice(0, 2)
@@ -114,7 +120,8 @@ function Pool({
           {photos.map(({ photo, turns }, i) => {
             const over = i > 0 && '-ml-10 @max-[60rem]/page:-ml-8'
             return photo === null ? (
-              <DiskDrawing
+              <PartDrawing
+                kind="disk"
                 // biome-ignore lint/suspicious/noArrayIndexKey: two of one model are the same picture.
                 key={i}
                 turns={turns}
@@ -133,7 +140,7 @@ function Pool({
                 alt=""
                 className={cn(
                   'h-auto w-auto object-contain',
-                  photo.shape === 'platter'
+                  photo.height > photo.width
                     ? 'max-h-32 @max-[60rem]/page:max-h-20'
                     : 'max-w-[150px] @max-[60rem]/page:max-w-28',
                   over,

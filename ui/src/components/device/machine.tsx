@@ -17,7 +17,6 @@ const node = {
   Disks: later(() => import('../../modules/system/view/node/disks'), 'NodeDisksView', wait),
   Build: later(() => import('../../modules/system/view/node/build'), 'NodeBuildView', wait),
   Firmware: later(() => import('../../modules/system/view/node/firmware'), 'NodeFirmwareView'),
-  Chosen: later(() => import('../../modules/system/view/node/build'), 'ChosenParts'),
   Graphics: later(
     () => import('../../modules/system/view/node/graphics'),
     'NodeGraphicsView',
@@ -34,15 +33,11 @@ export function Machine({ v, part }: { v: View; part: DevicePart }) {
   const { d } = v
   return (
     <>
-      {d.status === null || d.telemetry === null ? (
-        <>
-          <Unread v={v} />
-          {part === 'hardware' && d.node.policy.hardware?.case != null && (
-            <div className="mt-8">
-              <node.Chosen node={d.node} />
-            </div>
-          )}
-        </>
+      {part === 'hardware' && d.telemetry === null ? (
+        // What it is and what was chosen for it is known while it sleeps.
+        <node.Build d={d} />
+      ) : d.status === null || d.telemetry === null ? (
+        <Unread v={v} />
       ) : (
         <Part v={v} part={part} />
       )}

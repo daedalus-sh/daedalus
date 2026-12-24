@@ -1,11 +1,11 @@
 import { type LineRow, Nothing } from '../../../../components/device/kit'
 import { Level, LevelList } from '../../../../components/device/level'
 import { State } from '../../../../components/device/overview'
+import { useParts } from '../../../../components/hardware/use-parts'
 import type { DotState } from '../../../../components/viz'
 import type { Disk, Drive, Telemetry } from '../../../../host/controller/generated'
 import type { NodeSystemData } from '../../../../lib/dashboard/node-system'
 import { bytes, DASH, duration, num, pct, temp } from '../../../../lib/format'
-import { partMatching } from '../../../../lib/hardware/catalog'
 import { Facts, Named, Subject, Subjects } from './facts'
 import { hot, share } from './shared'
 
@@ -117,12 +117,20 @@ function DriveSubject({
   volumes: Disk[]
   parts: Disk[]
 }) {
+  const part = useParts().matching('disk', x.name)
   const [dot, words] = HEALTH[x.health ?? ''] ?? ['off', 'Health not read']
   return (
     <Subject title={title} aside={<State dot={dot}>{words}</State>}>
       <Named
-        part={partMatching('disk', x.name)}
-        name={x.name === '' ? 'Not named' : x.name}
+        p={{
+          id: x.name,
+          kind: 'disk',
+          title: 'Disk',
+          part,
+          said: x.name,
+          name: part?.name ?? (x.name === '' ? 'Not named' : x.name),
+          turns: x.kind === 'hdd',
+        }}
         detail={[
           kindOf(x),
           x.bus?.toUpperCase().replace('NVME', 'NVMe'),
@@ -151,6 +159,8 @@ function DriveSubject({
           { k: 'Write errors', v: num(x.write_errors) },
           ...(volumes.length === 0 ? [] : [formats(volumes)]),
           { k: 'Firmware', v: x.firmware },
+          // Its picture has the name people call it by.
+          ...(part === null ? [] : [{ k: 'Model', code: x.name }]),
           // What a warranty asks for.
           { k: 'Serial number', code: x.serial },
         ]}

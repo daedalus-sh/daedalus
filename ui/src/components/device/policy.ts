@@ -16,7 +16,7 @@ import { useAction } from '../use-action'
 // by key (lib/repo/nodes.ts `PolicyPatch`): the key the edit is about, and
 // nothing else, so a change the computer asked for from its menu bar while
 // this page was open is never undone by an edit of another key here. The
-// two keys whose value is a whole object — providers, hardware — are built
+// two keys whose value is a whole object — providers — is built
 // on the policy the page last saved, so two quick edits of the same object
 // chain. santree ON is not a save: the switch opens the confirmation
 // (./santree-grant.tsx), as the Mac's menu does. The page
@@ -137,14 +137,6 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     }
     if (p !== current.port) saveProvider(kind, { ...current, port: p })
   }
-  const saveHardware = (
-    key: keyof NonNullable<NodePolicy['hardware']>,
-    value: string | undefined,
-  ) => {
-    const { [key]: _old, ...rest } = base.current.hardware ?? {}
-    const hardware = value === undefined ? rest : { ...rest, [key]: value }
-    save(only('hardware', Object.keys(hardware).length === 0 ? undefined : hardware))
-  }
   const saveWorkdir = () => {
     const trimmed = workdir.trim()
     if (trimmed === (base.current.claudeWorkdir ?? '')) return
@@ -227,7 +219,6 @@ export function usePolicyEditor(n: NodeRow, opts: { askSantree?: boolean } = {})
     providerOf,
     saveProvider,
     changeModel,
-    saveHardware,
     workdir,
     setWorkdir,
     saveWorkdir,

@@ -6,7 +6,6 @@ import { accessoryOf } from '../../lib/agent/accessory'
 import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
 import { num, pct, release } from '../../lib/format'
-import { SERVER_PARTS } from '../../lib/hardware/catalog'
 import { PLACES } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveNodePolicyFn } from '../../server/nodes'
@@ -21,7 +20,7 @@ import { useAction } from '../use-action'
 import { Dot, type DotState } from '../viz'
 import { Details, OpenRow, Wrong } from './kit'
 import { spaced } from './manage/digits'
-import { DevicePhoto } from './photo'
+import { DevicePhoto, ServerPhoto } from './photo'
 
 /** Away is how a phone spends its day and asleep how a computer does: neither is a fault. */
 function state(n: NodeRow, own: string | null): { dot: DotState; words: ReactNode } {
@@ -58,7 +57,7 @@ export function Devices({
       aria-label="Devices"
     >
       <Tile to={server.to} name="Server" dot="ok" words="On">
-        <DevicePhoto os="linux" hardware={{ case: SERVER_PARTS.case }} className="h-full w-full" />
+        <ServerPhoto className="h-full w-full" />
       </Tile>
       {mine.map((n) => {
         const watch = accessoryOf(n)
@@ -99,7 +98,9 @@ export function Devices({
                   asleep={n.connected === false && !n.light}
                   className={watch === null ? 'h-full min-w-0 flex-1' : 'h-full w-auto'}
                 />
-                {watch !== null && <DevicePhoto os="watchos" className="h-1/2 self-end" />}
+                {watch !== null && (
+                  <DevicePhoto os="watchos" model={watch.facts.model} className="h-1/2 self-end" />
+                )}
               </>
             )}
           </Tile>

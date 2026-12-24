@@ -1,76 +1,10 @@
-// What a drive's model string says: its photograph, and Seagate's model
-// number decoded segment by segment.
+// What a drive's model string says: Seagate's model number, decoded segment by segment.
 
 import { InfoHint } from '../../../components/hint'
-import { DISK_MODEL } from '../../../components/part'
 import { cn } from '../../../lib/cn'
 
-/**
- * The drive in the picture, matched on the model string SMART reports.
- *
- * Same argument as the router's photograph on Network: these panels are about
- * physical objects in the house, and a 3.5" platter drive and an M.2 stick are
- * not interchangeable in any way that matters when you are about to open the
- * case. Nothing infers a photo from `rotationRate` — a stock image of "a hard
- * disk" would be decoration, and a wrong one would be worse than none, so an
- * unrecognised model gets no picture and the panel reads without one.
- *
- * The intrinsic dimensions are the files' own, so the aspect ratio is reserved
- * before the image loads and nothing below it jumps.
- */
-type DiskPhoto = { src: string; width: number; height: number; shape: 'platter' | 'stick' }
-
-const DISK_PHOTOS: readonly { model: string; photo: DiskPhoto }[] = [
-  {
-    model: 'ST16000NE000',
-    photo: { src: '/disk-ironwolf-pro.png', width: 480, height: 696, shape: 'platter' },
-  },
-  {
-    model: 'Samsung SSD 990 PRO',
-    photo: { src: '/disk-990-pro.webp', width: 700, height: 346, shape: 'stick' },
-  },
-]
-
-export function diskPhoto(model: string | null): DiskPhoto | null {
-  if (model === null) return null
-  return DISK_PHOTOS.find((d) => model.includes(d.model))?.photo ?? null
-}
-
-/** A disk without a photo: the outline of its kind, a hard disk or a stick. */
-export function DiskDrawing({ turns, className }: { turns: boolean; className?: string }) {
-  return (
-    <svg
-      viewBox={turns ? '0 0 70 100' : '0 0 130 40'}
-      aria-hidden="true"
-      className={cn(
-        'flex-none fill-none stroke-faint [&_*]:[vector-effect:non-scaling-stroke]',
-        className,
-      )}
-      strokeWidth="1.5"
-    >
-      {turns ? (
-        <>
-          <rect x="1" y="1" width="68" height="98" rx="6" className="fill-raised" />
-          <circle cx="35" cy="39" r="27" />
-          <circle cx="35" cy="39" r="7" />
-          <path d="M56 86 37 47" strokeLinecap="round" />
-          <circle cx="56" cy="86" r="5" className="fill-raised" />
-        </>
-      ) : (
-        <>
-          <path
-            d="M7 1h116a6 6 0 0 1 6 6v8a5 5 0 0 0 0 10v8a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z"
-            className="fill-raised"
-          />
-          <rect x="18" y="10" width="24" height="20" rx="2" />
-          <rect x="50" y="10" width="28" height="20" rx="2" />
-          <rect x="86" y="10" width="28" height="20" rx="2" />
-          <path d="M8 8v24" />
-        </>
-      )}
-    </svg>
-  )
-}
+/** What a disk calls itself: what you would type into a shop. */
+export const DISK_MODEL = 'text-body text-foreground font-semibold wrap-anywhere'
 
 /**
  * What Seagate's class code says the drive is.
@@ -186,7 +120,7 @@ export function ModelDecode({ model, segments }: { model: string; segments: Segm
  * the reading; a decode that guesses is worse than no decode, because the
  * whole point of this is checking a number before spending money on it.
  */
-/** What a person calls a drive: "Seagate IronWolf Pro, 16 TB". */
+/** A drive in words: "Seagate IronWolf Pro, 16 TB". */
 export function diskName(model: string | null): string {
   const s = decodeSeagate(model)
   if (s === null)

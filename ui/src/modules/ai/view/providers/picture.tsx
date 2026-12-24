@@ -2,12 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { Globe } from 'lucide-react'
 import { useState } from 'react'
 import { PLATFORM_ICONS } from '../../../../components/apps/platform-icons'
+import { photoOf } from '../../../../components/device/photo'
+import { useParts } from '../../../../components/hardware/use-parts'
 import { OS_MARK } from '../../../../components/machine-head'
 import { Dot } from '../../../../components/viz'
 import { cn } from '../../../../lib/cn'
 import { num } from '../../../../lib/format'
-import { type Part, partById } from '../../../../lib/hardware/catalog'
-import { PARTS } from '../../../system/view/shared'
+import type { NodeRow } from '../../../../lib/repo/nodes'
 import type { Answerer, Job } from './jobs'
 
 // Who does what: each job with a line to the computer that answers it. The more it is asked, the
@@ -19,7 +20,7 @@ const FAR = 'opacity-25'
 /** The least room a computer takes. */
 const SPOT = 118
 
-export type Seen = { says: string; policy?: { hardware?: { case?: string } } | undefined }
+export type Seen = { says: string; node: Pick<NodeRow, 'os' | 'name' | 'policy' | 'device'> }
 
 /** Where each computer stands: at the middle of its jobs, and none over another. */
 function places(of: Answerer[]) {
@@ -180,15 +181,16 @@ function JobLine({ job: j, awake }: { job: Job; awake: boolean }) {
   )
 }
 
-function photoOf(a: Answerer, seen: Seen | undefined): Part['photo'] {
-  if (a.machine === null) return null
-  if (a.machine.machine === 'box') return PARTS.case.photo
-  return partById(seen?.policy?.hardware?.case)?.photo ?? null
-}
-
 function Computer({ a, seen }: { a: Answerer; seen: Seen | undefined }) {
   const m = a.machine
-  const photo = photoOf(a, seen)
+  const parts = useParts()
+  const n = seen?.node
+  const photo =
+    m?.machine === 'box'
+      ? (parts.server('case')?.photo ?? null)
+      : n === undefined
+        ? null
+        : photoOf(parts, n.os, n.device?.model, n.policy.hardware, n.name)
   const os = m === null ? undefined : OS_MARK[m.os]
   const loaded = m?.models.filter((x) => x.loaded !== null) ?? []
   const gb = loaded.reduce((n, x) => n + (x.sizeGb ?? 0), 0)

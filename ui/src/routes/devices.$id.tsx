@@ -91,6 +91,7 @@ function DevicePage() {
               at={{ ...at, name: d.name }}
               state={{ dot: 'off', words: `Last heard ${since(agoOf(d))}` }}
               facts={[`Through ${d.phone.name}`]}
+              photo={{ model: d.accessory.model }}
             >
               <WatchPage d={d} />
             </Frame>

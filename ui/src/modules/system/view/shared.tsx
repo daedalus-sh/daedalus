@@ -1,6 +1,5 @@
 import type { LogNeighbour } from '../../../components/logs'
 import { DASH } from '../../../lib/format'
-import { type Part, partById, SERVER_PARTS } from '../../../lib/hardware/catalog'
 
 /* ── shared ───────────────────────────────────────────────────────────── */
 
@@ -54,29 +53,4 @@ export function hours(h: number | null): string {
   if (h < 48) return `${String(h)} h`
   const years = h / 24 / 365
   return years >= 1 ? `${years.toFixed(1)} years` : `${String(Math.round(h / 24))} days`
-}
-
-/**
- * What each part IS, since no interface on the machine will say.
- *
- * SMBIOS knows the board, the cpu and the memory modules, and that is where
- * this page reads them from. It has never heard of the cooler, the case or
- * the power supply — nothing in a PC reports those — so those three, and the
- * memory kit's catalog entry, are CHOSEN here by catalog id
- * (lib/hardware/catalog.ts: the photo, the name
- * and the spec of every part this house has bought, one entry each). A
- * node chooses the same three on Devices › Add and manage; the box chooses them
- * in code, because the box is configuration.
- */
-function chosen(id: string): Part {
-  const p = partById(id)
-  if (p === null) throw new Error(`the catalog has no part ${id}`)
-  return p
-}
-
-export const PARTS = {
-  case: chosen(SERVER_PARTS.case),
-  cooler: chosen(SERVER_PARTS.cooler),
-  psu: chosen(SERVER_PARTS.psu),
-  memory: chosen(SERVER_PARTS.memory),
 }

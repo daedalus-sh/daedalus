@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Find, useCut } from '../../../components/cut'
 import { TWO } from '../../../components/figure'
+import { useParts } from '../../../components/hardware/use-parts'
 import { LogBoard } from '../../../components/logs'
 import { PageState } from '../../../components/parts'
 import {
@@ -17,7 +18,7 @@ import { called } from '../../../lib/called'
 import { cn } from '../../../lib/cn'
 import { bytes, DASH, num, pct } from '../../../lib/format'
 import type { SystemData } from '../data'
-import { HOST_READERS, PARTS } from './shared'
+import { HOST_READERS } from './shared'
 
 // Server › System › Memory: what fills it, who uses the most, and who is kept under a limit.
 
@@ -205,12 +206,13 @@ function Limits({ d }: { d: Memory }) {
 function Sticks({ d }: { d: Memory }) {
   const m = d.modules
   const first = m.modules[0]
+  const kit = useParts().matching('memory', first?.partNumber)
   return (
     <Section title="The sticks">
       <Facts
         list
         rows={[
-          { k: 'Kit', v: PARTS.memory.name },
+          ...(kit === null ? [] : [{ k: 'Kit', v: kit.name }]),
           {
             k: 'Installed',
             v: m.totalGb === null ? DASH : `${num(m.totalGb)} GB ${first?.type ?? ''}`.trim(),

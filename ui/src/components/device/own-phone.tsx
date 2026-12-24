@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { appleModel } from '../../lib/apple-models'
 import { client } from '../../lib/client'
 import { type Link, useLink } from '../../lib/client/link'
 import type { Phone, ThisPhone } from '../../lib/client/phone'
 import type { NodeSystemData } from '../../lib/dashboard/node-system'
 import type { DeviceTab } from '../../lib/devices'
-import { bytes, DASH, duration, pct } from '../../lib/format'
+import { DASH, duration, pct } from '../../lib/format'
+import { appleModel } from '../../lib/hardware/apple'
 import { later } from '../later'
 import { usePoll } from '../poll'
 import { REPORT_IS, SaveReport } from '../save-report'
@@ -15,7 +15,7 @@ import { Button } from '../ui/button'
 import { Section } from '../viz'
 import { Access } from './access'
 import { Group, type LineRow, Lines, Nothing, Setting, Wrong } from './kit'
-import { Columns, Levels, systemOf } from './light'
+import { BuiltOf, Columns, Levels, systemOf } from './light'
 import { State } from './overview'
 
 const NodeIosView = later(() => import('../../modules/system/view/node/ios'), 'NodeIosView')
@@ -110,13 +110,20 @@ export function OwnPhone({
             rows={[
               { k: 'Model', v: appleModel(p.model) },
               { k: systemOf(os), v: p.os.replace(/^iPadOS |^iOS /, '') },
-              { k: 'Memory', v: bytes(p.memory) },
               { k: 'Daedalus', v: p.app },
               ...(p.battery?.lowPower === true ? [{ k: 'Low Power Mode', v: 'On' }] : []),
             ]}
           />
         </Section>
       </Columns>
+      {server !== null && (
+        <BuiltOf
+          n={server.node}
+          model={p.model}
+          memory={p.memory}
+          storage={p.storage?.total ?? null}
+        />
+      )}
       <Section title="With the app closed" place="device/overview#With the app closed">
         <Lines
           rows={[
