@@ -153,7 +153,7 @@ export function RejectsBoard({
               </time>
               <StatusCode code={r.status} />
               <span
-                className="min-w-0 overflow-hidden font-mono text-note text-ellipsis whitespace-nowrap"
+                className="min-w-0 overflow-hidden font-mono text-note text-ellipsis whitespace-nowrap max-[34rem]:whitespace-normal max-[34rem]:[overflow-wrap:anywhere]"
                 title={`${r.method} ${r.path}`}
               >
                 <span className="text-muted-foreground">{r.method}</span> {r.path}

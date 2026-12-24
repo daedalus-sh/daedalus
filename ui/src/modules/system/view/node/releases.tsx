@@ -41,7 +41,7 @@ export function ReleaseRow({
   const sections = r.notes.slice(0, SHOW_SECTIONS)
   const more = r.notes.length - sections.length
   return (
-    <li className="border-border border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
+    <li className="min-w-0 border-border border-b py-3 [overflow-wrap:anywhere] first:pt-0 last:border-b-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5">
         <b className="text-body font-semibold">
           {label} {r.version}
