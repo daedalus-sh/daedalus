@@ -25,7 +25,7 @@ export const FOOT = `explain ${FOOT_BASE} max-w-[40rem] text-muted-foreground`
 export const CAPTION = `${FOOT_BASE} text-muted-foreground`
 
 /** "There is nothing here", in the place of the rows. */
-export const EMPTY = 'm-0 py-1 text-ui text-muted-foreground [overflow-wrap:anywhere]'
+export const EMPTY = 'm-0 text-muted-foreground [overflow-wrap:anywhere]'
 
 /** Monospace without a size, for a slot whose own rule sets one. */
 export const MONO_FACE = 'font-mono tracking-[-0.01em] [overflow-wrap:anywhere]'
@@ -57,7 +57,7 @@ export const INPUT_ROW = 'h-8 px-2.5 max-rail:h-10'
 export const SEGMENT_TRACK =
   'inline-flex max-w-full items-center rounded-[16px] border-0 bg-raised p-0.5'
 export const SEGMENT_ITEM =
-  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 [&>svg]:size-4'
+  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:relative max-rail:h-9 max-rail:min-w-10 max-rail:justify-center max-rail:after:absolute max-rail:after:inset-x-0 max-rail:after:-inset-y-1 [&>svg]:size-4'
 export const SEGMENT_ITEM_ON =
   'bg-lifted-chip font-semibold text-foreground shadow-[0_0_0_0.5px_var(--rim),0_1px_2px_color-mix(in_srgb,var(--overlay)_8%,transparent)]'
 

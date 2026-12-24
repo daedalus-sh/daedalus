@@ -85,7 +85,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         logo={logo}
         name={s.name}
         version={gap?.installed ?? null}
-        versionNote={s.runs[0] === undefined ? 'It runs no container' : `the image of ${s.runs[0]}`}
+        versionNote={s.runs[0] === undefined ? 'it runs no container' : `the image of ${s.runs[0]}`}
         {...(gap === null
           ? {}
           : { verdict: verdictOf(gap), compare: compareOf(gap, `the image of ${s.runs[0]}`) })}

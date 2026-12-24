@@ -33,7 +33,7 @@ const REL_SUMMARY = cn(
   'flex min-w-0 cursor-pointer list-none flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md py-2.5 before:mr-0',
   'hover:bg-raised [&::-webkit-details-marker]:hidden',
 )
-const REL_BODY = 'px-0.5 pt-0 pb-3 pl-5'
+const REL_BODY = 'pr-0.5 pt-0 pb-3 pl-6'
 const REL_H5 = 'mt-3 mb-1 text-note text-foreground font-semibold'
 const REL_ITEM = 'max-w-[90ch] text-note text-muted-foreground'
 
@@ -108,7 +108,7 @@ export function ReleaseNotes({
             <span className="text-note whitespace-nowrap text-muted-foreground tabular-nums">
               {dated(rel.date)}
             </span>
-            <span className="ml-auto truncate text-note text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-4">
+            <span className="ml-auto truncate text-note text-muted-foreground max-[40rem]:ml-0 max-[40rem]:basis-full max-[40rem]:whitespace-normal! max-[40rem]:pl-6">
               {[...new Set(rel.sections.map((s) => wordsOf(s.name)))].join(', ')}
             </span>
           </summary>

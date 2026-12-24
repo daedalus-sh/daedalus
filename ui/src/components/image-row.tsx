@@ -5,6 +5,7 @@ import { cn } from '../lib/cn'
 import type { UpdateRow, UpdateVerdict } from '../lib/dashboard/update-rows'
 import { DASH } from '../lib/format'
 import { errorText } from '../lib/redact'
+import { plain } from '../lib/updates'
 import { fetchUpdateNotes } from '../server/updates'
 import { ManualFacts, type Notes, NotesPanel } from './image-row-parts'
 import { UpdateControl } from './image-update'
@@ -184,13 +185,14 @@ export function ImageRow({
 }) {
   const v = VERDICT[r.verdict]
   const [notes, setNotes] = useState<Notes | null>(null)
-  const runningText = r.running.version ?? (r.kind === 'container' ? r.tag : DASH)
-  const available =
+  const runningText = plain(r.running.version ?? (r.kind === 'container' ? r.tag : DASH))
+  const next =
     r.verdict === 'tag-moved'
-      ? (r.freshness?.remoteVersion ?? null)
+      ? r.freshness?.remoteVersion
       : r.verdict === 'newer-tag'
-        ? (r.freshness?.newerTag ?? null)
+        ? r.freshness?.newerTag
         : null
+  const available = next == null ? null : plain(next)
 
   return (
     <li

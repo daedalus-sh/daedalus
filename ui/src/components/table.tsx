@@ -68,7 +68,7 @@ export function TableGroup({
     <li
       data-group=""
       className={cn(
-        'flex min-h-10 items-end gap-2.5 border-border border-b pt-4 pb-2 text-ui first:pt-0',
+        'flex min-h-10 flex-wrap content-end items-baseline gap-x-2.5 border-border border-b pt-4 pb-2 text-ui first:pt-0',
         className,
       )}
     >
@@ -81,7 +81,7 @@ export function TableGroup({
       >
         {title}
       </span>
-      {note !== undefined && <span className="text-muted-foreground">{note}</span>}
+      {note !== undefined && <span className="text-balance text-muted-foreground">{note}</span>}
       {aside !== undefined && <span className="ml-auto flex items-center">{aside}</span>}
     </li>
   )
