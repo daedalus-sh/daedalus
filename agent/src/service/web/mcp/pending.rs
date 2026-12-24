@@ -96,11 +96,10 @@ async fn system(ctx: &Context) -> OJson {
     nixos(None)
 }
 
-/// The phone's `/api/v1/updates` (wave 6.9.6, `web/phone.rs`): this
-/// projection and the queue it was made from, read once, with no
+/// This projection and the queue it was made from, read once, with no
 /// observation kept (only the dedicated tool keeps one). Err(sentence) when
 /// the queue cannot be read, the tool's refusal in its own words.
-pub(in crate::service::web) async fn for_phone(
+pub(in crate::service::web) async fn with_queue(
     ctx: &Context,
 ) -> Result<Result<(J, J), String>, OpError> {
     let queue = match updates::entries().await? {

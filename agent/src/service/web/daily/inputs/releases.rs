@@ -18,9 +18,6 @@
 //! (`loki::banner`), where the app read it from Loki: gluetun's build commit
 //! and SearXNG's version. Lemonade's update dot on Server › AI is one per
 //! machine, at the version its row shows.
-//!
-//! One is not a tab: the native app's Claude view (`api.claude.feeds`,
-//! `daily/views.rs`), the same gap as Apps › AI › Claude's, once per machine.
 use super::read_fixed;
 use super::{feeds, put, without_partial, Path, Result, Spec, Value};
 use anyhow::Context;
@@ -193,7 +190,6 @@ pub(in crate::service::web::daily) const SPECS: &[Spec] = &[
     PROVIDERS,
     GLUETUN,
     SEARXNG,
-    API_CLAUDE,
     MINECRAFT_PROFILES,
     BOARD,
 ];
@@ -260,19 +256,6 @@ pub(super) const PROVIDERS: Spec = Spec {
 
     fill: |data, path| Box::pin(providers(data, path)),
 };
-/// The native app's Claude view (`/api/v1/claude`, `daily/views.rs`): each
-/// machine's Claude Code update (`claudeGap`), at the version its row shows.
-/// The app leaves every `update` at `null`, what its own failed read gives.
-pub(super) const API_CLAUDE: Spec = Spec {
-    id: "api.claude.feeds",
-    module: "api",
-    tab: "claude",
-    tag: "API_CLAUDE_FEEDS",
-    fields: &["/machines"],
-    source: "feed",
-
-    fill: |data, path| Box::pin(claude_view(data, path)),
-};
 /// Network › Outbound: gluetun's build commit from its startup banner
 /// (Loki, `loki::banner`), then master since it.
 pub(super) const GLUETUN: Spec = Spec {
@@ -313,29 +296,6 @@ async fn providers(data: &mut Value, socket: &Path) -> Result<()> {
             .context("feed unavailable")?;
         let behind = gap["behind"].as_array().context("not a release gap")?.len();
         machine["update"] = serde_json::json!({"latest": gap["latest"], "behind": behind});
-    }
-    Ok(())
-}
-
-/// `claudeGap`: the gap at the server's version (else the CLI's), as
-/// `{installed, latest, behind}`, or `null` when no release is known.
-async fn claude_view(data: &mut Value, socket: &Path) -> Result<()> {
-    let Some(machines) = data.get_mut("machines").and_then(Value::as_array_mut) else {
-        return Ok(());
-    };
-    for machine in machines {
-        let server = &machine["server"];
-        let installed = server["version"]
-            .as_str()
-            .or(server["cliVersion"].as_str())
-            .map(str::to_owned);
-        let gap = super::gap(socket, "claude-code", installed).await?;
-        machine["update"] = if gap["latest"].is_null() {
-            Value::Null
-        } else {
-            let behind = gap["behind"].as_array().context("not a release gap")?.len();
-            serde_json::json!({"installed": gap["installed"], "latest": gap["latest"], "behind": behind})
-        };
     }
     Ok(())
 }
@@ -702,19 +662,6 @@ mod tests {
             {"kind": "lemonade", "version": "2026.51.5", "update": {"latest": null, "behind": 0}},
         ]});
         assert!((PROVIDERS.fill)(&mut data, Path::new("/nonexistent"))
-            .await
-            .is_err());
-        // The Claude view: no machine is no read; a machine with no reader
-        // fails, and the app's `null` is kept.
-        let mut data = json!({"machines": []});
-        (API_CLAUDE.fill)(&mut data, Path::new("/nonexistent"))
-            .await
-            .unwrap();
-        assert_eq!(data, json!({"machines": []}));
-        let mut data = json!({"machines": [
-            {"server": {"version": "2.1.0", "cliVersion": null}, "update": null},
-        ]});
-        assert!((API_CLAUDE.fill)(&mut data, Path::new("/nonexistent"))
             .await
             .is_err());
     }

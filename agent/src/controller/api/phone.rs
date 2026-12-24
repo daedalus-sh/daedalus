@@ -1,11 +1,10 @@
-//! Which device or installed phone a phone API request comes from, read under
-//! the enrollment witness; grants nothing (service/web/phone/door.rs).
+//! Whether a paired device may ask what it asks by its token alone, read under
+//! the enrollment witness; grants nothing (service/web/phone.rs).
 use daedalus_controller_core::operations::Action;
 
-fn preserved_by<T>(
-    read: impl FnOnce(&mut daedalus_store::Store, &str) -> anyhow::Result<T>,
-) -> anyhow::Result<T> {
-    use crate::controller::authority::Authority;
+/// Whether the paired device its token's digest names may do this action now.
+pub(crate) fn device(digest: &[u8; 32], action: &Action) -> anyhow::Result<()> {
+    use crate::controller::enrollment::host::Host;
     use anyhow::Context;
     use daedalus_store::Store;
     use std::{env, path::PathBuf};
@@ -15,50 +14,6 @@ fn preserved_by<T>(
             .filter(|p| p.is_absolute())
             .context("missing enrollment path")
     };
-    let identity =
-        crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
-    let authority = Authority::load(&path("DAEDALUS_ENROLLMENT_AUTHORITY")?, &identity)?;
-    let mut store = Store::enrollment_reader(&path("DAEDALUS_CONTROLLER_STORE")?)?;
-    store.with_current_sessions(
-        &path("DAEDALUS_ENROLLMENT_WITNESS")?,
-        authority.epoch(),
-        |s| read(s, authority.epoch()),
-    )
-}
-
-/// The machine an installed phone's token digest names, as the phone API
-/// shows it: its id, its display name (or hostname) and its system.
-pub(crate) fn preserved(digest: &str) -> anyhow::Result<Option<(String, String, String)>> {
-    let machine = preserved_by(|s, epoch| s.preserved_machine(epoch, digest))?;
-    Ok(machine.and_then(|m| {
-        let text = |k: &str| m.get(k).and_then(serde_json::Value::as_str);
-        let name = m
-            .get("policy")
-            .and_then(|p| p.get("displayName"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .or(text("hostname"))?;
-        Some((text("id")?.into(), name.into(), text("os")?.into()))
-    }))
-}
-
-/// The paired device its token's digest names, allowed this action now: its id,
-/// and the name its owner approved it under.
-pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, String)> {
-    use crate::controller::enrollment::host::Host;
-    use anyhow::{ensure, Context};
-    use daedalus_store::Store;
-    use std::{env, path::PathBuf};
-    let path = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .context("missing enrollment path")
-    };
-    ensure!(token.len() == 64, "invalid device lookup");
-    let mut digest = [0; 32];
-    hex::decode_to_slice(token, &mut digest)?;
     let identity =
         crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
     let file = path("DAEDALUS_CONTROLLER_STORE")?;
@@ -73,14 +28,14 @@ pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, St
         identity: &identity,
         store: &mut store,
     };
-    let (id, exchange, name, due) = host.inspect(|c, at| {
-        let (key, exchange) = c.device_operation(&digest, action, at)?;
-        let (name, seen) = c
+    let (exchange, due) = host.inspect(|c, at| {
+        let (_, exchange) = c.device_operation(digest, action, at)?;
+        let (_, seen) = c
             .store
             .device_seen(&exchange)?
             .context("missing device record")?;
         let due = seen.is_none_or(|t| at - t >= 60);
-        Ok((crate::identity::node_id_of(&key), exchange, name, due))
+        Ok((exchange, due))
     })?;
     if due {
         // Shown on the owner's list and decides nothing: a write that fails
@@ -98,5 +53,5 @@ pub(crate) fn device(token: &str, action: &Action) -> anyhow::Result<(String, St
             tracing::debug!(%error, "a phone's last seen was not recorded");
         }
     }
-    Ok((id, name))
+    Ok(())
 }

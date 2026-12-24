@@ -72,7 +72,7 @@ has behind a module that refuses (`none.rs`, `no_*.rs`), always with a typed
 with
 
 - **the control plane's web front** (`src/service/web/`): the pages, their
-  operations, `/mcp` and `/api/v1` on a unix socket. It calls the methods of
+  operations, `/mcp` and the Watch's overview on a unix socket. It calls the methods of
   `src/controller/api/mod.rs` in process; every type is `src/api/wire.rs`,
   from which the pages' TypeScript is generated (see "The app's wire
   types");

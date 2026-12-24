@@ -44,13 +44,6 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
         assert!(s.bind_legacy_peers(f, &[other], &[peer()]).is_err());
         s.bind_legacy_peers(f, &[peer()], &[peer()])?;
         assert!(s.bind_legacy_peers(f, &[peer()], &[peer()]).is_err());
-        assert!(s.preserved_phone(f, ID, &"1".repeat(64))?);
-        assert!(!s.preserved_phone(f, ID, &"4".repeat(64))?);
-        let machine = s
-            .preserved_machine(f, &"1".repeat(64))?
-            .context("no machine")?;
-        assert_eq!(machine["hostname"], "phone");
-        assert!(s.preserved_machine(f, &"4".repeat(64))?.is_none());
         assert!(s.withdrawn_tunnels(f)?.is_empty());
         s.0.execute(
             "UPDATE machines SET image=json_set(image,'$.state','revoked')",
@@ -60,8 +53,6 @@ fn withdrawal_needs_the_witness_and_the_exact_peer() -> Result<()> {
             "UPDATE machines SET image=json_set(image,'$.state','approved')",
             [],
         )?;
-        assert!(!s.preserved_phone(f, ID, &"1".repeat(64))?);
-        assert!(s.preserved_machine(f, &"1".repeat(64))?.is_none());
         Ok(())
     })?;
     s.witnessed_enrollment(&witness, f, |s| {

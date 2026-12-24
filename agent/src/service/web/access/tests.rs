@@ -936,7 +936,7 @@ async fn our_session_decides_everything() {
         send(web.clone(), r.body(full(b.to_owned())).unwrap())
     };
     for token in [None, Some("dnode_x"), Some("ddevice_x"), Some("other")] {
-        let res = plain("GET", "/api/v1/me", "", token).await;
+        let res = plain("GET", "/api/v1/overview", "", token).await;
         assert_eq!(res.status(), 401, "{token:?}");
         let answer: Value = serde_json::from_str(&text(res).await).unwrap();
         assert_eq!(answer["error"]["code"], "unauthorized", "{answer}");

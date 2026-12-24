@@ -105,8 +105,8 @@ pub struct Action {
     pub answers: &'static str,
     /// The page's module and function.
     pub browser: Option<(&'static str, &'static str)>,
-    /// The phone's method and route under `/api/v1`. Actions that share one
-    /// are told apart by the body (`service/web/phone.rs`).
+    /// The method and route under `/api/v1` of what the phone's app asks by
+    /// itself, for the Watch (`service/web/phone.rs`).
     pub phone: Option<(&'static str, &'static str)>,
     pub ai: Option<Tool>,
     /// The command's words. No action has a command yet.

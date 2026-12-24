@@ -191,7 +191,7 @@ async fn list(ctx: &Context) -> Result<WaitingList, OpError> {
     let (restart, computers, pending, games, changed, dates, setup) = tokio::join!(
         restart,
         verdict::computers(ctx),
-        mcp::for_phone(ctx),
+        mcp::with_queue(ctx),
         mcp::games(ctx),
         changed(),
         ends::list(ctx),

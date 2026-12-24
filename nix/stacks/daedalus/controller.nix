@@ -833,8 +833,6 @@ in
       "ai.providers.feeds" = "PROVIDERS_FEEDS";
       "network.outbound.gluetun.loki" = "GLUETUN_BANNER";
       "ai.gateway.searxng.loki" = "SEARXNG_BANNER";
-      # The native app's Claude view (/api/v1/claude, daily/views.rs).
-      "api.claude.feeds" = "API_CLAUDE_FEEDS";
     };
     fleet.statePaths.${dataDir}.mode = "0700";
     fleet.statePaths.${storeDir}.mode = "0700";

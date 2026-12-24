@@ -18,18 +18,15 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod batch;
 mod deployment;
 mod diagnostics;
-/// The phone adapter's Overview: the daily reset its error counts leave out.
-pub(super) use diagnostics::reset;
 mod digest;
 mod door;
 pub(in crate::service::web) use door::plan;
 pub(super) mod gate;
 pub(super) mod ops;
-/// The phone adapter's Overview: the alert counts (`loadAlerts`).
+/// The Watch's overview: the alert counts.
 pub(super) use ops::alert_counts;
 mod pending;
-/// The phone adapter's `/api/v1/updates` (`web/phone.rs`, wave 6.9.6).
-pub(super) use pending::for_phone;
+pub(super) use pending::with_queue;
 pub(super) use status::games;
 pub(super) mod browser;
 pub(crate) mod pictures;
@@ -38,12 +35,7 @@ mod status;
 pub(crate) mod tools;
 mod updates;
 mod writes;
-/// The phone adapter's writes (`web/phone.rs`, wave 6.9.6): the flows the
-/// tools run, under the actor the phone's door named, worded by the phone.
-pub(super) use writes::{
-    apply_flow, clear, enqueue, error_text, image_flow, phone_actor, pin_flow, run_queue, unqueue,
-    Flow, PinRun,
-};
+pub(super) use writes::{apply_flow, Flow};
 
 /// Each endpoint's `initialize` result but its protocol version, as Node
 /// answers it (`mcp/protocol.json`, recorded from the app, holds it).

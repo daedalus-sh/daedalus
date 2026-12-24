@@ -9,17 +9,13 @@ pub(super) const ACTIONS: &[Action] = &[
     write("machine.command", Owner)
         .takes("{ id: string; command: Command }")
         .answers("CommandOk")
-        .browser("nodes", "sendNodeCommandFn")
-        .phone("POST", "/machines/:id/command"),
-    read("machine.detail", Owner)
-        .phone("GET", "/machines/:id"),
+        .browser("nodes", "sendNodeCommandFn"),
     // Devices › Add and manage' cards: every decided machine with its policy, and the keys
     // waiting.
     read("machine.list", Owner)
         .answers("MachinesData")
         .browser("nodes", "fetchMachinesFn")
-        .keep()
-        .phone("GET", "/machines"),
+        .keep(),
     // A change to a policy, recorded under who made it (the card's "Last changed by").
     write("machine.policy", Owner)
         .takes("{ id: string; set: NodePolicy; unset: (keyof NodePolicy)[] }")

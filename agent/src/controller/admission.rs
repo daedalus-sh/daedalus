@@ -16,9 +16,6 @@ pub(crate) enum Caller {
     /// A paired device, a phone or a computer's app: its person's role, and
     /// the level an owner gave it. It has the phone's actions and the pages'.
     Device { role: Role, level: Option<Level> },
-    /// A phone from before the invitations, which has no level. Goes with
-    /// the last of them (wave 7.5).
-    Installed,
     /// An AI's token.
     Token { writes: bool },
 }
@@ -38,7 +35,6 @@ pub(crate) fn admits(action: &Action, caller: Caller) -> bool {
                     None => false,
                 }
         }
-        Caller::Installed => action.phone.is_some(),
         Caller::Token { writes } => action.ai.is_some() && (reads || writes),
     }
 }

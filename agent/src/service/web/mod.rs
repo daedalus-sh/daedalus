@@ -244,7 +244,7 @@ fn valid_uuid(id: &str) -> bool {
 }
 /// The digest of a device's token. A request with a cookie is a page's.
 fn device_token(headers: &hyper::HeaderMap) -> Option<[u8; 32]> {
-    phone::door::presented(headers).filter(|_| !headers.contains_key(header::COOKIE))
+    phone::presented(headers).filter(|_| !headers.contains_key(header::COOKIE))
 }
 
 impl Web {
@@ -462,7 +462,7 @@ impl Web {
             });
         }
         if phone::endpoint(&parts.method, path) {
-            return Ok(phone::door::serve(self, parts, body).await);
+            return Ok(phone::serve(self, &parts.headers).await);
         }
         Ok(refuse(StatusCode::NOT_FOUND))
     }

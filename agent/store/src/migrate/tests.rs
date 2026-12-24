@@ -159,8 +159,6 @@ fn who_was_let_in_stays_and_who_was_revoked_stays_out() -> Result<()> {
         // Links from before the grants: one stands, one was withdrawn.
         assert!(s.preserved_link(EPOCH, &"1".repeat(16), &[0x11; 32])?);
         assert!(!s.preserved_link(EPOCH, &"3".repeat(16), &[0x33; 32])?);
-        assert!(s.preserved_phone(EPOCH, &"2".repeat(16), &hex("a"))?);
-        assert!(!s.preserved_phone(EPOCH, &"3".repeat(16), &hex("b"))?);
         // A forgotten machine waits for a decision, a revoked one never.
         assert!(!s.unknown_machine(EPOCH, &"3".repeat(16), &[0x33; 32])?);
         assert_eq!(
@@ -204,7 +202,6 @@ fn who_was_let_in_stays_and_who_was_revoked_stays_out() -> Result<()> {
             "UPDATE machines SET image=json_set(image,'$.state','revoked') WHERE id=?",
             ["2".repeat(16)],
         )?;
-        assert!(!s.preserved_phone(EPOCH, &"2".repeat(16), &hex("a"))?);
         assert_eq!(s.withdrawn_tunnels(EPOCH)?.len(), 2);
         Ok(())
     })?;

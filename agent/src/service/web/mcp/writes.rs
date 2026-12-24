@@ -80,9 +80,7 @@ fn refused(code: &str, reason: &str) -> Outcome {
 }
 
 /// How a flow ended, before a door words it. The tools answer a refusal as
-/// `${code}: ${reason}` and a throw with its message; the phone's routes
-/// (`api/v1/handle.ts`) answer each in their own envelope. The flows are
-/// the same for both doors; only these words differ.
+/// `${code}: ${reason}` and a throw with its message.
 #[derive(Debug, PartialEq)]
 pub(in crate::service::web) enum Flow {
     /// The flow's value.
@@ -125,21 +123,6 @@ impl Flow {
 /// An unreadable queue's sentence, thrown.
 fn unreadable(why: &str) -> Flow {
     Flow::Threw(updates::unreadable_text(why))
-}
-
-/// The actor the phone's door named for this write (`node:<name>`, from
-/// `assertMachineActor`), once the app granted it: never an argument, and
-/// never an MCP token's.
-pub(in crate::service::web) fn phone_actor() -> Result<String, OpError> {
-    super::super::machine_writes::GRANT
-        .try_with(|g| g.actor.clone())
-        .ok()
-        .flatten()
-        .filter(|a| {
-            a.strip_prefix("node:")
-                .is_some_and(|name| !name.trim().is_empty())
-        })
-        .ok_or(OpError::Failed)
 }
 
 /// `String.prototype.trim`.

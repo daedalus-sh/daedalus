@@ -223,25 +223,6 @@ async fn ask(path: PathBuf, q: Query, time: Daily, hours: u64, reset: &str) -> O
     view(q.verify(time, nonce, &b)?, hours, reset)
 }
 
-/// The error summary's counts alone (`errorSummary(ctx, hours, { samples:
-/// false })`, as the phone's Overview shows them): the containers and their
-/// counts, never a line of log text, so no diagnostic grant is asked. The
-/// same reader and the same query as the summary's.
-pub(in crate::service::web) async fn error_counts(hours: u64, reset: &str) -> Option<Value> {
-    let path = PathBuf::from(std::env::var_os("DAEDALUS_ERROR_SUMMARY_SOCKET")?);
-    if path == Path::new("disabled") {
-        return None;
-    }
-    let now = Local::now();
-    let time = Daily::now(now.timestamp().try_into().ok()?)?;
-    let q = Query::Summary {
-        hours,
-        offsets: offsets(now, reset, hours)?,
-        samples: false,
-    };
-    ask(path, q, time, hours, reset).await
-}
-
 // Scoped to the authorized MCP handler. No credential reaches a query
 // socket. Reconfirm the subject and scope on
 // both sides of the read, including for each batch item.

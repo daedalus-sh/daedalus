@@ -753,8 +753,8 @@ async fn e2e_with_the_phones_library() -> Result<()> {
     assert_eq!(shown["key"], key);
     let mut digest = [0; 32];
     digest.copy_from_slice(&<sha2::Sha256 as sha2::Digest>::digest(token));
-    use daedalus_controller_core::operations::all;
-    let offered = || all().filter(|a| a.phone.is_some());
+    use daedalus_controller_core::operations::{all, Access};
+    let offered = || all().filter(|a| a.browser.is_some() && a.who == Access::Owner);
     let enrollment = f.gate.enrollment.as_ref().unwrap();
     let allowed = || {
         offered()

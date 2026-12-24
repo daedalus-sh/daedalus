@@ -33,7 +33,6 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("AppListData")
         .browser("registry", "fetchApps")
         .keep()
-        .phone("GET", "/apps")
         .ai(
             1,
             "List every app in the registry with its live status.",

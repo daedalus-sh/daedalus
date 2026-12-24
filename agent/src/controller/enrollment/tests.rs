@@ -503,8 +503,12 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
     let p = prove(&mut c, &id, invitation, Purpose::Device, None, 14)?;
     let digest = p.proof.challenge.hello.device_token_digest().unwrap();
     // The level is written with the invitation and gives nothing before the grant.
-    let offered = || all().filter(|a| a.phone.is_some());
-    let me = find("identity.me").unwrap();
+    let offered = || {
+        all().filter(|a| {
+            a.browser.is_some() && a.who == daedalus_controller_core::operations::Access::Owner
+        })
+    };
+    let me = find("overview").unwrap();
     let ask = |c: &mut Controller, now| c.device_operation(&digest, me, now);
     assert!(ask(&mut c, 14).is_err());
     c.enroll_local(p, || 14)?;
@@ -515,7 +519,7 @@ fn a_phone_does_what_its_level_and_its_person_allow_now() -> Result<()> {
         .is_err());
     assert!(c.device_operation(&[0; 32], me, 15).is_err());
 
-    // "Look" is every read of the phone's catalog and no write, "act" is all
+    // "Look" is every read the pages offer an owner and no write, "act" is all
     // of it, whatever the catalog says today.
     let allowed = |c: &mut Controller, now| -> Vec<Mode> {
         offered()

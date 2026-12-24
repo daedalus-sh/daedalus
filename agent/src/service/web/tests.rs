@@ -131,17 +131,15 @@ async fn unfinished(web: Arc<Web>, path: &str, length: usize, sent: usize) -> St
     .expect("no answer until the whole body is in")
 }
 
-/// A stranger's body is refused before it is held: `/mcp` and the phone's
-/// door ask for the token first.
+/// A stranger's body is refused before it is held: `/mcp` asks for the token
+/// first.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_large_body_is_refused_early() {
     let web = fixture();
-    for (path, sent) in [("/mcp", 70 << 10), ("/api/v1/apply", 18 << 10)] {
-        let status =
-            mcp::gate::tests::on_an_owned_site(unfinished(web.clone(), path, 20 << 20, sent)).await;
-        assert!(status.starts_with("HTTP/1.1 401"), "{path}: {status}");
-    }
+    let sent = unfinished(web, "/mcp", 20 << 20, 70 << 10);
+    let status = mcp::gate::tests::on_an_owned_site(sent).await;
+    assert!(status.starts_with("HTTP/1.1 401"), "{status}");
 }
 
 /// The host, the origin and the page's build are checked before anyone's

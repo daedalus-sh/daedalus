@@ -5,8 +5,6 @@ use super::{
 };
 
 pub(super) const ACTIONS: &[Action] = &[
-    read("identity.me", Owner)
-        .phone("GET", "/me"),
     // The rail's account button, on every page.
     read("profile.account", OwnProfile)
         .answers("Account | null")

@@ -725,31 +725,6 @@ async fn an_engine_override_is_cleared_first() {
     assert_eq!(plan.len(), 1);
 }
 
-#[tokio::test]
-async fn the_phone_s_actor_is_the_node_its_door_named() {
-    let of = |a: Option<&str>| {
-        GRANT.scope(Grant::own(a.map(str::to_owned), "r"), async {
-            phone_actor()
-        })
-    };
-    assert_eq!(
-        of(Some("node:Test phone")).await.ok().as_deref(),
-        Some("node:Test phone")
-    );
-    // An MCP token's actor, an empty name, or no actor at all runs nothing.
-    for bad in [
-        None,
-        Some("mcp:claude"),
-        Some("node:"),
-        Some("node:  "),
-        Some("Test phone"),
-    ] {
-        assert!(of(bad).await.is_err(), "{bad:?}");
-    }
-    // Outside a grant there is none.
-    assert!(phone_actor().is_err());
-}
-
 #[test]
 fn a_flow_is_worded_for_the_tools_as_before() {
     let words = |f: Flow| match f.tool().content.into_iter().next() {

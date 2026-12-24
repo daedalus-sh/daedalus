@@ -7,7 +7,6 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ digest: string | null }")
         .answers("{ ok: true; value: { id: string; changed: ApplyPlan['changed'] } } | { ok: false; reason: string; pending?: ApplyPlan }")
         .browser("registry", "applyRegistry")
-        .phone("POST", "/apply")
         .ai(
             18,
             "Write the registry and site files, rebuild, and switch.",
@@ -17,7 +16,6 @@ pub(super) const ACTIONS: &[Action] = &[
     write("apply.discard", Owner)
         .answers("Result<{ discarded: string[]; kept: string[] }>")
         .browser("registry", "discardPending")
-        .phone("POST", "/apply/discard")
         .ai(
             19,
             "Drop what the next Apply would carry, as the Apply bar's Discard does: the site goes back to the committed files and each app's registry edits are undone. Rebuilds nothing.",
@@ -27,7 +25,6 @@ pub(super) const ACTIONS: &[Action] = &[
     read("apply.preview", Owner)
         .answers("PendingApply")
         .browser("registry", "fetchPendingApply")
-        .phone("GET", "/apply")
         .ai(
             11,
             "What an Apply would carry right now, and how the last one ended (`last`). Commits nothing.",

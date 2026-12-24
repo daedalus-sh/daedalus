@@ -1673,23 +1673,6 @@ mod tests {
             assert_eq!(watch_page["accessory"]["battery"]["percent"], 64);
             assert_eq!(watch_page["phone"]["id"], *id);
 
-            // The phone API answers from the same three.
-            let [all, one, its_watch] =
-                super::super::phone::tests::over(&id, list, page, watch_page).await;
-            let all = all["machines"].as_array().unwrap();
-            let ids: Vec<_> = all[1..].iter().map(|m| &m["id"]).collect();
-            assert_eq!(
-                ids,
-                [
-                    &watch["id"].as_str().unwrap()[..16],
-                    watch["id"].as_str().unwrap()
-                ]
-            );
-            assert_eq!(all[1]["self"], true);
-            assert_eq!(all[1]["battery"]["percent"], 82);
-            assert_eq!(one["machine"]["id"], *id);
-            assert_eq!(its_watch["machine"]["via"]["id"], *id);
-
             // What decides or hosts reads the machines table alone.
             let rows = rows().await.unwrap();
             assert!(rows.iter().all(|r| !r.paired && r.state == "revoked"));

@@ -60,7 +60,6 @@ fn row(action: &Action) -> Value {
             }
         }
     }
-    assert_eq!(admits(action, Caller::Installed), action.phone.is_some());
     row["device"] = json!(device);
     if let Some((method, path)) = action.phone {
         row["phone"] = json!(format!("{method} /api/v1{path}"));
