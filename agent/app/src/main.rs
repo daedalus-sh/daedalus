@@ -266,6 +266,7 @@ fn loaded(app: &AppHandle) {
     ONCE.call_once(|| {
         std::thread::spawn(move || {
             if let Err(e) = window::walk(&app) {
+                eprintln!("{e:#}");
                 os::write_failure(&e);
                 std::process::exit(1);
             }

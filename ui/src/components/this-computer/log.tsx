@@ -37,7 +37,7 @@ export function LogTab({ lines }: { lines: Line[] }) {
   }, [last])
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
+      <div className="mb-3 flex flex-wrap items-center gap-3" data-place="device/log">
         <div className={SEGMENT_TRACK}>
           {LEVELS.map(([label, rank]) => (
             <button
