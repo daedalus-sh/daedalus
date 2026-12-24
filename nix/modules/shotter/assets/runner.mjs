@@ -168,7 +168,7 @@ async function readSocket(route) {
             chunks.push(chunk)
           }
           const kept = {}
-          for (const key of ['content-type', 'content-security-policy', 'x-content-type-options', 'cache-control', 'location']) {
+          for (const key of ['content-type', 'content-security-policy', 'x-content-type-options', 'cache-control', 'location', 'x-log-viewer']) {
             if (res.headers[key]) kept[key] = res.headers[key]
           }
           resolve({ status: res.statusCode, headers: kept, body: Buffer.concat(chunks) })
