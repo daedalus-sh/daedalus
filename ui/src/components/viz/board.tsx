@@ -6,11 +6,12 @@ import { cn } from '../../lib/cn'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { EXPLAIN_FOLDED, ExplainToggle } from '../explain'
 import { useIn } from '../service/parts'
+import { across } from './across'
 
 /** The page's sections side by side. Twelve columns of the page's own column (`@container/page`), not
     of the window: a folded bar gives the same page more room. */
 export const BOARD_GRID =
-  'grid grid-cols-12 gap-x-6 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
+  'grid grid-cols-12 empty:hidden gap-x-6 gap-y-11 @max-[62rem]/page:[grid-auto-flow:dense]'
 
 /** A section's cell in `BOARD_GRID`: its span, then half or all, then all. */
 export const BOARD = cn(
@@ -125,7 +126,7 @@ export function BoardGrid({ children }: { children: ReactNode }) {
  */
 export function Measures({ items }: { items: { k: string; v: ReactNode; tone?: Tone }[] }) {
   return (
-    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-6 gap-y-5">
+    <dl className={cn('m-0 grid gap-x-6 gap-y-5', across(items.length, 'board'))}>
       {items.map((m) => (
         <div
           key={m.k}
@@ -161,8 +162,8 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
       <dl className="-my-2 m-0 block">
         {rows.map((r) => (
           <div key={r.k} className={FACT}>
-            <dt className="flex-none text-ui text-muted-foreground">{r.k}</dt>
-            <dd className="m-0 ml-auto min-w-0 text-right text-ui tabular-nums [overflow-wrap:anywhere]">
+            <dt className="flex-none text-ui">{r.k}</dt>
+            <dd className="m-0 ml-auto min-w-0 text-right text-muted-foreground text-ui tabular-nums [overflow-wrap:anywhere] [&>.font-mono]:leading-none [&>code]:leading-none">
               {r.v}
             </dd>
           </div>
@@ -171,7 +172,7 @@ export function Facts({ rows, list }: { rows: { k: string; v: ReactNode }[]; lis
     )
   }
   return (
-    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-3.5">
+    <dl className={cn('m-0 grid gap-x-6 gap-y-3.5', across(rows.length, 'board'))}>
       {rows.map((r) => (
         <div key={r.k} className="flex min-w-0 flex-col">
           <dt className="text-note text-muted-foreground">{r.k}</dt>

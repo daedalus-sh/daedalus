@@ -25,14 +25,14 @@ export const FOOT = `explain ${FOOT_BASE} max-w-[40rem] text-muted-foreground`
 export const CAPTION = `${FOOT_BASE} text-muted-foreground`
 
 /** "There is nothing here", in the place of the rows. */
-export const EMPTY = 'm-0 py-5 text-ui text-muted-foreground [overflow-wrap:anywhere]'
+export const EMPTY = 'm-0 py-1 text-ui text-muted-foreground [overflow-wrap:anywhere]'
 
 /** Monospace without a size, for a slot whose own rule sets one. */
 export const MONO_FACE = 'font-mono tracking-[-0.01em] [overflow-wrap:anywhere]'
 
 /** An identifier: an address, a commit, a unit. No spaces, so it breaks
     anywhere; sized in `em`, because a monospace face reads a step larger. */
-export const MONO = `${MONO_FACE} text-[0.9em]`
+export const MONO = `${MONO_FACE} text-[max(0.9em,0.75rem)]`
 
 /** The first and last time under a chart. */
 export const AXIS =
@@ -57,7 +57,7 @@ export const INPUT_ROW = 'h-8 px-2.5 max-rail:h-10'
 export const SEGMENT_TRACK =
   'inline-flex max-w-full items-center rounded-[16px] border-0 bg-raised p-0.5'
 export const SEGMENT_ITEM =
-  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-8 [&>svg]:size-4'
+  'inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[14px] border-0 bg-transparent px-3 text-ui font-medium text-muted-foreground no-underline transition-colors duration-[120ms] hover:text-foreground hover:no-underline max-rail:h-9 [&>svg]:size-4'
 export const SEGMENT_ITEM_ON =
   'bg-lifted-chip font-semibold text-foreground shadow-[0_0_0_0.5px_var(--rim),0_1px_2px_color-mix(in_srgb,var(--overlay)_8%,transparent)]'
 
@@ -69,3 +69,7 @@ export const DIALOG_OVERLAY =
   'fixed inset-0 z-[70] bg-[color-mix(in_oklch,var(--overlay)_45%,transparent)]'
 export const DIALOG_PANEL =
   'fixed top-1/2 left-1/2 z-[71] max-h-[88vh] w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-popover p-5 text-foreground shadow-float outline-none max-rail:top-auto max-rail:bottom-0 max-rail:w-full max-rail:translate-y-0 max-rail:rounded-b-none max-rail:pb-[calc(20px+env(safe-area-inset-bottom))]'
+
+/** A thing to open, on a fill: its picture, its name and a word of it. */
+export const TILE =
+  'relative flex h-[60px] w-full min-w-0 items-center gap-3 rounded-xl border-0 bg-raised p-2.5 pr-3.5 text-left text-body text-foreground no-underline transition-colors duration-[120ms] hover:bg-lifted hover:no-underline active:bg-press'

@@ -2,26 +2,24 @@
 
 import { Children, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import { num } from '../../lib/format'
 import { type Tone, toneStyle } from '../../lib/tone'
 import { useIn } from '../service/parts'
+import { across } from './across'
 import { Spark } from './charts'
 
 /** `StatStrip`'s row. Cells wrap, and share one base line in a row. */
-export const STAT_STRIP =
-  '@container/strip mb-11 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-6'
+export const STAT_STRIP = '@container/strip mb-11 grid gap-x-6 gap-y-6'
 
-/** One figure. The third line is always there, so a cell with a caption and one without stay level. */
+/** One figure. A row of them is as high as its highest, so no line is kept for a caption that is not there. */
 export const STAT =
-  'grid min-w-0 grid-rows-[auto_auto_1.125rem] content-start gap-0.5 [&>svg]:mt-1 [&>svg]:w-full [&>svg]:max-w-[9rem] [&>svg]:self-start'
+  'grid min-w-0 content-start gap-0.5 [&>svg]:mt-1 [&>svg]:w-full [&>svg]:max-w-[9rem] [&>svg]:self-start'
 
 /** The live readings at the top of a page. */
 export function StatStrip({ children }: { children: ReactNode }) {
   if (!useIn('own')) return null
-  return (
-    <div className={STAT_STRIP} data-n={Children.toArray(children).length}>
-      {children}
-    </div>
-  )
+  const n = Children.toArray(children).length
+  return <div className={cn(STAT_STRIP, across(n, 'page'))}>{children}</div>
 }
 
 /** One reading. `sub` and `spark` share the line under the figure. */
@@ -57,11 +55,11 @@ export function Stat({
           <em className="ml-1 text-ui font-normal text-muted-foreground not-italic">{unit}</em>
         )}
       </span>
-      <span className="truncate text-ui text-muted-foreground">{label}</span>
+      <span className="text-ui text-muted-foreground">{label}</span>
       {spark !== undefined && spark.length > 1 ? (
         <Spark values={spark} tone={tone} />
       ) : sub !== undefined ? (
-        <span className="truncate text-note text-muted-foreground">{sub}</span>
+        <span className="text-note text-muted-foreground [text-wrap:pretty]">{sub}</span>
       ) : null}
     </div>
   )
@@ -142,6 +140,15 @@ export function Chip({
       style={loud ? toneStyle(tone) : undefined}
     >
       {children}
+    </span>
+  )
+}
+
+/** How many a section holds, after its title. */
+export function Count({ n }: { n: number }) {
+  return (
+    <span className="ml-2 font-normal text-body text-muted-foreground tracking-normal tabular-nums">
+      {num(n)}
     </span>
   )
 }

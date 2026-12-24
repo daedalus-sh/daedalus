@@ -23,15 +23,15 @@ export const TABLE = '@container/table m-0 list-none p-0'
 
 /** The labels row. `items-center` is its own: a table whose rows wrap sets `items-start` on the GRID. */
 export const TABLE_HEAD =
-  'h-8 items-center border-border border-b text-note font-normal text-muted-foreground'
+  'table-head h-8 items-center border-border border-b text-note font-normal text-muted-foreground [&>th]:font-normal'
 
 /** A row: a line above all but the first, and one after the last. */
 export const TABLE_ROW =
-  'group/row relative isolate min-h-11 border-border border-t py-2 text-ui first:border-t-0 last:border-b [&:nth-child(2)]:border-t-0 [[data-group]+&]:border-t-0'
+  'group/row relative isolate min-h-11 border-border border-t py-2 text-ui first:border-t-0 [.table-head+&]:border-t-0 [[data-group]+&]:border-t-0 [&>td]:py-1.5'
 
 /** A row that is a link (stretch an anchor inside with TABLE_LINK). The fill goes past both edges. */
 export const TABLE_ROW_LINK =
-  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg hover:before:bg-raised has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
+  'before:-z-10 before:-inset-x-3 before:-inset-y-px before:absolute before:rounded-lg before:transition-colors before:duration-[120ms] hover:before:bg-raised active:before:bg-press has-[a:focus-visible]:before:bg-raised has-[a:focus-visible]:before:ring-2 has-[a:focus-visible]:before:ring-ring'
 
 /** An anchor whose hit area is its whole row (the row must be `relative`). */
 export const TABLE_LINK =
@@ -47,7 +47,7 @@ export const CELL_QUIET = 'text-ui text-muted-foreground tabular-nums'
 export const CELL_MONO = 'min-w-0 truncate font-mono text-note text-muted-foreground'
 
 /** An empty table says so in one row. */
-export const TABLE_EMPTY = 'm-0 pt-1 pb-3.5 text-muted-foreground'
+export const TABLE_EMPTY = 'm-0 text-muted-foreground'
 
 /** A group inside a table: its name, a note, and the line its rows start from. */
 export function TableGroup({

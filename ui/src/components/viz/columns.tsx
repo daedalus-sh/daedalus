@@ -1,4 +1,5 @@
 // Columns: a series in buckets, what failed drawn as the foot of the same column.
+import { cn } from '../../lib/cn'
 import { num } from '../../lib/format'
 import type { Tone } from '../../lib/tone'
 import { EMPTY } from '../tokens'
@@ -42,7 +43,11 @@ export function Columns({
           <div
             key={`${p.label}-${String(i)}`}
             data-tip-now=""
-            className="group flex h-full min-w-0 max-w-[1.625rem] flex-1 items-end rounded-t-[3px] px-px hover:bg-foreground/[0.05]"
+            className={cn(
+              'group flex h-full min-w-0 flex-1 items-end rounded-t-[3px] px-px hover:bg-foreground/[0.05]',
+              // A few columns stay slim; a month of them fills the line.
+              points.length < 24 && 'max-w-[1.625rem]',
+            )}
             title={`${p.label}: ${columnText(p, failed)}`}
           >
             <span
