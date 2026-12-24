@@ -24,6 +24,7 @@ mod mcp;
 mod module_page;
 pub(super) mod nodes;
 mod operations;
+mod parts;
 mod phone;
 pub(crate) mod playing;
 mod reports;
@@ -414,6 +415,17 @@ impl Web {
         // The deploy platform's three image routes (deploy/served.rs).
         if let Some(image) = deploy::served::route(path) {
             return deploy::served::serve(self, headers, reader, image).await;
+        }
+        // The pictures a person added to a part (parts.rs).
+        if let Some(id) = parts::route(path) {
+            if !deploy::served::admitted(self, headers, reader).await? {
+                return Ok(refuse(if reader {
+                    StatusCode::FORBIDDEN
+                } else {
+                    StatusCode::UNAUTHORIZED
+                }));
+            }
+            return parts::serve(id).await;
         }
         // The signed-in person's Pocket ID picture: the account the people
         // store links to them (site/profile.rs).

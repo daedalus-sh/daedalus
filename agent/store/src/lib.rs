@@ -338,6 +338,7 @@ pub mod history;
 mod migrate;
 pub mod module_actions;
 pub mod ownership;
+pub mod parts;
 pub mod people;
 pub mod preferences;
 pub mod reports;

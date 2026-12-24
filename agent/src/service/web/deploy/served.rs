@@ -93,7 +93,11 @@ fn shotter() -> Option<PathBuf> {
 
 /// A GET with the reader token, a paired device's, or a signed-in browser of
 /// any role.
-async fn admitted(web: &Web, headers: &HeaderMap, reader_request: bool) -> anyhow::Result<bool> {
+pub(in crate::service::web) async fn admitted(
+    web: &Web,
+    headers: &HeaderMap,
+    reader_request: bool,
+) -> anyhow::Result<bool> {
     if reader_request {
         return Ok(sole::reader(headers));
     }

@@ -23,7 +23,7 @@
 use crate::api::wire::{ApiRequest, NodeGet, NodesTableRow, NodesWriteFile, RootRun, SetDesired};
 use crate::controller::api::Api;
 use crate::controller::decisions::exec::door;
-use crate::controller::link::device::{device_facts, same_device};
+use crate::controller::link::device::{computer_facts, device_facts, same_device};
 use anyhow::{bail, ensure, Context, Result};
 use daedalus_store::{
     history::{Change, Table},
@@ -502,7 +502,7 @@ pub(in crate::service) fn observe(api: &Api) -> Result<()> {
         )?;
     }
     let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    for i in images.iter().filter(|i| approved(i) && light(i)) {
+    for i in images.iter().filter(|i| approved(i)) {
         let id = text(i, "id").unwrap_or("");
         if by_id(id).is_none_or(|s| s["connected"] != true) {
             continue;
@@ -521,10 +521,12 @@ pub(in crate::service) fn observe(api: &Api) -> Result<()> {
             }
         };
         let kept = i.get("device").filter(|v| !v.is_null());
-        let Some(facts) = device_facts(&detail, kept, &at) else {
-            continue;
+        let facts = if light(i) {
+            device_facts(&detail, kept, &at).filter(|f| !same_device(f, kept))
+        } else {
+            computer_facts(&detail, kept, &at)
         };
-        if !same_device(&facts, kept) {
+        if let Some(facts) = facts {
             door_write(
                 &mut store,
                 "controller",

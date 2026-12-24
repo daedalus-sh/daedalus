@@ -42,7 +42,9 @@ pub(super) fn route(method: &Method, path: &str) -> Route {
         ["api", "agent", "enroll"] | ["api", "node", "pair"] | ["api", "github", "webhook"] => {
             method == Method::POST
         }
-        ["api", "app-icon" | "deploy-shot", name] if !name.is_empty() => method == Method::GET,
+        ["api", "app-icon" | "deploy-shot" | "part-picture", name] if !name.is_empty() => {
+            method == Method::GET
+        }
         ["api", "shot-run", run, file] if !run.is_empty() && !file.is_empty() => {
             method == Method::GET
         }

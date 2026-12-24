@@ -144,6 +144,13 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("settings.box_settings", super::site::box_settings_entry),
     ("settings.theme", super::site::theme_entry),
     ("settings.save_theme", super::site::save_theme_entry),
+    // What a machine is built of (wave 7.9).
+    ("parts.choose", super::parts::choose_entry),
+    ("parts.list", super::parts::list_entry),
+    ("parts.remove", super::parts::remove_entry),
+    ("parts.remove_picture", super::parts::remove_picture_entry),
+    ("parts.save", super::parts::save_entry),
+    ("parts.set_picture", super::parts::set_picture_entry),
     ("settings.zones", super::site::zones_entry),
     (
         "settings.integration_status",

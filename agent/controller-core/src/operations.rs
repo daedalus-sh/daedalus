@@ -37,6 +37,7 @@ mod claude;
 mod health;
 mod machines;
 mod modules;
+mod parts;
 mod people;
 mod players;
 mod providers;
@@ -56,6 +57,7 @@ const DOMAINS: &[&[Action]] = &[
     health::ACTIONS,
     machines::ACTIONS,
     modules::ACTIONS,
+    parts::ACTIONS,
     people::ACTIONS,
     players::ACTIONS,
     providers::ACTIONS,

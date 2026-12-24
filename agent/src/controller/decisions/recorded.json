@@ -1,22 +1,4 @@
 {
- "catalog": {
-  "case": [
-   "jonsbo-n4",
-   "nzxt-s340"
-  ],
-  "cooler": [
-   "noctua-nh-l9x65",
-   "thermalright-phantom-spirit-120-se"
-  ],
-  "psu": [
-   "evga-supernova-650-gm",
-   "msi-mpg-a1000g-pcie5"
-  ],
-  "finish": [
-   "space-black",
-   "silver"
-  ]
- },
  "cases": [
   {
    "op": "machine.policy",
@@ -611,17 +593,17 @@
   },
   {
    "op": "machine.policy",
-   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"case\":\"nope\"}}}",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"case\":\"../nope\"}}}",
    "ok": false
   },
   {
    "op": "machine.policy",
-   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"cooler\":\"jonsbo-n4\"}}}",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"cooler\":\"A cooler\"}}}",
    "ok": false
   },
   {
    "op": "machine.policy",
-   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"finish\":\"gold\"}}}",
+   "text": "{\"id\":\"0123456789abcdef\",\"set\":{\"hardware\":{\"finish\":7}}}",
    "ok": false
   },
   {

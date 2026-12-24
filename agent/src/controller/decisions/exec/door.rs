@@ -251,7 +251,7 @@ fn plan(
             image.insert("policy_changed_at".into(), json!(now));
             (vec![(id, Some(image))], json!(true))
         }
-        // `writeDevice`: what a light node last said about itself.
+        // `writeDevice`: what a device last said about itself.
         "device" => {
             let id = id_of(o)?;
             let device = o.get("device").context("`device`")?;

@@ -63,6 +63,7 @@ nonisolated struct CorePageDoorTests {
 
     @Test(arguments: [
         ("box://localhost/app-icon/iris", "/api/app-icon/iris"),
+        ("box://localhost/part-picture/own-1f?v=a1", "/api/part-picture/own-1f?v=a1"),
         ("box://localhost/profile-picture?v=3", "/api/profile-picture?v=3"),
         ("box://localhost/deploy-shot/iris?v=a1", "/api/deploy-shot/iris?v=a1"),
         ("box://localhost/shot-run/2026-12-22_iris/01.png", "/api/shot-run/2026-12-22_iris/01.png"),

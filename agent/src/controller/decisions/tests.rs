@@ -74,13 +74,13 @@ fn every_recorded_input_decodes_as_node_does() {
 }
 
 #[test]
-fn the_catalog_is_nodes() {
-    let rec = recorded();
-    let catalog = &rec["catalog"];
-    for (kind, parts) in HARDWARE {
-        assert_eq!(catalog[*kind], json!(parts), "{kind}");
-    }
-    assert_eq!(catalog["finish"], json!(FINISHES));
+fn a_computer_takes_an_added_part() {
+    let hardware = json!({"case": "own-0a1b", "psu": "a-supply"});
+    let input = json!({"id": ID, "set": {"hardware": hardware}});
+    let Ok(Decoded::Policy { set, .. }) = decode("machine.policy", &input) else {
+        panic!("refused");
+    };
+    assert_eq!(set["hardware"], hardware);
 }
 
 #[test]

@@ -24,18 +24,10 @@ use crate::integrations;
 use crate::service::web::integrations::write_op;
 use serde_json::{json, Map, Value};
 
-/// `CHOSEN_KINDS` and the ids `lib/hardware/catalog.ts` lists for them, and
-/// its finishes. The recorded cases carry the catalog's own lists, and a
-/// test holds these equal to them.
-pub const HARDWARE: &[(&str, &[&str])] = &[
-    ("case", &["jonsbo-n4", "nzxt-s340"]),
-    (
-        "cooler",
-        &["noctua-nh-l9x65", "thermalright-phantom-spirit-120-se"],
-    ),
-    ("psu", &["evga-supernova-650-gm", "msi-mpg-a1000g-pcie5"]),
-];
-pub const FINISHES: &[&str] = &["space-black", "silver"];
+/// What a person chooses of a computer: the kinds nothing in it reports, and the
+/// finish of one that comes in several. A part is one of the app's catalog or
+/// one they added (`parts.list`), so its id is held to its shape alone.
+pub const HARDWARE: &[&str] = &["case", "cooler", "psu", "finish"];
 /// `PROVIDER_KINDS` (lib/providers/kinds.ts).
 const PROVIDER_KINDS: &[&str] = &["lemonade", "subgen"];
 /// `MODEL_MODES` (lib/providers/policy.ts).
@@ -408,22 +400,13 @@ fn checked_policy(o: &Map<String, Value>) -> Result<Map<String, Value>, String> 
     if let Some(v) = o.get("hardware") {
         let h = object(v).ok_or("hardware must be an object")?;
         let mut hardware = Map::new();
-        for (kind, parts) in HARDWARE {
+        for kind in HARDWARE {
             if let Some(id) = chosen(h.get(*kind)) {
-                match id.as_str() {
-                    Some(id) if parts.contains(&id) => {
-                        hardware.insert((*kind).into(), Value::String(id.into()));
-                    }
-                    _ => return Err(format!("{kind}: not a part the catalog knows")),
-                }
-            }
-        }
-        if let Some(finish) = chosen(h.get("finish")) {
-            match finish.as_str() {
-                Some(f) if FINISHES.contains(&f) => {
-                    hardware.insert("finish".into(), Value::String(f.into()));
-                }
-                _ => return Err("finish: not a colour the catalog knows".into()),
+                let id = id
+                    .as_str()
+                    .filter(|id| daedalus_store::parts::valid_id(id))
+                    .ok_or_else(|| format!("{kind}: not a part"))?;
+                hardware.insert((*kind).into(), Value::String(id.into()));
             }
         }
         if !hardware.is_empty() {

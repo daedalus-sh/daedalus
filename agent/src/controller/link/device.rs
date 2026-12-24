@@ -1,8 +1,8 @@
-//! What a phone last said of itself, as the pages read it (`DeviceFacts`,
+//! What a device last said of itself, as the pages read it (`DeviceFacts`,
 //! ui/src/lib/agent/light.ts): its telemetry and status over what was kept
 //! before. Kept for a phone paired with a code beside its grant (grants.rs
 //! `keep_phone`), and for one from before codes in its machine's row
-//! (service/machines_owner/tail.rs).
+//! (service/machines_owner/tail.rs), where a computer's model is kept too.
 use serde_json::{json, Value};
 
 /// A watch's "watchOS 26.1" → "26.1".
@@ -138,4 +138,44 @@ pub(crate) fn same_device(a: &Value, b: Option<&Value>) -> bool {
         v
     };
     b.is_some_and(|b| norm(a) == norm(b))
+}
+
+/// What a computer is, once it said it and what is kept says otherwise: its
+/// pages show it while it sleeps. It has no other fact here, only the model.
+pub(crate) fn computer_facts(d: &Value, kept: Option<&Value>, at: &str) -> Option<Value> {
+    let m = &d["telemetry"]["machine"];
+    let model = ["board_product", "model"]
+        .iter()
+        .find_map(|k| m[*k].as_str().filter(|s| !s.is_empty()))?;
+    if kept.is_some_and(|k| k["model"] == model) {
+        return None;
+    }
+    Some(json!({
+        "model": model, "osVersion": null, "appVersion": null, "battery": null,
+        "storage": null, "memoryBytes": null, "accessories": [], "at": at,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_is_kept_by_its_model_and_written_once() {
+        let of = |machine: Value| json!({"telemetry": {"machine": machine}});
+        let at = "2026-12-24T00:00:00.000Z";
+        let mac = of(json!({"board_product": null, "model": "Mac14,2"}));
+        let first = computer_facts(&mac, None, at).unwrap();
+        assert_eq!(first["model"], "Mac14,2");
+        assert_eq!(computer_facts(&mac, Some(&first), "later"), None);
+        // Asleep, or without a word on what it is: what is kept stays.
+        for silent in [json!({"telemetry": null}), of(json!({"model": ""}))] {
+            assert_eq!(computer_facts(&silent, Some(&first), at), None);
+        }
+        let desktop = of(json!({"board_product": "A BOARD", "model": "To be filled"}));
+        assert_eq!(
+            computer_facts(&desktop, Some(&first), at).unwrap()["model"],
+            "A BOARD"
+        );
+    }
 }

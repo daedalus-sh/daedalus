@@ -79,7 +79,7 @@ fn not_ok(reason: &str) -> J {
 }
 
 /// A write's actor: this very request's grant.
-fn actor() -> Result<String, OpError> {
+pub(super) fn actor() -> Result<String, OpError> {
     super::machine_writes::GRANT
         .try_with(|g| g.actor.clone())
         .ok()

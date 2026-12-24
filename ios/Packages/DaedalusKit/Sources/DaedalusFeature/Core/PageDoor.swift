@@ -167,7 +167,7 @@ nonisolated enum PageDoor {
 
     // MARK: Addresses
 
-    /// The four routes the box draws pictures on, and nothing else under /api.
+    /// The five routes the box draws pictures on, and nothing else under /api.
     static func pictureRoute(_ url: URL) -> String? {
         guard url.scheme == pictureScheme, url.host() == host,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -177,7 +177,7 @@ nonisolated enum PageDoor {
         let words = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         switch (words.first, words.count) {
         case ("profile-picture", 1): break
-        case ("app-icon", 2), ("deploy-shot", 2), ("shot-run", 3):
+        case ("app-icon", 2), ("deploy-shot", 2), ("part-picture", 2), ("shot-run", 3):
             guard words.dropFirst().allSatisfy(isWord) else { return nil }
         default: return nil
         }
