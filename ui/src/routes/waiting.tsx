@@ -10,7 +10,7 @@ import { useModules } from '../components/tab-status'
 import { EMPTY } from '../components/tokens'
 import { Section } from '../components/viz'
 import type { Ending } from '../host/controller/generated'
-import { dayOf, ownerTo, WAITS } from '../lib/home'
+import { dayOf, ownerTo, plainNames, WAITS } from '../lib/home'
 import { allPages } from '../lib/places'
 import { fetchDates } from '../server/runs'
 
@@ -86,8 +86,8 @@ function Renews({ dates }: { dates: readonly Ending[] }) {
                   : ownerTo(e.owner, modules)
             }
             face={<Face owner={e.owner} icon={ICON[e.kind]} />}
-            name={e.name}
-            what={e.note === null ? KIND[e.kind] : `. `}
+            name={plainNames(e.name)}
+            what={e.note === null ? KIND[e.kind] : `${KIND[e.kind]}, ${e.note}`}
             value={e.endsAt === null ? 'No date' : dayOf(e.endsAt, now)}
           />
         ))}

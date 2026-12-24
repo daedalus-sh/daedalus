@@ -100,11 +100,7 @@ function WaitingPart() {
     <Section
       title="Waiting for you"
       place="home#Waiting for you"
-      aside={
-        <AllLink to={{ to: '/waiting' }}>
-          {things.length > 0 ? `All ${String(things.length)}` : 'Show all'}
-        </AllLink>
-      }
+      aside={<AllLink to={{ to: '/waiting' }}>Show all</AllLink>}
     >
       {value === null ? (
         <NoRows failed={failed} />

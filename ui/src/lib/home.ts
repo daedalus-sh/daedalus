@@ -122,7 +122,9 @@ export function whatOf(e: Happened): string {
   const to = e.about.length === 1 ? e.about[0]?.to : null
   switch (`${e.kind} ${e.went}`) {
     case 'update done':
-      return to != null && VERSION.test(to) ? `Updated to ${to.split('@')[0] ?? to}` : 'Updated'
+      return to != null && VERSION.test(to)
+        ? `Updated to ${/\d+(\.\d+)+/.exec(to)?.[0] ?? to}`
+        : 'Updated'
     case 'update failed':
       return 'The update failed'
     case 'update going':
@@ -297,3 +299,15 @@ export const UNREAD: Record<Verdict['home']['unread'][number], string> = {
   computers: 'the computers',
   changes: 'what is changing now',
 }
+
+/** Who asked, as a person would say it: a key's name is not one. */
+export const whoSaid = (name: string): string =>
+  /^claude-code\b/.test(name)
+    ? 'Claude Code'
+    : /^(gateway|claude|mcp:.*)$/.test(name)
+      ? 'Claude'
+      : name
+
+/** The names on a certificate without the ones another of them holds: `*.home.me` is `home.me`. */
+export const plainNames = (names: string): string =>
+  [...new Set(names.split(', ').map((n) => n.replace(/^\*\./, '')))].join(', ')

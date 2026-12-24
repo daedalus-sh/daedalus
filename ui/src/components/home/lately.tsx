@@ -5,9 +5,10 @@ import {
   Monitor,
   RotateCw,
   SlidersHorizontal,
+  Smartphone,
 } from 'lucide-react'
 import type { Happened, HappenedKind } from '../../host/controller/generated'
-import { happenedTo, lineOf, serviceNamed } from '../../lib/home'
+import { happenedTo, lineOf, serviceNamed, whoSaid } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { useModules } from '../tab-status'
 import { Dot } from '../viz'
@@ -21,6 +22,9 @@ const ICON: Record<HappenedKind, LucideIcon> = {
   restart: RotateCw,
   computer: Monitor,
 }
+
+const iconOf = (e: Happened, name: string): LucideIcon =>
+  e.kind === 'computer' && /iphone|ipad|phone/i.test(name) ? Smartphone : ICON[e.kind]
 
 /** What happened, the newest first. `full` also says all it was about, why it failed and who asked. */
 export function LatelyRows({
@@ -42,7 +46,7 @@ export function LatelyRows({
           <Row
             key={`${e.kind} ${String(e.at)} ${e.id ?? ''} ${name}`}
             to={happenedTo(e, modules)}
-            face={<Face owner={e.about[0]?.owner ?? null} icon={ICON[e.kind]} />}
+            face={<Face owner={e.about[0]?.owner ?? null} icon={iconOf(e, name)} />}
             name={name}
             what={
               e.went === 'failed' ? (
@@ -70,6 +74,6 @@ function rest(e: Happened, modules: readonly ModuleManifest[]): string {
           .map((a) => `${serviceNamed(a, modules)}${a.to === null ? '' : ` ${a.to}`}`)
           .join(', ')
       : ''
-  const who = e.who === null ? '' : `Asked by ${e.who.name}`
+  const who = e.who === null ? '' : `Asked by ${whoSaid(e.who.name)}`
   return [e.why ?? '', many, who].filter(Boolean).join('. ')
 }
