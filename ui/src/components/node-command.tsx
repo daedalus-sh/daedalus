@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { Command } from '../host/controller/generated'
 import { sendNodeCommandFn } from '../server/nodes'
+import { type Asked, AskFirst } from './settings/ask-first'
 import { Button } from './ui/button'
 import { useAction } from './use-action'
 
@@ -15,6 +17,7 @@ export function NodeCommandButton({
   doing,
   done,
   note,
+  ask,
   className,
 }: {
   id: string
@@ -26,9 +29,12 @@ export function NodeCommandButton({
   done: string
   /** What the instruction does, shown until it is sent. */
   note?: string
+  /** Asked first, when what it ends does not come back. */
+  ask?: Omit<Asked, 'go'>
   className?: string
 }) {
   const { run, busy, error, notice } = useAction()
+  const [asked, setAsked] = useState<Asked | null>(null)
   const said = error ?? notice
   const send = () => {
     run(() => sendNodeCommandFn({ data: { id, command } }), {
@@ -38,11 +44,19 @@ export function NodeCommandButton({
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" className={className} disabled={busy} onClick={send}>
+      <Button
+        size="sm"
+        variant="outline"
+        className={className}
+        disabled={busy}
+        onClick={() => (ask === undefined ? send() : setAsked({ ...ask, go: send }))}
+      >
         {busy ? doing : label}
       </Button>
+      <AskFirst asked={asked} onClose={() => setAsked(null)} />
       {said !== null ? (
         <span
+          role={error !== null ? 'alert' : 'status'}
           className={
             error !== null ? 'text-note text-danger-ink' : 'text-note text-muted-foreground'
           }

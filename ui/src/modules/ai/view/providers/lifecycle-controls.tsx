@@ -118,13 +118,18 @@ function AlwaysOn({ m }: { m: ProviderMachine }) {
       <Toggle
         checked={on}
         label="Start on its own"
-        hint={error ?? (m.os === 'windows' ? 'When someone signs in' : 'When the computer starts')}
+        hint={m.os === 'windows' ? 'When someone signs in' : 'When the computer starts'}
         disabled={busy}
         onChange={(v) => {
           show(v)
           run(() => setProviderAlwaysOnFn({ data: { machine: m.machine, on: v } }))
         }}
       />
+      {error !== null && (
+        <span role="alert" className="block text-note text-danger-ink">
+          {error}
+        </span>
+      )}
     </span>
   )
 }
@@ -167,7 +172,11 @@ function InstallControl({ m }: { m: ProviderMachine }) {
         </p>
       )}
       {installed && behind > 0 && <Notes installed={m.version} />}
-      {error !== null && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{error}</p>}
+      {error !== null && (
+        <p role="alert" className={cn(RESTART_STATE, 'text-danger-ink')}>
+          {error}
+        </p>
+      )}
       {offer &&
         (armed ? (
           <ArmedConfirm

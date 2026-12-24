@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { ProviderReport } from '../../host/controller/generated'
 import { withStats } from '../../lib/agent/roster'
 import { DASH, num, pct } from '../../lib/format'
@@ -8,6 +8,7 @@ import { Ago, Until } from '../ago'
 import { later } from '../later'
 import { NodeCommandButton } from '../node-command'
 import { OutIcon } from '../out-icon'
+import { type Asked, AskFirst } from '../settings/ask-first'
 import { deviceTo } from '../shell/open'
 import { CLAUDE, plain } from '../this-computer/words'
 import { Button } from '../ui/button'
@@ -18,6 +19,13 @@ import { Code, Details, type LineRow, Lines, Nothing, Wrong } from './kit'
 import { State } from './overview'
 import { dotOf } from './runs'
 import type { View } from './view'
+
+const RESTARTS = {
+  title: 'Restart Claude?',
+  detail:
+    'Its open sessions end, with anything they are doing. The conversations are kept on that computer.',
+  yes: 'Restart',
+}
 
 const RosterBoard = later(() => import('../claude/roster/board'), 'RosterBoard')
 
@@ -58,6 +66,7 @@ function Claude({ v }: { v: View }) {
   const stale =
     c?.cli_version != null && c.server_version != null && c.cli_version !== c.server_version
   const login = r?.credentials ?? null
+  const [asking, setAsking] = useState<Asked | null>(null)
   const rows: LineRow[] = [
     ...(c === null
       ? []
@@ -204,6 +213,7 @@ function Claude({ v }: { v: View }) {
                     doing="Asking it"
                     done="Claude is restarting there."
                     note="Restarting ends its sessions."
+                    ask={RESTARTS}
                   />
                 </>
               ) : (
@@ -220,7 +230,9 @@ function Claude({ v }: { v: View }) {
                     size="sm"
                     variant="outline"
                     disabled={here.busy}
-                    onClick={() => here.ask({ do: 'restart_claude' })}
+                    onClick={() =>
+                      setAsking({ ...RESTARTS, go: () => here.ask({ do: 'restart_claude' }) })
+                    }
                   >
                     Restart
                   </Button>
@@ -234,6 +246,7 @@ function Claude({ v }: { v: View }) {
                   <span className="text-ui text-muted-foreground">
                     {asked ?? 'Restarting ends its sessions.'}
                   </span>
+                  <AskFirst asked={asking} onClose={() => setAsking(null)} />
                 </>
               )}
             </div>

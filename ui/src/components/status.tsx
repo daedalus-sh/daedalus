@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../lib/redact'
 import type { Result } from '../lib/result'
+import { useFocusBack } from './focus-back'
 
 // Polling a host-side status file, without being lied to by it.
 //
@@ -60,6 +61,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
   latest.current = opts
 
   const running = submitting || claim !== null || status.state === 'running'
+  const keepFocus = useFocusBack(running)
 
   useEffect(() => {
     if (!running) return
@@ -100,7 +102,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
             ...s,
             id: claim.id,
             state: 'failed',
-            error: 'the host started this run but it never reported: the unit journal says why.',
+            error: 'It started, but never said how it went. The logs say why.',
           } as S
           setClaim(null)
           setSubmitting(false)
@@ -121,6 +123,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
     running,
     refusal,
     start: (submit) => {
+      keepFocus()
       setSubmitting(true)
       setRefusal(null)
       void submit()

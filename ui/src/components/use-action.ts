@@ -1,9 +1,10 @@
 import { type NavigateOptions, useRouter } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useState, useTransition } from 'react'
 import { client } from '../lib/client'
 import { isRecord } from '../lib/is-record'
 import { goFresh } from '../lib/known'
 import { errorText } from '../lib/redact'
+import { useFocusBack } from './focus-back'
 
 // The one life of a button that asks the server for something: clear the
 // last error and notice, run the call, then either show what went wrong or
@@ -47,22 +48,14 @@ export function useAction() {
   const [notice, setNotice] = useState<string | null>(null)
   const [what, setWhat] = useState<string | null>(null)
 
-  // A button that waits cannot hold the focus: once it is over, the one that was pressed has it again.
-  const from = useRef<Element | null>(null)
-  useEffect(() => {
-    if (busy || from.current === null) return
-    const pressed = from.current
-    from.current = null
-    if (document.activeElement === document.body && pressed instanceof HTMLElement)
-      pressed.focus({ preventScroll: true })
-  }, [busy])
+  const keepFocus = useFocusBack(busy)
 
   const run = useCallback(
     <T>(fn: () => Promise<T>, opts: ActionOptions<T> = {}) => {
       setError(null)
       setNotice(null)
       setWhat(opts.what ?? null)
-      from.current = document.activeElement
+      keepFocus()
       start(async () => {
         try {
           const out = await fn()
@@ -88,7 +81,7 @@ export function useAction() {
         }
       })
     },
-    [router],
+    [router, keepFocus],
   )
   const clear = useCallback(() => {
     setError(null)

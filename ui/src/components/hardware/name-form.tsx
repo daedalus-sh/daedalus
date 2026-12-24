@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { factsError, factsText, readFacts } from '../../lib/hardware/facts-text'
 import { namedBy } from '../../lib/hardware/parts'
 import type { Piece } from '../../lib/hardware/piece'
@@ -27,19 +27,22 @@ export function NameForm({
   const [facts, setFacts] = useState(of === null ? '' : factsText(of.detail, of.specs))
   const { run, busy, error } = useAction()
   const field = useId()
+  // Made already, when only what came after it was refused: a second press must not make another.
+  const made = useRef<string | null>(null)
   const read = readFacts(facts)
   const wrong = factsError(read)
   const save = () =>
     run(async () => {
       const { id } = await savePartFn({
         data: {
-          id: of?.id ?? null,
+          id: made.current ?? of?.id ?? null,
           kind: p.kind,
           name: name.replace(/\s+/g, ' ').trim(),
           ...read,
           match: fresh ? [] : (of?.match ?? namedBy(p.said)),
         },
       })
+      made.current = id
       await onSaved(id)
     })
   return (

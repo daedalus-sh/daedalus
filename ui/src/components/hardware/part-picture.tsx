@@ -1,6 +1,6 @@
 import { ImagePlus, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 import { Popover } from 'radix-ui'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { namedBy, type Parts } from '../../lib/hardware/parts'
 import { canBeTold, type Piece } from '../../lib/hardware/piece'
@@ -88,6 +88,14 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
   const [form, setForm] = useState<'this' | 'new' | null>(null)
   const [asked, setAsked] = useState<Asked | null>(null)
   const opens = useRef(false)
+  // What was pressed is gone with the menu, so the picture has the focus once it is over.
+  const picture = useRef<HTMLButtonElement>(null)
+  const worked = useRef(false)
+  useEffect(() => {
+    if (worked.current && !busy && document.activeElement === document.body)
+      picture.current?.focus({ preventScroll: true })
+    worked.current = busy
+  }, [busy])
   const write = (of: 'this' | 'new') => {
     opens.current = true
     setForm(of)
@@ -101,10 +109,16 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
       </span>
     )
   const can = asks(p, parts)
-  /** Then every place that shows it is told. */
+  /** Then every place that shows it is told; also when half of it was refused, or a second press
+   * would make the part twice. */
   const change = (fn: () => Promise<unknown>) =>
     run(async () => {
-      await fn()
+      try {
+        await fn()
+      } catch (e) {
+        await readPartsAgain().catch(() => undefined)
+        throw e
+      }
       await readPartsAgain()
     })
   const onFile = (f: File | undefined) => {
@@ -132,6 +146,7 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
         <Popover.Anchor asChild>
           <DropdownMenuTrigger asChild>
             <button
+              ref={picture}
               type="button"
               disabled={busy}
               aria-busy={busy}
@@ -143,6 +158,13 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
               )}
             >
               <PartImage p={p} {...(busy ? { className: 'opacity-50' } : {})} />
+              {busy && (
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className="rounded-full bg-popover px-2.5 py-1 text-foreground text-note shadow-float">
+                    Saving
+                  </span>
+                </span>
+              )}
               <span
                 aria-hidden="true"
                 className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-popover text-foreground opacity-0 shadow-float transition-opacity duration-[120ms] group-hover/part:opacity-100 group-focus-visible/part:opacity-100 group-aria-expanded/part:opacity-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:text-faint [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none"
@@ -241,6 +263,7 @@ export function PartPicture({ p, className }: { p: Piece; className?: string }) 
           align="start"
           sideOffset={6}
           collisionPadding={12}
+          onCloseAutoFocus={() => picture.current?.focus({ preventScroll: true })}
           aria-label={form === 'new' ? `Another ${p.title.toLowerCase()}` : can.name}
           className={cn(
             'z-[80] w-80 max-w-[calc(100vw-1.5rem)] rounded-xl bg-popover p-4 text-foreground shadow-float',

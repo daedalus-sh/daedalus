@@ -362,7 +362,7 @@ function SavedInner({ field, value, validate, hint, ...rest }: SavedProps) {
       aria-invalid={error !== null}
       hint={
         error !== null ? (
-          <span role="alert" className="text-danger-ink">
+          <span role="alert" className="block text-danger-ink first-letter:uppercase">
             {error}
           </span>
         ) : saving ? (

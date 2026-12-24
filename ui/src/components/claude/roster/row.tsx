@@ -18,7 +18,7 @@ import { MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Chip } from '../../viz'
 import { working } from '../verdicts'
-import { STATE_LABEL, STATE_TONE } from './tones'
+import { DOING, STATE_LABEL, STATE_TONE } from './tones'
 
 /* The verb at the right edge OF the row, not under it: a button on a line of
    its own makes every row taller and a long list a ragged column. The rest of
@@ -205,7 +205,10 @@ export function RosterRow({
 
       {mine && outcome !== null && (
         <div className="col-span-full">
-          <RowOutcome outcome={outcome} />
+          <RowOutcome
+            outcome={outcome}
+            doing={control.kind === 'none' ? null : DOING[control.kind]}
+          />
         </div>
       )}
 
@@ -347,9 +350,9 @@ function RowMetaLine({ row, all }: { row: RosterEntry; all: boolean }) {
 }
 
 /** What the agent last said about THIS row's verb. */
-function RowOutcome({ outcome }: { outcome: ActionOutcome }) {
+function RowOutcome({ outcome, doing }: { outcome: ActionOutcome; doing: string | null }) {
   if (outcome.state === 'running')
-    return <p className={CTRL_STATE}>{outcome.detail || 'Asking for it'}</p>
+    return <p className={CTRL_STATE}>{outcome.detail || (doing ?? 'Working on it')}</p>
   if (outcome.state === 'done') {
     return (
       <p className={cn(CTRL_STATE, 'text-foreground')}>
