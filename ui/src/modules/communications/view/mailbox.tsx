@@ -54,6 +54,9 @@ const column = (day: string, value: number, unit: string): Column => ({
   display: `${num(value)} ${unit}`,
 })
 
+/** A day of these thirty: its year goes without saying. */
+const dayOf = (day: string) => dated(day).replace(/ \d{4}$/, '')
+
 function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
   const [from, to] = [m.days[0]?.day, m.days.at(-1)?.day]
   const received = m.days.reduce((n, d) => n + d.received, 0)
@@ -101,7 +104,7 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
                         <>
                           {num(busiest.received)}{' '}
                           <span className="whitespace-nowrap text-muted-foreground text-ui">
-                            {dated(busiest.day)}
+                            {dayOf(busiest.day)}
                           </span>
                         </>
                       ),
@@ -119,8 +122,8 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
             <Columns points={m.days.map((d) => column(d.day, d.sent, 'sent'))} height={36} />
           </div>
           <p className={AXIS}>
-            <span>{from === undefined ? '' : dated(from)}</span>
-            <span>{to === undefined ? '' : dated(to)}</span>
+            <span>{from === undefined ? '' : dayOf(from)}</span>
+            <span>{to === undefined ? '' : dayOf(to)}</span>
           </p>
         </>
       )}

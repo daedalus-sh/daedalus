@@ -87,9 +87,7 @@ function DeviceRow({ d }: { d: T3Device }) {
       </span>
       <span className="flex">
         {d.fullAccess ? (
-          <Chip tone="warn" title="This session may open a terminal on the server.">
-            Full access
-          </Chip>
+          <Chip title="This session may open a terminal on the server.">Full access</Chip>
         ) : (
           <span className={CELL_QUIET}>No terminal</span>
         )}

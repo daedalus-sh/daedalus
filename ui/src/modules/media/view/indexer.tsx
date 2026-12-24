@@ -126,7 +126,7 @@ const IDX_GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1.6fr)_4rem_6rem_4rem]',
   '@max-[52rem]/table:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_4rem_4rem]',
-  '@max-[38rem]/table:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]',
+  '@max-[38rem]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]',
 )
 const WIDE = '@max-[52rem]/table:hidden'
 const MID = '@max-[38rem]/table:hidden'

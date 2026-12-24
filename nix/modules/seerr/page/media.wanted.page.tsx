@@ -47,7 +47,7 @@ function RequestStatus({
 }) {
   if (tone === 'ok' || tone === 'muted')
     return <span className={CELL_QUIET}>{sayStatus(status)}</span>
-  if (tone === 'info') return <span className="text-note text-foreground">{sayStatus(status)}</span>
+  if (tone === 'info') return <span className="text-foreground text-ui">{sayStatus(status)}</span>
   return (
     <span>
       <Chip tone={tone}>{sayStatus(status)}</Chip>
@@ -143,7 +143,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
           </p>
         </Board>
 
-        <Board title="Who asks" span={6}>
+        <Board title="Who asks" span={6} aside="Requests">
           {d.people.length === 0 ? (
             <p className={EMPTY}>Nobody yet.</p>
           ) : (
@@ -154,7 +154,7 @@ export function SeerrPage({ d }: { d: Data['seerr'] }) {
                   name={p.name}
                   value={p.requests}
                   max={maxRequests}
-                  meta={<span>{p.requests === 1 ? 'request' : 'requests'}</span>}
+                  meta={null}
                 />
               ))}
             </ul>
