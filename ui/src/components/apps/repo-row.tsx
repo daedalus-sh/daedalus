@@ -1,5 +1,6 @@
 import { ChevronRightIcon, GitBranchIcon } from 'lucide-react'
 import type { Repo } from '../../lib/apps/replies'
+import { daysAgo } from '../../lib/format'
 import { AppIcon } from '../controls'
 import { Face } from '../home/rows'
 import { Chip } from '../viz'
@@ -34,7 +35,6 @@ export function RepoCells({ repo, taken }: { repo: Repo; taken: boolean }) {
 
 function when(iso: string): string {
   const days = Math.round((Date.now() - new Date(iso).getTime()) / 86_400_000)
-  if (days < 1) return 'Changed today'
-  if (days < 30) return `Changed ${String(days)}d ago`
+  if (days < 30) return `Changed ${daysAgo(days)}`
   return `Changed ${new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
 }

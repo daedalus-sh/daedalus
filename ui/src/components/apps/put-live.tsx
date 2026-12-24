@@ -26,7 +26,7 @@ type Deploy = Extract<AppTabData, { kind: 'deployments' }>['deployments'][number
 const GRID = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1fr)_7.5rem_7rem_4rem_6rem_9.5rem]',
-  '@max-[60rem]/table:grid-cols-[minmax(0,1fr)_7.5rem_6rem_9.5rem]',
+  '@max-[60rem]/table:gap-x-4 @max-[60rem]/table:grid-cols-[minmax(0,1fr)_5.5rem_5rem_7.5rem]',
   '@max-[40rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
 const WIDE = '@max-[60rem]/table:hidden'

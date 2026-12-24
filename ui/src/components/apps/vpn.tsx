@@ -45,7 +45,7 @@ export function Vpn({
         <Stat label="Address" value={data.ip ?? DASH} sub="What the internet sees" />
         <Stat
           label="Forwarded port"
-          value={data.forwardedPort === null ? DASH : String(data.forwardedPort)}
+          value={data.forwardedPort === null ? 'None' : String(data.forwardedPort)}
           // Only a port-forwarding instance (ProtonVPN's) gets one; gluetun
           // publishes no series at all otherwise.
           sub={data.forwardedPort === null ? 'Not asked for' : 'The internet reaches the app here'}

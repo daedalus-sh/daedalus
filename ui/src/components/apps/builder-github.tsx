@@ -6,6 +6,7 @@ import { DASH, num } from '../../lib/format'
 import { appRepo } from '../../lib/site'
 import { useSite } from '../../lib/site-context'
 import { Ago } from '../ago'
+import { EMPTY } from '../tokens'
 import { Dot, Facts, Section } from '../viz'
 import type { Builder } from './builder'
 import { BuildStateChip } from './builds'
@@ -78,8 +79,7 @@ export function GithubSection({ g }: { g: Github }) {
 }
 
 export function Deliveries({ g }: { g: Github }) {
-  if (g.deliveries.length === 0)
-    return <p className="m-0 text-muted-foreground text-ui">Nothing this week.</p>
+  if (g.deliveries.length === 0) return <p className={EMPTY}>Nothing this week.</p>
   return (
     <ul className="m-0 list-none p-0" aria-label="What GitHub told us">
       {g.deliveries.map((x) => (
@@ -104,8 +104,7 @@ export function Deliveries({ g }: { g: Github }) {
 
 export function Reported({ g }: { g: Github }) {
   const site = useSite()
-  if (g.reported.length === 0)
-    return <p className="m-0 text-muted-foreground text-ui">No build was reported yet.</p>
+  if (g.reported.length === 0) return <p className={EMPTY}>No build was reported yet.</p>
   return (
     <ul className="m-0 list-none p-0" aria-label="What we told GitHub">
       {g.reported.map((b) => {

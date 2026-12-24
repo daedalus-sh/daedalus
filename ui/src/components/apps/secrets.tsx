@@ -8,7 +8,7 @@ import { cn } from '../../lib/cn'
 // imports would be erased and safe.
 import { ENV_GROUP_ORDER, type EnvGroup, type EnvOrigin, GROUP_LABELS } from '../../lib/env-groups'
 import { revealEnvVar } from '../../server/registry'
-import { When } from '../ago'
+import { Ago } from '../ago'
 import { CELL_SUB, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW, TableGroup } from '../table'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
@@ -84,7 +84,7 @@ export function Secrets({
         aside={
           env.takenAt ? (
             <span>
-              Read from the app <When at={env.takenAt} />
+              Read from the app <Ago at={env.takenAt} />
             </span>
           ) : null
         }
@@ -101,7 +101,12 @@ export function Secrets({
             <EnvGroupRows
               key={g}
               title={GROUP_LABELS[g].title}
-              note={`${String(vars.length)}${GROUP_LABELS[g].hint ? ` · ${GROUP_LABELS[g].hint}` : ''}`}
+              note={
+                <>
+                  <span className="mr-2.5 tabular-nums">{vars.length}</span>
+                  {GROUP_LABELS[g].hint}
+                </>
+              }
               vars={vars}
               app={app}
             />
@@ -163,7 +168,7 @@ function EnvGroupRows({
   app,
 }: {
   title: string
-  note: string
+  note: ReactNode
   vars: EnvRowData[]
   app: string
 }) {
@@ -296,7 +301,7 @@ function EnvRow({ app, v, origin = false }: { app: string; v: EnvRowData; origin
             '@max-[44rem]/table:col-start-2 @max-[44rem]/table:row-start-1',
           )}
         >
-          {v.origin}
+          {v.origin === 'registry' ? 'Variable' : 'Secret'}
         </span>
       )}
     </li>

@@ -34,6 +34,7 @@ export function Settings({
         <div>
           <TextRow
             name="What it is"
+            wide
             help="One line, under its name"
             value={app.description}
             disabled={readOnly}

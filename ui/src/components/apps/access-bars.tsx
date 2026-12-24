@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import { num } from '../../lib/format'
 import { type Tone, toneStyle } from '../../lib/tone'
+import { TableMore } from '../table'
 import { EMPTY } from '../tokens'
-import { Button } from '../ui/button'
 
 /** A ranked list with a proportion bar. The ranking is the information. */
 export function Bars({
@@ -22,11 +22,11 @@ export function Bars({
   // bar is to compare the rows to each other.
   const top = Math.max(...rows.map((r) => r.count), 1)
   return (
-    <div className="flex flex-col gap-2" style={toneStyle(tone)}>
+    <ul className="m-0 flex list-none flex-col gap-2 p-0" style={toneStyle(tone)}>
       {(all ? rows : rows.slice(0, FIRST)).map((r) => (
         // The label column can shrink to nothing before the bar or the count
         // do — a truncated user-agent is readable, a 3px bar is not.
-        <div
+        <li
           key={r.key}
           className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] items-center gap-3 text-ui max-[34rem]:grid-cols-[minmax(0,1fr)_3.5rem_5rem]"
         >
@@ -42,27 +42,22 @@ export function Bars({
           <span className="text-right text-ui tabular-nums whitespace-nowrap text-subdued">
             {num(r.count)}
             {total > 0 && (
-              <small className="ml-1.5 text-muted-foreground">
+              <small className="ml-1.5 inline-block w-8 text-note text-muted-foreground">
                 {((r.count / total) * 100).toFixed(0)}%
               </small>
             )}
           </span>
-        </div>
+        </li>
       ))}
       {rows.length > FIRST && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5 w-fit"
-          onClick={() => {
-            setAll(!all)
-          }}
-        >
-          {all ? 'Show fewer' : `Show all ${String(rows.length)}`}
-        </Button>
+        <TableMore
+          open={all}
+          onToggle={() => setAll(!all)}
+          more={`Show all ${String(rows.length)}`}
+          less="Show fewer"
+        />
       )}
-    </div>
+    </ul>
   )
 }
 
