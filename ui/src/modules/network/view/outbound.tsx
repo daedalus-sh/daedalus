@@ -197,7 +197,10 @@ function Exit({ t }: { t: Tunnel }) {
             },
             { k: 'Seen from outside as', v: t.exit.ip ?? 'Not known' },
             { k: 'Company', v: t.exit.org ?? 'Not known' },
-            { k: 'Time zone', v: t.exit.timezone ?? 'Not known' },
+            {
+              k: 'Time zone',
+              v: t.exit.timezone?.split('/').pop()?.replace(/_/g, ' ') ?? 'Not known',
+            },
             {
               k: 'VPN from',
               v: (
