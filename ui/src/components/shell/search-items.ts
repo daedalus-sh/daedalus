@@ -137,11 +137,14 @@ function met(text: string, q: string): number {
   return /[^\p{L}\p{N}]/u.test(text.charAt(at - 1)) ? 3 : 1.5
 }
 
-/** Its letters in order, for an abbreviation. */
-function inOrder(text: string, q: string): boolean {
-  let i = 0
-  for (const c of text) if (c === q.charAt(i)) i++
-  return i === q.length
+/** An abbreviation: made of the starts of the text's words, in order. Letters merely found on the way are not one. */
+function shortFor(words: readonly string[], q: string): boolean {
+  if (q === '') return true
+  return words.some((word, i) => {
+    for (let n = 1; n <= q.length && word.startsWith(q.slice(0, n)); n++)
+      if (shortFor(words.slice(i + 1), q.slice(n))) return true
+    return false
+  })
 }
 
 /** Every item that answers all the words, best first. */
@@ -151,6 +154,7 @@ export function find(items: readonly Found[], query: string): Found[] {
   const scored: { item: Found; s: number }[] = []
   for (const item of items) {
     const label = item.label.toLowerCase()
+    const starts = label.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
     const sub = item.sub?.toLowerCase() ?? ''
     const more = item.words.toLowerCase()
     let s = item.sub === undefined ? 0.4 : 0
@@ -159,7 +163,7 @@ export function find(items: readonly Found[], query: string): Found[] {
         met(label, w),
         met(sub, w) * 0.95,
         met(more, w) * 0.5,
-        w.length > 1 && inOrder(label, w) ? 0.3 : 0,
+        w.length > 1 && shortFor(starts, w) ? 0.3 : 0,
       )
       s += best
       return best > 0

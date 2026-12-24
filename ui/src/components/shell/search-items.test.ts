@@ -9,7 +9,11 @@ const items = searchItems(
   {
     apps: ['demo', 'dns-tool'],
     nodes: [],
-    logs: [{ container: 'demo-worker' }, { unit: 'nightly.service' }],
+    logs: [
+      { container: 'demo-worker' },
+      { unit: 'nightly.service' },
+      { unit: 'gluetun-argus-uplink.service' },
+    ],
   },
   '/out',
 )
@@ -38,6 +42,12 @@ describe('Search', () => {
     expect(names('demo').at(-1)).toBe('demo-worker')
     expect(names('server')[0]).toBe('Server')
     expect(names('demo logs')[0]).toBe('demo › Logs')
+  })
+
+  it('takes the starts of words as an abbreviation, not any letters in order', () => {
+    expect(names('dewo')).toContain('demo-worker')
+    expect(names('gau')).toContain('gluetun-argus-uplink.service')
+    expect(names('league')).not.toContain('gluetun-argus-uplink.service')
   })
 
   it('answers to everyday words', () => {
