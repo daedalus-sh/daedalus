@@ -54,14 +54,21 @@ export function versionsOf(d: UpdatesData, containers: readonly string[]): Updat
 const rank = (name: string, containers: readonly string[]): number =>
   name.length + (containers.includes(name) ? 0 : 100) + (/netns|status/.test(name) ? 200 : 0)
 
-export const owned = (e: Happened, owner: Owner, containers: readonly string[] | null) =>
-  e.about.some(
+/** What of it is about this one: of an update of five, its own. Null when nothing is. */
+export function ownPart(
+  e: Happened,
+  owner: Owner,
+  containers: readonly string[] | null,
+): Happened | null {
+  const about = e.about.filter(
     (a) =>
       (a.owner?.kind === owner.kind &&
         a.owner.id === owner.id &&
         (containers === null || containers.some((c) => a.name.includes(c)))) ||
       containers?.includes(a.name),
   )
+  return about.length === 0 ? null : { ...e, about }
+}
 
 /** What happened to it: updates, restarts, settings. */
 export function Past({
@@ -74,7 +81,7 @@ export function Past({
 }) {
   const { value, failed } = useLong()
   const now = useNow(false) ?? Date.now()
-  const mine = value?.events.filter((e) => owned(e, owner, containers))
+  const mine = value?.events.flatMap((e) => ownPart(e, owner, containers) ?? [])
   return (
     <Section title="What happened">
       {mine === undefined ? (

@@ -289,11 +289,18 @@ function PartRow({ r }: { r: Run }) {
   const inner = (
     <>
       <Dot state={dot} />
-      <span className="min-w-0 flex-1 truncate font-mono text-ui">
-        {r.container ?? r.id.replace(/\.(service|timer)$/, '')}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-ui">
+          {r.container ?? r.id.replace(/\.(service|timer)$/, '')}
+        </span>
+        {r.says !== '' && r.container === null && (
+          <span className="block truncate text-muted-foreground text-note" title={r.says}>
+            {plain(r.says)}
+          </span>
+        )}
       </span>
       <span className="flex-none text-muted-foreground text-ui">
-        {r.says === '' || r.container !== null ? word : plain(r.says)}
+        {word}
         {at !== null && (
           <span className="max-rail:hidden">
             {r.state === 'running' ? ', started ' : ', '}
@@ -303,7 +310,7 @@ function PartRow({ r }: { r: Run }) {
       </span>
     </>
   )
-  const ROW = 'flex min-h-11 items-center gap-3 text-foreground no-underline'
+  const ROW = 'flex min-h-11 items-center gap-3 py-1.5 text-foreground no-underline'
   return (
     <li className="border-border border-t first:border-t-0">
       {r.logs === null ? (

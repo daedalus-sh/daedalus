@@ -7,6 +7,7 @@ import { sayOf } from '../../lib/log-lines'
 import type { LogSource } from '../../lib/log-source'
 import { type ModuleWeb, webPublicAfter } from '../../lib/module-switch'
 import type { Service } from '../../lib/services'
+import { numberOf, plain } from '../../lib/updates'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { Ago } from '../ago'
 import { NoRows } from '../home/rows'
@@ -14,7 +15,7 @@ import { useLines } from '../log/read'
 import { useNow } from '../poll'
 import { serviceTo } from '../shell/open'
 import { Chip, Dot, type DotState } from '../viz'
-import { owned, useLong, versionsOf } from './changed'
+import { ownPart, useLong, versionsOf } from './changed'
 import { DETAIL_ROW, Detail, DetailRow, Details, Reading } from './detail'
 import { type Asked, useHealth } from './health'
 
@@ -80,7 +81,7 @@ function Changed({
   const { value, failed } = useLong()
   const now = useNow(false) ?? Date.now()
   const versions = updates === null ? [] : versionsOf(updates, containers).slice(0, 3)
-  const past = value?.events.filter((e) => owned(e, owner, s.runs ?? null)).slice(0, 2)
+  const past = value?.events.flatMap((e) => ownPart(e, owner, s.runs ?? null) ?? []).slice(0, 2)
   if (updates !== null && versions.length === 0 && past?.length === 0) return null
   const to = serviceTo(s.id, 'changed')
   return (
@@ -99,9 +100,11 @@ function Changed({
             activeProps={{}}
             className={`${DETAIL_ROW} text-foreground no-underline hover:underline`}
           >
-            <span className="flex min-w-0 items-center gap-2.5">
+            <span className="flex min-w-0 items-center gap-2.5 max-rail:flex-wrap max-rail:gap-y-0">
               <b className="truncate font-semibold tabular-nums">
-                {onBase ? `Built on ${base} ${r.tag}` : (r.running.version ?? r.tag ?? 'No number')}
+                {onBase
+                  ? `Built on ${base} ${numberOf(r.tag ?? '')}`
+                  : plain(r.running.version ?? r.tag ?? 'No number')}
               </b>
               {!onBase && (
                 <Chip className={versions.length > 1 ? 'max-rail:hidden' : undefined}>Running</Chip>
@@ -114,7 +117,7 @@ function Changed({
               {newer
                 ? next == null
                   ? 'A newer one is ready'
-                  : `${next} is ready`
+                  : `${plain(next)} is ready`
                 : r.verdict === 'current'
                   ? 'The newest'
                   : ''}

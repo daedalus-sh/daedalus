@@ -33,11 +33,11 @@ export function Setting({
 }) {
   return (
     <div className="border-border border-b py-2.5 last:border-b-0">
-      <div className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 max-rail:has-[input]:grid-cols-1">
+      <div className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 max-rail:has-[input]:grid-cols-1 max-rail:has-[[role=radiogroup]]:grid-cols-1">
         <div className="min-w-0">
           <h2 className="m-0 font-semibold text-body">{name}</h2>
           {help !== undefined && (
-            <p className="m-0 max-w-[34rem] text-muted-foreground text-ui">{help}</p>
+            <p className="m-0 max-w-[34rem] text-balance text-muted-foreground text-ui">{help}</p>
           )}
         </div>
         <div className="min-w-0">{children}</div>

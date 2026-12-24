@@ -81,7 +81,7 @@ export function Reading({
   children: ReactNode
 }) {
   return (
-    <span className="flex items-center justify-end gap-3 [&>svg]:w-30 [&>svg]:flex-none [&>svg]:self-center">
+    <span className="flex items-center justify-end gap-3 [&>svg]:w-30 @max-[24rem]/board:[&>svg]:w-20 [&>svg]:flex-none [&>svg]:self-center">
       <Spark values={line} tone="muted" width={120} height={20} />
       <span className={wide ? 'min-w-[8.5rem]' : 'min-w-[4rem]'}>{children}</span>
     </span>

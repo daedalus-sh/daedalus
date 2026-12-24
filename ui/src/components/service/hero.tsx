@@ -66,9 +66,11 @@ export function Hero({
           )}
           {state === null && <p className="mt-2 mb-0 h-6" />}
           {state != null && (
-            <p className="mt-2 mb-0 flex min-h-6 flex-wrap items-center gap-2 text-muted-foreground">
-              <Dot state={state.dot} />
-              {state.says}
+            <p className="mt-2 mb-0 flex min-h-6 items-baseline gap-2 text-muted-foreground">
+              <span className="flex-none -translate-y-px">
+                <Dot state={state.dot} />
+              </span>
+              <span className="flex min-w-0 flex-wrap gap-x-2">{state.says}</span>
             </p>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-2 has-[>span:only-child:empty]:hidden">
