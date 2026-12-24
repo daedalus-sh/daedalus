@@ -35,7 +35,9 @@ function sensor(label: string): string {
 }
 
 export function HostView({ d }: { d: Host }) {
-  const failed = d.failedUnitsList.length > 0 || (d.failedUnits ?? 0) > 0
+  // The count is of now and the names are up to ten minutes old: with none failed, none is named.
+  const names = d.failedUnits === 0 ? [] : d.failedUnitsList
+  const failed = names.length > 0 || (d.failedUnits ?? 0) > 0
   const day = useBroke().value?.machine ?? null
   const of = (v: readonly (number | null)[] | undefined) =>
     (v ?? []).filter((x): x is number => x !== null)
@@ -45,7 +47,7 @@ export function HostView({ d }: { d: Host }) {
         <RunsLine />
       </PageState>
       <div className="flex flex-col gap-11">
-        {(failed || d.containers.down.length > 0) && <Failed d={d} />}
+        {(failed || d.containers.down.length > 0) && <Failed d={d} names={names} />}
         <div className={TWO}>
           <Section title="Processor" aside={pct(d.cpuPct)}>
             <Level title="Busy, 6 hours" values={d.cpuSpark} hours={6} show={(v) => pct(v)} />
@@ -160,20 +162,24 @@ const load = (v: number | null, of: number | null) =>
   v === null ? DASH : `${num(v, 1)} of ${num(of)}`
 
 /** Only drawn while something failed: a fault opens the page. */
-function Failed({ d }: { d: Host }) {
+function Failed({ d, names }: { d: Host; names: Host['failedUnitsList'] }) {
   const who = useAddress()
   return (
     <Section title="Failed">
       <Rows label="Failed">
-        {d.failedUnitsList.map((u) => (
-          <Row
-            key={u.unit}
-            face={<Face owner={null} icon={CircleX} />}
-            name={called(u.unit.replace(/\.service$/, ''))}
-            what={u.description ?? u.unit}
-            value={<Chip tone="bad">{u.subState === 'failed' ? 'Failed' : u.subState}</Chip>}
-          />
-        ))}
+        {names.map((u) => {
+          const unit = u.unit.replace(/\.service$/, '')
+          const name = called(unit)
+          return (
+            <Row
+              key={u.unit}
+              face={<Face owner={null} icon={CircleX} />}
+              name={name}
+              what={name === unit ? (u.description ?? '') : unit}
+              value={<Chip tone="bad">{u.subState === 'failed' ? 'Failed' : u.subState}</Chip>}
+            />
+          )
+        })}
         {d.containers.down.map((c) => (
           <Row
             key={c}
@@ -184,7 +190,7 @@ function Failed({ d }: { d: Host }) {
           />
         ))}
       </Rows>
-      {d.failedUnitsList.length === 0 && (d.failedUnits ?? 0) > 0 && (
+      {names.length === 0 && (d.failedUnits ?? 0) > 0 && (
         <p className="m-0 text-muted-foreground text-ui">
           {`${num(d.failedUnits)} failed. The names follow within ten minutes.`}
         </p>

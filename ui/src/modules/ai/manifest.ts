@@ -34,7 +34,7 @@ export const manifest = {
     // are listed regardless.
     {
       id: 'consumers',
-      label: 'Consumers',
+      label: 'Who can ask',
       // The chat window: the one consumer on this box with a probe.
       probe: 'open-webui',
       boardSpans: [12, 12, 12],

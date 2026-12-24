@@ -38,7 +38,7 @@
       },
       {
         "id": "consumers",
-        "label": "Consumers",
+        "label": "Who can ask",
         "probe": "open-webui",
         "boardSpans": [
           12,
