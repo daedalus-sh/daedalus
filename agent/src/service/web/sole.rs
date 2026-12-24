@@ -62,13 +62,13 @@ pub(super) async fn bootstrap(
         value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();
     }
     let mut response = said(StatusCode::OK, &value);
-    if !by_reader
-        && device.is_none()
+    // "0": the logs are here, and the reader's key does not open them.
+    if device.is_none()
         && env::var_os("DAEDALUS_VIEWER_SOCKET").is_some_and(|s| Path::new(&s).is_absolute())
     {
         response
             .headers_mut()
-            .insert("x-log-viewer", header::HeaderValue::from_static("1"));
+            .insert("x-log-viewer", header::HeaderValue::from_static(if by_reader { "0" } else { "1" }));
     }
     Ok(response)
 }

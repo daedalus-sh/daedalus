@@ -47,7 +47,13 @@ export const LOG_REQUEST = {
 
 /** In a browser, and the server said at sign-in that it has the reader. */
 export const canReadLogs = (): boolean =>
-  client.signOut !== null && document.documentElement.hasAttribute('data-log-viewer')
+  client.signOut !== null && document.documentElement.dataset.logViewer === '1'
+
+/** Why the logs do not open: a key that may not read them, or a server that keeps none. */
+export const whyNoLogs = (): string =>
+  document.documentElement.dataset.logViewer === '0'
+    ? 'This key cannot read logs. Sign in to read them.'
+    : 'This server does not have a log to read.'
 
 /** Null where the log is not read: outside the browser, or a server without the reader. */
 export async function countLines(ask: LogAsk, signal?: AbortSignal): Promise<Counts | null> {

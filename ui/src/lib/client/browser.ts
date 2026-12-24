@@ -33,10 +33,7 @@ export const browser: Client = {
     const response = await fetch('/operations/bootstrap', { ...defaults, signal })
     const said = await answer(response, 64 * 1024)
     if (typeof document !== 'undefined')
-      document.documentElement.toggleAttribute(
-        'data-log-viewer',
-        response.headers.get('x-log-viewer') === '1',
-      )
+      document.documentElement.dataset.logViewer = response.headers.get('x-log-viewer') ?? ''
     return said
   },
   async ask(question, signal) {
