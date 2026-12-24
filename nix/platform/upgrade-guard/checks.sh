@@ -298,7 +298,7 @@ check_syncoid() {
 }
 
 check_sshd() {
-  if ss -Hltn 'sport = :22' 2>/dev/null | grep -q .; then
+  if ss -Hltn 'sport = :22' 2>/dev/null | grep . >/dev/null; then
     echo "listening on :22"
     return 0
   fi

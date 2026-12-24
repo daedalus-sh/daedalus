@@ -94,7 +94,7 @@ fi
 
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   # Nix the box builds changed: the engine's own gates, as CI runs them.
-  if git diff --name-only origin/main HEAD | grep -qE '^(nix/|flake\.(nix|lock)$|statix\.toml$|example-host/)'; then
+  if git diff --name-only origin/main HEAD | grep -E '^(nix/|flake\.(nix|lock)$|statix\.toml$|example-host/)' >/dev/null; then
     step "engine checks (its nix changed)"
     nix fmt >/dev/null 2>&1 || die "nix fmt failed in the engine"
     git diff --quiet || die "nix fmt reformatted engine files; review them (git -C $ENGINE diff) and rerun"
