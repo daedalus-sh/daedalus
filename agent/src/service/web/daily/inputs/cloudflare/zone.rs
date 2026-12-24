@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn the_zone_is_load_zone_s() {
         let now = super::super::parse("2026-12-17T00:00:00Z").unwrap();
-        let tunnel = "f67bc172-3096-4b17-961e-3cb3d1b5b523.cfargotunnel.com";
+        let tunnel = "0f0e0d0c-1111-4222-8333-444455556666.cfargotunnel.com";
         let reply = json!({"status": null, "error": null, "value": {"result": [
             record("app.example.org", "CNAME", tunnel, Some("2026-12-16T00:00:00Z")),
             record("stray.example.org", "CNAME", tunnel, None),

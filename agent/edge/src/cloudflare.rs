@@ -299,7 +299,7 @@ mod tests {
         Ids {
             zone: Some("0123456789abcdef0123456789abcdef".into()),
             account: Some("fedcba9876543210fedcba9876543210".into()),
-            tunnel: Some("f67bc172-3096-4b17-961e-3cb3d1b5b523".into()),
+            tunnel: Some("0f0e0d0c-1111-4222-8333-444455556666".into()),
         }
     }
 

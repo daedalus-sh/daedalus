@@ -223,7 +223,7 @@ mod tests {
 
     const ZONE: &str = "0123456789abcdef0123456789abcdef";
     const ACCOUNT: &str = "fedcba9876543210fedcba9876543210";
-    const TUNNEL: &str = "f67bc172-3096-4b17-961e-3cb3d1b5b523";
+    const TUNNEL: &str = "0f0e0d0c-1111-4222-8333-444455556666";
 
     fn ids() -> Ids {
         Ids {
