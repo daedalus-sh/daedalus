@@ -628,7 +628,9 @@ in
       volumes = [
         "${config.fleet.stateRoot}/monitoring/grafana/data:/var/lib/grafana"
       ]
-      ++ lib.optional config.fleet.mail.enable "${config.sops.secrets."mail-relay-password".path}:/run/secrets/mail-relay-password:ro"
+      ++ lib.optional config.fleet.mail.enable "${
+        config.sops.secrets."mail-relay-password".path
+      }:/run/secrets/mail-relay-password:ro"
       ++ [
         "${datasourcesDir}:/etc/grafana/provisioning/datasources:ro"
         "${./assets/provisioning/dashboards}:/etc/grafana/provisioning/dashboards:ro"
