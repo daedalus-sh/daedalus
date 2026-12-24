@@ -27,7 +27,7 @@ export function MetubePage({ d }: { d: Downloaders['metube'] }) {
         logo="/icon-metube.svg"
         name="MeTube"
         version={d.version}
-        versionNote="from the tag the flake pins"
+        versionNote="the version set here"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'the image tag, since MeTube serves no version')}
         lede={

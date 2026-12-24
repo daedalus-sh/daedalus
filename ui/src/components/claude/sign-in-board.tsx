@@ -37,8 +37,8 @@ export function SignInBoard({
         </p>
       ) : !credentials.present ? (
         <p className={EMPTY}>
-          No credentials file. Nobody has run <span className={MONO}>/login</span> on this box,
-          which means Remote Control cannot connect at all.
+          No credentials file. Nobody has run <span className={MONO}>/login</span> on this server,
+          so Remote Control cannot connect.
         </p>
       ) : (
         <>

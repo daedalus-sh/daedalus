@@ -33,14 +33,14 @@ export function ConsumersView({ data }: { data: ConsumersData }) {
     <BoardGrid>
       <TableSection
         title="Apps holding a gateway key"
-        note={`${num(data.apps.length)} of the box's apps${
+        note={`${num(data.apps.length)} of your apps${
           data.agents.length === 0 ? '' : `, ${num(data.agents.length)} on a page of its own`
         }`}
         foot={
           <p className={FOOT}>
-            A key per app, minted by the box and rotated with the app (Hermes Agent's is a virtual
-            key on the gateway); what each key may call is the gateway's policy, and the Gateway
-            tab's callers list is who actually did.
+            A key per app, made here and rotated with the app (Hermes Agent's is a virtual key on
+            the gateway); what each key may call is the gateway's policy, and the Gateway tab's
+            callers list is who actually did.
           </p>
         }
       >
@@ -53,7 +53,7 @@ export function ConsumersView({ data }: { data: ConsumersData }) {
             </li>
           )}
           {data.apps.length + data.agents.length === 0 ? (
-            <li className={TABLE_EMPTY}>No app on this box asked for a gateway key.</li>
+            <li className={TABLE_EMPTY}>No app asked for a gateway key.</li>
           ) : (
             <>
               {data.agents.map((a) => (

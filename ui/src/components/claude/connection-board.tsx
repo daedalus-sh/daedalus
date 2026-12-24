@@ -43,8 +43,8 @@ export function ConnectionBoard({ events }: { events: RcEvent[] }) {
       <p className={FOOT}>
         A <b>drop</b> is the server losing its link to Anthropic and backing off; it retries and the
         sessions survive, so a burst followed by a reconnect is the system working. Bursts landing
-        at <span className={MONO}>:00</span> are the box rather than the network — myspeed's hourly
-        speedtest saturates the uplink for a minute or two.
+        at <span className={MONO}>:00</span> come from this server, not from the network: the hourly
+        speed test fills the line for a minute or two.
       </p>
     </TableSection>
   )

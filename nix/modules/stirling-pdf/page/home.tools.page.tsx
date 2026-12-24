@@ -22,7 +22,7 @@ export default function ToolsView({ data: d }: { data: Tools }) {
         logo="/icon-stirling-pdf.svg"
         name="Stirling-PDF"
         version={d.version}
-        versionNote="reported by its status endpoint"
+        versionNote="reported by the app"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/v1/info/status')}
         lede={

@@ -21,7 +21,7 @@ export function CalibreView({ d }: { d: Calibre }) {
         logo="/icon-calibre-web.svg"
         name="Calibre"
         version={calibre.version}
-        versionNote="from the tag the flake pins"
+        versionNote="the version set here"
         verdict={verdictOf(calibre.gap)}
         compare={compareOf(calibre.gap, 'the image tag, since the app serves no version')}
         lede={

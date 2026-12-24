@@ -47,12 +47,12 @@ export function ProtonView({ data: d }: { data: Proton }) {
         name="Proton Mail Bridge"
         version={d.gap.installed}
         versionNote={
-          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the build this box pins'
+          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the build this server is set to'
         }
         verdict={verdictOf(d.gap)}
         compare={compareOf(
           d.gap,
-          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the pinned build',
+          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the build set here',
         )}
         lede="Proton’s encrypted mailbox, kept here and served over local IMAP and SMTP."
         state={<Reporting report={report} />}

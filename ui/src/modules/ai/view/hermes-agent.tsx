@@ -36,7 +36,7 @@ export function HermesAgentView({ data }: { data: HermesAgentData }) {
         logo="/icon-hermes-agent.png"
         name="Hermes Agent"
         version={data.version}
-        versionNote="from the pinned tag"
+        versionNote="the version set here"
         verdict={verdictOf(gap, data.freshness)}
         compare={[
           ...comparePinned(gap, 'a digest in the host configuration, against a dated tag'),
@@ -140,7 +140,7 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
       }
     >
       {!g.configured ? (
-        <p className={EMPTY}>No gateway is bound to this box, so there is no ledger to read.</p>
+        <p className={EMPTY}>No gateway is bound to this server, so there is no ledger to read.</p>
       ) : c === null ? (
         <p className={EMPTY}>
           No request carried the <span className={MONO}>hermes-agent</span> key in the window.
@@ -199,7 +199,7 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
         <p className={EMPTY}>
           {data.gateway.configured
             ? 'The gateway holds no key with this alias, or did not answer.'
-            : 'No gateway is bound to this box.'}
+            : 'No gateway is bound to this server.'}
         </p>
       ) : (
         <Facts

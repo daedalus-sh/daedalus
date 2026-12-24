@@ -77,7 +77,12 @@ export function HealthChecks({
           <span className="min-w-0 text-foreground [&_a]:whitespace-nowrap [&_a]:text-muted-foreground">
             {c.message}
             {c.url !== null && (
-              <a href={c.url} target="_blank" rel="noreferrer">
+              <a
+                href={c.url}
+                target="_blank"
+                rel="noreferrer"
+                className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5"
+              >
                 {' '}
                 What to do <OutIcon />
               </a>
@@ -272,4 +277,4 @@ export const PHONE_SUB =
   'm-0 mt-0.5 hidden text-note text-muted-foreground [overflow-wrap:anywhere] @max-[38rem]/table:block'
 /** A name that wraps on a phone instead of truncating: it is what identifies the row. */
 export const WRAP_PHONE =
-  '@max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]'
+  '@max-[38rem]/table:line-clamp-2 @max-[38rem]/table:whitespace-normal @max-[38rem]/table:[overflow-wrap:anywhere]'

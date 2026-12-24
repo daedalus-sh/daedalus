@@ -42,7 +42,7 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
         logo="/icon-cleanuparr.png"
         name="Cleanuparr"
         version={cleanuparr.version}
-        versionNote="from the tag the flake pins"
+        versionNote="the version set here"
         verdict={verdictOf(cleanuparr.gap)}
         compare={compareOf(
           cleanuparr.gap,

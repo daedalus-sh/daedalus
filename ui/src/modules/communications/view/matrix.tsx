@@ -64,7 +64,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
         versionNote="Synapse, as it reports itself"
         verdict={verdictOf(d.synapse.gap)}
         compare={compareOf(d.synapse.gap, 'as Synapse reports it')}
-        lede="A private homeserver that carries this box’s chat bridges. It federates with no one, takes no sign-ups, and listens only inside its own network namespace."
+        lede="A private server for your chats from other apps. It talks to no other server, takes no sign-ups, and nothing outside can reach it."
         state={<Reporting report={report} />}
       />
       <In part="health">
@@ -216,7 +216,7 @@ function Strip({ cells: from }: { cells: StripCell[] }) {
 function silent(report: MatrixReport): string {
   if (report.error !== null) return `The status file could not be read: ${report.error}`
   if (report.status === null)
-    return 'The stack’s helper has written no status since the box started.'
+    return 'The stack’s helper has written no status since the server started.'
   return 'The helper has been silent for over two minutes: the stack is down or restarting.'
 }
 
