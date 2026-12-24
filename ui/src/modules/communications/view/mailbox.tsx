@@ -178,7 +178,11 @@ function FoldersBoard({ m }: { m: Mailbox }) {
         {groups.flatMap(({ title, folders }) =>
           folders.map((f, i) => (
             <div key={f.name}>
-              {i === 0 && title !== null && <p className={cn(SUB, 'mt-3 mb-0.5')}>{title}</p>}
+              {i === 0 && title !== null && (
+                <p className={cn(FOLDER_ROW, 'm-0 font-semibold @max-[30rem]/board:pt-5')}>
+                  {title}
+                </p>
+              )}
               <FolderRow f={f} />
             </div>
           )),

@@ -93,7 +93,7 @@ function T3Head({ f, verdict, restart }: { f: T3Facts; verdict: Verdict; restart
       ]}
       lede={
         <>
-          A server for coding agents: it runs agent threads in the workspaces on this box and shows
+          A server for coding agents: it runs agent threads in the projects on this server and shows
           them in a browser. A device paired with it can start agents and, with full access, open a
           terminal, so the Devices list below is the one to keep short.
         </>
@@ -193,7 +193,7 @@ function T3Stats({ f }: { f: T3Facts }) {
           live === null
             ? why
             : full > 0
-              ? `${num(connected)} connected, ${num(full)} can do all`
+              ? `${num(connected)} connected, ${num(full)} with full access`
               : `${num(connected)} connected`
         }
         title="Sessions held by people’s devices. The box’s own helper sessions are listed below and not counted."

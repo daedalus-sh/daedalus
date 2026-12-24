@@ -120,10 +120,12 @@ function ReachTable({ data, busy }: { data: Data['openWebui']; busy: boolean }) 
       title="What the chat can reach"
       note={`${String(counts.models)} models, ${String(counts.tools)} tool servers, ${String(counts.knowledge)} ${counts.knowledge === 1 ? 'set' : 'sets'} of documents`}
       aside={
-        <span className={LIVE}>
-          <Pulse on={busy} tone="accent" />
-          {busy ? `${num(data.generating)} answering now` : 'Waits'}
-        </span>
+        busy ? (
+          <span className={LIVE}>
+            <Pulse on tone="accent" />
+            {num(data.generating)} answering now
+          </span>
+        ) : undefined
       }
       foot={
         <p className={FOOT}>
@@ -174,7 +176,9 @@ function ReachGroup({ title, rows }: { title: string; rows: Data['openWebui']['r
             >
               {r.name}
             </span>
-            <p className={cn(PHONE_SUB, r.flag && 'text-danger-ink')}>{r.detail}</p>
+            {r.detail !== r.name && (
+              <p className={cn(PHONE_SUB, r.flag && 'text-danger-ink')}>{r.detail}</p>
+            )}
           </div>
           <span
             className={cn(
@@ -184,7 +188,7 @@ function ReachGroup({ title, rows }: { title: string; rows: Data['openWebui']['r
             )}
             title={r.detail}
           >
-            {r.detail}
+            {r.detail === r.name ? '' : r.detail}
           </span>
         </li>
       ))}

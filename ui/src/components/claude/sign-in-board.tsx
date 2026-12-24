@@ -73,7 +73,10 @@ export function SignInBoard({
                     <span title={credentials.scopes.join('\n')}>
                       {credentials.scopes.length === 0
                         ? DASH
-                        : credentials.scopes.map(scopeOf).join(', ')}
+                        : credentials.scopes
+                            .map(scopeOf)
+                            .join(', ')
+                            .replace(/^[a-z]/, (c) => c.toUpperCase())}
                     </span>
                   ),
                 },

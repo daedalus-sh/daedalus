@@ -50,6 +50,17 @@ export function ConnectionBoard({ events }: { events: RcEvent[] }) {
   )
 }
 
+/** The server's line without the long name it gives a session: the whole line is on the hover. */
+const readable = (text: string): string => {
+  const t = text
+    .replace(/"?session cse_\w+"? \(cse_\w+\)/gi, 'a session')
+    .replace(/(\bwork )?cse_\w+ for session cse_\w+/gi, '$1on a session')
+    .replace(/\bsession cse_\w+/gi, 'a session')
+    .replace(/: a session/, '')
+    .replace(/`/g, '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 function EventRow({ event }: { event: RcEvent }) {
   return (
     <li
@@ -77,7 +88,7 @@ function EventRow({ event }: { event: RcEvent }) {
         )}
         title={event.text}
       >
-        {event.text}
+        {readable(event.text)}
       </span>
       <span className={cn(ROW_SIDE, 'max-w-none text-right whitespace-nowrap')}>
         <Ago at={event.at} />
