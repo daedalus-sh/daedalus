@@ -1,5 +1,6 @@
 import type { BoxSettings } from '../../core/settings/types'
 import type { SiteEdit } from '../../core/site'
+import { called } from '../../lib/agent/updates'
 import type { McpTokenRow } from '../../lib/mcp'
 import { Facts, Section } from '../viz'
 import { McpTokens } from './mcp-tokens'
@@ -20,15 +21,15 @@ export function Developer({
   tokens: McpTokenRow[]
 }) {
   const d = settings.developer
+  const build = d.version.replace(/^daedalus-agent /, '')
   const path = (v: string) => (v === '' ? 'Not known' : <Mono className="text-note">{v}</Mono>)
   return (
     <div className={SECTIONS}>
       <SiteUnwritten edit={edit} />
 
       <Section title="This Daedalus" place="settings/developer#This instance">
-        <SettingRow name="Version">
-          {d.version.replace(/^daedalus-agent /, '') || 'Not known'}
-        </SettingRow>
+        <SettingRow name="Version">{d.version === '' ? 'Not known' : called(build)}</SettingRow>
+        {d.version !== '' && <SettingRow name="Build">{build}</SettingRow>}
       </Section>
 
       <Section title="Try your own copy" place="settings/developer#Test engine">

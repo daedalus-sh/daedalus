@@ -1,4 +1,5 @@
 import type { StatusDocument, Telemetry } from '../../host/controller/generated'
+import { called } from '../../lib/agent/updates'
 import type { NodeClaudeData } from '../../lib/dashboard/node-claude'
 import type { NodeSystemData } from '../../lib/dashboard/node-system'
 import { bytes, cpuName, since } from '../../lib/format'
@@ -99,7 +100,10 @@ export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
   if (s.hold_error !== null)
     return { dot: 'bad', words: `${it} cannot be kept awake`, sub: s.hold_error }
   if (s.rolled_back !== null && s.update_ready === s.rolled_back.version)
-    return { dot: 'warn', words: `The update to ${s.rolled_back.version} did not start well` }
+    return {
+      dot: 'warn',
+      words: `The update to ${called(s.rolled_back.version, s)} did not start well`,
+    }
   if (t !== null && t.services.length > 0)
     return {
       dot: 'bad',

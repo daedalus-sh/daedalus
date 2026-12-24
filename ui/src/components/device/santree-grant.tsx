@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { called } from '../../lib/agent/updates'
 import { cn } from '../../lib/cn'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { grantSantreeFn } from '../../server/nodes'
@@ -49,7 +50,7 @@ export function SantreeGrant({
       <Lines
         rows={[
           { k: 'Computer', v: n.name },
-          { k: 'System', v: `${os}, Daedalus ${agentVersion}` },
+          { k: 'System', v: `${os}, Daedalus ${called(agentVersion)}` },
           { k: 'Its key', code: n.fingerprint },
           { k: 'Its id', code: n.id },
         ]}

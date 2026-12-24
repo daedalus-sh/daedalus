@@ -2,7 +2,9 @@
 // off there; the server can only ask one to move to a version now (its policy's `agentPin`).
 
 import type { StatusDocument } from '../../host/controller/generated'
+import { AGENT_VERSION, RELEASE } from '../../host/controller/generated/constants'
 import type { Machine } from '../dashboard/machines'
+import { release } from '../format'
 import type { NodeRow } from '../repo/nodes'
 import { AGENT_PIN_FLOOR, compareVersions, releaseVersion } from './release-version.ts'
 
@@ -10,6 +12,22 @@ import { AGENT_PIN_FLOOR, compareVersions, releaseVersion } from './release-vers
 export function versionOf(v: string | null | undefined): [number, number, number] | null {
   if (v === null || v === undefined) return null
   return releaseVersion(v.split('+')[0] ?? '')
+}
+
+type Says = { releases?: Record<string, string> } | null
+
+/**
+ * What people call a build: "0.47.0" is "0.6", as this server or one of these computers says. Updates
+ * go by the build, and one nobody has a name for is shown by it.
+ */
+export function called(build: string, ...from: Says[]): string {
+  const bare = build.split('+')[0] ?? build
+  if (bare === AGENT_VERSION) return RELEASE
+  for (const s of from) {
+    const name = s?.releases?.[bare]
+    if (name !== undefined) return name
+  }
+  return release(build)
 }
 
 /** Whether `a` is a release newer than `b`. */

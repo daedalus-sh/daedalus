@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { Disk, Session } from '../../host/controller/generated'
+import { called } from '../../lib/agent/updates'
 import { cn } from '../../lib/cn'
 import type { DevicePart, DeviceTab } from '../../lib/devices'
-import { bytes, duration, num, pct, rate, release } from '../../lib/format'
+import { bytes, duration, num, pct, rate } from '../../lib/format'
 import { markOf } from '../../lib/marks'
 import { PROVIDER_NAME } from '../../lib/providers/kinds'
 import { Ago } from '../ago'
@@ -250,7 +251,7 @@ export function Connection({ v }: { v: View }) {
     { k: 'State', v: state },
     ...(l?.since == null || n.connected !== true ? [] : [{ k: 'Since', v: <Ago at={l.since} /> }]),
     ...(n.lanIp === null ? [] : [{ k: 'On the network', v: <Code>{n.lanIp}</Code> }]),
-    { k: 'Daedalus', v: release(s?.version ?? n.agentVersion) },
+    { k: 'Daedalus', v: called(s?.version ?? n.agentVersion, s) },
     ...(tunnel === null
       ? []
       : [

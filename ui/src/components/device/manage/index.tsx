@@ -1,8 +1,9 @@
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { accessoryOf } from '../../../lib/agent/accessory'
+import { called } from '../../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../../lib/dashboard/machines'
-import { num, release } from '../../../lib/format'
+import { num } from '../../../lib/format'
 import { osName } from '../../../lib/os-name'
 import type { Phone } from '../../../lib/phones'
 import type { NodeRow } from '../../../lib/repo/nodes'
@@ -328,7 +329,7 @@ function Door({ d }: { d: MachinesData }) {
     ...(c.rotation === null
       ? []
       : [{ k: 'Its key is changing', v: <RotationState r={c.rotation} /> }]),
-    { k: 'Daedalus', v: release(c.version) },
+    { k: 'Daedalus', v: called(c.version) },
     ...(sessionHost === null ? [] : [sessionHostRow(sessionHost)]),
     {
       k: 'Devices it lets in',

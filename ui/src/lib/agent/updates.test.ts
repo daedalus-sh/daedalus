@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_VERSION, RELEASE } from '../../host/controller/generated/constants'
 import type { Machine } from '../dashboard/machines'
 import type { NodeRow } from '../repo/nodes'
-import { newer, updateAllOf, versionOf, waiting, waitsForPress } from './updates'
+import { called, newer, updateAllOf, versionOf, waiting, waitsForPress } from './updates'
 
 const machine = (
   id: string,
@@ -46,6 +47,19 @@ describe("one computer's update", () => {
     expect(waitsForPress(s('0.38.0'))).toBe(false)
     expect(waitsForPress(s('0.45.0'))).toBe(false)
     expect(waitsForPress(s('0.45.0', true))).toBe(true)
+  })
+})
+
+describe('what people call a version', () => {
+  const mac = { releases: { '90.47.0': '90.6' } }
+  it('is the release, as the computer that has the build says', () => {
+    expect(called('90.47.0', mac)).toBe('90.6')
+    expect(called('90.47.0+gabc', null, mac)).toBe('90.6')
+    expect(called(AGENT_VERSION)).toBe(RELEASE)
+  })
+  it('is the build where nobody says, as an agent from before names does not', () => {
+    expect(called('90.46.0', mac)).toBe('90.46.0')
+    expect(called('90.46.0', {})).toBe('90.46.0')
   })
 })
 

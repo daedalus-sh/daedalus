@@ -1,5 +1,6 @@
 import type { StatusDocument } from '../../host/controller/generated'
-import { hearsAsk, waiting, waitsForPress } from '../../lib/agent/updates'
+import { called, hearsAsk, waiting, waitsForPress } from '../../lib/agent/updates'
+import { release } from '../../lib/format'
 import { Ago } from '../ago'
 import { NodeCommandButton } from '../node-command'
 import { plain } from '../this-computer/words'
@@ -14,24 +15,25 @@ import type { View } from './view'
 /** The one sentence on its version: what happens next, or what went wrong. */
 function versionWords(s: StatusDocument, asked: string | null): { what: string; wrong?: string } {
   const back = s.rolled_back
+  const name = (build: string) => called(build, s)
   if (s.restart_pending) return { what: 'The new version is here. Daedalus restarts to use it.' }
   if (back !== null && s.update_ready === back.version)
     return {
       what: '',
-      wrong: `${back.version} did not start well here and was undone. The next one is tried again.`,
+      wrong: `${name(back.version)} did not start well here and was undone. The next one is tried again.`,
     }
-  if (s.probation !== null) return { what: `${s.probation.version} is being tried.` }
+  if (s.probation !== null) return { what: `${name(s.probation.version)} is being tried.` }
   const ready = s.update_ready
   if (ready !== null && ready !== s.version)
     return {
       what:
         asked === ready
-          ? `Asked to move to ${ready}. It does as soon as it can.`
+          ? `Asked to move to ${name(ready)}. It does as soon as it can.`
           : waitsForPress(s)
-            ? `${ready} waits here.`
-            : `${ready} is here and is installed soon.`,
+            ? `${name(ready)} waits here.`
+            : `${name(ready)} is here and is installed soon.`,
     }
-  if (s.update_available !== null) return { what: `${s.update_available} is on its way.` }
+  if (s.update_available !== null) return { what: `${name(s.update_available)} is on its way.` }
   return { what: s.last_update_result === null ? 'Not checked yet.' : plain(s.last_update_result) }
 }
 
@@ -41,11 +43,12 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
     return (
       <Group title="Updates" place={PLACE('Updates')}>
         <Setting
-          name={`Daedalus ${d.node.agentVersion}`}
+          name={`Daedalus ${called(d.node.agentVersion)}`}
           what="It updates by itself, unless that is off on the computer."
         />
       </Group>
     )
+  const name = (build: string) => called(build, s)
   const asked = ed?.agentPin ?? null
   const ready = waiting(s, here === null ? asked : null)
   const may = here === null || here.c.mayChange
@@ -57,14 +60,18 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
   }
   return (
     <Group title="Updates" place={PLACE('Updates')}>
-      <Setting name={`Daedalus ${s.version}`} {...said} wrong={ed?.wrong('agentPin') ?? wrong}>
+      <Setting
+        name={`Daedalus ${name(s.version)}`}
+        {...said}
+        wrong={ed?.wrong('agentPin') ?? wrong}
+      >
         {ready !== null ? (
           <Button
             size="sm"
             disabled={!may || here?.busy === true || ed?.busy === true}
             onClick={press}
           >
-            Update to {ready}
+            Update to {name(ready)}
           </Button>
         ) : here !== null ? (
           <Button
@@ -108,7 +115,8 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
       </Setting>
       <Lines
         rows={[
-          { k: 'Last check', v: <Ago at={s.last_update_check} /> },
+          { k: 'Last looked', v: <Ago at={s.last_update_check} /> },
+          { k: 'Build', v: release(s.version) },
           ...(s.updated_from === null
             ? []
             : [
@@ -116,7 +124,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
                   k: 'Before this',
                   v: (
                     <>
-                      {s.updated_from}
+                      {name(s.updated_from)}
                       {s.updated_at !== null && (
                         <>
                           , until <Ago at={s.updated_at} />
@@ -133,7 +141,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
                   k: 'Undone',
                   v: (
                     <>
-                      {s.rolled_back.version}, <Ago at={s.rolled_back.at} />
+                      {name(s.rolled_back.version)}, <Ago at={s.rolled_back.at} />
                     </>
                   ),
                 },
@@ -143,7 +151,7 @@ export function Updates({ v: { d, here }, ed }: { v: View; ed: PolicyEditor | nu
             : [
                 {
                   k: 'This window',
-                  v: here.c.app.version,
+                  v: name(here.c.app.version),
                   sub: 'It opens again on the new version by itself.',
                 },
               ]),

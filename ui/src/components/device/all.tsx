@@ -3,9 +3,9 @@ import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { StatusDocument } from '../../host/controller/generated'
 import { accessoryOf, watchSays } from '../../lib/agent/accessory'
-import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
+import { called, newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
-import { num, release } from '../../lib/format'
+import { num } from '../../lib/format'
 import { PLACES } from '../../lib/places'
 import { errorText } from '../../lib/redact'
 import type { NodeRow } from '../../lib/repo/nodes'
@@ -266,13 +266,14 @@ function Wants({ m }: { m: Machine }) {
 function updateWord(
   s: StatusDocument,
   newest: string | null,
+  name: (build: string) => string,
 ): { text: string; long: boolean } | null {
   if (s.restart_pending) return { text: 'Restarting on the new version', long: true }
   if (newer(s.update_ready, s.version))
     return {
       text: waitsForPress(s)
-        ? `${s.update_ready ?? ''} waits: it does not update by itself`
-        : `${s.update_ready ?? ''} is installed soon`,
+        ? `${name(s.update_ready ?? '')} waits: it does not update by itself`
+        : `${name(s.update_ready ?? '')} is installed soon`,
       long: true,
     }
   if (waitsForPress(s)) return { text: 'Does not update by itself', long: true }
@@ -296,6 +297,7 @@ function Versions({
     const v = m.status?.update_ready ?? m.status?.version ?? null
     return best === null || newer(v, best) ? v : best
   }, null)
+  const name = (build: string) => called(build, ...machines.map((m) => m.status))
   return (
     <Details
       title="Daedalus on them"
@@ -306,7 +308,7 @@ function Versions({
         {nodes.map((n) => {
           const s = machines.find((m) => m.node?.id === n.id)?.status ?? null
           const v = s?.version ?? n.agentVersion
-          const word = s === null || n.light ? null : updateWord(s, newest)
+          const word = s === null || n.light ? null : updateWord(s, newest, name)
           return (
             <OpenRow
               key={n.id}
@@ -323,7 +325,7 @@ function Versions({
               side={
                 <span className="tabular-nums">
                   {word !== null && !word.long && `${word.text}, `}
-                  {release(v)}
+                  {name(v)}
                 </span>
               }
             />
@@ -349,7 +351,7 @@ function Versions({
               )
             }
           >
-            {busy ? 'Asking them' : `Update all to ${all.version}`}
+            {busy ? 'Asking them' : `Update all to ${name(all.version)}`}
           </Button>
           <span className="text-ui text-muted-foreground">
             {all.targets.map((t) => t.name).join(', ')}

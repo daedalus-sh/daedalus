@@ -7,6 +7,7 @@ import { PageState } from '../../../components/parts'
 import { CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { MONO } from '../../../components/tokens'
 import { Dot, Facts, Section } from '../../../components/viz'
+import { called } from '../../../lib/agent/updates'
 import { cn } from '../../../lib/cn'
 import { num, since } from '../../../lib/format'
 import type { ActionsData } from '../data'
@@ -220,7 +221,7 @@ function HowToAsk({ d }: { d: Runners }) {
             <>
               <span className={cn(MONO, 'block')}>{m.labels.join(', ')}</span>
               <span className="block text-muted-foreground text-note">
-                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${m.agentVersion.split('+')[0] ?? ''}`}`}
+                {`${archWord(m)}${m.agentVersion === null ? '' : `, Daedalus ${called(m.agentVersion)}`}`}
               </span>
             </>
           ),
