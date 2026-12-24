@@ -3,34 +3,12 @@ import { Dialog } from 'radix-ui'
 import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import { called } from '../lib/called'
 import { cn } from '../lib/cn'
-import { hostnameError } from '../lib/hostname'
-import {
-  type ModuleSwitch,
-  type ModuleWeb,
-  structuralWhy,
-  webLabelAfter,
-  webPublicAfter,
-} from '../lib/module-switch'
+import type { ModuleSwitch } from '../lib/module-switch'
 import { errorText } from '../lib/redact'
-import { useShown } from '../lib/shown'
-import { useSite } from '../lib/site-context'
-import { fetchModuleSwitchFn, setModuleEnabledFn, setModuleWebFn } from '../server/modules'
-import {
-  CAPTION,
-  DIALOG_OVERLAY,
-  DIALOG_PANEL,
-  FOOT,
-  FOOT_BASE,
-  INPUT_MONO,
-  MONO,
-  NOTE,
-} from './tokens'
+import { fetchModuleSwitchFn } from '../server/modules'
+import { ServiceForm } from './service/settings'
+import { DIALOG_OVERLAY, DIALOG_PANEL, FOOT, NOTE } from './tokens'
 import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { Picker } from './ui/picker'
-import { Switch } from './ui/switch'
-import { useAction } from './use-action'
-import { Chip } from './viz'
 
 // The cog on a service: one dialog that holds everything the operator may
 // move about the stack a page fronts — on or off, where each of its
@@ -43,14 +21,6 @@ import { Chip } from './viz'
 // the change lands, as for every other site change. The same dialog opens
 // from a module page's tab row, the module boards, the catalog and
 // Server › System › Who does what.
-
-const INPUT = cn(INPUT_MONO, 'w-[11rem] max-w-full')
-const AFFIX = 'font-mono text-ui text-muted-foreground'
-
-const EXPOSURE = [
-  { value: 'lan', label: 'LAN only' },
-  { value: 'public', label: 'Public, through the tunnel' },
-]
 
 /** The cog. Draws nothing for a tab that fronts no stack. */
 export function ServiceSettingsButton({
@@ -140,11 +110,10 @@ function ServiceSettingsDialog({
           <div className="mb-4 flex items-start gap-3">
             <div className="min-w-0 flex-auto">
               <Dialog.Title id={titleId} className="m-0 text-state font-semibold">
-                {ids.length === 1 ? 'This service' : 'These services'}
+                {ids.map(called).join(', ')}
               </Dialog.Title>
               <Dialog.Description className={cn(NOTE, 'm-0 mt-0.5')}>
-                On or off, where it answers, and who can reach it. Every change lands on the next
-                Apply.
+                On or off, where it answers, and who can reach it. Each change waits for Apply.
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -154,202 +123,39 @@ function ServiceSettingsDialog({
             </Dialog.Close>
           </div>
           {failed !== null ? (
-            <p className="m-0 text-note text-danger-ink">{failed}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="m-0 text-danger-ink text-ui">
+                {failed}
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={moved}>
+                Try again
+              </Button>
+            </div>
           ) : rows === null ? (
             <p className={NOTE}>Reading…</p>
           ) : rows.length === 0 ? (
-            <p className={NOTE}>This server has none of {ids.join(', ')}.</p>
+            <p className={NOTE}>There is nothing to set here.</p>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-8">
               {rows.map((m) => (
-                <ServiceCard key={m.id} m={m} onMoved={moved} />
+                <section key={m.id}>
+                  {rows.length > 1 && <h2 className="m-0 mb-2 text-section">{called(m.id)}</h2>}
+                  <ServiceForm
+                    m={m}
+                    name={called(m.id)}
+                    web={m.web}
+                    alone={m.containers.length < 2}
+                    onMoved={moved}
+                  />
+                </section>
               ))}
             </div>
           )}
           <p className={cn(FOOT, 'mt-4')}>
-            Nothing changes yet. The bar at the bottom of the page applies what you switch.
+            Nothing changes yet. Apply, in the bar at the bottom of the page, does it.
           </p>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  )
-}
-
-function ServiceCard({ m, onMoved }: { m: ModuleSwitch; onMoved: () => void }) {
-  const [asking, setAsking] = useState(false)
-  const { run, busy: saving, error: refused } = useAction()
-  const [desired, show] = useShown(m.desired, saving, refused !== null)
-  const pending = m.desired !== m.running
-
-  const move = (enabled: boolean) => {
-    setAsking(false)
-    show(enabled)
-    run(async () => {
-      const r = await setModuleEnabledFn({ data: { id: m.id, enabled } })
-      onMoved()
-      return r
-    })
-  }
-
-  return (
-    <section className="rounded-2xl bg-raised px-4.5 py-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={cn(MONO, 'text-ui')}>{m.id}</span>
-        <Chip tone={desired ? 'ok' : 'muted'}>{desired ? 'on' : 'off'}</Chip>
-        {pending && <Chip tone="warn">{m.desired ? 'on after Apply' : 'off after Apply'}</Chip>}
-        <span className="ml-auto flex items-center gap-2">
-          {m.structural ? (
-            <span className="text-note text-muted-foreground" title={structuralWhy(m)}>
-              always on
-            </span>
-          ) : (
-            <Switch
-              aria-label={`${m.id} on`}
-              checked={desired}
-              disabled={saving}
-              onCheckedChange={(v) => (v ? move(true) : setAsking(true))}
-            />
-          )}
-        </span>
-      </div>
-      <p className={cn(CAPTION, 'mt-1')}>
-        {m.containers.length} {m.containers.length === 1 ? 'container' : 'containers'}
-        {m.structural && ` · ${structuralWhy(m)}`}
-      </p>
-      {asking && (
-        <div className="mt-3">
-          <p className="m-0 text-ui">
-            Switching <b>{m.id}</b> off stops{' '}
-            {m.containers.map((c, i) => (
-              <span key={c}>
-                {i > 0 && ', '}
-                <span className={MONO}>{c}</span>
-              </span>
-            ))}
-            {m.hostnames.length > 0 && (
-              <>
-                ; <b>{m.hostnames.join(', ')}</b> {m.hostnames.length === 1 ? 'stops' : 'stop'}{' '}
-                answering and {m.hostnames.length === 1 ? 'leaves' : 'leave'} the LAN's DNS
-              </>
-            )}
-            . Its page leaves the bar. Its data stays, and you can switch it on again.
-          </p>
-          <div className="mt-2.5 flex gap-2">
-            <Button type="button" size="sm" onClick={() => move(false)}>
-              Switch {m.id} off
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
-              Keep it
-            </Button>
-          </div>
-        </div>
-      )}
-      {m.web.length > 0 && (
-        <div className="mt-3 flex flex-col gap-2.5 border-hairline border-t pt-3">
-          {m.web.map((w) => (
-            <WebRow key={w.name} id={m.id} w={w} onMoved={onMoved} />
-          ))}
-        </div>
-      )}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
-    </section>
-  )
-}
-
-/**
- * One hostname: its label under the domain, and its exposure. Each saves on
- * its own — the label on blur or Enter, the exposure on choice — and shows
- * what it is changing FROM while the change waits for an Apply.
- */
-function WebRow({ id, w, onMoved }: { id: string; w: ModuleWeb; onMoved: () => void }) {
-  const site = useSite()
-  const [text, setText] = useState(webLabelAfter(w))
-  const { run, busy: saving, error: refused } = useAction()
-  const [exposure, showExposure] = useShown(
-    webPublicAfter(w) ? 'public' : 'lan',
-    saving,
-    refused !== null,
-  )
-  const labelPending = webLabelAfter(w) !== w.label
-  const publicPending = webPublicAfter(w) !== w.public
-  const inputId = useId()
-
-  // Reset the box when the row's data moves under it (a refetch after a save).
-  const after = webLabelAfter(w)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the input follows the saved value, not its own edits
-  useEffect(() => setText(after), [after])
-
-  const local =
-    text.trim() === '' || text.trim().toLowerCase() === after
-      ? null
-      : hostnameError(site, `${text.trim().toLowerCase()}.${site.baseDomain}`, [])
-
-  const write = (patch: { label?: string | null; public?: boolean | null }) => {
-    run(async () => {
-      const r = await setModuleWebFn({ data: { id, name: w.name, ...patch } })
-      onMoved()
-      return r
-    })
-  }
-
-  const saveLabel = () => {
-    const v = text.trim().toLowerCase()
-    if (v === after || local !== null) return
-    write({ label: v === '' ? null : v })
-  }
-
-  return (
-    <div className="text-ui">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <label htmlFor={inputId} className="min-w-[4.5rem] text-muted-foreground">
-          {w.name === id ? 'Address' : w.name}
-        </label>
-        <span className="inline-flex items-center gap-1">
-          <Input
-            id={inputId}
-            className={INPUT}
-            value={text}
-            disabled={saving}
-            spellCheck={false}
-            autoCapitalize="off"
-            onChange={(e) => setText(e.target.value)}
-            onBlur={saveLabel}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            }}
-          />
-          <span className={AFFIX}>.{site.baseDomain}</span>
-        </span>
-        <Picker
-          aria-label={`${w.name} exposure`}
-          className="w-[15rem]"
-          value={exposure}
-          options={EXPOSURE}
-          disabled={saving}
-          busy={saving}
-          failed={refused !== null}
-          onChange={(v) => {
-            showExposure(v)
-            write({ public: v === 'public' })
-          }}
-        />
-        {labelPending && <Chip tone="warn">was {w.label}</Chip>}
-        {publicPending && <Chip tone="warn">{w.public ? 'was public' : 'was LAN only'}</Chip>}
-        {(w.desired.label !== null || w.desired.public !== null) && (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto p-0 text-note font-normal text-subdued underline underline-offset-2 hover:text-foreground"
-            disabled={saving}
-            onClick={() => write({ label: null, public: null })}
-          >
-            as the host says
-          </Button>
-        )}
-      </div>
-      {w.aliases.length > 0 && <p className={CAPTION}>also answers at {w.aliases.join(', ')}</p>}
-      {local !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{local}</p>}
-      {refused !== null && <p className={cn(FOOT_BASE, 'text-danger-ink')}>{refused}</p>}
-    </div>
   )
 }

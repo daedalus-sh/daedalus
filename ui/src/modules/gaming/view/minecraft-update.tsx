@@ -82,7 +82,7 @@ export function VersionBoard({
       {update.options.length === 0 ? (
         <p className={EMPTY}>
           Nothing newer to move to. Paper has no newer build of {version} and no build of a newer
-          game
+          game.
         </p>
       ) : (
         // One choice out of several: real radios, each option a label that
@@ -135,10 +135,9 @@ export function VersionBoard({
               {chosen.newGame && (
                 <p className="m-0 text-ui">
                   <strong>One way.</strong> {chosen.version} converts the world the first time it
-                  starts, and {version} cannot open it afterwards. The world's dataset is
-                  snapshotted first: if the server does not come back on {chosen.version}, the
-                  update rolls the world and the config back by itself. After a success that
-                  snapshot is the only way back.
+                  starts, and {version} cannot open it afterwards. The world is copied first: if the
+                  server does not come back on {chosen.version}, the world and the settings go back
+                  by themselves. After that, the copy is the only way back.
                 </p>
               )}
               {chosen.preRelease && (
@@ -181,7 +180,7 @@ export function VersionBoard({
             <span className={NOTE}>
               {players !== null && players > 0
                 ? `${String(players)} online now. The restart disconnects them.`
-                : 'Nobody is online'}
+                : 'Nobody is online.'}
             </span>
           </div>
         </div>
@@ -190,9 +189,8 @@ export function VersionBoard({
       <VersionProgress target="minecraft" status={status} running={running} refusal={refusal} />
 
       <p className={FOOT}>
-        An update rewrites the version in <span className={MONO}>stacks/minecraft</span>, commits,
-        rebuilds, and passes only when the server's own status ping answers with the new version.
-        Mojang's release decides who can join; Paper's channel decides how much it has been tested.
+        An update counts as done only when the game itself answers with the new version. Mojang's
+        release decides who can join; Paper's channel decides how much it has been tested.
       </p>
     </Board>
   )

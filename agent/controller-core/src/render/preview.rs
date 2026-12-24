@@ -100,6 +100,9 @@ fn plain(moved: Vec<Moved>) -> Vec<Move> {
         .collect()
 }
 
+/// The one field of an app the next Apply takes off the server.
+pub const REMOVED: &str = "removed";
+
 /// The commit subject's words for what an Apply carries (the app's `summarise`).
 pub fn summary(changes: &[Change]) -> String {
     match changes {
@@ -312,6 +315,19 @@ pub fn apply(input: Snapshot<'_>) -> Option<Preview> {
                 moves: plain(fields),
             });
         }
+    }
+
+    // An app taken out of the register runs until an Apply. One still waiting for its first image
+    // was never built.
+    for (name, entry) in &manifest {
+        if entry["managedInNix"] == true || entry["awaitingImage"] == true || seen.contains(name) {
+            continue;
+        }
+        changed.push(Change {
+            name: (*name).into(),
+            fields: vec![REMOVED.into()],
+            moves: vec![],
+        });
     }
 
     let mut after = decode_site(input.desired)?;

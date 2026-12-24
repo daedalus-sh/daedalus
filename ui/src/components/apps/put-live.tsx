@@ -4,7 +4,9 @@ import { cn } from '../../lib/cn'
 import { ms } from '../../lib/format'
 import type { AppTabData } from '../../lib/operation-types'
 import { useSite } from '../../lib/site-context'
+import { saveApp } from '../../server/registry'
 import { Ago } from '../ago'
+import { ARM_MS } from '../armed-confirm'
 import { OutIcon } from '../out-icon'
 import {
   CELL_MONO,
@@ -17,6 +19,8 @@ import {
   TableMore,
 } from '../table'
 import { Button } from '../ui/button'
+import { useAction } from '../use-action'
+import { startHere, useArmedKey, useOpener } from '../use-armed'
 import { Dot, Section } from '../viz'
 import { CommitTitle } from './commit-title'
 import type { AppRecord } from './shared'
@@ -42,18 +46,17 @@ const againOf = (d: Deploy, before: Deploy | undefined): string | null =>
       : 'The same code, built again'
 
 /** Each time a new version went live, and the way back to an earlier one. */
-export function PutLive({
-  app,
-  deploys,
-  patch,
-}: {
-  app: AppRecord
-  deploys: readonly Deploy[]
-  patch: (p: AppPatch) => void
-}) {
+export function PutLive({ app, deploys }: { app: AppRecord; deploys: readonly Deploy[] }) {
   const site = useSite()
   const [all, setAll] = useState(false)
-  const [asked, setAsked] = useState<string | null>(null)
+  const [asked, ask, unask] = useArmedKey<string>(ARM_MS)
+  const [at, setAt] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
+  const opener = useOpener(asked !== null, !busy)
+  const patch = (p: AppPatch, from: string | null) => {
+    setAt(from)
+    run(() => saveApp({ data: { name: app.name, patch: p } }))
+  }
   const current = deploys.find((d) => d.isCurrent)
   const held = app.image?.includes('@sha256:') === true
   if (deploys.length === 0) return null
@@ -67,14 +70,22 @@ export function PutLive({
       }
       aside={
         held ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => patch({ image: null, deployEnable: true })}
-          >
-            Follow new builds again
-          </Button>
+          <>
+            {error !== null && at === null && (
+              <span role="alert" className="text-danger-ink">
+                {error}
+              </span>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => patch({ image: null, deployEnable: true }, null)}
+            >
+              {busy && at === null ? 'Saving…' : 'Follow new builds again'}
+            </Button>
+          </>
         ) : undefined
       }
     >
@@ -154,12 +165,22 @@ export function PutLive({
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => setAsked(d.id)}
+                      ref={at === d.id ? opener : undefined}
+                      disabled={busy || asked === d.id}
+                      onClick={() => {
+                        setAt(d.id)
+                        ask(d.id)
+                      }}
                     >
-                      Go back to this
+                      {busy && at === d.id ? 'Saving…' : 'Go back to this'}
                     </Button>
                   )}
               </span>
+              {error !== null && at === d.id && (
+                <span role="alert" className="col-span-full text-danger-ink text-ui">
+                  {error}
+                </span>
+              )}
               {asked === d.id && (
                 <div className="col-span-full mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-raised p-3.5">
                   <span className="min-w-0 flex-1">
@@ -170,17 +191,20 @@ export function PutLive({
                     type="button"
                     size="sm"
                     onClick={() => {
-                      setAsked(null)
-                      patch({
-                        image: `${site.registryHost}/${app.name}@sha256:${d.digest.replace('sha256:', '')}`,
-                        deployEnable: false,
-                      })
+                      unask()
+                      patch(
+                        {
+                          image: `${site.registryHost}/${app.name}@sha256:${d.digest.replace('sha256:', '')}`,
+                          deployEnable: false,
+                        },
+                        d.id,
+                      )
                     }}
                   >
                     Go back
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setAsked(null)}>
-                    Not now
+                  <Button ref={startHere} type="button" size="sm" variant="ghost" onClick={unask}>
+                    Cancel
                   </Button>
                 </div>
               )}

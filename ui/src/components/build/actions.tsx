@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { cancelBuildFn, retryReportFn } from '../../server/builds'
+import { SureButton } from '../sure-button'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 
@@ -7,40 +7,25 @@ import { useAction } from '../use-action'
 // build, and send its failed GitHub report again. Both reload the page's
 // loader afterwards so what they changed shows.
 
-/**
- * Ask the host to stop this build. One press, one confirmation — a build is
- * minutes of work and the button sits beside "Build again", which is the pair
- * that gets misclicked.
- *
- * Pressing it twice is harmless (the server re-asks for the same thing and
- * finds the row already terminal), so the busy flag is a courtesy rather than
- * a guard.
- */
+/** Stop this build: minutes of work, beside "Build again", so it asks first. */
 export function CancelBuildButton({ app, id }: { app: string; id: string }) {
-  const [armed, setArmed] = useState(false)
-  const { run: act, busy, error } = useAction()
-
-  const run = () => {
-    setArmed(false)
-    act(() => cancelBuildFn({ data: { app, id } }))
-  }
-
+  const { run, busy, error } = useAction()
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
-      {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
-      {armed && <span className="text-subdued">Stop it where it is?</span>}
-      <Button
-        type="button"
+      {error !== null && (
+        <span role="alert" className="max-w-[28rem] text-right text-danger-ink">
+          {error}
+        </span>
+      )}
+      <SureButton
+        label="Stop"
+        working="Stopping…"
+        ask="The build ends here and nothing goes live."
         variant="outline"
-        disabled={busy}
-        title="The build ends here and nothing is published."
-        onClick={() => {
-          if (armed) run()
-          else setArmed(true)
-        }}
-      >
-        {busy ? 'Stopping…' : armed ? 'Yes, stop it' : 'Stop'}
-      </Button>
+        size="default"
+        busy={busy}
+        onSure={() => run(() => cancelBuildFn({ data: { app, id } }))}
+      />
     </span>
   )
 }
@@ -58,7 +43,11 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={run}>
         {busy ? 'Sending…' : 'Tell GitHub again'}
       </Button>
-      {error !== null && <span className="text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="text-danger-ink">
+          {error}
+        </span>
+      )}
     </span>
   )
 }

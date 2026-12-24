@@ -50,8 +50,7 @@ export function Others({ rows }: { rows: ModuleSwitch[] }) {
         </Rows>
         {more}
         <p className="explain">
-          A switch waits for the next Apply. Then what it runs stops and its page goes; what it kept
-          stays.
+          A switch waits for Apply. Then what it runs stops and its page goes; what it kept stays.
         </p>
       </div>
     </Section>
@@ -75,9 +74,15 @@ function Other({ m }: { m: ModuleSwitch }) {
       name={name}
       what={at}
       {...(error !== null
-        ? { more: error }
+        ? {
+            more: (
+              <span role="alert" className="text-danger-ink">
+                {error}
+              </span>
+            ),
+          }
         : m.desired !== m.running
-          ? { more: m.desired ? 'On after the next Apply' : 'Off after the next Apply' }
+          ? { more: m.desired ? 'On after Apply' : 'Off after Apply' }
           : {})}
       value={
         <>

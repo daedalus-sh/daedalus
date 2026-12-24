@@ -17,9 +17,25 @@ import { ApplyBar } from './apply-bar'
 // resolves — every navigation, and every `router.invalidate()`, which is what
 // each edit control calls after saving.
 
+/** How long the bar says what was just done, once nothing waits any more. */
+const SAID_MS = 5_000
+/** The run whose end was closed, so that it does not come back on the next page. */
+const CLOSED = 'daedalus:apply-closed'
+
+const closedRun = () => {
+  try {
+    return localStorage.getItem(CLOSED)
+  } catch {
+    return null
+  }
+}
+
 export function PendingApplyBar() {
   const router = useRouter()
   const [data, setData] = useState<PendingApply | null>(null)
+  // What was just done, and the plan it was done with: that plan is spent, whatever it lists.
+  const [said, setSaid] = useState<{ what: string; plan: PendingApply | null } | null>(null)
+  const [closed, setClosed] = useState(closedRun)
 
   useEffect(() => {
     let live = true
@@ -47,13 +63,31 @@ export function PendingApplyBar() {
     }
   }, [router])
 
+  useEffect(() => {
+    if (said === null || said.plan === data) return
+    const t = setTimeout(() => setSaid(null), SAID_MS)
+    return () => clearTimeout(t)
+  }, [said, data])
+
   if (data === null) return null
   const { status, ...plan } = data
+  const saying = said !== null && (said.plan === data || plan.changed.length === 0)
   return (
     <ApplyBar
       // A run another door started or ended since is drawn from its start.
       key={`${status.id ?? ''} ${status.state}`}
       plan={plan}
+      said={saying ? said.what : null}
+      onSaid={(what) => setSaid({ what, plan: data })}
+      closed={status.id !== null && status.id === closed}
+      onClose={(id) => {
+        setClosed(id)
+        try {
+          if (id !== null) localStorage.setItem(CLOSED, id)
+        } catch {
+          // Without storage it comes back on the next visit, and can be closed again.
+        }
+      }}
       onMoved={(now) => setData({ ...now, status })}
       initialStatus={status}
     />

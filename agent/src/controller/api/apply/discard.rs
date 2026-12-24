@@ -15,16 +15,24 @@ fn refusal(reason: String) -> wire::ApplyDiscarded {
     }
 }
 
+#[cfg_attr(test, derive(Clone))]
 enum Change<'a> {
     Keep(String),
     Draft(&'static str),
     Restore(&'a ManifestEntry),
 }
-fn classify<'a>(name: &str, manifest: &'a [ManifestEntry]) -> Result<Change<'a>, ApiError> {
+fn classify<'a>(
+    name: &str,
+    fields: &[String],
+    manifest: &'a [ManifestEntry],
+) -> Result<Change<'a>, ApiError> {
+    if fields == [preview::REMOVED] {
+        return Ok(Change::Keep(format!("{name} (removed)")));
+    }
     Ok(match name {
         "site" => Change::Draft("the site"),
         "network" => Change::Draft("the network edits"),
-        "nodes" => Change::Keep("the machines".into()),
+        "nodes" => Change::Keep("the devices".into()),
         _ => match manifest.iter().rev().find(|a| a.name == name) {
             Some(m) if m.managed_in_nix => return Err(stopped()),
             Some(m) if !m.awaiting_image => Change::Restore(m),
@@ -92,7 +100,7 @@ impl Api {
                 {
                     return Err(stopped());
                 }
-                classify(&c.name, &manifest)
+                classify(&c.name, &c.fields, &manifest)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut entries = vec![];
@@ -164,8 +172,11 @@ mod tests {
         new.name = "waiting".into();
         new.awaiting_image = true;
         let manifest = vec![entry.clone(), new];
-        let changes = ["app", "missing", "waiting", "site", "network", "nodes"]
-            .map(|n| classify(n, &manifest).unwrap());
+        let mut changes = ["app", "missing", "waiting", "site", "network", "nodes"]
+            .map(|n| classify(n, &[], &manifest).unwrap())
+            .to_vec();
+        let gone = [preview::REMOVED.to_owned()];
+        changes.push(classify("gone", &gone, &manifest).unwrap());
         let done = answer(&changes, true);
         assert_eq!(done.discarded, ["app", "the site", "the network edits"]);
         assert_eq!(
@@ -173,7 +184,8 @@ mod tests {
             [
                 "missing (new since the last Apply)",
                 "waiting (new since the last Apply)",
-                "the machines"
+                "the devices",
+                "gone (removed)"
             ]
         );
         let conflict = answer(&changes, false);
@@ -187,6 +199,6 @@ mod tests {
             "the network edits (edited while discarding; look again)"
         );
         entry.managed_in_nix = true;
-        assert!(classify("app", &[entry]).is_err());
+        assert!(classify("app", &[], &[entry]).is_err());
     }
 }

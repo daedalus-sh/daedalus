@@ -6,9 +6,8 @@ import {
   RESTART_STATE,
 } from '../../../components/armed-confirm'
 import { usePoll } from '../../../components/poll'
-import { MONO } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
-import { useArmed } from '../../../components/use-armed'
+import { useArmed, useOpener } from '../../../components/use-armed'
 import { client } from '../../../lib/client'
 import { cn } from '../../../lib/cn'
 import { duration, num } from '../../../lib/format'
@@ -41,6 +40,7 @@ export function RestartControl({
   const [phase, setPhase] = useState<RestartPhase>('idle')
   const [armed, arm, disarm] = useArmed(ARM_MS)
   const [refusal, setRefusal] = useState('')
+  const opener = useOpener(armed)
   // "Back" only means something after a "gone": the first health poll is
   // answered by a container that has not been told to stop yet, and without
   // this the restart would report itself finished before it had begun.
@@ -82,7 +82,7 @@ export function RestartControl({
             start again, and {duration(uptimeSeconds)} of uptime goes back to zero.
           </>
         }
-        confirm="Confirm restart"
+        confirm="Restart the server"
         onConfirm={() => {
           disarm()
           setRefusal('')
@@ -123,12 +123,12 @@ export function RestartControl({
             : sawDown
               ? 'Connection lost. Waiting for the server to answer again…'
               : phase === 'unconfirmed'
-                ? 'The restart reply was lost. Don’t restart again. Waiting for the server to answer…'
+                ? 'The answer was lost on the way. Do not press it again. Waiting for the server to answer…'
                 : 'Restarting. This page will stop responding shortly.'}
         </p>
         <p className={RESTART_NOTE}>
-          Checking <span className={MONO}>/api/healthz</span> for a disconnect and recovery. If you
-          left this page during the restart, reload it and look at “On for”.
+          This page asks every few seconds and says when it is back. If you left it, open it again
+          and look at “On for”.
         </p>
       </div>
     )
@@ -141,8 +141,13 @@ export function RestartControl({
           The server answers again. Reload the page to see how long it is on.
         </p>
       )}
-      {phase === 'refused' && <p className={cn(RESTART_STATE, 'text-danger-ink')}>{refusal}</p>}
+      {phase === 'refused' && (
+        <p role="alert" className={cn(RESTART_STATE, 'text-danger-ink')}>
+          {refusal}
+        </p>
+      )}
       <Button
+        ref={opener}
         type="button"
         variant="outline"
         size="sm"

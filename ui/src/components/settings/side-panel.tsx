@@ -2,6 +2,7 @@ import { Dialog } from 'radix-ui'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
+import { useBackTo } from '../use-armed'
 import { FACT } from '../viz'
 
 // What is inside a panel of Settings, and the question a button asks before it does something, in the middle of the page.
@@ -68,6 +69,7 @@ export function AskDialog({
   children: ReactNode
 }) {
   const leaving = useLeaving(onClose)
+  const backTo = useBackTo()
   return (
     <Dialog.Root {...leaving}>
       <Dialog.Portal>
@@ -75,6 +77,7 @@ export function AskDialog({
           className={cn('fade-in fixed inset-0 z-[74] animate-in bg-veil duration-150', LEAVES)}
         />
         <Dialog.Content
+          onCloseAutoFocus={backTo}
           {...(detail === undefined ? { 'aria-describedby': undefined } : {})}
           className={cn(
             'fade-in zoom-in-[0.98] ease-(--glide) max-rail:zoom-in-100 max-rail:slide-in-from-bottom-6 fixed top-1/2 left-1/2 z-[75] max-h-[88dvh] w-[min(92vw,27rem)] -translate-x-1/2 -translate-y-1/2 animate-in overflow-y-auto rounded-2xl bg-popover p-6 text-foreground shadow-float outline-none duration-150',

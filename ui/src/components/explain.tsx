@@ -76,6 +76,7 @@ export function ExplainToggle({
     >
       <HoverCard.Trigger asChild>
         <button
+          data-explain=""
           ref={ref}
           type="button"
           // A press that takes the focus would open it again.

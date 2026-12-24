@@ -49,7 +49,7 @@ export function DaedalusUpdate({ e }: { e: EngineFacts }) {
   const none = e.verdict === 'current'
   const shown =
     running && status.state !== 'running' ? { ...status, state: 'running', phase: '' } : status
-  const told = running || here ? ranSays(shown, 'Daedalus', false) : null
+  const told = running || (here && refusal === null) ? ranSays(shown, 'Daedalus', false) : null
   return (
     <div className="flex flex-col gap-5">
       {told !== null && (
@@ -122,7 +122,11 @@ export function DaedalusUpdate({ e }: { e: EngineFacts }) {
           {`${String(ahead)} ${ahead === 1 ? 'change is' : 'changes are'} on this server and not on GitHub. Send ${ahead === 1 ? 'it' : 'them'} first.`}
         </p>
       )}
-      {refusal !== null && <p className="m-0 text-body text-danger-ink">{refusal}</p>}
+      {refusal !== null && (
+        <p role="alert" className="m-0 text-body text-danger-ink">
+          {refusal}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -136,7 +140,7 @@ export function DaedalusUpdate({ e }: { e: EngineFacts }) {
             })
           }}
         >
-          {none ? 'Look for a newer one' : 'Update Daedalus'}
+          {running ? 'Updating…' : none ? 'Look for a newer one' : 'Update Daedalus'}
         </Button>
         <Button asChild variant="ghost">
           <a

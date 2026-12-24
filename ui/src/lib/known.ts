@@ -27,6 +27,10 @@ type Router = { invalidate: (opts?: never) => Promise<void> }
 const store = new Map<string, unknown>()
 let router: Router | null = null
 let fresh = false
+let era = 0
+
+/** Goes up when a thing is made or removed: what a page remembers from before is not shown again. */
+export const eraNow = (): number => era
 
 /** Called once by getRouter(): wraps `invalidate` so a save reads fresh. */
 export function attachRouter(r: Router): void {
@@ -40,9 +44,10 @@ export function attachRouter(r: Router): void {
   }
 }
 
-/** Go where nothing is answered from memory: the page left behind may be of a thing just removed. */
+/** Go where nothing is answered from memory: a thing was just made or removed. */
 export async function goFresh(go: () => Promise<void>): Promise<void> {
   fresh = true
+  era += 1
   try {
     await go()
   } finally {

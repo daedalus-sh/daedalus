@@ -30,7 +30,7 @@ pub use claude::{ClaudeHub, MAX_QUEUED_SESSIONS};
 pub use link::{LeaveAnswer, LinkHub};
 pub use machine::{PowerHub, ProvidersHub, SantreeCounters, SantreeOpen, TelemetryHub};
 pub use settings::SettingsBook;
-pub use traffic::{Count, KindCount, TrafficHub, TrafficView};
+pub use traffic::{Bucket, Count, KindCount, TrafficHub, TrafficView};
 pub use update::UpdateState;
 
 /// This machine's key, as the settings and santree name it.

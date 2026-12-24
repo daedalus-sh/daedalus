@@ -1,5 +1,5 @@
 import { Container, KeyRound } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { num } from '../../lib/format'
 import { dated } from '../../lib/home'
 import type { NetworkDraft, NetworkEdit, NetworkEffective } from '../../lib/operation-types'
@@ -8,10 +8,12 @@ import { useCut } from '../cut'
 import { Face, Row, Rows } from '../home/rows'
 import { PageState, SidePanel } from '../parts'
 import { useAddress } from '../server/addresses'
+import { SureButton } from '../sure-button'
 import { EMPTY } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
+import { startHere } from '../use-armed'
 import { Dot, Section } from '../viz'
 
 // Server › Network › Addresses › What goes out: the VPNs, who leaves through each, and who may use a
@@ -19,9 +21,9 @@ import { Dot, Section } from '../viz'
 
 const SOURCE: Record<string, string> = {
   module: 'its default',
-  site: 'site.json',
-  network: 'network.json',
-  run: 'this service',
+  site: 'Settings',
+  network: 'Settings',
+  run: 'Settings',
   app: 'its app',
 }
 export const sourceOf = (s: string) => SOURCE[s] ?? s
@@ -36,7 +38,18 @@ const exitIn = (v: unknown): string | null =>
     ? (v as { exit: string }).exit
     : null
 
-function Edit({ edit, label, quiet }: { edit: NetworkEdit; label: string; quiet?: boolean }) {
+function Edit({
+  edit,
+  label,
+  working = 'Changing…',
+  quiet,
+}: {
+  edit: NetworkEdit
+  label: string
+  /** The label while it is done. */
+  working?: string
+  quiet?: boolean
+}) {
   const { run, busy, error } = useAction()
   return (
     <>
@@ -46,9 +59,32 @@ function Edit({ edit, label, quiet }: { edit: NetworkEdit; label: string; quiet?
         disabled={busy}
         onClick={() => run(() => saveNetworkEditFn({ data: edit }))}
       >
-        {label}
+        {busy ? working : label}
       </Button>
-      {error !== null && <span className="text-danger-ink text-ui">{error}</span>}
+      <No says={error} />
+    </>
+  )
+}
+
+const No = ({ says }: { says: string | null }) =>
+  says === null ? null : (
+    <span role="alert" className="text-danger-ink text-ui">
+      {says}
+    </span>
+  )
+
+/** Asks first: its key and its dates have to be given again to bring it back. */
+function RemoveExit({ name }: { name: string }) {
+  const { run, busy, error } = useAction()
+  return (
+    <>
+      <SureButton
+        label="Remove"
+        working="Removing…"
+        busy={busy}
+        onSure={() => run(() => saveNetworkEditFn({ data: { kind: 'removeExit', name } }))}
+      />
+      <No says={error} />
     </>
   )
 }
@@ -69,31 +105,30 @@ function AddExit({ onClose }: { onClose: () => void }) {
   const [vault, setVault] = useState('')
   const [expiry, setExpiry] = useState('')
   const [reminders, setReminders] = useState('')
+  const form = useId()
   const { run, busy, error } = useAction()
   const dates = reminders
     .split(/[\s,]+/)
     .map((d) => d.trim())
     .filter((d) => d !== '')
+  const ready = !busy && name !== '' && vault !== '' && expiry !== '' && dates.length > 0
+  const add = () =>
+    run(
+      () =>
+        saveNetworkEditFn({
+          data: { kind: 'addExit', name, vault, keyExpiry: expiry, reminderDates: dates },
+        }),
+      { onDone: onClose },
+    )
   return (
     <SidePanel
       title="Add a VPN"
-      state="Starts with the next Apply"
+      state="It starts when you apply"
       onClose={onClose}
       actions={
         <>
-          <Button
-            disabled={busy || name === '' || vault === '' || expiry === '' || dates.length === 0}
-            onClick={() =>
-              run(
-                () =>
-                  saveNetworkEditFn({
-                    data: { kind: 'addExit', name, vault, keyExpiry: expiry, reminderDates: dates },
-                  }),
-                { onDone: onClose },
-              )
-            }
-          >
-            Add with the next Apply
+          <Button type="submit" form={form} disabled={!ready}>
+            {busy ? 'Adding…' : 'Add it'}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
@@ -101,19 +136,34 @@ function AddExit({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <Labelled label="Container" hint="The one that holds the VPN. It names it, too.">
-        <Input value={name} onChange={(e) => setName(e.target.value)} />
-      </Labelled>
-      <Labelled label="Its secret" hint="The folder under site/vault/modules with its key.">
-        <Input value={vault} onChange={(e) => setVault(e.target.value)} />
-      </Labelled>
-      <Labelled label="The key ends on" hint="Year, month, day: 2027-04-03">
-        <Input value={expiry} onChange={(e) => setExpiry(e.target.value)} />
-      </Labelled>
-      <Labelled label="Remind on" hint="One or more days before that, with a comma between.">
-        <Input value={reminders} onChange={(e) => setReminders(e.target.value)} />
-      </Labelled>
-      {error !== null && <p className="m-0 text-danger-ink text-ui">{error}</p>}
+      <form
+        id={form}
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready) add()
+        }}
+      >
+        <Labelled
+          label="Name"
+          hint="The container that holds it is called this. Small letters, digits and hyphens."
+        >
+          <Input ref={startHere} value={name} onChange={(e) => setName(e.target.value)} />
+        </Labelled>
+        <Labelled
+          label="Its secret"
+          hint="The folder that holds its key, under site/vault/modules."
+        >
+          <Input value={vault} onChange={(e) => setVault(e.target.value)} />
+        </Labelled>
+        <Labelled label="The key ends on" hint="Your VPN provider says when.">
+          <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+        </Labelled>
+        <Labelled label="Remind on" hint="One or more days before that: 2027-03-20, 2027-04-01">
+          <Input value={reminders} onChange={(e) => setReminders(e.target.value)} />
+        </Labelled>
+        <No says={error} />
+      </form>
     </SidePanel>
   )
 }
@@ -138,14 +188,14 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
       </PageState>
       {(draft.changes.length > 0 || draft.blocked !== null) && (
         <p className="m-0 text-ui text-warning-ink">
-          {draft.blocked ?? `With the next Apply: ${draft.changes.join('; ')}.`}
+          {draft.blocked ?? `After Apply: ${draft.changes.join('; ')}.`}
         </p>
       )}
       <Section
         title="VPNs"
         aside={
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-            Add a VPN…
+            Add a VPN
           </Button>
         }
       >
@@ -169,11 +219,19 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
                   {...(free ? {} : { more: e.tenants.map(called).join(', ') })}
                   value={
                     e === undefined ? (
-                      <span className="text-warning-ink">Added with the next Apply</span>
+                      <>
+                        <span className="text-warning-ink">Added after Apply</span>
+                        <Edit
+                          edit={{ kind: 'removeExit', name: id }}
+                          label="Do not add it"
+                          working="Removing…"
+                          quiet
+                        />
+                      </>
                     ) : !kept ? (
-                      <span className="text-warning-ink">Removed with the next Apply</span>
+                      <span className="text-warning-ink">Removed after Apply</span>
                     ) : free ? (
-                      <Edit edit={{ kind: 'removeExit', name: id }} label="Remove" quiet />
+                      <RemoveExit name={id} />
                     ) : null
                   }
                 />
@@ -201,7 +259,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
                 .filter((x) => (r.restartByExit[x] ?? []).length > 0)
                 .map((x) => `To ${x} also restarts ${(r.restartByExit[x] ?? []).join(', ')}`)
               const more = [
-                ...(moved ? [`${after ?? 'Its default'} with the next Apply`] : []),
+                ...(moved ? [`${after ?? 'Its default'} after Apply`] : []),
                 ...restarts,
               ]
               return (
@@ -264,7 +322,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
                   what={p.selected === null ? 'Goes out directly' : `Through ${p.selected}`}
                   more={
                     after !== p.selected
-                      ? `${after ?? 'Directly'} with the next Apply`
+                      ? `${after ?? 'Directly'} after Apply`
                       : `It may use ${p.allowed.join(', ')}`
                   }
                   value={
@@ -284,8 +342,8 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
             })}
           </Rows>
           <p className="explain">
-            A choice waits for the next Apply, which restarts what it names. What goes out through a
-            VPN takes no proxy.
+            A choice waits for Apply, which restarts what it names. What goes out through a VPN
+            takes no proxy.
           </p>
         </div>
       </Section>

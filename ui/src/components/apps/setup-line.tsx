@@ -1,7 +1,7 @@
 // A new app's way to its first container, as one line on its page:
 // setting up · building · starting · running (lib/apps/setup.ts decides
 // where it is). A step that stopped says why, with the build's log when there
-// is one, and a Retry that runs that step again.
+// is one, and a Try again that runs that step again.
 
 import { Link, useRouter } from '@tanstack/react-router'
 import { cn } from '../../lib/cn'
@@ -69,7 +69,7 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
                   retry.run(() => retryAppSetupFn({ data: { name } }))
                 }}
               >
-                {retry.busy ? 'Retrying…' : 'Retry'}
+                {retry.busy ? 'Trying again…' : 'Try again'}
               </Button>
             )}
             {setup.buildId !== null && (
@@ -83,7 +83,11 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
             )}
           </div>
         )}
-        {retry.error !== null && <p className="m-0 mt-2">{retry.error}</p>}
+        {retry.error !== null && (
+          <p role="alert" className="m-0 mt-2">
+            {retry.error}
+          </p>
+        )}
       </AlertDescription>
     </Alert>
   )

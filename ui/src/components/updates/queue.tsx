@@ -4,6 +4,7 @@ import { ceremonyArmed } from '../../lib/image-ceremony'
 import type { QueueItem } from '../../lib/update-queue'
 import { plain } from '../../lib/updates'
 import { TypedConfirm } from '../armed-confirm'
+import { useEsc } from '../esc'
 import { Button } from '../ui/button'
 
 /** What was ticked in the list, and the one button that moves it all: one change, one start. */
@@ -11,17 +12,21 @@ export function QueueBar({
   queue,
   nameOf,
   busy,
+  refusal,
   onClear,
   onRun,
 }: {
   queue: readonly QueueItem[]
   nameOf: (container: string) => string
   busy: boolean
+  /** Why the last press did not start it. */
+  refusal: string | null
   onClear: () => void
   onRun: (reviewed: QueueItem[]) => void
 }) {
   const [asks, setAsks] = useState(false)
   const [typed, setTyped] = useState<Record<string, string>>({})
+  useEsc(asks, () => setAsks(false))
   if (queue.length === 0) return null
   const careful = queue.filter((q) => q.ceremony !== null)
   const said = (q: QueueItem) => typed[q.container] ?? q.typed
@@ -49,6 +54,11 @@ export function QueueBar({
           ))}
         </ul>
       )}
+      {refusal !== null && (
+        <p role="alert" className="m-0 text-danger-ink text-ui">
+          {refusal}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <p className="m-0 min-w-0 flex-1 basis-56 text-ui text-muted-foreground">
           <b className="block font-semibold text-body text-foreground">{`${num(n)} chosen`}</b>
@@ -57,7 +67,15 @@ export function QueueBar({
             : 'They start together. If one does not come up well, all go back.'}
         </p>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onClear} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setAsks(false)
+              onClear()
+            }}
+            disabled={busy}
+          >
             Clear
           </Button>
           <Button

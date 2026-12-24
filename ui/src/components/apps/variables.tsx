@@ -4,12 +4,14 @@ import type { AppSecretKey } from '../../lib/apps/secret-keys'
 import { cn } from '../../lib/cn'
 
 import { saveApp } from '../../server/registry'
+import { SureButton } from '../sure-button'
 import { CELL_SUB, TABLE, TABLE_EMPTY, TABLE_HEAD, TABLE_ROW } from '../table'
 import { INPUT_ROW } from '../tokens'
 import { Alert, AlertDescription } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { useAction } from '../use-action'
+import { leaveOnEscape, startHere, useOpener } from '../use-armed'
 import { SECTION_EXPLAIN, TabSection } from './section'
 import type { AppRecord } from './shared'
 
@@ -64,12 +66,19 @@ export function Variables({
   // One editor open at a time: '' is the Add form, a key is that row, null is
   // neither — so "adding while editing" is not representable.
   const [form, setForm] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<string | null>(null)
-  const { run, busy: saving, error } = useAction()
+  // The row last pressed: '' is Add. What was refused is said there, and the keyboard goes back there.
+  const [at, setAt] = useState('')
+  const { run, busy: saving, error, clear } = useAction()
+  const opener = useOpener(form !== null, !saving)
 
+  const open = (row: string) => {
+    clear()
+    setAt(row)
+    setForm(row)
+  }
   const close = () => {
+    clear()
     setForm(null)
-    setConfirming(null)
   }
 
   /**
@@ -94,20 +103,17 @@ export function Variables({
     <TabSection
       first
       title="Plain values"
-      note="Anyone who can read the configuration can read these. A change takes effect at the next Apply."
+      note="Anyone who can read the configuration can read these. A change waits for Apply."
       aside={
         <>
-          {saving && <span>Saving</span>}
           {!readOnly && (
             <Button
               type="button"
               size="sm"
               className="h-8"
+              ref={at === '' ? opener : undefined}
               disabled={saving || form === ''}
-              onClick={() => {
-                setConfirming(null)
-                setForm('')
-              }}
+              onClick={() => open('')}
             >
               Add a variable
             </Button>
@@ -124,12 +130,6 @@ export function Variables({
         <b>Apply</b>, which writes <code>site/apps.json</code>, rebuilds and restarts it. Until then
         the Apps page shows this app as changed.
       </p>
-
-      {error !== null && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {readOnly && (
         <Alert className="mb-4">
@@ -164,6 +164,7 @@ export function Variables({
                   taken={vars.filter((o) => o.key !== v.key).map((o) => o.key)}
                   secretKeys={secretKeys}
                   busy={saving}
+                  error={error}
                   onCancel={close}
                   onSubmit={(draft) => {
                     upsert(draft, v.key)
@@ -182,59 +183,45 @@ export function Variables({
                   className={cn(
                     ACTIONS,
                     '@max-[44rem]/table:col-start-2 @max-[44rem]/table:row-start-1',
-                    confirming === v.key && 'opacity-100',
+                    saving && at === v.key && 'opacity-100',
                   )}
                 >
                   {!readOnly && (
-                    <>
+                    <SureButton
+                      label="Remove"
+                      working="Removing…"
+                      className={SMALL_BTN}
+                      busy={saving && at === v.key}
+                      disabled={saving}
+                      onSure={() => {
+                        clear()
+                        setAt(v.key)
+                        write(
+                          vars
+                            .filter((o) => o.key !== v.key)
+                            .map((o) => ({ key: o.key, value: o.value, note: o.note })),
+                        )
+                      }}
+                    >
                       <Button
+                        ref={at === v.key ? opener : undefined}
                         type="button"
                         variant="ghost"
                         size="sm"
                         className={SMALL_BTN}
                         disabled={saving}
-                        onClick={() => {
-                          setConfirming(null)
-                          setForm(v.key)
-                        }}
+                        onClick={() => open(v.key)}
                       >
                         Edit
                       </Button>
-                      {confirming === v.key ? (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          className={cn(SMALL_BTN, 'text-danger-ink')}
-                          disabled={saving}
-                          onClick={() => {
-                            write(
-                              vars
-                                .filter((o) => o.key !== v.key)
-                                .map((o) => ({ key: o.key, value: o.value, note: o.note })),
-                            )
-                          }}
-                        >
-                          Confirm remove
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className={SMALL_BTN}
-                          disabled={saving}
-                          onClick={() => {
-                            setForm(null)
-                            setConfirming(v.key)
-                          }}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </>
+                    </SureButton>
                   )}
                 </span>
+                {error !== null && form === null && at === v.key && (
+                  <span role="alert" className="col-span-full text-danger-ink text-ui">
+                    Not removed. {error}
+                  </span>
+                )}
               </>
             )}
           </li>
@@ -247,6 +234,7 @@ export function Variables({
               taken={vars.map((v) => v.key)}
               secretKeys={secretKeys}
               busy={saving}
+              error={error}
               onCancel={close}
               onSubmit={(draft) => {
                 upsert(draft, null)
@@ -273,6 +261,7 @@ function VariableForm({
   taken,
   secretKeys,
   busy,
+  error,
   onCancel,
   onSubmit,
 }: {
@@ -281,6 +270,7 @@ function VariableForm({
   taken: string[]
   secretKeys: string[]
   busy: boolean
+  error: string | null
   onCancel: () => void
   onSubmit: (draft: EnvVar) => void
 }) {
@@ -295,6 +285,7 @@ function VariableForm({
   return (
     <form
       className="flex flex-col gap-2"
+      onKeyDown={leaveOnEscape(onCancel)}
       onSubmit={(e) => {
         e.preventDefault()
         if (!ready) return
@@ -308,6 +299,7 @@ function VariableForm({
       <div className="flex flex-wrap items-center gap-2">
         {fixedKey === null && (
           <Input
+            ref={startHere}
             className={cn(FIELD, 'w-[14rem] font-mono')}
             placeholder="VARIABLE_NAME"
             aria-label="Variable name"
@@ -320,6 +312,7 @@ function VariableForm({
           />
         )}
         <Input
+          ref={fixedKey === null ? undefined : startHere}
           className={cn(FIELD, 'w-[22rem]')}
           placeholder="Value"
           aria-label={fixedKey === null ? 'Value' : `Value of ${fixedKey}`}
@@ -331,7 +324,7 @@ function VariableForm({
           }}
         />
         <Button type="submit" variant="outline" size="sm" className={SMALL_BTN} disabled={!ready}>
-          {fixedKey === null ? 'Add' : 'Save'}
+          {busy ? 'Saving…' : fixedKey === null ? 'Add' : 'Save'}
         </Button>
         <Button
           type="button"
@@ -356,6 +349,11 @@ function VariableForm({
       />
       {keyBad !== null && <span className="text-note text-danger-ink">{keyBad}</span>}
       {valueBad !== null && <span className="text-note text-danger-ink">{valueBad}</span>}
+      {error !== null && (
+        <span role="alert" className="text-danger-ink text-ui">
+          Not saved. {error}
+        </span>
+      )}
     </form>
   )
 }

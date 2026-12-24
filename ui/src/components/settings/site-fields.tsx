@@ -25,11 +25,11 @@ const BOX = 'w-80 max-w-full max-rail:w-full'
 function useSiteSave() {
   // `refused` is why the server refused — a type the decoder would not take.
   // Distinct from the local validator, which answers before a request is made.
-  const { run, busy: saving, error: refused } = useAction()
+  const { run, busy: saving, error: refused, clear } = useAction()
   const save = (patch: Partial<Record<SiteField, unknown>>) => {
     run(() => saveSiteEditFn({ data: patch }))
   }
-  return { save, saving, refused }
+  return { save, saving, refused, clear }
 }
 
 function show(v: unknown): string {
@@ -75,7 +75,7 @@ function Control({
     <Field invalid={error !== null} className="w-full min-w-0 max-w-full items-start gap-1">
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         {children}
-        {saving && <span className={ASIDE}>Saving</span>}
+        {saving && <span className={ASIDE}>Saving…</span>}
       </div>
       <Provenance edit={edit} field={field} say={say} />
       {error !== null && <FieldError className="max-w-[24rem] text-note">{error}</FieldError>}
@@ -103,10 +103,21 @@ type TextProps = {
 export function SiteText(props: TextProps) {
   const value = getSiteField(props.edit.desired, props.field)
   const text = value === null || value === undefined ? '' : String(value)
-  // Keyed on the desired value: a save (ours or another row's) or a revert
-  // remounts the box with the value the document now holds, and a refused
-  // save — value unchanged — keeps what was typed so it can be fixed.
-  return <TextInner key={text} {...props} value={text} />
+  return <TextInner {...props} value={text} />
+}
+
+/**
+ * What is typed, over the value the document holds: a save or a revert brings the box in line with
+ * it, and a refused save, where the value stays, keeps what was typed so it can be fixed.
+ */
+function useDraft(value: string) {
+  const [draft, setDraft] = useState(value)
+  const [of, setOf] = useState(value)
+  if (of !== value) {
+    setOf(value)
+    setDraft(value)
+  }
+  return [draft, setDraft] as const
 }
 
 function TextInner({
@@ -121,14 +132,14 @@ function TextInner({
   value,
 }: TextProps & { value: string }) {
   const id = useId()
-  const { save, saving, refused } = useSiteSave()
-  const [draft, setDraft] = useState(value)
+  const { save, saving, refused, clear } = useSiteSave()
+  const [draft, setDraft] = useDraft(value)
   const local = validate === undefined ? null : validate(draft)
   const error = local ?? refused
   const commit = () => {
     // A rejected value stays in the box rather than being saved or silently
     // reverted — the operator can see what they typed and fix it.
-    if (local !== null) return
+    if (local !== null || saving) return
     const v = draft.trim()
     if (v === value) return
     save({ [field]: nullable === true && v === '' ? null : v })
@@ -143,10 +154,11 @@ function TextInner({
     onChange: (e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
     onBlur: commit,
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') e.currentTarget.blur()
+      if (e.key === 'Enter') commit()
       if (e.key === 'Escape' && draft !== value) {
         e.preventDefault()
         setDraft(value)
+        clear()
       }
     },
   }
@@ -228,7 +240,7 @@ export function SiteList(props: ListProps) {
   const value = getSiteField(props.edit.desired, props.field)
   const list = Array.isArray(value) ? value.map(String) : []
   const text = list.join('\n')
-  return <ListInner key={text} {...props} list={list} text={text} />
+  return <ListInner {...props} list={list} text={text} />
 }
 
 function ListInner({
@@ -240,8 +252,8 @@ function ListInner({
   text,
 }: ListProps & { list: string[]; text: string }) {
   const id = useId()
-  const { save, saving, refused } = useSiteSave()
-  const [draft, setDraft] = useState(text)
+  const { save, saving, refused, clear } = useSiteSave()
+  const [draft, setDraft] = useDraft(text)
   const parsed = parseUpstreams(draft)
   const local = validate === undefined ? null : validate(parsed)
   const error = local ?? refused
@@ -269,6 +281,7 @@ function ListInner({
           if (e.key === 'Escape' && draft !== text) {
             e.preventDefault()
             setDraft(text)
+            clear()
           }
         }}
       />
@@ -325,9 +338,8 @@ export function SiteUnwritten({ edit }: { edit: SiteEdit }) {
     <Alert variant="warning">
       <AlertDescription>
         <p className="m-0">
-          <code>site/site.json</code> has not been written yet, so these fields are locked: there is
-          no committed value for an edit to differ from. Write it once from Site files; after that a
-          change here is a pending edit and Apply is what makes it real.
+          What this server is has not been written down yet, so these cannot be changed. The first
+          Apply writes it.
         </p>
       </AlertDescription>
     </Alert>

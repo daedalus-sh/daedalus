@@ -33,6 +33,7 @@ import {
 import { client } from '../lib/client'
 import { isAway } from '../lib/client/error'
 import { useLink } from '../lib/client/link'
+import { eraNow } from '../lib/known'
 import { noteProblem } from '../lib/problems'
 import { PageHead } from './page'
 import { REPORT_IS, SaveReport } from './save-report'
@@ -237,7 +238,7 @@ export function GuardedAwait<T>({
   )
 }
 
-const settled = new Map<string, unknown>()
+const settled = new Map<string, { value: unknown; era: number }>()
 
 function Settled<T>({
   cacheKey,
@@ -253,7 +254,11 @@ function Settled<T>({
   // Whether the effect below may run at all: on the server there is no memory,
   // and on the client's first render after hydration there is none either, so
   // both go through <Await> and agree.
-  const remembered = typeof window !== 'undefined' && settled.has(cacheKey)
+  // A section drawn after something was made or removed does not start from an older answer; one
+  // already on screen keeps what it shows until the next.
+  const here = useRef<string | null>(null)
+  const kept = typeof window === 'undefined' ? undefined : settled.get(cacheKey)
+  const remembered = kept !== undefined && (kept.era === eraNow() || here.current === cacheKey)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const [failure, setFailure] = useState<{ promise: Promise<T>; error: unknown } | null>(null)
 
@@ -263,7 +268,7 @@ function Settled<T>({
     promise.then(
       (value) => {
         if (!live) return
-        settled.set(cacheKey, value)
+        settled.set(cacheKey, { value, era: eraNow() })
         rerender()
       },
       (error: unknown) => {
@@ -288,7 +293,7 @@ function Settled<T>({
   // which is what the memory hands it.
   return (
     <Await
-      promise={remembered ? fulfilled(settled.get(cacheKey) as T) : promise}
+      promise={remembered ? fulfilled(kept?.value as T) : promise}
       fallback={
         <>
           <Coming />
@@ -299,7 +304,9 @@ function Settled<T>({
       {(value) => {
         // Written during render, which is safe for an idempotent map write, and
         // the only place the first answer passes through.
-        if (!remembered && typeof window !== 'undefined') settled.set(cacheKey, value)
+        if (!remembered && typeof window !== 'undefined')
+          settled.set(cacheKey, { value, era: eraNow() })
+        here.current = cacheKey
         return children(value)
       }}
     </Await>

@@ -146,7 +146,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          if (name === '') return
+          if (busy || name === '') return
           run(() => mintMcpTokenFn({ data: { label: name, scope } }), {
             onDone: (r) => setMade(r.value.token),
           })
@@ -182,7 +182,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
         <DialogFoot>
           <DialogCancel />
           <Button type="submit" disabled={busy || name === ''}>
-            {busy ? 'Making it' : 'Make it'}
+            {busy ? 'Making it…' : 'Make it'}
           </Button>
         </DialogFoot>
       </form>
@@ -206,7 +206,7 @@ function Revoke({ t, onClose }: { t: McpTokenRow; onClose: () => void }) {
           disabled={busy}
           onClick={() => run(() => revokeMcpTokenFn({ data: { id: t.id } }), { onDone: onClose })}
         >
-          Revoke
+          {busy ? 'Revoking…' : 'Revoke'}
         </Button>
       </DialogFoot>
     </AskDialog>

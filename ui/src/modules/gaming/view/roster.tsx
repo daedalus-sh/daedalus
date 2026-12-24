@@ -29,11 +29,11 @@ type Row = Extract<GamingData, { tab: 'minecraft' }>['roster'][number]
    Last joined and the skin step away first; op and the action never do. */
 const GRID = cn(
   'grid items-center gap-x-6',
-  'grid-cols-[minmax(0,1.6fr)_8rem_7rem_3rem_5rem]',
-  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_3rem_5rem]',
+  'grid-cols-[minmax(0,1.6fr)_8rem_7rem_3rem_6rem]',
+  '@max-[44rem]/table:grid-cols-[minmax(0,1fr)_2.5rem_5.5rem] @max-[44rem]/table:gap-x-3',
 )
 const HIDE_NARROW = '@max-[44rem]/table:hidden'
-const HEAD = 'size-8 rounded-md [image-rendering:pixelated]'
+const HEAD = 'size-8 flex-none rounded-md [image-rendering:pixelated]'
 const HEAD_BLANK = cn(
   HEAD,
   'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
@@ -72,10 +72,10 @@ export function RosterBoard({
       )}
       <AddPlayer />
       <p className={FOOT}>
-        Kept in site.json (<span className={MONO}>modules.players.minecraft</span>) and applied on
-        the next Apply. The server reloads its whitelist in place, so an Apply only kicks the people
-        it removes. Every name is checked with Mojang before it goes on the list, and the server
-        lets players in by UUID, so a player who renames still gets in.
+        Kept in site.json (<span className={MONO}>modules.players.minecraft</span>) and changed when
+        you apply. The game goes on: only the people taken off are sent away. Every name is checked
+        with Mojang before it goes on the list, and the server knows players by their account, so
+        one who takes another name still gets in.
       </p>
     </TableSection>
   )
@@ -104,11 +104,11 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn(CELL_NAME, removing && 'line-through')}>{r.name}</span>
-            {r.state === 'adding' && <Chip tone="info">Joins at the next change</Chip>}
-            {removing && <Chip tone="warn">Leaves at the next change</Chip>}
-            {r.opPending && (
+            {r.state === 'adding' && <Chip tone="info">Joins after Apply</Chip>}
+            {removing && <Chip tone="warn">Leaves after Apply</Chip>}
+            {r.opPending && !removing && (
               <Chip tone="info">
-                {r.op ? 'Runs it at the next change' : 'No longer runs it at the next change'}
+                {r.op ? 'Runs it after Apply' : 'No longer runs it after Apply'}
               </Chip>
             )}
           </div>
@@ -129,7 +129,11 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             )}
             {skin === '' ? '' : `, ${skin.toLowerCase()}`}
           </p>
-          {error !== null && <p className={cn(NOTE, 'm-0 text-danger-ink')}>{error}</p>}
+          {error !== null && (
+            <p role="alert" className={cn(NOTE, 'm-0 text-danger-ink')}>
+              {error}
+            </p>
+          )}
         </div>
       </div>
 
@@ -165,7 +169,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
               )
             }
           >
-            Keep
+            {busy ? 'Keeping…' : 'Keep'}
           </Button>
         ) : (
           <Button
@@ -175,7 +179,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             disabled={busy}
             onClick={() => run(() => removePlayerFn({ data: { id: 'minecraft', uuid: r.uuid } }))}
           >
-            Remove
+            {busy ? 'Removing…' : 'Remove'}
           </Button>
         )}
       </span>
@@ -196,8 +200,8 @@ function AddPlayer() {
       notice: (out) => {
         const got = out.player?.name ?? typed
         return got === typed
-          ? `${got} found on Mojang; they get in after the next Apply`
-          : `found on Mojang as ${got}; they get in after the next Apply`
+          ? `${got} is on the list, and gets in after Apply.`
+          : `Mojang calls this one ${got}, who gets in after Apply.`
       },
       onDone: () => {
         setName('')
@@ -214,7 +218,7 @@ function AddPlayer() {
         placeholder="Java username"
         aria-label="Java username to add"
         maxLength={16}
-        disabled={busy}
+        readOnly={busy}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
@@ -228,7 +232,12 @@ function AddPlayer() {
         {busy ? 'Checking with Mojang…' : 'Add'}
       </Button>
       {(error ?? notice) !== null && (
-        <span className={cn(NOTE, error !== null && 'text-danger-ink')}>{error ?? notice}</span>
+        <span
+          role={error !== null ? 'alert' : 'status'}
+          className={cn(NOTE, error !== null && 'text-danger-ink')}
+        >
+          {error ?? notice}
+        </span>
       )}
     </form>
   )

@@ -3,15 +3,13 @@ import { useState } from 'react'
 import type { ImageUpdateStatus } from '../host/update-status'
 import { cn } from '../lib/cn'
 import { ceremonyArmed, ceremonyFor } from '../lib/image-ceremony'
-import { REBOOT_REQUIRED } from '../lib/reboot-required'
 import { fetchImageUpdateStatus, requestImageUpdateFn } from '../server/updates'
 import { TypedConfirm } from './armed-confirm'
-import { RebootRequired } from './reboot-required'
 import { usePolledStatus } from './status'
-import { MONO, MONO_FACE } from './tokens'
+import { MONO } from './tokens'
 import { Button } from './ui/button'
 import { Picker } from './ui/picker'
-import { Chip } from './viz'
+import { ranSays, Steps, Wrote } from './updates/run'
 
 // The control that moves a pin.
 //
@@ -29,28 +27,6 @@ import { Chip } from './viz'
 // the phase the host agent is actually in rather than spinning. The vocabulary
 // lives in nix/stacks/daedalus/host/image-update.sh; a phase this list has not heard of still
 // renders as progress rather than blanking the tracker.
-//
-// ── one run, one narrator ─────────────────────────────────────────────────
-//
-// A queued batch is one run over several containers, so exactly one place on
-// the page reports it: the queue panel. A row narrates only a run whose sole
-// target IS that row, which is why `mine` reads `targets` rather than matching
-// the status's back-compat `container` field. Every row drawing the same phase
-// tracker for the same rebuild would be one fact copied down the page — and
-// the tracker in a row would be claiming the run belongs to it.
-
-const PHASES = [
-  'validating',
-  'resolving',
-  'pulling',
-  'waiting',
-  'writing',
-  'committing',
-  'building',
-  'switching',
-  'verifying',
-  'pushing',
-] as const
 
 const NOTE = 'm-0 text-note text-muted-foreground'
 
@@ -76,44 +52,16 @@ type UpdateTarget = {
   majorCeremony?: string | null
 }
 
-/**
- * The batch queue, on the one page that has one.
- *
- * Absent on the service tabs: those show a single container and have nowhere
- * to put a list, so there the button is the only way to update and nothing
- * about it changes.
- */
-type QueueBinding = {
-  queued: boolean
-  /**
-   * Set when another queued container already moves this one in lockstep.
-   *
-   * Adding it again would be refused by the host after the batch was already
-   * assembled, so the row says so instead of offering a button that cannot
-   * work.
-   */
-  blockedBy: string | null
-  /**
-   * `toTag` null means "re-pull the tag it is on" — the channel-pin case.
-   *
-   * Replaces an existing entry rather than adding a second, so the tag picker
-   * can call it again when the choice changes. `typed` is what the row's
-   * ceremony field holds, which the batch hands the server as its confirmation.
-   */
-  add: (toTag: string | null, typed: string) => void
-  remove: () => void
-}
-
 export function UpdateControl({
   target: t,
   initialStatus,
-  queue,
 }: {
   target: UpdateTarget
   initialStatus: ImageUpdateStatus
-  queue?: QueueBinding
 }) {
   const router = useRouter()
+  // A run that ended long ago is not told again; one asked for here is, until it is closed.
+  const [here, setHere] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
 
@@ -130,16 +78,14 @@ export function UpdateControl({
 
   // Only a run whose ONE target is this container is ours to narrate. Another
   // update in flight still disables the button (one rebuild at a time,
-  // enforced on the host), but its phases belong to its own row — and a batch's
-  // belong to the queue panel, which is the only thing that can name all of it.
+  // enforced on the host), but its phases belong to its own row.
   const mine =
     status.id !== null && status.targets.length === 1 && status.targets[0] === t.container
 
   if (!t.updatable) {
     return (
       <p className={NOTE}>
-        Pinned by policy: moving this one is not a pin edit. See
-        <code> fleet.imageUpdates</code>.
+        This one is moved by hand: the new version needs more than a new number.
       </p>
     )
   }
@@ -153,42 +99,31 @@ export function UpdateControl({
   const ceremony = ceremonyFor(t, to)
   const armed = ceremonyArmed(t.container, ceremony, typed)
 
-  if (mine && running) return <UpdateProgress status={status} />
+  if (running && (mine || here)) {
+    // Until the run writes its first word, the answer is still the one before.
+    const shown =
+      status.state === 'running'
+        ? status
+        : { ...status, state: 'running' as const, phase: '', moves: [] }
+    return <UpdateProgress status={shown} />
+  }
 
-  if (mine && status.state === 'failed') {
+  if (mine && here && refusal === null && status.state !== 'idle') {
+    const { title, says } = ranSays(status, t.container, false)
     return (
-      <div>
-        <strong className="text-ui">Update failed at {status.phase}.</strong>{' '}
-        {status.commit === null || status.commit === ''
-          ? 'Nothing was committed.'
-          : 'The change was reverted and the system rebuilt onto the previous pin.'}
-        <pre className="mt-1.5 mb-2 max-h-28 overflow-auto whitespace-pre-wrap text-note text-danger-ink">
-          {status.error}
-        </pre>
-        <Button type="button" variant="outline" size="sm" onClick={() => router.invalidate()}>
-          Dismiss
+      <div aria-live="polite" className="flex flex-col items-start gap-2">
+        <strong className="text-ui">{title}</strong>
+        <p className={NOTE}>{says}</p>
+        <Moves status={status} />
+        <Wrote status={status} />
+        <Button type="button" variant="outline" size="sm" onClick={() => setHere(false)}>
+          Close
         </Button>
       </div>
     )
   }
 
-  if (mine && status.state === 'done' && status.phase === REBOOT_REQUIRED) {
-    return <RebootRequired note={status.error} />
-  }
-
-  if (mine && status.state === 'done') {
-    return (
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Chip tone="ok">{status.phase === 'no-change' ? 'already there' : 'updated'}</Chip>
-        <Moves status={status} />
-        {status.commit !== null && status.commit !== '' && (
-          <span className={cn(MONO_FACE, 'text-note text-muted-foreground')}>{status.commit}</span>
-        )}
-      </div>
-    )
-  }
-
-  if (nothingToDo) return <p className={NOTE}>Nothing newer published.</p>
+  if (nothingToDo) return <p className={NOTE}>Nothing newer is out.</p>
 
   return (
     <div className="flex flex-col items-start gap-2.5">
@@ -197,8 +132,8 @@ export function UpdateControl({
           out from a commit message afterwards is not consent. */}
       {t.lockstep.length > 0 && (
         <p className={NOTE}>
-          Moves with it: <span className={MONO}>{t.lockstep.join(', ')}</span>. One release, one
-          commit.
+          Moves with it: <span className={MONO}>{t.lockstep.join(', ')}</span>. They are one
+          release.
         </p>
       )}
 
@@ -210,15 +145,7 @@ export function UpdateControl({
             mono
             look="chip"
             value={to ?? ''}
-            onChange={(v) => {
-              setChosen(v)
-              // A queued entry holds the tag chosen when it was added, so the
-              // picker has to keep it current — otherwise the row shows one
-              // tag and the batch would move to another.
-              if (queue?.queued === true) {
-                queue.add(v === t.tag ? null : v, typed)
-              }
-            }}
+            onChange={setChosen}
             options={t.candidates.map((c) => ({
               value: c,
               label: `${c}${c === t.target ? ', the newest' : ''}${c === t.tag ? ', as it is now' : ''}`,
@@ -236,24 +163,19 @@ export function UpdateControl({
         </div>
       )}
 
-      {refusal !== null && <p className="m-0 text-ui text-danger-ink">{refusal}</p>}
-
-      {queue?.blockedBy != null && (
-        <p className={NOTE}>
-          Already queued as part of <span className={MONO}>{queue.blockedBy}</span>, which moves it
-          in lockstep.
+      {refusal !== null && (
+        <p role="alert" className="m-0 text-ui text-danger-ink">
+          {refusal}
         </p>
       )}
 
-      {/* Update now, or add to the queue — side by side, because they are the
-          same decision with different timing and stacking them would read as a
-          hierarchy that does not exist. */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
           disabled={running || !armed}
           onClick={() => {
+            setHere(true)
             start(async () => {
               const r = await requestImageUpdateFn({
                 data: {
@@ -276,69 +198,16 @@ export function UpdateControl({
         >
           {running ? 'Updating…' : sameTag ? `Fetch ${t.tag} again` : `Update to ${to ?? ''}`}
         </Button>
-
-        {/* Queueing is the same decision as updating, made now and spent
-            later — so it is gated on the same `armed`: a ceremony container
-            has its name typed HERE, at the moment it is chosen, rather than
-            at the end when six of them would ask at once. The panel restates
-            every warning before the batch runs. */}
-        {queue !== undefined &&
-          queue.blockedBy === null &&
-          (queue.queued ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={queue.remove}
-              disabled={running}
-            >
-              Remove from queue
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={running || !armed}
-              onClick={() => {
-                queue.add(sameTag || to === null ? null : to, typed)
-              }}
-            >
-              Add to queue
-            </Button>
-          ))}
       </div>
     </div>
   )
 }
 
-/**
- * The phase tracker, wherever the run is being narrated.
- *
- * Exported because a queued batch is narrated by the queue panel
- * (modules/system/view/updates.tsx) instead of by a row, and a second copy of
- * the phase vocabulary would fall behind the host script's.
- */
-export function UpdateProgress({ status }: { status: ImageUpdateStatus }) {
-  const at = PHASES.indexOf(status.phase as (typeof PHASES)[number])
+/** How far a run is. */
+function UpdateProgress({ status }: { status: ImageUpdateStatus }) {
   return (
     <div>
-      <ol className="m-0 inline-flex flex-wrap list-none gap-x-3.5 gap-y-1 p-0 text-note text-muted-foreground">
-        {PHASES.map((p, i) => (
-          <li
-            key={p}
-            className={cn(
-              p === status.phase && 'text-foreground font-semibold',
-              i < at && 'text-muted-foreground line-through',
-            )}
-          >
-            {p}
-          </li>
-        ))}
-        {at === -1 && status.phase !== '' && (
-          <li className="text-foreground font-semibold">{status.phase}</li>
-        )}
-      </ol>
+      <Steps status={status} />
       <Moves status={status} />
     </div>
   )
@@ -362,7 +231,7 @@ function Moves({ status }: { status: ImageUpdateStatus }) {
           <span className="min-w-[11rem] text-foreground">{m.container}</span>
           <span className={MONO}>
             {m.fromTag}
-            {m.changed ? ` → ${m.toTag}` : ' — already there'}
+            {m.changed ? ` → ${m.toTag}` : ', as it was'}
           </span>
         </li>
       ))}

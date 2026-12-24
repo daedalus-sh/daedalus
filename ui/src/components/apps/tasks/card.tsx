@@ -1,12 +1,13 @@
 // One declared task: when it runs, what it runs, how its last run ended, and Run now.
 
 import { useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import type { Ref } from 'react'
 import { cn } from '../../../lib/cn'
 
 import { runTaskNow } from '../../../server/registry'
 import { Until, When } from '../../ago'
 import { useRootAction } from '../../root-action'
+import { SureButton } from '../../sure-button'
 import { BOX, CAPTION } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Chip } from '../../viz'
@@ -18,6 +19,9 @@ export function TaskCard({
   running,
   readOnly,
   busy,
+  removing,
+  error,
+  opener,
   onEdit,
   onRemove,
 }: {
@@ -26,15 +30,14 @@ export function TaskCard({
   running: boolean
   readOnly: boolean
   busy: boolean
+  removing: boolean
+  /** Why it was not removed. */
+  error: string | null
+  /** Its Edit button, for the keyboard to come back to. */
+  opener: Ref<HTMLButtonElement> | undefined
   onEdit: () => void
   onRemove: () => void
 }) {
-  // Two clicks to remove, rather than a dialog or a typed name: what is lost
-  // is a declaration that can be written again in a minute, but the command
-  // itself is only in this row — so the second click is worth asking for and
-  // a modal is not.
-  const [confirming, setConfirming] = useState(false)
-
   return (
     <li className={cn(BOX, 'px-4 py-3.5')}>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
@@ -43,29 +46,34 @@ export function TaskCard({
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <RunNowButton app={app} task={task} running={running} />
           {!readOnly && (
-            <>
-              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onEdit}>
-                Edit
-              </Button>
+            <SureButton
+              label="Remove"
+              working="Removing…"
+              variant="outline"
+              busy={removing}
+              disabled={busy}
+              onSure={onRemove}
+            >
               <Button
+                ref={opener}
                 type="button"
-                variant={confirming ? 'destructive' : 'outline'}
+                variant="outline"
                 size="sm"
                 disabled={busy}
-                onBlur={() => {
-                  setConfirming(false)
-                }}
-                onClick={() => {
-                  if (confirming) onRemove()
-                  else setConfirming(true)
-                }}
+                onClick={onEdit}
               >
-                {confirming ? 'Remove — sure?' : 'Remove'}
+                Edit
               </Button>
-            </>
+            </SureButton>
           )}
         </span>
       </div>
+
+      {error !== null && (
+        <p role="alert" className="mt-2 mb-0 text-danger-ink text-ui">
+          Not removed. {error}
+        </p>
+      )}
 
       <p className="mt-2 mr-0 mb-0 ml-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui">
         <span>{task.scheduleText}</span>
@@ -148,8 +156,8 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
   return (
     <span className="inline-flex items-center gap-2.5 text-note">
       {answer !== null && answer.outcome !== 'done' && (
-        <span className="text-danger-ink" title={answer.detail || undefined}>
-          {answer.outcome === 'refused' ? answer.detail : 'the run failed'}
+        <span role="alert" className="text-danger-ink">
+          {answer.detail || 'The run failed'}
         </span>
       )}
       <Button
@@ -157,14 +165,12 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
         variant="outline"
         size="sm"
         disabled={inFlight || !running}
-        title={
-          running ? undefined : 'the app is not set up yet — there is no container to run this in'
-        }
+        title={running ? undefined : 'The app is not set up yet, so there is nothing to run it in'}
         onClick={() => {
           start(() => runTaskNow({ data: { name: app, task: task.id } }))
         }}
       >
-        {inFlight ? '▷ running…' : '▷ Run now'}
+        {inFlight ? 'Running…' : 'Run now'}
       </Button>
     </span>
   )

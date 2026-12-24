@@ -1,8 +1,9 @@
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { SiteEdit, SiteFileView, SiteState } from '../../core/site'
 import type { SiteDir } from '../../host/contract/domains/repo'
 import type { GitIdentities, GitIdentity } from '../../host/contract/domains/site'
 import { cn } from '../../lib/cn'
+import { useShown } from '../../lib/shown'
 import { setSiteCommit } from '../../server/site'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../table'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
@@ -163,7 +164,7 @@ export function Saving({
   git: GitIdentities
 }) {
   const { run, busy, error } = useAction()
-  const [commit, setCommit] = useState(site?.commit ?? false)
+  const [commit, show] = useShown(site?.commit ?? false, busy, error !== null)
   if (!dir.exists) return null
   const who = (id: GitIdentity) => ({ label: id.name, detail: id.email })
   return (
@@ -176,7 +177,9 @@ export function Saving({
             name="Save each change to Git"
             note={
               error !== null ? (
-                <span className={ERROR_NOTE}>{error}</span>
+                <span role="alert" className={ERROR_NOTE}>
+                  {error}
+                </span>
               ) : commit ? (
                 'Every change is a commit of its own, sent to GitHub, so you can always go back.'
               ) : (
@@ -189,8 +192,8 @@ export function Saving({
               checked={commit}
               disabled={site === null || busy}
               onCheckedChange={(v) => {
-                setCommit(v)
-                run(() => setSiteCommit({ data: v }), { notice: '' })
+                show(v)
+                run(() => setSiteCommit({ data: v }))
               }}
             />
           </SettingRow>

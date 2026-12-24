@@ -54,7 +54,7 @@ export const IMAGE_GRID = cn(
   '@max-[56rem]/table:grid-cols-[minmax(0,1fr)_auto]',
 )
 /** A table whose groups already name the verdict has no state column at all:
-    pinned and queued sit beside the name instead. */
+    pinned sits beside the name instead. */
 export const IMAGE_GRID_GROUPED = cn(
   'grid items-center gap-x-6',
   'grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.3fr)]',
@@ -158,12 +158,11 @@ export const NESTED_PAD = 'pl-[3.625rem] @max-[40rem]/table:pl-4'
  * `ImageTableHead`: flat, hairline-separated, 52px. Without it the row is the
  * bordered disclosure a board's own short list draws. `'grouped'` is a table
  * whose `TableGroup`s already name the verdict, so the row does not repeat it —
- * only what differs from its group (pinned, queued) keeps a chip.
+ * only what differs from its group (pinned) keeps a chip.
  */
 export function ImageRow({
   r,
   status,
-  queue,
   table,
   lead,
   name,
@@ -172,7 +171,6 @@ export function ImageRow({
 }: {
   r: UpdateRow
   status: ImageUpdateStatus
-  queue?: React.ComponentProps<typeof UpdateControl>['queue']
   table?: 'row' | 'grouped'
   /** Drawn before the name: a service's icon, on a row that is its whole group. */
   lead?: React.ReactNode
@@ -240,16 +238,11 @@ export function ImageRow({
                   {badge}
                 </Chip>
               )}
-              {/* Pinned and queued sit beside the name where the table has no
+              {/* Pinned sits beside the name where the table has no
                   state column. */}
               {table === 'grouped' && r.kind === 'container' && !r.updatable && (
                 <Chip tone="muted" className="ml-2 flex-none">
                   Held
-                </Chip>
-              )}
-              {table === 'grouped' && queue?.queued === true && (
-                <Chip tone="ok" className="ml-2 flex-none">
-                  Queued
                 </Chip>
               )}
             </span>
@@ -309,9 +302,6 @@ export function ImageRow({
                 <Chip tone={v.tone}>{v.label}</Chip>
               )}
               {r.kind === 'container' && !r.updatable && <Chip tone="muted">Held</Chip>}
-              {/* On the closed row, because the whole point of a queue is to
-                  build it while scrolling past rows that are shut. */}
-              {queue?.queued === true && <Chip tone="ok">Queued</Chip>}
             </span>
           )}
         </summary>
@@ -344,7 +334,6 @@ export function ImageRow({
                 majorCeremony: r.majorCeremony,
               }}
               initialStatus={status}
-              queue={queue}
             />
           )}
           {r.kind === 'manual' ? (

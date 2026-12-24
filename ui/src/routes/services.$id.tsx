@@ -37,7 +37,7 @@ type Search = { tab?: ServiceTab }
 
 export const Route = createFileRoute('/services/$id')({
   validateSearch: (s: Record<string, unknown>): Search =>
-    isServiceTab(s.tab) && s.tab !== 'overview' ? { tab: s.tab } : {},
+    isServiceTab(s.tab) && s.tab !== 'overview' ? { tab: s.tab } : { tab: undefined },
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'overview' }),
   loader: async ({ params, deps, parentMatchPromise }) => {
     const { loaderData } = await parentMatchPromise
@@ -281,7 +281,7 @@ function ServiceHero({
   const scene = useScene(s.runs === undefined || s.id === 'jellyfin' ? owner : null)
   const web = sw === null ? [] : webOf(s, sw)
   const first = web[0]
-  const where = first === undefined ? null : first.public ? 'From anywhere' : 'At home only'
+  const where = first === undefined ? null : first.public ? 'Anyone' : 'At home only'
   return (
     <Hero
       at={at}

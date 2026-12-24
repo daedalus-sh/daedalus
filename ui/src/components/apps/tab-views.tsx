@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { AccessWindow } from '../../lib/access-window'
-import type { AppPatch } from '../../lib/apps/replies'
 import type { AppTabData } from '../../lib/operation-types'
 import { GuardedAwait } from '../error'
 import { ServiceLogs } from '../logs'
@@ -33,7 +32,6 @@ type AppTabContext = {
   frame: NonNullable<LoaderData>
   range: AccessWindow
   /** Saves a field of the registry entry; the page shows a refusal above the tabs. */
-  patch: (p: AppPatch) => void
 }
 
 type Streamed<K extends Kind> = {
@@ -56,7 +54,7 @@ export const APP_TAB_VIEWS: { [K in Kind]: K extends Inlined ? Inline : Streamed
   },
   deployments: {
     fallback: <BlockSkeleton h={420} />,
-    render: (td, { frame, patch }) => <Deployments frame={frame} td={td} patch={patch} />,
+    render: (td, { frame }) => <Deployments frame={frame} td={td} />,
   },
   database: {
     fallback: (
@@ -99,11 +97,10 @@ export const APP_TAB_VIEWS: { [K in Kind]: K extends Inlined ? Inline : Streamed
   },
   settings: {
     fallback: null,
-    render: ({ frame, patch }) => (
+    render: ({ frame }) => (
       <Settings
         app={frame.app}
         readOnly={frame.app.managedInNix}
-        patch={patch}
         takenHostnames={frame.takenHostnames}
         reservedLabels={frame.reservedLabels}
       />

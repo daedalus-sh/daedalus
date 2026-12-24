@@ -40,7 +40,7 @@ function webOf(switches: ModuleSwitch[], name: string) {
   return null
 }
 
-const REACH: Record<string, string> = { public: 'Everyone', home: 'At home' }
+const REACH: Record<string, string> = { public: 'Anyone', home: 'At home' }
 const SIGN_IN: Record<string, string> = { own: 'Its own', box: 'Pocket ID', none: 'None' }
 
 const GRID = cn(
@@ -104,7 +104,7 @@ function ReachRow({
               run(() => setModuleWebFn({ data: { id: owner.id, name, public: next === 'public' } }))
             }
           >
-            {next === 'public' ? 'Open to all' : 'Home only'}
+            {busy ? 'Changing…' : next === 'public' ? 'Open to anyone' : 'Keep at home'}
           </Button>
         ) : (
           <span className={cn(CELL_QUIET, WIDE)}>
@@ -119,7 +119,11 @@ function ReachRow({
           {`${REACH[after ?? ''] ?? ''} after Apply`}
         </span>
       )}
-      {error !== null && <span className="col-span-full text-danger-ink text-ui">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="col-span-full text-danger-ink text-ui">
+          {error}
+        </span>
+      )}
     </li>
   )
 }
@@ -141,7 +145,7 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
       <PageState>
         <span className="inline-flex items-center gap-2">
           <Dot state="ok" />
-          {`${num(open)} of ${num(all.length)} open to everyone`}
+          {`${num(open)} of ${num(all.length)} open to anyone`}
         </span>
       </PageState>
       <Section
@@ -156,7 +160,7 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
             onChange={setShow}
             options={[
               { value: 'all', label: 'All', count: all.length },
-              { value: 'public', label: 'Everyone', count: open },
+              { value: 'public', label: 'Anyone', count: open },
               { value: 'home', label: 'At home', count: all.length - open },
             ]}
           />
@@ -174,7 +178,7 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
           </ul>
           {more}
           <p className="explain">
-            At home means inside the house and over the VPN. Everyone adds the way in from the
+            At home means inside the house and over the VPN. Anyone adds the way in from the
             internet. A change waits for Apply and restarts nothing. Only a service that allows it
             can be opened, and one with no sign-in of its own keeps the one of Pocket ID.
           </p>

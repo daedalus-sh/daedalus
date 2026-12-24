@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RootAnswer } from '../host/root'
+import { keepPlace } from '../lib/keep-place'
 import { errorText } from '../lib/redact'
 
 // A button that asks the root helper for one verb (host/root.ts) and shows its
@@ -19,6 +20,13 @@ export function useRootAction(opts: { onSettle?: (a: RootAnswer) => void } = {})
   const latest = useRef(opts)
   latest.current = opts
 
+  const back = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (running) return
+    back.current?.()
+    back.current = null
+  }, [running])
+
   const settle = (a: RootAnswer) => {
     setRunning(false)
     setAnswer(a)
@@ -29,6 +37,7 @@ export function useRootAction(opts: { onSettle?: (a: RootAnswer) => void } = {})
     running,
     answer,
     start: (submit) => {
+      back.current = keepPlace(document.activeElement)
       setRunning(true)
       setAnswer(null)
       void submit()

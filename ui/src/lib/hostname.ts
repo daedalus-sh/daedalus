@@ -75,10 +75,10 @@ export function appNameError(
   reserved: ReservedLabels = {},
 ): string | null {
   const n = name.trim().toLowerCase()
-  if (n === '') return 'pick a repository first.'
-  if (taken.includes(n)) return `${n} is already an app on this box.`
+  if (n === '') return 'Pick a repository first.'
+  if (taken.includes(n)) return `${n} is already an app here.`
   if (!LABEL.test(n)) {
-    return 'may use lowercase letters, digits and inner hyphens only. It becomes a DNS label, a container name and a postgres role.'
+    return 'Only lowercase letters, digits and hyphens between them: it becomes the name of its address and its database.'
   }
   // The name derives the default hostname, so a reserved label is reserved here too.
   const why = Object.hasOwn(reserved, n) ? reserved[n] : undefined
@@ -86,9 +86,15 @@ export function appNameError(
   // Last, so the message is about the length rather than the syntax — and it
   // is the one part of `isAppName` worth its own sentence.
   if (n.length > APP_NAME_MAX) {
-    return 'too long. `app-<name>` has to fit in a 63-character DNS label.'
+    return `That is too long: ${String(APP_NAME_MAX)} letters at most.`
   }
   return null
+}
+
+/** What was typed, as an address: one name alone is a name under the home's domain. */
+export function fullHostname(site: Site, value: string): string {
+  const h = value.trim().toLowerCase()
+  return h === '' || h.includes('.') ? h : `${h}.${site.baseDomain}`
 }
 
 /**
@@ -111,20 +117,20 @@ export function hostnameError(
   if (h === '') return null // empty means "use the default"
 
   if (taken.includes(h)) {
-    return `${h} is already published by something else on this box. Two traefik routers on one host is a build failure, not a race.`
+    return `${h} is already used by something else here.`
   }
 
   if (!h.endsWith(`.${domain}`)) {
-    return `must end in .${domain}, the only domain with a wildcard cert, a tunnel and DNS on this box.`
+    return `It must end in .${domain}, the only domain this server answers at.`
   }
 
   const label = h.slice(0, -(domain.length + 1))
-  if (label === '') return `needs a name in front of .${domain}.`
+  if (label === '') return `It needs a name in front of .${domain}.`
   if (label.includes('.')) {
-    return `only one level under ${domain}. The wildcard cert matches a single label, so "${h}" would serve the wrong certificate.`
+    return `Only one name in front of .${domain}, without a dot in it.`
   }
   if (!LABEL.test(label)) {
-    return 'may use lowercase letters, digits and inner hyphens only.'
+    return 'Only lowercase letters, digits and hyphens between them.'
   }
   // Checked after the shape rules so the message is about the name, not the
   // syntax. `taken` cannot cover these: they are published outside the box, or

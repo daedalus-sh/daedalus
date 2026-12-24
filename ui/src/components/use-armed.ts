@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type KeyboardEvent as KeyPress, useCallback, useEffect, useRef, useState } from 'react'
 
 // The first half of every two-step button: armed, and disarmed again on its
 // own after `ms` if nobody confirms. A press that costs something shows its
@@ -44,4 +44,46 @@ export function useArmed(ms: number): [boolean, () => void, () => void] {
     armKey(true)
   }, [armKey])
   return [armed !== null, arm, disarm]
+}
+
+/**
+ * The button a question takes the place of. When the question is gone and the keyboard with it, the
+ * keyboard is back on this button, as soon as it can be pressed.
+ */
+export function useOpener(armed: boolean, ready = true) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const owed = useRef(false)
+  useEffect(() => {
+    if (armed) {
+      owed.current = true
+      return
+    }
+    // It may come back only with the page's next answer.
+    if (!owed.current || !ready || ref.current === null) return
+    owed.current = false
+    if (document.activeElement === document.body) ref.current.focus({ preventScroll: true })
+  })
+  return ref
+}
+
+/** A form's keys: Escape leaves it, as Cancel does. */
+export const leaveOnEscape = (leave: () => void) => (e: KeyPress) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  e.preventDefault()
+  leave()
+}
+
+/** The one a form or a question starts on. */
+export const startHere = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+
+/** For what opens over the page without a button of its own: closed, the keyboard is where it was. */
+export function useBackTo() {
+  const [from] = useState(() => (typeof document === 'undefined' ? null : document.activeElement))
+  return (e: Event) => {
+    e.preventDefault()
+    const held = document.activeElement
+    // Another place has the keyboard already: it stays there.
+    if (held !== null && held !== document.body && held.isConnected) return
+    if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+  }
 }

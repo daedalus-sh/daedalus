@@ -177,7 +177,11 @@ export function BuildNowButton({
   }
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-2.5 text-note">
-      {error !== null && <span className="max-w-[28rem] text-right text-danger-ink">{error}</span>}
+      {error !== null && (
+        <span role="alert" className="max-w-[28rem] text-right text-danger-ink">
+          {error}
+        </span>
+      )}
       <Button
         type="button"
         variant="outline"
@@ -185,7 +189,7 @@ export function BuildNowButton({
         title={reason}
         onClick={run}
       >
-        {busy ? 'Asking GitHub…' : label}
+        {busy ? 'Starting…' : label}
       </Button>
     </span>
   )

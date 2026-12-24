@@ -5,9 +5,9 @@ import { saveApp } from '../../../server/registry'
 import { Segmented } from '../../controls'
 import { ServiceLogs } from '../../logs'
 import { BOX, CAPTION } from '../../tokens'
-import { Alert, AlertDescription } from '../../ui/alert'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
+import { useOpener } from '../../use-armed'
 import { SECTION_EXPLAIN, TabSection } from '../section'
 import { type AppRecord, LEDE } from '../shared'
 import { TaskCard } from './card'
@@ -29,7 +29,19 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
   // What the form is doing, as one value rather than two booleans that can
   // both be true: nothing, adding, or editing exactly one existing task.
   const [editor, setEditor] = useState<{ kind: 'add' } | { kind: 'edit'; id: string } | null>(null)
-  const { run, busy: saving, error } = useAction()
+  // The task last pressed: null is Add. What was refused is said there, and the keyboard goes back.
+  const [at, setAt] = useState<string | null>(null)
+  const { run, busy: saving, error, clear } = useAction()
+  const opener = useOpener(editor !== null, !saving)
+  const add = () => {
+    clear()
+    setAt(null)
+    setEditor({ kind: 'add' })
+  }
+  const cancel = () => {
+    clear()
+    setEditor(null)
+  }
 
   /**
    * Write the WHOLE list back, the way every other edit on this page writes a
@@ -51,6 +63,7 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
   }
 
   const remove = (id: string) => {
+    setAt(id)
     write(app.tasks.filter((t) => t.id !== id))
   }
 
@@ -70,17 +83,16 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
         // The sentence that keeps this tab honest. Everything below is a
         // registry row; the timer is generated from site/apps.json, which only
         // an Apply writes.
-        note={<>A change here takes effect at the next Apply.</>}
+        note={'A change here waits for Apply.'}
         aside={
           !readOnly && editor === null && tasks.length > 0 ? (
             <Button
               type="button"
               size="sm"
               className="h-8"
+              ref={at === null ? opener : undefined}
               disabled={saving}
-              onClick={() => {
-                setEditor({ kind: 'add' })
-              }}
+              onClick={add}
             >
               Add a task
             </Button>
@@ -101,20 +113,8 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
           </p>
         )}
 
-        {error !== null && (
-          <Alert variant="warning" className="mt-4 mb-0 text-foreground">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
         {tasks.length === 0 && editor === null && (
-          <EmptyState
-            app={app.name}
-            readOnly={readOnly}
-            onAdd={() => {
-              setEditor({ kind: 'add' })
-            }}
-          />
+          <EmptyState app={app.name} readOnly={readOnly} onAdd={add} />
         )}
 
         {tasks.length > 0 && (
@@ -127,10 +127,9 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
                   taken={app.tasks.filter((o) => o.id !== t.id).map((o) => o.id)}
                   initial={app.tasks.find((o) => o.id === t.id)}
                   busy={saving}
+                  error={error}
                   onSubmit={submit}
-                  onCancel={() => {
-                    setEditor(null)
-                  }}
+                  onCancel={cancel}
                 />
               ) : (
                 <TaskCard
@@ -140,7 +139,12 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
                   running={running}
                   readOnly={readOnly || editor !== null}
                   busy={saving}
+                  removing={saving && at === t.id}
+                  error={at === t.id ? error : null}
+                  opener={at === t.id ? opener : undefined}
                   onEdit={() => {
+                    clear()
+                    setAt(t.id)
                     setEditor({ kind: 'edit', id: t.id })
                   }}
                   onRemove={() => {
@@ -158,10 +162,9 @@ export function Tasks({ app, td }: { app: AppRecord; td: TasksData }) {
               app={app.name}
               taken={app.tasks.map((t) => t.id)}
               busy={saving}
+              error={error}
               onSubmit={submit}
-              onCancel={() => {
-                setEditor(null)
-              }}
+              onCancel={cancel}
             />
           </ul>
         )}

@@ -10,6 +10,7 @@ import {
   startGithubAppFn,
 } from '../../server/settings'
 import { DAY_TIME, LocalTime } from '../ago'
+import { SureButton } from '../sure-button'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
@@ -80,7 +81,7 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
           onValue={setName}
         />
         <Button type="submit" className="self-start" disabled={!canCreate}>
-          {busy || launch !== null ? 'Opening GitHub' : 'Make it on GitHub'}
+          {busy || launch !== null ? 'Opening GitHub…' : 'Make it on GitHub'}
         </Button>
       </form>
       {error !== null && (
@@ -109,9 +110,11 @@ export function PendingApply({
 }) {
   const router = useRouter()
   const { run, busy, error, notice } = useAction()
+  const [doing, setDoing] = useState<'retry' | 'discard'>('retry')
   const [discarded, setDiscarded] = useState<string | null>(null)
 
   const discard = () => {
+    setDoing('discard')
     run(() => discardGithubPendingApplyFn(), {
       invalidate: false,
       onDone: (r) => {
@@ -148,7 +151,7 @@ export function PendingApply({
               void router.invalidate()
             }}
           >
-            Done
+            Close
           </Button>
         </AlertDescription>
       </Alert>
@@ -156,6 +159,7 @@ export function PendingApply({
   }
 
   const retry = () => {
+    setDoing('retry')
     run(() => retryGithubApplyFn(), {
       notice: 'It is being applied. Install the App once that is done.',
     })
@@ -173,11 +177,14 @@ export function PendingApply({
         </p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>
-            {busy ? 'Working' : 'Try again'}
+            {busy && doing === 'retry' ? 'Applying…' : 'Try again'}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={discard}>
-            Throw away
-          </Button>
+          <SureButton
+            label="Throw away"
+            working={doing === 'discard' ? 'Throwing away…' : 'Throw away'}
+            busy={busy}
+            onSure={discard}
+          />
           {(error ?? notice) !== null && (
             <span className={error !== null ? ERROR_NOTE : NOTE_SHOWN}>{error ?? notice}</span>
           )}
