@@ -27,6 +27,11 @@ export function Allowed({ v: { d, here } }: { v: View }) {
   const switches = s?.allow?.switches ?? []
   if (switches.length === 0 || here?.c.controller === true) return null
   const apps = s?.containers ?? null
+  // An app whose folder's disk is away says so itself.
+  const waits = (apps?.apps ?? []).flatMap((a) =>
+    a.waiting === null ? [] : [`${a.name}: ${a.waiting}`],
+  )
+  const wrong = apps?.problem ?? (waits.length === 0 ? null : waits.join(' '))
   return (
     <Group
       title={here === null ? 'What the server may use there' : TITLE}
@@ -41,7 +46,7 @@ export function Allowed({ v: { d, here } }: { v: View }) {
             key={x.entry}
             name={x.label}
             what={what}
-            {...(own?.problem == null ? {} : { wrong: own.problem })}
+            {...(own === null || wrong === null ? {} : { wrong })}
           >
             {here === null ? (
               <span className="text-body text-muted-foreground">{x.on ? 'On' : 'Off'}</span>
