@@ -8,7 +8,7 @@ export function ItemRows({ rows }: { rows: readonly Row[] }) {
     <nav
       aria-label="Inside"
       data-place="frame/bar#Inside a thing"
-      className="mb-11 hidden flex-col max-rail:flex"
+      className="mb-11 hidden flex-col not-first:mt-8 max-rail:flex"
     >
       {rows
         .filter((r) => !r.on)
