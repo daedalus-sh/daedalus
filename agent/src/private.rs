@@ -336,7 +336,7 @@ mod tests {
         );
         // Users never get more than read, and nothing but the directory.
         for t in &text[2..] {
-            assert!(!t.contains("545"), "{t}");
+            assert!(!t.contains("S-1-5-32-545"), "{t}");
         }
     }
 
