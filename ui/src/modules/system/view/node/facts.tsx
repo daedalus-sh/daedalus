@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { Details, type LineRow, Lines } from '../../../../components/device/kit'
+import { useEsc } from '../../../../components/esc'
 import { Button } from '../../../../components/ui/button'
 import { DASH, num } from '../../../../lib/format'
 import type { Part } from '../../../../lib/hardware/catalog'
@@ -93,6 +94,7 @@ export function Named({
 /** A long list, folded after its first few: a press shows the rest, and one more folds it again. */
 export function Folded({ rows, first = 8 }: { rows: LineRow[]; first?: number }) {
   const [open, setOpen] = useState(false)
+  useEsc(open, () => setOpen(false))
   // One or two more are shown rather than hidden behind a press.
   const folds = rows.length > first + 2
   return (

@@ -296,17 +296,16 @@ export function Costly({
         )
       }
     >
-      {!armed && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={arm}
-          className={danger ? 'text-danger-ink' : undefined}
-        >
-          {label}…
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        aria-expanded={armed}
+        onClick={armed ? disarm : arm}
+        className={danger ? 'text-danger-ink' : undefined}
+      >
+        {label}…
+      </Button>
     </Setting>
   )
 }

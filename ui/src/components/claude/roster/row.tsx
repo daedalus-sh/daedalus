@@ -13,6 +13,7 @@ import { type RosterEntry, type RowControl, rowControl } from '../../../lib/clau
 import { cn } from '../../../lib/cn'
 import { DASH } from '../../../lib/format'
 import { ArmedConfirm } from '../../armed-confirm'
+import { useEsc } from '../../esc'
 import { MONO, ROW, ROW_MAIN, ROW_SIDE } from '../../tokens'
 import { Button } from '../../ui/button'
 import { Chip } from '../../viz'
@@ -112,6 +113,7 @@ export function RosterRow({
   const mine = acting
   const prompt = promptLine(row.meta)
   const [open, setOpen] = useState(false)
+  useEsc(open, () => setOpen(false))
 
   return (
     <li
