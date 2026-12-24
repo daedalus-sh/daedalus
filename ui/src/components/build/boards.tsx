@@ -46,7 +46,12 @@ export function BuildFacts({
   return (
     <>
       <DetailRow k="Commit">
-        <a href={commitUrl} target="_blank" rel="noreferrer" className="font-mono">
+        <a
+          href={commitUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="relative font-mono before:absolute before:-inset-x-1 before:-inset-y-2.5"
+        >
           {sha7(build.sha)} <OutIcon />
         </a>
         {commit?.author != null && <> by {commit.author}</>}

@@ -1,7 +1,7 @@
 // The build page's boards about how it was built: what was detected, the
 // tools, the image it published, and what Railpack said.
 
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { railpackSpoke } from '../../lib/build-detect'
 import { type BuildView, frameworkName, isOpenBuild } from '../../lib/build-display'
 import { cacheHitRatio } from '../../lib/build-facts'
@@ -171,7 +171,23 @@ export function ImageBoard({ build }: { build: BuildView }) {
     }
   }
   if (image !== null) {
-    if (image.mediaType !== null) rows.push({ k: 'Format', v: <code>{image.mediaType}</code> })
+    if (image.mediaType !== null) {
+      // It breaks after a dot or a slash, never inside a word.
+      const parts = image.mediaType.split(/(?<=[./])/)
+      rows.push({
+        k: 'Format',
+        v: (
+          <code>
+            {parts.map((s) => (
+              <Fragment key={s}>
+                {s}
+                <wbr />
+              </Fragment>
+            ))}
+          </code>
+        ),
+      })
+    }
     if (image.configSize !== null) rows.push({ k: 'Its settings', v: bytes(image.configSize) })
     if (image.layers !== null) rows.push({ k: 'Layers', v: String(image.layers) })
   }
