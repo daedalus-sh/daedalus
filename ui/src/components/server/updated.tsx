@@ -187,7 +187,7 @@ export function Updated() {
                 )
               }
             >
-              {busy ? 'Reading…' : 'Show earlier'}
+              {busy ? 'Reading' : 'Show earlier'}
             </Button>
           )}
           {older !== null && next === null && (

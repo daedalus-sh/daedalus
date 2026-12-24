@@ -242,7 +242,7 @@ function EnvMapEditor({
                 onSave(Object.fromEntries(entries))
               }}
             >
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? 'Saving' : 'Save'}
             </Button>
             <Button
               type="button"

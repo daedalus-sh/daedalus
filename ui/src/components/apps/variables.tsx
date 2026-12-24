@@ -189,7 +189,7 @@ export function Variables({
                   {!readOnly && (
                     <SureButton
                       label="Remove"
-                      working="Removing…"
+                      working="Removing"
                       className={SMALL_BTN}
                       busy={saving && at === v.key}
                       disabled={saving}
@@ -324,7 +324,7 @@ function VariableForm({
           }}
         />
         <Button type="submit" variant="outline" size="sm" className={SMALL_BTN} disabled={!ready}>
-          {busy ? 'Saving…' : fixedKey === null ? 'Add' : 'Save'}
+          {busy ? 'Saving' : fixedKey === null ? 'Add' : 'Save'}
         </Button>
         <Button
           type="button"

@@ -112,7 +112,7 @@ export function TokenButton<V>({
               <DialogFoot>
                 <DialogCancel />
                 <Button type="submit" disabled={busy || token === '' || local !== null}>
-                  {busy ? 'Trying it…' : 'Try and apply'}
+                  {busy ? 'Trying it' : 'Try and apply'}
                 </Button>
               </DialogFoot>
             </form>

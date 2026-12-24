@@ -114,7 +114,7 @@ export function LetAppIn({
       {waiting ? (
         <>
           <p className="m-0 text-body" role="status">
-            {mine?.state === 'waiting' ? 'Signing it in…' : 'Opening the app…'}
+            {mine?.state === 'waiting' ? 'Signing it in' : 'Opening the app'}
           </p>
           {slow && (
             <div className="flex flex-wrap items-center gap-3 text-ui text-muted-foreground">

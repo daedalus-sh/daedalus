@@ -19,7 +19,7 @@ export function CancelBuildButton({ app, id }: { app: string; id: string }) {
       )}
       <SureButton
         label="Stop"
-        working="Stopping…"
+        working="Stopping"
         ask="The build ends here and nothing goes live."
         variant="outline"
         size="default"
@@ -41,7 +41,7 @@ export function RetryReportButton({ app, id }: { app: string; id: string }) {
   return (
     <span className="mt-2 inline-flex flex-wrap items-center gap-2.5 text-note">
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={run}>
-        {busy ? 'Sending…' : 'Tell GitHub again'}
+        {busy ? 'Sending' : 'Tell GitHub again'}
       </Button>
       {error !== null && (
         <span role="alert" className="text-danger-ink">

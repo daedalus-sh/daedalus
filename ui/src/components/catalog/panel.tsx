@@ -85,7 +85,7 @@ function Entry({
 
   const [turning, setTurning] = useState('')
   const turn = () => {
-    setTurning(pending ? 'Leaving it…' : next ? 'Adding…' : 'Removing…')
+    setTurning(pending ? 'Leaving it' : next ? 'Adding' : 'Removing')
     run(async () => {
       if (!pkg) return setModuleEnabledFn({ data: { id, enabled: next } })
       const d = packageDiff(id, catalog, switches, next)

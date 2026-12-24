@@ -171,7 +171,7 @@ function Home({ phone, p, link }: { phone: Phone; p: ThisPhone; link: Link }) {
             void phone.repair().finally(() => setBusy(false))
           }}
         >
-          {busy ? 'Connecting…' : 'Connect again'}
+          {busy ? 'Connecting' : 'Connect again'}
         </Button>
         <Button size="sm" variant="outline" onClick={() => client.openWeb('/')}>
           Open in Safari

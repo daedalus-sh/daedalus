@@ -196,7 +196,7 @@ export function UpdateControl({
             })
           }}
         >
-          {running ? 'Updating…' : sameTag ? `Fetch ${t.tag} again` : `Update to ${to ?? ''}`}
+          {running ? 'Updating' : sameTag ? `Fetch ${t.tag} again` : `Update to ${to ?? ''}`}
         </Button>
       </div>
     </div>

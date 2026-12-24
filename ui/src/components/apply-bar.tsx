@@ -267,7 +267,7 @@ export function ApplyBar({
                 disabled={discard.busy}
                 onClick={arm}
               >
-                {discard.busy ? 'Discarding…' : 'Discard'}
+                {discard.busy ? 'Discarding' : 'Discard'}
               </Button>
               <Button
                 type="button"

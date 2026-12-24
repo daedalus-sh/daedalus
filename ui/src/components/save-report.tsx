@@ -37,7 +37,7 @@ export function SaveReport({ error, end = false }: { error?: unknown; end?: bool
         disabled={busy}
         onClick={() => void save()}
       >
-        {busy ? 'Saving…' : 'Save a report'}
+        {busy ? 'Saving' : 'Save a report'}
       </Button>
       <span role="status" className="text-muted-foreground text-ui empty:hidden">
         {said}

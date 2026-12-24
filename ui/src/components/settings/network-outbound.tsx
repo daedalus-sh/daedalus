@@ -41,7 +41,7 @@ const exitIn = (v: unknown): string | null =>
 function Edit({
   edit,
   label,
-  working = 'Changing…',
+  working = 'Changing',
   quiet,
 }: {
   edit: NetworkEdit
@@ -80,7 +80,7 @@ function RemoveExit({ name }: { name: string }) {
     <>
       <SureButton
         label="Remove"
-        working="Removing…"
+        working="Removing"
         busy={busy}
         onSure={() => run(() => saveNetworkEditFn({ data: { kind: 'removeExit', name } }))}
       />
@@ -128,7 +128,7 @@ function AddExit({ onClose }: { onClose: () => void }) {
       actions={
         <>
           <Button type="submit" form={form} disabled={!ready}>
-            {busy ? 'Adding…' : 'Add it'}
+            {busy ? 'Adding' : 'Add it'}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
@@ -224,7 +224,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
                         <Edit
                           edit={{ kind: 'removeExit', name: id }}
                           label="Do not add it"
-                          working="Removing…"
+                          working="Removing"
                           quiet
                         />
                       </>

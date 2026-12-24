@@ -263,7 +263,7 @@ function Form({ repo, options, onOther }: { repo: Repo; options: Options; onOthe
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={!ready}>
-              {busy ? 'Adding…' : 'Add and build'}
+              {busy ? 'Adding' : 'Add and build'}
             </Button>
             <Button type="button" variant="ghost" onClick={onOther} disabled={busy}>
               Another repository

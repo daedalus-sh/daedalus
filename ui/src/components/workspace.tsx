@@ -40,7 +40,7 @@ export function CloneButton({ repo, cloned }: { repo: string; cloned: boolean })
       >
         {/* The same icon-and-word shape as Redeploy beside it. */}
         <ArrowDownToLineIcon aria-hidden="true" className={running ? 'animate-pulse' : undefined} />
-        {running ? (cloned ? 'Pulling…' : 'Cloning…') : cloned ? 'Pull now' : 'Clone'}
+        {running ? (cloned ? 'Pulling' : 'Cloning') : cloned ? 'Pull now' : 'Clone'}
       </Button>
     </span>
   )

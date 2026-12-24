@@ -83,7 +83,7 @@ export function PutLive({ app, deploys }: { app: AppRecord; deploys: readonly De
               disabled={busy}
               onClick={() => patch({ image: null, deployEnable: true }, null)}
             >
-              {busy && at === null ? 'Saving…' : 'Follow new builds again'}
+              {busy && at === null ? 'Saving' : 'Follow new builds again'}
             </Button>
           </>
         ) : undefined
@@ -172,7 +172,7 @@ export function PutLive({ app, deploys }: { app: AppRecord; deploys: readonly De
                         ask(d.id)
                       }}
                     >
-                      {busy && at === d.id ? 'Saving…' : 'Go back to this'}
+                      {busy && at === d.id ? 'Saving' : 'Go back to this'}
                     </Button>
                   )}
               </span>

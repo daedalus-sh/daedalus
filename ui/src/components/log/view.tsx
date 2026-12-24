@@ -141,7 +141,7 @@ function Reader({
   const say = useRef(onSay)
   say.current = onSay
   useEffect(
-    () => say.current?.(said ?? (near === 'failed' ? 'Newest lines' : 'Counting…')),
+    () => say.current?.(said ?? (near === 'failed' ? 'Newest lines' : 'Counting')),
     [said, near],
   )
 

@@ -104,7 +104,7 @@ function ReachRow({
               run(() => setModuleWebFn({ data: { id: owner.id, name, public: next === 'public' } }))
             }
           >
-            {busy ? 'Changing…' : next === 'public' ? 'Open to anyone' : 'Keep at home'}
+            {busy ? 'Changing' : next === 'public' ? 'Open to anyone' : 'Keep at home'}
           </Button>
         ) : (
           <span className={cn(CELL_QUIET, WIDE)}>

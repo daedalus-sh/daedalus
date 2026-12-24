@@ -175,7 +175,7 @@ export function VersionBoard({
                 })
               }
             >
-              {running ? 'Updating…' : `Update to ${chosen.version} build ${chosen.build}`}
+              {running ? 'Updating' : `Update to ${chosen.version} build ${chosen.build}`}
             </Button>
             <span className={NOTE}>
               {players !== null && players > 0

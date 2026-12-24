@@ -92,7 +92,7 @@ export function ChampSelectBoard({
                         />
                         <span>
                           <span className={`${CELL_NAME} flex items-center gap-1.5`}>
-                            {name(shown) ?? 'Picking…'}
+                            {name(shown) ?? 'Picking'}
                             {picked === 0 && hover > 0 && <Chip>Not locked in</Chip>}
                             {n(p.cellId) === me && <Chip tone="accent">You</Chip>}
                           </span>

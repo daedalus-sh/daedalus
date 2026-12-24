@@ -189,7 +189,7 @@ export function BuildNowButton({
         title={reason}
         onClick={run}
       >
-        {busy ? 'Starting…' : label}
+        {busy ? 'Starting' : label}
       </Button>
     </span>
   )

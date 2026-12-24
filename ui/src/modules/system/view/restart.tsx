@@ -119,7 +119,7 @@ export function RestartControl({
       <div className={PLAIN}>
         <p className={RESTART_STATE}>
           {phase === 'dispatching'
-            ? 'Asking the server to restart…'
+            ? 'Asking the server to restart'
             : sawDown
               ? 'Connection lost. Waiting for the server to answer again…'
               : phase === 'unconfirmed'

@@ -52,7 +52,7 @@ function Home() {
           failed ? (
             'How everything is could not be read now.'
           ) : (
-            'Looking…'
+            'Looking'
           )
         ) : (
           <Link

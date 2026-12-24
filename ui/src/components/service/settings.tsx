@@ -240,7 +240,7 @@ function Web({
             }}
           />
           <span className="min-w-0 truncate text-muted-foreground">
-            {address.busy ? 'Saving…' : `.${site.baseDomain}`}
+            {address.busy ? 'Saving' : `.${site.baseDomain}`}
           </span>
         </span>
       </Setting>

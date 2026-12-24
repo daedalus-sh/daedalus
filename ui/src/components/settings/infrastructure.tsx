@@ -234,10 +234,10 @@ function JobPanel({
             >
               {asked === true
                 ? busy
-                  ? 'Turning on…'
+                  ? 'Turning on'
                   : 'Turn on'
                 : busy
-                  ? 'Turning off…'
+                  ? 'Turning off'
                   : 'Turn off'}
             </Button>
             <Button

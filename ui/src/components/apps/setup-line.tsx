@@ -69,7 +69,7 @@ export function SetupLine({ name, setup }: { name: string; setup: SetupProgress 
                   retry.run(() => retryAppSetupFn({ data: { name } }))
                 }}
               >
-                {retry.busy ? 'Trying again…' : 'Try again'}
+                {retry.busy ? 'Trying again' : 'Try again'}
               </Button>
             )}
             {setup.buildId !== null && (

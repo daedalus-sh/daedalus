@@ -81,7 +81,7 @@ function Days({ first }: { first: Activity }) {
       {next !== null && (
         <div className="flex items-center gap-3">
           <Button type="button" variant="outline" disabled={busy} onClick={earlier}>
-            {busy ? 'Reading…' : 'Show earlier'}
+            {busy ? 'Reading' : 'Show earlier'}
           </Button>
           {error !== null && (
             <span role="alert" className="text-danger-ink text-ui">

@@ -129,7 +129,7 @@ export function FactorioVersionBoard({
                 })
               }
             >
-              {running ? 'Updating…' : `Update to ${chosen.version}`}
+              {running ? 'Updating' : `Update to ${chosen.version}`}
             </Button>
             <span className={NOTE}>
               {gameRunning === true

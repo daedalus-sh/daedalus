@@ -259,7 +259,7 @@ export function TaskEditor({
 
         <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <Button type="submit" size="sm" disabled={!ok || busy}>
-            {busy ? 'Saving…' : initial === undefined ? 'Add' : 'Save'}
+            {busy ? 'Saving' : initial === undefined ? 'Add' : 'Save'}
           </Button>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
             Cancel

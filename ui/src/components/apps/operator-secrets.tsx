@@ -152,7 +152,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
                 >
                   <SureButton
                     label="Remove"
-                    working="Removing…"
+                    working="Removing"
                     className={SMALL_BTN}
                     busy={busy && at === k.key}
                     disabled={busy}
@@ -269,7 +269,7 @@ function SecretForm({
         }}
       />
       <Button type="submit" variant="outline" size="sm" className={SMALL_BTN} disabled={!ready}>
-        {busy ? 'Saving…' : fixedKey === null ? 'Add' : 'Replace'}
+        {busy ? 'Saving' : fixedKey === null ? 'Add' : 'Replace'}
       </Button>
       <Button
         type="button"

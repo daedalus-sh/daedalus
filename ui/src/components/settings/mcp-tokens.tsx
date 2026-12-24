@@ -182,7 +182,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
         <DialogFoot>
           <DialogCancel />
           <Button type="submit" disabled={busy || name === ''}>
-            {busy ? 'Making it…' : 'Make it'}
+            {busy ? 'Making it' : 'Make it'}
           </Button>
         </DialogFoot>
       </form>
@@ -206,7 +206,7 @@ function Revoke({ t, onClose }: { t: McpTokenRow; onClose: () => void }) {
           disabled={busy}
           onClick={() => run(() => revokeMcpTokenFn({ data: { id: t.id } }), { onDone: onClose })}
         >
-          {busy ? 'Revoking…' : 'Revoke'}
+          {busy ? 'Revoking' : 'Revoke'}
         </Button>
       </DialogFoot>
     </AskDialog>

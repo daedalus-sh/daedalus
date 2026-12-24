@@ -170,7 +170,7 @@ function AddAccount({ action }: { action: Action }) {
         className="min-w-0 flex-1"
       />
       <Button type="submit" variant="outline" disabled={action.busy || value === ''}>
-        {action.busy && adding ? 'Looking…' : 'Read it too'}
+        {action.busy && adding ? 'Looking' : 'Read it too'}
       </Button>
     </form>
   )

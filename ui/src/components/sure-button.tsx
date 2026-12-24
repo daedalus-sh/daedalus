@@ -28,7 +28,7 @@ export function SureButton({
 }: {
   /** The verb, on both presses. */
   label: string
-  /** The verb while it is done: "Removing…". */
+  /** The verb while it is done: "Removing". */
   working: string
   /** What it costs, where the row does not say it. */
   ask?: ReactNode

@@ -107,7 +107,7 @@ export function PasteKey({ settingsUrl }: { settingsUrl: string | undefined }) {
               <DialogFoot>
                 <DialogCancel />
                 <Button type="submit" disabled={!ready}>
-                  {busy ? 'Sealing it…' : 'Seal and apply'}
+                  {busy ? 'Sealing it' : 'Seal and apply'}
                 </Button>
               </DialogFoot>
             </form>

@@ -226,7 +226,7 @@ export function GatewaySync() {
       name="Models in step"
       what={
         last === undefined ? (
-          'Reading…'
+          'Reading'
         ) : last === null ? (
           'Not done since the server started.'
         ) : (

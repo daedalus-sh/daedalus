@@ -140,7 +140,7 @@ export function DaedalusUpdate({ e }: { e: EngineFacts }) {
             })
           }}
         >
-          {running ? 'Updating…' : none ? 'Look for a newer one' : 'Update Daedalus'}
+          {running ? 'Updating' : none ? 'Look for a newer one' : 'Update Daedalus'}
         </Button>
         <Button asChild variant="ghost">
           <a

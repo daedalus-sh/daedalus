@@ -48,7 +48,7 @@ export function TaskCard({
           {!readOnly && (
             <SureButton
               label="Remove"
-              working="Removing…"
+              working="Removing"
               variant="outline"
               busy={removing}
               disabled={busy}
@@ -170,7 +170,7 @@ function RunNowButton({ app, task, running }: { app: string; task: TaskRow; runn
           start(() => runTaskNow({ data: { name: app, task: task.id } }))
         }}
       >
-        {inFlight ? 'Running…' : 'Run now'}
+        {inFlight ? 'Running' : 'Run now'}
       </Button>
     </span>
   )

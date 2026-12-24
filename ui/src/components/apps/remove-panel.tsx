@@ -63,7 +63,7 @@ export function RemovePanel({
             </Alert>
           )}
           <Button type="submit" variant="destructive" size="sm" disabled={confirm !== name || busy}>
-            {busy ? 'Removing…' : 'Remove'}
+            {busy ? 'Removing' : 'Remove'}
           </Button>
         </form>
       </div>

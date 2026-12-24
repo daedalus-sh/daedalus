@@ -169,7 +169,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
               )
             }
           >
-            {busy ? 'Keeping…' : 'Keep'}
+            {busy ? 'Keeping' : 'Keep'}
           </Button>
         ) : (
           <Button
@@ -179,7 +179,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
             disabled={busy}
             onClick={() => run(() => removePlayerFn({ data: { id: 'minecraft', uuid: r.uuid } }))}
           >
-            {busy ? 'Removing…' : 'Remove'}
+            {busy ? 'Removing' : 'Remove'}
           </Button>
         )}
       </span>

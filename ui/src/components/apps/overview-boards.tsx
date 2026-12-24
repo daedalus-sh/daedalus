@@ -229,7 +229,7 @@ function RedeployButton({ name }: { name: string }) {
         }}
       >
         <RotateCwIcon aria-hidden="true" className={running ? 'animate-spin' : undefined} />
-        {running ? 'Looking…' : 'Look for a new version'}
+        {running ? 'Looking' : 'Look for a new version'}
       </Button>
     </span>
   )

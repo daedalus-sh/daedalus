@@ -177,11 +177,11 @@ export function PendingApply({
         </p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>
-            {busy && doing === 'retry' ? 'Applying…' : 'Try again'}
+            {busy && doing === 'retry' ? 'Applying' : 'Try again'}
           </Button>
           <SureButton
             label="Throw away"
-            working={doing === 'discard' ? 'Throwing away…' : 'Throw away'}
+            working={doing === 'discard' ? 'Throwing away' : 'Throw away'}
             busy={busy}
             onSure={discard}
           />
