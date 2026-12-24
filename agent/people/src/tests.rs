@@ -1,13 +1,13 @@
 use super::*;
 
-fn people(name: &str) -> (People, std::path::PathBuf) {
+pub(crate) fn people(name: &str) -> (People, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("people-crate-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
     (People::open(&dir.join("core.sqlite")).unwrap(), dir)
 }
-const PW: &str = "correct horse battery";
+pub(crate) const PW: &str = "correct horse battery";
 
 #[test]
 fn hashes_are_argon2id_and_salted() {

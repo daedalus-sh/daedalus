@@ -434,6 +434,27 @@ impl Store {
         Ok(true)
     }
 
+    /// The sessions used after `since` whose signed notes (core/src/note.rs)
+    /// are no longer all good: None for one that is over, the time for one
+    /// whose person got another role then. Chosen by when they were last used,
+    /// not by when they ended: a note is as old as that use, and the end may
+    /// have been written while this clock was wrong.
+    pub fn sessions_cut(&mut self, since: i64) -> Result<Vec<([u8; 32], Option<i64>)>> {
+        let tx = self.people_tx()?;
+        let mut stmt = tx.prepare(
+            "SELECT digest, CASE WHEN over THEN NULL ELSE role_at END FROM (
+               SELECT s.digest, s.revoked_at IS NOT NULL OR p.disabled_at IS NOT NULL AS over,
+                 (SELECT max(e.at) FROM access_events e WHERE e.subject=p.username
+                   AND e.kind LIKE 'role-%' AND e.at >= max(s.created_at, ?1)) AS role_at
+               FROM sessions s JOIN people p ON p.id=s.person WHERE s.last_seen >= ?1)
+             WHERE over OR role_at IS NOT NULL",
+        )?;
+        let rows = stmt
+            .query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// Everyone, with how many sessions each holds live at `now`.
     pub fn people_list(&mut self, now: i64, t: Timing) -> Result<Vec<(Person, i64)>> {
         let tx = self.people_tx()?;
