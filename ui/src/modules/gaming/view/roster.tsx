@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from 'react'
 import { DAY, LocalTime } from '../../../components/ago'
-import { SECTION_SPAN, TABLE_NONE } from '../../../components/modules/parts'
+import { SECTION_SPAN } from '../../../components/modules/parts'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
-import { FOOT, INPUT_MONO, MONO, NOTE } from '../../../components/tokens'
+import { EMPTY, FOOT, INPUT_MONO, MONO, NOTE } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Switch } from '../../../components/ui/switch'
@@ -52,10 +52,10 @@ export function RosterBoard({
     <TableSection
       title="Who gets in"
       className={SECTION_SPAN[12]}
-      aside={<>{allowed === 0 ? 'nobody' : `${String(allowed)} allowed`} · Java accounts</>}
+      aside={allowed === 0 ? 'Nobody yet' : `${String(allowed)} may join`}
     >
       {rows.length === 0 ? (
-        <p className={TABLE_NONE}>nobody is on the list, so the server turns every login away</p>
+        <p className={EMPTY}>Nobody is on the list, so the server turns everyone away.</p>
       ) : (
         <ul className={TABLE}>
           <li className={cn(GRID, TABLE_HEAD)}>
@@ -90,7 +90,7 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
   const skin = [r.model === 'slim' ? 'Slim arms' : r.model === 'classic' ? 'Classic arms' : null]
     .concat(r.cape ? ['cape'] : [])
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
   return (
     <li className={cn(GRID, TABLE_ROW, 'py-2.5', removing && 'opacity-60')}>
       <div className="flex min-w-0 items-center gap-3">
@@ -104,9 +104,13 @@ function PlayerRow({ r, historyUnavailable }: { r: Row; historyUnavailable: bool
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn(CELL_NAME, removing && 'line-through')}>{r.name}</span>
-            {r.state === 'adding' && <Chip tone="info">joins on Apply</Chip>}
-            {removing && <Chip tone="warn">leaves on Apply</Chip>}
-            {r.opPending && <Chip tone="info">{r.op ? 'op on Apply' : 'not op on Apply'}</Chip>}
+            {r.state === 'adding' && <Chip tone="info">Joins at the next change</Chip>}
+            {removing && <Chip tone="warn">Leaves at the next change</Chip>}
+            {r.opPending && (
+              <Chip tone="info">
+                {r.op ? 'Runs it at the next change' : 'No longer runs it at the next change'}
+              </Chip>
+            )}
           </div>
           <p className="m-0 flex flex-wrap gap-x-2.5 text-note text-muted-foreground">
             <span className="font-mono text-axis [overflow-wrap:anywhere]">{r.uuid}</span>

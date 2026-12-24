@@ -1,6 +1,6 @@
 import { DAY_TIME, LocalTime } from '@daedalus/ui/components/ago'
 import { LogBoard } from '@daedalus/ui/components/logs'
-import { NUM_CELL, SECTION_SPAN, TABLE_NONE } from '@daedalus/ui/components/modules/parts'
+import { NUM_CELL, SECTION_SPAN } from '@daedalus/ui/components/modules/parts'
 import { ReleaseNotes, UpgradeChain } from '@daedalus/ui/components/release-notes'
 import { In } from '@daedalus/ui/components/service/parts'
 import { Open, ServiceHead } from '@daedalus/ui/components/service-head'
@@ -13,9 +13,10 @@ import {
   TABLE_ROW_LINK,
 } from '@daedalus/ui/components/table'
 import { TableSection } from '@daedalus/ui/components/table-section'
-import { FOOT, MONO } from '@daedalus/ui/components/tokens'
+import { EMPTY, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { BoardGrid, Chip, Stat, StatStrip } from '@daedalus/ui/components/viz'
 import { cn } from '@daedalus/ui/lib/cn'
+import { dated } from '@daedalus/ui/lib/home'
 import type { GamingData } from '@daedalus/ui/modules/gaming/data'
 import { EventsSection, NewerGame, Unknown } from '@daedalus/ui/modules/gaming/view/shared'
 import { FactorioVersionBoard } from './factorio-update'
@@ -173,7 +174,7 @@ function FromTheDevsSection({ f }: { f: FactorioFacts }) {
   return (
     <TableSection title="From its makers" aside="factorio.com/blog" className={SECTION_SPAN[12]}>
       {news.length === 0 ? (
-        <p className={TABLE_NONE}>The posts could not be read.</p>
+        <p className={EMPTY}>The posts could not be read.</p>
       ) : (
         <ul className={TABLE}>
           <li className={cn(NEWS_GRID, TABLE_HEAD)}>
@@ -195,10 +196,10 @@ function FromTheDevsSection({ f }: { f: FactorioFacts }) {
                   {n.title}
                 </a>
                 {/* A release post is the exception; the Friday Facts are the norm. */}
-                {n.kind === 'release' && <Chip tone="info">release</Chip>}
+                {n.kind === 'release' && <Chip tone="info">Release</Chip>}
               </span>
               <span className={cn(CELL_QUIET, NUM_CELL, '@max-[34rem]/table:text-left')}>
-                {n.date}
+                {dated(n.date)}
               </span>
             </li>
           ))}

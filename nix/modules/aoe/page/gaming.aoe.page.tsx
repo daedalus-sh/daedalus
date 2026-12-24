@@ -1,6 +1,7 @@
 import { When } from '@daedalus/ui/components/ago'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
 import { usePoll } from '@daedalus/ui/components/poll'
+import { RowOpens } from '@daedalus/ui/components/row-opens'
 import { ScreenBoard } from '@daedalus/ui/components/screen-board'
 import { ServiceHead } from '@daedalus/ui/components/service-head'
 import {
@@ -53,8 +54,8 @@ export default function AoeView({ data }: { data: Data }) {
       <Head m={m} game={live.game} />
       {m === null && (
         <p className={CAPTION}>
-          No machine has reported Age of Empires yet. A Windows or macOS machine running the agent
-          looks for the game's recordings by itself; this page fills when it finds them.
+          Nothing has been played yet. A computer that has Daedalus looks for the game's recordings
+          by itself, and this page fills when it finds them.
         </p>
       )}
       <BoardGrid>
@@ -76,7 +77,7 @@ function Head({ m, game }: { m: AoeMachine | null; game: AoeGame | null }) {
         : !m.found
           ? { label: 'no recordings found', tone: 'muted' }
           : game?.live
-            ? { label: `in a game · ${clockText(game.analysis.clock)}`, tone: 'ok' }
+            ? { label: `in a game, ${clockText(game.analysis.clock)}`, tone: 'ok' }
             : { label: 'not playing', tone: 'ok' }
   return (
     <ServiceHead
@@ -103,6 +104,19 @@ function Head({ m, game }: { m: AoeMachine | null; game: AoeGame | null }) {
   )
 }
 
+/** On a phone the players stand under the map. */
+const WIDE = '@max-[40rem]/board:hidden'
+
+function Who({ players }: { players: NonNullable<AoeListItem['summary']['players']> }) {
+  return players.map((p) => (
+    <span key={p.number} className="mr-4 inline-flex items-baseline gap-1.5">
+      <span className={cn(p.me && 'font-semibold')}>{p.name === '' ? 'Computer' : p.name}</span>
+      <span className="text-muted-foreground">{p.civ}</span>
+      {p.resigned && <span className="text-danger-ink">Resigned</span>}
+    </span>
+  ))
+}
+
 function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string | null }) {
   const [open, setOpen] = useState<AoeGame | null>(null)
   const toggle = async (key: string) => {
@@ -116,17 +130,18 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
     <Board title="Games" span={12} aside={`${String(games.length)} kept`}>
       {games.length === 0 ? (
         <p className={CAPTION}>
-          No game yet: the recordings already on the machine arrive first, the newest twenty, then
-          each game as it is played.
+          No game yet. The newest twenty recordings on your computer arrive first, then each game as
+          it is played.
         </p>
       ) : (
         <table className={TABLE}>
           <thead>
             <tr className={TABLE_HEAD}>
               <th className="text-left">Game</th>
-              <th className="text-left">Players</th>
+              <th className={cn('text-left', WIDE)}>Players</th>
               <th className={NUM_CELL}>Length</th>
-              <th className={NUM_CELL}>Operations</th>
+              <th className={cn(NUM_CELL, WIDE)}>Commands</th>
+              <th className="w-8" />
             </tr>
           </thead>
           <tbody>
@@ -143,30 +158,30 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
                       <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                         {s.map ?? 'Unknown map'}
                         {g.key === playing && <Chip tone="accent">Playing now</Chip>}
-                        {s.ranked === true && <Chip>ranked</Chip>}
-                        {s.ended === false && g.key !== playing && <Chip>no ending recorded</Chip>}
+                        {s.ranked === true && <Chip>Ranked</Chip>}
+                        {s.ended === false && g.key !== playing && <Chip>No ending kept</Chip>}
                       </span>
                       <span className={CELL_SUB}>
-                        {g.startedAt === null ? 'start unknown' : <When at={g.startedAt} />}
+                        {g.startedAt === null ? 'Start not known' : <When at={g.startedAt} />}
+                      </span>
+                      <span className="mt-1 hidden @max-[40rem]/board:block">
+                        <Who players={s.players ?? []} />
                       </span>
                     </td>
-                    <td>
-                      {(s.players ?? []).map((p) => (
-                        <span key={p.number} className="mr-4 inline-flex items-baseline gap-1.5">
-                          <span className={cn(p.me && 'font-semibold')}>{p.name}</span>
-                          <span className="text-muted-foreground">{p.civ}</span>
-                          {p.resigned && <Chip tone="bad">resigned</Chip>}
-                        </span>
-                      ))}
+                    <td className={WIDE}>
+                      <Who players={s.players ?? []} />
                     </td>
                     <td className={NUM_CELL}>
-                      {s.duration === undefined ? '—' : clockText(s.duration)}
+                      {s.duration === undefined ? '' : clockText(s.duration)}
                     </td>
-                    <td className={NUM_CELL}>{compact(g.ops)}</td>
+                    <td className={cn(NUM_CELL, WIDE)}>{compact(g.ops)}</td>
+                    <td className="text-right">
+                      <RowOpens open={isOpen} label={`The game on ${s.map ?? 'an unknown map'}`} />
+                    </td>
                   </tr>
                   {isOpen && (
                     <tr>
-                      <td colSpan={4} className="px-0 py-4">
+                      <td colSpan={5} className="px-0 py-4">
                         <BoardGrid>
                           <GameBoards game={open} />
                         </BoardGrid>
@@ -200,15 +215,15 @@ function ReaderBoard({
           key={m.id}
           list
           rows={[
-            { k: 'Machine', v: m.name },
+            { k: 'Computer', v: m.name },
             {
               k: 'Recordings folder',
               v:
                 m.dirs.length > 0 ? (
-                  <span className={MONO}>{m.dirs.join(' · ')}</span>
+                  <span className={MONO}>{m.dirs.join(', ')}</span>
                 ) : (
                   <span className="text-muted-foreground">
-                    none found under {m.looked.join(', ') || 'any known folder'}
+                    None found under {m.looked.join(', ') || 'any known folder'}
                   </span>
                 ),
             },

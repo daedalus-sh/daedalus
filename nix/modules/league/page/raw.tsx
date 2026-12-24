@@ -1,4 +1,5 @@
 import { Ago } from '@daedalus/ui/components/ago'
+import { Chevron } from '@daedalus/ui/components/image-row'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
 import { CELL_MONO, CELL_NAME, TABLE, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
 import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
@@ -27,7 +28,7 @@ export function JsonFold({ label, value }: { label: string; value: unknown }) {
   return (
     <div className={open ? 'basis-full' : undefined}>
       <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
-        {open ? '▾' : '▸'} {label}
+        <Chevron open={open} className="mr-0" /> {label}
       </Button>
       {open && <JsonView value={value} />}
     </div>
@@ -87,7 +88,7 @@ export function RawBoard({
   }
   const kept = storage.reduce((t, s) => t + s.bytes, 0)
   return (
-    <Board title="What the agent reads" span={12} aside={`${String(m.keys.length)} endpoints`}>
+    <Board title="All it reads" span={12} aside={`${num(m.keys.length)} readings`}>
       <table className={TABLE}>
         <tbody>
           {grouped
@@ -102,10 +103,14 @@ export function RawBoard({
                   onClick={() => setGroup(isOpen ? null : g.name)}
                 >
                   <td className={CELL_NAME}>
-                    <span className="mr-1.5 inline-block w-3 text-muted-foreground">
-                      {isOpen ? '▾' : '▸'}
-                    </span>
-                    {g.name}
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      className="flex min-h-7 cursor-pointer items-center border-0 bg-transparent p-0 text-left text-inherit"
+                    >
+                      <Chevron open={isOpen} />
+                      {g.name}
+                    </button>
                   </td>
                   <td className={NUM_CELL}>{num(g.keys.length)}</td>
                   <td className={NUM_CELL}>{bytes(g.keys.reduce((t, k) => t + k.bytes, 0))}</td>
@@ -120,8 +125,8 @@ export function RawBoard({
                           className={cn(TABLE_ROW_DENSE, 'cursor-pointer', on && 'bg-raised')}
                           onClick={() => void open(k.kind, k.key)}
                         >
-                          <td className={cn(CELL_MONO, 'pl-6')}>
-                            {k.key || 'the client process'} {k.absent && <Chip>nothing there</Chip>}
+                          <td className={cn(CELL_MONO, 'max-w-0 truncate pl-6')} title={k.key}>
+                            {k.key || 'The client itself'} {k.absent && <Chip>Nothing there</Chip>}
                           </td>
                           <td />
                           <td className={NUM_CELL}>{bytes(k.bytes)}</td>
@@ -145,7 +150,7 @@ export function RawBoard({
       </table>
       <p className={CAPTION}>
         The client is read by phase: champion select and the game every second, the rest every few
-        seconds to minutes. An endpoint is sent when it changes, and again every five minutes.
+        seconds to minutes. A reading is sent when it changes, and again every five minutes.
       </p>
       <p className={FOOT}>
         Kept: every game&apos;s record, and the last {num(policy.frameGames)} second by second:{' '}

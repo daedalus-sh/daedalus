@@ -59,8 +59,8 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
                 <Chip tone={t.win ? 'info' : 'bad'}>{t.win ? 'Victory' : 'Defeat'}</Chip>
               )}
               <span className="font-normal normal-case">
-                {String(t.kills)} kills · {compact(t.gold)} gold
-                {objectives.length > 0 && ` · ${objectives.join(' · ')}`}
+                {String(t.kills)} kills, {compact(t.gold)} gold
+                {objectives.length > 0 && `, ${objectives.join(', ')}`}
               </span>
             </span>
           </th>
@@ -87,7 +87,7 @@ function TeamBoard({ t, first, patch }: { t: BoardTeam; first: boolean; patch: s
                 <span className="min-w-0">
                   <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                     {p.name.split('#')[0]}
-                    {p.me && <Chip tone="accent">you</Chip>}
+                    {p.me && <Chip tone="accent">You</Chip>}
                   </span>
                   <span className={CELL_SUB}>{num(p.vision)} vision</span>
                 </span>

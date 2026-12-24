@@ -39,7 +39,7 @@ export function LiveBoards({
   return (
     <>
       <Board
-        title={`${live.mode ? modeName(live.mode) : 'Live game'} · ${duration(Math.floor(live.gameTime))}`}
+        title={`${live.mode ? modeName(live.mode) : 'Live game'}, ${duration(Math.floor(live.gameTime))}`}
         span={12}
         aside={at === null ? undefined : <Ago at={at} />}
       >
@@ -47,7 +47,7 @@ export function LiveBoards({
           items={[
             ...order.map(([team, t]) => ({
               k: team === mine ? 'Your team' : 'Enemy team',
-              v: `${String(t.kills)} kills · ${compact(t.itemGold)} in items`,
+              v: `${String(t.kills)} kills, ${compact(t.itemGold)} in items`,
             })),
             ...(lead === null
               ? []
@@ -141,7 +141,7 @@ function PlayerCell({ p, id, me }: { p: LivePlayer; id: number | null; me: boole
       <span className="min-w-0">
         <span className={`${CELL_NAME} flex items-center gap-1.5`}>
           {p.champion}
-          {me && <Chip tone="accent">you</Chip>}
+          {me && <Chip tone="accent">You</Chip>}
           {p.isDead && <Chip tone="bad">{num(Math.ceil(p.respawn ?? 0))}s</Chip>}
         </span>
         <span className={CELL_SUB}>

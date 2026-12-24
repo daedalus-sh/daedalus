@@ -75,10 +75,10 @@ export function GameBoards({ game }: { game: AoeGame }) {
         </Board>
       )}
       {shown !== undefined && (
-        <Board title="Units queued" span={6} aside={`${shown.name} · clicks, not units made`}>
+        <Board title="Units queued" span={6} aside={`By ${shown.name}, as asked for`}>
           <BarList
             items={shown.queued.slice(0, 12).map((u) => ({ label: u.name, value: u.count }))}
-            empty="nothing queued yet"
+            empty="Nothing queued yet"
           />
         </Board>
       )}
@@ -95,7 +95,7 @@ function PlayersBoard({ game }: { game: AoeGame }) {
     <Board
       title="Players"
       span={12}
-      aside={`${game.summary.map} · ${clockText(a.clock)}${a.ended ? ' · over' : ''}`}
+      aside={`${game.summary.map}, ${clockText(a.clock)}${a.ended ? ', over' : ''}`}
     >
       <table className={TABLE}>
         <thead>
@@ -123,9 +123,9 @@ function PlayersBoard({ game }: { game: AoeGame }) {
                   <span>
                     <span className={`${CELL_NAME} flex items-center gap-1.5`}>
                       {p.name}
-                      {p.me && <Chip>recording</Chip>}
+                      {p.me && <Chip>You</Chip>}
                       {p.resignedAt !== undefined && (
-                        <Chip tone="bad">resigned {clockText(p.resignedAt)}</Chip>
+                        <Chip tone="bad">Resigned at {clockText(p.resignedAt)}</Chip>
                       )}
                     </span>
                     <span className={CELL_SUB}>{p.civ}</span>
@@ -146,7 +146,7 @@ function PlayersBoard({ game }: { game: AoeGame }) {
                     {mark?.reached !== undefined ? (
                       clockText(mark.reached)
                     ) : mark?.clicked !== undefined ? (
-                      <span className="text-muted-foreground">on the way</span>
+                      <span className="text-muted-foreground">On the way</span>
                     ) : (
                       '—'
                     )}
@@ -214,7 +214,7 @@ function OwnBoard({ game }: { game: AoeGame }) {
   }
   const strip = (text: string) => text.replace(/ (Created|Built)$/i, '')
   return (
-    <Board title={`What ${me.name} got done`} span={6} aside="the game's own notices">
+    <Board title={`What ${me.name} got done`} span={6} aside="The game's own notices">
       <Measures
         items={[
           { k: 'Villagers created', v: own.villagersCreated },
@@ -235,14 +235,14 @@ function OwnBoard({ game }: { game: AoeGame }) {
           <p className={CAPTION}>Units created</p>
           <BarList
             items={own.created.slice(0, 10).map((c) => ({ label: strip(c.text), value: c.count }))}
-            empty="none yet"
+            empty="None yet"
           />
         </div>
         <div>
           <p className={CAPTION}>Buildings finished</p>
           <BarList
             items={own.built.slice(0, 10).map((c) => ({ label: strip(c.text), value: c.count }))}
-            empty="none yet"
+            empty="None yet"
           />
         </div>
       </div>
