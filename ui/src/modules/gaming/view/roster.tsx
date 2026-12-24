@@ -3,7 +3,7 @@ import { DAY, LocalTime } from '../../../components/ago'
 import { SECTION_SPAN } from '../../../components/modules/parts'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../../../components/table'
 import { TableSection } from '../../../components/table-section'
-import { EMPTY, FOOT, INPUT_MONO, MONO, NOTE } from '../../../components/tokens'
+import { EMPTY, FOOT, MONO, NOTE } from '../../../components/tokens'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Switch } from '../../../components/ui/switch'
@@ -38,7 +38,7 @@ const HEAD_BLANK = cn(
   HEAD,
   'grid place-items-center bg-lifted text-ui font-semibold text-muted-foreground',
 )
-const INPUT = cn(INPUT_MONO, 'w-[13rem] min-w-0 max-rail:flex-1')
+const INPUT = 'w-[13rem] min-w-0 max-rail:flex-1'
 
 export function RosterBoard({
   rows,

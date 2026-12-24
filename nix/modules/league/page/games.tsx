@@ -7,6 +7,7 @@ import {
   TABLE,
   TABLE_HEAD,
   TABLE_ROW_DENSE,
+  TR_OPENS,
 } from '@daedalus/ui/components/table'
 import { CAPTION } from '@daedalus/ui/components/tokens'
 import { Board, Chip, Measures } from '@daedalus/ui/components/viz'
@@ -60,7 +61,6 @@ export function FormBoard({
           {
             k: 'Record',
             v: `${String(wins)} won, ${String(recent.length - wins)} lost`,
-
           },
           { k: 'Win rate', v: `${num((wins / recent.length) * 100)}%` },
           { k: 'KDA', v: kda(k, d, a) },
@@ -173,7 +173,7 @@ export function GamesBoard({
               return (
                 <Fragment key={g.gameId}>
                   <tr
-                    className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
+                    className={cn(TABLE_ROW_DENSE, TR_OPENS)}
                     onClick={() => void toggle(g.gameId)}
                   >
                     <td>
@@ -192,12 +192,23 @@ export function GamesBoard({
                               </Chip>
                             )}
                           </span>
-                          <span className={CELL_SUB}>
-                            {s.queue ?? modeName(s.mode)}
+                          {/* On a phone the day goes on a line of its own. */}
+                          <span
+                            className={cn(
+                              CELL_SUB,
+                              '@max-[40rem]/board:whitespace-normal @max-[40rem]/board:[&>*]:block',
+                            )}
+                          >
+                            <span>
+                              {s.queue ?? modeName(s.mode)}
+                              {g.startedAt !== null && (
+                                <span className="@max-[40rem]/board:hidden">, </span>
+                              )}
+                            </span>
                             {g.startedAt !== null && (
-                              <>
-                                , <When at={g.startedAt} />
-                              </>
+                              <span className="whitespace-nowrap">
+                                <When at={g.startedAt} />
+                              </span>
                             )}
                           </span>
                         </span>

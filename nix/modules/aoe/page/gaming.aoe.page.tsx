@@ -11,6 +11,7 @@ import {
   TABLE_HEAD,
   TABLE_ROW_DENSE,
   TableMore,
+  TR_OPENS,
 } from '@daedalus/ui/components/table'
 import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Board, BoardGrid, Chip, Facts, type Tone } from '@daedalus/ui/components/viz'
@@ -169,7 +170,7 @@ function GamesBoard({ games, playing }: { games: AoeListItem[]; playing: string 
               return (
                 <Fragment key={g.key}>
                   <tr
-                    className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
+                    className={cn(TABLE_ROW_DENSE, TR_OPENS)}
                     onClick={() => void toggle(g.key)}
                   >
                     <td>

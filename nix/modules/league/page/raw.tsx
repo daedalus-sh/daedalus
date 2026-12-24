@@ -1,7 +1,13 @@
 import { Ago } from '@daedalus/ui/components/ago'
 import { Chevron } from '@daedalus/ui/components/image-row'
 import { NUM_CELL } from '@daedalus/ui/components/modules/parts'
-import { CELL_MONO, CELL_NAME, TABLE, TABLE_ROW_DENSE } from '@daedalus/ui/components/table'
+import {
+  CELL_MONO,
+  CELL_NAME,
+  TABLE,
+  TABLE_ROW_DENSE,
+  TR_OPENS,
+} from '@daedalus/ui/components/table'
 import { CAPTION, FOOT, MONO } from '@daedalus/ui/components/tokens'
 import { Button } from '@daedalus/ui/components/ui/button'
 import { Board, Chip } from '@daedalus/ui/components/viz'
@@ -88,7 +94,11 @@ export function RawBoard({
   }
   const kept = storage.reduce((t, s) => t + s.bytes, 0)
   return (
-    <Board title="All it reads" span={12} aside={`${num(m.keys.length)} ${m.keys.length === 1 ? 'reading' : 'readings'}`}>
+    <Board
+      title="All it reads"
+      span={12}
+      aside={`${num(m.keys.length)} ${m.keys.length === 1 ? 'reading' : 'readings'}`}
+    >
       <table className={TABLE}>
         <tbody>
           {grouped
@@ -99,7 +109,7 @@ export function RawBoard({
               return [
                 <tr
                   key={g.name}
-                  className={cn(TABLE_ROW_DENSE, 'cursor-pointer', isOpen && 'bg-raised')}
+                  className={cn(TABLE_ROW_DENSE, TR_OPENS)}
                   onClick={() => setGroup(isOpen ? null : g.name)}
                 >
                   <td className={CELL_NAME}>
@@ -122,11 +132,18 @@ export function RawBoard({
                       return [
                         <tr
                           key={`${k.kind} ${k.key}`}
-                          className={cn(TABLE_ROW_DENSE, 'cursor-pointer', on && 'bg-raised')}
+                          className={cn(TABLE_ROW_DENSE, TR_OPENS)}
                           onClick={() => void open(k.kind, k.key)}
                         >
                           <td className={cn(CELL_MONO, 'max-w-0 truncate pl-6')} title={k.key}>
-                            {k.key || 'The client itself'} {k.absent && <Chip>Nothing there</Chip>}
+                            <button
+                              type="button"
+                              aria-expanded={on}
+                              className="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left text-inherit"
+                            >
+                              {k.key || 'The client itself'}{' '}
+                              {k.absent && <Chip>Nothing there</Chip>}
+                            </button>
                           </td>
                           <td />
                           <td className={NUM_CELL}>{bytes(k.bytes)}</td>
