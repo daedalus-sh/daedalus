@@ -24,6 +24,11 @@ pub const MANIFEST: &str = "release.json";
 pub const MANIFEST_SIG: &str = "release.json.sig";
 /// What the manifest says it is for.
 pub const PRODUCT: &str = "daedalus-agent";
+/// The asset that says what people call this release (`About`). An agent from
+/// before it reads the role as one it does not know, and passes over it.
+pub const ROLE_ABOUT: &str = "about";
+/// The longest `about.json` read.
+const MAX_ABOUT: u64 = 4 * 1024;
 /// The longest manifest or signature read.
 const MAX_MANIFEST: u64 = 64 * 1024;
 
@@ -49,8 +54,9 @@ pub struct Manifest {
 /// One asset of a release: the Rust target and role it is for, its file
 /// name in the release, and what it must hash to and weigh. The role is
 /// free text: `service` and `tray` are what Windows and Linux install,
-/// `bundle` ([`ROLE_BUNDLE`]) what a Mac installs, and any other
-/// (`installer`, the Mac's disk image) is read and ignored.
+/// `bundle` ([`ROLE_BUNDLE`]) what a Mac installs, `about` ([`ROLE_ABOUT`])
+/// says what people call the release, and any other (`installer`, the Mac's
+/// disk image) is read and ignored.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestAsset {
@@ -75,10 +81,25 @@ pub struct Asset {
 /// of the bare service and tray (`os::ASSETS` on a Mac).
 pub const ROLE_BUNDLE: &str = "bundle";
 
+/// `about.json`, an asset like the others, so the signed manifest answers for
+/// it too: the release people see (0.6), beside the build that updates compare
+/// (0.47.0, the manifest's `version`). Not a field of the manifest, because
+/// every agent up to 0.46 refuses a manifest with a field it does not know.
+/// What this agent does not know in it is passed over.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct About {
+    release: String,
+    build: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct Release {
     pub tag: String,
+    /// The build number: what updates compare, and nobody is shown while
+    /// there is a `name`.
     pub version: semver::Version,
+    /// What people call it; None when it does not say.
+    pub name: Option<String>,
     pub assets: Vec<Asset>,
 }
 
@@ -271,13 +292,9 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
                 format!("asking GitHub for {TAG_PREFIX}{pin}, the pinned release")
             })?)
             .context("reading the pinned release")?;
-        let (version, assets) = fetched(&r, &keys, &running, want, refused.as_ref(), installed)
+        let release = fetched(&r, &keys, &running, want, refused.as_ref(), installed)
             .with_context(|| format!("{TAG_PREFIX}{pin}, the pinned release"))?;
-        return Ok(Some(Release {
-            tag: r.tag_name.clone(),
-            version,
-            assets,
-        }));
+        return Ok(Some(release));
     }
     let url = format!(
         "https://api.github.com/repos/{}/releases?per_page=20",
@@ -288,13 +305,7 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
             .context("reading the release list")?;
     for (_, r) in candidates(releases, &running, refused.as_ref()) {
         match fetched(&r, &keys, &running, want, refused.as_ref(), installed) {
-            Ok((version, assets)) => {
-                return Ok(Some(Release {
-                    tag: r.tag_name.clone(),
-                    version,
-                    assets,
-                }))
-            }
+            Ok(release) => return Ok(Some(release)),
             Err(e) => tracing::warn!(
                 tag = r.tag_name,
                 error = format!("{e:#}"),
@@ -314,7 +325,7 @@ fn fetched(
     want: &Want,
     refused: Option<&semver::Version>,
     installed: impl Fn(&str) -> bool,
-) -> Result<(semver::Version, Vec<Asset>)> {
+) -> Result<Release> {
     let url_of = |name: &str| {
         r.assets
             .iter()
@@ -324,7 +335,53 @@ fn fetched(
     };
     let manifest = fetch_capped(&url_of(MANIFEST)?, MAX_MANIFEST)?;
     let sig = fetch_capped(&url_of(MANIFEST_SIG)?, MAX_MANIFEST)?;
-    verified(r, &manifest, &sig, keys, running, want, refused, installed)
+    let (version, assets) = verified(r, &manifest, &sig, keys, running, want, refused, installed)?;
+    // Only words: a release that does not say its name is installed all the same.
+    let name = match about_of(&manifest, r) {
+        None => None,
+        Some(about) => fetch_capped(&about.url, MAX_ABOUT)
+            .and_then(|bytes| name_in(&bytes, &about, &version))
+            .inspect_err(|e| tracing::warn!(error = format!("{e:#}"), "release not named"))
+            .ok(),
+    };
+    Ok(Release {
+        tag: r.tag_name.clone(),
+        version,
+        name,
+        assets,
+    })
+}
+
+/// Where a verified manifest says its `about.json` is.
+pub(super) fn about_of(manifest: &[u8], r: &ApiRelease) -> Option<Asset> {
+    let m: Manifest = serde_json::from_slice(manifest).ok()?;
+    let entry = m.assets.iter().find(|a| a.role == ROLE_ABOUT)?;
+    let listed = r.assets.iter().find(|a| a.name == entry.name)?;
+    Some(Asset {
+        local_name: "about.json",
+        url: listed.browser_download_url.clone(),
+        sha256: hex::decode(&entry.sha256).ok()?.try_into().ok()?,
+        size: entry.size,
+    })
+}
+
+/// The name `bytes` give the release `version`: they must be the ones the
+/// manifest signed for, and about this very build.
+pub(super) fn name_in(bytes: &[u8], about: &Asset, version: &semver::Version) -> Result<String> {
+    use sha2::Digest;
+    if bytes.len() as u64 != about.size || sha2::Sha256::digest(bytes)[..] != about.sha256 {
+        bail!("about.json is not the one the manifest names");
+    }
+    let said: About = serde_json::from_slice(bytes).context("about.json")?;
+    if said.build != version.to_string() {
+        bail!("about.json is about {}, not {version}", said.build);
+    }
+    let parts: Vec<&str> = said.release.split('.').collect();
+    let number = |p: &&str| !p.is_empty() && p.len() <= 4 && p.bytes().all(|b| b.is_ascii_digit());
+    if !matches!(parts.len(), 2 | 3) || !parts.iter().all(number) {
+        bail!("{:?} is not a release's name", said.release);
+    }
+    Ok(said.release)
 }
 
 /// A release GitHub listed, taken only on its manifest: published (neither

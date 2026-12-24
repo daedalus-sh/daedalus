@@ -537,6 +537,11 @@ fn update_cmd(args: &[String]) -> Result<()> {
         _ => update::Want::Newest,
     };
 
+    // What people call it, then its build.
+    let called = |rel: &update::Release| match &rel.name {
+        Some(name) => format!("{name}, build {}", rel.version),
+        None => rel.version.to_string(),
+    };
     match update::check(refused.as_deref(), &want)? {
         None => match &want {
             update::Want::Newest => println!("no newer release than {VERSION}"),
@@ -544,11 +549,12 @@ fn update_cmd(args: &[String]) -> Result<()> {
         },
         Some(rel) => {
             match &want {
-                update::Want::Newest => println!("newer release: {} ({})", rel.version, rel.tag),
+                update::Want::Newest => println!("newer release: {} ({})", called(&rel), rel.tag),
                 update::Want::Pinned(_) => {
                     println!(
                         "the release the server asks for: {} ({})",
-                        rel.version, rel.tag
+                        called(&rel),
+                        rel.tag
                     )
                 }
             }
@@ -556,7 +562,7 @@ fn update_cmd(args: &[String]) -> Result<()> {
                 update::install(&rel, &store, &daedalus_agent::core::state::now_rfc3339())?;
                 println!(
                     "installed {}; start the service to run it (on probation: the previous binaries stay until it proves itself)",
-                    rel.version
+                    called(&rel)
                 );
             }
         }

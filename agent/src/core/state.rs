@@ -12,7 +12,7 @@ pub use crate::time::{now_rfc3339, rfc3339_ago, rfc3339_of};
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
-    /// RFC 3339, from the last time the release feed answered.
+    /// When the release feed last answered, RFC 3339.
     pub last_update_check: Option<String>,
     /// What the last check found, as one line ("up to date", "0.2.0 available", an error).
     pub last_update_result: Option<String>,
@@ -29,6 +29,10 @@ pub struct State {
     /// The last version this machine rolled back from; never installed
     /// again — a newer release is.
     pub rolled_back: Option<RolledBack>,
+    /// What people call the builds named above and the newest one seen:
+    /// `"0.47.0": "0.6"` (node/update/feed.rs `about.json`). A build that is
+    /// not here has no other name.
+    pub releases: std::collections::BTreeMap<String, String>,
 }
 
 /// An update on probation.
@@ -72,6 +76,30 @@ impl State {
     pub fn save(&self) {
         if let Err(e) = self.try_save_at(&state_path()) {
             tracing::warn!(error = %e, "state not saved");
+        }
+    }
+
+    /// What people call `build`, or the build itself when it has no name.
+    pub fn called<'a>(&'a self, build: &'a str) -> &'a str {
+        let bare = build.split('+').next().unwrap_or(build);
+        self.releases.get(bare).map_or(build, String::as_str)
+    }
+
+    /// Remember what `build` is called, and forget the names of the builds
+    /// nothing here speaks of any more.
+    pub fn name_release(&mut self, build: &str, name: Option<&str>) {
+        let bare = |v: &str| v.split('+').next().unwrap_or(v).to_string();
+        let mut spoken = vec![bare(build), bare(crate::VERSION)];
+        spoken.extend(self.updated_from.as_deref().map(bare));
+        if let Some(p) = &self.probation {
+            spoken.extend([bare(&p.version), bare(&p.from)]);
+        }
+        if let Some(r) = &self.rolled_back {
+            spoken.extend([bare(&r.version), bare(&r.to)]);
+        }
+        self.releases.retain(|k, _| spoken.contains(k));
+        if let Some(name) = name {
+            self.releases.insert(bare(build), name.to_string());
         }
     }
 

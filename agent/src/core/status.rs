@@ -141,7 +141,12 @@ pub fn document(shared: &Shared) -> StatusDocument {
         containers: shared.containers.get(),
         allow: shared.settings.allow_view(),
         controller: shared.link.status(),
-        state: shared.state.get(),
+        state: {
+            let mut state = shared.state.get();
+            let running = crate::node::update::running_version().to_string();
+            state.releases.insert(running, crate::RELEASE.into());
+            state
+        },
     }
 }
 

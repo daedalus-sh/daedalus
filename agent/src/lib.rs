@@ -78,3 +78,6 @@ pub use os::TRAY_EXE;
 /// This build's version: the crate's, with `+<build id>` on a build that is
 /// not a release (build.rs).
 pub const VERSION: &str = env!("DAEDALUS_VERSION");
+/// The release people see (0.6, agent/names/names.json). `VERSION` is the build
+/// number: what updates compare, and what a report of a fault needs.
+pub const RELEASE: &str = daedalus_names::RELEASE;

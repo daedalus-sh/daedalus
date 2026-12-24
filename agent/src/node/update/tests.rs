@@ -692,24 +692,26 @@ fn the_newest_is_kept_once_and_dropped_when_it_may_not_be() {
 fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
     let v = |s: &str| semver::Version::parse(s).unwrap();
     let ready = v("0.41.0");
-    assert_eq!(update_line(&Ok(None), None), "up to date");
+    let mut names = State::default();
+    assert_eq!(update_line(&Ok(None), None, &names), "up to date");
     assert_eq!(
-        update_line(&Ok(None), Some(&ready)),
-        "0.41.0 ready to install"
-    );
-    assert_eq!(update_line(&Ok(None), None), "up to date");
-    assert_eq!(
-        update_line(&Ok(None), Some(&ready)),
+        update_line(&Ok(None), Some(&ready), &names),
         "0.41.0 ready to install"
     );
     assert_eq!(
-        update_line(&Ok(Some(v("0.41.0"))), Some(&ready)),
+        update_line(&Ok(Some(v("0.41.0"))), Some(&ready), &names),
         "installing 0.41.0"
     );
-    let refused = update_line(&Err("0.39.4 is older".into()), None);
+    let refused = update_line(&Err("0.39.4 is older".into()), None, &names);
     assert!(
         refused.starts_with("the version the box asks for is refused: 0.39.4 is older"),
         "{refused}"
+    );
+    // A release that says what people call it is called that.
+    names.name_release("0.41.0", Some("0.6"));
+    assert_eq!(
+        update_line(&Ok(None), Some(&ready), &names),
+        "0.6 ready to install"
     );
 }
 
@@ -791,4 +793,87 @@ fn a_pinned_release_is_taken_only_signed_and_published() {
         ..listed(&m)
     };
     assert!(take(&pre, &signed(&key, &body)).is_err());
+}
+
+/// Once a day; sooner only when the last look could not do what it was to do.
+#[test]
+fn the_feed_is_asked_once_a_day() {
+    let hours = |l| next_look(l).as_secs_f64() / 3600.0;
+    assert_eq!(hours(Looked::Done), 24.0);
+    assert_eq!(hours(Looked::Failed), 1.0);
+    assert!(hours(Looked::Waits) < 1.0);
+}
+
+/// `about.json` is read only as the manifest signed for it, about the build it
+/// comes with, and a manifest that lists it is still the manifest it was.
+#[test]
+fn a_release_says_what_people_call_it() {
+    use sha2::Digest;
+    let running = semver::Version::parse("0.46.0").unwrap();
+    let build = semver::Version::parse("0.47.0").unwrap();
+    let about = |text: &str| {
+        let mut m = manifest("0.47.0", false, b"bin");
+        m.assets.push(ManifestAsset {
+            target: "any".into(),
+            role: ROLE_ABOUT.into(),
+            name: "about.json".into(),
+            sha256: hex::encode(sha2::Sha256::digest(text)),
+            size: text.len() as u64,
+        });
+        let (v, files) = assets_of(&m, &listed(&m), &running, &Want::Newest, None, |_| false)
+            .expect("still a release to install");
+        assert_eq!(v, build);
+        assert!(files.iter().all(|a| a.local_name != "about.json"));
+        let body = serde_json::to_vec(&serde_json::json!({
+            "product": m.product, "version": m.version, "tag": m.tag,
+            "assets": m.assets.iter().map(|a| serde_json::json!({
+                "target": a.target, "role": a.role, "name": a.name,
+                "sha256": a.sha256, "size": a.size,
+            })).collect::<Vec<_>>(),
+        }))
+        .unwrap();
+        about_of(&body, &listed(&m)).expect("listed")
+    };
+    let good = r#"{"release":"0.6","build":"0.47.0","later":"unknown"}"#;
+    assert_eq!(
+        name_in(good.as_bytes(), &about(good), &build).unwrap(),
+        "0.6"
+    );
+    // Other bytes than the ones signed for.
+    let other = good.replace("0.6", "9.9");
+    assert!(name_in(other.as_bytes(), &about(good), &build).is_err());
+    // Another build's, and names that are not numbers.
+    for bad in [
+        r#"{"release":"0.6","build":"0.48.0"}"#,
+        r#"{"release":"six","build":"0.47.0"}"#,
+        r#"{"release":"6","build":"0.47.0"}"#,
+        r#"{"release":"0.6.","build":"0.47.0"}"#,
+        "{}",
+    ] {
+        assert!(
+            name_in(bad.as_bytes(), &about(bad), &build).is_err(),
+            "{bad}"
+        );
+    }
+    // A release from before names lists none.
+    let old = manifest("0.46.0", false, b"bin");
+    assert!(old.assets.iter().all(|a| a.role != ROLE_ABOUT));
+}
+
+/// The names kept are those of the builds the state still speaks of.
+#[test]
+fn a_build_is_called_by_its_release_while_it_is_spoken_of() {
+    let mut s = State {
+        updated_from: Some("0.45.0".into()),
+        ..State::default()
+    };
+    s.name_release("0.45.0", Some("0.4"));
+    s.name_release("9.1.0", Some("9.1"));
+    assert_eq!(s.called("0.45.0"), "0.4");
+    assert_eq!(s.called("9.1.0+abc"), "9.1");
+    // Unnamed: the build number.
+    assert_eq!(s.called("9.2.0"), "9.2.0");
+    s.name_release("9.2.0", None);
+    assert_eq!(s.called("9.1.0"), "9.1.0", "no longer spoken of");
+    assert_eq!(s.called("0.45.0"), "0.4");
 }

@@ -756,7 +756,6 @@ older install's file still starts the service. The header of
 `src/core/config.rs` is the reference.
 
 ```toml
-update_check_secs = 600   # how often the release feed is asked
 log_level = "info"        # a tracing filter: "debug" for a bug report; one that is not a filter is refused
 search_domains = []       # more domains to ask for _daedalus-controller._tcp
 updates = "self"          # self | report: install a newer release, or only say one is available

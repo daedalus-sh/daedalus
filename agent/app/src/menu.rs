@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use daedalus_agent::core::status::StatusDocument;
 use daedalus_agent::node::settings::{Key, View};
 use daedalus_agent::util::LockExt;
-use daedalus_agent::{DISPLAY_NAME, VERSION};
+use daedalus_agent::{DISPLAY_NAME, RELEASE};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IconMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -53,7 +53,7 @@ impl Bar {
             |id: &str, text: &str, on: bool| MenuItem::with_id(app, id, text, on, None::<&str>);
         let sep = || PredefinedMenuItem::separator(app);
         let header = IconMenuItem::with_id(app, "header", "…", true, None, None::<&str>)?;
-        let about = line("about", &format!("{DISPLAY_NAME} {VERSION}"), false)?;
+        let about = line("about", &format!("{DISPLAY_NAME} {RELEASE}"), false)?;
         let window = line("window", "Open Daedalus", true)?;
         let switches = SWITCHES
             .iter()
@@ -74,7 +74,7 @@ impl Bar {
         let menu = Menu::with_items(app, &rows)?;
         let icon = TrayIconBuilder::with_id("agent")
             .menu(&menu)
-            .tooltip(format!("{DISPLAY_NAME} {VERSION}"))
+            .tooltip(format!("{DISPLAY_NAME} {RELEASE}"))
             .icon(Image::from_bytes(OFF)?)
             .build(app)?;
         icon.set_visible(visible)?;
@@ -144,7 +144,7 @@ impl Bar {
             };
             self.icon.set_icon(Some(Image::from_bytes(icon)?))?;
             self.icon
-                .set_tooltip(Some(format!("{DISPLAY_NAME} {VERSION}\n{}", head.text)))?;
+                .set_tooltip(Some(format!("{DISPLAY_NAME} {RELEASE}\n{}", head.text)))?;
             drawn.header = Some(head);
         }
         Ok(())

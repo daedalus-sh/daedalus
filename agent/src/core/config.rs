@@ -9,7 +9,6 @@
 //! The knobs, with their defaults:
 //!
 //! ```toml
-//! update_check_secs = 600     # how often the release feed is asked
 //! log_level = "info"
 //! search_domains = []         # more domains to ask for `_daedalus-controller._tcp`
 //! updates = "self"            # self | report
@@ -100,7 +99,6 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::core::paths::{
     claude_unit_name, config_path, env_data_dir, last_policy, non_empty, DATA_DIR_ENV,
@@ -120,12 +118,9 @@ pub const ALLOW_VERSION: u32 = 2;
 /// What the box decides — holding the machine awake, Claude remote control
 /// and its directory, provider ports — is not here: it is the box's policy
 /// (link/wire.rs `Policy`), with Remote Control off on an unpaired Mac.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// How often the feed is asked, in seconds. GitHub allows 60 unauthenticated
-    /// requests an hour from one address; the default spends six.
-    pub update_check_secs: u64,
     /// `info` by default; `debug` for a bug report.
     pub log_level: LogLevel,
     /// Search domains to ask for the `_daedalus-controller._tcp` record
@@ -387,26 +382,6 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            update_check_secs: 600,
-            log_level: LogLevel::default(),
-            search_domains: Vec::new(),
-            controller_address: None,
-            controller_pin: None,
-            app_url: None,
-            mode: Mode::default(),
-            telemetry: TelemetryLevel::default(),
-            updates: UpdateMode::default(),
-            allow: None,
-            allow_version: 0,
-            data_dir: None,
-            controller: ControllerConfig::default(),
-        }
-    }
-}
-
 impl Config {
     /// Which parts of the agent run on this machine (role.rs).
     pub fn role(&self) -> crate::core::role::Role {
@@ -471,10 +446,6 @@ impl Config {
     /// `allow`, read (allow.rs).
     pub fn allow(&self) -> crate::core::allow::Allow {
         crate::core::allow::Allow::of(self.allow.as_deref())
-    }
-
-    pub fn update_interval(&self) -> Duration {
-        Duration::from_secs(self.update_check_secs.max(60))
     }
 
     /// Why a newer release is only reported and not installed, as the
@@ -770,7 +741,7 @@ mod tests {
 
     /// What `install` writes without `--controller` or `--pin`, byte for byte.
     const WRITTEN_BY_INSTALL: &str =
-        "update_check_secs = 600\nlog_level = \"info\"\nsearch_domains = []\nupdates = \"self\"\n";
+        "log_level = \"info\"\nsearch_domains = []\nupdates = \"self\"\n";
 
     /// `allow`: absent is a file from before it (node/permit.rs), a list
     /// is that list, and a name this agent does not know stops nothing.
@@ -822,7 +793,6 @@ mod tests {
         assert_eq!(
             cfg,
             Config {
-                update_check_secs: 1200,
                 log_level: "debug".to_string().try_into().unwrap(),
                 search_domains: vec!["lan".into()],
                 ..Config::default()

@@ -136,6 +136,7 @@ pub fn ready(p: &StatusDocument) -> Option<String> {
 /// The top-level Updates row: a click installs the release kept ready, where
 /// this user may (`may`), and else looks for one.
 pub fn update_line(p: &StatusDocument, may: bool) -> String {
+    let called = |v: &str| p.state.called(v).to_string();
     if p.restart_pending {
         return "Update installed — restarting".to_string();
     }
@@ -146,12 +147,12 @@ pub fn update_line(p: &StatusDocument, may: bool) -> String {
     ) {
         (Some(v), _, _) if p.update_ready.as_ref() == Some(v) => {
             if may {
-                format!("Update to {v}")
+                format!("Update to {}", called(v))
             } else {
-                format!("Update {v} ready")
+                format!("Update {} ready", called(v))
             }
         }
-        (Some(v), _, _) => format!("Update {v} available"),
+        (Some(v), _, _) => format!("Update {} available", called(v)),
         (None, Some(r), Some(t)) => format!("Updates: {} · {}", brief(r, 32), clock(t)),
         (None, Some(r), None) => format!("Updates: {}", brief(r, 32)),
         _ => "Updates: not checked yet".to_string(),
@@ -272,6 +273,12 @@ mod tests {
             ..StatusDocument::default()
         };
         assert_eq!(update_line(&ready, true), "Update to 0.25.1");
+        // A release that says what people call it is called that; the click
+        // still asks for the build.
+        let mut named = ready.clone();
+        named.state.name_release("0.25.1", Some("0.6"));
+        assert_eq!(update_line(&named, true), "Update to 0.6");
+        assert_eq!(super::ready(&named).as_deref(), Some("0.25.1"));
         let restarting = StatusDocument {
             restart_pending: true,
             ..StatusDocument::default()

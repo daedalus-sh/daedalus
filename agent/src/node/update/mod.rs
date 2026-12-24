@@ -26,6 +26,16 @@
 //! key strands every agent on its version — the recovery copies are the
 //! operator's, outside this repository.
 //!
+//! **Two numbers.** Updates compare builds (0.47.0, the crate's version and
+//! the tag), and people see releases (0.6): `about.json` says which is which
+//! (feed.rs `About`), and the names of the builds this machine speaks of are in
+//! its state (`State::releases`).
+//!
+//! **When.** Once after a start, then once a day, by the clock on the wall: a
+//! computer that slept through its hour looks when it wakes. At once when
+//! somebody asks (Check now) or the server names a version. A look that failed
+//! is tried again in an hour (`next_look`).
+//!
 //! Whether a newer release is fetched and installed or only reported is
 //! config.toml's `updates` (`Config::self_update_off`).
 //!
@@ -88,11 +98,11 @@ use swap::*;
 
 use crate::util::Shutdown;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::core::config::Config;
 use crate::core::shared::Shared;
-use crate::core::state::{now_rfc3339, StateStore};
+use crate::core::state::{now_rfc3339, State, StateStore};
 
 /// The ed25519 public keys a release manifest may be signed with (32 bytes
 /// each, hex). The first is the current key, whose private half signs every
@@ -185,23 +195,45 @@ pub fn keeping(
 pub fn update_line(
     apply: &Result<Option<semver::Version>, String>,
     ready: Option<&semver::Version>,
+    state: &State,
 ) -> String {
+    let called = |v: &semver::Version| state.called(&v.to_string()).to_string();
     let ready_note = |lead: String| match ready {
-        Some(r) => format!("{lead}; {r} ready to install"),
+        Some(r) => format!("{lead}; {} ready to install", called(r)),
         None => lead,
     };
     match apply {
         Err(why) => ready_note(format!("the version the box asks for is refused: {why}")),
         Ok(None) => match ready {
-            Some(r) => format!("{r} ready to install"),
+            Some(r) => format!("{} ready to install", called(r)),
             None => "up to date".into(),
         },
-        Ok(Some(v)) => format!("installing {v}"),
+        Ok(Some(v)) => format!("installing {}", called(v)),
     }
 }
 
+/// How a look at the feed went, for when the next one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Looked {
+    /// Everything it was to do is done.
+    Done,
+    /// The feed did not answer, or a release could not be fetched or installed.
+    Failed,
+    /// A release waits for the one on probation to prove itself.
+    Waits,
+}
+
+/// When the feed is asked next (module doc). GitHub answers 60 anonymous
+/// requests an hour to one address, which every computer at home shares.
+pub fn next_look(looked: Looked) -> Duration {
+    Duration::from_secs(match looked {
+        Looked::Done => 24 * 3600,
+        Looked::Failed => 3600,
+        Looked::Waits => 600,
+    })
+}
+
 pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
-    let interval = cfg.update_interval();
     let mut wait = Duration::from_secs(30);
     // The newest release, verified and waiting (module doc); held in memory
     // for the life of the service, fetched again after a restart.
@@ -210,7 +242,6 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
         if sleep_until_stop(&stop, &shared, wait) {
             return;
         }
-        wait = interval;
 
         let now = now_rfc3339();
         let running = running_version();
@@ -230,6 +261,16 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
             }
         };
         let checked = notes.is_empty();
+        let mut looked = if checked {
+            Looked::Done
+        } else {
+            Looked::Failed
+        };
+        if let Some(rel) = &newest {
+            shared
+                .state
+                .edit(|s| s.name_release(&rel.version.to_string(), rel.name.as_deref()));
+        }
         shared
             .update
             .set_available(newest.as_ref().map(|r| r.version.to_string()));
@@ -255,7 +296,10 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                         }
                         Err(e) => {
                             tracing::warn!(error = format!("{e:#}"), "release not kept");
-                            notes.push(format!("{} not kept: {e:#}", rel.version));
+                            looked = Looked::Failed;
+                            let build = rel.version.to_string();
+                            let state = shared.state.get();
+                            notes.push(format!("{} not kept: {e:#}", state.called(&build)));
                         }
                     }
                 }
@@ -281,9 +325,17 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
             (_, by_box, None) => ("", by_box),
         };
         let ready = kept.as_ref().map(|k| k.version.clone());
-        let mut line = update_line(&apply, ready.as_ref());
+        let state = shared.state.get();
+        let mut line = update_line(&apply, ready.as_ref(), &state);
+        // Not "up to date" when nobody could say so.
+        if !checked && line == "up to date" {
+            line = notes.remove(0);
+        }
+        if newest.is_some() && probation.is_some() {
+            looked = Looked::Waits;
+        }
         if let Ok(Some(v)) = &apply {
-            let label = format!("{v} ({by})");
+            let label = format!("{} ({by})", state.called(&v.to_string()));
             if let Some(why) = off {
                 line = format!("{label} available; {why}");
             } else if let Some(p) = &probation {
@@ -291,8 +343,9 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                 // this one has proved itself: nothing replaces them before.
                 line = format!(
                     "{label} asked; waiting for {} to prove itself first",
-                    p.version
+                    state.called(&p.version)
                 );
+                looked = Looked::Waits;
             } else {
                 // The kept release when it is the one asked for; else exactly
                 // that release, fetched and verified now.
@@ -301,6 +354,9 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                     _ => check(refused.as_deref(), &Want::Pinned(v.clone())).and_then(|rel| {
                         let rel =
                             rel.ok_or_else(|| anyhow::anyhow!("{v} is this agent already"))?;
+                        shared.state.edit(|s| {
+                            s.name_release(&rel.version.to_string(), rel.name.as_deref())
+                        });
                         download_and_verify(&rel)
                     }),
                 };
@@ -322,16 +378,23 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
                     Err(e) => {
                         tracing::error!(error = format!("{e:#}"), "update not installed");
                         line = format!("{label} not installed: {e:#}");
+                        looked = Looked::Failed;
                     }
                 }
             }
         }
         if let (Some(why), Some(n), false) = (off, newest.as_ref(), matches!(apply, Ok(Some(_)))) {
-            notes.push(format!("{} available; {why}", n.version));
+            notes.push(format!(
+                "{} available; {why}",
+                state.called(&n.version.to_string())
+            ));
         }
         notes.insert(0, line);
+        wait = next_look(looked);
         shared.state.edit(|s| {
-            s.last_update_check = Some(now.clone());
+            if checked {
+                s.last_update_check = Some(now.clone());
+            }
             s.last_update_result = Some(notes.join("; "));
         });
     }
@@ -361,6 +424,7 @@ fn install_kept(
 /// with the real swap.
 pub fn install(rel: &Release, store: &StateStore, now: &str) -> anyhow::Result<()> {
     let staged = download_and_verify(rel)?;
+    store.edit(|s| s.name_release(&rel.version.to_string(), rel.name.as_deref()));
     install_staged(
         &rel.version,
         store,
@@ -404,7 +468,9 @@ where
     store
         .edit_saved(|s| {
             s.last_update_check = Some(now.to_string());
-            s.last_update_result = Some(format!("installed {label}; restarting"));
+            s.last_update_result = Some(format!("installed {}; restarting", s.called(&label)));
+            s.releases
+                .insert(running_version().to_string(), crate::RELEASE.into());
             s.updated_from = Some(crate::VERSION.into());
             s.updated_at = Some(now.to_string());
             begin_probation(s, &label, now);
@@ -435,11 +501,15 @@ where
     }
 }
 
-/// The updater's wait: `total`, cut short by a "check now" — from the
+/// How often a wait reads the clock.
+const LOOK_AT_THE_CLOCK: Duration = Duration::from_secs(300);
+
+/// The updater's wait: `total` by the clock on the wall, which goes on while the
+/// computer sleeps, as a timer's does not; cut short by a "check now" — from the
 /// status page or from the box, which nudges the stop (`UpdateState::
 /// request_check`). Returns true when stopped.
 pub(super) fn sleep_until_stop(stop: &Shutdown, shared: &Shared, total: Duration) -> bool {
-    let until = std::time::Instant::now() + total;
+    let until = SystemTime::now() + total;
     loop {
         // Taken before the flag is read, so a request between the two
         // still wakes the wait below.
@@ -448,11 +518,15 @@ pub(super) fn sleep_until_stop(stop: &Shutdown, shared: &Shared, total: Duration
             tracing::info!("update check requested from the status page");
             return false;
         }
-        let left = until.saturating_duration_since(std::time::Instant::now());
+        // A clock set back is no longer wait than the one asked for.
+        let left = until
+            .duration_since(SystemTime::now())
+            .unwrap_or_default()
+            .min(total);
         if left.is_zero() {
             return stop.is_stopped();
         }
-        if stop.wait_nudged(seen, left) {
+        if stop.wait_nudged(seen, left.min(LOOK_AT_THE_CLOCK)) {
             return true;
         }
     }

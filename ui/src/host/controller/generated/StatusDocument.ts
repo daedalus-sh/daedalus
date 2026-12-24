@@ -98,7 +98,7 @@ cpu: string,
  */
 memory_bytes: number | null, 
 /**
- * RFC 3339, from the last time the release feed answered.
+ * When the release feed last answered, RFC 3339.
  */
 last_update_check: string | null, 
 /**
@@ -127,4 +127,10 @@ probation: Probation | null,
  * The last version this machine rolled back from; never installed
  * again — a newer release is.
  */
-rolled_back: RolledBack | null, };
+rolled_back: RolledBack | null, 
+/**
+ * What people call the builds named above and the newest one seen:
+ * `"0.47.0": "0.6"` (node/update/feed.rs `about.json`). A build that is
+ * not here has no other name.
+ */
+releases: { [key in string]: string }, };
