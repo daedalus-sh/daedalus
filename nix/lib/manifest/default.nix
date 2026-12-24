@@ -19,6 +19,7 @@ let
         ".."
       ])
     ) (lib.splitString "/" v);
+  inherit (import ./folders.nix { inherit lib; }) folderName ownName;
   headerOK = v: builtins.match "[A-Za-z][A-Za-z0-9-]*" v != null;
   predicates = {
     inherit id;
@@ -189,43 +190,51 @@ let
     assert each "dashboards" (p: d: require p (fileOK d.file && !lib.hasInfix "/" d.folder));
     assert each "resources" (
       p: r:
+      let
+        key = lib.removePrefix "root.resources." p;
+        none = lib.all (k: !(r ? ${k}));
+      in
       require p (
-        (r.uid or 0) >= 0
+        lib.count (k: r ? ${k}) [
+          "kind"
+          "native"
+          "text"
+          "asset"
+          "repository"
+        ] == 1
+        # A folder: what it holds, its name, and whose it is.
+        && (
+          if r ? kind then
+            builtins.elem r.kind [
+              "state"
+              "library"
+              "cache"
+            ]
+            && fileOK (folderName key r)
+            && !lib.hasInfix ":" (folderName key r)
+            # The app's own, unless it names another that lends it.
+            && (if r ? owner then !(r ? uid) && r.owner != m.id else r ? uid || m ? native)
+            # One folder is one kind and one owner's, however often it is named.
+            && lib.all (
+              k:
+              let
+                o = m.resources.${k};
+              in
+              !(o ? kind && ownName (folderName k o) == ownName (folderName key r))
+              || o.kind == r.kind && (o.owner or null) == (r.owner or null)
+            ) (lib.attrNames m.resources)
+          else
+            none [
+              "uid"
+              "owner"
+              "folder"
+            ]
+        )
+        # A file of the app's own is read-only: these words.
+        && (r ? kind || r ? native || !(r ? mode))
+        && (r.uid or 0) >= 0
         && (r.gid or 0) >= 0
         && (!(r ? gid) || r ? uid)
-        # Without a target it is a folder made ready and not mounted itself.
-        && (if r ? target then pathOK r.target && !lib.hasInfix ":" r.target else r ? uid)
-        && (!(r ? asset) || fileOK r.asset)
-        # One file of a public repository, at the commit `option` names.
-        && (r ? repository) == (r ? path)
-        && (
-          !(r ? repository)
-          ||
-            r ? option && builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" r.repository != null && fileOK r.path
-        )
-        && (!(r ? peers) || r ? asset && lib.all id r.peers)
-        &&
-          lib.count (k: r ? ${k}) [
-            "state"
-            "data"
-            "native"
-            "text"
-            "asset"
-            "repository"
-          ] <= 1
-        # A file of the app's own, read-only: these words.
-        && (!(r ? text || r ? asset || r ? repository) || !(r ? uid || r ? mode))
-        && (!(r ? text || r ? asset) || !(r ? option))
-        && !(r ? uid && r ? native)
-        # Without an owner, a data folder belongs to another app.
-        && (
-          r ? uid
-          || r ? text
-          || r ? asset
-          || r ? repository
-          || r ? data
-          || m ? native && (r ? state || r ? native)
-        )
         && builtins.elem (r.mode or "rw") [
           "ro"
           "rw"
@@ -235,25 +244,17 @@ let
           "runtime"
           "host"
         ]
-        &&
-          lib.all
-            (
-              k:
-              !(r ? ${k})
-              || lib.all (
-                x:
-                !(builtins.elem x [
-                  ""
-                  "."
-                  ".."
-                ])
-                && !lib.hasInfix ":" x
-              ) (lib.splitString "/" r.${k})
-            )
-            [
-              "state"
-              "data"
-            ]
+        # Without a target it is a folder made ready and not mounted itself.
+        && (if r ? target then pathOK r.target && !lib.hasInfix ":" r.target else r ? uid)
+        && (!(r ? asset) || fileOK r.asset)
+        # One file of a public repository, at the commit `option` names.
+        && (r ? repository) == (r ? path)
+        && (r ? repository) == (r ? option)
+        && (
+          !(r ? repository)
+          || builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" r.repository != null && fileOK r.path
+        )
+        && (!(r ? peers) || r ? asset && lib.all id r.peers)
       )
     );
     assert require "root.workload" (

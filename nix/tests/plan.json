@@ -17,16 +17,19 @@
       },
       "folders": {
         "calibre-library": {
-          "owner": 0,
-          "path": "/data/books/library"
+          "kind": "state",
+          "owner": "calibre-web",
+          "user": 0
         },
         "config": {
-          "owner": 0,
-          "path": "/srv/books/calibre-web"
+          "kind": "state",
+          "owner": "calibre-web",
+          "user": 0
         },
         "cwa-book-ingest": {
-          "owner": 0,
-          "path": "/data/books/ingest"
+          "kind": "library",
+          "owner": "calibre-web",
+          "user": 0
         }
       },
       "icon": "icon-calibre-web.svg",
@@ -102,8 +105,9 @@
       },
       "folders": {
         "config": {
-          "owner": 1000,
-          "path": "/srv/tv/cleanuparr"
+          "kind": "state",
+          "owner": "cleanuparr",
+          "user": 1000
         }
       },
       "icon": "icon-cleanuparr.webp",
@@ -148,16 +152,19 @@
       },
       "folders": {
         "config": {
-          "owner": 911,
-          "path": "/srv/grocy/config"
+          "kind": "state",
+          "owner": "grocy",
+          "user": 911
         },
-        "data": {
-          "owner": 911,
-          "path": "/srv/grocy/config/data"
+        "config/data": {
+          "kind": "state",
+          "owner": "grocy",
+          "user": 911
         },
-        "overrides": {
-          "owner": 911,
-          "path": "/srv/grocy/config/data/settingoverrides"
+        "config/data/settingoverrides": {
+          "kind": "state",
+          "owner": "grocy",
+          "user": 911
         }
       },
       "icon": "icon-grocy.svg",
@@ -214,8 +221,9 @@
       },
       "folders": {
         "data": {
-          "owner": 999,
-          "path": "/srv/healthchecks/data"
+          "kind": "state",
+          "owner": "healthchecks",
+          "user": 999
         }
       },
       "icon": "icon-healthchecks.svg",
@@ -304,22 +312,25 @@
       },
       "folders": {
         "data": {
-          "given": true,
-          "path": "/data/tv"
-        },
-        "data-media-leaving-soon": {
-          "group": 1001,
-          "owner": 1002,
-          "path": "/srv/tv/janitorr/leaving-soon"
+          "kind": "library",
+          "owner": "tv"
         },
         "home": {
-          "owner": 0,
-          "path": "/srv/tv/janitorr"
+          "kind": "state",
+          "owner": "janitorr",
+          "user": 0
+        },
+        "leaving-soon": {
+          "group": 1001,
+          "kind": "cache",
+          "owner": "janitorr",
+          "user": 1002
         },
         "logs": {
           "group": 1001,
-          "owner": 1002,
-          "path": "/srv/tv/janitorr/logs"
+          "kind": "cache",
+          "owner": "janitorr",
+          "user": 1002
         }
       },
       "icon": "icon-janitorr.webp",
@@ -348,7 +359,7 @@
               "target": "/data"
             },
             {
-              "folder": "data-media-leaving-soon",
+              "folder": "leaving-soon",
               "target": "/data/media/leaving-soon"
             }
           ],
@@ -378,9 +389,9 @@
       },
       "folders": {
         "downloads": {
-          "given": true,
-          "owner": 0,
-          "path": "/data/tv/videos"
+          "kind": "library",
+          "owner": "person:alice",
+          "user": 0
         }
       },
       "icon": "icon-metube.svg",
@@ -427,8 +438,9 @@
       },
       "folders": {
         "data": {
-          "owner": 0,
-          "path": "/srv/myspeed/data"
+          "kind": "state",
+          "owner": "myspeed",
+          "user": 0
         }
       },
       "icon": "icon-chromium.svg",
@@ -493,13 +505,15 @@
         }
       },
       "folders": {
-        "files": {
-          "owner": 1000,
-          "path": "/srv/n8n/local-files"
+        "data": {
+          "kind": "state",
+          "owner": "n8n",
+          "user": 1000
         },
-        "home-node-n8n": {
-          "owner": 1000,
-          "path": "/srv/n8n/data"
+        "files": {
+          "kind": "state",
+          "owner": "n8n",
+          "user": 1000
         }
       },
       "icon": "icon-n8n.svg",
@@ -545,7 +559,7 @@
           "image": "docker.io/n8nio/n8n:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
           "mounts": [
             {
-              "folder": "home-node-n8n",
+              "folder": "data",
               "target": "/home/node/.n8n"
             },
             {
@@ -604,8 +618,9 @@
       },
       "folders": {
         "config": {
-          "owner": 1000,
-          "path": "/srv/tv/recyclarr"
+          "kind": "state",
+          "owner": "recyclarr",
+          "user": 1000
         }
       },
       "icon": "icon-recyclarr.svg",
@@ -746,9 +761,10 @@
         }
       },
       "folders": {
-        "app-config": {
-          "owner": 1000,
-          "path": "/srv/tv/seerr"
+        "config": {
+          "kind": "state",
+          "owner": "seerr",
+          "user": 1000
         }
       },
       "icon": "icon-seerr.svg",
@@ -770,7 +786,7 @@
           "image": "ghcr.io/seerr-team/seerr:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
           "mounts": [
             {
-              "folder": "app-config",
+              "folder": "config",
               "target": "/app/config"
             },
             {
@@ -799,20 +815,24 @@
       },
       "folders": {
         "custom-files": {
-          "owner": 1000,
-          "path": "/srv/stirling-pdf/custom-files"
+          "kind": "state",
+          "owner": "stirling-pdf",
+          "user": 1000
         },
         "extra-configs": {
-          "owner": 1000,
-          "path": "/srv/stirling-pdf/extra-configs"
+          "kind": "state",
+          "owner": "stirling-pdf",
+          "user": 1000
         },
         "logs": {
-          "owner": 1000,
-          "path": "/srv/stirling-pdf/logs"
+          "kind": "cache",
+          "owner": "stirling-pdf",
+          "user": 1000
         },
         "training-data": {
-          "owner": 0,
-          "path": "/srv/stirling-pdf/training-data"
+          "kind": "state",
+          "owner": "stirling-pdf",
+          "user": 0
         }
       },
       "icon": "assets/stirling-pdf.png",

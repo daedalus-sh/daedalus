@@ -77,6 +77,7 @@
         "mail/mail.nix"
         "nodes.nix"
         "operator.nix"
+        "places.nix"
         "podman-prune.nix"
         "podman.nix"
         "publishing-options.nix"

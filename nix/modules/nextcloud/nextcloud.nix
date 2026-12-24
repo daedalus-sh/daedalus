@@ -26,6 +26,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -85,7 +86,7 @@ in
       bind-mounted at the SAME path inside the container — the path is what
       `occ files_external` records in the database, so it must not change
       between the two sides. Whose folders these are is the host's business
-      (usually `fleet.data` entries); the stack only needs the list. Order is
+      (yours, not the app's); the stack only needs the list. Order is
       the order of the bind mounts.
     '';
   };
@@ -170,8 +171,8 @@ in
     ];
 
     fleet.statePaths = {
-      "${config.fleet.stateRoot}/nextcloud/nc_config".uid = 33; # www-data
-      "${config.fleet.stateRoot}/nextcloud/nc_redis".uid = 999;
+      ${appFolder "nextcloud" "app"}.uid = 33; # www-data
+      ${appFolder "nextcloud" "redis"}.uid = 999;
     };
 
     # Split-horizon publish — same hostname for LAN (websecure) + off-LAN
@@ -187,7 +188,7 @@ in
       inherit ((appRun "nextcloud" "nextcloud-redis")) image;
 
       volumes = [
-        "${config.fleet.stateRoot}/nextcloud/nc_redis:/data"
+        "${appFolder "nextcloud" "redis"}:/data"
         "/run/nextcloud-redis-conf:/etc/redis:ro"
       ];
 

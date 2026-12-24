@@ -30,6 +30,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -42,7 +43,8 @@
 let
   cfg = config.fleet.modules.factorio;
   factorioVersion = cfg.version;
-  dataDir = "${config.fleet.stateRoot}/factorio";
+  folder = appFolder "factorio";
+  dataDir = dirOf (folder "data");
 
   # The dataset the saves live on, found by its mountpoint rather than named:
   # a host that gives the stack its own can have the updater snapshot it
@@ -52,7 +54,7 @@ let
     n:
     lib.elem (config.fleet.zfs.datasets.${n}.mount or null) [
       dataDir
-      "${dataDir}/data/saves"
+      (folder "data/saves")
     ]
   ) null (builtins.attrNames config.fleet.zfs.datasets);
 
@@ -157,13 +159,13 @@ in
     };
 
     fleet.statePaths = {
-      "${config.fleet.stateRoot}/factorio" = { };
-      "${config.fleet.stateRoot}/factorio/fsm-data" = { };
-      "${config.fleet.stateRoot}/factorio/mod_packs" = { };
-      "${config.fleet.stateRoot}/factorio/data" = { };
-      "${config.fleet.stateRoot}/factorio/data/config" = { };
-      "${config.fleet.stateRoot}/factorio/data/mods" = { };
-      "${config.fleet.stateRoot}/factorio/data/saves" = { };
+      "${dataDir}" = { };
+      "${folder "fsm-data"}" = { };
+      "${folder "mod_packs"}" = { };
+      "${folder "data"}" = { };
+      "${folder "data/config"}" = { };
+      "${folder "data/mods"}" = { };
+      "${folder "data/saves"}" = { };
     };
 
     # Its blast radius is other people. The port is

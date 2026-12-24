@@ -36,11 +36,12 @@
   },
   "resources": {
     "config": {
+      "kind": "state",
       "uid": 911,
       "target": "/config"
     },
-    "data": {"uid": 911, "state": "grocy/config/data"},
-    "overrides": {"uid": 911, "state": "grocy/config/data/settingoverrides"},
+    "data": {"kind": "state", "folder": "config/data", "uid": 911},
+    "overrides": {"kind": "state", "folder": "config/data/settingoverrides", "uid": 911},
     "auth-class": {
       "target": "/config/data/settingoverrides/AUTH_CLASS.txt",
       "text": "Grocy\\Middleware\\Auth\\ReverseProxyAuthMiddleware"

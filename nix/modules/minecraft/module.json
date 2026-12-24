@@ -36,14 +36,17 @@
     },
     "minecraft-monitor": {"component": "minecraft-monitor", "mounts": [], "environment": {}}
   },
-  "resources": {"minecraft-data": {"target": "/data", "state": "minecraft/data"}},
+  "resources": {
+    "minecraft-data": {"kind": "state", "folder": "data", "target": "/data"},
+    "backups": {"kind": "library", "uid": 0}
+  },
   "native": {
     "requires": {
       "game": "Game ingress, roster and world backups",
       "jobs": "Run scheduled services under systemd",
       "credentials": "Materialize the named encrypted slots at activation"
     },
-    "state": ["minecraft", "minecraft/data", "data:minecraft", "data:minecraft/backups"],
+    "state": ["data", "backups"],
     "databases": [],
     "slots": ["minecraft-env"],
     "registrations": [],

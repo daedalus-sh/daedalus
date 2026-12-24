@@ -23,10 +23,10 @@
       "native"
     ];
     folder = [
-      "path"
+      "kind"
       "owner"
+      "user"
       "group"
-      "given"
     ];
     file = [
       "text"
@@ -153,6 +153,8 @@
       clientLogo,
       # run -> a service it was given a link to -> its address there
       peer,
+      # app -> folder -> its entry -> where it is on this computer
+      placeOf,
       # the site's sealed files, one folder per app
       vault,
       # a file of the catalog entry, by the name the plan gives it
@@ -209,12 +211,13 @@
           ++ quoted "Path" (open.paths or [ ])
           ++ map (h: "HeaderRegexp(`${h}`, `.+`)") (open.headers or [ ])
         );
+      place = name: (placeOf id name app.folders.${name}).path;
       mount =
         run: m:
         if m ? file then
           "${file run m.file app.files.${m.file}}:${m.target}:ro"
         else
-          "${app.folders.${m.folder}.path}:${m.target}${lib.optionalString (m.readOnly or false) ":ro"}";
+          "${place m.folder}:${m.target}${lib.optionalString (m.readOnly or false) ":ro"}";
       file =
         run: name: f:
         if f ? text then
@@ -276,13 +279,15 @@
       fleet.grafanaDashboardsByFolder = lib.mapAttrs' (
         name: d: lib.nameValuePair d.folder { ${name} = builtins.readFile (asset d.file); }
       ) (app.dashboards or { });
+      # Its own alone: another app's are that app's to make, and a person's
+      # are never made or re-owned.
       fleet.statePaths = lib.mapAttrs' (
-        _: f:
-        lib.nameValuePair f.path (
-          lib.optionalAttrs (f.owner != 0) { uid = f.owner; }
+        name: f:
+        lib.nameValuePair (place name) (
+          lib.optionalAttrs (f.user or 0 != 0) { uid = f.user; }
           // lib.optionalAttrs (f ? group) { gid = f.group; }
         )
-      ) (lib.filterAttrs (_: f: !(f.given or false)) app.folders);
+      ) (lib.filterAttrs (_: f: f.owner == id) app.folders);
       # The subnet the bridge was made with: an existing one keeps its address.
       fleet.bridgeSubnets = lib.optionalAttrs (web ? subnet) {
         "iso-${id}" = lib.mkDefault (subnet "iso-${id}" web.subnet);

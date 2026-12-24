@@ -4,6 +4,7 @@
 
 use crate::document::*;
 use crate::manifest;
+use crate::places::own_name;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -34,10 +35,6 @@ pub struct Site {
     pub issuer: String,
     pub database_host: String,
     pub mail: Mail,
-    /// The folder every app's own folders are in.
-    pub state_root: String,
-    /// The shared folders, by name.
-    pub data: BTreeMap<String, String>,
     /// Image references with their digest, by pin.
     pub images: BTreeMap<String, String>,
 }
@@ -53,13 +50,17 @@ pub struct Mail {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choices {
-    /// Settings that differ from the manifest's default, and the folder or
-    /// commit each resource's `option` names.
+    /// Settings that differ from the manifest's default, and the commit each
+    /// resource's `option` names.
     #[serde(default)]
     pub settings: Map<String, Value>,
     /// Which of its entered secrets the site holds.
     #[serde(default)]
     pub entered: Vec<String>,
+    /// Folders that are not the app's own here: folder -> another app, or
+    /// `person:` and a name.
+    #[serde(default)]
+    pub owners: BTreeMap<String, String>,
 }
 
 /// The machine's plan, or every reason there is none.
@@ -163,6 +164,22 @@ fn records(v: &Value) -> impl Iterator<Item = (&String, &Value)> {
     v.as_object().into_iter().flatten()
 }
 
+/// The folder a resource is, or is a part of: its own name unless it says so.
+fn folder_name<'a>(key: &'a str, r: &'a Value) -> &'a str {
+    r["folder"].as_str().unwrap_or(key)
+}
+
+/// The resources that are the folder `own` or a part of it.
+fn folder<'a>(m: &'a Value, own: &'a str) -> impl Iterator<Item = &'a Value> {
+    records(&m["resources"])
+        .filter(move |(key, r)| r.get("kind").is_some() && own_name(folder_name(key, r)) == own)
+        .map(|(_, r)| r)
+}
+
+fn has_folder(m: &Value, own: &str) -> bool {
+    folder(m, own).next().is_some()
+}
+
 /// One app. Its manifest passed the reader, so a word is there with its type
 /// or not at all; what the site lacks goes to `refused`.
 struct Resolver<'a> {
@@ -185,12 +202,12 @@ impl Resolver<'_> {
 
     fn app(&mut self) -> App {
         self.unsupported();
-        self.unknown_settings();
+        self.unknown_choices();
         let m = self.m;
         let web = &m["services"]["web"];
         let folders: BTreeMap<_, _> = records(&m["resources"])
-            .filter(|(_, r)| r.get("uid").or(r.get("data")).is_some())
-            .map(|(name, r)| (name.clone(), self.folder(name, r)))
+            .filter(|(_, r)| r.get("kind").is_some())
+            .map(|(name, r)| (folder_name(name, r).to_string(), self.folder(name, r)))
             .collect();
         let files: BTreeMap<_, _> = records(&m["resources"])
             .filter(|(_, r)| {
@@ -267,13 +284,18 @@ impl Resolver<'_> {
         }
     }
 
-    fn unknown_settings(&mut self) {
+    fn unknown_choices(&mut self) {
         let m = self.m;
         for name in self.choices.settings.keys() {
             let known = m["settings"].get(name).is_some()
                 || records(&m["resources"]).any(|(_, r)| r["option"] == **name);
             if !known {
                 self.refuse::<()>(format!("there is no setting {name}"));
+            }
+        }
+        for name in self.choices.owners.keys() {
+            if !has_folder(m, name) {
+                self.refuse::<()>(format!("there is no folder {name}"));
             }
         }
     }
@@ -291,50 +313,57 @@ impl Resolver<'_> {
         }
     }
 
-    /// The path or commit a resource's `option` names. It has no default.
-    fn option(&mut self, name: &str, r: &Value, key: Option<&str>) -> String {
+    /// The commit a resource's `option` names. It has no default.
+    fn option(&mut self, name: &str, r: &Value, key: &str) -> String {
         let option = r["option"].as_str().unwrap_or_default();
         let chosen = self.choices.settings.get(option);
-        let value = match key {
-            Some(key) => chosen.and_then(|v| v.get(key)),
-            None => chosen,
-        };
-        match value.and_then(text) {
+        match chosen.and_then(|v| v.get(key)).and_then(text) {
             Some(value) => value,
-            None => self.refuse(format!(
-                "resources.{name} needs the setting {option}{}",
-                key.map(|k| format!(".{k}")).unwrap_or_default()
-            )),
+            None => self.refuse(format!("resources.{name} needs the setting {option}.{key}")),
         }
     }
 
+    /// What the folder is and whose. Where it is, its computer knows.
     fn folder(&mut self, name: &str, r: &Value) -> Folder {
-        let path = if r.get("option").is_some() {
-            self.option(name, r, None)
-        } else if let Some(data) = r["data"].as_str() {
-            let (root, rest) = data.split_once('/').unwrap_or((data, ""));
-            match self.site.data.get(root) {
-                Some(path) if rest.is_empty() => path.clone(),
-                Some(path) => format!("{path}/{rest}"),
-                None => self.refuse(format!(
-                    "resources.{name}.data names the shared folder {root}, which this site does not have"
-                )),
-            }
-        } else {
-            let own = format!("{}/{name}", self.id);
-            let state = r["state"].as_str().unwrap_or(&own);
-            format!("{}/{state}", self.site.state_root)
+        let own = own_name(folder_name(name, r));
+        let chosen = self.choices.owners.get(own).cloned();
+        let lent = r.get("owner").is_some() && chosen.is_none();
+        let owner = chosen
+            .or_else(|| text(&r["owner"]))
+            .unwrap_or_else(|| self.id.into());
+        let kind = match r["kind"].as_str() {
+            Some("library") => Kind::Library,
+            Some("cache") => Kind::Cache,
+            _ => Kind::State,
         };
+        if owner != self.id && !owner.starts_with("person:") {
+            match self.modules.get(owner.as_str()) {
+                None => self.refuse(format!(
+                    "resources.{name} is a folder of {owner}, which is not here"
+                )),
+                Some(m)
+                    if lent
+                        && !folder(m, own)
+                            .any(|l| l["kind"] == r["kind"] && l.get("owner").is_none()) =>
+                {
+                    self.refuse(format!(
+                        "resources.{name} is not a folder {owner} lends as {}",
+                        r["kind"].as_str().unwrap_or_default()
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
         Folder {
-            path,
-            owner: number(&r["uid"]),
+            kind,
+            owner,
+            user: number(&r["uid"]),
             group: number(&r["gid"]),
-            given: r.get("option").is_some() || r.get("uid").is_none(),
         }
     }
 
     fn file(&mut self, name: &str, r: &Value) -> File {
-        let mut commit = |key| r.get("repository").map(|_| self.option(name, r, Some(key)));
+        let mut commit = |key| r.get("repository").map(|_| self.option(name, r, key));
         File {
             rev: commit("rev"),
             hash: commit("hash"),
@@ -392,22 +421,25 @@ impl Resolver<'_> {
             // What is in neither comes from the module's own code.
             mounts: texts(&r["mounts"])
                 .into_iter()
-                .filter(|m| folders.contains_key(m) || files.contains_key(m))
-                .map(|m| {
+                .filter_map(|m| {
                     let resource = &self.m["resources"][&m];
                     let target = text(&resource["target"]).unwrap_or_default();
-                    let read_only = resource["mode"] == "ro";
-                    let (folder, file) = if folders.contains_key(&m) {
-                        (Some(m), None)
-                    } else {
-                        (None, Some(m))
+                    let folder = resource
+                        .get("kind")
+                        .map(|_| folder_name(&m, resource).to_string());
+                    let file = files.contains_key(&m).then_some(m);
+                    // Another's is only read, unless the manifest says more.
+                    let read_only = match (&folder, resource["mode"].as_str()) {
+                        (None, None) => false,
+                        (Some(f), None) => folders[f].owner != self.id,
+                        (_, Some(mode)) => mode == "ro",
                     };
-                    Mount {
+                    (folder.is_some() || file.is_some()).then_some(Mount {
                         folder,
                         file,
                         target,
                         read_only,
-                    }
+                    })
                 })
                 .collect(),
             secrets: texts(&r["secrets"])
@@ -625,7 +657,12 @@ mod tests {
             apps.insert(id.into(), json!({ "entered": entered }));
             modules.insert(id.into(), m);
         }
-        apps["metube"]["settings"] = json!({"downloadsDir": "/data/tv/videos"});
+        // Lent to Janitorr, and no more of it is asked for here.
+        modules.insert("tv".into(), {
+            let source = std::fs::read_to_string(catalog.join("tv/module.json")).unwrap();
+            manifest::parse("tv", &source).unwrap()
+        });
+        apps["metube"]["owners"] = json!({"downloads": "person:alice"});
         apps["n8n"]["settings"] = json!({"oidcHook": {"rev": "0".repeat(40), "hash": format!("sha256-{}=", "A".repeat(43))}});
         json!({
             "machine": "box",
@@ -637,8 +674,6 @@ mod tests {
                 "issuer": "https://id.example.org",
                 "databaseHost": "pg",
                 "mail": {"host": "smtp.example.org", "port": 587, "sender": "box@example.org"},
-                "stateRoot": "/srv",
-                "data": {"tv": "/data/tv", "books": "/data/books"},
                 "images": images,
             },
             "modules": modules,
@@ -724,13 +759,18 @@ mod tests {
             ),
             (
                 "/apps/metube/settings",
-                json!({"downloadsDir": "/x", "colour": "red"}),
+                json!({"colour": "red"}),
                 "metube: there is no setting colour",
             ),
             (
-                "/apps/metube/settings",
-                Value::Null,
-                "metube: resources.downloads needs the setting downloadsDir",
+                "/apps/metube/owners",
+                json!({"films": "person:alice"}),
+                "metube: there is no folder films",
+            ),
+            (
+                "/apps/metube/owners",
+                json!({"downloads": "elsewhere"}),
+                "metube: resources.downloads is a folder of elsewhere, which is not here",
             ),
             (
                 "/apps/n8n/settings",
@@ -748,9 +788,19 @@ mod tests {
                 "janitorr: the secret env is missing. Seal it in vault/modules/janitorr/env.sops",
             ),
             (
-                "/site/data/tv",
+                "/modules/tv",
                 Value::Null,
-                "janitorr: resources.data.data names the shared folder tv, which this site does not have",
+                "janitorr: resources.data is a folder of tv, which is not here",
+            ),
+            (
+                "/modules/janitorr/resources/data/folder",
+                json!("films"),
+                "janitorr: resources.data is not a folder tv lends as library",
+            ),
+            (
+                "/modules/janitorr/resources/data/kind",
+                json!("cache"),
+                "janitorr: resources.data is not a folder tv lends as cache",
             ),
             (
                 "/site/images/seerr",

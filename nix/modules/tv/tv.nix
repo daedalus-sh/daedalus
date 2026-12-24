@@ -13,6 +13,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   enginePath,
   lib,
@@ -22,6 +23,7 @@
 }:
 
 let
+  folder = appFolder "tv";
   inherit
     (import (enginePath + "/providers/vpn") {
       inherit
@@ -244,22 +246,27 @@ in
     };
 
     fleet.statePaths = {
-      "${config.fleet.stateRoot}/tv/bazarr" = { };
-      "${config.fleet.stateRoot}/tv/jellyfin" = { };
-      "${config.fleet.stateRoot}/tv/nzbget" = { };
+      ${folder "bazarr"} = { };
+      ${folder "jellyfin"} = { };
+      ${folder "nzbget"} = { };
       # nzbget's LogFile points at /config/logs and never creates the dir;
       # missing dir = hundreds of stderr complaints per day.
-      "${config.fleet.stateRoot}/tv/nzbget/logs" = { };
-      "${config.fleet.stateRoot}/tv/prowlarr" = { };
-      "${config.fleet.stateRoot}/tv/qbittorrent" = { };
-      "${config.fleet.stateRoot}/tv/radarr" = { };
-      "${config.fleet.stateRoot}/tv/sonarr" = { };
-      "${config.fleet.stateRoot}/tv/subgen" = { };
+      ${folder "nzbget/logs"} = { };
+      ${folder "prowlarr"} = { };
+      ${folder "qbittorrent"} = { };
+      ${folder "radarr"} = { };
+      ${folder "sonarr"} = { };
+      ${folder "subgen"} = { };
       # Content dirs on the bulk pool that containers bind directly — declared
       # so a fresh restore pre-creates them with the operator's ownership.
-      "${config.fleet.data.tv}/media" = { };
-      "${config.fleet.data.tv}/torrents" = { };
-      "${config.fleet.data.tv}/usenet" = { };
+      ${folder "data/media"} = { };
+      ${folder "data/torrents"} = { };
+      ${folder "data/usenet"} = { };
+      # Where qBittorrent puts book torrents and shelfmark reads them back.
+      # Deliberately not in `data`: nothing about a book belongs in the media
+      # disk's hardlink space, and keeping them apart is what lets Janitorr
+      # keep seeing only the films and shows.
+      ${folder "book-downloads"} = { };
     };
 
     virtualisation.oci-containers.containers.qbittorrent = tenant "qbittorrent" {

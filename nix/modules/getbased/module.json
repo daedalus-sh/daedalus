@@ -74,29 +74,22 @@
     }
   },
   "resources": {
-    "getbased-context-data": {"target": "/data", "state": "getbased/context"},
-    "getbased-context-run-getbased-verifier": {"target": "/run/getbased-verifier", "state": "getbased/verifier"},
-    "getbased-library-kb": {"target": "/kb", "mode": "ro", "state": "getbased/kb"},
-    "getbased-library-activity": {"target": "/activity", "mode": "ro", "state": "getbased/mcp-activity"},
-    "getbased-rag-data": {"target": "/data", "state": "getbased/kb"},
-    "getbased-relay-data": {"target": "/data", "state": "getbased/relay"},
-    "getbased-relay-run-getbased-verifier": {"target": "/run/getbased-verifier", "state": "getbased/verifier"},
-    "mcp-getbased-kb": {"target": "/kb", "mode": "ro", "state": "getbased/kb"},
-    "mcp-getbased-activity": {"target": "/activity", "state": "getbased/mcp-activity"}
+    "getbased-context-data": {"kind": "state", "folder": "context", "target": "/data"},
+    "getbased-context-run-getbased-verifier": {"kind": "cache", "folder": "verifier", "target": "/run/getbased-verifier"},
+    "getbased-library-kb": {"kind": "state", "folder": "kb", "target": "/kb", "mode": "ro"},
+    "getbased-library-activity": {"kind": "state", "folder": "mcp-activity", "target": "/activity", "mode": "ro"},
+    "getbased-rag-data": {"kind": "state", "folder": "kb", "target": "/data"},
+    "getbased-relay-data": {"kind": "state", "folder": "relay", "target": "/data"},
+    "getbased-relay-run-getbased-verifier": {"kind": "cache", "folder": "verifier", "target": "/run/getbased-verifier"},
+    "mcp-getbased-kb": {"kind": "state", "folder": "kb", "target": "/kb", "mode": "ro"},
+    "mcp-getbased-activity": {"kind": "state", "folder": "mcp-activity", "target": "/activity"}
   },
   "native": {
     "requires": {
       "build": "Build related services and share verifier state",
       "credentials": "Materialize the named encrypted slots at activation"
     },
-    "state": [
-      "getbased",
-      "getbased/context",
-      "getbased/relay",
-      "getbased/verifier",
-      "getbased/kb",
-      "getbased/mcp-activity"
-    ],
+    "state": ["context", "relay", "verifier", "kb", "mcp-activity"],
     "databases": [],
     "slots": ["getbased-mcp-env"],
     "registrations": ["getbased-library", "getbased"],

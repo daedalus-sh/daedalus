@@ -7,4 +7,5 @@
 
 pub mod document;
 pub mod manifest;
+pub mod places;
 pub mod resolve;

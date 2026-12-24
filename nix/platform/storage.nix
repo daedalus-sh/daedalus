@@ -7,11 +7,8 @@
 # all — a media library, a photo archive, a game's backup tarballs.
 #
 # DECLARED here with NO defaults, DEFINED by the host
-# (site/storage.json). A stack reads `config.fleet.data.<name>` and builds its
-# sub-paths from it; it never spells a mountpoint. A stack that reads a name
-# the host did not define fails evaluation on the missing attribute, which
-# is the right failure — there is no sensible default for where a terabyte
-# goes.
+# (site/storage.json). An app's folder is not found here: it is where
+# `fleet.places` says (places.nix), and a host builds those from these roots.
 #
 # Nothing here mounts anything. A root that is a ZFS dataset gets its mount
 # from `fleet.zfs.datasets`; the container units pick up RequiresMountsFor

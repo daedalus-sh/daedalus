@@ -1,6 +1,9 @@
 # Resolve only explicitly requested fields. Native modules supply generated
 # files, device mounts, credentials and host-specific environment separately.
 { lib, fleet }:
+let
+  inherit (import ./here.nix { inherit lib fleet; }) appFolder;
+in
 id: name:
 let
   m = fleet.moduleDefinitions.${id};
@@ -10,16 +13,16 @@ let
     key:
     let
       r = m.resources.${key};
-      parts = lib.splitString "/" (r.data or "");
       source =
-        if r ? state then
-          "${fleet.stateRoot}/${r.state}"
-        else if r ? data then
-          lib.concatStringsSep "/" ([ fleet.data.${lib.head parts} ] ++ lib.tail parts)
+        if r ? kind then appFolder id (r.folder or key) else throw "${id}.${key}: native mount required";
+      # Another app's folder is read-only unless the manifest says more.
+      mode =
+        if r ? owner then
+          lib.optionalString (r.mode or "ro" == "ro") ":ro"
         else
-          throw "${id}.${key}: native mount required";
+          lib.optionalString (r ? mode) ":${r.mode}";
     in
-    "${source}:${r.target}" + lib.optionalString (r ? mode) ":${r.mode}";
+    "${source}:${r.target}${mode}";
 in
 {
   inherit (run) environment;

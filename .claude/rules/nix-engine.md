@@ -54,6 +54,7 @@ script under `host/`. Read the option instead:
 | where the config checkout is | `config.fleet.config.repo` (RUN-TIME only — eval never reads through it) |
 | where container state lives | `config.fleet.stateRoot`, `config.fleet.machineState` |
 | a bulk-data directory | `config.fleet.data.<name>` |
+| the folder an app keeps its files in | a `kind` in its `module.json`, no path; Nix code of its own reads `appFolder "<app>" "<folder>"` |
 | a pool or dataset | the keys of `config.fleet.zfs.datasets` / `fleet.backup.replications` |
 | the GitHub account | `config.fleet.github.owner` |
 | a mailbox | `config.fleet.mail.{sender,alertTo}` |

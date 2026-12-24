@@ -310,6 +310,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   enginePath,
   lib,
@@ -341,7 +342,7 @@ let
   litellmUrl = "http://${litellmAlias}:4000";
   dashboardPort = 9119;
 
-  stateDir = "${config.fleet.stateRoot}/ai/hermes-agent";
+  stateDir = appFolder "hermes-agent" "data";
   hostname = config.fleet.webApps.hermes-agent.hostname;
   traefikSubnet = config.fleet.bridgeSubnets.traefik;
 

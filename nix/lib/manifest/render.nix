@@ -20,7 +20,7 @@ let
   inherit (config) fleet;
   cfg = fleet.modules.${id};
   runner = import ../plan/nixos.nix { inherit lib; };
-  # A resource's folder or commit, where the site chooses it.
+  # The commit of a repository's file, which the site chooses.
   options = lib.concatMap (r: lib.optional (r ? option) r.option) (lib.attrValues m.resources);
   types = {
     boolean = lib.types.bool;
@@ -30,9 +30,7 @@ let
 in
 assert lib.assertMsg (
   !(m ? native)
-  && lib.all (r: !(r ? native) && (!(r ? option) || r ? repository || r.uid == 0)) (
-    lib.attrValues m.resources
-  )
+  && lib.all (r: !(r ? native) && (!(r ? kind) || r ? uid || r ? owner)) (lib.attrValues m.resources)
   && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
   && !(m ? agent)
@@ -44,24 +42,18 @@ assert lib.assertMsg (
       let
         r = lib.findFirst (r: r.option or null == option) null (lib.attrValues m.resources);
       in
-      if r ? repository then
-        {
-          rev = lib.mkOption {
-            type = lib.types.str;
-            example = "f2961d6…";
-            description = "The ${r.repository} commit ${m.name} takes ${r.path} from.";
-          };
-          hash = lib.mkOption {
-            type = lib.types.str;
-            example = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-            description = "SRI hash of that commit's source tree.";
-          };
-        }
-      else
-        lib.mkOption {
+      {
+        rev = lib.mkOption {
           type = lib.types.str;
-          description = "Existing operator-owned directory for ${m.name}.";
-        }
+          example = "f2961d6…";
+          description = "The ${r.repository} commit ${m.name} takes ${r.path} from.";
+        };
+        hash = lib.mkOption {
+          type = lib.types.str;
+          example = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+          description = "SRI hash of that commit's source tree.";
+        };
+      }
     )
     // lib.mapAttrs (
       _: s:
@@ -103,6 +95,7 @@ assert lib.assertMsg (
         attached =
           run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
         clientLogo = name: fleet.ssoClients.${name}.logo;
+        inherit (import ./here.nix { inherit lib fleet; }) placeOf;
         inherit (fleet) machineState operator baseDomain;
         inherit (fleet.allocations) subnet;
         peer =

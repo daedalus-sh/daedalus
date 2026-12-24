@@ -68,6 +68,7 @@
 # from the Playwright base tag in site/images.lock.json.
 
 {
+  appFolder,
   config,
   lib,
   pkgs,
@@ -80,7 +81,7 @@ let
   playwrightVersion = builtins.head (builtins.match "v([0-9.]+)-.*" playwrightTag);
   playwrightBase = config.fleet.images.shotter;
 
-  stateDir = "${config.fleet.stateRoot}/shotter";
+  stateDir = appFolder "shotter" "shots";
 
   # The control plane's reader token (see the header), and where it is spent.
   readerEnv = "${config.fleet.machineState}/shotter/reader.env";

@@ -32,7 +32,7 @@
     }
   },
   "resources": {
-    "app-config": {"uid": 1000, "target": "/app/config", "state": "tv/seerr"},
+    "app-config": {"kind": "state", "folder": "config", "uid": 1000, "target": "/app/config"},
     "opt-redact-stderr-cjs": {"asset": "assets/redact-stderr.cjs", "target": "/opt/redact-stderr.cjs"}
   },
   "services": {

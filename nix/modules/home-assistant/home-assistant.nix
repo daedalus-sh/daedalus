@@ -126,6 +126,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -140,7 +141,7 @@ let
   hostname = "homeassistant.${config.fleet.baseDomain}";
   url = "https://${hostname}";
 
-  configDir = "${config.fleet.stateRoot}/home-assistant/config";
+  configDir = appFolder "home-assistant" "config";
 
   # The Home Assistant release this box runs — the ONLY place it is pinned.
   # assets/image/Containerfile builds FROM it (ARG BASE), and the built

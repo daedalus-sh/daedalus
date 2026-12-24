@@ -31,6 +31,8 @@ pub struct Plan {
 pub struct App {
     pub name: String,
     pub icon: String,
+    /// By name: what they are, never where. `config/data` is a part of
+    /// `config`. Where each is, its computer knows (places.rs).
     pub folders: BTreeMap<String, Folder>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, File>,
@@ -59,15 +61,35 @@ pub struct App {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Folder {
-    pub path: String,
+    pub kind: Kind,
+    /// The app itself; another app, which lends it; or `person:` and a name.
+    /// Only its own is an app's to create and hand over.
+    pub owner: String,
     /// The IDs inside the container; the machine maps them.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub owner: Option<u32>,
+    pub user: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
-    /// Somebody else's folder: never created or changed.
-    #[serde(default, skip_serializing_if = "Not::not")]
-    pub given: bool,
+}
+
+/// What it would cost to lose a folder: how it is copied, and where it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    /// The app is lost without it. A folder with a live database file in it
+    /// is this, however large.
+    State,
+    /// Large files that are written once: photos, films, books.
+    Library,
+    /// The app makes it again.
+    Cache,
+}
+
+impl Folder {
+    /// The person it belongs to.
+    pub fn person(&self) -> Option<&str> {
+        self.owner.strip_prefix("person:")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -307,7 +329,8 @@ pub struct Route {
 /// What an optional field asks of a runner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Need<'a> {
-    GivenFolder,
+    /// Of another app, or of a person.
+    OthersFolder,
     Files,
     Secret(Source),
     Limits,
@@ -386,6 +409,11 @@ impl Plan {
                         a.run
                     )
                 });
+            let folders = app.folders.iter().filter_map(|(name, f)| {
+                let plain = |s: &str| !matches!(s, "" | "." | "..") && !s.contains(['/', ':']);
+                (!name.split('/').all(plain) || !plain(f.person().unwrap_or(&f.owner)))
+                    .then(|| format!("apps.{id}.folders.{name} has no name or no owner"))
+            });
             let gate = app.sign_in.as_ref();
             let dangling = gate
                 .and_then(|s| address("signIn", &s.address))
@@ -395,6 +423,7 @@ impl Plan {
                         .as_ref()
                         .and_then(|r| address("route", &r.address)),
                 )
+                .chain(folders)
                 .chain(mounts)
                 .chain(secrets)
                 .chain(runs)
@@ -417,7 +446,11 @@ impl Plan {
                 }
             };
             for (name, f) in &app.folders {
-                need(f.given, format!("folders.{name}.given"), Need::GivenFolder);
+                need(
+                    f.owner != *id,
+                    format!("folders.{name}.owner"),
+                    Need::OthersFolder,
+                );
             }
             need(!app.files.is_empty(), "files".into(), Need::Files);
             for (name, s) in &app.secrets {
@@ -618,7 +651,10 @@ mod tests {
     fn what_the_resolver_writes_is_read_whole() {
         let plan = Plan::read(&document()).unwrap();
         let metube = &plan.apps["metube"];
-        assert!(metube.folders["downloads"].given);
+        assert_eq!(metube.folders["downloads"].person(), Some("alice"));
+        let books = &plan.apps["calibre-web"].folders;
+        assert_eq!(books["calibre-library"].kind, Kind::State);
+        assert_eq!(books["cwa-book-ingest"].kind, Kind::Library);
         let gate = metube.sign_in.as_ref().unwrap();
         assert_eq!(gate.open_get.as_deref(), Some("/history"));
         let own = &plan.apps["cleanuparr"];
@@ -650,12 +686,12 @@ mod tests {
                 "apps.healthchecks.signIn.open",
                 "apps.healthchecks.signIn.as",
                 "apps.healthchecks.route.host",
-                "apps.janitorr.folders.data.given",
+                "apps.janitorr.folders.data.owner",
                 "apps.janitorr.files",
                 "apps.janitorr.secrets.env",
                 "apps.janitorr.runs.janitorr.limits",
                 "apps.janitorr.runs.janitorr.waitsFor",
-                "apps.metube.folders.downloads.given",
+                "apps.metube.folders.downloads.owner",
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",
                 "apps.myspeed.route.mayBePublic",
@@ -733,6 +769,19 @@ mod tests {
             .contains("apps.metube.route names the address api"));
         assert!(refused("/apps/metube/folders", json!({}))
             .contains("apps.metube.runs.metube mounts the folder downloads"));
+        // A folder's place is its computer's to know, and never in a plan.
+        assert!(
+            refused("/apps/metube/folders/downloads/path", json!("/data/tv"))
+                .contains("unknown field `path`")
+        );
+        assert!(
+            refused("/apps/metube/folders/downloads/kind", json!("data"))
+                .contains("unknown variant `data`")
+        );
+        assert!(
+            refused("/apps/metube/folders/downloads/owner", json!("person:"))
+                .contains("apps.metube.folders.downloads has no name or no owner")
+        );
         assert!(refused("/apps/grocy/files", json!({}))
             .contains("apps.grocy.runs.grocy mounts the file auth-class"));
         assert!(refused("/apps/recyclarr/secrets", json!({}))

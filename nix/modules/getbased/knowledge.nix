@@ -59,6 +59,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -74,10 +75,9 @@ let
   # publishes wheels for 3.15.
   pythonImage = config.fleet.images.getbased-kb;
 
-  root = "${config.fleet.stateRoot}/getbased";
-  kbDir = "${root}/kb";
+  kbDir = appFolder "getbased" "kb";
   # Written by the MCP server (mcp.nix), read by the dashboard.
-  activityDir = "${root}/mcp-activity";
+  activityDir = appFolder "getbased" "mcp-activity";
   appOrigin = "https://${config.fleet.webApps.getbased.hostname}";
 
   # CPU torch first, alone (`--no-deps`: that index lacks the locked versions

@@ -48,6 +48,31 @@ let
     containerServiceConfig
     ;
 
+  # The recorded places with a disk (places.nix), and those a path is in.
+  diskPlaces = lib.concatMap (names: lib.filter (p: p.disk != null) (lib.attrValues names)) (
+    lib.attrValues cfg.places
+  );
+  placesFor = path: lib.filter (p: path == p.at || lib.hasPrefix "${p.at}/" path) diskPlaces;
+  disksAreHere =
+    name: paths:
+    pkgs.writeShellApplication {
+      name = "${name}-disks-are-here";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.util-linux
+      ];
+      text = ''
+        PLACES=${
+          lib.escapeShellArg (
+            lib.concatMapStringsSep "\n" (p: "${p.at}\t${p.disk}") (lib.unique (lib.concatMap placesFor paths))
+          )
+        }
+        ${builtins.readFile ./assets/disk-is-here.sh}
+      '';
+    };
+  # What is on such a disk is only checked, never made.
+  madePaths = lib.filterAttrs (path: _: placesFor path == [ ]) cfg.statePaths;
+
   # Applied to every podman-<name>.service. Without this override
   # oci-containers ships Type=notify + Delegate=true + Restart=always, which
   # doesn't survive rootless + system-unit boundaries (fleet-lib's
@@ -68,6 +93,10 @@ let
       # Volume strings: "host:container[:opts]" → first segment is host path.
       hostPaths = map (v: lib.head (lib.splitString ":" v)) volumes;
       mountPaths = lib.unique (lib.filter (lib.hasPrefix "/") hostPaths);
+      onDisk = lib.filter (p: placesFor p != [ ]) mountPaths;
+      # Without one of its disks the app waits: it tries again until it is there.
+      waits = onDisk != [ ];
+      always = lib.subtractLists onDisk mountPaths;
       bridgeUnits = map (b: "podman-network-${b}-net.service") (lib.unique (map bridgeOf nets));
     in
     {
@@ -79,11 +108,15 @@ let
         # app-db tenants wait on pg. 20 retries x 15s = 5 min of retry
         # headroom inside the 10-min window; slow paths converge.
         StartLimitBurst = 20;
-        StartLimitIntervalSec = 600;
+        StartLimitIntervalSec = if waits then 0 else 600;
       }
-      // lib.optionalAttrs (mountPaths != [ ]) {
-        RequiresMountsFor = mountPaths;
+      // lib.optionalAttrs (always != [ ]) {
+        RequiresMountsFor = always;
+      }
+      // lib.optionalAttrs waits {
+        WantsMountsFor = onDisk;
       };
+      preStart = lib.mkIf waits (lib.mkBefore (lib.getExe (disksAreHere name onDisk)));
     }
     // {
       # The operator's user manager (`fleet.operator.userService`) in
@@ -765,7 +798,7 @@ in
         state-paths = {
           description = "Create and own declared container state paths";
           wantedBy = [ "multi-user.target" ];
-          unitConfig.RequiresMountsFor = lib.attrNames cfg.statePaths;
+          unitConfig.RequiresMountsFor = lib.attrNames madePaths;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
@@ -802,7 +835,7 @@ in
                 && chown ${owner} ${p} && chmod ${d.mode} ${p}; } \
                 || { echo "state-paths: failed to apply ${p}" >&2; fail=1; }
             ''
-          ) (lib.sort lib.lessThan (lib.attrNames cfg.statePaths))
+          ) (lib.sort lib.lessThan (lib.attrNames madePaths))
           + ''exit "$fail"'';
         };
       };

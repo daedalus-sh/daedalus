@@ -58,7 +58,7 @@
     "need": {"module": "id", "role": "id", "capability": "id", "version": "integer", "missing": "string", "reason": "string", "service": "id"},
     "agent": {"capability": "id", "protocol": "integer", "systems": "list", "scope": "string"},
     "component": {"project": "string", "pin": "id", "repository": "string", "build": "id"},
-    "resource": {"text": "string", "asset": "string", "peers": "list", "repository": "string", "path": "string", "uid": "integer", "gid": "integer", "target": "string", "option": "id", "mode": "string", "state": "string", "data": "string", "native": "string"},
+    "resource": {"text": "string", "asset": "string", "peers": "list", "repository": "string", "path": "string", "uid": "integer", "gid": "integer", "target": "string", "option": "id", "mode": "string", "kind": "string", "owner": "id", "folder": "string", "native": "string"},
     "run": {"component": "id", "mounts": "list", "environment": "map:literal", "environmentFrom": "map:string", "dependsOn": "list", "ports": "list", "externalRoots": "boolean", "secrets": "list", "limits": "limits", "waitsFor": "wait", "waitsForSignIn": "boolean"},
     "wait": {"module": "id", "path": "string"},
     "limits": {"memoryMb": "integer", "swapMb": "integer", "cpus": "integer", "pids": "integer"},

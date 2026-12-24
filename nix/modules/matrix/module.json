@@ -72,7 +72,7 @@
     "matrix-mcp-socket": {"target": "/socket", "mode": "ro", "native": "runtime"},
     "matrix-mcp-linkedin-socket": {"target": "/socket", "mode": "ro", "native": "runtime"},
     "matrix-status-status": {"target": "/status", "native": "runtime"},
-    "matrix-synapse-data": {"target": "/data", "state": "matrix/synapse"},
+    "matrix-synapse-data": {"kind": "state", "folder": "synapse", "target": "/data"},
     "matrix-synapse-secrets": {"target": "/secrets", "mode": "ro", "native": "runtime"},
     "matrix-synapse-socket": {"target": "/socket", "native": "runtime"},
     "matrix-synapse-config-homeserver-yaml": {"target": "/config/homeserver.yaml", "mode": "ro", "native": "generated"},
@@ -86,7 +86,7 @@
       "jobs": "Run scheduled services under systemd",
       "build": "Build local images from locked inputs"
     },
-    "state": ["matrix", "matrix/synapse", "/run/matrix-dashboard", "/run/matrix-stack/socket"],
+    "state": ["synapse", "/run/matrix-dashboard", "/run/matrix-stack/socket"],
     "databases": ["matrix_linkedin", "matrix_synapse", "matrix_whatsapp"],
     "slots": [],
     "registrations": [],

@@ -51,22 +51,27 @@
   },
   "resources": {
     "config": {
-      "target": "/config",
-      "state": "books/shelfmark"
+      "kind": "state",
+      "target": "/config"
     },
     "cwa-book-ingest": {
+      "kind": "library",
+      "owner": "calibre-web",
       "target": "/cwa-book-ingest",
-      "data": "books/ingest"
+      "mode": "rw"
     },
     "data-books": {
+      "kind": "library",
+      "owner": "tv",
+      "folder": "book-downloads",
       "target": "/data/books",
-      "mode": "ro",
-      "data": "books/torrents"
+      "mode": "ro"
     },
     "calibre-library": {
+      "kind": "state",
+      "owner": "calibre-web",
       "target": "/calibre-library",
-      "mode": "ro",
-      "data": "books/library"
+      "mode": "ro"
     }
   },
   "native": {
@@ -75,10 +80,7 @@
       "namespace": "Use the assigned VPN exit and its listener policy",
       "credentials": "Materialize the named encrypted slots at activation"
     },
-    "state": [
-      "books/shelfmark",
-      "data:books/torrents"
-    ],
+    "state": ["config"],
     "databases": [],
     "slots": [
       "shelfmark-env"

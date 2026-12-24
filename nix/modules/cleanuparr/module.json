@@ -22,7 +22,7 @@
       "environment": {"PORT": "11011", "PUID": "1000", "PGID": "1000"}
     }
   },
-  "resources": {"config": {"uid": 1000, "target": "/config", "state": "tv/cleanuparr"}},
+  "resources": {"config": {"kind": "state", "uid": 1000, "target": "/config"}},
   "services": {
     "web": {
       "run": "cleanuparr",

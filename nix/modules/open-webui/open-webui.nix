@@ -39,6 +39,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -49,7 +50,7 @@
 
 let
   # ai/ group, beside litellm (the gateway it fronts).
-  dataDir = "${config.fleet.stateRoot}/ai/open-webui/data";
+  dataDir = appFolder "open-webui" "data";
   secretsDir = "${config.fleet.stateRoot}/ai/open-webui/secrets";
   webuiSecretFile = "${secretsDir}/webui-env";
   litellmKeyFile = "/run/open-webui-litellm/env";

@@ -30,17 +30,17 @@
     "immich-redis": {"component": "immich-redis", "mounts": [], "environment": {}}
   },
   "resources": {
-    "immich-data": {"target": "/data", "data": "photos"},
+    "immich-data": {"kind": "library", "folder": "photos", "target": "/data"},
     "immich-etc-localtime": {"target": "/etc/localtime", "mode": "ro", "native": "host"},
-    "immich-machine-learning-cache": {"target": "/cache", "state": "immich/model-cache"},
-    "immich-postgres-var-lib-postgresql-data": {"target": "/var/lib/postgresql/data", "state": "immich/postgres19"}
+    "immich-machine-learning-cache": {"kind": "cache", "folder": "model-cache", "target": "/cache"},
+    "immich-postgres-var-lib-postgresql-data": {"kind": "state", "folder": "database", "target": "/var/lib/postgresql/data"}
   },
   "native": {
     "requires": {
       "storage": "Dedicated vector database, media library and model cache",
       "credentials": "Materialize the named encrypted slots at activation"
     },
-    "state": ["immich/model-cache", "immich/postgres19"],
+    "state": ["model-cache", "database"],
     "databases": [],
     "slots": ["immich-env"],
     "registrations": [],

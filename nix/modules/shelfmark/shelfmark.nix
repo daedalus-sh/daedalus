@@ -39,6 +39,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   enginePath,
   lib,
@@ -80,12 +81,7 @@ in
   };
   config = lib.mkIf config.fleet.modules.shelfmark.enable {
     # books/ group, beside calibre-web — the two halves of one pipeline.
-    fleet.statePaths."${config.fleet.stateRoot}/books/shelfmark" = { };
-    # Where qBittorrent puts book torrents and shelfmark reads them back. On the
-    # BOOKS dataset, deliberately not under the tv root: nothing about a book belongs
-    # in the media pool's hardlink space, and keeping them apart is what lets
-    # Janitorr keep seeing only the tv root.
-    fleet.statePaths."${config.fleet.data.books}/torrents" = { };
+    fleet.statePaths.${appFolder "shelfmark" "config"} = { };
 
     # PROWLARR_API_KEY. qBittorrent needs none — see the header. Edit with
     # `sops env.sops`.

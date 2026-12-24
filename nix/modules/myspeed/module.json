@@ -34,6 +34,7 @@
   },
   "resources": {
     "data": {
+      "kind": "state",
       "uid": 0,
       "target": "/myspeed/data"
     }

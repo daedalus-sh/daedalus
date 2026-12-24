@@ -56,7 +56,7 @@
     }
   },
   "resources": {
-    "data": {"uid": 999, "target": "/data"}
+    "data": {"kind": "state", "uid": 999, "target": "/data"}
   },
   "services": {
     "web": {

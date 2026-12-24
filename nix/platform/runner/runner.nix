@@ -16,6 +16,10 @@ let
   machine = config.networking.hostName;
   runner = import ../../lib/plan/nixos.nix { inherit lib; };
   inherit (config) fleet;
+  # app -> folder -> whose it is, where the site said so.
+  ownersOf =
+    id:
+    lib.mapAttrs (_: p: p.owner) (lib.filterAttrs (_: p: p.owner != null) (fleet.places.${id} or { }));
   resolver = pkgs.callPackage ../../pkgs/daedalus-plan.nix { };
   # What the resolver reads (agent/plan/src/resolve.rs, `Input`). Nothing here
   # may come from what a plan becomes, `fleet.webApps` first of all.
@@ -26,8 +30,6 @@ let
       timezone = config.time.timeZone;
       inherit (fleet)
         baseDomain
-        stateRoot
-        data
         images
         ;
       inherit (fleet.site) labels;
@@ -39,14 +41,18 @@ let
         inherit (fleet.mail) sender;
       };
     };
+    # Each app's, and those it waits for or takes a folder of.
     modules = builtins.intersectAttrs (lib.genAttrs (lib.concatMap (
       id:
+      let
+        m = fleet.moduleDefinitions.${id};
+      in
       [ id ]
-      ++ lib.concatMap (r: lib.optional (r ? waitsFor) r.waitsFor.module) (
-        lib.attrValues fleet.moduleDefinitions.${id}.runs
-      )
+      ++ lib.concatMap (r: lib.optional (r ? waitsFor) r.waitsFor.module) (lib.attrValues m.runs)
+      ++ lib.concatMap (r: lib.optional (r ? owner) r.owner) (lib.attrValues m.resources)
+      ++ lib.attrValues (ownersOf id)
     ) (lib.attrNames fleet.planned)) (_: null)) fleet.moduleDefinitions;
-    apps = fleet.planned;
+    apps = lib.mapAttrs (id: chosen: { owners = ownersOf id; } // chosen) fleet.planned;
   };
   answer = lib.importJSON (
     pkgs.runCommand "plan-${machine}.json" {

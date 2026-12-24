@@ -23,8 +23,8 @@
     }
   },
   "resources": {
-    "nextcloud-app-var-www-html": {"target": "/var/www/html", "state": "nextcloud/nc_config"},
-    "nextcloud-redis-data": {"target": "/data", "state": "nextcloud/nc_redis"},
+    "nextcloud-app-var-www-html": {"kind": "state", "folder": "app", "target": "/var/www/html"},
+    "nextcloud-redis-data": {"kind": "cache", "folder": "redis", "target": "/data"},
     "nextcloud-redis-etc-redis": {"target": "/etc/redis", "mode": "ro", "native": "runtime"}
   },
   "native": {
@@ -35,7 +35,7 @@
       "credentials": "Materialize the named encrypted slots at activation",
       "build": "Build local images from locked inputs"
     },
-    "state": ["nextcloud/nc_config", "nextcloud/nc_redis"],
+    "state": ["app", "redis"],
     "databases": ["nextcloud"],
     "slots": ["nextcloud-env"],
     "registrations": [],

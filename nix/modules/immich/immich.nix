@@ -23,15 +23,16 @@
 # (face recognition, smart search), built into this custom image.
 #
 # Storage layout:
-#   <fleet.data.photos>/         UPLOAD_LOCATION
+#   the folder `photos`          UPLOAD_LOCATION
 #     upload/                    fresh uploads
 #     library/<storageLabel>/    managed, template-organized
 #     thumbs/, encoded-video/    regenerable
 #     profile/, backups/         avatars + auto pg_dumps
-#   <stateRoot>/immich/{postgres19,model-cache}/   on NVMe
+#   the folders `database` and `model-cache`: on a fast disk
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   mkRootlessContainer,
@@ -108,12 +109,12 @@ in
     ];
 
     fleet.statePaths = {
-      "${config.fleet.stateRoot}/immich/model-cache".uid = 1000;
-      # The PostgreSQL data dir, named for its major (see the note on
-      # immichPostgresImage): the next major restores into a new one. Since
+      ${appFolder "immich" "model-cache"}.uid = 1000;
+      # The PostgreSQL data dir. The next major (see the note on
+      # immichPostgresImage) restores into an empty one. Since
       # 18 the image's entrypoint keeps the cluster in a subdir of it named
       # for the major (`19/`).
-      "${config.fleet.stateRoot}/immich/postgres19" = {
+      ${appFolder "immich" "database"} = {
         uid = 999;
         mode = "0700";
       };
@@ -200,7 +201,7 @@ in
       ];
 
       volumes = [
-        "${config.fleet.data.photos}:/data"
+        "${appFolder "immich" "photos"}:/data"
         "/etc/localtime:/etc/localtime:ro"
       ];
 

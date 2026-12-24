@@ -33,9 +33,9 @@
     }
   },
   "resources": {
-    "config": {"uid": 0, "target": "/config", "state": "books/calibre-web"},
-    "calibre-library": {"uid": 0, "target": "/calibre-library", "data": "books/library"},
-    "cwa-book-ingest": {"uid": 0, "target": "/cwa-book-ingest", "data": "books/ingest"}
+    "config": {"kind": "state", "uid": 0, "target": "/config"},
+    "calibre-library": {"kind": "state", "uid": 0, "target": "/calibre-library"},
+    "cwa-book-ingest": {"kind": "library", "uid": 0, "target": "/cwa-book-ingest", "mode": "rw"}
   },
   "services": {
     "web": {

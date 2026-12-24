@@ -20,7 +20,7 @@
     }
   },
   "resources": {
-    "config": {"target": "/config", "state": "home-assistant/config"},
+    "config": {"kind": "state", "target": "/config"},
     "config-configuration-yaml": {"target": "/config/configuration.yaml", "mode": "ro", "native": "generated"},
     "config-custom_components-auth_oidc": {"target": "/config/custom_components/auth_oidc", "mode": "ro", "native": "generated"},
     "config-custom_components-local_openai": {"target": "/config/custom_components/local_openai", "mode": "ro", "native": "generated"},
@@ -36,14 +36,14 @@
       "build": "Build local images from locked inputs"
     },
     "state": [
-      "home-assistant/config",
-      "home-assistant/config/automations.yaml",
-      "home-assistant/config/custom_components",
-      "home-assistant/config/custom_components/auth_oidc",
-      "home-assistant/config/custom_components/ember_mug",
-      "home-assistant/config/custom_components/local_openai",
-      "home-assistant/config/scenes.yaml",
-      "home-assistant/config/scripts.yaml"
+      "config",
+      "config/automations.yaml",
+      "config/custom_components",
+      "config/custom_components/auth_oidc",
+      "config/custom_components/ember_mug",
+      "config/custom_components/local_openai",
+      "config/scenes.yaml",
+      "config/scripts.yaml"
     ],
     "databases": ["home_assistant"],
     "slots": ["home-assistant-env"],

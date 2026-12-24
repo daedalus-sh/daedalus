@@ -60,6 +60,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -77,8 +78,9 @@ let
   paperBuild = "277";
 
   port = config.fleet.allocations.tcp "minecraft";
-  dataDir = "${config.fleet.stateRoot}/minecraft";
-  backupDir = "${config.fleet.data.minecraft}/backups";
+  worldDir = appFolder "minecraft" "data";
+  dataDir = dirOf worldDir;
+  backupDir = appFolder "minecraft" "backups";
 
   # The dataset the world lives on, found by its mountpoint rather than
   # named: a version bump converts the world for good, so the updater
@@ -245,11 +247,13 @@ in
       "${dataDir}" = { };
       # /data is written by the server after the entrypoint drops to uid 1000,
       # which is host 100999 — hence the container uid here rather than 0.
-      "${dataDir}/data" = {
+      "${worldDir}" = {
         uid = 1000;
       };
-      "${config.fleet.data.minecraft}" = { };
       "${backupDir}" = { };
+    }
+    // {
+      ${dirOf backupDir} = { };
     };
 
     fleet.logStacks.minecraft = [
@@ -460,7 +464,7 @@ in
       after = [ "podman-minecraft.service" ];
       unitConfig.RequiresMountsFor = [
         dataDir
-        config.fleet.data.minecraft
+        (dirOf backupDir)
       ];
       path = [
         pkgs.podman
@@ -521,7 +525,7 @@ in
             --exclude=./plugins/spark/tmp \
             --exclude='*.jar' \
             -cf "$archive" \
-            -C "${dataDir}/data" .
+            -C "${worldDir}" .
 
         # The archive is written by root into an operator-owned directory; hand
         # it over so the whole backup tree has one owner.

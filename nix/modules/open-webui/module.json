@@ -63,13 +63,13 @@
       }
     }
   },
-  "resources": {"app-backend-data": {"target": "/app/backend/data", "state": "ai/open-webui/data"}},
+  "resources": {"app-backend-data": {"kind": "state", "folder": "data", "target": "/app/backend/data"}},
   "native": {
     "requires": {
       "gateway": "Provision gateway key and initial authentication state",
       "database": "Bind the declared databases to the shared cluster"
     },
-    "state": ["ai/open-webui/data"],
+    "state": ["data"],
     "databases": ["open_webui"],
     "slots": [],
     "registrations": ["open-webui"],

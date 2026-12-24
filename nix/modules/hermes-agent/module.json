@@ -28,7 +28,7 @@
     }
   },
   "resources": {
-    "opt-data": {"target": "/opt/data", "state": "ai/hermes-agent"},
+    "opt-data": {"kind": "state", "folder": "data", "target": "/opt/data"},
     "etc-hermes-config-yaml": {"target": "/etc/hermes/config.yaml", "mode": "ro", "native": "generated"},
     "opt-data-SOUL-md": {"target": "/opt/data/SOUL.md", "mode": "ro", "native": "generated"},
     "opt-stt-command-sh": {"target": "/opt/stt-command.sh", "mode": "ro", "native": "generated"},
@@ -41,13 +41,7 @@
       "jobs": "Run scheduled services under systemd",
       "credentials": "Materialize the named encrypted slots at activation"
     },
-    "state": [
-      "ai/hermes-agent",
-      "ai/hermes-agent/.no-bundled-skills",
-      "ai/hermes-agent/hooks",
-      "ai/hermes-agent/logs",
-      "ai/hermes-agent/plugins"
-    ],
+    "state": ["data", "data/.no-bundled-skills", "data/hooks", "data/logs", "data/plugins"],
     "databases": [],
     "slots": ["hermes-agent-env"],
     "registrations": ["hermes-agent"],

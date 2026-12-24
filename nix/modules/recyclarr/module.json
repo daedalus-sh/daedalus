@@ -32,7 +32,7 @@
     }
   },
   "resources": {
-    "config": {"uid": 1000, "target": "/config", "state": "tv/recyclarr"},
+    "config": {"kind": "state", "uid": 1000, "target": "/config"},
     "settings": {
       "asset": "assets/recyclarr.yml",
       "peers": ["sonarr", "radarr"],

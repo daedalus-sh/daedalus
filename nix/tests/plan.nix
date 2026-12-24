@@ -7,6 +7,9 @@ let
   check = import ../lib/plan/check.nix { inherit lib; };
   nixos = import ../lib/plan/nixos.nix { inherit lib; };
   document = lib.importJSON ./plan.json;
+  # The cases the other computers' reader takes too (agent/plan/src/places.rs).
+  places = lib.importJSON ./places.json;
+  placeOf = import ../lib/plan/places.nix { inherit lib; } { inherit (places) root places; };
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   with' = change: lib.recursiveUpdate document { apps.metube = change; };
   # What no manifest word asks for yet, rendered.
@@ -28,6 +31,7 @@ let
           user = "op";
           group = "op";
         };
+        placeOf = _: name: _: { path = "/srv/${name}"; };
         peer = _: _: "http://10.0.0.2:80";
         vault = "/vault";
         asset = _: /no/such/icon;
@@ -60,6 +64,22 @@ let
   # A real host, with one more module.
   changed = module: (host.extendModules { modules = [ module ]; }).config;
   image = c: c.virtualisation.oci-containers.containers.metube.image;
+  # MeTube's folder: another app's, a person's, on a disk of its own.
+  lent = changed {
+    fleet.places.metube.downloads = {
+      owner = "tv";
+      at = "/tank/films/videos";
+    };
+  };
+  persons = changed {
+    fleet.places.metube.downloads = {
+      owner = "person:alice";
+      at = "/mnt/films";
+      disk = "0b1c-22";
+    };
+  };
+  volumes = c: c.virtualisation.oci-containers.containers.metube.volumes;
+  start = c: c.systemd.services.podman-metube;
   stops = module: fails (changed module).system.build.toplevel.drvPath;
   other = "example.org/other:1@sha256:${lib.concatStrings (lib.replicate 64 "0")}";
 in
@@ -99,5 +119,37 @@ assert stops {
     entered = [ ];
   };
 };
+# A folder is where it was recorded or in the Daedalus folder.
+assert lib.all (
+  c:
+  let
+    found = builtins.tryEval (
+      builtins.deepSeq (placeOf c.app c.name c.folder) (placeOf c.app c.name c.folder)
+    );
+  in
+  if c ? path then
+    found.value == {
+      inherit (c) path;
+      disk = c.disk or null;
+    }
+  else
+    !found.success
+) places.cases;
+assert
+  lib.head (volumes host.config) == "${host.config.fleet.stateRoot}/apps/metube/downloads:/downloads";
+assert host.config.fleet.statePaths ? "${host.config.fleet.stateRoot}/apps/metube/downloads";
+assert lib.head (volumes lent) == "/tank/films/videos:/downloads";
+assert !(lent.fleet.statePaths ? "/tank/films/videos");
+# A person's folder is mounted, never made; its disk is looked for first, for
+# as long as it takes, and nothing else waits for it.
+assert lib.head (volumes persons) == "/mnt/films:/downloads";
+assert !(persons.fleet.statePaths ? "/mnt/films");
+assert lib.hasInfix "metube-disks-are-here" (start persons).preStart;
+assert (start persons).unitConfig.WantsMountsFor == [ "/mnt/films" ];
+assert !(lib.elem "/mnt/films" (lib.toList ((start persons).unitConfig.RequiresMountsFor or [ ])));
+assert (start persons).unitConfig.StartLimitIntervalSec == 0;
+assert !((start lent).unitConfig ? WantsMountsFor);
+assert stops { fleet.places.metube.films.at = "/tank/films"; };
+assert stops { fleet.places.metube.downloads.owner = "person:alice"; };
 assert stops { fleet.webApps.metube.hostname = lib.mkForce "elsewhere.example.org"; };
 pkgs.writeText "plan" "ok"

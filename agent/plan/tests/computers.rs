@@ -1,7 +1,9 @@
 //! The plan of three apps on four computers (computers/README.md), made with
 //! today's code. What it cannot do yet is in computers/not-yet.json.
 
+use daedalus_plan::document::Kind;
 use daedalus_plan::manifest;
+use daedalus_plan::places::{self, Place, Places};
 use daedalus_plan::resolve::{resolve, Input};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -89,11 +91,11 @@ fn records(v: &Value) -> impl Iterator<Item = (&String, &Value)> {
     v.as_object().into_iter().flatten()
 }
 
-/// The manifest's folders, and where in a shared folder each one is.
-fn folders(m: &Value) -> BTreeMap<&str, Option<&str>> {
+/// The manifest's folders, by name.
+fn folders(m: &Value) -> BTreeSet<&str> {
     records(&m["resources"])
-        .filter(|(_, r)| r.get("uid").or(r.get("data")).is_some())
-        .map(|(name, r)| (name.as_str(), r["data"].as_str()))
+        .filter(|(_, r)| r.get("kind").is_some())
+        .map(|(key, r)| r["folder"].as_str().unwrap_or(key))
         .collect()
 }
 
@@ -106,9 +108,7 @@ fn input(home: &Home, id: &str, m: &Value) -> Value {
     let mut site = json!({
         "name": at,
         "timezone": computer.timezone,
-        "stateRoot": computer.folder,
         "labels": {},
-        "data": {},
         "images": {},
     });
     // A computer has one domain today: the first that an app on it uses.
@@ -133,16 +133,6 @@ fn input(home: &Home, id: &str, m: &Value) -> Value {
     if let Some(mail) = &home.mail {
         site["mail"] = mail.clone();
     }
-    // A shared folder is known by its name: here, by what it holds.
-    for (name, data) in folders(m) {
-        let (Some(data), Some(place)) = (data, &home.apps[id].folders[name].at) else {
-            continue;
-        };
-        let (root, rest) = data.split_once('/').unwrap();
-        if let Some(path) = place.strip_suffix(&format!("/{rest}")) {
-            site["data"][root] = json!(path);
-        }
-    }
     for (_, c) in records(&m["components"]) {
         let pin = c["pin"].as_str().unwrap();
         site["images"][pin] = json!(format!(
@@ -156,12 +146,30 @@ fn input(home: &Home, id: &str, m: &Value) -> Value {
         .filter(|(_, s)| s["source"] == "entered")
         .map(|(name, _)| name)
         .collect();
+    let owners: BTreeMap<_, _> = home.apps[id]
+        .folders
+        .iter()
+        .filter(|(_, f)| f.owner != id)
+        .map(|(name, f)| (name, &f.owner))
+        .collect();
     json!({
         "machine": at,
         "site": site,
         "modules": {id: m},
-        "apps": {id: {"entered": entered}},
+        "apps": {id: {"entered": entered, "owners": owners}},
     })
+}
+
+/// The computer's own record of the folders that are somewhere else.
+fn recorded(app: &App) -> BTreeMap<String, Place> {
+    let place = |at: &String| Place {
+        at: at.clone(),
+        disk: None,
+    };
+    app.folders
+        .iter()
+        .filter_map(|(name, f)| Some((name.clone(), place(f.at.as_ref()?))))
+        .collect()
 }
 
 /// Why today's code has no true plan for this app here; nothing, when it has.
@@ -200,19 +208,7 @@ fn reasons(home: &Home, id: &str) -> Vec<String> {
                     .iter()
                     .map(|r| r.replacen(&format!("{id}: "), "", 1)),
             );
-            let mut filled = read.clone();
-            for data in folders(&m).into_values().flatten() {
-                let root = data.split('/').next().unwrap();
-                filled
-                    .site
-                    .data
-                    .entry(root.into())
-                    .or_insert_with(|| format!("/none/{root}"));
-            }
-            match resolve(&filled) {
-                Ok(plan) => plan,
-                Err(_) => return why,
-            }
+            return why;
         }
     };
 
@@ -228,15 +224,26 @@ fn reasons(home: &Home, id: &str) -> Vec<String> {
             why.push(format!("the plan does not say that its door is {}", a.door));
         }
     }
+    let root = &home.computers[&plan.machine].folder;
+    let places = Places::from([(id.to_string(), recorded(&home.apps[id]))]);
     for (name, f) in &home.apps[id].folders {
         let made = &app.folders[name];
-        if f.at.as_ref().is_some_and(|at| *at != made.path) {
-            why.push(format!("the plan has the folder {name} at another place"));
-        }
-        if f.owner.starts_with("person:") && !made.given {
+        let kind = match made.kind {
+            Kind::State => "state",
+            Kind::Library => "library",
+            Kind::Cache => "cache",
+        };
+        if kind != f.kind || made.owner != f.owner {
             why.push(format!(
-                "the plan would create and re-own the folder {name}, which is a person's"
+                "the plan has the folder {name} as {kind} of {}, not as {} of {}",
+                made.owner, f.kind, f.owner
             ));
+        }
+        let shelf = if f.kind == "cache" { "cache" } else { "apps" };
+        let usual = || format!("{root}/{shelf}/{id}/{name}");
+        let place = places::find(root, &places, id, name, made).map(|p| p.path);
+        if place != Ok(f.at.clone().unwrap_or_else(usual)) {
+            why.push(format!("the folder {name} would be at {place:?}"));
         }
     }
     why
@@ -248,7 +255,7 @@ fn each_app_has_a_plan_on_each_computer_or_is_on_the_list() {
     let mut accepted = BTreeSet::new();
     for n in &list {
         assert!(
-            ["9.3", "9.4", "9.5"].contains(&n.wave.as_str()),
+            ["9.4", "9.5"].contains(&n.wave.as_str()),
             "{n:?}: no such wave"
         );
         let entry = (n.computer.clone(), n.app.clone(), n.why.clone());
@@ -326,7 +333,7 @@ fn the_descriptions_are_true() {
                 "{name}: {id} is away from its database"
             );
             assert!(
-                app.folders.keys().eq(folders(&m).keys()),
+                app.folders.keys().eq(folders(&m)),
                 "{name}: the folders of {id}"
             );
             for (folder, f) in &app.folders {

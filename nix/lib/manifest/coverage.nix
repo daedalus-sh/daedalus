@@ -6,6 +6,10 @@ let
   inherit (config) fleet;
   inv = (import ./inventory.nix { inherit lib; } host).modules;
   names = builtins.attrNames;
+  inherit (import ./here.nix { inherit lib fleet; }) appFolder;
+  inherit (import ./folders.nix { inherit lib; }) folders folderName ownName;
+  # Writable is what a mount is without a word.
+  writes = mode: if mode == "rw" then "" else mode;
   same = a: b: lib.sort builtins.lessThan a == lib.sort builtins.lessThan b;
   apps = lib.filterAttrs (_: m: m.kind == "app" || m.runs != { }) fleet.moduleDefinitions;
   owned =
@@ -23,15 +27,19 @@ let
         source: map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: s.source == source) m.secrets));
       # One the app can do without is there or it is not.
       optional = map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: !(s.required or true)) m.secrets));
-      state =
-        path:
-        if lib.hasPrefix "data:" path then
-          let
-            parts = lib.splitString "/" (lib.removePrefix "data:" path);
-          in
-          lib.concatStringsSep "/" ([ fleet.data.${lib.head parts} ] ++ lib.tail parts)
-        else
-          path;
+      # A folder by its name, or a path that is not the app's folder.
+      state = path: if lib.hasPrefix "/" path then path else appFolder id path;
+      full = path: if lib.hasPrefix "/" path then path else "${fleet.stateRoot}/${path}";
+      given = name: (fleet.places.${id}.${ownName name}.owner or null) != null;
+      states = map state (
+        n.state or (lib.mapAttrsToList folderName (
+          lib.filterAttrs (key: r: r ? uid && !(given (folderName key r))) m.resources
+        ))
+      );
+      # The directory they are in may be made too, and needs no word.
+      extra = lib.filter (p: !lib.any (lib.hasPrefix "${p}/") states) (
+        lib.subtractLists states (map full actual.state)
+      );
       unit =
         name:
         lib.findFirst (k: lib.hasSuffix "@" k && lib.hasPrefix ((lib.removeSuffix "@" k) + "-") name) name (
@@ -72,24 +80,26 @@ let
             in
             {
               target = builtins.elemAt parts 1;
-              mode = if lib.length parts > 2 then builtins.elemAt parts 2 else "";
+              mode = if lib.length parts > 2 then writes (builtins.elemAt parts 2) else "";
             };
           expected =
             map (k: {
               inherit (m.resources.${k}) target;
               mode =
-                m.resources.${k}.mode or (
-                  if
-                    lib.any (w: m.resources.${k} ? ${w}) [
-                      "text"
-                      "asset"
-                      "repository"
-                    ]
-                  then
-                    "ro"
-                  else
-                    ""
-                );
+                writes
+                  m.resources.${k}.mode or (
+                    if
+                      lib.any (w: m.resources.${k} ? ${w}) [
+                        "owner"
+                        "text"
+                        "asset"
+                        "repository"
+                      ]
+                    then
+                      "ro"
+                    else
+                      ""
+                  );
             }) run.mounts
             ++ lib.optionals (run.externalRoots or false) (
               map (target: {
@@ -129,16 +139,21 @@ let
     else
       require "container ownership" (names actual.runs == names m.runs)
       && lib.all (k: checkRun k m.runs.${k}) (names m.runs)
-      && require "state" (
-        same actual.state (
-          map state (
-            n.state
-              or (lib.mapAttrsToList (k: r: if r ? data then "data:${r.data}" else r.state or "${id}/${k}") (
-                lib.filterAttrs (_: r: r ? uid && !(r ? option)) m.resources
-              ))
+      && require "state" (extra == [ ] && lib.subtractLists (map full actual.state) states == [ ])
+      &&
+        lib.all
+          (
+            r:
+            let
+              lent = (folders fleet.moduleDefinitions.${r.owner} or { resources = { }; }).${r.lent} or { };
+            in
+            require "the folder ${r.lent} of ${r.owner}" (lent ? kind && lent.kind == r.kind && !(lent ? owner))
           )
-        )
-      )
+          (
+            lib.mapAttrsToList (key: r: r // { lent = ownName (folderName key r); }) (
+              lib.filterAttrs (key: r: r ? owner && !(given (folderName key r))) m.resources
+            )
+          )
       && require "databases" (
         same actual.databases (n.databases or (lib.optional (named "database" != [ ]) id))
       )

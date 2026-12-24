@@ -1,12 +1,4 @@
 [
-  {"wave": "9.3", "computer": "one-mac", "app": "calibre-web", "why": "resources.calibre-library.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "one-mac", "app": "calibre-web", "why": "resources.cwa-book-ingest.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "two-homes", "app": "calibre-web", "why": "resources.calibre-library.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "two-homes", "app": "calibre-web", "why": "resources.cwa-book-ingest.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "strangers-linux", "app": "calibre-web", "why": "resources.calibre-library.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "strangers-linux", "app": "calibre-web", "why": "resources.cwa-book-ingest.data names the shared folder books, which this site does not have"},
-  {"wave": "9.3", "computer": "one-mac", "app": "calibre-web", "why": "the plan has the folder cwa-book-ingest at another place"},
-  {"wave": "9.3", "computer": "one-mac", "app": "calibre-web", "why": "the plan would create and re-own the folder cwa-book-ingest, which is a person's"},
   {"wave": "9.4", "computer": "one-mac", "app": "stirling-pdf", "why": "a plan needs the site's mail, and there is none"},
   {"wave": "9.4", "computer": "one-mac", "app": "ryot", "why": "a plan needs the site's mail, and there is none"},
   {"wave": "9.4", "computer": "one-mac", "app": "calibre-web", "why": "a plan needs the site's mail, and there is none"},

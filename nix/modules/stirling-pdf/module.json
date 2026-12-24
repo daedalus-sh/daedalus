@@ -12,10 +12,10 @@
     "http": {"role": "ingress", "version": 1, "missing": "block", "reason": "A private authenticated route is required."}
   },
   "resources": {
-    "training-data": {"uid": 0, "target": "/usr/share/tessdata"},
-    "extra-configs": {"uid": 1000, "target": "/configs"},
-    "custom-files": {"uid": 1000, "target": "/customFiles/"},
-    "logs": {"uid": 1000, "target": "/logs/"}
+    "training-data": {"kind": "state", "uid": 0, "target": "/usr/share/tessdata"},
+    "extra-configs": {"kind": "state", "uid": 1000, "target": "/configs"},
+    "custom-files": {"kind": "state", "uid": 1000, "target": "/customFiles/"},
+    "logs": {"kind": "cache", "uid": 1000, "target": "/logs/"}
   },
   "components": {
     "server": {

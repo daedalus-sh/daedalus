@@ -31,19 +31,20 @@
     }
   },
   "resources": {
-    "home": {"uid": 0, "state": "tv/janitorr"},
+    "home": {"kind": "state", "uid": 0},
     "config-application-yml": {
       "asset": "assets/application.yml",
       "peers": ["sonarr", "radarr", "bazarr"],
       "target": "/config/application.yml"
     },
-    "logs": {"uid": 1002, "gid": 1001, "target": "/logs", "state": "tv/janitorr/logs"},
-    "data": {"target": "/data", "mode": "ro", "data": "tv"},
+    "logs": {"kind": "cache", "uid": 1002, "gid": 1001, "target": "/logs"},
+    "data": {"kind": "library", "owner": "tv", "target": "/data", "mode": "ro"},
     "data-media-leaving-soon": {
+      "kind": "cache",
+      "folder": "leaving-soon",
       "uid": 1002,
       "gid": 1001,
-      "target": "/data/media/leaving-soon",
-      "state": "tv/janitorr/leaving-soon"
+      "target": "/data/media/leaving-soon"
     }
   },
   "metricInputs": {"MEDIA_CLEANUP": "media.cleanup.loki"},

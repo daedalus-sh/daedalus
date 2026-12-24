@@ -125,10 +125,7 @@ in
       intel-gpu-exporter.enable = true;
       intercept.enable = true;
       janitorr.enable = true;
-      metube = {
-        enable = true;
-        downloadsDir = "${config.fleet.stateRoot}/metube/downloads";
-      };
+      metube.enable = true;
       minecraft.enable = true;
       myspeed.enable = true;
       nextcloud.enable = true;

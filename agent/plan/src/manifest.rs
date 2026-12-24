@@ -269,54 +269,64 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             "root.dashboards.{key}"
         );
     }
+    // A folder's name, and the part of it that is meant.
+    let folder = |key: &str, r: &Value| -> String { r["folder"].as_str().unwrap_or(key).into() };
+    let mut folders = std::collections::BTreeMap::new();
     for (key, r) in m["resources"].as_object().unwrap() {
+        let has = |k: &str| r.get(k).is_some();
+        let none = |keys: &[&str]| keys.iter().all(|k| !has(k));
+        let sources = ["kind", "native", "text", "asset", "repository"];
         ensure!(
-            ["native", "state", "data", "text", "asset", "repository"]
-                .iter()
-                .filter(|k| r.get(**k).is_some())
-                .count()
-                <= 1
-                && (r.get("text").or(r.get("asset")).is_none()
-                    || ["uid", "mode", "option"]
-                        .iter()
-                        .all(|k| r.get(*k).is_none()))
-                && r.get("uid")
-                    .is_none_or(|v| v.as_u64().is_some() && r.get("native").is_none())
-                && (r["uid"].is_number()
-                    || ["text", "asset", "repository", "data"]
-                        .iter()
-                        .any(|k| r.get(*k).is_some())
-                    || m.get("native").is_some()
-                        && ["native", "state"].iter().any(|k| r.get(*k).is_some()))
+            sources.iter().filter(|k| has(k)).count() == 1
+                && match r["kind"].as_str() {
+                    // The app's own, unless it names another that lends it.
+                    Some(kind) =>
+                        matches!(kind, "state" | "library" | "cache")
+                            && file(&json!(folder(key, r)))
+                            && !folder(key, r).contains(':')
+                            && if has("owner") {
+                                none(&["uid"]) && r["owner"] != m["id"]
+                            } else {
+                                has("uid") || m.get("native").is_some()
+                            },
+                    None => none(&["uid", "owner", "folder"]),
+                }
+                && (has("kind") || has("native") || none(&["mode"]))
+                && r.get("uid").is_none_or(|v| v.as_u64().is_some())
+                && r.get("gid").is_none_or(|v| v.as_u64().is_some())
+                && (!has("gid") || has("uid"))
                 && r.get("mode")
                     .is_none_or(|v| matches!(v.as_str(), Some("ro" | "rw")))
                 && r.get("native")
                     .is_none_or(|v| matches!(v.as_str(), Some("generated" | "runtime" | "host")))
-                && ["state", "data"].iter().all(|k| r.get(*k).is_none_or(|v| v
-                    .as_str()
-                    .unwrap()
-                    .split('/')
-                    .all(|x| !matches!(x, "" | "." | "..") && !x.contains(':'))))
-                && (r.get("gid").is_none() || r["uid"].is_number())
                 && r.get("asset").is_none_or(file)
-                && r.get("repository").is_some() == r.get("path").is_some()
+                && has("repository") == has("path")
+                && has("repository") == has("option")
                 && r.get("repository").is_none_or(|v| v
                     .as_str()
                     .unwrap()
                     .split_once('/')
                     .is_some_and(|(a, b)| id(a) && id(b))
-                    && file(&r["path"])
-                    && r.get("option").is_some()
-                    && r.get("uid").or(r.get("mode")).is_none())
+                    && file(&r["path"]))
                 && r.get("peers")
-                    .is_none_or(|p| r["asset"].is_string() && strings(p).iter().all(|p| id(p)))
+                    .is_none_or(|p| has("asset") && strings(p).iter().all(|p| id(p)))
                 && match r.get("target") {
                     Some(t) =>
                         !t.as_str().unwrap().contains(':') && accepts(&json!({"type":"path"}), t),
-                    None => r["uid"].is_number(),
+                    None => has("uid"),
                 },
             "root.resources.{key}"
         );
+        if has("kind") {
+            // One folder is one kind and one owner's, however often it is named.
+            let name = folder(key, r);
+            let own = name.split('/').next().unwrap_or_default().to_string();
+            let is = (r["kind"].clone(), r["owner"].clone());
+            ensure!(
+                *folders.entry(own).or_insert_with(|| is.clone()) == is,
+                "root.resources.{key}"
+            );
+        }
     }
     let runs = m["runs"].as_object().unwrap();
     let native = m.get("native").is_some();

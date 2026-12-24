@@ -55,8 +55,8 @@
     }
   },
   "resources": {
-    "home-node-n8n": {"uid": 1000, "target": "/home/node/.n8n", "state": "n8n/data"},
-    "files": {"uid": 1000, "target": "/files", "state": "n8n/local-files"},
+    "home-node-n8n": {"kind": "state", "folder": "data", "uid": 1000, "target": "/home/node/.n8n"},
+    "files": {"kind": "state", "uid": 1000, "target": "/files"},
     "opt-oidc-hooks-js": {
       "repository": "cweagans/n8n-oidc",
       "path": "hooks.js",

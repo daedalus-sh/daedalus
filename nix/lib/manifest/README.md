@@ -86,10 +86,14 @@ once on the box, `database` is the app's own database on the shared cluster,
 `mail` the relay's password. `generated` and `mail` say the `variable` the app
 reads.
 
-**A resource** has at most one source. `state` is a folder of the app's own
-and `data` a shared one; `uid` and `gid` own it, and a `data` folder without
-`uid` belongs to somebody else. Without a `target` the folder is made and not
-mounted. Read-only files are `text`, `asset` (a file of the app's folder,
+**A resource** has at most one source. A folder says its `kind`, by what it
+costs to lose it: `state`, the app is lost without it (a folder with a live
+database file is this, however large); `library`, large files written once;
+`cache`, the app makes it again. It never says where it is: that is the
+computer's (`fleet.places`, `platform/places.nix`). `folder` names it, or a
+part of one (`config/data`), where that is not the resource's own ID. `uid` and
+`gid` own it. `owner` is the other app it is borrowed from; such a folder has
+no `uid`. Without a `target` the folder is made and not mounted. Read-only files are `text`, `asset` (a file of the app's folder,
 where `@name@` becomes the address of each of its `peers`), or `repository`
 with `path` (one file of a public repository, at the commit the setting in
 `option` names).

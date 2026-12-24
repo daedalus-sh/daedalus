@@ -30,9 +30,10 @@
   },
   "resources": {
     "downloads": {
+      "kind": "library",
       "uid": 0,
       "target": "/downloads",
-      "option": "downloadsDir"
+      "mode": "rw"
     }
   },
   "components": {

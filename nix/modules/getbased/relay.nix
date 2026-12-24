@@ -74,6 +74,7 @@
 
 {
   config,
+  appFolder,
   appRun,
   lib,
   pkgs,
@@ -92,11 +93,10 @@ let
     inherit (config.fleet.modules.getbased.release.relay) hash;
   };
 
-  root = "${config.fleet.stateRoot}/getbased";
-  stateDir = "${root}/relay";
-  contextDir = "${root}/context";
+  stateDir = appFolder "getbased" "relay";
+  contextDir = appFolder "getbased" "context";
   # The socket only; both containers mount it at the path below.
-  verifierDir = "${root}/verifier";
+  verifierDir = appFolder "getbased" "verifier";
   verifierSocket = "/run/getbased-verifier/verifier.sock";
   verifierEnv = "${config.fleet.machineState}/getbased/verifier.env";
   hostname = config.fleet.webApps.getbased-relay.hostname;
@@ -200,7 +200,7 @@ in
     # 0700: the relay database holds each owner's write key in the clear,
     # a live credential for that owner's storage and agent tokens.
     fleet.statePaths = {
-      ${root} = { };
+      ${dirOf stateDir} = { };
       ${stateDir} = {
         uid = 1000;
         mode = "0700";

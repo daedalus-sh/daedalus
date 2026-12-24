@@ -159,6 +159,7 @@
 #   site/network.json                    the bridges `matrix` and `matrix-mcp` (each a /24)
 #                                        and the peer `matrix-mcp.litellm`
 {
+  appFolder,
   config,
   lib,
   pkgs,
@@ -267,7 +268,7 @@ let
   bridgePort = 29318;
   linkedinPort = 29341; # the bridge's own default
 
-  stateDir = "${config.fleet.stateRoot}/matrix";
+  synapseDir = appFolder "matrix" "synapse";
   secretsDir = "${config.fleet.machineState}/matrix";
   # Not /run/matrix (podman-matrix's own RuntimeDirectory); a `/secrets/` path
   # so the operator's session guard fences reads of it like /run/secrets.
@@ -1068,11 +1069,11 @@ in
         );
 
         fleet.statePaths = {
-          ${stateDir} = {
+          ${dirOf synapseDir} = {
             uid = 0;
             mode = "0755";
           };
-          "${stateDir}/synapse" = {
+          ${synapseDir} = {
             uid = uids.synapse;
             mode = "0700";
           };
@@ -1139,7 +1140,7 @@ in
             ];
             environment.HOME = "/tmp";
             volumes = [
-              "${stateDir}/synapse:/data"
+              "${synapseDir}:/data"
               "${runDir}/synapse:/secrets:ro"
               "${socketDir}:/socket"
               "${synapseConfig}:/config/homeserver.yaml:ro"

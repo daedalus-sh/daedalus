@@ -4,12 +4,13 @@
   "kind": "app",
   "name": "Shotter",
   "icon": "icon-shotter.svg",
+  "resources": {"shots": {"kind": "cache", "uid": 0}},
   "native": {
     "requires": {
       "jobs": "Run scheduled services under systemd",
       "build": "Build local images from locked inputs"
     },
-    "state": ["shotter"],
+    "state": ["shots"],
     "databases": [],
     "slots": [],
     "registrations": [],

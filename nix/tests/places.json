@@ -1,0 +1,22 @@
+{
+  "root": "/srv/daedalus",
+  "places": {
+    "books": {
+      "library": {"at": "/tank/books/library", "disk": "0b1c-22"},
+      "inbox": {"at": "/home/alice/Books to add"}
+    },
+    "films": {"videos": {"at": "/tank/films/videos"}}
+  },
+  "cases": [
+    {"app": "books", "name": "config", "folder": {"kind": "state", "owner": "books"}, "path": "/srv/daedalus/apps/books/config"},
+    {"app": "books", "name": "config/data", "folder": {"kind": "state", "owner": "books"}, "path": "/srv/daedalus/apps/books/config/data"},
+    {"app": "books", "name": "logs", "folder": {"kind": "cache", "owner": "books"}, "path": "/srv/daedalus/cache/books/logs"},
+    {"app": "books", "name": "library", "folder": {"kind": "library", "owner": "books"}, "path": "/tank/books/library", "disk": "0b1c-22"},
+    {"app": "books", "name": "library/new", "folder": {"kind": "library", "owner": "books"}, "path": "/tank/books/library/new", "disk": "0b1c-22"},
+    {"app": "books", "name": "inbox", "folder": {"kind": "library", "owner": "person:alice"}, "path": "/home/alice/Books to add"},
+    {"app": "books", "name": "other", "folder": {"kind": "library", "owner": "person:alice"}},
+    {"app": "reader", "name": "library", "folder": {"kind": "library", "owner": "books"}, "path": "/tank/books/library", "disk": "0b1c-22"},
+    {"app": "reader", "name": "config", "folder": {"kind": "state", "owner": "books"}, "path": "/srv/daedalus/apps/books/config"},
+    {"app": "films", "name": "videos", "folder": {"kind": "library", "owner": "tv"}, "path": "/tank/films/videos"}
+  ]
+}
