@@ -777,6 +777,19 @@ in
                 '';
               };
 
+              lanName = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = ''
+                  Give the hostname its LAN address in the home's own DNS.
+                  Set false for a service that a public page calls from the
+                  visitor's browser: at home that name would lead to a
+                  private address, and browsers refuse to go from a public
+                  page to one. The name then leads through the tunnel at
+                  home too, so it needs `exposeRemotely`.
+                '';
+              };
+
               auth = lib.mkOption {
                 type = lib.types.enum [
                   "none"

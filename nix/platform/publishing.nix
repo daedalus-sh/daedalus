@@ -134,6 +134,10 @@ in
         message = "fleet.webApps.${n}: `port` only pairs with `serviceName` (a serviceUrl carries its own port; a named service has none) — leave it null.";
       }) cfg.webApps)
       ++ (lib.mapAttrsToList (n: w: {
+        assertion = w.lanName || w.exposeRemotely;
+        message = "fleet.webApps.${n}: with `lanName = false` the only way in is the tunnel, so it needs `exposeRemotely`.";
+      }) cfg.webApps)
+      ++ (lib.mapAttrsToList (n: w: {
         assertion = w.proxyProof -> w.serviceName != null;
         message = "fleet.webApps.${n}: `proxyProof` needs `serviceName` — the proof is rendered into that container's environment.";
       }) cfg.webApps)
@@ -246,7 +250,9 @@ in
     ) (lib.filterAttrs (_: w: w.metrics.enable) cfg.webApps);
 
     fleet.dnsHosts = lib.concatLists (
-      lib.mapAttrsToList (_: w: map (h: "${cfg.lanIp} ${h}") ([ w.hostname ] ++ w.aliases)) cfg.webApps
+      lib.mapAttrsToList (_: w: map (h: "${cfg.lanIp} ${h}") ([ w.hostname ] ++ w.aliases)) (
+        lib.filterAttrs (_: w: w.lanName) cfg.webApps
+      )
     );
 
     fleet.cloudflareRoutes =
